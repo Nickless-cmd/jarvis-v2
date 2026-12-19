@@ -1103,6 +1103,56 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-map-punkter button { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2); color: var(--fg-1); font: inherit; font-size: 0.86em; cursor: pointer; }
 .native-map-punkter button:hover { background: var(--bg-3); }
 .native-map-punkter button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Femte bølge (19/12-2026): gnistlinje · tal med retning · tom-tilstand ·
+ * kilder · næste skridt · dagsorden · kortvisning med rute. */
+.native-sparkline-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.native-sparkline-liste li { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; align-items: center; gap: 10px; }
+.native-sparkline-label { color: var(--fg-2); font-size: 0.92em; }
+.native-sparkline-svg { width: 100%; height: 26px; display: block; overflow: visible; }
+.native-sparkline-streg { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.native-sparkline-tal { color: var(--fg-1); font-size: 0.92em; font-variant-numeric: tabular-nums; }
+.native-sparkline-liste small { grid-column: 2 / -1; color: var(--fg-3); font-size: 0.82em; }
+.native-statdelta-raekke { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.native-statdelta-post { display: flex; flex-direction: column; gap: 2px; }
+.native-statdelta-label { color: var(--fg-3); font-size: 0.84em; }
+.native-statdelta-vaerdi { color: var(--fg-1); font-size: 1.4em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.native-statdelta-delta { font-size: 0.86em; font-variant-numeric: tabular-nums; }
+.native-statdelta-delta.er-up { color: var(--ok, var(--accent-text)); }
+.native-statdelta-delta.er-down { color: var(--err); }
+.native-statdelta-delta.er-flat { color: var(--fg-3); }
+.native-statdelta-post small { color: var(--fg-3); font-size: 0.8em; }
+.native-emptystate-tekst { margin: 4px 0 0; color: var(--fg-2); font-size: 0.94em; }
+.native-skeleton { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
+.native-skeleton span { display: block; height: 10px; border-radius: var(--radius-cirkel); background: var(--bg-3); animation: native-skeleton-puls 1.4s ease-in-out infinite; }
+.native-skeleton span:nth-child(2) { width: 82%; animation-delay: 0.15s; }
+.native-skeleton span:nth-child(3) { width: 61%; animation-delay: 0.3s; }
+@keyframes native-skeleton-puls { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
+@media (prefers-reduced-motion: reduce) { .native-skeleton span { animation: none; } }
+.native-citation-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.native-citation-liste li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 0.92em; }
+.native-citation-nr { color: var(--accent-text); font-variant-numeric: tabular-nums; font-weight: 600; }
+.native-citation-kilde { color: var(--fg-1); }
+.native-citation-liste button.native-citation-kilde { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; cursor: pointer; text-decoration: underline; }
+.native-citation-liste button.native-citation-kilde:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.native-citation-citat { flex-basis: 100%; color: var(--fg-3); font-size: 0.9em; font-style: italic; }
+.native-followup-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.native-followup-pills button { padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius-cirkel); background: var(--bg-2); color: var(--fg-1); font: inherit; font-size: 0.88em; cursor: pointer; }
+.native-followup-pills button:hover:not(:disabled) { border-color: var(--accent); background: var(--bg-3); }
+.native-followup-pills button:disabled { opacity: 0.45; cursor: default; }
+.native-followup-pills button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.native-agenda-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.native-agenda-liste li { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; align-items: baseline; }
+.native-agenda-tid { color: var(--accent-text); font-size: 0.88em; font-variant-numeric: tabular-nums; font-weight: 600; }
+.native-agenda-liste strong { color: var(--fg-1); font-size: 0.95em; }
+.native-agenda-liste p { margin: 2px 0 0; color: var(--fg-2); font-size: 0.88em; }
+.native-mapview-svg { width: 100%; max-width: 380px; height: auto; display: block; border-radius: var(--radius-md); background: var(--bg-2); }
+.native-mapview-rute { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.native-mapview-pin { fill: var(--accent); stroke: var(--bg-1); stroke-width: 1; }
+.native-mapview-label { fill: var(--fg-1); font-size: 6px; font-weight: 600; pointer-events: none; }
+.native-mapview-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.native-mapview-liste li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9em; }
+.native-mapview-liste strong { color: var(--fg-1); }
+.native-mapview-liste p { margin: 1px 0 0; color: var(--fg-3); font-size: 0.9em; }
 /* quote: venstrekant i stedet for citationstegn, saa den laeses som et uddrag
  * og ikke som dekorativ typografi. */
 .native-quote { margin: 10px 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); }

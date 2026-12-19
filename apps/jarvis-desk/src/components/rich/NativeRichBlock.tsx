@@ -359,6 +359,104 @@ function KortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'map' }> }) {
   </section>
 }
 
+function GnistlinjeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'sparkline' }> }) {
+  return <section className="native-rich native-sparkline" aria-label={spec.title || 'Gnistlinje'}>
+    <Heading title={spec.title} />
+    <ul className="native-sparkline-liste">{spec.items.map((x, i) => {
+      const min = Math.min(...x.values)
+      const max = Math.max(...x.values)
+      const spaend = max - min || 1
+      const punkter = x.values.map((v, j) => `${(j / (x.values.length - 1)) * 100},${22 - ((v - min) / spaend) * 20}`).join(' ')
+      return <li key={`${x.label}-${i}`}>
+        <span className="native-sparkline-label">{x.label}</span>
+        <svg viewBox="0 0 100 24" className="native-sparkline-svg" role="img"
+          aria-label={`${x.label}: ${x.values.join(', ')}`} preserveAspectRatio="none">
+          <polyline points={punkter} className="native-sparkline-streg" />
+        </svg>
+        <output className="native-sparkline-tal">{x.values[x.values.length - 1]}</output>
+        {x.detail && <small>{x.detail}</small>}
+      </li>
+    })}</ul>
+  </section>
+}
+
+function RetningFlade({ spec }: { spec: Extract<NativeSpec, { type: 'statdelta' }> }) {
+  const pil = { up: '↑', down: '↓', flat: '→' } as const
+  return <section className="native-rich native-statdelta" aria-label={spec.title || 'Tal med retning'}>
+    <Heading title={spec.title} />
+    <div className="native-statdelta-raekke">{spec.items.map((x, i) => <div key={`${x.label}-${i}`} className="native-statdelta-post">
+      <span className="native-statdelta-label">{x.label}</span>
+      <strong className="native-statdelta-vaerdi">{x.value}</strong>
+      {x.delta && <span className={`native-statdelta-delta er-${x.direction}`}>{pil[x.direction]} {x.delta}</span>}
+      {x.detail && <small>{x.detail}</small>}
+    </div>)}</div>
+  </section>
+}
+
+function TomTilstandFlade({ spec }: { spec: Extract<NativeSpec, { type: 'emptystate' }> }) {
+  return <section className="native-rich native-emptystate" aria-label={spec.title || 'Ingen data'} aria-busy={spec.loading || undefined}>
+    <Heading title={spec.title} />
+    {spec.loading && <div className="native-skeleton" aria-hidden="true"><span /><span /><span /></div>}
+    {spec.body && <p className="native-emptystate-tekst">{spec.body}</p>}
+  </section>
+}
+
+function KildeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'citation' }> }) {
+  return <section className="native-rich native-citation" aria-label={spec.title || 'Kilder'}>
+    <Heading title={spec.title} />
+    <ol className="native-citation-liste">{spec.items.map((x, i) => <li key={`${x.id}-${i}`}>
+      <span className="native-citation-nr">[{x.id}]</span>
+      {x.href
+        ? <button type="button" className="native-citation-kilde" onClick={() => openExternalUrl(x.href)}>{x.source}</button>
+        : <span className="native-citation-kilde">{x.source}</span>}
+      {x.quote && <q className="native-citation-citat">{x.quote}</q>}
+    </li>)}</ol>
+  </section>
+}
+
+function DagsordenFlade({ spec }: { spec: Extract<NativeSpec, { type: 'agenda' }> }) {
+  return <section className="native-rich native-agenda" aria-label={spec.title || 'Dagsorden'}>
+    <Heading title={spec.title} />
+    <ol className="native-agenda-liste">{spec.items.map((x, i) => <li key={`${x.time}-${i}`}>
+      <time className="native-agenda-tid">{x.time}</time>
+      <div><strong>{x.title}</strong>{x.detail && <p>{x.detail}</p>}</div>
+    </li>)}</ol>
+  </section>
+}
+
+function KortvisningFlade({ spec }: { spec: Extract<NativeSpec, { type: 'mapview' }> }) {
+  const minLat = Math.min(...spec.points.map((p) => p.latitude))
+  const maxLat = Math.max(...spec.points.map((p) => p.latitude))
+  const minLon = Math.min(...spec.points.map((p) => p.longitude))
+  const maxLon = Math.max(...spec.points.map((p) => p.longitude))
+  // Ét punkt har intet spænd: klemt op på 1 så delingen aldrig bliver NaN.
+  const spaendLat = maxLat - minLat || 1
+  const spaendLon = maxLon - minLon || 1
+  const pos = (p: { latitude: number; longitude: number }) => ({
+    x: 8 + ((p.longitude - minLon) / spaendLon) * 84,
+    y: 92 - ((p.latitude - minLat) / spaendLat) * 84,
+  })
+  const vedNavn = new Map(spec.points.map((p) => [p.label, pos(p)]))
+  const rute = spec.route.map((n) => vedNavn.get(n)).filter((p): p is { x: number; y: number } => Boolean(p))
+  return <section className="native-rich native-mapview" aria-label={spec.title || 'Kortvisning'}>
+    <Heading title={spec.title} />
+    <svg viewBox="0 0 100 100" className="native-mapview-svg" role="img" aria-label={spec.points.map((p) => p.label).join(', ')}>
+      {rute.length > 1 && <polyline points={rute.map((p) => `${p.x},${p.y}`).join(' ')} className="native-mapview-rute" />}
+      {spec.points.map((p, i) => {
+        const { x, y } = pos(p)
+        return <g key={`${p.label}-${i}`}>
+          <circle cx={x} cy={y} r={3.2} className="native-mapview-pin" />
+          <text x={x} y={y - 5} textAnchor="middle" className="native-mapview-label">{p.label}</text>
+        </g>
+      })}
+    </svg>
+    <ul className="native-mapview-liste">{spec.points.map((p, i) => <li key={`${p.label}-${i}`}>
+      <MapPin size={16} aria-hidden="true" />
+      <div><strong>{p.label}</strong>{p.address && <p>{p.address}</p>}</div>
+    </li>)}</ul>
+  </section>
+}
+
 // Én node i fladetræet. Hver node er sin EGEN komponent med sine egne hooks,
 // så `control` i et barn har sin egen state, og hook-rækkefølgen i hver
 // instans er konstant uanset fladetype.
@@ -927,6 +1025,35 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'calendar') return <KalenderFlade spec={spec} />
   if (spec.type === 'network') return <NetvaerkFlade spec={spec} />
   if (spec.type === 'map') return <KortFlade spec={spec} />
+  if (spec.type === 'sparkline') return <GnistlinjeFlade spec={spec} />
+  if (spec.type === 'statdelta') return <RetningFlade spec={spec} />
+  if (spec.type === 'emptystate') return <TomTilstandFlade spec={spec} />
+  if (spec.type === 'citation') return <KildeFlade spec={spec} />
+  if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
+  if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
+  if (spec.type === 'followup') {
+    const tryk = (prompt: string) => {
+      let ud: FladeUdfald
+      try {
+        ud = normalisérUdfald(send?.(`[fra opfølgning] ${prompt}`))
+      } catch (e) {
+        ud = { status: 'failed', kode: 'tool_failed', besked: String((e as Error)?.message || e), retryable: true }
+      }
+      setHandlingUdfald(ud.status === 'failed' ? ud : null)
+    }
+    const fejlTekst = handlingUdfald ? beskrivUdfald(handlingUdfald) : ''
+    return <section className="native-rich native-followup" aria-label={spec.title || 'Næste skridt'}>
+      <Heading title={spec.title} />
+      <div className="native-followup-pills">{spec.items.map((x, i) => <button
+        type="button"
+        key={`${x.label}-${i}`}
+        disabled={!kontrolTilladt && !send}
+        onClick={() => tryk(x.prompt)}
+      >{x.label}</button>)}</div>
+      {fejlTekst && <p className="native-handling-fejl" role="note">{fejlTekst}</p>}
+      <FladeTaleTekst tekst={fejlTekst} høflighed="assertive" />
+    </section>
+  }
   if (spec.type === 'quote') return <blockquote className="native-rich native-quote" aria-label={spec.title || 'Citat'}>
     <Heading title={spec.title} /><p>{spec.text}</p>
     {spec.source && (spec.href

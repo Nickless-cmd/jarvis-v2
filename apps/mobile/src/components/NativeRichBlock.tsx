@@ -85,6 +85,15 @@ export type NativeSpec =
   | { type: 'calendar'; title: string; year: number; month: number; marks: Array<{ day: number; label: string }> }
   | { type: 'network'; title: string; nodes: Array<{ id: string; label: string }>; edges: Array<{ from: string; to: string; label: string }> }
   | { type: 'map'; title: string; points: Array<{ label: string; address: string; latitude?: number; longitude?: number }> }
+  // Femte bølge (19/12-2026): gnistlinje · tal med retning · tom-tilstand ·
+  // kilder · næste skridt · dagsorden · kortvisning med rute.
+  | { type: 'sparkline'; title: string; items: Array<{ label: string; values: number[]; detail: string }> }
+  | { type: 'statdelta'; title: string; items: Array<{ label: string; value: string; delta: string; direction: 'up' | 'down' | 'flat'; detail: string }> }
+  | { type: 'emptystate'; title: string; body: string; loading: boolean }
+  | { type: 'citation'; title: string; items: Array<{ source: string; id: string; quote: string; href: string }> }
+  | { type: 'followup'; title: string; items: Array<{ label: string; prompt: string }> }
+  | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
+  | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const tal = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -115,6 +124,15 @@ const CALENDAR_MAX_MARKS = 31
 const NETWORK_MAX_NODER = 12
 const NETWORK_MAX_KANTER = 20
 const MAP_MAX_PUNKTER = 8
+// Femte boelge (19/12-2026). Skal matche `_SPARKLINE_MAX_ITEMS` m.fl. i guarden.
+const SPARKLINE_MAX_ITEMS = 6
+const SPARKLINE_MAX_PUNKTER = 30
+const STATDELTA_MAX_ITEMS = 8
+const CITATION_MAX_ITEMS = 12
+const FOLLOWUP_MAX_ITEMS = 6
+const AGENDA_MAX_ITEMS = 12
+const MAPVIEW_MAX_PUNKTER = 8
+const MAPVIEW_MAX_RUTE = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
@@ -273,6 +291,72 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, address, latitude, longitude }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return points.length ? { type, title, points } : null
+  }
+  if (type === 'sparkline') {
+    const items = list(raw.items, SPARKLINE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      const values = (Array.isArray(x.values) ? x.values : []).map((v) => tal(v))
+        .filter((v): v is number => v !== null).slice(0, SPARKLINE_MAX_PUNKTER)
+      if (!label || values.length < 2) return null
+      return { label, values, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'statdelta') {
+    const items = list(raw.items, STATDELTA_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 80)
+      const vaerdi = text(x.value, 120) || (typeof x.value === 'number' && Number.isFinite(x.value) ? String(x.value) : '')
+      if (!label || !vaerdi) return null
+      const retning = String(x.direction)
+      const direction: 'up' | 'down' | 'flat' = retning === 'up' || retning === 'down' ? retning : 'flat'
+      return { label, value: vaerdi, delta: text(x.delta, 60), direction, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'emptystate') {
+    const body = text(raw.body, 1200)
+    if (!title && !body) return null
+    return { type, title, body, loading: raw.loading === true }
+  }
+  if (type === 'citation') {
+    const items = list(raw.items, CITATION_MAX_ITEMS).map((x, i) => {
+      const source = text(x.source, 300)
+      if (!source) return null
+      const idTal = tal(x.id)
+      return { source, id: idTal !== null ? String(Math.floor(idTal)) : String(i + 1), quote: text(x.quote, 600), href: text(x.href, 500) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'followup') {
+    const items = list(raw.items, FOLLOWUP_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 80)
+      const prompt = text(x.prompt, 600)
+      return label && prompt ? { label, prompt } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'agenda') {
+    const items = list(raw.items, AGENDA_MAX_ITEMS).map((x) => {
+      const tid = text(x.time, 40)
+      const titel = text(x.title, 160)
+      return tid && titel ? { time: tid, title: titel, detail: text(x.detail, 400) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'mapview') {
+    const points = list(raw.points, MAPVIEW_MAX_PUNKTER).map((p) => {
+      const latitude = tal(p.latitude)
+      const longitude = tal(p.longitude)
+      if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null
+      const label = text(p.label, 120)
+      if (!label) return null
+      return { label, latitude, longitude, address: text(p.address, 300) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    if (!points.length) return null
+    const kendte = new Set(points.map((p) => p.label))
+    const route = (Array.isArray(raw.route) ? raw.route : []).map((r) => text(r, 120))
+      .filter((r) => kendte.has(r)).slice(0, MAPVIEW_MAX_RUTE)
+    return { type, title, points, route }
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)
@@ -702,6 +786,115 @@ function KortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'map' }> }) {
   </View>
 }
 
+// Femte boelge (19/12-2026): gnistlinje · tal med retning · tom-tilstand ·
+// kilder · naeste skridt · dagsorden · kortvisning med rute.
+function GnistlinjeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'sparkline' }> }) {
+  const styles = useStyles(makeStyles); const theme = useTheme()
+  return <View accessibilityLabel={spec.title || 'Gnistlinje'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.items.map((x, i) => {
+      const min = Math.min(...x.values)
+      const max = Math.max(...x.values)
+      const spaend = max - min || 1
+      const punkter = x.values.map((v, j) => `${(j / (x.values.length - 1)) * 100},${22 - ((v - min) / spaend) * 20}`).join(' ')
+      return <View key={`${x.label}-${i}`} style={styles.gnistPost}>
+        <Text style={styles.gnistNavn}>{x.label}</Text>
+        <Svg width="40%" height={26} viewBox="0 0 100 24" accessibilityLabel={`${x.label}: ${x.values.join(', ')}`}>
+          <Polyline points={punkter} fill="none" stroke={theme.color.accent} strokeWidth={2} />
+        </Svg>
+        <Text style={styles.strong}>{String(x.values[x.values.length - 1])}</Text>
+        {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+      </View>
+    })}
+  </View>
+}
+
+function RetningFlade({ spec }: { spec: Extract<NativeSpec, { type: 'statdelta' }> }) {
+  const styles = useStyles(makeStyles); const theme = useTheme()
+  const pil = { up: '↑', down: '↓', flat: '→' } as const
+  return <View accessibilityLabel={spec.title || 'Tal med retning'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <View style={styles.retningRaekke}>{spec.items.map((x, i) => <View key={`${x.label}-${i}`} style={styles.retningPost}>
+      <Text style={styles.muted}>{x.label}</Text>
+      <Text style={styles.retningVaerdi}>{x.value}</Text>
+      {x.delta ? <Text style={[styles.retningDelta, { color: x.direction === 'down' ? theme.color.error : x.direction === 'up' ? theme.color.ok : theme.color.fg3 }]}>{`${pil[x.direction]} ${x.delta}`}</Text> : null}
+      {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+    </View>)}</View>
+  </View>
+}
+
+function TomTilstandFlade({ spec }: { spec: Extract<NativeSpec, { type: 'emptystate' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Ingen data'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.loading ? <View style={styles.skeleton} accessibilityLabel="Indlæser">
+      <View style={styles.skeletonBar} /><View style={[styles.skeletonBar, styles.skeletonBar2]} /><View style={[styles.skeletonBar, styles.skeletonBar3]} />
+    </View> : null}
+    {spec.body ? <Text style={styles.muted}>{spec.body}</Text> : null}
+  </View>
+}
+
+function KildeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'citation' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Kilder'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.items.map((x, i) => <View key={`${x.id}-${i}`} style={styles.kildePost}>
+      <Text style={styles.kildeNr}>{`[${x.id}]`}</Text>
+      {x.href
+        ? <Pressable accessibilityRole="link" accessibilityLabel={x.source} onPress={() => void Linking.openURL(x.href)}>
+            <Text style={styles.kildeNavn}>{x.source}</Text>
+          </Pressable>
+        : <Text style={styles.kildeNavn}>{x.source}</Text>}
+      {x.quote ? <Text style={styles.muted}>{x.quote}</Text> : null}
+    </View>)}
+  </View>
+}
+
+function DagsordenFlade({ spec }: { spec: Extract<NativeSpec, { type: 'agenda' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Dagsorden'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.items.map((x, i) => <View key={`${x.time}-${i}`} style={styles.agendaPost}>
+      <Text style={styles.agendaTid}>{x.time}</Text>
+      <View style={styles.agendaTekst}>
+        <Text style={styles.strong}>{x.title}</Text>
+        {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+      </View>
+    </View>)}
+  </View>
+}
+
+function KortvisningFlade({ spec }: { spec: Extract<NativeSpec, { type: 'mapview' }> }) {
+  const styles = useStyles(makeStyles); const theme = useTheme()
+  const minLat = Math.min(...spec.points.map((p) => p.latitude))
+  const maxLat = Math.max(...spec.points.map((p) => p.latitude))
+  const minLon = Math.min(...spec.points.map((p) => p.longitude))
+  const maxLon = Math.max(...spec.points.map((p) => p.longitude))
+  // Ét punkt har intet spænd: klemt op på 1 så delingen aldrig bliver NaN.
+  const spaendLat = maxLat - minLat || 1
+  const spaendLon = maxLon - minLon || 1
+  const pos = (p: { latitude: number; longitude: number }) => ({
+    x: 8 + ((p.longitude - minLon) / spaendLon) * 84,
+    y: 92 - ((p.latitude - minLat) / spaendLat) * 84,
+  })
+  const vedNavn = new Map(spec.points.map((p) => [p.label, pos(p)]))
+  const rute = spec.route.map((n) => vedNavn.get(n)).filter((p): p is { x: number; y: number } => Boolean(p))
+  return <View accessibilityLabel={spec.title || 'Kortvisning'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Svg width="100%" height={220} viewBox="0 0 100 100" accessibilityLabel={spec.points.map((p) => p.label).join(', ')}>
+      {rute.length > 1 ? <Polyline points={rute.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={theme.color.accent} strokeWidth={1.2} /> : null}
+      {spec.points.map((p, i) => {
+        const { x, y } = pos(p)
+        return <Circle key={`${p.label}-${i}`} cx={x} cy={y} r={3.2} fill={theme.color.accent} />
+      })}
+    </Svg>
+    {spec.points.map((p, i) => <View key={`${p.label}-${i}`} style={styles.kortPunkt}>
+      <Text style={styles.strong}>{p.label}</Text>
+      {p.address ? <Text style={styles.muted}>{p.address}</Text> : null}
+    </View>)}
+  </View>
+}
+
 // Hver node er sin EGEN komponent (14/11-2026), saa `control` og `tabs` i et
 // barn har deres egen state, og hook-raekkefoelgen er konstant uanset
 // fladetype. Foer laa alt i een funktion, hvilket gjorde rekursion umulig.
@@ -813,6 +1006,28 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'calendar') return <KalenderFlade spec={spec} />
   if (spec.type === 'network') return <NetvaerkFlade spec={spec} />
   if (spec.type === 'map') return <KortFlade spec={spec} />
+  if (spec.type === 'sparkline') return <GnistlinjeFlade spec={spec} />
+  if (spec.type === 'statdelta') return <RetningFlade spec={spec} />
+  if (spec.type === 'emptystate') return <TomTilstandFlade spec={spec} />
+  if (spec.type === 'citation') return <KildeFlade spec={spec} />
+  if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
+  if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
+  if (spec.type === 'followup') {
+    const tryk = (prompt: string) => {
+      let ud: FladeUdfald
+      try {
+        ud = normalisérUdfald(send?.(`[fra opfølgning] ${prompt}`))
+      } catch (e) {
+        ud = { status: 'failed', kode: 'tool_failed', besked: String((e as Error)?.message || e), retryable: true }
+      }
+      setHandlingUdfald(ud.status === 'failed' ? ud : null)
+    }
+    const fejlTekst = handlingUdfald ? beskrivUdfald(handlingUdfald) : ''
+    return <View accessibilityLabel={spec.title || 'Næste skridt'} style={styles.card}>{heading}
+      <View style={styles.wrap}>{spec.items.map((x, i) => <Pressable key={`${x.label}-${i}`} accessibilityRole="button" accessibilityLabel={x.label} onPress={() => tryk(x.prompt)} style={({ pressed }) => [styles.pill, pressed && styles.pressed]}><Text style={styles.buttonText}>{x.label}</Text></Pressable>)}</View>
+      {fejlTekst ? <Text style={styles.muted} accessibilityRole="text">{fejlTekst}</Text> : null}
+    </View>
+  }
   if (spec.type === 'quote') return <View accessibilityLabel={spec.title || 'Citat'} style={styles.quote}>{heading}
     <Text style={styles.quoteTekst}>{spec.text}</Text>
     {spec.source ? (spec.href
@@ -1360,6 +1575,24 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   kalTal: { color: t.color.fg1, fontSize: 12 },
   kalNote: { color: t.color.accent, fontSize: 9, textAlign: 'center' },
   kortPunkt: { gap: 2, paddingVertical: 6, borderTopWidth: 1, borderColor: t.color.line },
+  // Femte boelge (19/12-2026): gnistlinje · tal med retning · tom-tilstand · kilder · naeste skridt · dagsorden · kortvisning
+  gnistPost: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  gnistNavn: { color: t.color.fg2, fontSize: 13, width: 84 },
+  retningRaekke: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md },
+  retningPost: { gap: 2, minWidth: 110 },
+  retningVaerdi: { color: t.color.fg1, fontSize: 20, fontWeight: '700' },
+  retningDelta: { fontSize: 13 },
+  skeleton: { gap: 7, marginVertical: 6 },
+  skeletonBar: { height: 10, borderRadius: 5, backgroundColor: t.color.bg2 },
+  skeletonBar2: { width: '82%' },
+  skeletonBar3: { width: '61%' },
+  kildePost: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingVertical: 4 },
+  kildeNr: { color: t.color.accent, fontSize: 13, fontWeight: '700' },
+  kildeNavn: { color: t.color.fg1, fontSize: 13, textDecorationLine: 'underline' },
+  agendaPost: { flexDirection: 'row', gap: 10, paddingVertical: 4 },
+  agendaTid: { color: t.color.accent, fontSize: 13, fontWeight: '700', width: 52 },
+  agendaTekst: { flex: 1, gap: 2 },
+  pill: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: t.color.line, borderRadius: 18, backgroundColor: t.color.bg1 },
   // quote: venstrekant i stedet for citationstegn — et uddrag, ikke pynt.
   quote: { marginVertical: t.spacing.xs, paddingLeft: t.spacing.md, borderLeftWidth: 3, borderColor: t.color.line, gap: 4 },
   quoteTekst: { color: t.color.fg1, fontStyle: 'italic', lineHeight: 21 },

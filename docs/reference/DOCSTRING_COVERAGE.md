@@ -1440,7 +1440,7 @@ Generated from source. 12364/22241 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L212)
-- `core/services/flade_adoption.py` :: `noter_widget` (L184)
+- `core/services/flade_adoption.py` :: `noter_widget` (L185)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)

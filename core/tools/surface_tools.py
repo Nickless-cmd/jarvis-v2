@@ -215,6 +215,55 @@ _UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
         grund_ok="{antal} punkter — flere steder på ét kort",
         grund_prosa="kortflade kræver mindst to punkter; her er {antal}",
     ),
+    "sparkline": _UdvidetFladeRegel(
+        flade="sparkline",
+        navn="gnistlinje",
+        min_antal=1,
+        grund_ok="{antal} rækker med tal-historie — retningen skal ses i ét blik",
+        grund_prosa="gnistlinje kræver mindst én række med to tal; her er {antal}",
+    ),
+    "statdelta": _UdvidetFladeRegel(
+        flade="statdelta",
+        navn="tal med retning",
+        min_antal=2,
+        grund_ok="{antal} tal med delta — retningen er pointen",
+        grund_prosa="tal med retning kræver mindst to tal; her er {antal}",
+    ),
+    "emptystate": _UdvidetFladeRegel(
+        flade="emptystate",
+        navn="tom-tilstand",
+        min_antal=1,
+        grund_ok="tom data forklaret — så den ikke ligner en fejl",
+        grund_prosa="tom-tilstand kræver en forklarende tekst",
+    ),
+    "citation": _UdvidetFladeRegel(
+        flade="citation",
+        navn="kilder",
+        min_antal=1,
+        grund_ok="{antal} kilder — henvisningerne samlet ét sted",
+        grund_prosa="kilder kræver mindst én kilde; her er {antal}",
+    ),
+    "followup": _UdvidetFladeRegel(
+        flade="followup",
+        navn="næste skridt",
+        min_antal=2,
+        grund_ok="{antal} klikbare næste skridt",
+        grund_prosa="næste skridt kræver mindst to forslag; her er {antal}",
+    ),
+    "agenda": _UdvidetFladeRegel(
+        flade="agenda",
+        navn="dagsorden",
+        min_antal=1,
+        grund_ok="{antal} aftaler med klokkeslæt",
+        grund_prosa="dagsorden kræver mindst én aftale; her er {antal}",
+    ),
+    "mapview": _UdvidetFladeRegel(
+        flade="mapview",
+        navn="kortvisning",
+        min_antal=2,
+        grund_ok="{antal} punkter med position — og eventuelt en rute",
+        grund_prosa="kortvisning kræver mindst to punkter; her er {antal}",
+    ),
 }
 
 # Alle 18 bladtyper der kan nås gennem `vaelg_flade` (8 i `decide_surface` + 10 her).
@@ -264,6 +313,17 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
         nodes = indhold.get("nodes")
         return len(nodes) if isinstance(nodes, list) else 0
     if opgave == "map":
+        points = indhold.get("points")
+        return len(points) if isinstance(points, list) else 0
+    if opgave in {"sparkline", "statdelta", "citation", "followup", "agenda"}:
+        items = indhold.get("items")
+        return len(items) if isinstance(items, list) else 0
+    if opgave == "emptystate":
+        har_tekst = any(
+            isinstance(indhold.get(k), str) and indhold[k].strip() for k in ("title", "body")
+        )
+        return 1 if har_tekst else 0
+    if opgave == "mapview":
         points = indhold.get("points")
         return len(points) if isinstance(points, list) else 0
     if opgave == "quote":
@@ -559,6 +619,13 @@ _INDHOLD_BESKRIVELSE = (
     "calendar {title?, year, month, marks?: [{day, label?}]} (year 1970-2100, month 1-12, max 31 marks); "
     "network {title?, nodes: [{id, label?}], edges: [{from, to, label?}]} (max 12 nodes, 20 edges; edges must reference existing ids); "
     "map {title?, points: [{label, address?, latitude?, longitude?}]} (max 8 points, each needs address or valid lat/lon); "
+    "sparkline {title?, items: [{label, values: [number], detail?}]} (max 6 rows, 2-30 finite numbers each); "
+    "statdelta {title?, items: [{label, value, delta?, direction?: up|down|flat, detail?}]} (max 8, label+value required); "
+    "emptystate {title?, body?, loading?: bool} (title or body required); "
+    "citation {title?, items: [{source, id?, quote?, href?}]} (max 12, source required); "
+    "followup {title?, items: [{label, prompt}]} (max 6, label+prompt required); "
+    "agenda {title?, items: [{time, title, detail?}]} (max 12, time+title required); "
+    "mapview {title?, points: [{label, latitude, longitude, address?}], route?: [label]} (max 8 points, valid coordinates required, route entries must match point labels); "
     "control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} "
     "(max 8, >=1 slider with min < max; chat view on desk, always on mobile); "
     "form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | "
@@ -626,6 +693,13 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "calendar",
                             "network",
                             "map",
+                            "sparkline",
+                            "statdelta",
+                            "emptystate",
+                            "citation",
+                            "followup",
+                            "agenda",
+                            "mapview",
                             "numbers",
                             "flow",
                             "interactive",
@@ -658,6 +732,13 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "calendar = month grid with marked days (calendar). "
                             "network = nodes and edges drawn as a graph (network). "
                             "map = several places, each opening in a map (map). "
+                            "sparkline = 1-6 tight number series with a trend line, no axes (sparkline). "
+                            "statdelta = 1-8 key figures with a direction and delta (statdelta). "
+                            "emptystate = explains empty data, or a skeleton while loading (emptystate). "
+                            "citation = numbered sources behind the claims (citation). "
+                            "followup = 2-6 clickable next steps (followup). "
+                            "agenda = schedule with clock times (agenda). "
+                            "mapview = positioned points and an optional route (mapview). "
                             "numbers = complex chart needing matplotlib drawing tool (vis_graf). "
                             "flow = architecture/process diagram needing Mermaid tool (render_mermaid). "
                             "adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves "

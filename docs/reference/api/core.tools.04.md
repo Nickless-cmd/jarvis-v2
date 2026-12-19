@@ -461,12 +461,12 @@ _`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `_UdvidetFladeRegel` | `` | — | [src](../../../core/tools/surface_tools.py#L80) |
-| function | `_as_int` | `(value)` | Negative og ikke-numeriske tal betyder «ved det ikke», ikke en fejl. | [src](../../../core/tools/surface_tools.py#L236) |
-| function | `_udled_antal_fra_indhold` | `(opgave, indhold)` | Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`. | [src](../../../core/tools/surface_tools.py#L244) |
-| function | `_afgoer_udvidet` | `(opgave, *, antal, allerede_vist)` | Afgør én af de 10 udvidede opgaver. Returnerer None for opgaver ejet af `decide_surface`. | [src](../../../core/tools/surface_tools.py#L302) |
-| function | `_fejlgrund` | `(raa)` | Guardens fejldetalje som tekst til modellen — tom når den ikke kan gives. | [src](../../../core/tools/surface_tools.py#L340) |
-| function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L350) |
-| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L399) |
+| function | `_as_int` | `(value)` | Negative og ikke-numeriske tal betyder «ved det ikke», ikke en fejl. | [src](../../../core/tools/surface_tools.py#L285) |
+| function | `_udled_antal_fra_indhold` | `(opgave, indhold)` | Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`. | [src](../../../core/tools/surface_tools.py#L293) |
+| function | `_afgoer_udvidet` | `(opgave, *, antal, allerede_vist)` | Afgør én af de 10 udvidede opgaver. Returnerer None for opgaver ejet af `decide_surface`. | [src](../../../core/tools/surface_tools.py#L362) |
+| function | `_fejlgrund` | `(raa)` | Guardens fejldetalje som tekst til modellen — tom når den ikke kan gives. | [src](../../../core/tools/surface_tools.py#L400) |
+| function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L410) |
+| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L459) |
 
 ## `core/tools/think_language_tools.py`
 _Værktøj: skift tænke-sprog uden genstart (killswitch, 30/9-2026)._

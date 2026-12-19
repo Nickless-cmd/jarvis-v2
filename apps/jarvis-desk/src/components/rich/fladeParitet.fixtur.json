@@ -538,5 +538,140 @@
    "Der",
    "Aarhus"
   ]
+ },
+ "sparkline": {
+  "spec": {
+   "type": "sparkline",
+   "title": "Gnist",
+   "items": [
+    {
+     "label": "Fart",
+     "values": [
+      10,
+      20,
+      30
+     ],
+     "detail": "stigende"
+    }
+   ]
+  },
+  "tokens": [
+   "Gnist",
+   "Fart",
+   "30",
+   "stigende"
+  ]
+ },
+ "statdelta": {
+  "spec": {
+   "type": "statdelta",
+   "title": "Vækst",
+   "items": [
+    {
+     "label": "Brug",
+     "value": "1.234",
+     "delta": "+4,2 %",
+     "direction": "up"
+    }
+   ]
+  },
+  "tokens": [
+   "Vækst",
+   "Brug",
+   "1.234",
+   "+4,2 %"
+  ]
+ },
+ "emptystate": {
+  "spec": {
+   "type": "emptystate",
+   "title": "Tom",
+   "body": "Ingen rækker endnu"
+  },
+  "tokens": [
+   "Tom",
+   "Ingen rækker endnu"
+  ]
+ },
+ "citation": {
+  "spec": {
+   "type": "citation",
+   "title": "Kilder",
+   "items": [
+    {
+     "source": "surface_tools.py",
+     "quote": "Reglen"
+    }
+   ]
+  },
+  "tokens": [
+   "Kilder",
+   "surface_tools.py",
+   "Reglen"
+  ]
+ },
+ "followup": {
+  "spec": {
+   "type": "followup",
+   "title": "Næste",
+   "items": [
+    {
+     "label": "Kør testen",
+     "prompt": "Kør testen"
+    }
+   ]
+  },
+  "tokens": [
+   "Næste",
+   "Kør testen"
+  ]
+ },
+ "agenda": {
+  "spec": {
+   "type": "agenda",
+   "title": "Dag",
+   "items": [
+    {
+     "time": "09:30",
+     "title": "Møde",
+     "detail": "Med Mikkel"
+    }
+   ]
+  },
+  "tokens": [
+   "Dag",
+   "09:30",
+   "Møde",
+   "Med Mikkel"
+  ]
+ },
+ "mapview": {
+  "spec": {
+   "type": "mapview",
+   "title": "Rute",
+   "points": [
+    {
+     "label": "Her",
+     "latitude": 55.6,
+     "longitude": 12.5,
+     "address": "København"
+    },
+    {
+     "label": "Der",
+     "latitude": 56.15,
+     "longitude": 10.2
+    }
+   ],
+   "route": [
+    "Her",
+    "Der"
+   ]
+  },
+  "tokens": [
+   "Rute",
+   "Her",
+   "Der",
+   "København"
+  ]
  }
 }

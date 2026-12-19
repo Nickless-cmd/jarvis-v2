@@ -138,6 +138,17 @@ _CALENDAR_MAX_MARKS = 31
 _NETWORK_MAX_NODER = 12
 _NETWORK_MAX_KANTER = 20
 _MAP_MAX_PUNKTER = 8
+#: Femte bølge (19/12-2026): gnistlinje · tal med retning · tom-tilstand ·
+#: kilder · næste skridt · dagsorden · kortvisning med rute. Samme krav som
+#: bølgerne før: loftet her og i klienten er det samme tal.
+_SPARKLINE_MAX_ITEMS = 6
+_SPARKLINE_MAX_PUNKTER = 30
+_STATDELTA_MAX_ITEMS = 8
+_CITATION_MAX_ITEMS = 12
+_FOLLOWUP_MAX_ITEMS = 6
+_AGENDA_MAX_ITEMS = 12
+_MAPVIEW_MAX_PUNKTER = 8
+_MAPVIEW_MAX_RUTE = 8
 
 
 from core.services.jarvis_ui_format import (  # compatibility re-exports
@@ -891,6 +902,160 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", fejl or ["map har ingen brugbare punkter"]
         if len(punkter) > _MAP_MAX_PUNKTER:
             fejl.append(f"map har {len(punkter)} punkter, kun {_MAP_MAX_PUNKTER} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "sparkline":
+        # Tal med historie, uden akser: læseren skal se RETNINGEN, ikke aflæse
+        # værdier. Derfor kræver hver række mindst to gyldige tal — ét tal er
+        # ingen historie.
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["sparkline mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"sparkline item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"sparkline item {i} mangler label")
+                continue
+            vaerdier = x.get("values") if isinstance(x.get("values"), list) else []
+            if len(vaerdier) > _SPARKLINE_MAX_PUNKTER:
+                fejl.append(f"sparkline item {i} har {len(vaerdier)} punkter, kun {_SPARKLINE_MAX_PUNKTER} vises")
+            if len([v for v in vaerdier if _endeligt_tal(v)]) < 2:
+                fejl.append(f"sparkline item {i} har under 2 gyldige tal")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["sparkline har ingen brugbare rækker"]
+        if len(items) > _SPARKLINE_MAX_ITEMS:
+            fejl.append(f"sparkline har {len(items)} items, kun {_SPARKLINE_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "statdelta":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["statdelta mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"statdelta item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"statdelta item {i} mangler label")
+            elif not (_tekst(x.get("value")) or _endeligt_tal(x.get("value"))):
+                fejl.append(f"statdelta item {i} mangler value")
+            else:
+                brugbare += 1
+            retning = x.get("direction")
+            if retning not in (None, "", "up", "down", "flat"):
+                fejl.append(f"statdelta item {i} har ukendt direction")
+        if not brugbare:
+            return "død", fejl or ["statdelta har ingen brugbare items"]
+        if len(items) > _STATDELTA_MAX_ITEMS:
+            fejl.append(f"statdelta har {len(items)} items, kun {_STATDELTA_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "emptystate":
+        # Tom data må ikke ligne en fejl. Med `loading: true` tegner klienten
+        # et skelett; uden viser den forklaringen. En tom flade uden tekst
+        # ville være præcis den fejl den findes for at forhindre.
+        if not (_tekst(data.get("title")) or _tekst(data.get("body"))):
+            return "død", ["emptystate mangler title og body"]
+        return "ok", []
+
+    if typ == "citation":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["citation mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"citation item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("source")):
+                fejl.append(f"citation item {i} mangler source")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["citation har ingen brugbare kilder"]
+        if len(items) > _CITATION_MAX_ITEMS:
+            fejl.append(f"citation har {len(items)} items, kun {_CITATION_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "followup":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["followup mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"followup item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"followup item {i} mangler label")
+            elif not _tekst(x.get("prompt")):
+                fejl.append(f"followup item {i} mangler prompt")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["followup har ingen brugbare forslag"]
+        if len(items) > _FOLLOWUP_MAX_ITEMS:
+            fejl.append(f"followup har {len(items)} items, kun {_FOLLOWUP_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "agenda":
+        items = data.get("items") if isinstance(data.get("items"), list) else []
+        if not items:
+            return "død", ["agenda mangler items"]
+        brugbare = 0
+        for i, x in enumerate(items):
+            if not isinstance(x, dict):
+                fejl.append(f"agenda item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("time")):
+                fejl.append(f"agenda item {i} mangler time")
+            elif not _tekst(x.get("title")):
+                fejl.append(f"agenda item {i} mangler title")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["agenda har ingen brugbare punkter"]
+        if len(items) > _AGENDA_MAX_ITEMS:
+            fejl.append(f"agenda har {len(items)} punkter, kun {_AGENDA_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "mapview":
+        # Forskellen til `map`: her TEGNES punkterne (lat/lon normaliseret i et
+        # SVG-koordinatsystem), så hvert punkt skal have gyldige koordinater —
+        # en adresse alene kan ikke placeres.
+        punkter = data.get("points") if isinstance(data.get("points"), list) else []
+        if not punkter:
+            return "død", ["mapview mangler points"]
+        brugbare = 0
+        navne = set()
+        for i, p in enumerate(punkter):
+            if not isinstance(p, dict):
+                fejl.append(f"mapview punkt {i} er ikke et objekt")
+                continue
+            lat, lon = p.get("latitude"), p.get("longitude")
+            if not (_endeligt_tal(lat) and _endeligt_tal(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+                fejl.append(f"mapview punkt {i} mangler gyldige koordinater")
+                continue
+            label = _tekst(p.get("label"))
+            if label:
+                navne.add(label)
+            brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["mapview har ingen brugbare punkter"]
+        if len(punkter) > _MAPVIEW_MAX_PUNKTER:
+            fejl.append(f"mapview har {len(punkter)} punkter, kun {_MAPVIEW_MAX_PUNKTER} vises")
+        rute = data.get("route") if isinstance(data.get("route"), list) else []
+        if len(rute) > _MAPVIEW_MAX_RUTE:
+            fejl.append(f"mapview rute har {len(rute)} punkter, kun {_MAPVIEW_MAX_RUTE} vises")
+        for i, navn in enumerate(rute):
+            if _tekst(navn) not in navne:
+                fejl.append(f"mapview rute {i} peger på ukendt punkt")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "chart":

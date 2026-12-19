@@ -27,6 +27,13 @@ export const KATALOG: Record<string, unknown> = {
   calendar: { type: 'calendar', title: 'Møder', year: 2026, month: 12, marks: [{ day: 19, label: 'Release' }] },
   network: { type: 'network', title: 'Netværk', nodes: [{ id: 'api', label: 'API' }, { id: 'db', label: 'DB' }], edges: [{ from: 'api', to: 'db', label: 'læser' }] },
   map: { type: 'map', title: 'Kort', points: [{ label: 'Her', address: 'København', latitude: 55.6, longitude: 12.5 }, { label: 'Der', address: 'Aarhus' }] },
+  sparkline: { type: 'sparkline', title: 'Gnist', items: [{ label: 'Fart', values: [10, 20, 30], detail: 'stigende' }] },
+  statdelta: { type: 'statdelta', title: 'Vækst', items: [{ label: 'Brug', value: '1.234', delta: '+4,2 %', direction: 'up' }] },
+  emptystate: { type: 'emptystate', title: 'Tom', body: 'Ingen rækker endnu' },
+  citation: { type: 'citation', title: 'Kilder', items: [{ source: 'surface_tools.py', quote: 'Reglen' }] },
+  followup: { type: 'followup', title: 'Næste', items: [{ label: 'Kør testen', prompt: 'Kør testen' }] },
+  agenda: { type: 'agenda', title: 'Dag', items: [{ time: '09:30', title: 'Møde', detail: 'Med Mikkel' }] },
+  mapview: { type: 'mapview', title: 'Rute', points: [{ label: 'Her', latitude: 55.6, longitude: 12.5, address: 'København' }, { label: 'Der', latitude: 56.15, longitude: 10.2 }], route: ['Her', 'Der'] },
 }
 
 export const HELE_KATALOG: Record<string, unknown> = {

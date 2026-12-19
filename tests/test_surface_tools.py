@@ -180,6 +180,13 @@ ALLE_BLADTYPER = frozenset(
         "calendar",
         "network",
         "map",
+        "sparkline",
+        "statdelta",
+        "emptystate",
+        "citation",
+        "followup",
+        "agenda",
+        "mapview",
     }
 )
 
@@ -375,6 +382,63 @@ NYE_FLADE_CASES: list[tuple[str, str, dict]] = [
             ],
         },
     ),
+    (
+        "sparkline",
+        "sparkline",
+        {
+            "title": "Gnist",
+            "items": [{"label": "Fart", "values": [10, 20, 30], "detail": "stigende"}],
+        },
+    ),
+    (
+        "statdelta",
+        "statdelta",
+        {
+            "title": "Vækst",
+            "items": [
+                {"label": "Brug", "value": "1.234", "delta": "+4,2 %", "direction": "up"},
+                {"label": "Fejl", "value": "3", "delta": "-1", "direction": "down"},
+            ],
+        },
+    ),
+    (
+        "emptystate",
+        "emptystate",
+        {"title": "Tom", "body": "Ingen rækker endnu"},
+    ),
+    (
+        "citation",
+        "citation",
+        {"title": "Kilder", "items": [{"source": "surface_tools.py", "quote": "Reglen"}]},
+    ),
+    (
+        "followup",
+        "followup",
+        {
+            "title": "Næste",
+            "items": [
+                {"label": "Kør testen", "prompt": "Kør testen"},
+                {"label": "Vis diffen", "prompt": "Vis diffen"},
+            ],
+        },
+    ),
+    (
+        "agenda",
+        "agenda",
+        {"title": "Dag", "items": [{"time": "09:30", "title": "Møde", "detail": "Med Mikkel"}]},
+    ),
+    (
+        "mapview",
+        "mapview",
+        {
+            "title": "Rute",
+            "points": [
+                {"label": "Her", "latitude": 55.6, "longitude": 12.5, "address": "København"},
+                {"label": "Der", "latitude": 56.15, "longitude": 10.2},
+            ],
+            "route": ["Her", "Der"],
+        },
+    ),
 ]
 
 EKSISTERENDE_FLADE_PAYLOADS: dict[str, dict] = {
@@ -406,7 +470,7 @@ def _extract_json_from_blok(blok: str) -> dict:
 def test_alle_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
     assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_BLADTYPER
     assert VALGBARE_FLADER.isdisjoint(UDELADTE_FLADER)
-    assert len(VALGBARE_FLADER) == 26
+    assert len(VALGBARE_FLADER) == 33
     assert set(UDELADTE_FLADER) == {"box", "tabs", "tool"}
     for flade, grund in UDELADTE_FLADER.items():
         assert grund.strip(), f"mangler begrundelse for udeladt flade: {flade}"

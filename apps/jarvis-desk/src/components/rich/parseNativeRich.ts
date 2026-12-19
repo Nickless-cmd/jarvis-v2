@@ -102,6 +102,15 @@ export type NativeSpec =
   | { type: 'calendar'; title: string; year: number; month: number; marks: Array<{ day: number; label: string }> }
   | { type: 'network'; title: string; nodes: Array<{ id: string; label: string }>; edges: Array<{ from: string; to: string; label: string }> }
   | { type: 'map'; title: string; points: Array<{ label: string; address: string; latitude?: number; longitude?: number }> }
+  // Femte bølge (19/12-2026): gnistlinje · tal med retning · tom-tilstand ·
+  // kilder · næste skridt · dagsorden · kortvisning med rute.
+  | { type: 'sparkline'; title: string; items: Array<{ label: string; values: number[]; detail: string }> }
+  | { type: 'statdelta'; title: string; items: Array<{ label: string; value: string; delta: string; direction: 'up' | 'down' | 'flat'; detail: string }> }
+  | { type: 'emptystate'; title: string; body: string; loading: boolean }
+  | { type: 'citation'; title: string; items: Array<{ source: string; id: string; quote: string; href: string }> }
+  | { type: 'followup'; title: string; items: Array<{ label: string; prompt: string }> }
+  | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
+  | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
   // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
   // `beslutningsvalg` er genveje over de primitive typer, så jeg kan vælge et
   // færdigt produkt ved navn i stedet for at komponere. De har bevidst INGEN
@@ -136,6 +145,15 @@ const CALENDAR_MAX_MARKS = 31
 const NETWORK_MAX_NODER = 12
 const NETWORK_MAX_KANTER = 20
 const MAP_MAX_PUNKTER = 8
+// Femte bølge (19/12-2026). Skal matche `_SPARKLINE_MAX_ITEMS` m.fl. i guarden.
+const SPARKLINE_MAX_ITEMS = 6
+const SPARKLINE_MAX_PUNKTER = 30
+const STATDELTA_MAX_ITEMS = 8
+const CITATION_MAX_ITEMS = 12
+const FOLLOWUP_MAX_ITEMS = 6
+const AGENDA_MAX_ITEMS = 12
+const MAPVIEW_MAX_PUNKTER = 8
+const MAPVIEW_MAX_RUTE = 8
 
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
@@ -293,6 +311,72 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, address, latitude, longitude }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return points.length ? { type, title, points } : null
+  }
+  if (type === 'sparkline') {
+    const items = list(raw.items, SPARKLINE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      const values = (Array.isArray(x.values) ? x.values : []).map((v) => tal(v))
+        .filter((v): v is number => v !== null).slice(0, SPARKLINE_MAX_PUNKTER)
+      if (!label || values.length < 2) return null
+      return { label, values, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'statdelta') {
+    const items = list(raw.items, STATDELTA_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 80)
+      const vaerdi = text(x.value, 120) || (typeof x.value === 'number' && Number.isFinite(x.value) ? String(x.value) : '')
+      if (!label || !vaerdi) return null
+      const retning = String(x.direction)
+      const direction: 'up' | 'down' | 'flat' = retning === 'up' || retning === 'down' ? retning : 'flat'
+      return { label, value: vaerdi, delta: text(x.delta, 60), direction, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'emptystate') {
+    const body = text(raw.body, 1200)
+    if (!title && !body) return null
+    return { type, title, body, loading: raw.loading === true }
+  }
+  if (type === 'citation') {
+    const items = list(raw.items, CITATION_MAX_ITEMS).map((x, i) => {
+      const source = text(x.source, 300)
+      if (!source) return null
+      const idTal = tal(x.id)
+      return { source, id: idTal !== null ? String(Math.floor(idTal)) : String(i + 1), quote: text(x.quote, 600), href: text(x.href, 500) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'followup') {
+    const items = list(raw.items, FOLLOWUP_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 80)
+      const prompt = text(x.prompt, 600)
+      return label && prompt ? { label, prompt } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'agenda') {
+    const items = list(raw.items, AGENDA_MAX_ITEMS).map((x) => {
+      const tid = text(x.time, 40)
+      const titel = text(x.title, 160)
+      return tid && titel ? { time: tid, title: titel, detail: text(x.detail, 400) } : null
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'mapview') {
+    const points = list(raw.points, MAPVIEW_MAX_PUNKTER).map((p) => {
+      const latitude = tal(p.latitude)
+      const longitude = tal(p.longitude)
+      if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null
+      const label = text(p.label, 120)
+      if (!label) return null
+      return { label, latitude, longitude, address: text(p.address, 300) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    if (!points.length) return null
+    const kendte = new Set(points.map((p) => p.label))
+    const route = (Array.isArray(raw.route) ? raw.route : []).map((r) => text(r, 120))
+      .filter((r) => kendte.has(r)).slice(0, MAPVIEW_MAX_RUTE)
+    return { type, title, points, route }
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)

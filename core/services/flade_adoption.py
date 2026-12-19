@@ -45,6 +45,7 @@ _KENDTE_TYPER = frozenset({
     "maaling-over-tid", "beslutningsvalg", "location", "html", "_uparsebar",
     "gauge", "heatmap", "board",
     "checklist", "searchtable", "calendar", "network", "map",
+    "sparkline", "statdelta", "emptystate", "citation", "followup", "agenda", "mapview",
 })
 _KENDTE_FELTER = frozenset({
     "title", "body", "tone", "children", "items", "label", "value", "description", "text",

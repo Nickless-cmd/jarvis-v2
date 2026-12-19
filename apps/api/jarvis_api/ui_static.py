@@ -40,7 +40,11 @@ class DeskUiFiles(StaticFiles):
             if _HASHED_ASSET.fullmatch(path) else "no-cache"
         )
         media_type = str(getattr(response, "media_type", "") or "").lower()
-        if media_type.startswith("text/html") or path.endswith(".html") or path in ("", "nexus-client", "nexus-client/"):
+        # Rod-stien "/" normaliseres til "." af StaticFiles, og et 304-svar har
+        # ingen media_type. Begge skal bære CSP'en: ellers beholder browseren
+        # den politik der stod i sit cachede 200-svar — målt 19/12-2026, hvor
+        # et 304 uden header holdt youtube-iframen blokeret efter CSP-fixet.
+        if media_type.startswith("text/html") or path.endswith(".html") or path in ("", ".", "nexus-client", "nexus-client/"):
             # Bloker baade ekstern og same-origin iframe-selvnavigation paa
             # web/PWA-vaerten (bevarer srcdoc og FilPreview's blob:-iframes).
             response.headers.setdefault("Content-Security-Policy", "frame-src blob: https://www.youtube-nocookie.com")

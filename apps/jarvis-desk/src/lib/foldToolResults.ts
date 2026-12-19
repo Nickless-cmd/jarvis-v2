@@ -21,6 +21,8 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       && typeof b.id === 'string' && /^card-[0-9a-f]{32}$/.test(b.id)
       && typeof b.name === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(b.name)
       && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 60
+      // Kontroltegnene er hele pointen: etiketten maa ikke baere dem.
+      // eslint-disable-next-line no-control-regex
       && b.label.trim() === b.label && !/[<>\u0000-\u001f]/.test(b.label)
       && typeof b.result === 'string' && b.result.length <= 4000) {
       if (!erKendtKatalogVersion(b.catalog_version)) {

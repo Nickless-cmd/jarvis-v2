@@ -81,7 +81,7 @@ describe('flyttede blokke (37)', () => {
   it('en korrektion følger block_id til blokkens NYE position — ikke det gamle indeks', () => {
     // B blev født på indeks 2; derefter fødes A på indeks 0. Korrektionen til B
     // rammer B (nu med en anden nabo/position), og aldrig A med samme tekst.
-    let s = kør([msgStart('r1'), start(2, 'B', 'final_answer'), delta(2, SAMME), start(0, 'A', 'commentary'), delta(0, SAMME)])
+    const s = kør([msgStart('r1'), start(2, 'B', 'final_answer'), delta(2, SAMME), start(0, 'A', 'commentary'), delta(0, SAMME)])
     const rettet = kør([korrektion('B', '42', '43', 10, 12)], s)
     expect(tekster(rettet)[0]).toBe(SAMME)
     expect(tekster(rettet)[2]).toBe('Tallet er 43.')

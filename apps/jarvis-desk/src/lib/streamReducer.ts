@@ -743,6 +743,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           || typeof p.id !== 'string' || !/^card-[0-9a-f]{32}$/.test(p.id)
           || typeof p.name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(p.name)
           || typeof p.label !== 'string' || p.label.length === 0 || p.label.length > 60
+          // Kontroltegnene er hele pointen: etiketten maa ikke baere dem.
+          // eslint-disable-next-line no-control-regex
           || p.label.trim() !== p.label || /[<>\u0000-\u001f]/.test(p.label)
           || typeof p.result !== 'string' || p.result.length > 4000 || state.blocks[p.index]) return state
         const blocks = state.blocks.slice()

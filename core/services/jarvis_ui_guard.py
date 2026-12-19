@@ -1130,6 +1130,38 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                     continue
             elif art == "toggle":
                 pass
+            elif art == "input":
+                # Arkitektur-gab 3 (19/12/2026): formen validerede intet.
+                # `input` er det tekstfelt reglerne håndhæves på — guarden
+                # afviser de regler den ikke selv kan efterprøve.
+                regler: list[str] = []
+                for flag in ("required", "numeric", "email"):
+                    if flag in f and not isinstance(f.get(flag), bool):
+                        regler.append(f"har {flag} der ikke er true/false")
+                moenster = f.get("pattern")
+                if moenster is not None:
+                    if not isinstance(moenster, str) or not moenster or len(moenster) > 200:
+                        regler.append("har et pattern der ikke er en tekst (max 200 tegn)")
+                    else:
+                        try:
+                            re.compile(moenster)
+                        except re.error:
+                            regler.append("har et pattern der ikke er en gyldig regex")
+                min_l, max_l = f.get("minLength"), f.get("maxLength")
+                for navn, v in (("minLength", min_l), ("maxLength", max_l)):
+                    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 0):
+                        regler.append(f"har {navn} der ikke er et helt tal >= 0")
+                if (
+                    isinstance(min_l, int) and not isinstance(min_l, bool)
+                    and isinstance(max_l, int) and not isinstance(max_l, bool)
+                    and min_l > max_l
+                ):
+                    regler.append("har minLength større end maxLength")
+                if "value" in f and not isinstance(f.get("value"), str):
+                    regler.append("har en value der ikke er tekst")
+                if regler:
+                    fejl.append(f"form felt {i} " + "; ".join(regler))
+                    continue
             else:
                 fejl.append(f"form felt {i} har ukendt kind: {art or '(mangler)'}")
                 continue

@@ -5,6 +5,7 @@ import { RenderAckContext } from '../../lib/renderAckContext'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react'
 import { openExternalUrl } from '../../lib/host'
 import { interpolérUdtryk } from '../../lib/udtryk'
+import { validerFelt } from '../../lib/formValidering'
 import { parseNativeRichProgram, type NativeSpec } from './parseNativeRich'
 export { parseNativeRichProgram, parseNativeRichSpec } from './parseNativeRich'
 export type { NativeSpec } from './parseNativeRich'
@@ -144,6 +145,17 @@ export function NativeRichBlock({
   // ikke arver den forrige beskedens redigering.
   const [redigeret, setRedigeret] = useState<NativeSpec | null>(null)
   useEffect(() => { setRedigeret(null) }, [code])
+  // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · pip · fuldskærm.
+  // Klassen lægges på den SAMME wrapper, så fladens lokale state (control,
+  // form, scene) overlever at den åbnes ud — en kopi i et overlay ville miste
+  // slidernes værdier og tvinge brugeren til at starte forfra.
+  const [visningstilstand, setVisningstilstand] = useState<'inline' | 'pip' | 'fuldskaerm'>('inline')
+  useEffect(() => {
+    if (visningstilstand === 'inline') return
+    const paaTast = (e: KeyboardEvent) => { if (e.key === 'Escape') setVisningstilstand('inline') }
+    document.addEventListener('keydown', paaTast)
+    return () => document.removeEventListener('keydown', paaTast)
+  }, [visningstilstand])
   // Hooken SKAL stå før alle betingede returns nedenfor — samme krav som de
   // øvrige. Den læser den ydre præsentationskontekst og beriger den med
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
@@ -203,7 +215,7 @@ export function NativeRichBlock({
   const nøgle = sidst.current?.code ?? code
   return (
     <>
-      <div className="flade-ankomst" key={nøgle} ref={domRef}
+      <div className={`flade-ankomst${visningstilstand === 'fuldskaerm' ? ' flade-ankomst--fuldskaerm' : visningstilstand === 'pip' ? ' flade-ankomst--pip' : ''}`} key={nøgle} ref={domRef}
         data-flade-noder={JSON.stringify(toolNoegler(redigeret ?? visning.spec))}>
         <FladeRollbackContext.Provider value={rollbackHandtag}>
           <FladePraesentationContext.Provider
@@ -227,6 +239,20 @@ export function NativeRichBlock({
             ) : null}
           </FladePraesentationContext.Provider>
         </FladeRollbackContext.Provider>
+        {!isSourceStreaming ? (
+          <div className="flade-visningstilstande" role="group" aria-label="Visningstilstand">
+            <button type="button" className="flade-visning-knap"
+              aria-pressed={visningstilstand === 'pip'}
+              onClick={() => setVisningstilstand((v) => (v === 'pip' ? 'inline' : 'pip'))}>
+              {visningstilstand === 'pip' ? 'Luk pip' : 'Pip'}
+            </button>
+            <button type="button" className="flade-visning-knap"
+              aria-pressed={visningstilstand === 'fuldskaerm'}
+              onClick={() => setVisningstilstand((v) => (v === 'fuldskaerm' ? 'inline' : 'fuldskaerm'))}>
+              {visningstilstand === 'fuldskaerm' ? 'Luk fuldskærm' : 'Fuldskærm'}
+            </button>
+          </div>
+        ) : null}
       </div>
       {status ? <div className="flade-status">{status}</div> : null}
       <FladeTaleTekst tekst={status ?? ''} />
@@ -1239,7 +1265,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       for (const f of spec.fields) {
         if (f.kind === 'text') continue
         if (f.kind === 'slider') kontekst[f.bind] = talV(f.bind, f.value)
-        else if (f.kind === 'select') kontekst[f.bind] = tekstV(f.bind, f.value)
+        else if (f.kind === 'select' || f.kind === 'input') kontekst[f.bind] = tekstV(f.bind, f.value)
         else kontekst[f.bind] = boolV(f.bind, f.value)
       }
       return interpolérUdtryk(s, kontekst).tekst
@@ -1276,6 +1302,24 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
               {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
           </label>
+          if (f.kind === 'input') {
+            const vaerdi = tekstV(f.bind, f.value)
+            const fejl = validerFelt(vaerdi, f)
+            return <label className="native-form-input" key={`${f.bind}-${i}`}>
+              <span className="native-control-label">{f.label}</span>
+              <input type="text" value={vaerdi} placeholder={f.placeholder || undefined}
+                aria-invalid={fejl ? true : undefined}
+                onChange={(e) => {
+                  const v = e.currentTarget.value
+                  setKontrolVaerdi((forrige) => {
+                    const naeste = { ...forrige, [f.bind]: v }
+                    gemState(naeste)
+                    return naeste
+                  })
+                }} />
+              {fejl ? <small className="native-form-fejl" role="status">{fejl}</small> : null}
+            </label>
+          }
           return <label className="native-form-toggle" key={`${f.bind}-${i}`}>
             <input type="checkbox" checked={boolV(f.bind, f.value)}
               onChange={(e) => {

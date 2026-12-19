@@ -45,6 +45,7 @@ const RESERVERET = new Set(['state'])
  *  valutakurs vi ikke har, og en gættet kurs er værre end ingen. */
 const FUNKTIONER = new Set([
   'round', 'pow', 'slice', 'keys', 'all', 'formatSigFigs', 'expr',
+  'formatNumber', 'formatCurrency', 'formatDate', 'pluralize',
 ])
 
 /** Hvor dybt `expr()` må kalde `expr()`. Uden loftet kunne en flade få
@@ -229,6 +230,18 @@ function somTekst(v: unknown): string {
   return String(v)
 }
 
+/** Dansk talformat: punktum som tusindtalsseparator, komma som decimal. */
+function danskTal(n: number, decimaler?: number): string {
+  const fast = decimaler !== undefined
+    ? n.toFixed(decimaler)
+    : Math.abs(n) >= 1e21 || (Math.abs(n) < 1e-6 && n !== 0) ? n.toFixed(10) : String(n)
+  const negativ = fast.startsWith('-')
+  const udenTegn = negativ ? fast.slice(1) : fast
+  const [hel = '', brøk] = udenTegn.split('.')
+  const grupperet = hel.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return `${negativ ? '-' : ''}${grupperet}${brøk !== undefined ? `,${brøk}` : ''}`
+}
+
 function kaldFunktion(navn: string, args: unknown[], advarsler: Advarsel[], dybde: number): unknown {
   switch (navn) {
     case 'round': {
@@ -288,6 +301,43 @@ function kaldFunktion(navn: string, args: unknown[], advarsler: Advarsel[], dybd
       const potens = Math.floor(Math.log10(Math.abs(n)))
       const faktor = 10 ** (d - 1 - potens)
       return Math.round(n * faktor) / faktor
+    }
+    case 'formatNumber': {
+      const n = somTal(args[0], advarsler, 'formatNumber()')
+      let d: number | undefined
+      if (args.length > 1) {
+        const raa = args[1]
+        if (erTal(raa) && Number.isInteger(raa) && raa >= 0 && raa <= 6) d = raa
+        else advarsler.push(`formatNumber() ignored invalid decimals: "${String(raa)}"`)
+      }
+      return danskTal(n, d)
+    }
+    case 'formatCurrency': {
+      const n = somTal(args[0], advarsler, 'formatCurrency()')
+      const kode = args.length > 1 ? somTekst(args[1]).toUpperCase() : 'DKK'
+      const symbol: Record<string, string> = { DKK: ' kr.', EUR: ' €', USD: ' $' }
+      return `${danskTal(n, 2)}${symbol[kode] ?? ` ${kode}`}`
+    }
+    case 'formatDate': {
+      const raa = somTekst(args[0])
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raa)
+      const dag = m ? Number(m[3]) : 0
+      const maaned = m ? Number(m[2]) : 0
+      if (!m || maaned < 1 || maaned > 12 || dag < 1 || dag > 31) {
+        advarsler.push(`formatDate(): "${raa}" er ikke en ISO-dato — returneret uændret`)
+        return args[0]
+      }
+      const stil = args.length > 1 ? somTekst(args[1]) : 'lang'
+      if (stil === 'kort') return `${dag}.${maaned}.${m[1]}`
+      if (stil === 'iso') return `${m[1]}-${m[2]}-${m[3]}`
+      const navne = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december']
+      return `${dag}. ${navne[maaned - 1]} ${m[1]}`
+    }
+    case 'pluralize': {
+      const n = somTal(args[0], advarsler, 'pluralize()')
+      const ental = somTekst(args[1])
+      const flertal = args.length > 2 ? somTekst(args[2]) : `${ental}r`
+      return n === 1 ? ental : flertal
     }
     case 'expr': {
       // `expr()` evaluerer en STRENG som et nyt udtryk. Den findes i DIL, og

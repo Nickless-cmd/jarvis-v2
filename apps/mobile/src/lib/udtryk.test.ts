@@ -80,6 +80,29 @@ describe('den lukkede funktionsliste', () => {
     expect(vurderUdtryk('formatSigFigs(0.00123456, 2)', ctx).vaerdi).toBe(0.0012)
   })
 
+  it('formatNumber grupperer med dansk tusindtalsseparator', () => {
+    expect(vurderUdtryk('formatNumber(1234.5)', ctx).vaerdi).toBe('1.234,5')
+    expect(vurderUdtryk('formatNumber(1234.567, 2)', ctx).vaerdi).toBe('1.234,57')
+  })
+
+  it('formatCurrency', () => {
+    expect(vurderUdtryk('formatCurrency(1234.5)', ctx).vaerdi).toBe('1.234,50 kr.')
+    expect(vurderUdtryk('formatCurrency(1234.5, "EUR")', ctx).vaerdi).toBe('1.234,50 €')
+  })
+
+  it('formatDate giver en dansk dato og degraderer på skrald', () => {
+    expect(vurderUdtryk('formatDate("2026-12-19")', ctx).vaerdi).toBe('19. december 2026')
+    expect(vurderUdtryk('formatDate("2026-12-19", "kort")', ctx).vaerdi).toBe('19.12.2026')
+    const r = vurderUdtryk('formatDate("ikke en dato")', ctx)
+    expect(r.vaerdi).toBe('ikke en dato')
+    expect(r.advarsler.join(' ')).toContain('formatDate')
+  })
+
+  it('pluralize vælger ental ved 1 og flertal ellers', () => {
+    expect(vurderUdtryk('pluralize(1, "dag", "dage")', ctx).vaerdi).toBe('dag')
+    expect(vurderUdtryk('pluralize(3, "dag", "dage")', ctx).vaerdi).toBe('dage')
+  })
+
   it('expr evaluerer en streng som et nyt udtryk', () => {
     expect(vurderUdtryk('expr("seats * 2")', ctx).vaerdi).toBe(24)
   })

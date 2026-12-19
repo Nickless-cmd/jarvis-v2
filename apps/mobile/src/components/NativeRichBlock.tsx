@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react-native'
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
@@ -9,6 +9,7 @@ import { FladeDeferredTurnContext } from '../lib/fladeDeferredTurn'
 import type { DeferredToolUdfald } from '../lib/fladeHandling'
 import { lineDiff } from '../lib/diff'
 import { interpolérUdtryk } from '../lib/udtryk'
+import { validerFelt } from '../lib/formValidering'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
 import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
@@ -66,6 +67,7 @@ export type NativeSpec =
       | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
       | { kind: 'select'; bind: string; label: string; options: string[]; value: string }
       | { kind: 'toggle'; bind: string; label: string; value: boolean }
+      | { kind: 'input'; bind: string; label: string; value: string; placeholder: string; required: boolean; numeric: boolean; email: boolean; pattern: string; minLength: number; maxLength: number }
       | { kind: 'text'; text: string }
     > }
   | { type: 'tree'; title: string; items: Array<{ name: string; kind: 'dir' | 'file'; depth: number; note: string }> }
@@ -496,6 +498,21 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
         return { kind: 'select' as const, bind, label, options, value: options.includes(val) ? val : options[0] ?? '' }
       }
       if (art === 'toggle') return { kind: 'toggle' as const, bind, label, value: x.value === true }
+      if (art === 'input') {
+        const minL = tal(x.minLength)
+        const maxL = tal(x.maxLength)
+        return {
+          kind: 'input' as const, bind, label,
+          value: text(x.value, 300),
+          placeholder: text(x.placeholder, 120),
+          required: x.required === true,
+          numeric: x.numeric === true,
+          email: x.email === true,
+          pattern: text(x.pattern, 200),
+          minLength: minL !== null && minL >= 0 ? Math.trunc(minL) : 0,
+          maxLength: maxL !== null && maxL >= 0 ? Math.trunc(maxL) : 0,
+        }
+      }
       return null
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return fields.some((f) => f.kind !== 'text') ? { type, title, fields } : null
@@ -668,12 +685,31 @@ export function NativeRichBlock({
     if (fundet.length) logRenderbeslutning('settle-afvigelse', code)
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
   const styles = useStyles(makeStyles)
+  // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · fuldskærm.
+  // Hooken staar foer den betingede return nedenfor — ellers skifter
+  // hook-raekkefoelgen med fladetypen og React kaster ved naeste render.
+  const [fuldskaerm, setFuldskaerm] = useState(false)
   if (!visning.spec) return <>{fallbackNode}</>
   const status = fladeStatus({ isSourceStreaming, hostMessageIsStreaming, fallback: visning.fallback, afvigelser })
   return (
     <View>
       <FladeNode spec={visning.spec} />
       {status ? <Text style={styles.muted} accessibilityLiveRegion="polite">{status}</Text> : null}
+      {!isSourceStreaming ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Vis i fuldskærm"
+          onPress={() => setFuldskaerm(true)} style={styles.visKnap}>
+          <Text style={styles.muted}>Fuldskærm</Text>
+        </Pressable>
+      ) : null}
+      <Modal visible={fuldskaerm} animationType="slide" onRequestClose={() => setFuldskaerm(false)}>
+        <View style={styles.fuldskaermRamme}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Luk fuldskærm"
+            onPress={() => setFuldskaerm(false)} style={styles.visKnap}>
+            <Text style={styles.muted}>Luk</Text>
+          </Pressable>
+          <ScrollView><FladeNode spec={visning.spec} /></ScrollView>
+        </View>
+      </Modal>
     </View>
   )
 }
@@ -1397,7 +1433,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       for (const f of spec.fields) {
         if (f.kind === 'text') continue
         if (f.kind === 'slider') kontekst[f.bind] = talV(f.bind, f.value)
-        else if (f.kind === 'select') kontekst[f.bind] = tekstV(f.bind, f.value)
+        else if (f.kind === 'select' || f.kind === 'input') kontekst[f.bind] = tekstV(f.bind, f.value)
         else kontekst[f.bind] = boolV(f.bind, f.value)
       }
       return interpolérUdtryk(s, kontekst).tekst
@@ -1436,6 +1472,18 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                   <Text style={[styles.controlTrinTekst, o === nu && styles.controlTrinTekstValgt]}>{o}</Text>
                 </Pressable>
               ))}</View>
+            </View>
+          }
+          if (f.kind === 'input') {
+            const vaerdi = tekstV(f.bind, f.value)
+            const fejl = validerFelt(vaerdi, f)
+            return <View key={`${f.bind}-${i}`} style={styles.controlFelt}>
+              <Text style={styles.muted}>{f.label}</Text>
+              <TextInput value={vaerdi} placeholder={f.placeholder || undefined}
+                accessibilityLabel={f.label}
+                onChangeText={(v) => setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: v }))}
+                style={styles.formInput} />
+              {fejl ? <Text style={styles.formFejl} accessibilityLiveRegion="polite">{fejl}</Text> : null}
             </View>
           }
           const til = boolV(f.bind, f.value)
@@ -1532,6 +1580,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   buttonText: { color: t.color.fg1, fontWeight: '700' }, pressed: { opacity: .7 }, mapButton: { alignSelf: 'flex-start', marginTop: t.spacing.sm },
   controlFelter: { gap: t.spacing.sm },
   controlFelt: { gap: 4 },
+  formInput: { minHeight: 44, borderWidth: 1, borderColor: t.color.line, borderRadius: t.radius.md, paddingHorizontal: 10, paddingVertical: 8, color: t.color.fg1, backgroundColor: t.color.bg2 },
+  formFejl: { color: t.color.error, fontSize: 12 },
+  visKnap: { alignSelf: 'flex-start', paddingVertical: 6 },
+  fuldskaermRamme: { flex: 1, padding: t.spacing.md, backgroundColor: t.color.bg0 },
   controlSkinne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   controlTrin: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.color.line, borderRadius: t.radius.md, backgroundColor: t.color.bg2 },
   controlTrinValgt: { borderColor: t.color.accent, backgroundColor: t.color.bg1 },

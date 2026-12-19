@@ -211,7 +211,9 @@ describe('NativeRichBlock', () => {
     // prøven bestod med den brækkede kode. Målt, ikke antaget.
     const kilde = readFileSync(resolve(process.cwd(), 'src/components/rich/NativeRichBlock.tsx'), 'utf8')
     expect(kilde).not.toMatch(/setKontrolVaerdi\(\(forrige\)\s*=>\s*\(\{[^}]*e\.currentTarget/)
-    expect(kilde.match(/const v = e\.currentTarget\.(value|checked)/g) ?? []).toHaveLength(2)
+    // (19/12/2026) Tre nu: select, toggle og form-input — alle læser værdien
+    // ud af eventet FØR state-kaldet.
+    expect(kilde.match(/const v = e\.currentTarget\.(value|checked)/g) ?? []).toHaveLength(3)
 
     const send = vi.fn()
     const form = JSON.stringify({

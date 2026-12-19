@@ -1212,6 +1212,45 @@ button.sidebar-group svg { flex: none; opacity: .7; }
   .flade-vaerktoejer:has(.flade-vaerktoej-menu) { opacity: 1; pointer-events: auto; }
 }
 .flade-vaerktoej-rack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Visningstilstande (arkitektur-gab 1, 19/12/2026): fladen kan åbnes ud.
+   Fuldskærm dækker viewporten; pip er en lille flydende rude i hjørnet. */
+.flade-ankomst--fuldskaerm {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: auto;
+  padding: 24px;
+  background: var(--bg-0);
+}
+.flade-ankomst--pip {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  width: min(420px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+}
+.flade-visningstilstande { display: flex; gap: 6px; margin-top: 6px; }
+.flade-visning-knap {
+  min-height: 26px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 0.8em;
+  line-height: 1;
+  cursor: pointer;
+}
+.flade-visning-knap:hover { color: var(--fg-0); }
+.flade-visning-knap[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .flade-vaerktoej-menu-holder { position: relative; display: inline-flex; }
 .flade-vaerktoej-knap {
   min-height: 30px;
@@ -1304,6 +1343,12 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-form-select { display: flex; flex-direction: column; gap: 5px; }
 .native-form-select select { min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2); color: var(--fg-0); font: inherit; font-size: 0.94em; }
 .native-form-select select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* `form`-`input` (arkitektur-gab 3, 19/12/2026): tekstfeltet med lokal validering. */
+.native-form-input { display: flex; flex-direction: column; gap: 5px; }
+.native-form-input input { min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2); color: var(--fg-0); font: inherit; font-size: 0.94em; }
+.native-form-input input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.native-form-input input[aria-invalid="true"] { border-color: var(--error-fg, #ff6b6b); }
+.native-form-fejl { color: var(--error-fg, #ff8e8e); font-size: 0.82em; }
 .native-form-toggle { display: flex; align-items: center; gap: 9px; color: var(--fg-2); font-size: 0.94em; cursor: pointer; }
 .native-form-toggle input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
 /* Berøring (acceptscenarie 72): placeret EFTER .flade-vaerktoej-knap og .native-form-select

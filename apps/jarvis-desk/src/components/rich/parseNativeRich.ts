@@ -74,6 +74,7 @@ export type NativeSpec =
       | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
       | { kind: 'select'; bind: string; label: string; options: string[]; value: string }
       | { kind: 'toggle'; bind: string; label: string; value: boolean }
+      | { kind: 'input'; bind: string; label: string; value: string; placeholder: string; required: boolean; numeric: boolean; email: boolean; pattern: string; minLength: number; maxLength: number }
       | { kind: 'text'; text: string }
     > }
   // `tree` er en FLAD liste med `depth` — ikke indlejrede børn. En indlejret form
@@ -600,6 +601,21 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
         return { kind: 'select' as const, bind, label, options, value: options.includes(val) ? val : options[0] ?? '' }
       }
       if (art === 'toggle') return { kind: 'toggle' as const, bind, label, value: x.value === true }
+      if (art === 'input') {
+        const minL = tal(x.minLength)
+        const maxL = tal(x.maxLength)
+        return {
+          kind: 'input' as const, bind, label,
+          value: text(x.value, 300),
+          placeholder: text(x.placeholder, 120),
+          required: x.required === true,
+          numeric: x.numeric === true,
+          email: x.email === true,
+          pattern: text(x.pattern, 200),
+          minLength: minL !== null && minL >= 0 ? Math.trunc(minL) : 0,
+          maxLength: maxL !== null && maxL >= 0 ? Math.trunc(maxL) : 0,
+        }
+      }
       return null
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     // Mindst ét felt med `bind`: ellers er der ingen lokal state, og fladen

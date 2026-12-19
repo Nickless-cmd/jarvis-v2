@@ -264,6 +264,25 @@ export interface StreamContextValue {
   liveReaktioner?: Record<string, string>
 }
 
+/**
+ * En transport-override (hung/reconnecting/interrupted/error) hører til ÉT run.
+ * Uden run-id kunne en forældet override overleve sit run og holde composerens
+ * send/stop-knap i «kører» (`runLever` tæller reconnecting/hung som arbejde).
+ */
+export type OverrideKind = 'hung' | 'interrupted' | 'error' | 'reconnecting'
+export interface StreamOverride { kind: OverrideKind; runId: string | null }
+
+/**
+ * Hvad override bliver når run `terminalRunId` er terminalt. Samme run → ryddet.
+ * Et ANDET (nyere) run → override urørt. Er den ene side ukendt (id'et nåede ikke
+ * frem endnu), gælder generations-hegnet i kalderen: callbacken hører til samme tur.
+ */
+export function overrideEfterTerminal(o: StreamOverride | null, terminalRunId: string | null): StreamOverride | null {
+  if (!o) return null
+  if (o.runId && terminalRunId && o.runId !== terminalRunId) return o
+  return null
+}
+
 // Konteksten bærer et LAGER, ikke selve værdien — se lib/vaerdiLager.
 export const StreamContext = createContext<VaerdiLager<StreamContextValue> | null>(null)
 
@@ -306,7 +325,11 @@ export function StreamProvider({
   const startedAtRef = useRef<number>(0)
   const [elapsedMs, setElapsedMs] = useState(0)
   // Status hung/interrupted/error/reconnecting kommer fra streamClient-handlers, ikke reducer.
-  const [override, setOverride] = useState<null | 'hung' | 'interrupted' | 'error' | 'reconnecting'>(null)
+  const [override, setOverride] = useState<StreamOverride | null>(null)
+  const saetOverride = useCallback((kind: OverrideKind) => setOverride({ kind, runId: runIdRef.current }), [])
+  /** Run `terminalRunId` er terminalt: ryd override for SAMME run, aldrig et nyere. */
+  const afslutOverride = useCallback((terminalRunId: string | null = runIdRef.current) =>
+    setOverride((o) => overrideEfterTerminal(o, terminalRunId)), [])
   // Netværks-reconnect (re-attach til det LEVENDE run via followRun — IKKE re-POST).
   const reconnectCtrlRef = useRef<{ abort: () => void } | null>(null)
   // GENERATIONER. Fase 10, kriterium 3: «fences late old-generation callbacks».
@@ -344,7 +367,7 @@ export function StreamProvider({
     connectionHealthyRef.current = false
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
     const delay = _RECONNECT_BACKOFF_MS[Math.min(reconnectAttemptRef.current, _RECONNECT_BACKOFF_MS.length - 1)]
-    setOverride('reconnecting')
+    saetOverride('reconnecting')
     const arm = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const onOnline = () => { window.removeEventListener('online', onOnline); reattach(sessionId) }
@@ -372,10 +395,10 @@ export function StreamProvider({
             const payload = (e.payload || {}) as Record<string, unknown>
             setStreamError(eventToErrorInfo(payload))
             canonical.addFromEventPayload(payload)
-            setOverride('error')
+            saetOverride('error')
           }
           if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
-          if (e.type === 'message_stop') sawStop = true
+          if (e.type === 'message_stop') { sawStop = true; if (!segmentRecovering) afslutOverride() }
           dispatch(e)
         },
         (reason) => {
@@ -385,7 +408,7 @@ export function StreamProvider({
             reattach(sessionId)
           } else if (reason === 'terminal' && sawStop) {
             reconnectAttemptRef.current = 0
-            setOverride(null)
+            afslutOverride()
             dispatch({ type: 'message_stop' } as StreamEvent)
             deskRunBridge()?.setActiveRun?.(null)
           } else if (reason === 'reconcile' || reason === 'idle') {
@@ -404,26 +427,26 @@ export function StreamProvider({
                   return
                 }
                 reconnectAttemptRef.current = 0
-                setOverride('interrupted')
+                saetOverride('interrupted')
                 deskRunBridge()?.setActiveRun?.(null)
               })
               .catch(() => {
                 if (!erAktuel()) return
-                setOverride('error')
+                saetOverride('error')
               })
           } else {
             reconnectAttemptRef.current = 0
             setStreamError({ code: 'network', severity: 'warning',
               message: 'Kunne ikke genforbinde til Jarvis.',
               fixHint: 'Tjek din forbindelse og prøv igen.', retryable: true, correlationId: '' })
-            setOverride('error')
+            saetOverride('error')
           }
         },
         runIdRef.current,
       )
     }
     reconnectTimerRef.current = setTimeout(arm, delay)
-  }, [config])
+  }, [config, saetOverride, afslutOverride])
 
   // FIX (Bjørn 2026-06-23): X-knappen på fejl-banneret var en no-op. Ryd nu fejlen
   // RIGTIGT — afbryd evt. reconnect og forlad error/reconnecting-status.
@@ -435,7 +458,7 @@ export function StreamProvider({
     setError(null)
     setStreamError(null)
     canonical.dismiss()
-    setOverride((o) => (o === 'error' || o === 'reconnecting' ? null : o))
+    setOverride((o) => (o && (o.kind === 'error' || o.kind === 'reconnecting') ? null : o))
   }, [canonical.dismiss])
 
   const send = useCallback((message: string, opts: SendOpts) => {
@@ -515,7 +538,7 @@ export function StreamProvider({
           // En frame er landet: er vi ved at genforbinde, er vi det ikke
           // laengere. Uden dette ville «genforbinder» blive haengende paa
           // skaermen resten af turen.
-          setOverride((n) => (n === 'reconnecting' ? null : n))
+          setOverride((n) => (n && (n.kind === 'reconnecting' || n.kind === 'hung') ? null : n))
           // Fang approval_request (code/cowork, permission=ask) → vis ApprovalCard.
           // Serveren blokerer streamen indtil approve/deny; ryd ved næste tur-slut.
           if (e.type === 'system_event' && e.kind === 'approval_request') {
@@ -542,11 +565,12 @@ export function StreamProvider({
             const payload = (e.payload || {}) as Record<string, unknown>
             setStreamError(eventToErrorInfo(payload))
             canonical.addFromEventPayload(payload)
-            setOverride('error')
+            saetOverride('error')
           } else if (e.type === 'message_stop') {
             // BEMÆRK: pendingAppAction ryddes IKKE her — kortet skal blive
             // stående efter Jarvis afslutter turen, til brugeren klikker.
             setPendingApproval(null)
+            if (!segmentRecovering) afslutOverride()
           }
           dispatch(e)
         },
@@ -561,11 +585,11 @@ export function StreamProvider({
         onReconnecting: () => {
           ack?.reconnect()
           connectionHealthyRef.current = false
-          setOverride('reconnecting')
+          saetOverride('reconnecting')
         },
         onHung: () => {
           connectionHealthyRef.current = false
-          setOverride('hung')
+          saetOverride('hung')
         },
         onInterrupted: () => {
           ack?.close()
@@ -573,7 +597,7 @@ export function StreamProvider({
           // streamClient har udtoemt sin cursor-genoptagelse. Proev nu den
           // sikre session-reattach, foer vi viser det manuelle sidste-udvej-kort.
           if (sessionRef.current) reattach(sessionRef.current)
-          else setOverride('interrupted')
+          else saetOverride('interrupted')
         },
         onError: (err) => {
           ack?.close()
@@ -587,7 +611,7 @@ export function StreamProvider({
             setError(err)
             setStreamError(errorToInfo(err))
             canonical.addFromStreamError(err)
-            setOverride('error')
+            saetOverride('error')
             deskRunBridge()?.setActiveRun?.(null)
           }
         },
@@ -600,6 +624,10 @@ export function StreamProvider({
           }
           ack?.finish()
           connectionHealthyRef.current = true
+          // Ren afslutning (message_stop, bruger-abort eller 404 på resume = runnet er
+          // færdigt server-side) er terminal for DETTE run: en gammel hung/reconnecting
+          // må ikke overleve den.
+          afslutOverride()
           deskRunBridge()?.setActiveRun?.(null)
           // Terminal-garanti klient-side: ved bruger-abort kappes forbindelsen
           // lokalt, så serverens message_stop aldrig når frem → status ville
@@ -609,11 +637,12 @@ export function StreamProvider({
         },
       },
     )
-  }, [config, selectedSurface, reattach, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
+  }, [config, selectedSurface, reattach, saetOverride, afslutOverride, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
     ackRef.current?.close()
     const runId = controlRef.current?.getRunId() ?? runIdRef.current
+    const minKoersel = controlGenRef.current
     // R3: server-cancel FØR lokal abort. Men hvis runnet allerede er dødt
     // server-side (proces-/loop-død) fejler cancelRun — det MÅ ikke blokere
     // den lokale oprydning (→ onComplete → message_stop → 'done'), ellers
@@ -625,7 +654,15 @@ export function StreamProvider({
     reconnectCtrlRef.current?.abort()
     reconnectCtrlRef.current = null
     reconnectAttemptRef.current = 0
-  }, [config])
+    // Brugerens stop er terminal for DET run der blev stoppet. Under reconnect/hung
+    // kommer der ingen onComplete (forbindelsen er væk), så override ville hænge.
+    // Et send() under `await cancelRun` er et NYERE run og må ikke røres.
+    if (controlGenRef.current === minKoersel) {
+      afslutOverride(runId)
+      dispatch({ type: 'message_stop' } as StreamEvent)
+      deskRunBridge()?.setActiveRun?.(null)
+    }
+  }, [config, afslutOverride])
 
   const continueFromPartial = useCallback(() => {
     // Et sent klik fra et kort, der er ved at forsvinde, maa aldrig starte en
@@ -684,7 +721,7 @@ export function StreamProvider({
     void sessionContextRef.current?.refreshMessages()
   }, [state.snapshotResync, state.activeRunId])
 
-  const status: StreamStatus = override ?? state.status
+  const status: StreamStatus = override?.kind ?? state.status
 
   // Elapsed-timer mens status='working'.
   useEffect(() => {

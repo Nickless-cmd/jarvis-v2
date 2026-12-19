@@ -135,9 +135,7 @@ describe('startStream R1-R3', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)      // ingen re-POST
   })
 
-  it('404 paa genoptagelse er FAERDIG, ikke fejl', async () => {
-    // Runnet blev faerdigt og ryddet server-side mens vi var vaek. Svaret
-    // ligger i sessionen; UI'et henter det ved naeste select.
+  it.each([404, 410])('%s paa genoptagelse kræver reconcile, ikke falsk færdig', async (status) => {
     let n = 0
     vi.stubGlobal('fetch', vi.fn(async () => {
       n += 1
@@ -146,19 +144,21 @@ describe('startStream R1-R3', () => {
           'event: message_start\ndata: {"type":"message_start","message":{"id":"r9","model":"m","provider":"p","lane":"l","session_id":"s","usage":{"input_tokens":0,"output_tokens":0}}}\n\n',
         ])
       }
-      return { ok: false, status: 404, body: null } as unknown as Response
+      return { ok: false, status, body: null } as unknown as Response
     }))
     let faerdig = false
     let fejl = false
+    let skalAfstemmes = false
     await new Promise<void>((resolve) => {
       startStream(
         { apiBaseUrl: 'http://t', authToken: null, sessionId: 's', message: 'hi' },
         { onEvent: () => {}, onComplete: () => { faerdig = true; resolve() },
-          onInterrupted: () => resolve(),
+          onInterrupted: () => { skalAfstemmes = true; resolve() },
           onError: () => { fejl = true; resolve() } },
       )
     })
-    expect(faerdig).toBe(true)
+    expect(faerdig).toBe(false)
+    expect(skalAfstemmes).toBe(true)
     expect(fejl).toBe(false)
   })
 

@@ -103,7 +103,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // kun et `final_answer`-blok — ingen værktøjskald — så der er intet at
     // folde ud, og det er præcis den gren der måles.
     const view = render(
-      <ChatFlowPresentation blocks={[svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar]} density="compact"
         streaming status="working" finalAnswerStarted runId="maaling-a" />,
     )
     frame()
@@ -139,7 +139,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // runder bør hoved forblive synligt» — også efter at slutsvaret er
     // begyndt, fordi der er arbejde at folde ud.
     const view = render(
-      <ChatFlowPresentation blocks={[arbejde, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde, svar]} density="compact"
         streaming status="working" finalAnswerStarted runId="maaling-a2" />,
     )
     frame()
@@ -170,7 +170,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // følger turen, og `paceFinalAnswer` holder pacen i live efter
     // `message_stop`. Uden uret ville testen måle en tilstand appen ikke har.
     const view = render(
-      <ChatFlowPresentation blocks={[arbejde, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="maaling-b"
         turStart={Date.now() - 12_000} turSlut={Date.now()} paceFinalAnswer />,
     )
@@ -213,7 +213,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
     // skal ikke animere på noget der er færdigt. Værnet der betyder noget er
     // at PERSISTERET historik heller ikke animerer; det måles nedenfor.
     const levende = render(
-      <ChatFlowPresentation blocks={[arbejde]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde]} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="levende-ja" />,
     )
     expect(levende.container.querySelector('.rv-tur')).not.toHaveAttribute('data-levende')
@@ -221,7 +221,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
 
     // Persisteret besked: ingen stream, så stregen står stille fra første frame.
     const persisteret = render(
-      <ChatFlowPresentation blocks={[arbejde]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde]} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="levende-nej" />,
     )
     expect(persisteret.container.querySelector('.rv-tur')).not.toHaveAttribute('data-levende')
@@ -233,7 +233,7 @@ describe('MÅLING — turhovedets lukning mod pacens ur', () => {
 
   it('C: efterslæbet i sekunder for 2000 tegn', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="maaling-c"
         paceFinalAnswer />,
     )

@@ -31,7 +31,7 @@ const runde: ContentBlock = { type: 'tool_use', id: 't1', name: 'read_file', inp
 describe('VAGT — tænkeblokken hører ikke i beskeden', () => {
   it('viser INGEN tænkeblok på en afsluttet tur uden runder', () => {
     const { container } = render(
-      <ChatFlowPresentation {...common} mode="living" streaming={false} status="done"
+      <ChatFlowPresentation {...common} streaming={false} status="done"
         finalAnswerStarted blocks={[tanke, svar]} />,
     )
     // Svaret skal være der — ellers består vagten ved at alt er tomt.
@@ -42,7 +42,7 @@ describe('VAGT — tænkeblokken hører ikke i beskeden', () => {
 
   it('viser INGEN tænkeblok mens svaret skrives på en tur uden runder', () => {
     const { container } = render(
-      <ChatFlowPresentation {...common} mode="living" streaming status="working"
+      <ChatFlowPresentation {...common} streaming status="working"
         finalAnswerStarted blocks={[tanke, svar]} />,
     )
     // Paceren holder teksten tilbage i testmiljøet, så svaret kan ikke
@@ -57,7 +57,7 @@ describe('VAGT — tænkeblokken hører ikke i beskeden', () => {
     // Uændret adfærd: med arbejde at folde ud er tænkeblokken en del af det
     // foldbare arbejde. Vagten beviser at rettelsen ikke fjernede den helt.
     render(
-      <ChatFlowPresentation {...common} mode="living" streaming={false} status="done"
+      <ChatFlowPresentation {...common} streaming={false} status="done"
         finalAnswerStarted blocks={[tanke, runde, svar]} />,
     )
     expect(screen.getByText(/Arbejdet/)).toBeInTheDocument()

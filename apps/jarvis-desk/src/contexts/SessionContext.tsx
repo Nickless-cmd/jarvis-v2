@@ -466,7 +466,8 @@ function ScopedSessionProvider({
   }, [])
 
   const reconcile = useCallback((assistantMsg: ChatMessage) => {
-    setMessages((prev) => [...prev, {
+    setMessages((prev) => prev.some((m) => m.role === 'assistant' &&
+      (m.id === assistantMsg.id || (assistantMsg.run_id && m.run_id === assistantMsg.run_id))) ? prev : [...prev, {
       ...compactMessage(assistantMsg), clientStatus: 'server_missing_keep_stream',
     }])
   }, [])

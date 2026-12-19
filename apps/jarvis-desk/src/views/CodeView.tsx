@@ -75,12 +75,10 @@ import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
 import { useTilbagespol } from '../hooks/useTilbagespol'
-import { useVisning, VisningContext } from '../lib/visning'
 import { JumpToLatest } from '../components/transcript/JumpToLatest'
 import { useChatScroll } from '../lib/useChatScroll'
 import { useNyeBeskeder } from '../hooks/useNyeBeskeder'
 import { HeaderMere } from '../components/shell/HeaderMere'
-import { VisningVaelger } from '../components/shell/VisningVaelger'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
@@ -89,6 +87,7 @@ import { startSideOpgave, worktreeTilOpgave } from '../lib/sideOpgaveStart'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
 import { varighedFraTider } from '../lib/turTid'
+import { svarPacingGate } from '../lib/svarPacing'
 
 // Navngivne server-roots (matcher backend _allowed_roots). Owner: hele kodebasen
 // (repo) + runtime-home (~/.jarvis-v2/) + eget workspace. Member: KUN eget workspace.
@@ -525,10 +524,7 @@ export function CodeView({
 
   // Opfang /compact FØR den sendes som en normal besked (ellers "tænker" modellen bare).
   const online = useOnline()
-  // Visningen (normal/Tænkning/Alt) — Claude Desktops tre, pr. samtale på serveren.
-  const { visning, skift: skiftVisning } = useVisning(
-    settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId,
-  )  // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
+  // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
   const tilbage = useTilbagespol({ config: config, sessionId, genindlaes: () => sessions.refresh() })
   useEffect(() => { tilbage.glem() }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -734,11 +730,17 @@ export function CodeView({
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedRunId(stream.activeRunId)
   }, [stream.activeRunId])
-  const harPacetekst = stream.blocks.some((b) => b?.type === 'text' && b.text.length > 0)
-  const afslutterSvarPacing = stream.status === 'done'
-    && !!stream.activeRunId
-    && pacedRunId !== stream.activeRunId
-    && harPacetekst
+  const levendeBlokke = liveBlokke(stream)
+  const pacing = svarPacingGate({
+    status: stream.status,
+    activeRunId: stream.activeRunId,
+    pacedAnswerRunId: pacedRunId,
+    harSlutblok: levendeBlokke.some(b => b?.type === 'text' && b.text.length > 0),
+    finalAnswerStarted: stream.finalAnswerStarted,
+    levendeTekst: normaliseretTekst(levendeBlokke),
+    harLevendeIndhold: levendeBlokke.some(b => !!b && (b.type !== 'text' || b.text.length > 0)),
+  })
+  const afslutterSvarPacing = pacing.afslutterSvarPacing
   const scroll = useChatScroll(transcriptRef, {
     arbejder: stream.status === 'working',
     aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
@@ -779,6 +781,7 @@ export function CodeView({
       sessions.reconcile({
         id: `a-${stream.activeRunId ?? Date.now()}`,
         role: 'assistant',
+        run_id: stream.activeRunId ?? undefined,
         content: stream.blocks,
         created_at: new Date().toISOString(),
         parent_id: null,
@@ -1065,7 +1068,7 @@ export function CodeView({
 
   // Keep the active run until its existing pacing-complete callback fires.
   // CodeMessageRows preserves the same row when the server message takes over.
-  const visLevendeTur = stream.status === 'working' || afslutterSvarPacing
+  const visLevendeTur = pacing.visLevendeTur
 
   const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
   // Pending approvals live above the composer; merge their history into the owning turn.
@@ -1076,10 +1079,16 @@ export function CodeView({
    * blev skrevet. Se kommentaren i `ChatView` for den målte rækkefølge. */
   const transcriptMessages = synligeRaekker(flettede)
   // Suppress the saved copy while the local or cross-device live row owns the run.
-  const followErLevende = bgActive || followState.status === 'working'
-  const tegnerLevende = visLevendeTur || followErLevende
-  const aktivRunIdForVisning = stream.activeRunId
-    ?? (followErLevende ? followState.activeRunId : null)
+  // A background subscription is not itself a visible row. In particular,
+  // its six-second liveness grace period can outlast the local stream while
+  // the follow stream has no blocks. Hiding the saved row in that gap makes
+  // the entire answer disappear until the grace period expires.
+  const followErLevende = !visLevendeTur && bgActive && followState.status === 'working'
+    && !!followState.activeRunId && liveBlokke(followState).some(block =>
+      !!block && (block.type !== 'text' || block.text.length > 0))
+  const tegnerLevende = pacing.filterAktiv || followErLevende
+  const aktivRunIdForVisning = pacing.filterAktiv ? stream.activeRunId
+    : followErLevende ? followState.activeRunId : null
   const levendeTekstForVisning = visLevendeTur
     ? normaliseretTekst(liveBlokke(stream))
     // Faldback naar server-raekken endnu ikke baerer `run_id` (maalt 20/10).
@@ -1546,7 +1555,7 @@ export function CodeView({
 
   // ── Aktiv samtale ──
   return (
-    <VisningContext.Provider value={visning}>
+    <>
     <div className={`codeview${stackAaben ? ' har-skinne' : ''}`}>
       <div className="codeview-main">
         {headerActive}
@@ -1554,9 +1563,6 @@ export function CodeView({
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
         {trustBanner}
         <div className="transcript-wrap">
-        <div className="transcript-vaerktoej">
-          <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
-        </div>
         <WidgetPrompt.Provider value={widgetPrompt}>
         <FladeStemmerContext.Provider value={fladeStemmerKanal}>
         <MessageRail
@@ -1586,7 +1592,7 @@ export function CodeView({
             live={visLevendeTur ? liveCodeRow(stream, config, {
               onAnswerPaced: markerSvarPacet, filterQuestions: true,
             }) : null}
-            follow={stream.status !== 'working' && bgActive && followState.status === 'working'
+            follow={followErLevende
               ? liveCodeRow(followState, config, { elapsedMs: bgElapsedMs }) : null} />
         <ContextualFollowups key={sessionId} config={config} sessionId={sessionId}
           messageId={sessions.messages.at(-1)?.id} busy={runLever || bgActive || afslutterSvarPacing} enabled={!!chatFlow.state.followups_enabled} onSend={resendStabil} />
@@ -1686,7 +1692,7 @@ export function CodeView({
         }}
       />
     )}
-    </VisningContext.Provider>
+    </>
   )
 }
 

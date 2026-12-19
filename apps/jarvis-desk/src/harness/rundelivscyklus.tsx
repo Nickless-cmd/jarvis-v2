@@ -34,10 +34,8 @@ import '../styles/tokens.css'
 import '../styles/raekkevisning.css'
 import { MessageRow } from '../components/rich/MessageRow'
 import { SettingsProvider } from '../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import type { ContentBlock } from '../lib/sseProtocol'
 
-localStorage.setItem(RAEKKE_KEY, '1')
 const mode = new URLSearchParams(location.search).get('mode') === 'chat' ? 'chat' : 'code'
 const LEN = Number(new URLSearchParams(location.search).get('len') ?? 4)
 

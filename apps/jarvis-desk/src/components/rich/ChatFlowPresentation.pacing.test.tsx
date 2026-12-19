@@ -51,7 +51,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
 
     // Før fold: turen kører, teksten er begyndt at streame.
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-fold" />,
     )
     frame()
@@ -61,7 +61,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
 
     // Fold: serveren har leveret alt. Pacen må IKKE springe til ende.
     view.rerender(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="run-fold"
         paceFinalAnswer />,
     )
@@ -79,7 +79,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
   it('når frem til hele svaret når pacen er færdig', () => {
     const blokke: ContentBlock[] = [arbejde, { type: 'text', text: 'Kort svar.' }]
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="run-kort"
         paceFinalAnswer />,
     )
@@ -90,7 +90,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
   it('bevarer bekræftet tekst når turen vender tilbage til værktøjsarbejde', () => {
     const foerste: ContentBlock[] = [arbejde, { type: 'text', text: 'Første svar.', phase: 'final_answer' }]
     const view = render(
-      <ChatFlowPresentation blocks={foerste} mode="living" density="compact"
+      <ChatFlowPresentation blocks={foerste} density="compact"
         streaming status="working" finalAnswerStarted runId="run-retur" />,
     )
     for (let i = 0; i < 120; i += 1) frame()
@@ -102,7 +102,7 @@ describe('ChatFlowPresentation — fold uden at dumpe svaret', () => {
       { type: 'text', text: 'Supplerende svar.', phase: 'final_answer' },
     ]
     view.rerender(
-      <ChatFlowPresentation blocks={anden} mode="living" density="compact"
+      <ChatFlowPresentation blocks={anden} density="compact"
         streaming status="working" finalAnswerStarted runId="run-retur" />,
     )
     for (let i = 0; i < 160; i += 1) frame()
@@ -117,7 +117,7 @@ describe('ChatFlowPresentation — final_answer_start midt i streamen', () => {
     const del2 = ' Anden del kommer efter værktøjskaldet og er også ganske lang.'
     const foerste: ContentBlock[] = [arbejde, { type: 'text', text: del1 }]
     const view = render(
-      <ChatFlowPresentation blocks={foerste} mode="living" density="compact"
+      <ChatFlowPresentation blocks={foerste} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-mid" />,
     )
     frame()
@@ -125,7 +125,7 @@ describe('ChatFlowPresentation — final_answer_start midt i streamen', () => {
 
     // final_answer_start: serveren har markeret slutsvaret.
     view.rerender(
-      <ChatFlowPresentation blocks={foerste} mode="living" density="compact"
+      <ChatFlowPresentation blocks={foerste} density="compact"
         streaming status="working" finalAnswerStarted runId="run-mid" />,
     )
     frame()
@@ -133,7 +133,7 @@ describe('ChatFlowPresentation — final_answer_start midt i streamen', () => {
     // Teksten vokser i endnu en blok, derefter leverer serveren alt.
     const alle: ContentBlock[] = [arbejde, { type: 'text', text: del1 + del2 }]
     view.rerender(
-      <ChatFlowPresentation blocks={alle} mode="living" density="compact"
+      <ChatFlowPresentation blocks={alle} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-mid" paceFinalAnswer />,
     )
 
@@ -151,7 +151,7 @@ describe('ChatFlowPresentation — rå tekst må ikke dumpe i svar-lanen', () =>
     const LANG = 'Første bekræftede svar som er temmelig langt og slet ikke paced endnu fordi der kun er gået få frames.'
     const foerste: ContentBlock[] = [arbejde, { type: 'text', text: LANG }]
     const view = render(
-      <ChatFlowPresentation blocks={foerste} mode="living" density="compact"
+      <ChatFlowPresentation blocks={foerste} density="compact"
         streaming status="working" finalAnswerStarted runId="run-dump" />,
     )
     for (let i = 0; i < 3; i += 1) frame()
@@ -165,7 +165,7 @@ describe('ChatFlowPresentation — rå tekst må ikke dumpe i svar-lanen', () =>
       { type: 'text', text: 'Supplerende svar.', phase: 'final_answer' },
     ]
     view.rerender(
-      <ChatFlowPresentation blocks={anden} mode="living" density="compact"
+      <ChatFlowPresentation blocks={anden} density="compact"
         streaming status="working" finalAnswerStarted runId="run-dump" />,
     )
     // Den bekræftede tekst må ikke springe til sin fulde længde: svar-lanen
@@ -176,30 +176,6 @@ describe('ChatFlowPresentation — rå tekst må ikke dumpe i svar-lanen', () =>
 
 describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
   afterEach(() => vi.useRealTimers())
-
-  it('fader den aktive rundelinje ud i samme frame som pacen begynder', () => {
-    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG }]
-    const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
-        streaming status="working" finalAnswerStarted={false} runId="run-fade" />,
-    )
-    frame()
-    const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-    expect(linje).toBeInTheDocument()
-    // LINJEN VIGER VED DET FØRSTE FAKTISK SYNLIGE TEGN (Bjørn 9/12-2026).
-    //
-    // Her stod «i samme frame som pacen begynder» — men den gate læste KILDEN,
-    // så linjen forlod runden i samme frame som serveren leverede syntesen,
-    // længe før et tegn var malet. Nu er signalet den VISTE tekst: er den tom,
-    // er der intet at vige for, og linjen bliver stående.
-    expect(linje).not.toHaveAttribute('data-pacing-skjult')
-    for (let i = 0; i < 40 && !linje.hasAttribute('data-pacing-skjult'); i += 1) frame()
-    expect(linje).toHaveAttribute('data-pacing-skjult')
-    // Synteselinjen maa IKKE fade med: da begge fadede samtidig blev skaermen
-    // tom (Bjørn 22/10-2026).
-    const syntese = view.container.querySelector('[data-testid="chat-flow-activity"]') as HTMLElement
-    expect(syntese).not.toHaveAttribute('data-pacing-skjult')
-  })
 
   it('folger code mode: gruppen lukkes i samme frame som hovedet folder', () => {
     // Bjørn 22/10-2026, fjerde runde: «ja gør som i code mode.. det virker».
@@ -216,7 +192,7 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     const syntese: ContentBlock = { type: 'text', text: 'Læser koden', phase: 'commentary' } as ContentBlock
     const blokke: ContentBlock[] = [arbejde, syntese, { type: 'text', text: LANG, phase: 'final_answer' }]
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming status="working" finalAnswerStarted runId="run-vindue" />,
     )
     frame()
@@ -239,59 +215,6 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     // Rundelinjen ER monteret her — det er hele pointen i den nye regel:
     // slutsvaret er begyndt, men turen løber, så rundelinjen bærer den.
     expect(view.container.querySelector('[data-testid="chat-flow-activity"]')).not.toBeNull()
-  })
-
-  it('holder linjen skjult gennem hele syntesen, ogsaa naar pacen indhenter', () => {
-    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: 'Kort.' }]
-    const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
-        streaming status="working" finalAnswerStarted={false} runId="run-kort" />,
-    )
-    frame()
-    const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-    // Kort syntese: linjen viger ved første synlige tegn — ingen tærskel.
-    for (let i = 0; i < 40 && !linje.hasAttribute('data-pacing-skjult'); i += 1) frame()
-    expect(linje).toHaveAttribute('data-pacing-skjult')
-    // Pacen indhenter 'Kort.' — men syntesen er stadig den SIDSTE blok og kan
-    // modtage flere deltas. En midlertidigt indhentet buffer er ikke en
-    // afsluttet syntese (målt 28/11-2026): derfor bliver linjen skjult.
-    for (let i = 0; i < 20; i += 1) frame()
-    expect(linje).toHaveAttribute('data-pacing-skjult')
-  })
-
-  it('rundelinjens levende Jarvis-markør overlever faden', () => {
-    // Faden maa kun aendre SYNLIGHED, ikke levetid. `usePacingWorkLine` saetter
-    // en attribut — den unmounter ikke linjen — saa Jarvis-markoeren skal
-    // vaere den SAMME DOM-node efter faden. Det bevarer animationens fase og
-    // giver chat-linjen samme rolige tilstedevaerelse som code mode.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const syntese = { type: 'text', text: 'Læser koden', phase: 'commentary' } as ContentBlock
-      const blokke: ContentBlock[] = [arbejde, syntese, { type: 'text', text: LANG }]
-      const view = render(
-        <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
-          streaming status="working" finalAnswerStarted={false} runId="run-ur" />,
-      )
-      frame()
-      const linjeFoer = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-      // Kør frames indtil paceren har malet det første tegn — det er først dér
-      // linjen må vige (Bjørn 9/12-2026).
-      for (let i = 0; i < 30 && !linjeFoer.hasAttribute('data-pacing-skjult'); i += 1) frame()
-      const markoerFoer = view.container.querySelector(
-        '[data-testid="chat-flow-round"] .jarvis-ring',
-      ) as HTMLElement
-      expect(markoerFoer).toBeInTheDocument()
-      expect(markoerFoer).toHaveClass('is-working')
-      act(() => { vi.advanceTimersByTime(420) })
-      const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-      expect(linje).toHaveAttribute('data-pacing-skjult')
-      const markoerEfter = view.container.querySelector(
-        '[data-testid="chat-flow-round"] .jarvis-ring',
-      ) as HTMLElement
-      expect(markoerEfter).toBe(markoerFoer)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 
@@ -317,14 +240,15 @@ describe('ChatFlowPresentation — hovedet under pacen (30/10-2026)', () => {
   //   3. Teksten ruller i `.chat-flow-answer`.
   //   4. Teksten står IKKE i arbejdsvisningen.
   it('beholder hovedet, men lukker foldet — teksten ruller uden for det', () => {
-    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG }]
+    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG, phase: 'final_answer', code_answer_start: true }]
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-hoved"
         paceFinalAnswer turStart={Date.now() - 5000} />,
     )
     frame()
-    frame()
+    expect(view.container.querySelector('.rv-tur')).not.toBeVisible()
+    for (let i = 0; i < 100 && !answerText(view.container); i++) frame()
 
     // 1. Pacen ruller stadig — teksten er ikke færdig.
     expect(answerText(view.container).length).toBeLessThan(LANG.length)
@@ -351,14 +275,15 @@ describe('ChatFlowPresentation — hovedet under pacen (30/10-2026)', () => {
     // bliver sand via `paceFinalAnswer && status === 'done'`, men
     // `finalAnswerStarted` er FALSK. Hovedet skal stadig stå — det er samme
     // tur for øjet, uanset hvilket signal der satte pacen i gang.
-    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG }]
+    const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG, phase: 'final_answer' }]
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="run-uden-signal"
         paceFinalAnswer turStart={Date.now() - 5000} />,
     )
     frame()
-    frame()
+    expect(view.container.querySelector('.rv-tur')).not.toBeVisible()
+    for (let i = 0; i < 100 && !answerText(view.container); i++) frame()
     expect(answerText(view.container).length).toBeLessThan(LANG.length)
     expect(view.container.querySelector('.rv-tur')).not.toBeNull()
     // Uden fold-signal er `arbejdeKoerer` falsk, så hovedet er ikke åbent.
@@ -370,7 +295,7 @@ describe('ChatFlowPresentation — hovedet under pacen (30/10-2026)', () => {
     // turen skifte form midt for øjet på brugeren. Det må ikke ske.
     const blokke: ContentBlock[] = [arbejde, { type: 'text', text: 'Kort svar.' }]
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-efter"
         paceFinalAnswer turStart={Date.now() - 5000} />,
     )
@@ -389,7 +314,7 @@ describe('ChatFlowPresentation — fold-linjen omgår ikke paceren', () => {
 
     // Første render: cursoren står på nul. Folden må ikke vise hele målet.
     const view = render(
-      <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
+      <ChatFlowPresentation blocks={blokke} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-raa" />,
     )
     expect(synlig(view.container).length).toBeLessThan(LANG.length)

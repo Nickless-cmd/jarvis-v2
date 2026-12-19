@@ -23,12 +23,6 @@ export interface ChatFlowState {
   updated_at: string
 }
 
-export interface OnboardingClaim extends ChatFlowState {
-  claimed: boolean
-  claim_id: string | null
-  run_id?: string
-}
-
 export const DEFAULT_CHAT_FLOW_STATE: ChatFlowState = {
   preference: 'living', onboarding_seen: false, explicit_user_choice: false,
   suggestions_enabled: true, last_suggestion_kind: null, last_suggestion_at: null,
@@ -53,28 +47,4 @@ export function patchChatFlowState(
   },
 ): Promise<ChatFlowState> {
   return apiFetch(config, '/api/chat-flow/preferences', { method: 'PATCH', body })
-}
-
-export function claimChatFlowOnboarding(config: ApiConfig, runId: string): Promise<OnboardingClaim> {
-  return apiFetch(config, '/api/chat-flow/onboarding/claim', { method: 'POST', body: { run_id: runId } })
-}
-
-export function acknowledgeChatFlowOnboarding(
-  config: ApiConfig, claimId: string,
-): Promise<ChatFlowState> {
-  return apiFetch(config, '/api/chat-flow/onboarding/ack', { method: 'POST', body: { claim_id: claimId } })
-}
-
-export function recordChatFlowObservation(
-  config: ApiConfig,
-  body: { meaningful_steps: number; expanded_work: boolean; manual_override?: ActiveChatFlowMode },
-): Promise<ChatFlowState> {
-  return apiFetch(config, '/api/chat-flow/observations', { method: 'POST', body })
-}
-
-export function recordChatFlowSuggestionOutcome(
-  config: ApiConfig,
-  body: { kind: ActiveChatFlowMode; outcome: 'accepted' | 'rejected' | 'dismissed' },
-): Promise<ChatFlowState> {
-  return apiFetch(config, '/api/chat-flow/suggestions/outcome', { method: 'POST', body })
 }

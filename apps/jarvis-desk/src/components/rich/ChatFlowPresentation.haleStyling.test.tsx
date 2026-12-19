@@ -16,7 +16,7 @@ const text = (value: string, start = false): ContentBlock =>
 const blocks = [tool('foer'), text('Svar.', true), tool('sen'), text('Syntese.')]
 
 it.each([[true, 'working'], [false, 'done']] as const)('hale-runder bærer .raekkevisning (streaming=%s)', (streaming, status) => {
-  const { container } = render(<ChatFlowPresentation mode="living" density="compact" streaming={streaming}
+  const { container } = render(<ChatFlowPresentation density="compact" streaming={streaming}
     status={status as 'working'} finalAnswerStarted blocks={blocks} />)
   const haler = [...container.querySelectorAll('.chat-flow-runde-indhold')]
   expect(haler.length).toBeGreaterThan(0)

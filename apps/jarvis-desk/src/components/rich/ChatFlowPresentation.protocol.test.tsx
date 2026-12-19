@@ -11,13 +11,19 @@ const text = (value: string, start = false): ContentBlock => ({ type: 'text', te
 const blocks = [tool('before'), text('Arbejdsnotat.'), text('Det oprindelige svar.', true), tool('lateA'), text('Syntese A.'), tool('lateB'), text('Syntese B.')]
 const props = { mode: 'living' as const, density: 'compact' as const, streaming: true, status: 'working' as const, finalAnswerStarted: true, blocks }
 
+it.each(['hung', 'reconnecting'] as const)('holder et uafklaret run åbent under %s', status => {
+  const pending = [tool(`pending-${status}`), text('Arbejde uden leveret svar.')]
+  const { container } = render(<ChatFlowPresentation {...props} blocks={pending}
+    streaming={false} status={status} finalAnswerStarted={false} />)
+  expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+})
+
 it.each(['done', 'interrupted', 'error'] as const)('retains the opening when a turn stops before tools or an answer: %s', status => {
   const opening = [text('Opening already seen.')]
   const { container, rerender } = render(<ChatFlowPresentation {...props} blocks={opening} finalAnswerStarted={false} />)
   rerender(<ChatFlowPresentation {...props} blocks={opening} finalAnswerStarted={false} streaming={false} status={status} />)
   const head = container.querySelector('.rv-tur')!
-  expect(head).toBeVisible()
-  fireEvent.click(head)
+  expect(head).not.toBeVisible()
   expect(container.querySelector('.chat-flow-work-details')).toHaveTextContent('Opening already seen.')
   expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
 })
@@ -98,4 +104,34 @@ it('keeps the late round active after mechanical completion until its successor 
   // A caught-up buffer and a pause do not resurrect that round.
   rerender(<ChatFlowPresentation {...props} blocks={shown} />)
   expect(round).not.toHaveAttribute('data-round-state', 'active')
+})
+
+it('viser kun én aktiv arbejdsrunde i den åbne fold', () => {
+  const active = [{ ...tool('single-active'), status: 'running' } as ContentBlock]
+  const { container } = render(<ChatFlowPresentation {...props} blocks={active} finalAnswerStarted={false} />)
+  const fold = container.querySelector('.chat-flow-gruppe-ydre')!
+  expect(fold).toHaveAttribute('data-aaben', 'true')
+  expect(fold.querySelector('[data-round-state="active"]')).toBeVisible()
+  expect(fold.querySelectorAll('.chat-flow-round, [data-round-state="active"]')).toHaveLength(1)
+})
+
+it('viser først turhovedet når svaret folder arbejdsforløbet', () => {
+  const active = [{ ...tool('head-active'), status: 'running' } as ContentBlock]
+  const { container, rerender } = render(<ChatFlowPresentation {...props} blocks={active} finalAnswerStarted={false} />)
+  expect(container.querySelector('.rv-tur')).not.toBeVisible()
+  expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+  rerender(<ChatFlowPresentation {...props} blocks={[...active, text('Svar.', true)]} />)
+  expect(container.querySelector('.rv-tur')).toBeVisible()
+  expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
+})
+
+it('genåbner ikke automatisk hvis streamingfronten kortvarigt mangler efter et synligt svar', () => {
+  const source = [tool('latch'), text('Visible answer.', true)]
+  shown = source
+  const { container, rerender } = render(<ChatFlowPresentation {...props} blocks={source} runId="latch-run" turId="latch-turn" />)
+  const fold = container.querySelector('.chat-flow-gruppe-ydre')!
+  expect(fold).toHaveAttribute('data-aaben', 'false')
+  shown = [source[0]!, { ...source[1]!, text: '' } as ContentBlock]
+  rerender(<ChatFlowPresentation {...props} blocks={source} runId="latch-run" turId="latch-turn" />)
+  expect(fold).toHaveAttribute('data-aaben', 'false')
 })

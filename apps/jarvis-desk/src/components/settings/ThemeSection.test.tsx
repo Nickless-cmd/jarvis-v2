@@ -62,22 +62,11 @@ describe('ThemeSection', () => {
     expect(active?.textContent).toMatch(/mørkt/i)
   })
 
-  it('separates Code Mode row view from Chat Mode choices', () => {
+  it('tilbyder ikke alternative arbejdsvisninger eller en kontakt til jævn streaming', () => {
     render(<ThemeSection />)
-    expect(screen.getByRole('heading', { name: 'Code Mode' })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: /rækkevisning/i })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Chat Mode' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /levende/i })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /rolig/i })).not.toBeChecked()
-    expect(screen.getByRole('radio', { name: /adaptiv/i })).not.toBeChecked()
-  })
-
-  it('changes Chat Mode without changing the Code Mode key', () => {
-    localStorage.setItem('jarvis-desk:raekkevisning', '1')
-    render(<ThemeSection />)
-    fireEvent.click(screen.getByRole('radio', { name: /rolig/i }))
-    expect(setPreference).toHaveBeenCalledWith('calm')
-    expect(localStorage.getItem('jarvis-desk:raekkevisning')).toBe('1')
+    expect(screen.queryByRole('checkbox', { name: /rækkevisning/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /jævn tekststrøm/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /levende|rolig|adaptiv/i })).not.toBeInTheDocument()
   })
 
   it('keeps visible reactions and learning as separate user controls', () => {

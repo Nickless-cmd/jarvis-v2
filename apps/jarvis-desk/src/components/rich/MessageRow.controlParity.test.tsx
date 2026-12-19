@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MessageRow } from './MessageRow'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/api', async (original) => ({ ...(await original<typeof import('../../lib/api')>()), apiFetch }))
 
-afterEach(() => { localStorage.removeItem(RAEKKE_KEY); apiFetch.mockReset() })
+afterEach(() => { apiFetch.mockReset() })
 
 describe('Persisted surface identity disclosure', () => {
   it.each(['chat', 'code'] as const)('uses the historical run in %s', async (presentation) => {
@@ -23,14 +22,13 @@ describe('Persisted surface identity disclosure', () => {
   })
 })
 
-describe('Code control parity', () => {
-  it.each(['0', '1'])('keeps distinct surface instances across text blocks in layout %s', async (layout) => {
-    localStorage.setItem(RAEKKE_KEY, layout)
+describe('Control parity', () => {
+  it.each(['chat', 'code'] as const)('keeps distinct surface instances across text blocks in %s', async (presentation) => {
     apiFetch.mockRejectedValue({ statusCode: 503 })
     const text = '```jarvis-ui\n' + JSON.stringify({ type: 'control', title: 'Kontrol', fields: [
       { kind: 'slider', bind: 'antal', label: 'Antal', min: 0, max: 10, value: 3 },
     ] }) + '\n```'
-    render(<MessageRow presentation="code" role="assistant" density="compact" streaming={false}
+    render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text, blokId: 'first' }, { type: 'text', text, blokId: 'second' }]}
       sessionId="synthetic-session" beskedId="synthetic-message"
       config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
@@ -39,13 +37,12 @@ describe('Code control parity', () => {
     const instances = apiFetch.mock.calls.map((call) => new URL(String(call[1]), 'http://synthetic').searchParams.get('instans'))
     expect(new Set(instances).size).toBe(2)
   })
-  it.each(['0', '1'])('does not request revisions without block IDs in layout %s', async (layout) => {
-    localStorage.setItem(RAEKKE_KEY, layout)
+  it.each(['chat', 'code'] as const)('does not request revisions without block IDs in %s', async (presentation) => {
     apiFetch.mockRejectedValue({ statusCode: 503 })
     const text = '```jarvis-ui\n' + JSON.stringify({ type: 'control', title: 'Kontrol', fields: [
       { kind: 'slider', bind: 'antal', label: 'Antal', min: 0, max: 10, value: 3 },
     ] }) + '\n```'
-    render(<MessageRow presentation="code" role="assistant" density="compact" streaming={false}
+    render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text }, { type: 'text', text }]}
       sessionId="synthetic-session" beskedId="synthetic-message"
       config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
@@ -56,13 +53,12 @@ describe('Code control parity', () => {
     await new Promise((resolve) => setTimeout(resolve, 700))
     expect(apiFetch).not.toHaveBeenCalled()
   })
-  it.each([['0', 'control'], ['1', 'control'], ['0', 'form'], ['1', 'form']])('shows %s layout and %s without writing on render', async (layout, type) => {
-    localStorage.setItem(RAEKKE_KEY, layout)
+  it.each([['chat', 'control'], ['code', 'control'], ['chat', 'form'], ['code', 'form']] as const)('shows %s and %s without writing on render', async (presentation, type) => {
     apiFetch.mockRejectedValue({ statusCode: 503 })
     const text = '```jarvis-ui\n' + JSON.stringify({ type, title: 'Kontrol', fields: [
       { kind: 'slider', bind: 'antal', label: 'Antal', min: 0, max: 10, value: 3 },
     ] }) + '\n```'
-    render(<MessageRow presentation="code" role="assistant" density="compact" streaming={false}
+    render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text, blokId: 'synthetic-block' }]} sessionId="synthetic-session" beskedId="synthetic-message"
       config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
     expect(await screen.findByRole('slider')).toHaveValue('3')

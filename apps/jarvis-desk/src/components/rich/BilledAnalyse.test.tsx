@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { BlocksRenderer } from './BlocksRenderer'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { VisningContext } from '../../lib/visning'
 import { billedKilde, billedSti, levendeBilledArbejde } from './ImageGeneration'
 import type { ApiConfig } from '../../lib/api'
@@ -183,12 +183,12 @@ describe('animationen på skærmen', () => {
   })
 
   it('RaekkeTranskript: scanningen står uden for det foldede turhoved', () => {
-    render(<RaekkeTranskript blocks={[analyse({ image_path: '/home/bs/skaerm.png' })]} streaming />)
+    render(<FoldScenarie blocks={[analyse({ image_path: '/home/bs/skaerm.png' })]} streaming />)
     expect(screen.getByLabelText('Analyserer skaerm.png')).toBeInTheDocument()
   })
 
   it('RaekkeTranskript: generering vises også under en arbejdsrunde', () => {
-    render(<RaekkeTranskript blocks={[
+    render(<FoldScenarie blocks={[
       { type: 'thinking', thinking: 'Laver billede' },
       { type: 'tool_use', id: 'g1', name: 'openrouter_image', input: {}, status: 'running' },
     ]} streaming />)

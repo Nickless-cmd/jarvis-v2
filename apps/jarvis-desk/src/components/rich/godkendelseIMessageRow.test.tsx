@@ -69,7 +69,7 @@ describe('godkendelsen når folden gennem MessageRow', () => {
     const { container } = render(
       <MessageRow
         presentation="chat"
-        chatMode="calm"
+
         status="done"
         role="assistant"
         blocks={tur.content}

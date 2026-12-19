@@ -12,11 +12,11 @@ import { PermissionProvider } from '../contexts/PermissionContext'
 import * as api from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
 import { PIN_INTERVAL_MS } from '../lib/useChatScroll'
-import { writeRaekkevisning } from '../lib/visningsPref'
 
 interface FakeHandlers {
   onEvent: (e: unknown) => void
   onRunId: (id: string) => void
+  onReconnecting?: () => void
 }
 const handlersRef: { current: FakeHandlers | null } = { current: null }
 
@@ -102,6 +102,8 @@ describe('CodeView', () => {
       vaert: { hostname: async () => 'CheifOne' },
     }
     handlersRef.current = null
+    vi.mocked(api.getActiveRuns).mockResolvedValue([])
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
     vi.mocked(api.getSession).mockResolvedValue({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
     })
@@ -119,7 +121,6 @@ describe('CodeView', () => {
   })
 
   it('keeps historical Code messages on the existing row renderer', async () => {
-    writeRaekkevisning(true)
     vi.mocked(api.getSession).mockResolvedValueOnce({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' },
       messages: [{ id: 'a1', role: 'assistant', created_at: '2026-09-16T10:00:00Z', content: [
@@ -128,12 +129,10 @@ describe('CodeView', () => {
       ] }],
       etag: null,
     })
-    try {
-      const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
       await screen.findByText('Kode-svar')
       expect(container.querySelector('.raekkevisning')).toBeInTheDocument()
       expect(container.querySelector('[data-chat-flow-mode]')).not.toBeInTheDocument()
-    } finally { writeRaekkevisning(false) }
   })
 
   it('viser INGEN kørselstal-linje — den er fjernet, og det er tredje gang', () => {
@@ -375,6 +374,46 @@ describe('CodeView', () => {
     expect(container.querySelector('[data-rail-id="a-r1"]')).toBeNull()
   })
 
+  it('bevarer den levende billednode når code-turen reconciles efter message_stop', async () => {
+    const { container } = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await userEvent.type(screen.getByRole('textbox'), 'vis et billede{Enter}')
+    act(() => {
+      handlersRef.current?.onRunId('r1')
+      handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'read_file', input: {} } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 1, content_block: { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'code-resultat', url: 'https://t/resultat.png', delivery: 'published' } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: '', phase: 'final_answer', code_answer_start: true } })
+      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'Resultat.' } })
+    })
+    const image = await screen.findByAltText('code-resultat')
+    const rail = image.closest('.msg-block')
+    act(() => { handlersRef.current?.onReconnecting?.() })
+    expect(screen.getByAltText('code-resultat')).toBe(image)
+    expect(image.closest('.msg-block')).toBe(rail)
+    act(() => { handlersRef.current?.onEvent({ type: 'ping' }) })
+    expect(screen.getByAltText('code-resultat')).toBe(image)
+    act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
+    await waitFor(() => expect(container.querySelector('[data-rail-id="a-r1"]')).toBeInTheDocument(), { timeout: 5000 })
+    expect(screen.getByAltText('code-resultat')).toBe(image)
+    expect(container.querySelectorAll('img[alt="code-resultat"]')).toHaveLength(1)
+  })
+
+  it('beholder den gemte tur synlig mens et baggrundsabonnement endnu ikke har indhold', async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      session: { id: 's1', title: 'T', updated_at: '2026-11-16T10:00:00Z' },
+      messages: [{ id: 'a1', role: 'assistant', created_at: '2026-11-16T10:00:00Z',
+        run_id: 'remote-run', content: [{ type: 'text', text: 'Det gemte svar bliver her.' }] }],
+      etag: null,
+    })
+    vi.mocked(api.getActiveRunSessions).mockResolvedValue([
+      { session_id: 's1', run_id: 'remote-run', status: 'working' },
+    ])
+    wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    await waitFor(() => expect(api.followRun).toHaveBeenCalled())
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)))
+    expect(await screen.findByText('Det gemte svar bliver her.')).toBeVisible()
+  })
+
 
 })
 
@@ -595,9 +634,11 @@ describe('CodeView — cross-device: to runs på samme session', () => {
     await waitFor(() => expect(kald.length).toBe(1), { timeout: 3000 })
 
     act(() => { for (const e of tur('run-A', 'Svar fra tur A.')) kaldet(0).onEvent(e) })
-    await act(() => new Promise<void>((r) => setTimeout(r, 120)))
+    expect(containerCount()).toBeLessThanOrEqual(1)
+    await waitFor(() => expect(containerCount()).toBe(1), { timeout: 5000 })
 
-    const antal = (document.body.textContent ?? '').split('Svar fra tur A.').length - 1
-    expect(antal).toBe(1)
+    function containerCount() {
+      return (document.body.textContent ?? '').split('Svar fra tur A.').length - 1
+    }
   })
 })

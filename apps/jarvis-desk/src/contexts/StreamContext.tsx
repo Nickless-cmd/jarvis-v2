@@ -398,7 +398,11 @@ export function StreamProvider({
             saetOverride('error')
           }
           if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
-          if (e.type === 'message_stop') { sawStop = true; if (!segmentRecovering) afslutOverride() }
+          if (e.type === 'message_stop') {
+            sawStop = true
+            if (segmentRecovering) return
+            afslutOverride()
+          }
           dispatch(e)
         },
         (reason) => {
@@ -427,23 +431,24 @@ export function StreamProvider({
                   reattach(sessionId)
                   return
                 }
-                reconnectAttemptRef.current = 0
-                // 410 (stream_pruned) betyder at runnet er TERMINALT — ikke at
-                // turen fejlede. Ligger svaret i transcriptet, er turen færdig:
-                // afslut rent som ved message_stop i stedet for «afbrudt».
+                // Et persisteret svar med dette run-id bekræfter afslutning;
+                // 410 alene kan også betyde stale owner og beviser ikke fejl.
                 const beskeder = snapshot?.messages ?? []
-                const svarFindes = !!fulgteRun && (
-                  beskeder.some((m) => m.run_id === fulgteRun)
-                  || beskeder[beskeder.length - 1]?.role === 'assistant'
+                const svarFindes = !!fulgteRun && beskeder.some(
+                  (m) => m.role === 'assistant' && m.run_id === fulgteRun,
                 )
                 if (svarFindes) {
+                  reconnectAttemptRef.current = 0
                   afslutOverride()
                   dispatch({ type: 'message_stop' } as StreamEvent)
                   deskRunBridge()?.setActiveRun?.(null)
                   return
                 }
-                saetOverride('interrupted')
-                deskRunBridge()?.setActiveRun?.(null)
+                // An absent transcript row and active-runs entry do not prove
+                // failure: a live producer can be temporarily undiscoverable.
+                // Keep the existing run and its rendered content while retrying.
+                reconnectAttemptRef.current += 1
+                reattach(sessionId)
               })
               .catch(() => {
                 if (!erAktuel()) return
@@ -582,10 +587,13 @@ export function StreamProvider({
             canonical.addFromEventPayload(payload)
             saetOverride('error')
           } else if (e.type === 'message_stop') {
+            // A segment can stop while the same logical turn is recovering.
+            // Do not settle the reducer or close pending approvals yet.
+            if (segmentRecovering) return
             // BEMÆRK: pendingAppAction ryddes IKKE her — kortet skal blive
             // stående efter Jarvis afslutter turen, til brugeren klikker.
             setPendingApproval(null)
-            if (!segmentRecovering) afslutOverride()
+            afslutOverride()
           }
           dispatch(e)
         },

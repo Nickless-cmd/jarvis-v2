@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 vi.mock('../../hooks/useSettings', () => ({ useSettings: () => ({ settings: {} }) }))
@@ -13,21 +13,21 @@ describe('a media surface is delivered by runtime metadata, never by arriving la
     { type: 'image', src: 'data:image/png;base64,AA==', alt: 'phase image' },
     { type: 'video', src: '/phase-test.mp4' },
   ])('keeps ongoing work open for unstamped $type; folds only once the runtime stamps the delivery', (media) => {
-    const view = render(<RaekkeTranskript blocks={[work, media]} streaming />)
-    expect(view.container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    const view = render(<FoldScenarie blocks={[work, media]} streaming />)
+    expect(view.container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
     // Transportflaget alene leverer intet: blokken bærer ikke runtimes stempel.
-    view.rerender(<RaekkeTranskript blocks={[work, media]} streaming />)
-    expect(view.container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    view.rerender(<FoldScenarie blocks={[work, media]} streaming />)
+    expect(view.container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
     const stamped = { ...media, delivery: 'terminal' } as ContentBlock
-    view.rerender(<RaekkeTranskript blocks={[work, stamped]} streaming />)
-    expect(view.container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
+    view.rerender(<FoldScenarie blocks={[work, stamped]} streaming />)
+    expect(view.container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
   })
   it('keeps a delivered attachment in the answer', () => {
-    const view = render(<RaekkeTranskript blocks={[work, { ...media, delivery: 'terminal' } as ContentBlock]} streaming={false} />)
-    expect(view.container.querySelector('.rv-svar')?.textContent).toContain('report.txt')
+    const view = render(<FoldScenarie blocks={[work, { ...media, delivery: 'terminal' } as ContentBlock]} streaming={false} />)
+    expect(view.container.querySelector('.chat-flow-answer')?.textContent).toContain('report.txt')
   })
   it('keeps an undelivered attachment as a work artifact, outside the answer', () => {
-    const view = render(<RaekkeTranskript blocks={[work, media]} streaming={false} />)
-    expect(view.container.querySelector('.rv-svar')?.textContent ?? '').not.toContain('report.txt')
+    const view = render(<FoldScenarie blocks={[work, media]} streaming={false} />)
+    expect(view.container.querySelector('.chat-flow-answer')?.textContent ?? '').not.toContain('report.txt')
   })
 })

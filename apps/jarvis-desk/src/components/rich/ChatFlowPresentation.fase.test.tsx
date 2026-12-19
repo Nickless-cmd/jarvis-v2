@@ -73,7 +73,7 @@ describe('ChatFlowPresentation — fladen venter på runtime-fasen', () => {
     // Det er den gamle fejl: `paceFinalAnswer` var ikke sat, så gaten var
     // falsk og widgetten blev tegnet midt i arbejdsrunden.
     const view = render(
-      <ChatFlowPresentation blocks={[arbejde, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde, widget]} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-fase-arbejde" />,
     )
     frame()
@@ -82,7 +82,7 @@ describe('ChatFlowPresentation — fladen venter på runtime-fasen', () => {
 
   it('tegner IKKE fladen mens teksten strømmer ind som slutsvar — kun når fasen er erklæret', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[svar, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar, widget]} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-fase-svar-uden-signal" />,
     )
     frame()
@@ -91,7 +91,7 @@ describe('ChatFlowPresentation — fladen venter på runtime-fasen', () => {
 
   it('tegner fladen når runtime HAR erklæret slutsvaret', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[svar, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar, widget]} density="compact"
         streaming={false} status="working" finalAnswerStarted runId="run-fase-erklæret" />,
     )
     expect(leveranceSynlig(view.container)).toBe(true)
@@ -101,7 +101,7 @@ describe('ChatFlowPresentation — fladen venter på runtime-fasen', () => {
     // Historikken har ingen `final_answer_start` — men turen er slut, og en
     // gemt besked må aldrig skjule sin egen leverance.
     const view = render(
-      <ChatFlowPresentation blocks={[svar, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar, widget]} density="compact"
         streaming={false} status="done" finalAnswerStarted={false} runId="run-fase-historik" />,
     )
     expect(leveranceSynlig(view.container)).toBe(true)
@@ -109,7 +109,7 @@ describe('ChatFlowPresentation — fladen venter på runtime-fasen', () => {
 
   it('holder fladen i arbejdsloggen — den må ikke dukke op i svar-lanen', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[arbejde, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[arbejde, widget]} density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-fase-lane" />,
     )
     frame()

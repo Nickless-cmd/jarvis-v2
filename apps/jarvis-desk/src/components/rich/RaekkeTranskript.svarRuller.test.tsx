@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
+
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 
 /**
  * Folden lukker naar SVARET FINDES — ikke naar det er rullet ud.
@@ -44,38 +45,36 @@ const TUR: ContentBlock[] = [
   },
 ]
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 // 21/11-2026: folden er ikke laengere `hidden` (display:none) — den er en
 // grid-raekke der glider `1fr → 0fr`, saa tilstanden laeses af `data-aaben`.
 const gruppeSkjult = (c: HTMLElement) =>
-  c.querySelector('.rv-gruppe-ydre')?.getAttribute('data-aaben') === 'false'
+  c.querySelector('.chat-flow-gruppe-ydre')?.getAttribute('data-aaben') === 'false'
 
 describe('code-modens fold lukker naar svaret findes', () => {
   it('lukker folden naar svaret er begyndt — ogsaa mens det ruller', () => {
     // Praecis den tilstand GPT folder i: svaret er begyndt, men der er stadig
     // tekst tilbage at rulle. Hovedet er turens ansigt fra nu af.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller />,
+      <FoldScenarie blocks={TUR} streaming svarRuller />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(true)
     expect(view.container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
     // …og svaret staar uden for folden, saa ord-animationen ruller uforstyrret.
-    expect(view.container.querySelector('.rv-svar')).not.toBeNull()
+    expect(view.container.querySelector('.chat-flow-answer')).not.toBeNull()
   })
 
   it('ser ens ud foer og efter rullingen er faerdig — ingen hop', () => {
     // Det er hele pointen: fasen «ruller» og fasen «faerdig» skal se ens ud.
     // Foer flyttede arbejdet sig vaek praecis her, og det var hoppet Bjørn saa.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller />,
+      <FoldScenarie blocks={TUR} streaming svarRuller />,
     )
     const foerSkjult = gruppeSkjult(view.container)
     const foerHoved = view.container.querySelector('.rv-tur')?.getAttribute('aria-expanded')
 
     view.rerender(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming svarRuller={false} />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(foerSkjult)
@@ -87,7 +86,7 @@ describe('code-modens fold lukker naar svaret findes', () => {
     // `streaming` er falsk efter `message_stop`, men der er stadig efterslæb.
     // Folden er ligeglad med begge dele — svaret findes.
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming={false} svarRuller />,
+      <FoldScenarie blocks={TUR} streaming={false} svarRuller />,
     )
     expect(gruppeSkjult(view.container)).toBe(true)
     expect(view.container.querySelector('.rv-tur')).not.toBeNull()
@@ -100,7 +99,7 @@ describe('code-modens fold lukker naar svaret findes', () => {
     // netop det tilfaelde hvor svaret IKKE er erklæret. En tekst der er
     // stempl et som svar er per kontrakten begyndt, og saa er praemissen en anden.
     const UDEN_SVAR: ContentBlock[] = [kald('bash'), { type: 'text', text: 'Arbejder stadig.' }]
-    const view = render(<RaekkeTranskript blocks={UDEN_SVAR} streaming />)
+    const view = render(<FoldScenarie blocks={UDEN_SVAR} streaming />)
     expect(gruppeSkjult(view.container)).toBe(false)
   })
 })

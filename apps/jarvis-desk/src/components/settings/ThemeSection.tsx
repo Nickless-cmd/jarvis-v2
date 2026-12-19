@@ -6,10 +6,7 @@ import {
 } from '../../lib/themeStore'
 import { useFigurVist } from '../../lib/figurVist'
 import { useFigurSkin, SKIN_VALG } from '../../lib/figurSkin'
-import { useRaekkevisning, writeRaekkevisning } from '../../lib/visningsPref'
-import { usePaceMode, writePaceMode } from '../../lib/streamPacing'
 import { useChatFlow } from '../../hooks/useChatFlow'
-import type { ChatFlowPreference } from '../../lib/chatFlowApi'
 
 const OPTIONS: { key: Theme; label: string }[] = [
   { key: 'dark', label: 'Mørkt' },
@@ -22,8 +19,6 @@ const OPTIONS: { key: Theme; label: string }[] = [
 export function ThemeSection() {
   const [theme, setTheme] = useState<Theme>(loadTheme())
   const [accent, setAccent] = useState<AccentName>(loadAccent())
-  const raekker = useRaekkevisning()
-  const jaevn = usePaceMode() === 'chat'
   const pick = (t: Theme) => { setTheme(t); saveTheme(t); applyTheme(t, accent) }
   const pickAccent = (next: AccentName) => {
     setAccent(next)
@@ -35,11 +30,7 @@ export function ThemeSection() {
   // indstillingerne og figur-vinduet altid ser det samme.
   const [skin, saetSkin] = useFigurSkin()
   const chatFlow = useChatFlow()
-  const chatOptions: { key: ChatFlowPreference; label: string; description: string }[] = [
-    { key: 'living', label: 'Levende', description: 'Viser én levende statuslinje i det åbne turhoved.' },
-    { key: 'calm', label: 'Rolig', description: 'Viser kun Jarvis’ aktuelle arbejdsstatus.' },
-    { key: 'adaptive', label: 'Adaptiv', description: 'Jarvis vælger automatisk den visning, der passer til samtalen.' },
-  ]
+
 
   return (
     <div className="settings-section theme-section">
@@ -102,61 +93,6 @@ export function ThemeSection() {
           </div>
         </div>
       ) : null}
-      <div className="settings-mode-group">
-      <h4>Code Mode</h4>
-      {/* Rækkevisning (22/9-2026). Samtalen som en flad hændelsesrække i
-          stedet for bobler: hver tanke og hvert værktøjskald er én linje af
-          samme højde, arbejdet folder sig sammen bag turens hoved, og kun
-          svaret bliver stående. Skiftet slår igennem på HELE tråden med det
-          samme — samme samtale, anden tegning. Composer, liveness-linje og
-          save-rail er de samme i begge visninger. */}
-      <label className="figur-indstilling">
-        <input
-          type="checkbox"
-          checked={raekker}
-          onChange={(e) => writeRaekkevisning(e.target.checked)}
-        />
-        <span>
-          <strong>Rækkevisning</strong>
-          <span className="account-google-hint">Ét svar, én linje pr. hændelse. Fold en linje ud for at se indholdet. Slå fra for at få boblerne tilbage.</span>
-        </span>
-      </label>
-      {/* Jævn tekststrøm (19/10-2026). Code Mode har haft sit eget pacing-lag
-          siden rækkevisningen blev bygget: 33 ms-tick med op til 28 tegn pr.
-          tick (~848 tegn/s) og et spring frem ved 330 tegns efterslæb. Chat
-          Mode ruller med 48–72 kodepunkter pr. SEKUND og fordeler efterslæbet
-          over 12 s. Forskellen er kurven — træet, folden og teleporteringen af
-          slutsvaret er det samme i begge. Skiftet virker MIDT i en strøm, så
-          man kan mærke forskellen på den samme tekst. */}
-      <label className="figur-indstilling">
-        <input
-          type="checkbox"
-          checked={jaevn}
-          onChange={(e) => writePaceMode(e.target.checked ? 'chat' : 'code')}
-        />
-        <span>
-          <strong>Jævn tekststrøm</strong>
-          <span className="account-google-hint">Samme rul som Chat Mode: teksten kommer i et jævnt tempo og springer ikke frem, når serveren sender hurtigere end skærmen kan læse.</span>
-        </span>
-      </label>
-      </div>
-      <fieldset className="settings-mode-group chat-flow-settings">
-        <legend><h4>Chat Mode</h4></legend>
-        {chatOptions.map((option) => (
-          <label className="figur-indstilling" key={option.key}>
-            <input
-              type="radio"
-              name="chat-flow-preference"
-              checked={chatFlow.state.preference === option.key}
-              onChange={() => void chatFlow.setPreference(option.key)}
-            />
-            <span>
-              <strong>{option.label}</strong>
-              <span className="account-google-hint">{option.description}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
       <fieldset className="settings-mode-group chat-flow-settings">
         <legend><h4>Forslag og reaktioner</h4></legend>
         <label>

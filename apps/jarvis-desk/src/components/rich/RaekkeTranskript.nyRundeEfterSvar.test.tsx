@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
+
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 
 /**
  * Et NYT run efter svaret må ikke rive folden op igen.
@@ -31,18 +32,16 @@ const TUR: ContentBlock[] = [
   { type: 'text', text: 'Svaret er rullet ud og læst færdigt.', phase: 'final_answer' },
 ]
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 // 21/11-2026: folden er ikke laengere `hidden` (display:none) — den er en
 // grid-raekke der glider `1fr → 0fr`, saa tilstanden laeses af `data-aaben`.
 const gruppeSkjult = (c: HTMLElement) =>
-  c.querySelector('.rv-gruppe-ydre')?.getAttribute('data-aaben') === 'false'
+  c.querySelector('.chat-flow-gruppe-ydre')?.getAttribute('data-aaben') === 'false'
 const hoved = (c: HTMLElement) => c.querySelector('.rv-tur')
 
 describe('et nyt run efter slutbeskeden', () => {
   it('aabner IKKE folden igen — svaret er allerede laest', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming svarRuller={false} />,
     )
     // Udgangspunktet: svaret er rullet ud, hovedet staar foldet sammen.
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -50,7 +49,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
     // Så starter et nyt run — serveren melder arbejde efter svaret.
     view.rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
@@ -61,12 +60,12 @@ describe('et nyt run efter slutbeskeden', () => {
 
   it('beholder hovedet som livstegn naar folden bliver lukket', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming svarRuller={false} />,
     )
     expect(hoved(view.container)).not.toBeNull()
 
     view.rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
@@ -77,7 +76,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
   it('holder brugerens sammenfoldning naar runden starter', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming svarRuller={false} />,
     )
     const knap = hoved(view.container)
     expect(knap).toBeTruthy()
@@ -88,7 +87,7 @@ describe('et nyt run efter slutbeskeden', () => {
     expect(gruppeSkjult(view.container)).toBe(true)
 
     view.rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
@@ -100,7 +99,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
   it('lukker folden igen naar det nye run er slut', () => {
     const view = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR} streaming svarRuller={false} arbejdeEfterSvar
       />,
     )
@@ -109,7 +108,7 @@ describe('et nyt run efter slutbeskeden', () => {
 
     // Runden er slut: hovedet bliver, folden bliver lukket.
     view.rerender(
-      <RaekkeTranskript blocks={TUR} streaming={false} svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming={false} svarRuller={false} />,
     )
 
     expect(gruppeSkjult(view.container)).toBe(true)
@@ -121,7 +120,7 @@ describe('et nyt run efter slutbeskeden', () => {
   // forsvandt hovedet netop i det vindue, fordi `arbejdeKoerer` var sand.
   it('beholder hovedet ogsaa naar det nye run streamer med folden lukket', () => {
     const view = render(
-      <RaekkeTranskript blocks={TUR} streaming svarRuller={false} />,
+      <FoldScenarie blocks={TUR} streaming svarRuller={false} />,
     )
     const knap = hoved(view.container)
     expect(knap).toBeTruthy()
@@ -133,7 +132,7 @@ describe('et nyt run efter slutbeskeden', () => {
     // Det nye run leverer nu data — `svarRuller` er sand, og `arbejdeEfterSvar`
     // staar stadig. Folden skal blive lukket, og hovedet skal blive.
     view.rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR} streaming svarRuller arbejdeEfterSvar
       />,
     )

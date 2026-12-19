@@ -1,9 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import { SettingsProvider } from '../../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 /**
@@ -33,41 +32,41 @@ function raekkefoelge(c: HTMLElement): string[] {
 }
 
 describe('Code mode: sene runder bevarer deres plads', () => {
-  beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-  const tegn = () => render(<RaekkeTranskript blocks={TUR} streaming={false} svarRuller={false} />)
+
+  const tegn = () => render(<FoldScenarie blocks={TUR} streaming={false} svarRuller={false} />)
 
   it('lukket hoved: runderne er samlet (inert), åbent hoved: de er synlige på deres egen plads', () => {
     const { container } = tegn()
-    const runder = () => Array.from(container.querySelectorAll('.rv-sen-runde'))
+    const runder = () => Array.from(container.querySelectorAll('.chat-flow-answer > .chat-flow-runde'))
     expect(runder()).toHaveLength(2)
-    expect(runder().every((r) => r.getAttribute('data-samles') === 'true')).toBe(true)
+    expect(runder().every((r) => r.getAttribute('data-levetid') === 'kollapset' && r.hasAttribute('inert'))).toBe(true)
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(runder().every((r) => r.getAttribute('data-samles') === 'false')).toBe(true)
+    expect(runder().every((r) => r.getAttribute('data-levetid') === 'aaben' && !r.hasAttribute('inert'))).toBe(true)
     // Rækkefølgen i dokumentet: A, R1, B, R2, C — ikke R1/R2 samlet i bunden.
-    const syn = raekkefoelge(container.querySelector('.rv-svar')!)
+    const syn = raekkefoelge(container.querySelector('.chat-flow-answer')!)
     expect(syn).toEqual(['SYNTESE-A', 'Kørte R1', 'SYNTESE-B', 'Kørte R2', 'SYNTESE-C'])
   })
 
   it('foldens egen arbejdsliste indeholder IKKE de sene runder (ingen kopi, ingen sammensmeltning)', () => {
     const { container } = tegn()
     fireEvent.click(container.querySelector('.rv-tur')!)
-    const ifold = container.querySelector('.rv-gruppe')!.textContent ?? ''
+    const ifold = container.querySelector('.chat-flow-work-details')!.textContent ?? ''
     expect(ifold).not.toMatch(/R1|R2/)
   })
 
   it('hovedet kan foldes ud selv når ALT arbejde ligger efter svaret', () => {
     const kunSene = [text('SYNTESE-A', true), tool('R1'), text('SYNTESE-B')]
-    const { container } = render(<RaekkeTranskript blocks={kunSene} streaming={false} svarRuller={false} />)
+    const { container } = render(<FoldScenarie blocks={kunSene} streaming={false} svarRuller={false} />)
     expect(container.querySelector('.rv-tur')).not.toBeNull()
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-sen-runde')!.getAttribute('data-samles')).toBe('false')
+    expect(container.querySelector('.chat-flow-runde[data-plassering="efter"]')!.getAttribute('data-levetid')).toBe('aaben')
   })
 })
 
 describe('Chat mode: sene runder bevarer deres plads', () => {
   const tegn = () => render(
     <SettingsProvider>
-      <ChatFlowPresentation blocks={TUR} mode="living" density="compact" streaming={false} status="done"
+      <ChatFlowPresentation blocks={TUR} density="compact" streaming={false} status="done"
         finalAnswerStarted runId="rl" beskedId="rl" />
     </SettingsProvider>,
   )
@@ -114,7 +113,7 @@ describe('Uden code_answer_protocol: samme kontrakt', () => {
   const TUR_UORDNET: ContentBlock[] = [t('r0'), x('SYNTESE-A', true), t('R1'), x('SYNTESE-B'), t('R2'), x('SYNTESE-C')]
   const tegn = () => render(
     <SettingsProvider>
-      <ChatFlowPresentation blocks={TUR_UORDNET} mode="living" density="compact" streaming={false}
+      <ChatFlowPresentation blocks={TUR_UORDNET} density="compact" streaming={false}
         status="done" finalAnswerStarted runId="uordnet" beskedId="uordnet" />
     </SettingsProvider>,
   )

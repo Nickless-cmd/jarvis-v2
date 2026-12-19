@@ -22,12 +22,9 @@ import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
 import '../styles/app.css'
 import '../styles/raekkevisning.css'
-import { RaekkeTranskript } from '../components/rich/RaekkeTranskript'
+import { FoldScenarie } from '../test-support/FoldScenarie'
 import { SettingsProvider } from '../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import type { ContentBlock } from '../lib/sseProtocol'
-
-localStorage.setItem(RAEKKE_KEY, '1')
 
 type Tilstand = {
   blocks: ContentBlock[]
@@ -58,7 +55,7 @@ function App() {
   return (
     <SettingsProvider initialConfig={{ apiBaseUrl: '', authToken: null }}>
       <div className="raekkevisning" id="flade" style={{ width: 760, padding: 16 }}>
-        <RaekkeTranskript
+        <FoldScenarie
           blocks={t.blocks}
           streaming={t.streaming}
           workingStep={t.workingStep}

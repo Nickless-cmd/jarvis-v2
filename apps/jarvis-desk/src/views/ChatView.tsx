@@ -50,12 +50,10 @@ import { useNyeBeskeder } from '../hooks/useNyeBeskeder'
 import { NyeBeskederLinje } from '../components/transcript/NyeBeskederLinje'
 import { onStemmeBud, tagStemmeBud } from '../lib/figurBud'
 import { HeaderMere } from '../components/shell/HeaderMere'
-import { VisningVaelger } from '../components/shell/VisningVaelger'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
-import { useVisning, VisningContext } from '../lib/visning'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
 import { getContextInfo, getContextUsage, getActiveRunSessions, followRun, compactNow, warmSession, steerRun, cancelRun, type CompactionStats } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
@@ -90,9 +88,7 @@ import { useChatFlow } from '../hooks/useChatFlow'
 import { deriveChatFlow } from '../lib/chatFlowModel'
 import { broId, raekkeNoegler, udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
 import { udenErstattede } from '../lib/gensendDublet'
-import { svarPacingGate } from '../lib/svarPacing'
-import { ChatFlowOnboarding } from '../components/rich/ChatFlowOnboarding'
-import { ChatFlowSuggestion } from '../components/rich/ChatFlowSuggestion'
+import { erLevendeTransport, svarPacingGate } from '../lib/svarPacing'
 import { fletGodkendelser, synligeRaekker } from '../lib/godkendelseIFolden'
 
 /** Chat-beskeder er tunge (ca. 420 DOM-noder pr. besked målt 2/12-2026): færre monteres end i Code Mode. */
@@ -476,6 +472,8 @@ export function ChatView({
     ),
     finalAnswerStarted: stream.finalAnswerStarted,
     levendeTekst,
+    harLevendeIndhold: liveChatBlokke(stream).some((block) =>
+      block.type !== 'text' || block.text.length > 0),
   })
   const afslutterSvarPacing = pacing.afslutterSvarPacing
 
@@ -600,41 +598,19 @@ export function ChatView({
     [settings?.apiBaseUrl, settings?.authToken],
   )
 
-  const streaming = stream.status === 'working'
+  const streaming = erLevendeTransport(stream.status)
   // Runnet lever paa serveren ogsaa mens klientens forbindelse er nede
   // (reconnecting/hung — status er `override ?? reducer`). Kø, steer og stop
   // skal følge RUNNET, ikke forbindelsen (Bjørn 16/11-2026).
   const runLever = streaming || stream.status === 'reconnecting' || stream.status === 'hung'
-  const historicalChatMode = chatFlow.state.preference === 'calm' ? 'calm' : 'living'
-  const primaryChatMode = stream.activeRunId
-    ? chatFlow.activeModeForRun(stream.activeRunId)
-    : historicalChatMode
   const followedRunId = followState.activeRunId ?? bgRunId
-  const followedChatMode = followedRunId
-    ? chatFlow.activeModeForRun(followedRunId)
-    : historicalChatMode
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedAnswerRunId(stream.activeRunId)
   }, [stream.activeRunId])
-  const observedChatRuns = useRef(new Set<string>())
-  const expandedChatRuns = useRef(new Set<string>())
   // Den levende tur står nu inde i transskriptets .map() sammen med historikken,
   // så dens props skal være stabile — ellers bryder den MessageRow's memo for
   // HELE samtalen ved hver stream-opdatering (samme krav som `stabileHandlinger`
   // stiller til de persisterede rækker).
-  const markerArbejdeUdvidet = useCallback(() => {
-    if (stream.activeRunId) expandedChatRuns.current.add(stream.activeRunId)
-  }, [stream.activeRunId])
-  useEffect(() => {
-    const runId = stream.activeRunId
-    if (!runId || !['done', 'interrupted', 'error'].includes(stream.status)
-      || observedChatRuns.current.has(runId)) return
-    observedChatRuns.current.add(runId)
-    void chatFlow.recordObservation({
-      meaningful_steps: primaryChatModel.allSynthesis.length,
-      expanded_work: expandedChatRuns.current.has(runId),
-    }).catch(() => { /* Preference telemetry never blocks the transcript. */ })
-  }, [chatFlow, primaryChatModel.allSynthesis.length, stream.activeRunId, stream.status])
 
   // Kø: skriver man mens Jarvis streamer ELLER mens man er offline, lægges beskeden
   // i kø og sendes automatisk når turen er færdig / forbindelsen er tilbage (§14.1).
@@ -691,10 +667,7 @@ export function ChatView({
     )
   }
   useEffect(() => onPauseLuk(() => pauseLukRef.current()), [])
-  // Visningen (normal/Tænkning/Alt) — Claude Desktops tre, pr. samtale på serveren.
-  const { visning, skift: skiftVisning } = useVisning(
-    settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId,
-  )  // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
+  // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
   const tilbage = useTilbagespol({ config: settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId, genindlaes: () => sessions.refresh() })
   useEffect(() => { tilbage.glem() }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1387,15 +1360,12 @@ export function ChatView({
 
   // ── Aktiv samtale ──
   return (
-    <VisningContext.Provider value={visning}>
+    <>
     <div className={`chatview${skinneAaben ? ' har-skinne' : ''}`}>
       {header}
       <div className="desk-workspace-body" ref={workspaceBodyRef}>
         <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
       <div className="transcript-wrap">
-      <div className="transcript-vaerktoej">
-        <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
-      </div>
       <WidgetPrompt.Provider value={widgetPrompt}>
       <FladeStemmerContext.Provider value={fladeStemmerKanal}>
       <MessageRail
@@ -1423,10 +1393,9 @@ export function ChatView({
              unmount+mount (målt 10/12-2026: noden blev erstattet, og svaret var
              tomt i én frame). */
           <Fragment key={raekkeNoegle[i]}>
-            <div data-rail-id={m.id} className="msg-block">
-              <MessageRow presentation="chat" chatMode={primaryChatMode} status={stream.status}
-                workingStep={stream.workingStep} runId={stream.activeRunId} turStart={stream.turStart} turId={stream.turId} turSlut={stream.turSlut}
-                onWorkExpanded={markerArbejdeUdvidet}
+            <div key="message" data-rail-id={m.id} className="msg-block">
+              <MessageRow presentation="chat" status={stream.status}
+                workingStep={stream.workingStep} workingStepRunde={stream.workingStepRunde} runId={stream.activeRunId} turStart={stream.turStart} turId={stream.turId} turSlut={stream.turSlut}
                 role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
                 finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
                 tankeResumeer={stream.tankeResumeer} config={raekkeConfig} sessionId={sessionId}
@@ -1445,11 +1414,10 @@ export function ChatView({
               `.msg-block`, fik den transkriptets fulde bredde, mens beskederne
               har deres egen — saa stregen laa forskudt (Bjoern 23/9-2026). */}
           {m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
-          <div data-rail-id={m.id} className="msg-block"
+          <div key="message" data-rail-id={m.id} className="msg-block"
             data-just-completed={m.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
           <MessageRow
             presentation="chat"
-            chatMode={historicalChatMode}
             status="done"
             role={m.role === 'user' ? 'user' : 'assistant'}
             blocks={m.content}
@@ -1481,21 +1449,18 @@ export function ChatView({
             (Bjørn 17/10-2026: «tur hoved … skal være der osse uden tool
             kald».) Gaten krævede før en blok eller midlertidig tekst, så
             hovedet manglede netop i turens første øjeblik. */}
-        {streaming && stream.activeRunId ? <ChatFlowOnboarding runId={stream.activeRunId} streaming model={primaryChatModel} /> : null}
         {/* Autonomt wakeup-run: token-stream live mens det kører. Når det er
             færdigt (status≠working) overtager serverens persisterede besked via
             refresh — så vi undgår dobbelt-render. ÉN kilde pr. run: undertryk
             follow-renderen hvis svaret allerede står i transcript'en (server/bro). */}
         {!streaming && bgActive && followState.status === 'working' && (followState.blocks.length > 0 || !!followState.provisionalText) && !followAlreadyInTranscript && (
-          <MessageRow presentation="chat" chatMode={followedChatMode} status={followState.status}
-            workingStep={followState.workingStep} runId={followedRunId} turStart={followState.turStart} turId={followState.turId} turSlut={followState.turSlut}
+          <MessageRow presentation="chat" status={followState.status}
+            workingStep={followState.workingStep} workingStepRunde={followState.workingStepRunde} runId={followedRunId} turStart={followState.turStart} turId={followState.turId} turSlut={followState.turSlut}
             role="assistant" blocks={liveChatBlokke(followState)} density="compact" streaming
             finalAnswerStarted={followState.finalAnswerStarted || followState.svarLaast} arbejdeEfterSvar={followState.arbejdeEfterSvar} rundeEtiketter={followState.rundeEtiketter}
             tankeResumeer={followState.tankeResumeer} config={raekkeConfig}
             tokens={followState.usage.output} />
         )}
-        {!streaming ? <ChatFlowSuggestion streaming={false}
-          onboardingActive={!chatFlow.state.onboarding_seen} /> : null}
         {/* Scroll-ankeret: det ENESTE browseren må forankre til (overflow-anchor,
             styles/transcript-ydelse.css). Står man i bund, holdes det i bund —
             uanset hvad der vokser ovenover. Er man rullet op, er det ude af syne,
@@ -1584,7 +1549,7 @@ export function ChatView({
         }}
       />
     )}
-    </VisningContext.Provider>
+    </>
   )
 }
 

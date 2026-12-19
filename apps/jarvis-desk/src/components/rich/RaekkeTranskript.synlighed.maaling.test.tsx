@@ -5,13 +5,10 @@
  * synligt. Denne fil måler synligheden gennem en hel tur og rapporterer
  * vinduerne — den er en maaling, ikke en vagt.
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
-
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
 
 const MELLEM = 'Først tjekker jeg versionen.'
 const SLUT = 'Alt står rigtigt: versionen kører og bundlen serveres.'
@@ -54,19 +51,19 @@ describe('synlighed gennem en tur (maaling)', () => {
 
     // Fase 1: arbejdet kører, mellemteksten er landet, intet slutsvar endnu.
     const view = render(
-      <RaekkeTranskript blocks={ARBEJDE} streaming svarRuller />,
+      <FoldScenarie blocks={ARBEJDE} streaming svarRuller />,
     )
     noter(view, '1 arbejde + mellemtekst')
 
     // Fase 2: slutbeskeden begynder — `finalAnswerStarted` bliver sand.
     view.rerender(
-      <RaekkeTranskript blocks={MED_SVAR} streaming svarRuller />,
+      <FoldScenarie blocks={MED_SVAR} streaming svarRuller />,
     )
     noter(view, '2 slutbesked begyndt')
 
     // Fase 3: paceren er færdig — `svarRuller` bliver falsk, folden lukker.
     view.rerender(
-      <RaekkeTranskript blocks={MED_SVAR} streaming={false} svarRuller={false} />,
+      <FoldScenarie blocks={MED_SVAR} streaming={false} svarRuller={false} />,
     )
     noter(view, '3 pacing faerdig')
 

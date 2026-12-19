@@ -12,12 +12,12 @@ import { SettingsProvider } from '../contexts/SettingsContext'
 import { PanelProvider } from '../contexts/PanelContext'
 import { PermissionProvider } from '../contexts/PermissionContext'
 import * as api from '../lib/api'
-import { writeRaekkevisning } from '../lib/visningsPref'
 import type { ContentBlock } from '../lib/sseProtocol'
 
 interface FakeHandlers {
   onEvent: (e: unknown) => void
   onRunId: (id: string) => void
+  onReconnecting?: () => void
 }
 const handlersRef: { current: FakeHandlers | null } = { current: null }
 vi.mock('../lib/streamClient', () => ({
@@ -94,8 +94,7 @@ const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
 beforeEach(() => localStorage.clear())
 
 describe('ChatView integration', () => {
-  it('holder historisk Chat Flow adskilt fra Code-rækkevisning ved et tomt blokindeks', async () => {
-    writeRaekkevisning(true)
+  it('viser historiske arbejdsrunder og svar ved et tomt blokindeks', async () => {
     const sparseContent = new Array<ContentBlock>(2)
     sparseContent[1] = { type: 'tool_use', id: 't1', name: 'read_file', input: {} }
     function InjectMessages() {
@@ -108,7 +107,6 @@ describe('ChatView integration', () => {
       }, [reconcile])
       return null
     }
-    try {
       const { container } = render(
         <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
           <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
@@ -117,13 +115,9 @@ describe('ChatView integration', () => {
         </SessionProvider></SettingsProvider>,
       )
       expect(await screen.findByText('Sikkert svar')).toBeInTheDocument()
-      expect(container.querySelector('[data-chat-flow-mode="living"]')).toBeInTheDocument()
-      // Chat keeps its own turn renderer; its work fold shares round-line styling.
+      // Both modes use the same work-round presentation.
       expect(container.querySelector('.raekkevisning:not(.chat-flow-work-details)')).not.toBeInTheDocument()
       expect(container.querySelector('.chat-flow-work-details .rv-arbejdsrunde')).toBeInTheDocument()
-    } finally {
-      writeRaekkevisning(false)
-    }
   })
 
   it('viser komprimering i composeren uden at genindføre liveness-linjen', async () => {
@@ -1183,4 +1177,50 @@ describe('ChatView — ventende godkendelse over composeren', () => {
       localStorage.removeItem('jarvis-desk:panel:jobs')
     }
   })
+})
+
+it('bevarer publicerede billeders DOM gennem overgang fra live til gemt chatbesked', async () => {
+  vi.mocked(api.getSession).mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [], etag: null })
+  let gem: ReturnType<typeof useSessions>['reconcile'] | undefined
+  function OpsamlSession() {
+    const sessions = useSessions()
+    gem = sessions.reconcile
+    return null
+  }
+  const { container } = render(
+    <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
+      <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
+        <ChatView sessionId="s1" /><OpsamlSession />
+      </PanelProvider></PermissionProvider></StreamProvider>
+    </SessionProvider></SettingsProvider>,
+  )
+  await userEvent.type(screen.getByRole('textbox'), 'billeder{Enter}')
+  act(() => {
+    handlersRef.current?.onRunId('r1')
+    handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
+    handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'billedkald', name: 'call_loaded_tool', input: {} } })
+    handlersRef.current?.onEvent({ type: 'content_block_start', index: 1, content_block: { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'levende billede', attachment_id: 'billede-1', tool_use_id: 'billedkald', kilde: 'generated', delivery: 'published' } })
+    handlersRef.current?.onEvent({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: '', phase: 'final_answer', code_answer_start: true, blok_id: 'svar-blok' } })
+    handlersRef.current?.onEvent({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: '⟦flade:billede-1⟧Her er resultatet af billedarbejdet.' } })
+  })
+  const first = await screen.findByAltText('levende billede')
+  const rail = first.closest('.msg-block')
+  expect(rail).not.toBeNull()
+  act(() => { handlersRef.current?.onReconnecting?.() })
+  expect(screen.getByAltText('levende billede')).toBe(first)
+  expect(first.closest('.msg-block')).toBe(rail)
+  act(() => { handlersRef.current?.onEvent({ type: 'ping' }) })
+  expect(screen.getByAltText('levende billede')).toBe(first)
+  act(() => {
+    gem?.({ id: 'saved-r1', role: 'assistant', run_id: 'r1', created_at: '2026-12-19T10:00:00Z', content: [
+      { type: 'tool_use', id: 'billedkald', name: 'call_loaded_tool', input: {}, status: 'done' },
+      { type: 'image', alt: 'levende billede', attachment_id: 'billede-1', tool_use_id: 'billedkald', kilde: 'generated', delivery: 'published' },
+      { type: 'text', text: 'Her er resultatet af billedarbejdet.', phase: 'final_answer', code_answer_start: true, blokId: 'svar-blok' },
+    ] })
+    handlersRef.current?.onEvent({ type: 'message_stop' })
+  })
+  await waitFor(() => expect(container.querySelector('.msg-block[data-rail-id="saved-r1"]')).toBeInTheDocument(), { timeout: 5000 })
+  expect(screen.getByAltText('levende billede')).toBe(first)
+  expect(first.closest('.msg-block')).toBe(rail)
+  expect(container.querySelectorAll('img[alt="levende billede"]')).toHaveLength(1)
 })

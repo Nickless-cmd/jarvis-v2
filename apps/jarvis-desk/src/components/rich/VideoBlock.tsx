@@ -3,6 +3,7 @@ import { AlertCircle, Loader2 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { filAdresse, formatSize } from './AttachmentBlock'
+import { useStableInlineSource } from '../../lib/useStableInlineSource'
 
 /**
  * En video Jarvis har lavet — noget man SER, ikke henter.
@@ -42,8 +43,9 @@ export function VideoBlock({ block }: { block: VideoBlok }) {
     ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     : null
 
-  const live = String(block.src || '').trim()
-  const adresse = live ? '' : filAdresse(block)
+  const adresse = filAdresse(block)
+  const scope = `${config?.apiBaseUrl ?? ''}\0${config?.authToken ?? ''}\0${adresse}`
+  const live = useStableInlineSource(scope, adresse, String(block.src || '').trim() || null)
   const navn = String(block.filename || 'video')
 
   const [hentetUrl, setHentetUrl] = useState<string | null>(null)

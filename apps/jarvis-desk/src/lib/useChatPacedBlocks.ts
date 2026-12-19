@@ -26,6 +26,8 @@ const BASE_CODE_POINTS_PER_SECOND = PACE_GULV
 const MAX_CODE_POINTS_PER_FRAME = 6
 /** Længste frame-afstand vi regner med. En lang pause må ikke give et spring. */
 const MAX_FRAME_DELTA_S = 0.1
+/** Give a fast, already completed work round time to be perceived at the front. */
+const WORK_FRONT_MS = 160
 
 export interface ChatPacingOptions {
   live: boolean
@@ -156,14 +158,29 @@ export function useChatPacedBlocks(
   // én læsekurve hen over samtlige tekstblokke.
   const target = textIndices.map((index) =>
     (blocks[index] as Extract<ContentBlock, { type: 'text' }>).text).join('')
+  // The text cursor spans the whole turn. Stop it at a work boundary for a
+  // frame so a large delta cannot reveal the next synthesis in the same frame
+  // that first reveals its work round.
+  const workBoundaries: number[] = []
+  let textLength = 0
+  let workAfterText = false
+  for (const block of blocks) {
+    if (block?.type === 'text') {
+      if (workAfterText && textLength > 0 && block.text) workBoundaries.push(textLength)
+      textLength += codePoints(block.text).length
+      workAfterText = false
+    } else if (block?.type === 'tool_use' || block?.type === 'thinking') {
+      workAfterText = true
+    }
+  }
   const [cursor, setCursor] = useState<Cursor>({ key: '', shown: '' })
   const cursorRef = useRef(cursor)
   cursorRef.current = cursor
 
   const active = textIndices.length > 0 && target.length > 0 && (options.live || harVaeretLive)
 
-  const latest = useRef({ active, key, target, hold: options.live })
-  latest.current = { active, key, target, hold: options.live }
+  const latest = useRef({ active, key, target, hold: options.live, workBoundaries })
+  latest.current = { active, key, target, hold: options.live, workBoundaries }
   const frame = useRef<number | null>(null)
   const sidst = useRef(0)
   const kredit = useRef(0)
@@ -176,6 +193,8 @@ export function useChatPacedBlocks(
   // indhentningstempo. Den nulstilles sammen med ankomstmålingen ved et nyt
   // svar — ellers arver svaret det forriges tempo (målt 20/11-2026).
   const paceTilstand = useRef<RateTilstand>(startPace())
+  const workFront = useRef<{ key: string; offset: number; since: number } | null>(null)
+  const seenWorkFronts = useRef(new Set<number>())
   const sidsteKey = useRef('')
   if (sidsteKey.current !== key) {
     sidsteKey.current = key
@@ -183,6 +202,8 @@ export function useChatPacedBlocks(
     kredit.current = 0
     ankomst.current = { maal: 0, tid: 0, rate: BASE_CODE_POINTS_PER_SECOND }
     paceTilstand.current = startPace()
+    workFront.current = null
+    seenWorkFronts.current.clear()
   }
   const tickRef = useRef<FrameRequestCallback>(() => undefined)
 
@@ -200,6 +221,21 @@ export function useChatPacedBlocks(
     const shownPoints = codePoints(prefix)
     const pending = targetPoints.length - shownPoints.length
     if (pending <= 0) return
+
+    if (current.workBoundaries.includes(shownPoints.length)
+        && !seenWorkFronts.current.has(shownPoints.length)) {
+      seenWorkFronts.current.add(shownPoints.length)
+      workFront.current = { key: current.key, offset: shownPoints.length, since: nu }
+    }
+    const front = workFront.current
+    if (front?.key === current.key && front.offset === shownPoints.length
+        && current.workBoundaries.includes(front.offset) && nu - front.since < WORK_FRONT_MS) {
+      sidst.current = nu
+      kredit.current = 0
+      frame.current = requestAnimationFrame((time) => tickRef.current(time))
+      return
+    }
+    workFront.current = null
 
     // Sekunder siden sidste frame — grundlaget for et jævnt trin uanset fps.
     const dt = sidst.current > 0
@@ -276,11 +312,13 @@ export function useChatPacedBlocks(
     // `MAX_CODE_POINTS_PER_FRAME`: et loft pr. frame må ikke gøre et spring
     // umuligt. `prefix.length` er en UTF-16-offset (fence-scanneren regner i
     // UTF-16), mens cursoren tæller kodepunkter — derfor konverteres tilbage.
+    const nextWorkBoundary = current.workBoundaries.find(pos => pos > shownPoints.length)
     const spring = fladeSpring(current.target, prefix.length, step, current.hold)
     if (spring !== null) {
-      const springPoints = spring === prefix.length
+      const unboundedSpringPoints = spring === prefix.length
         ? shownPoints.length
         : codePoints(current.target.slice(0, spring)).length
+      const springPoints = nextWorkBoundary == null ? unboundedSpringPoints : Math.min(unboundedSpringPoints, nextWorkBoundary)
       if (springPoints <= shownPoints.length) {
         // Fladen er ikke komplet endnu. Kreditten gives tilbage, så
         // akkumulatoren ikke går i baglås mens cursoren venter.
@@ -288,7 +326,11 @@ export function useChatPacedBlocks(
         frame.current = requestAnimationFrame((time) => tickRef.current(time))
         return
       }
-      const sprunget = { key: current.key, shown: current.target.slice(0, spring) }
+      const sprunget = { key: current.key, shown: targetPoints.slice(0, springPoints).join('') }
+      if (nextWorkBoundary === springPoints && springPoints < targetPoints.length) {
+        seenWorkFronts.current.add(springPoints)
+        workFront.current = { key: current.key, offset: springPoints, since: nu }
+      }
       cursorRef.current = sprunget
       setCursor(sprunget)
       if (springPoints < targetPoints.length) {
@@ -297,7 +339,11 @@ export function useChatPacedBlocks(
       return
     }
 
-    const end = Math.min(targetPoints.length, shownPoints.length + step)
+    const end = Math.min(targetPoints.length, shownPoints.length + step, nextWorkBoundary ?? Infinity)
+    if (nextWorkBoundary === end && end < targetPoints.length) {
+      seenWorkFronts.current.add(end)
+      workFront.current = { key: current.key, offset: end, since: nu }
+    }
     const next = { key: current.key, shown: targetPoints.slice(0, end).join('') }
     cursorRef.current = next
     setCursor(next)

@@ -18,11 +18,11 @@
  * ## Hvorfor det er en lokal praeference og ikke en serverindstilling
  *
  * Det er et spoergsmaal om hvordan MIN skaerm skal foele, ikke om hvad
- * serveren skal goere — praecis som `visningsPref`. Den skal virke uden
+ * serveren skal goere. Den skal virke uden
  * netvaerk, og den skal kunne skiftes MIDT I en stroem saa man kan maerke
  * forskellen paa den samme tekst.
  *
- * `useSyncExternalStore` af samme grund som i `visningsPref`: `MessageRow` er
+ * `useSyncExternalStore` holder praeciseringen opdateret: `MessageRow` er
  * memoiseret, saa et localStorage-opslag i renderkroppen ville aldrig blive
  * koert igen naar knappen slaas om — skiftet ville foerst slaa igennem ved
  * naeste besked.

@@ -2,47 +2,25 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState, type 
 import type { ApiConfig, WhoAmI } from '../lib/api'
 import {
   DEFAULT_CHAT_FLOW_STATE,
-  acknowledgeChatFlowOnboarding,
-  claimChatFlowOnboarding,
   getChatFlowState,
   patchChatFlowState,
-  recordChatFlowObservation,
-  recordChatFlowSuggestionOutcome,
-  type ActiveChatFlowMode,
-  type ChatFlowPreference,
   type ChatFlowState,
-  type OnboardingClaim,
 } from '../lib/chatFlowApi'
-import { chooseAdaptiveMode } from '../lib/chatFlowModel'
 
 export interface ChatFlowContextValue {
   state: ChatFlowState
-  activeModeForRun: (runId: string) => ActiveChatFlowMode
-  setPreference: (preference: ChatFlowPreference) => Promise<void>
-  setSuggestionsEnabled: (enabled: boolean) => Promise<void>
   setMessageReactionsEnabled: (enabled: boolean) => Promise<void>
   setPresencePreferences: (value: { presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number }) => Promise<void>
   setFollowupsEnabled: (enabled: boolean) => Promise<void>
   setReactionLearningEnabled: (enabled: boolean) => Promise<void>
-  claimOnboarding: (runId: string) => Promise<OnboardingClaim>
-  acknowledgeOnboarding: (claimId: string) => Promise<void>
-  recordObservation: (input: { meaningful_steps: number; expanded_work: boolean; manual_override?: ActiveChatFlowMode }) => Promise<void>
-  recordSuggestionOutcome: (input: { kind: ActiveChatFlowMode; outcome: 'accepted' | 'rejected' | 'dismissed' }) => Promise<void>
 }
 
 const FALLBACK: ChatFlowContextValue = {
   state: DEFAULT_CHAT_FLOW_STATE,
-  activeModeForRun: () => 'living',
-  setPreference: async () => undefined,
-  setSuggestionsEnabled: async () => undefined,
   setMessageReactionsEnabled: async () => undefined,
   setReactionLearningEnabled: async () => undefined,
   setFollowupsEnabled: async () => undefined,
   setPresencePreferences: async () => undefined,
-  claimOnboarding: async () => ({ ...DEFAULT_CHAT_FLOW_STATE, claimed: false, claim_id: null }),
-  acknowledgeOnboarding: async () => undefined,
-  recordObservation: async () => undefined,
-  recordSuggestionOutcome: async () => undefined,
 }
 
 export const ChatFlowContext = createContext<ChatFlowContextValue>(FALLBACK)
@@ -70,7 +48,6 @@ export function ChatFlowProvider({ config, identity, children }: {
   const [state, setState] = useState<ChatFlowState>(() => readCached(key))
   const keyRef = useRef(key)
   keyRef.current = key
-  const modes = useRef(new Map<string, ActiveChatFlowMode>())
 
   const accept = useCallback((owner: string, next: ChatFlowState) => {
     if (!owner || keyRef.current !== owner) return false
@@ -81,7 +58,6 @@ export function ChatFlowProvider({ config, identity, children }: {
 
   useEffect(() => {
     setState(readCached(key))
-    modes.current.clear()
     if (!key) return
     let alive = true
     void getChatFlowState(config).then((next) => {
@@ -96,8 +72,6 @@ export function ChatFlowProvider({ config, identity, children }: {
   }, [accept, config, key])
 
   const mutate = useCallback(async (body: {
-    preference?: ChatFlowPreference
-    suggestions_enabled?: boolean
     message_reactions_enabled?: boolean
     presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number
     followups_enabled?: boolean
@@ -114,43 +88,11 @@ export function ChatFlowProvider({ config, identity, children }: {
 
   const value = useMemo<ChatFlowContextValue>(() => ({
     state,
-    activeModeForRun: (runId) => {
-      const existing = modes.current.get(runId)
-      if (existing) return existing
-      const chosen = state.preference === 'calm'
-        ? 'calm'
-        : state.preference === 'adaptive'
-          ? chooseAdaptiveMode({
-              shortDirectRuns: state.short_direct_runs,
-              multiStepRuns: state.multi_step_runs,
-              workExpansions: state.work_expansions,
-              livingOverrides: state.living_overrides,
-              calmOverrides: state.calm_overrides,
-            })
-          : 'living'
-      modes.current.set(runId, chosen)
-      return chosen
-    },
-    setPreference: (preference) => mutate({ preference }),
-    setSuggestionsEnabled: (enabled) => mutate({ suggestions_enabled: enabled }),
     setMessageReactionsEnabled: (enabled) => mutate({ message_reactions_enabled: enabled }),
     setPresencePreferences: (value) => mutate(value),
     setFollowupsEnabled: (enabled) => mutate({ followups_enabled: enabled }),
     setReactionLearningEnabled: (enabled) => mutate({ reaction_learning_enabled: enabled }),
-    claimOnboarding: (runId) => claimChatFlowOnboarding(config, runId),
-    acknowledgeOnboarding: async (claimId) => {
-      const owner = keyRef.current
-      accept(owner, await acknowledgeChatFlowOnboarding(config, claimId))
-    },
-    recordObservation: async (input) => {
-      const owner = keyRef.current
-      accept(owner, await recordChatFlowObservation(config, input))
-    },
-    recordSuggestionOutcome: async (input) => {
-      const owner = keyRef.current
-      accept(owner, await recordChatFlowSuggestionOutcome(config, input))
-    },
-  }), [accept, config, mutate, state])
+  }), [mutate, state])
 
   return <ChatFlowContext.Provider value={value}>{children}</ChatFlowContext.Provider>
 }

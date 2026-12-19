@@ -30,16 +30,13 @@ import { createRoot } from 'react-dom/client'
 // højderne ville være 0 — altså en harness der måler sin egen mangel.
 import '../styles/tokens.css'
 import '../styles/raekkevisning.css'
-import { RaekkeTranskript } from '../components/rich/RaekkeTranskript'
+import { FoldScenarie } from '../test-support/FoldScenarie'
 import { SettingsProvider } from '../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import type { ContentBlock } from '../lib/sseProtocol'
 import type { ApiConfig } from '../lib/api'
 
 // Rækkevisningen er bag en brugerindstilling. Uden dette ville komponenten
 // stadig tegne — men `CodeView` er den der læser flaget, ikke komponenten.
-localStorage.setItem(RAEKKE_KEY, '1')
-
 const config: ApiConfig = {
   apiBaseUrl: 'https://api.srvlab.dk',
   authToken: 'harness', // noqa: literal-credential — dummy, intet kald går gennem den
@@ -158,7 +155,7 @@ function Harness() {
         TRIN {i + 1}/{TRIN.length} — {trin.navn}
       </div>
       <SettingsProvider>
-        <RaekkeTranskript
+        <FoldScenarie
           blocks={trin.blocks}
           streaming={trin.streaming}
           arbejdeEfterSvar={trin.arbejdeEfterSvar}

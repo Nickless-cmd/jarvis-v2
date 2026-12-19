@@ -39,7 +39,8 @@
  *
  * ## Loftet
  *
- * Mappen lever så længe browserfanen gør. Uden et loft voksede den med hver
+ * Mappen gemmes i fanens sessionStorage, så den overlever reload uden at
+ * dele brugerens valg med andre faner. Uden et loft voksede den med hver
  * besked brugeren foldede i, gennem en hel arbejdsdag. `MAKS_POSTER` holder den
  * flad ved at kaste den ældst rørte post ud — samme form som en LRU.
  */
@@ -48,7 +49,23 @@ import { useCallback, useEffect, useState } from 'react'
 /** Hvor mange beskeder vi husker folden for. Rigeligt for en session. */
 export const MAKS_POSTER = 200
 
+const STORAGE_KEY = 'jarvis-desk:fold-tilstand-v1'
 const hukommelse = new Map<string, boolean>()
+try {
+  const saved: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]')
+  if (Array.isArray(saved)) {
+    for (const pair of saved.slice(-MAKS_POSTER)) {
+      if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'boolean') {
+        hukommelse.set(pair[0], pair[1])
+      }
+    }
+  }
+} catch { /* Lageret kan være blokeret eller indeholde ugyldige data. */ }
+
+function gem(): void {
+  try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...hukommelse])) }
+  catch { /* Foldningen virker stadig i denne JavaScript-session. */ }
+}
 
 /** Læs en gemt fold-tilstand. `undefined` = brugeren har ikke rørt den. */
 export function laesFold(noegle: string): boolean | undefined {
@@ -69,11 +86,13 @@ export function skrivFold(noegle: string, vaerdi: boolean): void {
     if (aeldste.done) break
     hukommelse.delete(aeldste.value)
   }
+  gem()
 }
 
 /** Tøm hukommelsen. Kun til test — produktionskoden har ingen grund til det. */
 export function rydFoldHukommelse(): void {
   hukommelse.clear()
+  try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* ingen storage */ }
 }
 
 /** Antal huskede beskeder. Bruges af testen til at måle loftet. */

@@ -1,14 +1,12 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MessageRow } from './MessageRow'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 vi.mock('../../lib/usePacedBlocksH80', () => ({ usePacedBlocksH80: (blocks: ContentBlock[]) => blocks }))
 vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 afterEach(() => vi.useRealTimers())
 it('retains the live row through the late-round animation before signalling handover', () => {
   vi.useFakeTimers()
-  localStorage.setItem(RAEKKE_KEY, '1')
   const done = vi.fn()
   const blocks: ContentBlock[] = [
     { type: 'text', text: 'The answer', phase: 'final_answer' },
@@ -29,6 +27,6 @@ it('retains the live row through the late-round animation before signalling hand
   // sand i samme øjeblik strømmen slutter — og så skal signalet falde straks.
   act(() => vi.advanceTimersByTime(0))
   expect(done).toHaveBeenCalledTimes(1)
-  expect(view.container.querySelector('.rv-svar')).toHaveTextContent('The answer')
-  expect(view.container.querySelector('.rv-svar')).toHaveTextContent('The synthesis')
+  expect(view.container.querySelector('.chat-flow-answer')).toHaveTextContent('The answer')
+  expect(view.container.querySelector('.chat-flow-answer')).toHaveTextContent('The synthesis')
 })

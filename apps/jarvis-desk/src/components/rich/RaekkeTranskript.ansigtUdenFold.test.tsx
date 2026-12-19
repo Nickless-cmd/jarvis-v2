@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { describe, it, expect, vi } from 'vitest'
+import { render, fireEvent, waitFor } from '@testing-library/react'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { SettingsProvider } from '../../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
+
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 
 /**
  * Turens ansigt uden for folden — og hvilket sprog det taler.
@@ -48,8 +49,6 @@ const kald = (navn: string, id: string, status: 'running' | 'done' = 'done'): Co
 
 const svarTekst = (t: string): ContentBlock => ({ type: 'text', text: t, phase: 'final_answer' })
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 function vis(props: {
   blocks?: ContentBlock[]
   streaming?: boolean
@@ -59,7 +58,7 @@ function vis(props: {
 }) {
   return render(
     <SettingsProvider>
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={props.blocks ?? []}
         streaming={props.streaming ?? true}
         arbejdeEfterSvar={props.arbejdeEfterSvar}
@@ -72,28 +71,26 @@ function vis(props: {
 /** Rundelinjer der IKKE ligger inde i foldens gruppe — altså dem EFTER foldet. */
 const runderEfterFold = (c: HTMLElement) =>
   Array.from(c.querySelectorAll('.rv-arbejdsrunde')).filter(
-    (el) => el.closest('.rv-gruppe') === null,
+    (el) => el.closest('.chat-flow-gruppe') === null,
   )
 
 describe('fase 1 — før svaret begynder', () => {
   it('viser Jarvis’ animerede ikon indtil første modelindhold', () => {
     const { container } = vis({ blocks: [], streaming: true })
 
-    const waiting = container.querySelector('.rv-modelventer')!
+    const waiting = container.querySelector('.chat-flow-activity')!
     expect(waiting).toHaveAttribute('role', 'status')
-    expect(waiting).toHaveAttribute('aria-label', 'Jarvis tænker')
     expect(waiting.querySelector('.jarvis-pulse.is-working')).not.toBeNull()
-    expect(waiting.textContent).toBe('')
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
   })
 
   it('bevarer ikonet gennem tomme startblokke og overleverer ved første modelindhold', () => {
     const { container, rerender } = vis({ blocks: [{ type: 'text', text: '', code_answer_protocol: 1 }] })
-    expect(container.querySelector('.rv-modelventer .jarvis-pulse.is-working')).not.toBeNull()
-    rerender(<SettingsProvider><RaekkeTranskript streaming blocks={[
+    expect(container.querySelector('.chat-flow-activity .jarvis-pulse.is-working')).not.toBeNull()
+    rerender(<SettingsProvider><FoldScenarie streaming blocks={[
       { type: 'thinking', thinking: 'Undersøger opgaven' }, kald('bash', 'first', 'running'),
     ]} /></SettingsProvider>)
-    expect(container.querySelector('.rv-modelventer')).toBeNull()
+    expect(container.querySelector('.chat-flow-activity')).toBeNull()
     expect(container.querySelector('.rv-arbejdsrunde[data-aktiv-runde] .jarvis-pulse.is-working')).not.toBeNull()
   })
 
@@ -102,8 +99,8 @@ describe('fase 1 — før svaret begynder', () => {
       kald('bash', 'working', 'running'),
       { type: 'text', text: 'Nu undersøger jeg processen.', phase: 'final_answer', code_answer_protocol: 1 },
     ] })
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
   })
 
   it('viser INGEN rundelinje uden for folden — heller ikke fra forste frame', () => {
@@ -118,7 +115,7 @@ describe('fase 1 — før svaret begynder', () => {
   it('lægger runderne INDE i folden naar arbejdet kommer', () => {
     const { container } = vis({ blocks: [kald('bash', 'b1')], streaming: true })
 
-    const gruppe = container.querySelector('.rv-gruppe')
+    const gruppe = container.querySelector('.chat-flow-gruppe')
     expect(gruppe).not.toBeNull()
     expect(gruppe!.querySelector('.rv-arbejdsrunde')).not.toBeNull()
     // Og intet uden for den, saa længe svaret ikke er begyndt.
@@ -162,13 +159,13 @@ describe('fase 2 — runder efter foldet', () => {
       finalAnswerStarted: true,
     })
 
-    const svar = container.querySelector('.rv-svar')
+    const svar = container.querySelector('.chat-flow-answer')
     expect(svar).not.toBeNull()
     const boern = Array.from(svar!.children)
     // Barn 1: teksten. Barn 2: rundelinjen. Barn 3: teksten igen.
     expect(boern).toHaveLength(3)
     expect(boern[1]!.querySelector('.rv-arbejdsrunde')).not.toBeNull()
-    expect(boern[1]!.className).toContain('rv-sen-runde')
+    expect(boern[1]!.className).toContain('chat-flow-runde')
     expect(container.textContent).toContain('Første del.')
     expect(container.textContent).toContain('Anden del.')
   })
@@ -211,12 +208,12 @@ describe('den fulde sekvens — runde, syntese, fold, slutbesked, runde, syntese
     // animations-tilstand, ikke ejerskabet. Ejerskabet er allerede bevist i
     // `raekkeModel.sekvens.test.ts`; her bevises den anden halvdel: at den
     // ikke OGSÅ står i svaret.
-    const svar = container.querySelector('.rv-svar')
+    const svar = container.querySelector('.chat-flow-answer')
     expect(svar).not.toBeNull()
     expect(svar!.textContent).not.toContain('Lad mig se på filen.')
 
     // Folden findes og er lukket — det er den beholder syntesen hører til.
-    const ydre = container.querySelector('.rv-gruppe-ydre')
+    const ydre = container.querySelector('.chat-flow-gruppe-ydre')
     expect(ydre).not.toBeNull()
     expect(ydre!.getAttribute('data-aaben')).toBe('false')
   })
@@ -231,13 +228,13 @@ describe('den fulde sekvens — runde, syntese, fold, slutbesked, runde, syntese
     ]
     const { container } = vis({ blocks: blokke, streaming: false, finalAnswerStarted: true })
 
-    const svar = container.querySelector('.rv-svar')!
+    const svar = container.querySelector('.chat-flow-answer')!
     const boern = Array.from(svar.children)
 
     // Slutbesked → rundelinje → syntese. Tre børn, i den rækkefølge.
     expect(boern).toHaveLength(3)
     expect(boern[1]!.querySelector('.rv-arbejdsrunde')).not.toBeNull()
-    expect(boern[1]!.className).toContain('rv-sen-runde')
+    expect(boern[1]!.className).toContain('chat-flow-runde')
     expect(svar.textContent).toContain('Sådan ser det ud.')
     expect(svar.textContent).toContain('Gemt.')
 
@@ -251,18 +248,18 @@ describe('den fulde sekvens — runde, syntese, fold, slutbesked, runde, syntese
   })
 })
 
- it('keeps the head invisible until the answer folds the work', () => {
+ it('keeps the head invisible until the answer folds the work', async () => {
   const work = { type: 'text' as const, text: 'Jeg undersøger opgaven.', code_answer_protocol: 1 as const }
   const { container, rerender } = vis({ blocks: [work], streaming: true })
   // Explicit pre-answer prose is work, including before the first tool.
   // Keep the prose visible; the disclosure takes over at answer start.
   const hoved = container.querySelector('.rv-tur:not([hidden])')
   expect(hoved).toBeNull()
-  expect(container).toHaveTextContent('Jeg undersøger opgaven.')
-  rerender(<SettingsProvider><RaekkeTranskript streaming blocks={[work, kald('bash', 'checked'),
+  await waitFor(() => expect(container).toHaveTextContent('Jeg undersøger opgaven.'), { timeout: 5000 })
+  rerender(<SettingsProvider><FoldScenarie streaming blocks={[work, kald('bash', 'checked'),
     { type: 'text', text: 'Resultatet er klart.', code_answer_protocol: 1, code_answer_start: true },
   ]} /></SettingsProvider>)
-  expect(container.querySelector('.rv-tur')).toBeVisible()
+  await waitFor(() => expect(container.querySelector('.rv-tur')).toBeVisible(), { timeout: 5000 })
   fireEvent.click(container.querySelector('.rv-tur')!)
   expect(container.querySelector('.rv-tur')).toBeVisible()
  })

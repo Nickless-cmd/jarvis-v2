@@ -68,7 +68,7 @@ function widgetSynlig(container: HTMLElement): boolean {
 describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
   it('holder widgetten tilbage mens pacen ruller svaret ud', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[widget, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget"
         paceFinalAnswer />,
     )
@@ -82,7 +82,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
 
   it('viser ingen tom placeholder mens widgetten venter', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[widget, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget-plads"
         paceFinalAnswer />,
     )
@@ -93,7 +93,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
 
   it('slipper widgetten naar pacen er faerdig', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[widget, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget-slip"
         paceFinalAnswer />,
     )
@@ -106,7 +106,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
 
   it('en persisteret besked (ingen pace) viser widgetten med det samme', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[svar, widget]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[svar, widget]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-historisk" />,
     )
     expect(widgetSynlig(view.container)).toBe(true)
@@ -123,7 +123,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     // hver forekomst står inde i en leverance-container, og der findes
     // præcis ÉN — ikke en i svaret og en i bunden.
     const view = render(
-      <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[widget, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget-dublet"
         paceFinalAnswer />,
     )
@@ -160,7 +160,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     const foer: ContentBlock = { type: 'text', text: 'FOER leverancen', phase: 'final_answer' }
     const efter: ContentBlock = { type: 'text', text: 'EFTER leverancen', phase: 'final_answer' }
     const view = render(
-      <ChatFlowPresentation blocks={[foer, pdf, efter]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[foer, pdf, efter]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-pdf-naturlig" />,
     )
     const html = view.container.querySelector('.chat-flow-answer')?.innerHTML ?? ''

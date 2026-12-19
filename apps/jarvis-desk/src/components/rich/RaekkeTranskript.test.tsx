@@ -1,13 +1,14 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { SettingsProvider } from '../../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { initialStreamState, liveBlokke, streamReducer } from '../../lib/streamReducer'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 
 /**
  * Rækkevisningens form.
@@ -37,13 +38,11 @@ const TUR: ContentBlock[] = [
 ]
 const TUR_UNDER_ARBEJDE = TUR.slice(0, -1)
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 // Ældre tests undersøger indholdet af arbejdsrækkerne. Åbn dem eksplicit,
 // når den levende svartekst nu har foldet turen sammen som standard.
 function render(ui: ReactElement) {
   const view = rtlRender(ui)
-  if (ui.type === RaekkeTranskript && (ui.props as { streaming?: boolean }).streaming) {
+  if (ui.type === FoldScenarie && (ui.props as { streaming?: boolean }).streaming) {
     const header = view.container.querySelector('.rv-tur')
     if (header?.getAttribute('aria-expanded') === 'false') fireEvent.click(header)
   }
@@ -56,10 +55,10 @@ it('tegner mellem-syntesen mens deltas ankommer og uden spring ved bekræftelse'
   })
   state = streamReducer(state, { type: 'content_block_start', index: 0,
     content_block: { type: 'tool_use', id: 't1', name: 'bash', input: {} } })
-  const view = render(<RaekkeTranskript blocks={liveBlokke(state)} streaming />)
+  const view = render(<FoldScenarie blocks={liveBlokke(state)} streaming />)
   const push = (delta: string) => {
     state = streamReducer(state, { type: 'system_event', kind: 'provisional_text_delta', payload: { run_id: 'r1', delta } })
-    view.rerender(<RaekkeTranskript blocks={liveBlokke(state)} streaming />)
+    view.rerender(<FoldScenarie blocks={liveBlokke(state)} streaming />)
   }
   push('Jeg fandt ')
   expect(view.container.querySelector('.rv-mellem')).toHaveTextContent('Jeg fandt')
@@ -69,7 +68,7 @@ it('tegner mellem-syntesen mens deltas ankommer og uden spring ved bekræftelse'
   state = streamReducer(state, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } })
   state = streamReducer(state, { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Jeg fandt årsagen.' } })
   state = streamReducer(state, { type: 'system_event', kind: 'provisional_text_commit', payload: { run_id: 'r1' } })
-  view.rerender(<RaekkeTranskript blocks={liveBlokke(state)} streaming />)
+  view.rerender(<FoldScenarie blocks={liveBlokke(state)} streaming />)
   expect(view.container.querySelectorAll('.rv-mellem')).toHaveLength(1)
   expect(view.container.querySelector('.rv-mellem')).toHaveTextContent('Jeg fandt årsagen.')
 })
@@ -81,7 +80,7 @@ describe('underagent-rækken', () => {
   }, tekst('Fundet.')]
 
   it('mærker rækken som subagent', () => {
-    const { container } = render(<RaekkeTranskript blocks={SCOUT} streaming />)
+    const { container } = render(<FoldScenarie blocks={SCOUT} streaming />)
     expect(container.querySelector('.rv-mrkat')?.textContent).toBe('subagent')
   })
 
@@ -95,7 +94,7 @@ describe('underagent-rækken', () => {
       ...(await rigtig<Record<string, unknown>>()), apiFetch: hent,
     }))
     const cfg = { apiBaseUrl: 'http://t', authToken: 'tok' }
-    const { container } = render(<RaekkeTranskript blocks={SCOUT} streaming config={cfg} />)
+    const { container } = render(<FoldScenarie blocks={SCOUT} streaming config={cfg} />)
     expect(hent).not.toHaveBeenCalled()
 
     const raekke = [...container.querySelectorAll('.rv-r')]
@@ -109,7 +108,7 @@ describe('underagent-rækken', () => {
   it('siger det når der ikke er nogen forbindelse', () => {
     // Uden config kan vi ikke spoerge. En tom liste ville ligne «agenten
     // gjorde ingenting», og det er en anden besked.
-    const { container } = render(<RaekkeTranskript blocks={SCOUT} streaming />)
+    const { container } = render(<FoldScenarie blocks={SCOUT} streaming />)
     fireEvent.click([...container.querySelectorAll('.rv-r')].find((r) => r.querySelector('.rv-mrkat'))!)
     expect(container.querySelector('.rv-uaTom')?.textContent).toMatch(/[Ii]ngen forbindelse/)
   })
@@ -122,16 +121,16 @@ describe('RaekkeTranskript', () => {
     // mens arbejdet kører er rundelinjen turens ansigt, og hovedet lander
     // først når folden lukker. Samme regel som chat mode fik 14/11.
     const { container, rerender } = rtlRender(
-      <RaekkeTranskript blocks={[kald('read_file')]} streaming tokens={0} />,
+      <FoldScenarie blocks={[kald('read_file')]} streaming tokens={0} />,
     )
-    expect(container.querySelector('.rv-tur')).toBeNull()
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
 
-    rerender(<RaekkeTranskript blocks={[kald('read_file')]} streaming tokens={17} />)
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    rerender(<FoldScenarie blocks={[kald('read_file')]} streaming tokens={17} />)
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
 
-    // Folden lukker → hovedet lander, foldet, med turens tal.
-    rerender(<RaekkeTranskript blocks={[kald('read_file')]} streaming={false} tokens={17} />)
+    // Første synlige svar folder arbejdet og viser hovedet med turens tal.
+    rerender(<FoldScenarie blocks={[kald('read_file'), { type: 'text', text: 'Svar', phase: 'final_answer' }]} streaming tokens={17} />)
     const hoved = container.querySelector('.rv-tur')!
     expect(hoved).toHaveAttribute('aria-expanded', 'false')
     expect(container.querySelector('.rv-turMeta .rullende')).toHaveAttribute('aria-label', '17')
@@ -139,27 +138,27 @@ describe('RaekkeTranskript', () => {
 
   it('holder arbejdet synligt gennem synteser og folder først ved bekræftet afslutning', () => {
     const arbejde: ContentBlock[] = [tanke('Finder årsagen.'), kald('read_file')]
-    const { container, rerender } = rtlRender(<RaekkeTranskript blocks={arbejde} streaming />)
+    const { container, rerender } = rtlRender(<FoldScenarie blocks={arbejde} streaming />)
     // Hovedet er skjult mens arbejdet kører — gruppen er turens ansigt.
-    expect(container.querySelector('.rv-tur')).toBeNull()
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
 
-    rerender(<RaekkeTranskript blocks={[...arbejde, tekst('Her er svaret')]} streaming />)
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    rerender(<FoldScenarie blocks={[...arbejde, tekst('Her er svaret')]} streaming />)
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
     expect(container).toHaveTextContent('Her er svaret')
 
-    rerender(<RaekkeTranskript blocks={[...arbejde, tekst('Jeg tjekker mere.'), kald('grep')]} streaming />)
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    rerender(<FoldScenarie blocks={[...arbejde, tekst('Jeg tjekker mere.'), kald('grep')]} streaming />)
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
     expect(container).toHaveTextContent('Jeg tjekker mere.')
 
-    rerender(<RaekkeTranskript blocks={[...arbejde, tekst('Jeg tjekker mere.'), kald('grep'), tekst('Færdig.')]} streaming={false} />)
+    rerender(<FoldScenarie blocks={[...arbejde, tekst('Jeg tjekker mere.'), kald('grep'), tekst('Færdig.')]} streaming={false} />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
     expect(screen.getByText('Færdig.')).toBeInTheDocument()
   })
 
   it('har læsbare foldpile og flytter pulsen og det rullende ur til den aktive runde', async () => {
-    const { container, rerender } = render(<RaekkeTranskript blocks={[
+    const { container, rerender } = render(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'running'),
     ]} streaming elapsedMs={65_000} tokens={123} />)
     const runde = container.querySelector('.rv-arbejdsknap')!
@@ -173,8 +172,8 @@ describe('RaekkeTranskript', () => {
     expect(runde.querySelector('.rv-turC svg')).toHaveAttribute('width', '14')
     // Hovedet findes ikke mens turen kører (15/11-2026), så det er rundelinjen
     // — ikke hovedet — der bærer puls, ur og token-tal gennem arbejdet.
-    expect(container.querySelector('.rv-tur')).toBeNull()
-    rerender(<RaekkeTranskript blocks={[
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
+    rerender(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'running'),
     ]} streaming elapsedMs={66_000} tokens={124} />)
     expect(container.querySelector('.rv-rundeur [role="timer"]')).toHaveAttribute('aria-label', '1m 6s')
@@ -185,7 +184,7 @@ describe('RaekkeTranskript', () => {
     expect(css).toContain('rv-glimt-venstre 1.8s linear infinite 300ms')
     expect(css).toContain('rv-glimt-hoejre 1.8s linear infinite 300ms')
     expect(css).toContain('rv-glimt-tekst 1.8s linear infinite 300ms')
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
     ]} streaming={false} />)
     expect(container.querySelector('.rv-tur')).not.toHaveAttribute('data-koerer')
@@ -206,7 +205,7 @@ describe('RaekkeTranskript', () => {
     ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:preview')
     ;(URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn()
     try {
-      const { container } = render(<RaekkeTranskript
+      const { container } = render(<FoldScenarie
         blocks={[kald('analyze_image', { image_path: '/tmp/crop-nederst.png' }, '{"analysis":"udsnit"}'), tekst('Færdig.') ]}
         streaming={false} beskedId="message-1"
         config={{ apiBaseUrl: 'http://server', authToken: 'tok' }} />)
@@ -230,11 +229,11 @@ describe('RaekkeTranskript', () => {
     }
   })
   it('bevarer Arbejder øverst og samler rækker mellem synlige synteser mens arbejdet kører', () => {
-    const { container } = render(<RaekkeTranskript blocks={[
+    const { container } = render(<FoldScenarie blocks={[
       tekst('Jeg finder filen.'), kald('read_file'), kald('grep'),
       tekst('Jeg retter den nu.'), kald('edit_file'),
     ]} streaming />)
-    const gruppe = container.querySelector('.rv-gruppe')!
+    const gruppe = container.querySelector('.chat-flow-work-details')!
     expect([...gruppe.children].map((e) => e.className)).toEqual([
       'rv-mellem', 'rv-arbejdsrunde', 'rv-mellem', 'rv-arbejdsrunde',
     ])
@@ -246,32 +245,32 @@ describe('RaekkeTranskript', () => {
       tekst('Jeg undersøger først.'),
       statusKald('read_file', { path: 'a.ts' }, 'running'),
     ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={første} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={første} streaming />)
     const aktivRunde = container.querySelector('.rv-arbejdsrunde')
     const aktivKnap = aktivRunde?.querySelector('.rv-arbejdsknap')
     expect(aktivKnap).toBeInTheDocument()
     fireEvent.click(aktivKnap!)
     expect(aktivKnap).toHaveAttribute('aria-expanded', 'true')
 
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       tekst('Jeg undersøger først.'),
       statusKald('read_file', { path: 'a.ts' }, 'done'),
       tekst('Jeg fandt næste spor.'),
     ]} streaming />)
-    const efterSyntese = container.querySelector('.rv-gruppe')!
+    const efterSyntese = container.querySelector('.chat-flow-work-details')!
     expect([...efterSyntese.children].map((e) => e.className)).toEqual([
       'rv-mellem', 'rv-arbejdsrunde', 'rv-mellem',
     ])
     expect(efterSyntese.children[1]).toBe(aktivRunde)
     expect(aktivKnap).toHaveAttribute('aria-expanded', 'true')
 
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       tekst('Jeg undersøger først.'),
       statusKald('read_file', { path: 'a.ts' }, 'done'),
       tekst('Jeg fandt næste spor.'),
       statusKald('edit_file', { path: 'a.ts' }, 'running'),
     ]} streaming />)
-    const efterNæsteRunde = container.querySelector('.rv-gruppe')!
+    const efterNæsteRunde = container.querySelector('.chat-flow-work-details')!
     expect([...efterNæsteRunde.children].map((e) => e.className)).toEqual([
       'rv-mellem', 'rv-arbejdsrunde', 'rv-mellem', 'rv-arbejdsrunde',
     ])
@@ -285,14 +284,14 @@ describe('RaekkeTranskript', () => {
   it('lader rundens livscyklus være uafhængig af pacerens skjul-signal', () => {
     const arbejde = [statusKald('read_file', { path: 'a.ts' }, 'running')]
     const { container, rerender } = render(
-      <RaekkeTranskript blocks={arbejde} streaming elapsedMs={3100} />,
+      <FoldScenarie blocks={arbejde} streaming elapsedMs={3100} />,
     )
     const runde = container.querySelector('[data-aktiv-runde]')
     const ur = runde?.querySelector('.rv-rundeur')
     expect(runde).not.toHaveAttribute('data-pacing-skjult')
     expect(ur).toBeInTheDocument()
 
-    rerender(<RaekkeTranskript blocks={arbejde} streaming elapsedMs={4200} skjulAktivRunde />)
+    rerender(<FoldScenarie blocks={arbejde} streaming elapsedMs={4200} skjulAktivRunde />)
     expect(container.querySelector('[data-aktiv-runde]')).toBe(runde)
     expect(runde).not.toHaveAttribute('data-pacing-skjult')
     expect(runde).not.toHaveAttribute('aria-hidden')
@@ -300,7 +299,7 @@ describe('RaekkeTranskript', () => {
   })
 
   it('folder værktøjsrækkerne ud fra deres egen arbejdsrække', () => {
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming />)
+    const { container } = render(<FoldScenarie blocks={TUR} streaming />)
     const arbejdsrunde = container.querySelectorAll('.rv-arbejdsrunde')[1]!
     const knap = arbejdsrunde.querySelector('button')!
     expect(knap).toHaveAttribute('aria-expanded', 'false')
@@ -314,18 +313,18 @@ describe('RaekkeTranskript', () => {
   it('opdaterer skjulte detaljer når et værktøj faktisk ændrer sig', () => {
     const intro = tekst('Jeg læser kommandoen.')
     const gammel = kald('bash', { command: 'echo gammel' })
-    const { container, rerender } = render(<RaekkeTranskript blocks={[intro, gammel]} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={[intro, gammel]} streaming />)
     const detaljer = container.querySelector('.rv-arbejdsdetaljer')!
     expect(detaljer).toHaveAttribute('hidden')
     expect(detaljer.textContent).toContain('gammel')
 
     const ny = { ...gammel, input: { command: 'echo ny' } }
-    rerender(<RaekkeTranskript blocks={[intro, ny]} streaming />)
+    rerender(<FoldScenarie blocks={[intro, ny]} streaming />)
     expect(detaljer.textContent).toContain('ny')
   })
 
   it('bruger Jarvis’ egen kommandobeskrivelse og en levende værktøjsfallback', () => {
-    const medTekst = render(<RaekkeTranskript blocks={[
+    const medTekst = render(<FoldScenarie blocks={[
       tekst('Jeg undersøger filen.'),
       kald('bash', { command: 'cat app.ts', description: 'Læs koden i app.ts' }),
       tekst('Færdig.'),
@@ -334,7 +333,7 @@ describe('RaekkeTranskript', () => {
       .toContain('Læs koden i app.ts')
     expect(medTekst.container.querySelector('.rv-mellem')?.textContent).toBe('Jeg undersøger filen.')
     medTekst.unmount()
-    const uden = render(<RaekkeTranskript blocks={[kald('read_file'), tekst('Svar.')]} streaming />)
+    const uden = render(<FoldScenarie blocks={[kald('read_file'), tekst('Svar.')]} streaming />)
     expect(uden.container.querySelector('.rv-arbejdsrunde > button')?.textContent)
       .toContain('Læser')
   })
@@ -342,14 +341,14 @@ describe('RaekkeTranskript', () => {
   it('skifter tekst mens den aktive runde beholder liveness-pulsen', () => {
     const start = [tekst('Jeg undersøger problemet.'),
       statusKald('read_file', { path: 'app.ts' }, 'running')]
-    const { container, rerender } = render(<RaekkeTranskript blocks={start} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={start} streaming />)
     expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(1)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
     expect(container.querySelector('.rv-arbejdsknap .jarvis-ring')).toBeInTheDocument()
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     expect(container.querySelector('.rv-arbejdsindhold')).toHaveClass('shimmer')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Jarvis arbejder')
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       tekst('Jeg undersøger problemet.'),
       statusKald('read_file', { path: 'app.ts' }, 'done'),
       statusKald('edit_file', { path: 'app.ts' }, 'running'),
@@ -361,13 +360,13 @@ describe('RaekkeTranskript', () => {
 
   it('opdaterer teksten mens argumenterne til samme kald strømmer ind', () => {
     const start: ContentBlock[] = [{ type: 'tool_use', id: 'r1', name: 'read_file', input: {}, status: 'running' }]
-    const { container, rerender } = render(<RaekkeTranskript blocks={start} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={start} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser')
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       { ...start[0], partialJson: '{"path":"src/app.ts"' } as ContentBlock,
     ]} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'src/app.ts' }, status: 'done' },
     ]} streaming />)
     // ── KONTRAKTEN ER ÆNDRET (Bjørn 1/12-2026) ──────────────────────────
@@ -382,7 +381,7 @@ describe('RaekkeTranskript', () => {
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
     // Værktøjet er færdigt, men Jarvis er stadig i samme runde.
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'src/app.ts' }, status: 'done' },
     ]} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
@@ -390,7 +389,7 @@ describe('RaekkeTranskript', () => {
   })
 
   it('flytter shimmeren til den nye arbejdsrunde', () => {
-    const { container } = render(<RaekkeTranskript blocks={[
+    const { container } = render(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'første.ts' }, 'done'),
       tekst('Nu retter jeg filen.'),
       statusKald('edit_file', { path: 'første.ts' }, 'running'),
@@ -405,7 +404,7 @@ describe('RaekkeTranskript', () => {
     const aktivt: ContentBlock[] = [
       statusKald('read_file', { path: 'app.ts' }, 'running'), tekst('Svar.'),
     ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={aktivt} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={aktivt} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
     // ── OVERDRAGELSEN ER SIGNALET, IKKE `finalAnswerStarted` (1/12-2026) ──
     //
@@ -414,16 +413,10 @@ describe('RaekkeTranskript', () => {
     // hænger overdragelsen på pacerens skjul-signal (`skjulAktivRunde`), som
     // `MessageRow` giver videre fra `usePacingWorkLine`. Uden det signal står
     // runden korrekt som AKTIV — og så må beskrivelsen ikke være i datid.
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'done'), { type: 'text', text: 'Svar.', phase: 'final_answer' },
     ]} streaming rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
-    // Stadig aktiv, stadig nutid.
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Fandt fejlen i filen')
-    expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
-    // Nu kommer overdragelsen — pacerens signal om at syntesen skriver sig.
-    rerender(<RaekkeTranskript blocks={[
-      statusKald('read_file', { path: 'app.ts' }, 'done'), { type: 'text', text: 'Svar.', phase: 'final_answer' },
-    ]} streaming skjulAktivRunde rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
+    // Det synlige svar har overdraget runden; dens opsummering ligger i folden.
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Fandt fejlen i filen')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læser app.ts')
@@ -435,22 +428,22 @@ describe('RaekkeTranskript', () => {
       statusKald('read_file', { path: 'app.ts' }, 'done'),
     ]
     const { container, rerender } = render(
-      <RaekkeTranskript blocks={arbejde} streaming />,
+      <FoldScenarie blocks={arbejde} streaming />,
     )
-    expect(container.querySelector('.rv-tur')).toBeNull()
-    expect(container.querySelector('.rv-gruppe')).toHaveTextContent('God idé — jeg undersøger det.')
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
+    expect(container.querySelector('.chat-flow-work-details')).toHaveTextContent('God idé — jeg undersøger det.')
 
-    rerender(<RaekkeTranskript blocks={[
+    rerender(<FoldScenarie blocks={[
       ...arbejde,
       { type: 'text', text: 'Her er resultatet.', phase: 'final_answer' },
     ]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
-    expect(container.querySelector('.rv-svar')).toHaveTextContent('Her er resultatet.')
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
+    expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('Her er resultatet.')
 
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
-    expect(container.querySelector('.rv-gruppe')).toHaveTextContent('God idé — jeg undersøger det.')
+    expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    expect(container.querySelector('.chat-flow-work-details')).toHaveTextContent('God idé — jeg undersøger det.')
   })
 
   it('holder shimmeren i live gennem hullet mellem to runder (3/10-2026)', () => {
@@ -459,7 +452,7 @@ describe('RaekkeTranskript', () => {
     // Fejlen: `harSvar` talte rundeopsummeringen (`tool_use_summary`) med som
     // «svar», og den lander lige når værktøjet er færdigt — altså i PRÆCIS det
     // vindue hvor modellen tænker på næste runde. Rækken stod død i sekunder.
-    const { container } = render(<RaekkeTranskript blocks={[
+    const { container } = render(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'a.ts' }, 'done'),
       { type: 'tool_use_summary', summary: 'Læste filen', preceding_tool_use_ids: ['read_file-1'] },
     ]} streaming />)
@@ -468,12 +461,10 @@ describe('RaekkeTranskript', () => {
   })
 
   it('holder shimmeren gennem slutstreamen og slukker ved stream-stop', () => {
-    const blocks = [
-      statusKald('read_file', { path: 'a.ts' }, 'done'), tekst('Svar.'),
-    ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming />)
+    const blocks = [statusKald('read_file', { path: 'a.ts' }, 'done')]
+    const { container, rerender } = render(<FoldScenarie blocks={blocks} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
-    rerender(<RaekkeTranskript blocks={blocks} streaming={false} />)
+    rerender(<FoldScenarie blocks={blocks} streaming={false} />)
     expect(container.querySelector('.rv-arbejdsknap')).not.toHaveAttribute('data-koerer')
   })
 
@@ -482,7 +473,7 @@ describe('RaekkeTranskript', () => {
       statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
       { type: 'tool_use_summary', summary: 'Gennemgik filen', preceding_tool_use_ids: ['read_file-1'] },
     ]
-    const { container } = render(<RaekkeTranskript blocks={medGemt} streaming={false} />)
+    const { container } = render(<FoldScenarie blocks={medGemt} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Gennemgik filen')
   })
@@ -495,7 +486,7 @@ describe('RaekkeTranskript', () => {
       statusKald('bash', { command: 'npm test', description: 'Kør testene' }, 'done'),
       tekst('Alle tests bestod.'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={blocks} streaming={false} />)
+    const { container } = render(<FoldScenarie blocks={blocks} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     const knap = container.querySelector('.rv-arbejdsknap')
     expect(knap?.textContent).toContain('Kør testene')
@@ -511,7 +502,7 @@ describe('RaekkeTranskript', () => {
     const faerdig: ContentBlock[] = [
       kald('read_file', { path: 'app.ts' }), kald('bash', { command: 'npm test' }), tekst('Færdig.'),
     ]
-    const { container, unmount } = render(<RaekkeTranskript blocks={faerdig} streaming={false} />)
+    const { container, unmount } = render(<FoldScenarie blocks={faerdig} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap')).not.toBeNull()
     expect(container.querySelector('.rv-arbejdsikon')).toBeNull()
@@ -519,14 +510,14 @@ describe('RaekkeTranskript', () => {
     expect(container.querySelector('.rv-arbejdsknap svg.lucide-square-terminal')).toBeNull()
     unmount()
 
-    const koerende = render(<RaekkeTranskript blocks={[
+    const koerende = render(<FoldScenarie blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'running'),
     ]} streaming />)
     expect(koerende.container.querySelector('.rv-arbejdsikon .jarvis-ring')).toBeInTheDocument()
   })
 
   it('lægger turens fold-ud-pil efter tiden og formaterer synteser uden indrykning', () => {
-    const { container } = render(<RaekkeTranskript blocks={[
+    const { container } = render(<FoldScenarie blocks={[
       tekst('Jeg har **fjernet** fejlen i `app.ts`.'),
       kald('bash', { command: 'npm test' }),
       tekst('Færdig.'),
@@ -545,31 +536,29 @@ describe('RaekkeTranskript', () => {
   it('folder arbejdet SAMMEN når streamingen er slut — svaret bliver stående', () => {
     // Det var praecis fejlen 22/9: raekkerne blev staaende bagefter, og
     // synteserne druknede i dem.
-    render(<RaekkeTranskript blocks={TUR} streaming={false} varighedSekunder={65} />)
+    render(<FoldScenarie blocks={TUR} streaming={false} varighedSekunder={65} />)
     // 15/11-2026: hovedet siger «Arbejdet» — opremsningen af værktøjer er væk.
     expect(screen.getByText('Arbejdet')).toBeInTheDocument()
     expect(screen.getByRole('timer', { name: '1m 5s' })).toBeInTheDocument()
-    // Skjulte runder maa ikke fylde DOM'en i en lang gemt samtale.
-    expect(screen.queryByText('Bash')).toBeNull()
+    // Arbejdet bevares til foldens animation, men er ikke tilgængeligt lukket.
+    expect(screen.getByText('Bash').closest('.chat-flow-gruppe')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText(/ikke betalingsklar/)).toBeInTheDocument()
   })
 
-  it('monterer først rækkerne når hele turen foldes ud', async () => {
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming={false} />)
-    expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(0)
+  it('bevarer rækkerne gennem foldens animation', () => {
+    const { container } = render(<FoldScenarie blocks={TUR} streaming={false} />)
+    const runder = [...container.querySelectorAll('.rv-arbejdsrunde')]
+    expect(runder).toHaveLength(2)
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(2)
+    expect([...container.querySelectorAll('.rv-arbejdsrunde')]).toEqual(runder)
     expect(container.querySelectorAll('.rv-r').length).toBeGreaterThan(0)
     fireEvent.click(container.querySelector('.rv-tur')!)
-    // 21/11-2026: rækkerne bliver i DOM'en mens folden glider (379 ms) — ellers
-    // har grid-overgangen intet at animere, og folden bliver et blink igen.
-    // De forsvinder når folden er færdig; kontrakten er ellers den samme:
-    // skjulte runder må ikke fylde DOM'en i en lang gemt samtale.
-    await waitFor(() => expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(0))
+    expect([...container.querySelectorAll('.rv-arbejdsrunde')]).toEqual(runder)
+    expect(container.querySelector('.chat-flow-gruppe')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('holder foldelinjen på samme sted i viewport når arbejdet åbnes', () => {
-    const { container } = render(<div className="transcript"><RaekkeTranskript blocks={TUR} streaming={false} /></div>)
+    const { container } = render(<div className="transcript"><FoldScenarie blocks={TUR} streaming={false} /></div>)
     const scroller = container.querySelector('.transcript') as HTMLElement
     const button = container.querySelector('.rv-tur') as HTMLButtonElement
     scroller.scrollTop = 400
@@ -579,48 +568,48 @@ describe('RaekkeTranskript', () => {
 
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(scroller.scrollTop).toBe(0)
-    expect(container.querySelector('.rv-gruppe-ydre')?.previousElementSibling).toBe(button.closest('.rv-code-hoved'))
+    expect(container.querySelector('.chat-flow-gruppe-ydre')?.previousElementSibling).toBe(button)
   })
 
   it('viser arbejdet mens der streames — man skal kunne følge med', () => {
-    render(<RaekkeTranskript blocks={TUR_UNDER_ARBEJDE} streaming />)
+    render(<FoldScenarie blocks={TUR_UNDER_ARBEJDE} streaming />)
     // Hovedet venter til folden; arbejdsrækkerne er det man følger med i.
-    expect(screen.queryByText('Arbejder')).toBeNull()
+    expect(screen.getByText('Arbejder')).not.toBeVisible()
     expect(screen.getByText('Bash')).toBeInTheDocument()
   })
 
   it('lander hovedet når turen folder — ikke ved første svartekst', () => {
     const blokke: ContentBlock[] = [kald('read_file'), tekst('Jeg undersøger det nu.')]
-    const { container, rerender } = rtlRender(<RaekkeTranskript blocks={blokke} streaming />)
+    const { container, rerender } = rtlRender(<FoldScenarie blocks={blokke} streaming />)
 
     // Mens turen kører er der intet hoved: rundelinjen er turens ansigt.
-    expect(container.querySelector('.rv-tur')).toBeNull()
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
     expect(container).toHaveTextContent('Jeg undersøger det nu.')
 
-    rerender(<RaekkeTranskript blocks={blokke} streaming={false} />)
+    rerender(<FoldScenarie blocks={blokke} streaming={false} />)
     const hoved = container.querySelector('.rv-tur')!
     expect(hoved).toHaveAttribute('aria-expanded', 'false')
-    expect([...container.querySelector('.raekkevisning')!.children].map((e) => e.className))
-      .toEqual(['rv-code-hoved', 'rv-gruppe-ydre', 'rv-svar'])
+    expect(hoved.nextElementSibling).toHaveClass('chat-flow-gruppe-ydre')
+    expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('Jeg undersøger det nu.')
   })
 
   it('folder ved det bekræftede slutsvar før svarteksten er færdig med at streame', () => {
-    const { container, rerender } = rtlRender(<RaekkeTranskript blocks={TUR_UNDER_ARBEJDE} streaming />)
-    expect(container.querySelector('.rv-tur')).toBeNull()
-    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del', phase: 'final_answer' }]} streaming />)
+    const { container, rerender } = rtlRender(<FoldScenarie blocks={TUR_UNDER_ARBEJDE} streaming />)
+    expect(container.querySelector('.rv-tur')).not.toBeVisible()
+    rerender(<FoldScenarie blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del', phase: 'final_answer' }]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-svar')).toHaveTextContent('Første del')
-    rerender(<RaekkeTranskript blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del og resten', phase: 'final_answer' }]} streaming />)
+    expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('Første del')
+    rerender(<FoldScenarie blocks={[...TUR_UNDER_ARBEJDE, { type: 'text', text: 'Første del og resten', phase: 'final_answer' }]} streaming />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-svar')).toHaveTextContent('Første del og resten')
+    expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('Første del og resten')
   })
 
   it('lægger den korte syntese INDE i arbejdet, ikke i svaret', () => {
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming />)
-    const mellem = container.querySelector('.rv-gruppe .rv-mellem')
+    const { container } = render(<FoldScenarie blocks={TUR} streaming />)
+    const mellem = container.querySelector('.chat-flow-work-details .rv-mellem')
     expect(mellem?.textContent).toBe('Den svarer 200. Nu finder jeg ud af hvad nøglen reelt giver.')
     // …og ikke som en selvstaendig besked ved siden af svaret.
-    expect(container.querySelectorAll('.raekkevisning > .rv-mellem')).toHaveLength(0)
+    expect(container.querySelectorAll('.chat-flow-answer > .rv-mellem')).toHaveLength(0)
   })
 
   it('viser emnet MENS argumenterne stadig strømmer ind', () => {
@@ -633,7 +622,7 @@ describe('RaekkeTranskript', () => {
       type: 'tool_use', id: 'b1', name: 'bash', input: {}, status: 'running',
       partialJson: '{"command": "grep -rn tool_calls apps/jarvis-desk',
     }]
-    const { container } = render(<RaekkeTranskript blocks={streamende} streaming />)
+    const { container } = render(<FoldScenarie blocks={streamende} streaming />)
     const sum = container.querySelector('.rv-sumT')?.textContent ?? ''
     expect(sum).not.toBe('')
     expect(sum).toContain('grep')
@@ -644,7 +633,7 @@ describe('RaekkeTranskript', () => {
       type: 'tool_use', id: 'b1', name: 'operator_bash', input: {}, status: 'running',
       partialJson: '{"command":"sleep 5"',
     }]
-    const { container } = render(<RaekkeTranskript blocks={med} streaming />)
+    const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
     fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
     expect(container.querySelector('.rv-term .rv-kh')?.textContent).toContain('sleep 5')
@@ -657,7 +646,7 @@ describe('RaekkeTranskript', () => {
       input: { command: 'python slow.py' }, status: 'running',
       liveOutput: 'trin 1\ntrin 2\n', liveOutputSeq: 2,
     }]
-    const { container } = render(<RaekkeTranskript blocks={med} streaming />)
+    const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
     fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
     expect(container.querySelector('.rv-term pre')?.textContent).toContain('trin 2')
@@ -670,7 +659,7 @@ describe('RaekkeTranskript', () => {
       status: 'running', liveOutput: 'seneste hale', liveOutputSeq: 99,
       liveOutputTruncated: true,
     }]
-    const { container } = render(<RaekkeTranskript blocks={med} streaming />)
+    const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
     fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
     expect(container.textContent).toContain('live output afkortet')
@@ -683,7 +672,7 @@ describe('RaekkeTranskript', () => {
         message: 'Analyserede billede…', status: 'running' },
       tekst('Færdig.'),
     ]
-    render(<RaekkeTranskript blocks={med} streaming />)
+    render(<FoldScenarie blocks={med} streaming />)
     // Uden `tool`/`hint` (en gemt besked fra foer 23/9) falder linjen tilbage
     // til `message`. Labelen «Progress» findes ikke laengere — raekken viser
     // vaerktoejets ikon i stedet (Bjoern 23/9-2026).
@@ -703,7 +692,7 @@ describe('RaekkeTranskript', () => {
         status: 'done' },
       tekst('Færdig.'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={med} streaming />)
+    const { container } = render(<FoldScenarie blocks={med} streaming />)
     expect(container.textContent).not.toContain('Kører kommando')
     expect(screen.getByText('git commit')).toBeInTheDocument()
   })
@@ -727,7 +716,7 @@ describe('RaekkeTranskript', () => {
     // NAAR dertil er beviset: blokken bliver renderet i stedet for droppet.
     const { container } = render(
       <SettingsProvider initialConfig={{ apiBaseUrl: '', authToken: null }}>
-        <RaekkeTranskript blocks={medFil} streaming />
+        <FoldScenarie blocks={medFil} streaming />
       </SettingsProvider>,
     )
     expect(container.textContent).toContain('chatview-run.html')
@@ -740,7 +729,7 @@ describe('RaekkeTranskript', () => {
       kald('edit_file', { path: 'app.css', old_text: 'a\nb', new_text: 'a\nb\nc\nd' }),
       tekst('Rettet.'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={redigering} streaming />)
+    const { container } = render(<FoldScenarie blocks={redigering} streaming />)
     expect(container.querySelector('.rv-diffstat')?.textContent?.trim()).toBe('+4 −2')
     // Farverne skal komme fra desks EGNE klasser, ikke fra nye.
     expect(container.querySelector('.rv-diffstat .git-add')?.textContent).toBe('+4')
@@ -759,13 +748,13 @@ describe('RaekkeTranskript', () => {
         result: `{"linjer_tilfoejet": ${tilfoejet}, "linjer_fjernet": 2}` },
       tekst('Skrevet.'),
     ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={med(4)} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={med(4)} streaming />)
     // Første visning ruller ikke — hjulet monteres direkte på sit tal.
     expect(container.querySelectorAll('.rv-diffstat .hjul-ciffer--ind-op')).toHaveLength(0)
     expect(container.querySelector('.rv-diffstat .git-add .hjul-ciffer')?.textContent).toBe('4')
     expect(container.querySelector('.rv-diffstat .git-add')?.firstChild?.textContent).toBe('+')
 
-    rerender(<RaekkeTranskript blocks={med(5)} streaming />)
+    rerender(<FoldScenarie blocks={med(5)} streaming />)
     // 4 → 5: præcis én rulning pr. diffstat (rækken OG den foldbare
     // arbejdsknap tegner den), og `+` står stadig uden for hjulet.
     const addStats = container.querySelectorAll('.rv-diffstat .git-add')
@@ -783,11 +772,11 @@ describe('RaekkeTranskript', () => {
       kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }, undefined, 'edit_file-2'),
       tekst('Rettet.'),
     ]
-    const { container, rerender } = render(<RaekkeTranskript blocks={redigering} streaming />)
+    const { container, rerender } = render(<FoldScenarie blocks={redigering} streaming />)
     const tal = container.querySelector('.rv-arbejdsknap .rv-diffstat')
     expect(tal?.querySelector('.git-add')?.textContent).toBe('+5')
     expect(tal?.querySelector('.git-del')?.textContent).toBe('−2')
-    rerender(<RaekkeTranskript blocks={redigering} streaming={false} />)
+    rerender(<FoldScenarie blocks={redigering} streaming={false} />)
     if (container.querySelector('.rv-tur')?.getAttribute('aria-expanded') === 'false')
       fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap .rv-diffstat')?.textContent).toContain('+5')
@@ -801,7 +790,7 @@ describe('RaekkeTranskript', () => {
         result: '{"linjer_tilfoejet": 9, "linjer_fjernet": 4}' },
       tekst('Skrevet.'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={medResultat} streaming />)
+    const { container } = render(<FoldScenarie blocks={medResultat} streaming />)
     expect(container.querySelector('.rv-diffstat')?.textContent?.trim()).toBe('+9 −4')
   })
 
@@ -815,7 +804,7 @@ describe('RaekkeTranskript', () => {
         { type: 'tool_use', id: 'w9', name: 'write_file', input: { path: 'f.ts', content: 'x' }, result: resultat },
         tekst('Skrevet.'),
       ]
-      const r = render(<RaekkeTranskript blocks={blocks} streaming />)
+      const r = render(<FoldScenarie blocks={blocks} streaming />)
       const stat = r.container.querySelector('.rv-diffstat')
       const ud = {
         tekst: stat?.textContent?.trim() ?? null,
@@ -848,20 +837,20 @@ describe('RaekkeTranskript', () => {
   it('tegner INTET diff-tal på læsende værktøjer', () => {
     // «ingenting at vise» er en anden besked end «nul».
     const laesning: ContentBlock[] = [kald('read_file', { path: 'x.ts' }), tekst('Læst.')]
-    const { container } = render(<RaekkeTranskript blocks={laesning} streaming />)
+    const { container } = render(<FoldScenarie blocks={laesning} streaming />)
     expect(container.querySelector('.rv-diffstat')).toBeNull()
     expect(container.querySelector('.rv-arbejdsknap .rv-diffstat')).toBeNull()
   })
 
   it('bruger engelske etiketter (Bjørn 22/9-2026)', () => {
-    render(<RaekkeTranskript blocks={TUR} streaming />)
+    render(<FoldScenarie blocks={TUR} streaming />)
     expect(screen.getByText('Think')).toBeInTheDocument()
     expect(screen.getByText('Search')).toBeInTheDocument()
     expect(screen.getByText('Bash')).toBeInTheDocument()
   })
 
   it('folder en enkelt række ud og ind igen, og chevronen skifter retning', () => {
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming />)
+    const { container } = render(<FoldScenarie blocks={TUR} streaming />)
     const raekke = [...container.querySelectorAll('.rv-r')]
       .find((r) => r.querySelector('.rv-slags')?.textContent === 'Bash')!
     expect(raekke.querySelector('.rv-chev .lucide-chevron-right')).not.toBeNull()
@@ -874,7 +863,7 @@ describe('RaekkeTranskript', () => {
   })
 
   it('fold-pilen er et rigtigt ikon — teksttegnet ▸/▾ findes ikke længere', () => {
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming />)
+    const { container } = render(<FoldScenarie blocks={TUR} streaming />)
     // Bjørn 23/9-2026: «slippe for ▸ som ikon og så bare bruge den rigtige >».
     // Vagten er på TEGNET, ikke på markuppen: et ▸ kan snige sig ind igen via
     // en helt anden komponent, og så skal den fanges her.
@@ -887,7 +876,7 @@ describe('RaekkeTranskript', () => {
     // DSH's kilde skjuler «exit code 0» helt. Bjørn vil have tallet vist, som
     // i hans eget forlaeg — saa koden staar altid, og det er KUN farven der
     // er forbeholdt ikke-nul.
-    const { container } = render(<RaekkeTranskript blocks={TUR} streaming />)
+    const { container } = render(<FoldScenarie blocks={TUR} streaming />)
     const raekke = [...container.querySelectorAll('.rv-r')]
       .find((r) => r.querySelector('.rv-slags')?.textContent === 'Bash')!
     fireEvent.click(raekke)
@@ -902,7 +891,7 @@ describe('RaekkeTranskript', () => {
         '{"result":{"stdout":"1 failed","exit_code":1}}'),
       tekst('Den fejlede.'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={fejlTur} streaming />)
+    const { container } = render(<FoldScenarie blocks={fejlTur} streaming />)
     const raekke = container.querySelector('.rv-r')!
     fireEvent.click(raekke)
     const term = raekke.querySelector('.rv-term')!
@@ -911,13 +900,13 @@ describe('RaekkeTranskript', () => {
   })
 
   it('en besked uden værktøjskald får intet turhoved', () => {
-    const { container } = render(<RaekkeTranskript blocks={[tekst('Ja, det passer.')]} streaming={false} />)
+    const { container } = render(<FoldScenarie blocks={[tekst('Ja, det passer.')]} streaming={false} />)
     expect(container.querySelector('.rv-tur')).toBeNull()
     expect(screen.getByText('Ja, det passer.')).toBeInTheDocument()
   })
 
   it('kan åbnes igen efter turen er slut', () => {
-    render(<RaekkeTranskript blocks={TUR} streaming={false} varighedSekunder={65} />)
+    render(<FoldScenarie blocks={TUR} streaming={false} varighedSekunder={65} />)
     fireEvent.click(screen.getByRole('button', { name: /Arbejdet 1m 5s/ }))
     expect(screen.getByText('Bash')).toBeInTheDocument()
   })
@@ -928,6 +917,7 @@ describe('raekkevisning.css', () => {
   const css = readFileSync(resolve('src/styles/raekkevisning.css'), 'utf8')
 
   it('folder med en grid-raekke — ikke med display:none', () => {
+    const sharedCss = readFileSync(resolve('src/styles/chat-flow.css'), 'utf8')
     // 21/11-2026 (Bjørn: «så skal foldet bar matche ord animationen.. lige nu
     // sker foldet i et blink»). Gruppen blev fjernet med `hidden`, altsaa
     // `display: none` i ÉN frame, og der var ingen hoejde at animere fra.
@@ -937,13 +927,12 @@ describe('raekkevisning.css', () => {
     // symptomer, fordi `.rv-gruppe` fik `display:flex`. Den regel er ikke
     // glemt — den er overfloedig, fordi gruppen ikke laengere fjernes.
     // jsdom kan ikke se en transition, saa kilden maales.
-    expect(css).toMatch(/\.rv-gruppe\s*\{[^}]*display:\s*flex/)
-    expect(css).toMatch(/\.rv-gruppe-ydre\s*\{[^}]*grid-template-rows:\s*1fr/)
-    expect(css).toMatch(/\.rv-gruppe-ydre\[data-aaben='false'\]\s*\{[^}]*grid-template-rows:\s*0fr/)
+    expect(sharedCss).toMatch(/\.chat-flow-gruppe-ydre\s*\{[^}]*grid-template-rows:\s*1fr/)
+    expect(sharedCss).toMatch(/\.chat-flow-gruppe-ydre\[data-aaben='false'\]\s*\{[^}]*grid-template-rows:\s*0fr/)
     // Uden disse to kollapser raekken ikke under sit indholds mindste hoejde,
     // og `0fr` bliver til fuld hoejde — folden ville se ud som om den intet
     // gjorde, hvilket er praecis det blink vi fjerner.
-    expect(css).toMatch(/\.rv-gruppe-ydre > \.rv-gruppe\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/)
+    expect(sharedCss).toMatch(/\.chat-flow-gruppe-ydre > \.chat-flow-gruppe\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*(?:hidden|clip)/)
     expect(css).toMatch(/\.rv-arbejdsdetaljer\[hidden\]\s*\{\s*display:\s*none/)
   })
 
@@ -1000,7 +989,7 @@ describe('shimmer og glimt på compositoren i den aktive rundelinje (2/12-2026, 
   const aktiv = (variant?: string) => {
     if (variant) localStorage.setItem('jarvis-desk:titel-crossfade', variant)
     try {
-      const r = render(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Læser kildefilerne" />)
+      const r = render(<FoldScenarie blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Læser kildefilerne" />)
       return r
     } finally { localStorage.removeItem('jarvis-desk:titel-crossfade') }
   }
@@ -1024,7 +1013,7 @@ describe('shimmer og glimt på compositoren i den aktive rundelinje (2/12-2026, 
 
   it('kopien følger titlen når den skifter', () => {
     const { container, rerender } = aktiv()
-    rerender(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Kører testsuiten" />)
+    rerender(<FoldScenarie blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Kører testsuiten" />)
     expect(container.querySelector('.shimmer-i')!.getAttribute('data-t')).toBe('Kører testsuiten')
   })
 
@@ -1039,7 +1028,7 @@ describe('shimmer og glimt på compositoren i den aktive rundelinje (2/12-2026, 
   })
 
   it('en afsluttet linje har hverken shimmer, shimmer-gpu eller lyskopi', () => {
-    const { container } = render(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.')]} streaming={false} />)
+    const { container } = render(<FoldScenarie blocks={[statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.')]} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.shimmer-gpu')).toBeNull()
     expect(container.querySelector('.shimmer-v')).toBeNull()

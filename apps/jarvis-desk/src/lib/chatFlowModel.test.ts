@@ -20,6 +20,17 @@ function summaries(lines: string[]): ContentBlock[] {
 }
 
 describe('deriveChatFlow', () => {
+  it.each(['hung', 'reconnecting'] as const)('holder uafklaret transport i arbejdsfasen ved %s', status => {
+    const blocks: ContentBlock[] = [
+      { type: 'tool_use', id: 'tool', name: 'read_file', input: {}, status: 'done' },
+      { type: 'text', text: 'Mellemsyntese', phase: 'commentary' },
+    ]
+    const result = deriveChatFlow({ ...base, status, blocks })
+    expect(result.terminalState).toBe('active')
+    expect(result.hovedTilstand).toBe('aktiv')
+    expect(result.finalBlocks).toEqual([])
+    expect(result.workBlocks).toContainEqual(blocks[1])
+  })
   // Regression 15/10-2026: `synthesisLines` læste `block.type` uden værn, mens
   // resten af filen værner (`if (block && …)`). Et sparsomt blok-array — et
   // sprunget SSE-indeks efter en gen-tilslutning — kastede derfor i produktion.
@@ -270,11 +281,11 @@ describe('deriveChatFlow', () => {
     expect(deriveChatFlow({ ...base, blocks: [tekst] }).arbejdsTilstand).toBe('history')
   })
 
-  it('keeps a generated file visible while a run is still active', () => {
+  it('treats an unstamped file as work while a run is still active', () => {
     const file: ContentBlock = { type: 'file', filename: 'rapport.pdf', url: '/files/rapport.pdf' }
     const model = deriveChatFlow({ ...base, blocks: [file] })
-    expect(model.finalBlocks).toEqual([file])
-    expect(model.workBlocks).toEqual([])
+    expect(model.finalBlocks).toEqual([])
+    expect(model.workBlocks).toEqual([file])
   })
 })
 

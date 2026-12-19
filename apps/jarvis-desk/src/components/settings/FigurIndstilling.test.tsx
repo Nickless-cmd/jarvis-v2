@@ -25,9 +25,8 @@ describe('Jarvis-figuren til og fra', () => {
   it('i en browser-fane (ingen desk) tegnes ingen af dem', async () => {
     delete (window as unknown as { jarvisDesk?: unknown }).jarvisDesk
     render(<ThemeSection />)
-    // Figur-felterne er desk-only. Raekkevisningen er IKKE — den er en ren
-    // visningspraeference og staar ogsaa i en browser-fane.
+    // Figur-felterne er desk-only; den afskaffede visningsvælger findes ikke.
     expect(screen.queryByRole('checkbox', FIGUR)).toBeNull()
-    expect(screen.getByRole('checkbox', { name: /rækkevisning/i })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /rækkevisning/i })).toBeNull()
   })
 })

@@ -161,7 +161,7 @@ function Harness() {
     <div className="transcript" style={{ padding: '24px', maxWidth: '760px' }}>
       <ChatFlowPresentation
         blocks={blocks}
-        mode="living"
+
         density="full"
         streaming={t.streaming}
         status={t.status}

@@ -22,7 +22,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ryd } from '../../lib/ansiTekst'
 import { behold, klausul, politikFor, klipLangeLinjer } from '../../lib/udeladelse'
 import { codeToHtml } from 'shiki'
-import { lookupTool, GAMLE_NAVNE } from '../../lib/toolRegistry'
+import { GAMLE_NAVNE } from '../../lib/toolRegistry'
 import { safeImageSrc } from '../../lib/sanitize'
 import { diffPar } from '../../lib/diffStat'
 import { hentAgentKald, agentIdFra, type AgentKald } from '../../lib/agentKald'
@@ -155,7 +155,7 @@ const KENDTE: Record<string, Post> = {
  * til at vise dens kald. Et dødt navn skal ud; et OMDØBT skal pege videre. */
 export function postFor(navn: string): Post {
   const nu = GAMLE_NAVNE[navn] ?? navn
-  return KENDTE[nu] ?? { etiket: lookupTool(nu).label, familie: 'fald' }
+  return KENDTE[nu] ?? { etiket: 'Værktøj', familie: 'fald' }
 }
 
 type Data = Record<string, unknown>

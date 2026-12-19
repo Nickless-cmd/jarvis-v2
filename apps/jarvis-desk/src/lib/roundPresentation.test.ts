@@ -1,12 +1,58 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock } from './sseProtocol'
-import { projectRounds, type PresentationNode, type RoundPresentation } from './roundPresentation'
+import { placePublishedSurfaces, projectRounds, type PresentationNode, type RoundPresentation } from './roundPresentation'
 
 const tool = (n: number, id = `t${n}`): ContentBlock =>
   ({ type: 'tool_use', id, name: 'read', input: {}, status: 'done', roundKey: `run:round:${n}` })
 const text = (t: string, extra: Record<string, unknown> = {}): ContentBlock =>
   ({ type: 'text', text: t, roundKey: 'run:round:x', ...extra }) as ContentBlock
-const card: ContentBlock = { type: 'image', url: 'c.png' } as unknown as ContentBlock
+const card: ContentBlock = { type: 'image', url: 'c.png', delivery: 'terminal' } as unknown as ContentBlock
+
+describe('placerede publiceringer', () => {
+  const image: ContentBlock = { type: 'image', attachment_id: 'pic', src: 'data:image/png;base64,AAAA', delivery: 'published' }
+  const answer = text('Før ⟦flade:pic⟧ efter', { phase: 'final_answer', blokId: 'answer' }) as Extract<ContentBlock, { type: 'text' }>
+  it('venter på den synlige front, og holder samme rækkefølge efter markøren', () => {
+    const source = [tool(0), image, answer]
+    const before = placePublishedSurfaces(source, [source[0]!, image, { ...answer, text: 'Før ⟦flade:' }], false)
+    expect(before.blocks.map(b => b.type)).toEqual(['tool_use', 'text', 'image', 'text'])
+    expect(before.visible[1]).toMatchObject({ type: 'text', text: 'Før ' })
+    expect(before.visible[2]).toBeUndefined()
+    const after = placePublishedSurfaces(source, source, false)
+    expect(after.visible[2]).toBe(image)
+    expect(after.blocks.map(b => b.type)).toEqual(['tool_use', 'text', 'image', 'text'])
+  })
+  it('holder en ikke-placeret publicering tilbage indtil strømmen er afsluttet', () => {
+    const blocks = [tool(0), image, text('Svaret', { phase: 'final_answer' })]
+    const pending = placePublishedSurfaces(blocks, blocks, false)
+    expect(pending.blocks.map(b => b.type)).toEqual(['tool_use', 'image', 'text'])
+    expect(pending.visible[1]).toBeUndefined()
+    expect(placePublishedSurfaces(blocks, blocks, true).blocks.map(b => b.type)).toEqual(['tool_use', 'image', 'text'])
+  })
+  it('viser ikke et ufærdigt markeringsfragment mens tekst ankommer', () => {
+    const blocks = [tool(0), image, text('Før ⟦flad', { phase: 'final_answer' })]
+    expect(placePublishedSurfaces(blocks, blocks, false).visible[2]).toMatchObject({ type: 'text', text: 'Før ' })
+  })
+  it.each(['image', 'video', 'file'] as const)('bruger samme markerede slot til %s', type => {
+    const surface = { type, attachment_id: 'pic', filename: 'resultat', delivery: 'published' } as ContentBlock
+    const source = [tool(0), surface, answer]
+    const result = placePublishedSurfaces(source, source, false)
+    expect(result.blocks.map(b => b.type)).toEqual(['tool_use', 'text', type, 'text'])
+    expect(result.visible[2]).toBe(surface)
+  })
+  it('monterer kun én flade når den samme markør gentages', () => {
+    const repeated = text('A ⟦flade:pic⟧ B ⟦flade:pic⟧ C', { phase: 'final_answer' })
+    const source = [tool(0), image, repeated]
+    const result = placePublishedSurfaces(source, source, false)
+    expect(result.blocks.filter(block => block?.type === 'image')).toHaveLength(1)
+  })
+})
+
+it.each(['settled', 'failed', 'cancelled'] as const)('holder arbejde uden svar synligt efter %s', phase => {
+  const projection = projectRounds({ blocks: [tool(0)], phase })
+  expect(projection.answerStarted).toBe(false)
+  expect(projection.headOpen).toBe(true)
+  expect(projection.nodes.some(node => node.kind === 'round' && node.slotVisible)).toBe(true)
+})
 
 // R0 M R1 A card R2 B R3 C R4 D R5 E
 function golden(): { blocks: ContentBlock[]; labels: Record<number, string> } {
@@ -97,6 +143,20 @@ describe('roundPresentation — livscyklus (UF-V01..V04)', () => {
     expect(seq(visibleNodes(p), labels)).toBe('head > R0 > M > R1')
   })
 
+  it('en fremtidig runde bag pacingfronten overtager ikke den synlige runde', () => {
+    const src = [tool(0), text('Syntese', { phase: 'commentary' }), tool(1)]
+    const p = projectRounds({ blocks: src, visibleBlocks: [src[0]!], phase: 'working' })
+    expect(p.activeRoundKey).toBe('run:round:0')
+    expect(p.nodes.filter(n => n.kind === 'round' && n.active)).toHaveLength(1)
+    expect(p.nodes.filter(n => n.kind === 'round' && n.slotVisible)).toHaveLength(1)
+  })
+
+  it('svar der endnu ikke er nået af pacingfronten vises ikke i projektionen', () => {
+    const src = [tool(0), text('Svar', { code_answer_start: true })]
+    const p = projectRounds({ blocks: src, visibleBlocks: [src[0]!], phase: 'working' })
+    expect(p.nodes.find(n => n.kind === 'answer')?.slotVisible).toBe(false)
+  })
+
   it('terminal markør uden synlig A: head lukker IKKE (UF-A07)', () => {
     const src = upTo(4)
     const p = projectRounds({ blocks: src, visibleBlocks: [...src.slice(0, 3), empty(src[3]!)], phase: 'working' })
@@ -110,6 +170,22 @@ describe('roundPresentation — livscyklus (UF-V01..V04)', () => {
     const p = projectRounds({ blocks: src, visibleBlocks: src, phase: 'working' })
     expect(p.answerStarted).toBe(true)
     expect(p.headOpen).toBe(false)
+  })
+
+  it('en produceret men ikke leveret flade efter svargrænsen er ikke en autoritativ leverance', () => {
+    const surface = { type: 'image', url: 'produced.png' } as unknown as ContentBlock
+    const src = [tool(0), text('Svar', { code_answer_start: true }), surface]
+    const p = projectRounds({ blocks: src, phase: 'working' })
+    const node = p.nodes.find(n => n.kind === 'surface')
+    expect(node && node.kind === 'surface' && node.delivered).toBe(false)
+  })
+
+  it('en ikke-synlig flade bag pacingfronten starter ikke svaret', () => {
+    const delivered = { type: 'image', url: 'delivered.png', delivery: 'terminal' } as unknown as ContentBlock
+    const src = [tool(0), delivered]
+    const p = projectRounds({ blocks: src, visibleBlocks: [src[0]!, undefined as unknown as ContentBlock], phase: 'working' })
+    expect(p.answerStarted).toBe(false)
+    expect(p.headOpen).toBe(true)
   })
 
   it('manuel åbning overlever answerStarted', () => {
@@ -151,7 +227,7 @@ describe('roundPresentation — livscyklus (UF-V01..V04)', () => {
   })
 
   it('leveret kort forbliver, også i lukket fold; arbejdsartefakt før grænsen skjules', () => {
-    const withEarlyArtifact = [tool(0), card, ...blocks.slice(2)]
+    const withEarlyArtifact = [tool(0), { type: 'image', url: 'artifact.png' } as unknown as ContentBlock, ...blocks.slice(2)]
     const p = projectRounds({ blocks: withEarlyArtifact, phase: 'settled' })
     const surfaces = p.nodes.filter(n => n.kind === 'surface')
     expect(surfaces.map(s => (s as { delivered: boolean }).delivered)).toEqual([false, true])
@@ -243,6 +319,22 @@ describe('roundPresentation — leveringskontrakten for flader', () => {
   const surface = (extra: Record<string, unknown> = {}): ContentBlock => ({ type: 'image', url: 'c.png', ...extra }) as unknown as ContentBlock
   const surfaceOf = (p: RoundPresentation) => p.nodes.filter(n => n.kind === 'surface')[0] as Extract<PresentationNode, { kind: 'surface' }>
 
+  it('publicering er ikke levering: fladen venter på den synlige svarfront', () => {
+    const flade = surface({ delivery: 'published', attachment_id: 'pic' })
+    const blocks = [work, flade, answer]
+    const before = projectRounds({ blocks, visibleBlocks: [work, flade], phase: 'working' })
+    expect(before.answerStarted).toBe(false)
+    expect(before.headOpen).toBe(true)
+    expect(surfaceOf(before).delivered).toBe(false)
+    expect(surfaceOf(before).slotVisible).toBe(false)
+    const after = projectRounds({ blocks, visibleBlocks: blocks, phase: 'working' })
+    expect(after.answerStarted).toBe(true)
+    expect(after.headOpen).toBe(false)
+    expect(surfaceOf(after).delivered).toBe(true)
+    expect(surfaceOf(after).slotVisible).toBe(true)
+    expect(surfaceOf(after).key).toBe(surfaceOf(before).key)
+  })
+
   it('1. produceret men ikke leveret: arbejdsartefakt i arbejdsrunden, selv når den ankommer efter sidste kald', () => {
     const s = surfaceOf(projectRounds({ blocks: [work, surface(), answer], phase: 'settled' }))
     expect(s.delivered).toBe(false)
@@ -282,6 +374,13 @@ describe('roundPresentation — leveringskontrakten for flader', () => {
     expect(before.delivered).toBe(after.delivered)
   })
 
+  it('bevarer en flades identitet når en forudgående blok kommer til ved reconcile', () => {
+    const flade = surface({ attachment_id: 'generated-42', delivery: 'published' })
+    const before = surfaceOf(projectRounds({ blocks: [work, flade, answer], phase: 'working' }))
+    const after = surfaceOf(projectRounds({ blocks: [work, tool(1), flade, answer], phase: 'settled' }))
+    expect(after.key).toBe(before.key)
+  })
+
   it('en tur uden arbejde: en flade hører til det direkte svar', () => {
     const p = projectRounds({ blocks: [surface(), text('Her', { phase: 'final_answer' })], phase: 'settled' })
     expect(surfaceOf(p).delivered).toBe(true)
@@ -315,5 +414,19 @@ describe('roundPresentation — blokkens semantik kommer fra runtime, ikke fra p
   })
   it('en live tur uden stempel gætter ikke et svar', () => {
     expect(roller([kald('t1'), tekst('Måske')], 'working')).toEqual(['synthesis'])
+  })
+})
+
+describe('roundPresentation — synlig autoritativ leverance', () => {
+  it('lukker ikke hovedet for et synligt arbejdsartefakt bag et endnu usynligt svar', () => {
+    const blocks: ContentBlock[] = [
+      tool(0),
+      text('Leveret svar', { phase: 'final_answer', code_answer_start: true }),
+      { type: 'file', filename: 'arbejde.txt', mime_type: 'text/plain' },
+    ]
+    const visible: ContentBlock[] = [blocks[0]!, { ...blocks[1]!, text: '' } as ContentBlock, blocks[2]!]
+    const projection = projectRounds({ blocks, visibleBlocks: visible, phase: 'working' })
+    expect(projection.answerStarted).toBe(false)
+    expect(projection.headOpen).toBe(true)
   })
 })

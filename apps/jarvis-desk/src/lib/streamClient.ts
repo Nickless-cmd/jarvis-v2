@@ -581,12 +581,12 @@ export function startStream(
       }
     }
     // HTTP status-klassificering.
-    // 404 paa en genoptagelse: runnet blev FAERDIGT og ryddet server-side mens
-    // vi var vaek. Det er ikke en fejl — svaret ligger i sessionen, og UI'et
-    // henter det ved naeste select. Mobil-klienten laerte det foerst.
-    if (genoptager && response.status === 404) {
+    // En manglende eller ryddet stream siger ikke, om runnet er færdigt.
+    // Gå gennem den eksisterende session-reattach/reconcile før UI'et afsluttes.
+    if (genoptager && (response.status === 404 || response.status === 410)) {
       userAborted = true
-      handlers.onComplete?.()
+      stopPingWatchdog()
+      handlers.onInterrupted?.()
       return
     }
     // En 403 MED en forklaring er et nej til handlingen, ikke et udløbet token

@@ -114,7 +114,7 @@ function SseInner({
       </section>
       <section data-view-kind="live-projection" aria-label="Live-projektion">
         <ChatFlowPresentation
-          mode="living"
+
           density="compact"
           blocks={stream.blocks}
           streaming={streaming}

@@ -46,7 +46,7 @@ describe('MessageRow — bunden venter på pacen', () => {
   })
 
   it('viser IKKE «Redigerede» i chat mode — feltet hører til maskinrummet', () => {
-    const { container } = render(<MessageRow presentation="chat" chatMode="living" status="done"
+    const { container } = render(<MessageRow presentation="chat" status="done"
       role="assistant" blocks={REDIGERING} density="compact" streaming={false} />)
     expect(container.querySelector('.edited-files')).toBeNull()
     // 18/11-2026: arbejdsloggen bliver nu i DOM'en også når folden er lukket
@@ -60,14 +60,14 @@ describe('MessageRow — bunden venter på pacen', () => {
   })
 
   it('holder kilderne tilbage mens pacen stadig ruller', () => {
-    const { container } = render(<MessageRow presentation="chat" chatMode="living" status="done"
+    const { container } = render(<MessageRow presentation="chat" status="done"
       role="assistant" blocks={MED_KILDE} density="compact" streaming={false}
       paceFinalAnswer />)
     expect(container.querySelector('.msg-kilder')).toBeNull()
   })
 
   it('viser kilderne når pacen er færdig', () => {
-    const { container } = render(<MessageRow presentation="chat" chatMode="living" status="done"
+    const { container } = render(<MessageRow presentation="chat" status="done"
       role="assistant" blocks={MED_KILDE} density="compact" streaming={false}
       paceFinalAnswer={false} />)
     expect(container.querySelector('.msg-kilder')).not.toBeNull()

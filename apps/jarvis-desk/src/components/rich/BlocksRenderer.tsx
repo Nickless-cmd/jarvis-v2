@@ -5,7 +5,6 @@ import { denseBlocks } from '../../lib/blockHelpers'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { ToolCard } from './ToolCard'
 import { ToolGroupCard } from './ToolGroupCard'
-import { ImageBlock } from './ImageBlock'
 import { AttachmentBlock } from './AttachmentBlock'
 import { WidgetBlock } from './WidgetBlock'
 import { McpAppBlock } from './McpAppBlock'
@@ -13,7 +12,6 @@ import { VideoBlock } from './VideoBlock'
 import { ThinkingLine } from './ThinkingLine'
 import { SkillLine, SkillSurfaceLine } from './SkillLine'
 import { SKILL_VAERKTOEJER } from '../../lib/skillLinje'
-import { useVisningen, type Visning } from '../../lib/visning'
 import { TankeResumeLinje } from './TankeResumeLinje'
 import { BilledArbejdeAnimation, GeneratedImageGallery, levendeBilledArbejde } from './ImageGeneration'
 import { BilledPart } from './BilledPart'
@@ -96,7 +94,9 @@ function coalesceImages(blocks: (RenderBlock | ProgressTrailBlock)[]): VisibleBl
       images.push(blocks[i] as Extract<ContentBlock, { type: 'image' }>)
       i++
     }
-    out.push(images.length > 1 ? { type: 'image_gallery', images } : first)
+    // The first generated image already owns the gallery slot. Adding the
+    // next image must update that same slot instead of remounting its content.
+    out.push({ type: 'image_gallery', images })
   }
   return out
 }
@@ -186,7 +186,6 @@ export function BlocksRenderer({
   /** Code Mode: se `MarkdownRenderer.bevarBlokke`. Udeladt = gammel adfærd. */
   bevarBlokke?: boolean
 }) {
-  const visning = useVisningen()
   // denseBlocks FØRST: fjern sparsomme huller (foldede tool_result-indices) FØR
   // groupToolRounds/coalesceProgress itererer med for..of — ellers crash på et
   // undefined-hul (sort skærm, Bjørn 9. jul).
@@ -197,9 +196,8 @@ export function BlocksRenderer({
   const etiketter = { ...etiketterFraBlokke(taet), ...(rundeEtiketter ?? {}) }
   const udenEtiketter = taet.filter((b) => b.type !== 'tool_use_summary')
   const resumeer = { ...resumeerFraBlokke(taet), ...(tankeResumeer ?? {}) }
-  // «Alt» (verbose): ingen gruppering — hvert kald står for sig og åbent.
   const afsluttet = afslutForladteKald(udenEtiketter, streaming)
-  const grupperet = visning === 'verbose' ? afsluttet : groupToolRounds(afsluttet)
+  const grupperet = groupToolRounds(afsluttet)
   // `mergeActiveItem` kører EFTER grupperingen og KUN når fladen beder om det
   // (chat mode). Rækkefølgen er ikke ligegyldig: grupperingen ejer fejl- og
   // anomali-undtagelserne, sammenlægningen må ikke kunne pakke dem ind.
@@ -208,16 +206,24 @@ export function BlocksRenderer({
   const lastIdx = rendered.length - 1
   // Stabil reference (scenarie 37): en tekstblok med entydig `blokId` nøgles på
   // sin identitet, så omordning flytter DOM-noden i stedet for at remounte den.
-  // Dubletter af blokId (eller blokke uden) falder tilbage til positionen.
-  const taelId = new Map<string, number>()
-  for (const b of rendered) if (b.type === 'text' && b.blokId) taelId.set(b.blokId, (taelId.get(b.blokId) ?? 0) + 1)
-  const noegleFor = (b: (typeof rendered)[number], i: number) =>
-    b.type === 'text' && b.blokId && taelId.get(b.blokId) === 1 ? `id:${b.blokId}` : i
+  // En forfattermarkør kan splitte én serverblok i flere tekststykker med
+  // samme blokId. Første stykke skal beholde sin nøgle, når halen kommer til.
+  const forekomster = new Map<string, number>()
+  const noegleFor = (b: (typeof rendered)[number], i: number) => {
+    if (b.type === 'text' && b.blokId) {
+      const n = forekomster.get(b.blokId) ?? 0
+      forekomster.set(b.blokId, n + 1)
+      return n ? `id:${b.blokId}:part:${n}` : `id:${b.blokId}`
+    }
+    return b.type === 'image_gallery' && b.images[0]?.attachment_id ? `surface:${b.images[0].attachment_id}`
+      : (b.type === 'image' || b.type === 'file' || b.type === 'video') && (b.attachment_id || b.url) ? `surface:${b.attachment_id || b.url}`
+      : i
+  }
 
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={noegleFor(b, i)} block={b} blokIndeks={i} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
+        <BlockView key={noegleFor(b, i)} block={b} blokIndeks={i} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )
@@ -232,7 +238,6 @@ function BlockView({
   isLast,
   rundeEtiketter,
   tankeResumeer,
-  visning,
   visTankeResumeer,
   beskedId,
   config,
@@ -250,7 +255,6 @@ function BlockView({
   /** Rundens overskrift, slået op på kaldets id. Se `BlocksRenderer`. */
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
-  visning: Visning
   visTankeResumeer: boolean
   /** Code Mode: se `MarkdownRenderer.bevarBlokke`. */
   bevarBlokke?: boolean
@@ -284,7 +288,7 @@ function BlockView({
         // sen etiket ville ellers saette sig over de forkerte kald.
         const etik = block.tools.map((t) => rundeEtiketter?.[t.id]).find(Boolean)
         // «Tænkning»: resuméet af tænkningen står OVER gruppen (Claude Desktop §2).
-        const resume = visning === 'thinking' || visTankeResumeer
+        const resume = visTankeResumeer
           ? block.tools.map((t) => tankeResumeer?.[t.id]).find(Boolean)
           : undefined
         // Generering ELLER analyse — ét opslag, så et nyt billedværktøj ikke
@@ -301,19 +305,17 @@ function BlockView({
     case 'tool_use': {
       const billedArbejde = streaming ? levendeBilledArbejde([block]) : null
       return billedArbejde
-        ? <><ToolCard block={block} density={density} aabenFraStart={visning === 'verbose'} beskedId={beskedId} config={config} /><BilledArbejdeAnimation arbejde={billedArbejde} config={config} /></>
+        ? <><ToolCard block={block} density={density} beskedId={beskedId} config={config} /><BilledArbejdeAnimation arbejde={billedArbejde} config={config} /></>
         : SKILL_VAERKTOEJER.has(block.name)
         ? <SkillLine block={block} density={density} />
-        : <ToolCard block={block} density={density} aabenFraStart={visning === 'verbose'}
+        : <ToolCard block={block} density={density}
             beskedId={beskedId} config={config} />
     }
     case 'image':
       // LIVE billede bærer en `src` (data-URL fra streamen) og kan tegnes med
       // det samme. PERSISTERET bærer kun en reference og skal hentes med token
       // — uden denne forgrening faldt et gemt billede ud af tråden efter reload.
-      return block.src
-        ? <ImageBlock src={block.src} alt={block.alt} />
-        : <AttachmentBlock block={{ ...block, type: 'image' }} />
+      return <AttachmentBlock block={{ ...block, type: 'image' }} />
     case 'video':
       // Live baerer en data-URL fra streamen; persisteret baerer en reference
       // der skal hentes med token. VideoBlock kender begge veje.
@@ -348,7 +350,7 @@ function BlockView({
       // Én linje med live-tid og fold-ud — som mobilen og runde-linjen (Bjørn
       // 16/9-2026). Før strømmede hele monologen ind i tråden og forsvandt
       // bagefter. «Live» = sidste blok mens der streames.
-      return <ThinkingLine text={block.thinking} seconds={block.seconds} startet={block.startet} live={streaming && isLast && block.seconds == null} aabenFraStart={visning === 'verbose'} />
+      return <ThinkingLine text={block.thinking} seconds={block.seconds} startet={block.startet} live={streaming && isLast && block.seconds == null} />
     default:
       return null
   }

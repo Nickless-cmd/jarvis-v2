@@ -3,7 +3,6 @@ import { act, render, screen, fireEvent } from '@testing-library/react'
 import { MessageRow } from './MessageRow'
 import { PanelProvider } from '../../contexts/PanelContext'
 import { SettingsProvider } from '../../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { paaAendringsFokus } from '../../lib/aendringsFokus'
 
@@ -14,53 +13,36 @@ const REDIGERING: ContentBlock[] = [
 ]
 
 describe('MessageRow', () => {
-  it('isolates Chat presentation from the Code row preference for active and historical messages', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    const historical = render(<MessageRow presentation="chat" chatMode="living" status="done"
+  it.each(['chat', 'code'] as const)('uses the shared presentation in %s', presentation => {
+    const { container } = render(<MessageRow presentation={presentation} status="done"
       role="assistant" blocks={[{ type: 'text', text: 'Historisk svar' }]}
       density="compact" streaming={false} />)
-    expect(historical.container.querySelector('[data-chat-flow-mode="living"]')).toBeInTheDocument()
-    expect(historical.container.querySelector('.raekkevisning')).not.toBeInTheDocument()
+    expect(container.querySelector('.chat-flow')).toBeInTheDocument()
     expect(screen.getByText('Historisk svar')).toBeInTheDocument()
-
-    historical.rerender(<MessageRow presentation="chat" chatMode="calm" status="working"
-      role="assistant" blocks={[{ type: 'tool_use_summary', summary: 'Fandt filen', preceding_tool_use_ids: ['t1'] }]}
-      density="compact" streaming />)
-    expect(historical.container.querySelector('[data-chat-flow-mode="calm"]')).toBeInTheDocument()
-    expect(screen.getByText('Fandt filen')).toBeInTheDocument()
-
-    localStorage.setItem(RAEKKE_KEY, '0')
-    act(() => window.dispatchEvent(new StorageEvent('storage', { key: RAEKKE_KEY, newValue: '0' })))
-    expect(historical.container.querySelector('[data-chat-flow-mode="calm"]')).toBeInTheDocument()
-    historical.unmount()
-    localStorage.removeItem(RAEKKE_KEY)
-  })
+    })
 
   it('keeps Code presentation on its existing row renderer', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    try {
-      const { container } = render(<MessageRow presentation="code" role="assistant"
+    const { container } = render(<MessageRow presentation="code" role="assistant"
         blocks={[{ type: 'tool_use', id: 't1', name: 'read_file', input: {}, status: 'done' }]}
         density="compact" streaming={false} />)
       expect(container.querySelector('.raekkevisning')).toBeInTheDocument()
       expect(container.querySelector('[data-chat-flow-mode]')).not.toBeInTheDocument()
-    } finally { localStorage.removeItem(RAEKKE_KEY) }
   })
 
   it.each(['hung', 'reconnecting'] as const)('keeps Code work unresolved during %s', (status) => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    try {
-      const { container } = render(<SettingsProvider><MessageRow presentation="code" role="assistant" status={status}
+    const { container } = render(<SettingsProvider><MessageRow presentation="code" role="assistant" status={status}
         blocks={[
           { type: 'tool_use', id: `transport-${status}`, name: 'read_file', input: {}, status: 'done' },
           { type: 'file', filename: 'report.txt', mime_type: 'text/plain', attachment_id: `file-${status}` },
         ]} density="compact" streaming={false} /></SettingsProvider>)
-      expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
-    } finally { localStorage.removeItem(RAEKKE_KEY) }
+      expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+      expect(container.querySelector('.chat-flow-answer')).toBeNull()
+      const head = container.querySelector('.rv-tur')
+      if (head) expect(head).not.toBeVisible()
   })
 
   it.each(['chat', 'code'] as const)('viser GitHub-ikon og klikbar bar hash i %s mode', (presentation) => {
-    const { container } = render(<MessageRow presentation={presentation} chatMode="living" status="done"
+    const { container } = render(<MessageRow presentation={presentation} status="done"
       role="assistant" blocks={[{ type: 'text', text: 'Commit 442b3bc85 er deployet.' }]}
       density="compact" streaming={false} />)
     const link = container.querySelector<HTMLAnchorElement>('a.ref-link--commit')
@@ -73,7 +55,7 @@ describe('MessageRow', () => {
     ['interrupted' as const, 'Afbrudt'],
     ['error' as const, 'Fejlede'],
   ])('preserves missing-signal Chat text once for %s', (status, label) => {
-    render(<MessageRow presentation="chat" chatMode="living" status={status}
+    render(<MessageRow presentation="chat" status={status}
       role="assistant" blocks={[
         { type: 'thinking', thinking: 'arbejde' },
         { type: 'text', text: 'Bevaret indhold' },
@@ -87,7 +69,7 @@ describe('MessageRow', () => {
     // beskeden … ellers bliver det stående fordi du tænker før du skriver i
     // chat mode». Tænkeblokken er ikke en runde, så hovedet skal væk — men
     // teksten må ikke forsvinde med det, og den må ikke stå to steder.
-    const { container } = render(<MessageRow presentation="chat" chatMode="living" status="done"
+    const { container } = render(<MessageRow presentation="chat" status="done"
       role="assistant" blocks={[
         { type: 'thinking', thinking: 'arbejde' },
         { type: 'text', text: 'Bevaret indhold' },
@@ -118,46 +100,35 @@ describe('MessageRow', () => {
     } finally { vi.useRealTimers() }
   })
   it('viser billedgenerering også i rækkevisning', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    try {
-      render(<MessageRow role="assistant" blocks={[
+    render(<MessageRow role="assistant" blocks={[
         { type: 'tool_use', id: 'im1', name: 'pollinations_image', input: { prompt: 'kat' }, status: 'running' },
       ]} density="compact" streaming />)
       expect(screen.getByLabelText('Genererer billede')).toBeInTheDocument()
-    } finally { localStorage.removeItem(RAEKKE_KEY) }
   })
   it('fjerner ventefladen i rækkevisning når Jarvis er gået videre', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    try {
-      render(<MessageRow role="assistant" blocks={[
+    render(<MessageRow role="assistant" blocks={[
         { type: 'tool_use', id: 'im1', name: 'pollinations_image', input: {}, status: 'running' },
         { type: 'text', text: 'Her er billedet.' },
       ]} density="compact" streaming />)
       expect(screen.queryByLabelText('Genererer billede')).not.toBeInTheDocument()
-    } finally { localStorage.removeItem(RAEKKE_KEY) }
   })
   it('viser ændringskortet under svaret i rækkevisning med målte +/− tal', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
-    try {
-      const { container } = render(<MessageRow role="assistant" blocks={REDIGERING} density="compact" streaming={false} />)
+    const { container } = render(<MessageRow role="assistant" blocks={REDIGERING} density="compact" streaming={false} />)
       const kort = container.querySelector('.edited-files')!
       expect(kort).toBeInTheDocument()
       expect(kort).toHaveTextContent('Redigerede 1 fil')
       expect(kort).toHaveTextContent('+9')
       expect(kort).toHaveTextContent('−4')
       expect(container.querySelectorAll('.edited-files')).toHaveLength(1)
-      expect(container.querySelector('.rv-svar')!.compareDocumentPosition(kort) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    } finally { localStorage.removeItem(RAEKKE_KEY) }
+      expect(container.querySelector('.chat-flow-answer')!.compareDocumentPosition(kort) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('viser ændringskortet kun én gang i almindelig visning', () => {
-    localStorage.setItem(RAEKKE_KEY, '0')
     const { container } = render(<MessageRow role="assistant" blocks={REDIGERING} density="compact" streaming={false} />)
     expect(container.querySelectorAll('.edited-files')).toHaveLength(1)
   })
 
   it('kortets fil åbner ændringsvisningen på den valgte sti', () => {
-    localStorage.setItem(RAEKKE_KEY, '1')
     const fokus = vi.fn()
     const stop = paaAendringsFokus(fokus)
     try {
@@ -167,7 +138,7 @@ describe('MessageRow', () => {
       fireEvent.click(document.querySelector('.edited-files-head')!)
       fireEvent.click(screen.getByRole('button', { name: /app\.ts/ }))
       expect(fokus).toHaveBeenCalledWith('src/app.ts')
-    } finally { stop(); localStorage.removeItem(RAEKKE_KEY) }
+    } finally { stop(); }
   })
   it('renders assistant text block as markdown', () => {
     render(<MessageRow role="assistant" blocks={[{ type: 'text', text: '**hej**' }]} density="compact" streaming={false} />)
@@ -177,16 +148,16 @@ describe('MessageRow', () => {
     // 16/9-2026: live strømmede hele monologen ind i tråden, og bagefter var
     // den væk. Nu en linje begge steder, som mobilen.
     const { rerender } = render(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern' }]} density="compact" streaming />)
-    expect(screen.getByText(/Tænker/)).toBeInTheDocument()
-    expect(screen.queryByText('intern')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tænker/ })).toBeVisible()
+    for (const line of screen.queryAllByText('intern')) expect(line).not.toBeVisible()
     rerender(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern', seconds: 8 }]} density="compact" streaming={false} />)
     fireEvent.click(screen.getByRole('button', { name: /Tænkte i 8s/ }))
     expect(screen.getByText('intern')).toBeInTheDocument()
   })
-  it('en tanke FØR et værktøjskald er færdig, selv mens turen streamer', () => {
+  it('en tanke FØR efterfølgende synlig tekst er færdig, selv mens turen streamer', async () => {
     render(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'plan' }, { type: 'text', text: 'svar' }]} density="compact" streaming />)
-    expect(screen.queryByText(/Tænker/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tænkte' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Tænkte' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Tænker' })).not.toBeInTheDocument()
   })
   it('renders user message as plain bubble text', () => {
     render(<MessageRow role="user" blocks={[{ type: 'text', text: 'hej Jarvis' }]} density="compact" streaming={false} />)
@@ -269,7 +240,7 @@ describe('artifact-badge hører til code mode, ikke samtalen', () => {
   it('viser INGEN badge i chat mode', () => {
     const { container } = render(
       <PanelProvider defaultWidth={400}>
-        <MessageRow presentation="chat" chatMode="living" status="done" role="assistant"
+        <MessageRow presentation="chat" status="done" role="assistant"
           blocks={FIL_BLOK} density="compact" streaming={false} />
       </PanelProvider>,
     )

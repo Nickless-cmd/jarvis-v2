@@ -4,12 +4,10 @@ import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
 import { MessageRow } from '../components/rich/MessageRow'
 import { SettingsProvider } from '../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import { PACE_MODE_KEY } from '../lib/streamPacing'
 import '../styles/app.css'
 import '../styles/raekkevisning.css'
 import '../styles/liveness.css'
-localStorage.setItem(RAEKKE_KEY, '1')
 localStorage.setItem(PACE_MODE_KEY, 'chat')
 import type { ContentBlock } from '../lib/sseProtocol'
 import type { StreamStatus } from '../lib/streamReducer'

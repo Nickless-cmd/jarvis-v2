@@ -12,7 +12,6 @@ import { initialStreamState, liveBlokke, streamReducer } from '../lib/streamRedu
 import type { ContentBlock, StreamEvent } from '../lib/sseProtocol'
 import { foldToolResults } from '../lib/foldToolResults'
 import { PACE_MODE_KEY } from '../lib/streamPacing'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import '../styles/tokens.css'
 import '../styles/app.css'
 import '../styles/liveness.css'
@@ -20,7 +19,6 @@ import '../styles/raekkevisning.css'
 import '../styles/chat-reading.css'
 
 declare const __BUILD_ID__: string
-localStorage.setItem(RAEKKE_KEY, '1')
 localStorage.setItem(PACE_MODE_KEY, 'chat')
 type Snapshot = { blocks: ContentBlock[]; streaming: boolean; answer?: boolean; rolling?: boolean }
 declare global {

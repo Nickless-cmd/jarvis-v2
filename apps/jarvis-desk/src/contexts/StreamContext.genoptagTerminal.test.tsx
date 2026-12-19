@@ -6,8 +6,8 @@
  * transcriptet bærer svaret. Før rettelsen satte reconcile-grenen
  * `interrupted`, og svaret stod ikke på skærmen før en genindlæsning.
  *
- * Kontrakten: findes svaret i transcriptet → `done`. Findes det ikke
- * (runnet blev dræbt midt i) → `interrupted`.
+ * Kontrakten: findes svaret i transcriptet → `done`. Et manglende svar og
+ * et tomt active-runs-opslag er ikke i sig selv bevis for afbrydelse.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
@@ -88,9 +88,15 @@ describe.each(['chat', 'code'] as const)('genoptagelse mod terminalt run — %s'
     expect(result.current.status).toBe('done')
   })
 
-  it('410 uden svar i transcriptet (dræbt midt i) → interrupted', async () => {
+  it('ukendt tilstand uden svar fortsætter genforbindelse', async () => {
     getSessionMock.mockResolvedValue({ messages: [{ role: 'user' }] })
     const result = await koerGenoptagelse(mode)
-    expect(result.current.status).toBe('interrupted')
+    expect(result.current.status).toBe('reconnecting')
+  })
+
+  it('et ældre svar fra et andet run afslutter ikke det aktuelle run', async () => {
+    getSessionMock.mockResolvedValue({ messages: [{ role: 'user' }, { role: 'assistant', run_id: 'old-run' }] })
+    const result = await koerGenoptagelse(mode)
+    expect(result.current.status).toBe('reconnecting')
   })
 })

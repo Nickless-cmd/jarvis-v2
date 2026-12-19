@@ -353,16 +353,20 @@ function gruppeNoegle(block: ContentBlock): string | undefined {
 function byggSegmenter(
   blokke: readonly ContentBlock[],
   phase: RoundRuntimePhase,
+  finalAnswerStarted: boolean,
 ): FlowSegment[] {
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
   // Rollen er projektionens afgørelse (Unified Round) — ingen lokal grænse-, fold- eller leveringsregel.
-  const rolleAt = rolleFraProjektion(blokke, phase)
+  const { rolleAt, placeringAt, udskudt } = rolleFraProjektion(blokke, phase, finalAnswerStarted)
   for (let index = 0; index < blokke.length; index += 1) {
     const block = blokke[index]
-    if (!block) continue
+    if (!block || udskudt.has(index)) continue
     const rolle: SegmentRolle = rolleAt.get(index) ?? 'runde'
+    const plassering: SegmentPlassering = rolle === 'besvarelse'
+      ? (foersteBesvarelse < 0 ? 'foerste' : 'efter')
+      : placeringAt.get(index) ?? (foersteBesvarelse < 0 ? 'foer' : 'efter')
     const basis = kildeNoegle(block, 0).replace(/:\d+$/, '')
     const forekomst = sette.get(basis) ?? 0
     sette.set(basis, forekomst + 1)
@@ -376,7 +380,7 @@ function byggSegmenter(
     // der bærer præcis samme nøgle. Besvarelser påvirkes ikke — svaret er
     // ikke en runde, og dets blokke bærer ingen `roundKey`.
     const sammeGruppe = rolle !== 'runde' || !rk || sidste?.gruppeId === rk
-    if (sidste && sidste.slags === rolle && sammeLoefte && sammeGruppe) {
+    if (sidste && sidste.slags === rolle && (rolle !== 'runde' || sidste.plassering === plassering) && sammeLoefte && sammeGruppe) {
       // Et segment der allerede har en id beholder den. `skillFlade` bliver
       // præpendet af `liveChatBlokke` og smelter sammen med det første
       // runde-segment — men den må ikke ARVE segmentets identitet, for så
@@ -390,9 +394,6 @@ function byggSegmenter(
     }
     // `foersteBesvarelse` sættes EFTER segmentet er lagt, så det første
     // besvarelses-segment selv får `'foerste'` — ikke `'efter'`.
-    const plassering: SegmentPlassering = rolle === 'besvarelse'
-      ? (foersteBesvarelse < 0 ? 'foerste' : 'efter')
-      : (foersteBesvarelse < 0 ? 'foer' : 'efter')
     ud.push({ slags: rolle, id, gruppeId: rk ?? id, nøgle: '', plassering, blokke: [block] })
     if (rolle === 'besvarelse' && foersteBesvarelse < 0) foersteBesvarelse = ud.length - 1
   }
@@ -401,15 +402,27 @@ function byggSegmenter(
 }
 
 /** Segmentrollen pr. blokindeks, udledt af den ENE projektion. */
-function rolleFraProjektion(blokke: readonly ContentBlock[], phase: RoundRuntimePhase): Map<number, SegmentRolle> {
-  const rolle = new Map<number, SegmentRolle>()
-  for (const node of projectRounds({ blocks: blokke, phase }).nodes) {
-    if (node.kind === 'round') node.blockIndexes.forEach((i) => rolle.set(i, 'runde'))
-    else if (node.kind === 'synthesis') rolle.set(node.blockIndex, 'runde')
-    else if (node.kind === 'answer') rolle.set(node.blockIndex, 'besvarelse')
-    else if (node.kind === 'surface') rolle.set(node.blockIndex, node.delivered ? 'besvarelse' : 'runde')
+function rolleFraProjektion(blokke: readonly ContentBlock[], phase: RoundRuntimePhase, finalAnswerStarted: boolean): { rolleAt: Map<number, SegmentRolle>; placeringAt: Map<number, SegmentPlassering>; udskudt: Set<number> } {
+  const rolleAt = new Map<number, SegmentRolle>()
+  const placeringAt = new Map<number, SegmentPlassering>()
+  const udskudt = new Set<number>()
+  for (const node of projectRounds({ blocks: blokke, phase, finalAnswerStarted }).nodes) {
+    if (node.kind === 'round') node.blockIndexes.forEach((i) => {
+      rolleAt.set(i, 'runde')
+      placeringAt.set(i, node.slot === 'early' ? 'foer' : 'efter')
+    })
+    else if (node.kind === 'synthesis') {
+      rolleAt.set(node.blockIndex, 'runde')
+      if (node.owner === 'head') placeringAt.set(node.blockIndex, 'foer')
+    }
+    else if (node.kind === 'answer') rolleAt.set(node.blockIndex, 'besvarelse')
+    else if (node.kind === 'surface') {
+      const block = blokke[node.blockIndex]
+      if (!node.slotVisible && block && 'delivery' in block && block.delivery === 'published') udskudt.add(node.blockIndex)
+      else rolleAt.set(node.blockIndex, node.delivered ? 'besvarelse' : 'runde')
+    }
   }
-  return rolle
+  return { rolleAt, placeringAt, udskudt }
 }
 
 /**
@@ -500,9 +513,10 @@ export function deriveChatFlow(input: ChatFlowInput): ChatFlowModel {
   const end = terminal(input.status)
   // Den ENE «kører»-definition. `arbejdeEfterSvar` dækker vinduet mellem to
   // streams, hvor `status` allerede er `done` men et nyt run er i gang.
-  const koerer = input.status === 'working' || !!input.arbejdeEfterSvar
+  const koerer = input.status === 'working' || input.status === 'hung' || input.status === 'reconnecting'
+    || !!input.arbejdeEfterSvar
 
-  const segmenter = byggSegmenter(input.blocks, koerer ? 'working' : end.terminalState === 'failed' ? 'failed' : end.terminalState === 'interrupted' ? 'cancelled' : 'settled')
+  const segmenter = byggSegmenter(input.blocks, koerer ? 'working' : end.terminalState === 'failed' ? 'failed' : end.terminalState === 'interrupted' ? 'cancelled' : 'settled', input.finalAnswerStarted)
   // De to bunker er AFledt af segmenterne — samme indhold og samme rækkefølge
   // som før, så hver eksisterende læser (pacing, `harSlutblok`,
   // `transcriptFilter`) er uændret. Forskellen er at rækkefølgen nu FINDES

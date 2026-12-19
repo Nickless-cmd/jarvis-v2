@@ -210,7 +210,8 @@ describe('accepttest — én tur gennem hele forløbet', () => {
     expect(svarFoer).not.toBeNull()
     // Teksten skal være SYNLIG i fase 1 — ellers måler vi et tomt træ, og så
     // består sammenligningen af den forkerte grund.
-    for (let i = 0; i < 40; i++) frame(16)
+    // Pacing also gives each work round time at the visible frontier.
+    for (let i = 0; i < 70; i++) frame(16)
     expect(svarFoer!.textContent).toContain(SVAR_TEKST)
     const foraelderFoer = svarFoer!.parentElement
     // Barnet fanges HER — ikke efter rerender. `svarFoer` er en levende

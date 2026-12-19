@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { AttachmentBlock } from './AttachmentBlock'
-import { KlikbartBillede } from './BilledLightbox'
 
 type ImageBlock = Extract<ContentBlock, { type: 'image' }>
 
@@ -245,18 +244,15 @@ export function GeneratedImageGallery({ images }: { images: ImageBlock[] }) {
   const active = images[Math.min(selected, images.length - 1)]
   if (!active) return null
   const render = (image: ImageBlock, miniature = false, onSelect?: () => void) => {
-    const name = image.filename || image.alt || 'billede'
-    return image.src
-      ? <KlikbartBillede src={image.src} alt={name} className={miniature ? 'generated-thumbnail' : 'generated-main'} onSelect={onSelect} />
-      : <AttachmentBlock block={{ ...image, type: 'image' }} onImageSelect={onSelect}
-          imageClassName={miniature ? 'generated-thumbnail' : 'generated-main'} />
+    return <AttachmentBlock block={{ ...image, type: 'image' }} onImageSelect={onSelect}
+      imageClassName={miniature ? 'generated-thumbnail' : 'generated-main'} />
   }
   return <div className="generated-gallery" data-testid="generated-image-gallery">
     {render(active)}
-    <div className="generated-choices" aria-label="Billedvalg">
+    {images.length > 1 ? <div className="generated-choices" aria-label="Billedvalg">
       {images.map((image, i) => <span key={image.attachment_id || image.src || i} className={i === selected ? 'selected' : ''}>
         {render(image, true, () => setSelected(i))}
       </span>)}
-    </div>
+    </div> : null}
   </div>
 }

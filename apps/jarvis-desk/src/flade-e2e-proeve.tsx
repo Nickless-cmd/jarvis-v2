@@ -93,7 +93,7 @@ function StreamHarness() {
     <SettingsProvider>
       <main id="e2e-stage" data-mode={mode} data-status={effectiveStatus} style={{ maxWidth: 760, margin: '16px auto' }}>
         <ChatFlowPresentation
-          mode="living"
+
           density="compact"
           blocks={blocks}
           streaming={streaming}

@@ -1,7 +1,5 @@
 import type { ContentBlock } from './sseProtocol'
 
-export const CODE_FOLD_MS = 379
-
 /** Keep later work behind the text the reader has not reached yet. The
  * pacer still advances on its own clock; this only projects its cursor. */
 export function codeVisibleBlocks(source: ContentBlock[], paced: ContentBlock[]): ContentBlock[] {

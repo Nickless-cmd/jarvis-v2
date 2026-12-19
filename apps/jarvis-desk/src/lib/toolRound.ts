@@ -270,7 +270,7 @@ const NO_SUBJECT: Record<string, [string, string]> = {
 
 export function describeTool(name: string, input: Record<string, unknown> | undefined, running: boolean, partialJson?: string, result?: string, status?: ToolUse['status']): string {
   const egen = egenBeskrivelse(name, input, partialJson)
-  if (egen) return egen
+  if (egen && !erInterntVaerktoejsnavn(egen, name)) return egen
   const tool = grundnavn(name) || 'værktøj'
   if (tool === 'remember_this') return describeMemory(input, partialJson, status ?? (running ? 'running' : 'done'), result)
   const verbs = VERBS[tool]
@@ -281,6 +281,14 @@ export function describeTool(name: string, input: Record<string, unknown> | unde
   if (subject) return `${verb} ${subject}${running ? '…' : ''}`
   const fallback = NO_SUBJECT[tool]?.[running ? 0 : 1]
   return fallback ? `${fallback}${running ? '…' : ''}` : running ? 'Bruger et værktøj…' : 'Brugte et værktøj'
+}
+
+/** An internal identifier remains internal even if underscores became spaces. */
+export function erInterntVaerktoejsnavn(tekst: string, navn: string): boolean {
+  const normaliser = (s: string) => s.trim().toLowerCase().replace(/[.…]+$/g, '')
+    .replace(/[\s-]+/g, '_').replace(/^operator_/, '')
+  const kandidat = normaliser(tekst)
+  return !!kandidat && kandidat === normaliser(navn)
 }
 
 const PLURAL: Record<string, [string, string]> = {

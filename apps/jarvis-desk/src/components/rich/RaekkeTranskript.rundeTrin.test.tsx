@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 /**
@@ -41,12 +40,10 @@ function aabnTur(c: HTMLElement) {
   if (hoved?.getAttribute('aria-expanded') === 'false') fireEvent.click(hoved)
 }
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
   it('1. den aktive linje viser serverens working_step — uden en voksende trin-liste', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           kald('t2', { command: 'npx vitest run' }, 'running'),
@@ -64,7 +61,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
 
   it('1b. trinnene bevares og er tilgængelige ved udfoldning', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           kald('t2', { command: 'npx vitest run' }, 'running'),
@@ -84,7 +81,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
     // visuelt overdraget. Bjørn: «Når runden afventer sin syntese, må
     // beskrivelsen ikke falde tilbage til datid før den visuelle overdragelse.»
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[kald('t1', { command: 'git status' }, 'done')]}
         streaming workingStep="Læser resultatet…" />)
     expect(overskrift(container)).toBe('Læser resultatet…')
@@ -92,7 +89,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
 
   it('3. kun den sidste runde er aktiv — de afsluttede bærer ingen staffage', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           tekst('Første del er på plads.'),
@@ -114,7 +111,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
 describe('Rundelinjen — ærlighed når noget ikke gik som det skulle', () => {
   it('4. en fejlet runde fremstår ikke som en succes', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[kald('t1', { command: 'curl /health' }, 'error')]}
         streaming={false} />)
     aabnTur(container)
@@ -124,7 +121,7 @@ describe('Rundelinjen — ærlighed når noget ikke gik som det skulle', () => {
 
   it('4b. et kald der aldrig svarede markeres som afbrudt, ikke som fuldført', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           kald('t2', { command: 'sleep 900' }, 'running'),
@@ -138,7 +135,7 @@ describe('Rundelinjen — ærlighed når noget ikke gik som det skulle', () => {
 describe('Rundelinjen — genindlæsning og historik', () => {
   it('5. en genåbnet session viser resultatet, ikke en proces der ikke kører', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           kald('t2', { command: 'npx vitest run' }, 'done'),
@@ -153,7 +150,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
 
   it('6. samme DOM-node og ikon gennem hele runden — identiteten skifter ikke', () => {
     const { container, rerender } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[kald('t1', { command: 'git status' }, 'running')]}
         streaming workingStep="Læser…" />)
     const knap = container.querySelector('.rv-arbejdsknap')
@@ -163,7 +160,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
 
     // Kaldet svarer, og beskrivelsen skifter — men det er SAMME linje.
     rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[kald('t1', { command: 'git status' }, 'done')]}
         streaming workingStep="Skriver…" />)
     expect(container.querySelector('.rv-arbejdsknap')).toBe(knap)
@@ -173,7 +170,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
 
   it('7. historikken kan foldes ud efter runden er afsluttet', () => {
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('t1', { command: 'git status' }, 'done'),
           kald('t2', { command: 'npx vitest run' }, 'done'),
@@ -193,7 +190,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
     // sit `tool_use` og sætter `status`. Målt i den levende base: 1.211 kald,
     // 1.211 resultater — alle afsluttede. Der er derfor intet at advare om.
     const { container } = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={[
           kald('p1', { command: 'git status' }, 'done'),
           kald('p2', { command: 'npx vitest run' }, 'done'),
@@ -213,7 +210,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
       anomali: 'uden-resultat' as const,
     }
     const { container } = render(
-      <RaekkeTranskript blocks={[forladt, tekst('Færdig.')]} streaming={false} />)
+      <FoldScenarie blocks={[forladt, tekst('Færdig.')]} streaming={false} />)
     aabnTur(container)
     expect(meta(container)).toContain('uden resultat')
   })

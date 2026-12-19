@@ -33,7 +33,7 @@ export default defineConfig((env) => mergeConfig((base as (e: ConfigEnv) => User
           // `node_modules/.vite/deps` ikke endnu, når browseren første gang
           // beder om filerne (målt: proxyet til API'et gav 401).
           const lokal = sti === '/' || ['/@', '/src/', '/node_modules/'].some((p) => sti.startsWith(p)) ||
-            [__dirname, resolve(__dirname, 'public')].some((rod) => existsSync(join(rod, sti)))
+            [__dirname, resolve(__dirname, 'public'), resolve(__dirname, 'dist-web')].some((rod) => existsSync(join(rod, sti)))
           return lokal ? req.url : undefined
         },
       },

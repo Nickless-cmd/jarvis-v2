@@ -37,7 +37,6 @@ import '../styles/chat-reading.css'
 import '../styles/transcript-ydelse.css'
 import { MessageRow } from '../components/rich/MessageRow'
 import { SettingsProvider } from '../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../lib/visningsPref'
 import { PACE_MODE_KEY } from '../lib/streamPacing'
 import { initialStreamState, liveBlokke, streamReducer } from '../lib/streamReducer'
 import type { StreamEvent } from '../lib/sseProtocol'
@@ -46,7 +45,6 @@ const q = new URLSearchParams(location.search)
 const PACE = q.get('pace') === 'chat' ? 'chat' : 'code'
 // `?pace=h80` er Code Mode med H 80 %-uret — kun under `vite.proeve.config.ts` (se pacer-isolation/usePacedBlocksProeve.ts).
 const VARIANT = q.get('pace') === 'h80' ? 'h80' : q.get('pace') === 'ingen' ? 'ingen' : PACE
-localStorage.setItem(RAEKKE_KEY, '1')
 localStorage.setItem(PACE_MODE_KEY, PACE)
 
 type W = Window & Record<string, any>

@@ -84,6 +84,12 @@ describe('svarPacingGate', () => {
     expect(gate.filterAktiv).toBe(true)
   })
 
+  it.each(['reconnecting', 'hung'])('bevarer den levende tur og dens indhold under %s', (status) => {
+    const gate = svarPacingGate(grund({ status }))
+    expect(gate.visLevendeTur).toBe(true)
+    expect(gate.filterAktiv).toBe(true)
+  })
+
   it('er helt passiv uden et aktivt run', () => {
     const gate = svarPacingGate(grund({ activeRunId: null }))
     expect(gate.paceVindue).toBe(false)

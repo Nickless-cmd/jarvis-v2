@@ -147,6 +147,7 @@ describe.each(['chat', 'code'] as const)('stale override — %s', (mode) => {
     })
     await act(() => new Promise<void>((r) => setTimeout(r, 1100)))
     expect(result.current.status).toBe('reconnecting')
+    expect(result.current.turSlut).toBeNull()
   })
 
   it('abort() af run A rører ikke et NYERE run der startes mens cancel er undervejs', async () => {

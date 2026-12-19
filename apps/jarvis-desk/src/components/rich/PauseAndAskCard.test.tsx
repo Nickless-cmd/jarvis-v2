@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { PauseAndAskCard } from './PauseAndAskCard'
 import { ToolCard } from './ToolCard'
 import { BlocksRenderer } from './BlocksRenderer'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { onPauseSvar } from '../../lib/pauseAsk'
 
 const ask = {
@@ -109,11 +109,11 @@ describe('ToolCard · pause_and_ask', () => {
   it('står uden for Code-visningens sammenfoldede arbejdsspor', () => {
     const json = JSON.stringify({ kind: 'pause_and_ask', ...ask })
     const { container } = render(
-      <RaekkeTranskript blocks={[blok(json) as never]} streaming />,
+      <FoldScenarie blocks={[blok(json) as never]} streaming />,
     )
 
     expect(screen.getByText(ask.question)).toBeVisible()
-    expect(container.querySelector('.rv-inline-question')).toBeTruthy()
-    expect(container.querySelector('.rv-gruppe')).toBeNull()
+    expect(container.querySelector('.chat-flow-inline-question')).toBeTruthy()
+    expect(container.querySelector('.chat-flow-gruppe')?.contains(screen.getByText(ask.question))).toBe(false)
   })
 })

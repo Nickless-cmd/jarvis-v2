@@ -5,6 +5,8 @@ import { PanelContext } from '../../contexts/PanelContext'
 import { absolutApiUrl, downloadBlob, fetchBlobWithAuth, hentSigneretFilLink, type ApiConfig } from '../../lib/api'
 import { KlikbartBillede } from './BilledLightbox'
 import { prepareExternalWindow } from '../../lib/host'
+import { safeImageSrc } from '../../lib/sanitize'
+import { useStableInlineSource } from '../../lib/useStableInlineSource'
 
 /**
  * En fil Jarvis har lagt ud — eller et gemt billede.
@@ -58,6 +60,8 @@ import { prepareExternalWindow } from '../../lib/host'
 export interface VedhaefningsBlok {
   type: 'image' | 'file' | 'video'
   filename?: string
+  alt?: string
+  src?: string
   url?: string
   attachment_id?: string
   scopedReference?: true
@@ -108,19 +112,24 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
     : null
 
   const adresse = filAdresse(block)
-  const navn = String(block.filename || (block.type === 'image' ? 'billede' : 'fil'))
+  const navn = String(block.filename || block.alt || (block.type === 'image' ? 'billede' : 'fil'))
 
   // Billeder: hentes til en object-URL og vises som flade. Filer: hentes ved
   // klik og gemmes. To spor, fordi man SER et billede og GEMMER en fil.
   const [imageState, setImageState] = useState<{ scope: string; url: string } | null>(null)
   const imageScope = `${config?.apiBaseUrl ?? ''}\0${config?.authToken ?? ''}\0${adresse}`
-  const billedeUrl = imageState?.scope === imageScope ? imageState.url : null
+  // The live block can carry bytes while the saved block carries only the
+  // reference. Keep those bytes for the same authenticated attachment until
+  // this component is unmounted; a different scope must never inherit them.
+  const sikkerLiveKilde = block.src ? safeImageSrc(block.src) : null
+  const liveKilde = useStableInlineSource(imageScope, adresse, block.type === 'image' ? sikkerLiveKilde : null, !block.scopedReference)
+  const billedeUrl = liveKilde || (imageState?.scope === imageScope ? imageState.url : null)
   const [henter, setHenter] = useState(false)
   const [fejl, setFejl] = useState(false)
 
   useEffect(() => {
     setImageState(null)
-    if (block.type !== 'image' || !config || !adresse) return
+    if (block.type !== 'image' || !config || !adresse || liveKilde) return
     let active = true
     let objectUrl: string | null = null
     let next: ReturnType<typeof setTimeout> | undefined
@@ -171,7 +180,7 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [adresse, block.type, block.scopedReference, settings?.apiBaseUrl, settings?.authToken])
+  }, [adresse, block.type, block.scopedReference, liveKilde, settings?.apiBaseUrl, settings?.authToken])
 
   if (block.type === 'image') {
     if (fejl) return <span className="attachment-fejl"><AlertCircle size={14} /> {navn} kunne ikke hentes</span>

@@ -85,7 +85,7 @@ function vistTekst(container: HTMLElement): string {
  *  `paceFinalAnswer` holder pacen i live efter `message_stop`. */
 function renderPaceVindue(runId: string) {
   return render(
-    <ChatFlowPresentation blocks={[arbejde, svar]} mode="living" density="compact"
+    <ChatFlowPresentation blocks={[arbejde, svar]} density="compact"
       streaming={false} status="done" finalAnswerStarted runId={runId}
       turStart={Date.now() - 12_000} turSlut={Date.now()} paceFinalAnswer />,
   )

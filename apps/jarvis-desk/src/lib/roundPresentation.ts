@@ -31,6 +31,8 @@ export interface RoundPresentationInput {
   /** Pacerens synlige blokke. Udeladt = alt er synligt (historik). */
   visibleBlocks?: readonly ContentBlock[]
   phase: RoundRuntimePhase
+  /** Runtimes eksplicitte final_answer_start for den aktuelle tur. */
+  finalAnswerStarted?: boolean
   /** Brugerens manuelle disclosure; null/undefined = automatisk. */
   manualOpen?: boolean | null
   /** Er VISNINGEN færdig (strøm slut og tekst vist til sidste tegn)? Styrer kun hvornår ventende runder får linje. Default: fasen er ikke 'working'. */
@@ -81,6 +83,8 @@ export interface RoundPresentation {
   activeRoundKey: string | null
   /** Er en autoriseret svar-node faktisk synlig i pacet UI? */
   answerStarted: boolean
+  /** Tænkning uden en arbejdsrunde kan stå alene uden turhoved. */
+  onlyThinking: boolean
   /** Er det tidlige fold åbent (manuelt override ellers automatik)? */
   headOpen: boolean
   /** Indeks for den autoritative svargrænse i `blocks`, -1 hvis ingen. */
@@ -101,6 +105,74 @@ export interface RoundPresentation {
 const SURFACE_TYPES = new Set(['image', 'image_generation_call', 'video', 'file'])
 
 /**
+ * Publication says a surface exists, not where the answer delivers it.
+ * A later author marker may choose its position. Project the live and paced
+ * blocks together so the surface first appears at that position, and keep an
+ * unplaced publication pending until the stream is settled. Persisted turns
+ * already contain the server's composed blocks and pass through unchanged.
+ */
+export function placePublishedSurfaces(
+  blocks: readonly ContentBlock[], visible: readonly ContentBlock[], settled: boolean,
+): { blocks: ContentBlock[]; visible: ContentBlock[] } {
+  const surfaces = new Map<string, { block: ContentBlock; shown: ContentBlock | undefined }>()
+  blocks.forEach((block, i) => {
+    if (!block || !SURFACE_TYPES.has(block.type) || !('delivery' in block) || block.delivery !== 'published') return
+    const id = 'attachment_id' in block ? block.attachment_id : undefined
+    if (id) surfaces.set(id, { block, shown: visible[i] })
+  })
+  if (!surfaces.size) return { blocks: [...blocks], visible: [...visible] }
+  const marker = /⟦flade:([A-Za-z0-9_.:-]{1,128})⟧/g
+  const placed = new Set<string>()
+  for (const block of blocks) {
+    if (block?.type !== 'text') continue
+    for (const match of block.text.matchAll(marker)) if (surfaces.has(match[1]!)) placed.add(match[1]!)
+  }
+  const output: ContentBlock[] = []
+  const shown: ContentBlock[] = []
+  const mounted = new Set<string>()
+  const push = (block: ContentBlock, view: ContentBlock | undefined) => {
+    output.push(block)
+    if (!settled && view?.type === 'text') {
+      const start = view.text.lastIndexOf('⟦')
+      const suffix = start < 0 ? '' : view.text.slice(start)
+      if (suffix && ('⟦flade:'.startsWith(suffix) || /^⟦flade:[A-Za-z0-9_.:-]{0,128}$/.test(suffix))) {
+        view = { ...view, text: view.text.slice(0, start) }
+      }
+    }
+    // A hole means the pacer has not reached this slot yet.
+    shown.push(view as ContentBlock)
+  }
+  blocks.forEach((block, i) => {
+    if (!block) { push(block, visible[i]); return }
+    const id = 'attachment_id' in block ? block.attachment_id : undefined
+    if (id && surfaces.has(id) && placed.has(id)) return
+    if (id && surfaces.has(id) && !settled) { push(block, undefined); return }
+    const view = visible[i]
+    if (block.type !== 'text') { push(block, view); return }
+    const shownText = view?.type === 'text' ? view.text : ''
+    let start = 0
+    let split = false
+    for (const match of block.text.matchAll(marker)) {
+      const surface = surfaces.get(match[1]!)
+      if (!surface) continue
+      split = true
+      const pos = match.index!
+      const before = block.text.slice(start, pos)
+      if (before) push({ ...block, text: before }, { ...block, text: shownText.slice(start, pos) })
+      if (!mounted.has(match[1]!)) {
+        push(surface.block, shownText.length >= pos + match[0].length ? surface.shown : undefined)
+        mounted.add(match[1]!)
+      }
+      start = pos + match[0].length
+    }
+    if (!split) { push(block, view); return }
+    const tail = block.text.slice(start)
+    if (tail) push({ ...block, text: tail }, { ...block, text: shownText.slice(start) })
+  })
+  return { blocks: output, visible: shown }
+}
+
+/**
  * Leveringskontrakten for flader (ejerens kontrakt). En flades placering afgøres ALDRIG af
  * om den ankommer før eller efter svarets første tekst, men af runtimes leveringsmetadata:
  *  1. produceret, ikke leveret      → arbejdsartefakt i arbejdsrunden
@@ -109,7 +181,8 @@ const SURFACE_TYPES = new Set(['image', 'image_generation_call', 'video', 'file'
  * Klienten opfinder ingen levering og tilbagefører ingen leveret flade til folden.
  */
 function surfaceStamped(b: ContentBlock | undefined): boolean {
-  return !!b && SURFACE_TYPES.has(b.type) && (b as { delivery?: string }).delivery === 'terminal'
+  return !!b && SURFACE_TYPES.has(b.type)
+    && (b as { delivery?: string }).delivery === 'terminal'
 }
 
 export type SurfaceArtifactStatus = 'produced' | 'interrupted' | 'failed'
@@ -120,7 +193,7 @@ function textVisible(visible: readonly ContentBlock[], i: number): boolean {
 }
 
 function blockVisible(blocks: readonly ContentBlock[], visible: readonly ContentBlock[], i: number): boolean {
-  return blocks[i]?.type === 'text' ? textVisible(visible, i) : i < visible.length
+  return blocks[i]?.type === 'text' ? textVisible(visible, i) : !!blocks[i] && visible[i]?.type === blocks[i]?.type
 }
 
 function blockRoundKey(b: ContentBlock): string | undefined {
@@ -129,7 +202,8 @@ function blockRoundKey(b: ContentBlock): string | undefined {
 }
 
 function blockId(b: ContentBlock): string | undefined {
-  const k = (b as { blokId?: string; id?: string }).blokId ?? (b.type === 'tool_use' ? b.id : undefined)
+  const surface = b.type === 'image' || b.type === 'file' || b.type === 'video' ? (b.attachment_id || b.url) : undefined
+  const k = (b as { blokId?: string; id?: string }).blokId ?? (b.type === 'tool_use' ? b.id : surface)
   return typeof k === 'string' && k ? k : undefined
 }
 
@@ -143,6 +217,8 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
   const explicitBoundary = boundary >= 0
   if (boundary < 0 && !working) boundary = finishedAnswerIndex(blocks)
   const hasTools = blocks.some(b => b?.type === 'tool_use')
+  const onlyThinking = blocks.some(b => b?.type === 'thinking')
+    && blocks.every(b => !b || b.type === 'thinking' || b.type === 'text')
   const runtimeContract = hasRuntimeAnswerContract(blocks)
   // Persisteret tur helt uden runtime-stempel (hverken fase, roundKey eller terminal): den afsluttede
   // tur bærer selv sin grænse — første ikke-tomme prosa efter sidste værktøjskald (afledt af turens
@@ -188,20 +264,26 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
   })
 
   const rounds = drafts.filter((d): d is Extract<Draft, { t: 'round' }> => d.t === 'round')
-  const lastRound = rounds.length ? rounds[rounds.length - 1] : null
+  const visibleRounds = rounds.filter(round => round.idx.some(i => blockVisible(blocks, visible, i)))
+  const lastRound = visibleRounds.length ? visibleRounds[visibleRounds.length - 1] : null
 
   // ── Er et svar faktisk synligt? (frontier, ikke modtagelse)
   let answerStarted = false
   if (boundary >= 0) {
     for (let i = boundary; i < blocks.length; i++) {
-      const t = blocks[i]?.type
-      if ((t === 'text' || (t && SURFACE_TYPES.has(t))) && blockVisible(blocks, visible, i)) { answerStarted = true; break }
+      const b = blocks[i]
+      const isDeliveredSurface = b && SURFACE_TYPES.has(b.type)
+        && (surfaceStamped(b) || ((!working || input.finalAnswerStarted === true) && (i > boundary || !hasTools)))
+      if ((b?.type === 'text' || isDeliveredSurface) && blockVisible(blocks, visible, i)) { answerStarted = true; break }
     }
   }
 
   // Åbent mens turen arbejder, og mens et deklareret svar endnu ikke er synligt (pacerens hale efter
   // transportens slutning): hovedet folder først når det leverede indhold faktisk bliver synligt.
-  const headOpen = input.manualOpen ?? ((working || boundary >= 0) && !answerStarted)
+  // Without a visible answer there has been no fold, even if the run stopped
+  // or failed. Its work must remain visible and cannot be hidden behind a
+  // disclosure head that has never been shown.
+  const headOpen = input.manualOpen ?? (!answerStarted || onlyThinking)
 
   // ── Aktiv runde: kun den sidste, kun mens turen arbejder, og kun hvis intet
   // senere indhold er blevet synligt (aktiv-linjen viger for første synlige tegn).
@@ -228,24 +310,27 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
         kind: 'round', key: `round:${d.roundKey}`, roundKey: d.roundKey, slot, active,
         legacy: d.legacy, blockIndexes: d.idx, lineKey: null,
         // Den aktive linje står altid frem — sen runde uden for det lukkede hoved.
-        slotVisible: headOpen || active,
+        slotVisible: d.idx.some(i => blockVisible(blocks, visible, i)) && (headOpen || active),
       })
     } else if (d.t === 'text') {
       const b = blocks[d.i]!
       const key = `text:${blockId(b) ?? blockRoundKey(b) ?? 'i'}:${blockId(b) ? '' : d.i}`
       const isAnswer = boundary >= 0 ? d.i >= boundary : (!hasTools && !runtimeContract)
-      if (isAnswer) nodes.push({ kind: 'answer', key, blockIndex: d.i, slotVisible: true })
-      else if (standaloneAllowed && (b as { phase?: string }).phase === 'commentary') nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'standalone', slotVisible: true })
-      else nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'head', slotVisible: headOpen })
+      const visibleNow = blockVisible(blocks, visible, d.i)
+      if (isAnswer) nodes.push({ kind: 'answer', key, blockIndex: d.i, slotVisible: visibleNow })
+      else if (standaloneAllowed && (b as { phase?: string }).phase === 'commentary') nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'standalone', slotVisible: visibleNow })
+      else nodes.push({ kind: 'synthesis', key, blockIndex: d.i, owner: 'head', slotVisible: visibleNow && headOpen })
     } else {
       const b = blocks[d.i]!
-      // Leveret = runtimes eget stempel, eller placeret af serveren i svarområdet efter den
-      // deklarerede grænse, eller en tur uden arbejde (intet arbejde fladen kan tilhøre).
-      const delivered = surfaceStamped(b) || (boundary >= 0 && d.i > boundary) || !hasTools
+      // I den levende kontrakt er det kun runtimes leveringsstempel, der gør en
+      // produceret flade til en leverance. Ældre historik uden kontrakt bevares.
+      const published = (b as { delivery?: string }).delivery === 'published'
+      const delivered = surfaceStamped(b) || (published && answerStarted) || (!published && (!working || input.finalAnswerStarted === true)
+        && ((boundary >= 0 && d.i > boundary) || !hasTools))
       const artifactStatus: SurfaceArtifactStatus = phase === 'failed' ? 'failed' : phase === 'cancelled' ? 'interrupted' : 'produced'
       nodes.push({
         kind: 'surface', key: `surface:${blockId(b) ?? `i${d.i}`}`, blockIndex: d.i,
-        delivered, ...(delivered ? {} : { artifactStatus }), slotVisible: delivered || headOpen,
+        delivered, ...(delivered ? {} : { artifactStatus }), slotVisible: blockVisible(blocks, visible, d.i) && (delivered || (!published && headOpen)),
       })
     }
   }
@@ -262,7 +347,7 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
     n.lineKey = lineKeyForRound(n, blocks, [...grouping.workLines, ...grouping.answerSections])
   }
 
-  return { nodes, activeRoundKey, answerStarted, headOpen, boundaryIndex: boundary, ...grouping }
+  return { nodes, activeRoundKey, answerStarted, onlyThinking, headOpen, boundaryIndex: boundary, ...grouping }
 }
 
 
@@ -271,7 +356,7 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
   | { slags: 'blok'; blok: ContentBlock; noegle?: string }
-  | { slags: 'mellemsvar'; tekst: string; noegle?: string }
+  | { slags: 'mellemsvar'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number }
   /**
    * Et SPOR af progress-blokke, ikke én række pr. blok. Bjørn 23/9-2026:
    * «burde det ikk bare være en linje der opdater status? og så kan man
@@ -284,7 +369,7 @@ export type ArbejdsElement =
 type ProgressBlok = Extract<ContentBlock, { type: 'progress' }>
 
 export type ArbejdsSektion =
-  | { slags: 'syntese'; tekst: string; noegle?: string }
+  | { slags: 'syntese'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number }
   | { slags: 'enkelt'; element: ArbejdsElement }
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
@@ -370,7 +455,8 @@ function groupBlocks(blokke: readonly ContentBlock[], nodes: readonly Presentati
     if (b.type === 'text') {
       // Tomme tekstblokke opstår under streaming, før den første delta — de bliver ikke til et tomt mellemsvar.
       const tekst = b.text.trim()
-      if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...noegleFor(b, 'tekst', i) })
+      if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...noegleFor(b, 'tekst', i),
+        ...(tekst === b.text.trimEnd() ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex } : {}) })
       continue
     }
     if (b.type === 'progress') {
@@ -425,7 +511,7 @@ function grupperArbejdsLinjer(arbejde: readonly ArbejdsElement[], faerdig: boole
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
       afslut()
-      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle })
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex })
     } else {
       if (starterNyRunde(elementer, e)) {
         // Tænkeblokke der kom EFTER forrige rundes sidste kald hører til DEN
@@ -706,7 +792,7 @@ function arbejdsLinjerEfterRundeidentitet(arbejde: readonly ArbejdsElement[], fa
   }
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
-      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle })
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex })
       continue
     }
     const key = rundeNoegleAf(e)

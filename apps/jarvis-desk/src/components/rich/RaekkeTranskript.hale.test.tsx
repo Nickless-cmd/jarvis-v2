@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
+
+const pacing = vi.hoisted(() => ({ shown: [] as ContentBlock[] }))
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: () => pacing.shown }))
 
 /**
  * Ordhalen skal leve saa laenge TEKSTEN ruller — ogsaa efter at streamen er
@@ -28,16 +30,15 @@ const TUR: ContentBlock[] = [
   { type: 'text', text: 'Svaret begynder her og fortsætter et stykke endnu.', phase: 'final_answer' },
 ]
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 const ankomstOrd = (c: HTMLElement) => c.querySelectorAll('.streaming-word-tail')
 
 describe('ordhalen overlever at hovedet folder', () => {
   it('farver ordene naar streamen er slut men teksten stadig ruller', () => {
     // Praecis Bjørns tilstand: `message_stop` er kommet, hovedet er der,
     // men paceren indhenter de sidste ord. `svarRuller` er stadig sand.
+    pacing.shown = [TUR[0]!, { ...TUR[1]!, type: 'text', text: 'Svaret begynder' } as ContentBlock]
     const view = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR}
         streaming={false}
         svarRuller
@@ -47,8 +48,9 @@ describe('ordhalen overlever at hovedet folder', () => {
   })
 
   it('farver intet naar baade stream og pacing er faerdige', () => {
+    pacing.shown = TUR
     const view = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={TUR}
         streaming={false}
         svarRuller={false}

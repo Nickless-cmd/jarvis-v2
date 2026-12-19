@@ -16,8 +16,8 @@ it('acknowledges the actual mounted live commentary surface', async () => {
   const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
   c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:0,start:17,end:text.length})
   const blocks: ContentBlock[] = [{ type:'text', text, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
-  const view = render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} mode="living" density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
-  expect(view.container.querySelector('[data-testid="chat-flow-live-synthesis"]')).not.toBeNull()
+  const view = render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  expect(view.container.querySelector('.chat-flow-work-details .rv-mellem')).not.toBeNull()
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
 })
 
@@ -28,7 +28,7 @@ it('acknowledges an unchanged surface after an unmatched marker and trailing whi
   const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
   c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:0,start,end:start + fence.length})
   const blocks: ContentBlock[] = [{ type:'text', text:source, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
-  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} mode="living" density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
 })
 
@@ -40,6 +40,18 @@ it.each([
   const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
   c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:0,start:17,end:text.length})
   const blocks: ContentBlock[] = [{ type:'text', text:shown, phase:'commentary', roundKey:'r:round:0', ackTurn:turn, streamIndex:0 }]
-  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} mode="living" density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
   expect(send).not.toHaveBeenCalled()
+})
+
+it('acknowledges a commentary surface in its actual work-round position', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:1,start:17,end:text.length})
+  const blocks: ContentBlock[] = [
+    {type:'tool_use', id:'tool', name:'read_file', input:{}, status:'done', roundKey:'r:round:0'},
+    {type:'text', text, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:1},
+  ]
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
 })

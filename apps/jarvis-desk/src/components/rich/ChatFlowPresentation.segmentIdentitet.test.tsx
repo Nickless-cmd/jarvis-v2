@@ -17,7 +17,7 @@ const tidligere = tekst('tidligere runde', { phase: 'commentary', roundKey: 'run
 
 const visning = (blocks: ContentBlock[]) => (
   <ChatFlowPresentation
-    mode="living" density="compact" workingStep={null} rundeEtiketter={{}} tankeResumeer={{}}
+    density="compact" workingStep={null} rundeEtiketter={{}} tankeResumeer={{}}
     tokens={0} config={{} as never} blocks={blocks} streaming={false} status="done" finalAnswerStarted
   />
 )

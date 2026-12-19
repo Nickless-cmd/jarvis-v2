@@ -36,7 +36,7 @@ function Harness() {
     <SettingsProvider>
       <div id="rulle" className="transcript" style={{ height: 360, overflowY: 'auto', display: 'block', border: '1px solid #888' }}>
         <ChatFlowPresentation
-          mode="living" density="compact" blocks={blocks} streaming={false} status="done"
+          density="compact" blocks={blocks} streaming={false} status="done"
           finalAnswerStarted runId="row37-run" paceFinalAnswer={false} flushFinalAnswer
         />
       </div>

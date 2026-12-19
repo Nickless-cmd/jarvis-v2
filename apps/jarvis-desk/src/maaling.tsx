@@ -38,14 +38,11 @@ import './styles/chat-reading.css'
 import './styles/raekkevisning.css'
 import './styles/turhoved.css'
 import './styles/chat-flow.css'
-import { RaekkeTranskript } from './components/rich/RaekkeTranskript'
+import { FoldScenarie } from './test-support/FoldScenarie'
 import { ChatFlowPresentation } from './components/rich/ChatFlowPresentation'
 import { useChatPacedBlocks } from './lib/useChatPacedBlocks'
 import { SettingsProvider } from './contexts/SettingsContext'
-import { RAEKKE_KEY } from './lib/visningsPref'
 import type { ContentBlock } from './lib/sseProtocol'
-
-localStorage.setItem(RAEKKE_KEY, '1')
 
 const kald = (navn: string, input: Record<string, unknown>, result: string): ContentBlock => ({
   type: 'tool_use', id: `${navn}-${Math.random().toString(36).slice(2, 8)}`, name: navn, input, result,
@@ -164,7 +161,7 @@ function Maaleflade() {
       </div>
       <div className="chat-flow">
         <PaceProbe turId="maaling-tur-1" />
-        <RaekkeTranskript
+        <FoldScenarie
           blocks={t.blokke}
           streaming={t.streaming}
           beskedId="maaling-1"
@@ -276,7 +273,7 @@ function PaceIntegrationsflade() {
       <div className="chat-flow">
         <ChatFlowPresentation
           blocks={INT_BLOKKE}
-          mode="living"
+
           density="full"
           streaming={true}
           status="working"

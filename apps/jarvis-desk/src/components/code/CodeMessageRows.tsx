@@ -3,6 +3,7 @@ import type { CompactionStats } from '../../lib/api'
 import type { LocalMessage } from '../../contexts/SessionContext'
 import type { StreamState } from '../../lib/streamReducer'
 import { liveBlokke } from '../../lib/streamReducer'
+import { erLevendeTransport } from '../../lib/svarPacing'
 import { withoutPauseAsk } from '../../lib/pauseAsk'
 import type { ApiConfig } from '../../lib/api'
 import { forsteGodkendelse } from '../../lib/godkendelseIFolden'
@@ -25,7 +26,7 @@ export function liveCodeRow(stream: Pick<StreamState, 'activeRunId' | 'blocks' |
   return { id: stream.activeRunId, props: {
     presentation: 'code', role: 'assistant', density: 'compact',
     blocks: options.filterQuestions ? withoutPauseAsk(blocks) : blocks,
-    streaming: stream.status === 'working', finalAnswerStarted: stream.finalAnswerStarted || stream.svarLaast,
+    streaming: erLevendeTransport(stream.status), finalAnswerStarted: stream.finalAnswerStarted || stream.svarLaast,
     arbejdeEfterSvar: stream.arbejdeEfterSvar, rundeEtiketter: stream.rundeEtiketter,
     tankeResumeer: stream.tankeResumeer, config, runId: stream.activeRunId, turId: stream.turId,
     workingStep: stream.workingStep, workingStepRunde: stream.workingStepRunde, onAnswerPaced: options.onAnswerPaced,
@@ -34,7 +35,7 @@ export function liveCodeRow(stream: Pick<StreamState, 'activeRunId' | 'blocks' |
 }
 
 /** CodeView's conversation rows, keyed by their run through live → saved.
- * Work-round grouping still belongs exclusively to RaekkeTranskript. The
+ * Work-round grouping belongs to the shared round projection. The
  * common wrapper prevents the saved-message handoff from remounting its text.
  */
 export function CodeMessageRows({ messages, live, follow, savedProps, compactions = new Map(), nyeFra }: {
@@ -70,8 +71,9 @@ export function CodeMessageRows({ messages, live, follow, savedProps, compaction
       <HistoriskGodkendelse data={forsteGodkendelse(m.content_json)} />
     </div>
     return <Fragment key={row.key}>
-      {m?.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
-      <div data-rail-id={m?.id} className="msg-block"
+      {m && m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
+      <div key="message" data-rail-id={m?.id} className="msg-block"
+        data-turn-key={row.key} data-run-id={row.live?.id ?? m?.run_id}
         data-just-completed={m?.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
         <StableCodeMessage props={row.live ? row.live.props : savedProps(m!)} />
       </div>

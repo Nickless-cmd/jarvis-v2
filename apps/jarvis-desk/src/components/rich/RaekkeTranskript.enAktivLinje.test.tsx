@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 vi.mock('../../lib/useChatPacedBlocks', () => ({
@@ -26,7 +26,7 @@ describe('RaekkeTranskript — præcis én aktiv rundelinje', () => {
       { type: 'text', text: 'Jeg fandt næste spor.' },
       kald('t2', 'edit_file', 'running'),
     ]
-    const { container } = render(<RaekkeTranskript blocks={blocks} streaming />)
+    const { container } = render(<FoldScenarie blocks={blocks} streaming />)
 
     // Scenariet skal være ægte: der findes en runde på HVER side af grænsen.
     // Ellers måler testen ingenting, og en grøn vagt ville være tom.
@@ -60,7 +60,7 @@ describe('RaekkeTranskript — præcis én aktiv rundelinje', () => {
       { type: 'thinking', thinking: 'Lad mig se hvor værnet sidder', roundKey: 'r2' },
     ]
     const { container } = render(
-      <RaekkeTranskript blocks={blocks} streaming runtimeBlokke={blocks} />,
+      <FoldScenarie blocks={blocks} streaming runtimeBlokke={blocks} />,
     )
 
     const runder = [...container.querySelectorAll('.rv-arbejdsrunde')]

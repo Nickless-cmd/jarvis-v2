@@ -14,7 +14,7 @@ function Harness() {
  ;(window as unknown as { __auditStage: (stage: number) => void }).__auditStage = setStage
  const blocks = stage === 0 ? all.slice(0, 2) : stage === 1 ? all.slice(0, 3) : all
  return <SettingsProvider><div style={{ maxWidth: 760, padding: 24 }} data-stage={stage}>
- <ChatFlowPresentation key={String(paced)} mode="living" density="compact" blocks={blocks}
+ <ChatFlowPresentation key={String(paced)} density="compact" blocks={blocks}
    streaming={stage < 3} status={stage < 3 ? 'working' : 'done'} finalAnswerStarted={stage > 0}
    paceFinalAnswer flushFinalAnswer={!paced} runId={paced ? 'chat-audit-paced' : 'chat-audit'} />
  <button onClick={() => { setStage(0); setPaced(true) }}>Pacing</button>

@@ -57,7 +57,7 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
     ['genereret video', genereretVideo],
   ])('%s holdes tilbage mens turen arbejder', (_navn, blok) => {
     const view = render(
-      <ChatFlowPresentation blocks={[blok, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[blok, svar]} density="compact"
         streaming status="working" finalAnswerStarted={false} runId={`run-${_navn}`} />,
     )
     // Intet ankommet medlem af leverance-containeren: gaten gaelder typen.
@@ -66,7 +66,7 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
 
   it('en afbrudt tur maerkes afbrudt — den frigives ikke som afleveret', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[htmlWidget, svar]} density="compact"
         streaming={false} status="interrupted" finalAnswerStarted={false} runId="run-afbrudt" />,
     )
     // Fladen maa gerne vaere SYNLIG — output skal ikke forsvinde — men den er
@@ -76,7 +76,7 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
 
   it('en fejlet tur maerkes afbrudt', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[htmlWidget, svar]} density="compact"
         streaming={false} status="error" finalAnswerStarted={false} runId="run-fejl" />,
     )
     expect(ankomst(view.container)).toBe('afbrudt')
@@ -85,7 +85,7 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
   it.each(['hung', 'reconnecting'] as const)(
     'en %s transporttilstand frigiver ikke en uafleveret præsentation', (status) => {
       const view = render(
-        <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"
+        <ChatFlowPresentation blocks={[htmlWidget, svar]} density="compact"
           streaming={false} status={status} finalAnswerStarted={false} runId={`run-${status}`} />,
       )
       expect(view.container.querySelector('[data-leverance="widget"]')).toBeNull()
@@ -94,7 +94,7 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
 
   it('en afleveret tur maerkes ankommet', () => {
     const view = render(
-      <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"
+      <ChatFlowPresentation blocks={[htmlWidget, svar]} density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-afleveret" />,
     )
     expect(ankomst(view.container)).toBe('ankommet')

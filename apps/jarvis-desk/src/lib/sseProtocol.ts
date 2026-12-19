@@ -37,6 +37,7 @@ export interface ContentBlockStartEvent {
     // billedet lander samme sted før og efter turen. Intet hop.
     | {
         type: 'image'
+        delivery?: 'terminal' | 'published'
         src?: string
         alt?: string
         attachment_id?: string
@@ -54,6 +55,7 @@ export interface ContentBlockStartEvent {
     // Den dukkede først op når tråden blev genindlæst fra `content_json`.
     | {
         type: 'file'
+        delivery?: 'terminal' | 'published'
         src?: string
         alt?: string
         attachment_id?: string
@@ -70,6 +72,7 @@ export interface ContentBlockStartEvent {
       }
     | {
         type: 'video'
+        delivery?: 'terminal' | 'published'
         src?: string
         alt?: string
         attachment_id?: string
@@ -275,7 +278,7 @@ export type ContentBlock =
       // det lå i beskeden hele tiden.
       type: 'image'
       /** Runtime-leveringsstempel: fladen er autoritativt leveret som en del af svaret. */
-      delivery?: 'terminal'
+      delivery?: 'terminal' | 'published'
       scopedReference?: true
       src?: string
       alt?: string
@@ -345,7 +348,7 @@ export type ContentBlock =
       // Uden typen HER ville den falde ud af `foldToolResults` efter reload —
       // præcis den fejl billederne havde indtil 15/9.
       type: 'video'
-      delivery?: 'terminal'
+      delivery?: 'terminal' | 'published'
       src?: string
       alt?: string
       attachment_id?: string
@@ -365,7 +368,7 @@ export type ContentBlock =
       // `kilde: "published"`, men `foldToolResults` kendte ikke typen og
       // droppede den — så filen nåede aldrig skærmen.
       type: 'file'
-      delivery?: 'terminal'
+      delivery?: 'terminal' | 'published'
       filename: string
       url?: string
       attachment_id?: string

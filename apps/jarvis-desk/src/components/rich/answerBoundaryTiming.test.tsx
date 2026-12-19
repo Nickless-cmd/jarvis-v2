@@ -1,9 +1,8 @@
 import { fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import { foldToolResults } from '../../lib/foldToolResults'
-import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { initialStreamState, streamReducer, type StreamState } from '../../lib/streamReducer'
 import type { ContentBlock } from '../../lib/sseProtocol'
 let shown: ContentBlock[] = []
@@ -13,11 +12,11 @@ const work: ContentBlock = { type: 'text', text: 'Checking files.', phase: 'comm
 const tool: ContentBlock = { type: 'tool_use', id: 'tool', name: 'read_file', input: {}, status: 'done' }
 const answer: ContentBlock = { type: 'text', text: 'The result.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true }
 describe.each(['Chat', 'Code'])('%s answer boundary timing', mode => {
-  const foldSelector = mode === 'Chat' ? '.chat-flow-gruppe-ydre' : '.rv-gruppe-ydre'
-  const answerSelector = mode === 'Chat' ? '.chat-flow-answer' : '.rv-svar'
+  const foldSelector = '.chat-flow-gruppe-ydre'
+  const answerSelector = '.chat-flow-answer'
   const view = (source: ContentBlock[], signal: boolean) => mode === 'Chat'
-    ? <ChatFlowPresentation mode="living" density="compact" blocks={source} streaming status="working" finalAnswerStarted={signal} />
-    : <RaekkeTranskript blocks={codeVisibleBlocks(source, shown)} runtimeBlokke={source} streaming />
+    ? <ChatFlowPresentation density="compact" blocks={source} streaming status="working" finalAnswerStarted={signal} />
+    : <FoldScenarie blocks={source} streaming />
   it.each([false, true])('folds at the first visible answer glyph, never at the frontier or a terminal signal (%s)', signal => {
     const source = [work, tool, answer]
     shown = [{ ...work, text: 'C' }, tool, { ...answer, text: '' }]

@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { BlocksRenderer } from './BlocksRenderer'
 import type { ContentBlock } from '../../lib/sseProtocol'
+import { SettingsProvider } from '../../contexts/SettingsContext'
 
 function renderBlocks(blocks: ContentBlock[], streaming = false) {
-  return render(<BlocksRenderer blocks={blocks} density="compact" streaming={streaming} />)
+  return render(<SettingsProvider><BlocksRenderer blocks={blocks} density="compact" streaming={streaming} /></SettingsProvider>)
 }
 
 describe('BlocksRenderer progress', () => {

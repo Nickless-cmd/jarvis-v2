@@ -81,7 +81,7 @@ describe('scenarie 73 — reduced-motion i hele CSS-træet', () => {
     // Unified Round: rundelinjens livscyklus er ÉN (Animation.finished via useCodeCollapsePresence). Den
     // gamle lokale matchMedia-gren hørte til den chat-specifikke livscyklus og er væk; reduced-motion
     // ejes af CSS, og hooken venter kun på de animationer CSS faktisk opretter.
-    const raekke = readFileSync('src/components/rich/RaekkeTranskript.tsx', 'utf8')
+    const raekke = readFileSync('src/components/rich/Arbejdsforloeb.tsx', 'utf8')
     expect(raekke).not.toMatch(/matchMedia/)
     expect(readFileSync('src/components/rich/useCodeCollapsePresence.ts', 'utf8')).toMatch(/finished/)
     expect(readFileSync('src/figur/FigurApp.tsx', 'utf8')).toMatch(/prefers-reduced-motion: reduce/)

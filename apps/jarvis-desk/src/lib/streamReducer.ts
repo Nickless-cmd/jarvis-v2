@@ -1,6 +1,5 @@
 import type { StreamEvent, ContentBlock } from './sseProtocol'
 import { erKendtKatalogVersion } from './uiKatalog'
-import { aspektFraKald, erMedieVaerktoej, forventetAntal } from './medieVaerktoejer'
 
 const LIVE_TOOL_OUTPUT_MAX_CHARS = 65_536
 
@@ -221,14 +220,6 @@ export interface StreamState {
  * en part der AFSLUTTES uden at have fået et billede, og hvis kald ikke
  * meldte fejl, bliver stående som `done` med nul billeder.
  */
-function lukMediePart(b: ContentBlock | undefined, status: 'done' | 'error'): ContentBlock {
-  const part = b as unknown as { type?: string; status?: string; billeder?: unknown[] }
-  if (!b || part.type !== 'image_generation_call') return b as ContentBlock
-  // Et allerede ankommet billede overstyrer en fejlmelding: så findes der noget at vise.
-  const harBilleder = (part.billeder?.length ?? 0) > 0
-  return { ...part, status: status === 'error' && harBilleder ? 'done' : status } as unknown as ContentBlock
-}
-
 export function nytTurId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
   if (c && typeof c.randomUUID === 'function') return `tur-${c.randomUUID()}`
@@ -578,33 +569,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
       }
       else if (cb.type === 'tool_use') {
-        // Et medie-kald bliver sin EGEN part, ikke en værktøjslinje i
-        // runde-gruppen (18/11-2026). Parten bærer hele livscyklussen på én
-        // plads: den fødes her, reserverer sin plads hvis kaldet oplyste et
-        // aspekt, og fyldes når billedet ankommer nedenfor. Uden den ankom
-        // billedet på et NYT indeks og blev derefter flyttet til bunden af
-        // `isDelivery` — det var det hop Bjørn beskrev som «billeder havner i
-        // top eller bund».
         const input = cb.input ?? {}
-        if (erMedieVaerktoej(cb.name)) {
-          const aspekt = aspektFraKald(input)
-          blocks[event.index] = {
-            type: 'image_generation_call',
-            id: cb.id,
-            navn: cb.name,
-            status: 'running',
-            forventet_antal: forventetAntal(input),
-            ...(aspekt ? { aspekt } : {}),
-            billeder: [],
-            startet: forrige && forrige.type === 'image_generation_call' && forrige.startet != null
-              ? forrige.startet : nu,
-          }
-        } else {
-          blocks[event.index] = {
-            type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
-            startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
-            ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
-          }
+        blocks[event.index] = {
+          type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
+          startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
+          ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
         }
       }
       // Billedet fandtes ikke i streamen før 27/9-2026: værktøjet lagde en
@@ -624,20 +593,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           filename: cb.filename,
           mime_type: cb.mime_type,
           kilde: cb.kilde,
+          delivery: cb.delivery,
         }
-        const partIdx = cb.tool_use_id
-          ? blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
-          : -1
-        const part = partIdx >= 0 ? blocks[partIdx] : undefined
-        if (part && part.type === 'image_generation_call') {
-          blocks[partIdx] = {
-            ...part,
-            status: 'done',
-            billeder: [...part.billeder, billede],
-          }
-        } else {
-          blocks[event.index] = { type: 'image', ...billede, tool_use_id: cb.tool_use_id }
-        }
+        blocks[event.index] = { type: 'image', ...billede, tool_use_id: cb.tool_use_id }
       }
       // UDGIVET fil eller video UNDER kørslen (7/10-2026).
       //
@@ -657,16 +615,13 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         size_bytes: cb.size_bytes,
         kilde: cb.kilde,
         tool_use_id: cb.tool_use_id,
+        delivery: cb.delivery,
         mcp_app: cb.mcp_app,
       }
       else if (cb.type === 'video') {
         // En video har ingen plads i parten (`billeder` er billeder) — men
         // parten må ikke blive stående som «arbejder». Videoen bliver sin
         // egen blok; parten lukkes.
-        const vPart = cb.tool_use_id
-          ? blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
-          : -1
-        if (vPart >= 0) blocks[vPart] = lukMediePart(blocks[vPart], 'done')
         blocks[event.index] = {
         type: 'video',
         src: cb.src,
@@ -678,16 +633,12 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         size_bytes: cb.size_bytes,
         kilde: cb.kilde,
         tool_use_id: cb.tool_use_id,
+        delivery: cb.delivery,
       }}
       else if (cb.type === 'tool_result') {
         // Et medie-kalds part lukkes af SIT resultat — ellers står den
         // reserverede plads og snurrer for evigt når kaldet fejler eller ikke
         // producerer et billede (video, analyse, fejl).
-        const medieIdx = blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
-        if (medieIdx >= 0) {
-          blocks[medieIdx] = lukMediePart(blocks[medieIdx], cb.is_error || cb.status === 'error' ? 'error' : 'done')
-          return { ...state, blocks }
-        }
         const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id)
         if (idx >= 0) {
           const b = blocks[idx]
@@ -1190,14 +1141,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // b && : state.blocks kan være SPARSOMT (foldede tool_result-content-blok-
         // indices efterlader undefined-huller) → `b.type` på et hul crashede hele
         // reduceren → sort skærm (Bjørn 10. jul, dual-emit content-blok+system_event).
-        const medieIdx = state.blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === tr.tool_use_id)
-        if (medieIdx >= 0) {
-          const mappet = udfaldsStatus(tr.status)
-          if (mappet === 'running' || !mappet) return state
-          const medieBlocks = state.blocks.slice()
-          medieBlocks[medieIdx] = lukMediePart(medieBlocks[medieIdx], mappet)
-          return { ...state, blocks: medieBlocks }
-        }
         const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === tr.tool_use_id)
         if (idx < 0) return state
         const mapped = udfaldsStatus(tr.status)
@@ -1297,8 +1240,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Svaret er slut: intet kører længere. Et kald hvis resultat aldrig kom,
       // stod ellers og pulserede under et færdigt svar.
       const blocks = lukTanker(state.blocks, Date.now()).map((b) =>
-        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const }
-        : b && b.type === 'image_generation_call' && b.status === 'running' ? lukMediePart(b, 'done') : b)
+        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const } : b)
       let blokTaeller = state.blokTaeller
       if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
         blocks[state.provisionalMissingBlockIndex] = {

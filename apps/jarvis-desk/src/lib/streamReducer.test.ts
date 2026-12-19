@@ -528,12 +528,12 @@ describe('billedet i den levende stream (27/9-2026)', () => {
     expect((s.blocks[0] as { tool_use_id?: string }).tool_use_id).toBe('tu-3')
   })
 
-  it('fejlet medie-kald lukker sin part som error — pladsen snurrer ikke for evigt', () => {
+  it('fejlet medie-kald bevarer sit værktøjsresultat og fejlstatus', () => {
     const s = reduce([
       start({ type: 'tool_use', id: 'tu-f', name: 'openrouter_image', input: {} }),
       start({ type: 'tool_result', tool_use_id: 'tu-f', is_error: true, content: 'HTTP 402' }),
     ])
-    expect(s.blocks[0]).toMatchObject({ type: 'image_generation_call', status: 'error', billeder: [] })
+    expect(s.blocks[0]).toMatchObject({ type: 'tool_use', id: 'tu-f', status: 'error' })
   })
 
   it('video med tool_use_id lukker parten; message_stop lukker en part uden resultat', () => {
@@ -541,27 +541,25 @@ describe('billedet i den levende stream (27/9-2026)', () => {
       start({ type: 'tool_use', id: 'tu-v', name: 'pollinations_video', input: {} }),
       { type: 'content_block_start', index: 1, content_block: { type: 'video', src: 'data:video/mp4;base64,AA', tool_use_id: 'tu-v' } } as StreamEvent,
     ])
-    expect(v.blocks[0]).toMatchObject({ type: 'image_generation_call', status: 'done' })
+    expect(v.blocks[0]).toMatchObject({ type: 'tool_use', id: 'tu-v' })
     expect(v.blocks[1]).toMatchObject({ type: 'video', tool_use_id: 'tu-v' })
   })
 
-  it('et medie-kald fødes som sin EGEN part — ikke som en tool_use', () => {
+  it('et medie-kald har samme værktøjsidentitet som den gemte tur', () => {
     // 18/11-2026: indtil nu var billedarbejdet AFledt — `BlocksRenderer`
     // tegnede en animation ved siden af værktøjslinjen, og billedet ankom
     // senere på et NYT indeks som `isDelivery` flyttede til bunden. Det gav
     // hoppet Bjørn beskrev som «billeder havner i top eller bund».
     const s = reduce([start({ type: 'tool_use', id: 'tu-4', name: 'openrouter_image', input: {} })])
     expect(s.blocks[0]).toMatchObject({
-      type: 'image_generation_call',
+      type: 'tool_use',
       id: 'tu-4',
-      navn: 'openrouter_image',
+      name: 'openrouter_image',
       status: 'running',
-      forventet_antal: 1,
-      billeder: [],
     })
   })
 
-  it('billedet lægges IND i parten i stedet for at få sit eget index', () => {
+  it('publiceret indhold bevarer sin egen plads og identitet ved siden af kaldet', () => {
     // Det er hele pointen: den reserverede plads og billedet er SAMME sted.
     // Lå billedet på index 1, stod pladsen på index 0 tom — og så hoppede
     // indholdet da `isDelivery` flyttede billedet ned.
@@ -570,25 +568,23 @@ describe('billedet i den levende stream (27/9-2026)', () => {
       { type: 'content_block_start', index: 1, content_block: { type: 'image', src: 'data:image/png;base64,C', tool_use_id: 'tu-4' } },
     ] as StreamEvent[])
     const part = s.blocks[0]
-    expect(part).toMatchObject({ type: 'image_generation_call', id: 'tu-4', status: 'done' })
-    expect((part as unknown as { billeder: unknown[] }).billeder).toHaveLength(1)
-    // Index 1 står TOMT: der er ingen blok at hoppe til.
-    expect(s.blocks[1]).toBeFalsy()
+    expect(part).toMatchObject({ type: 'tool_use', id: 'tu-4' })
+    expect(s.blocks[1]).toMatchObject({ type: 'image', tool_use_id: 'tu-4', src: 'data:image/png;base64,C' })
   })
 
-  it('aspektet bruges kun når kaldet selv oplyser det', () => {
+  it('bevarer aspektet i værktøjets egne argumenter', () => {
     // Målt 18/11-2026 på 171 billeder: 42 % 9:16, 20 % 16:9 — intet
     // dominerende aspekt. Et gæt ville være forkert i 58 % af tilfældene.
     const med = reduce([start({ type: 'tool_use', id: 'a', name: 'openrouter_image', input: { aspect_ratio: '16:9' } })])
-    expect(med.blocks[0]).toMatchObject({ aspekt: '16:9' })
+    expect(med.blocks[0]).toMatchObject({ type: 'tool_use', input: { aspect_ratio: '16:9' } })
 
     // "landscape" og tom streng er ikke et forhold vi kan regne på — så
     // reserveres ingen højde frem for en forkert.
     const ugyldigt = reduce([start({ type: 'tool_use', id: 'b', name: 'openrouter_image', input: { aspect_ratio: 'landscape' } })])
-    expect((ugyldigt.blocks[0] as { aspekt?: string }).aspekt).toBeUndefined()
+    expect(ugyldigt.blocks[0]).toMatchObject({ type: 'tool_use', input: { aspect_ratio: 'landscape' } })
 
     const intet = reduce([start({ type: 'tool_use', id: 'c', name: 'openrouter_image', input: {} })])
-    expect((intet.blocks[0] as { aspekt?: string }).aspekt).toBeUndefined()
+    expect(intet.blocks[0]).toMatchObject({ type: 'tool_use', input: {} })
   })
 
   it('et kald der IKKE er et medie-kald bliver en almindelig tool_use', () => {
@@ -602,7 +598,7 @@ describe('billedet i den levende stream (27/9-2026)', () => {
       { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'tu-6', name: 'openrouter_image', input: {} } },
       { type: 'content_block_start', index: 1, content_block: { type: 'tool_result', tool_use_id: 'tu-6', status: 'error', content: 'boom', is_error: true } },
     ] as StreamEvent[])
-    expect(s.blocks[0]).toMatchObject({ type: 'image_generation_call', id: 'tu-6' })
+    expect(s.blocks[0]).toMatchObject({ type: 'tool_use', id: 'tu-6', status: 'error' })
   })
 })
 

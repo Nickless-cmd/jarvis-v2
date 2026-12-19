@@ -44,6 +44,8 @@ export interface PacingInput {
   finalAnswerStarted: boolean
   /** Normaliseret tekst af de levende blokke (kan være tom). */
   levendeTekst: string
+  /** Levende indhold kan også være en publiceret flade uden tekst. */
+  harLevendeIndhold?: boolean
 }
 
 export interface PacingGate {
@@ -51,6 +53,11 @@ export interface PacingGate {
   afslutterSvarPacing: boolean
   visLevendeTur: boolean
   filterAktiv: boolean
+}
+
+/** A transport interruption does not terminate the run or its visible row. */
+export function erLevendeTransport(status: string): boolean {
+  return status === 'working' || status === 'reconnecting' || status === 'hung'
 }
 
 export function svarPacingGate(input: PacingInput): PacingGate {
@@ -73,11 +80,11 @@ export function svarPacingGate(input: PacingInput): PacingGate {
     && (input.harSlutblok || input.finalAnswerStarted || input.levendeTekst.length > 0)
 
   // DEN LEVENDE TUR tegnes mens strømmen løber og mens pacen indhenter den.
-  const visLevendeTur = input.status === 'working' || afslutterSvarPacing
+  const visLevendeTur = erLevendeTransport(input.status) || afslutterSvarPacing
 
   // FILTERET følger tegningen — men kræver indhold. En tom levende tur må ikke
   // skjule den persisterede række, for så er der intet tilbage på skærmen.
-  const filterAktiv = visLevendeTur && input.levendeTekst.length > 0
+  const filterAktiv = visLevendeTur && (input.levendeTekst.length > 0 || !!input.harLevendeIndhold)
 
   return { paceVindue, afslutterSvarPacing, visLevendeTur, filterAktiv }
 }

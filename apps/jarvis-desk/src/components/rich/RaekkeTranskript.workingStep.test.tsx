@@ -1,7 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
-import { RaekkeTranskript } from './RaekkeTranskript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 /**
@@ -18,25 +17,23 @@ const afsluttet = (name: string): ContentBlock[] => [
 ]
 const linje = (c: HTMLElement) => c.querySelector('.rv-arbejdsfortaelling')?.textContent ?? null
 
-beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
-
 describe('RaekkeTranskript — workingStep som levende kilde', () => {
   it('viser serverens working_step mens runden kører', () => {
     const { container } = render(
-      <RaekkeTranskript blocks={koerende('wait_agents')} streaming workingStep="Venter på agenter…" />)
+      <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep="Venter på agenter…" />)
     expect(linje(container)).toBe('Venter på agenter…')
   })
 
   it('viser IKKE et råt værktøjsnavn — falder tilbage til describeTool', () => {
     const { container } = render(
-      <RaekkeTranskript blocks={koerende('wait_agents')} streaming workingStep="operator_bash" />)
+      <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep="operator_bash" />)
     expect(linje(container)).not.toContain('operator_bash')
     expect(linje(container)).toBeTruthy()
   })
 
   it('workingStep=null falder tilbage uden at kaste', () => {
     const { container } = render(
-      <RaekkeTranskript blocks={koerende('wait_agents')} streaming workingStep={null} />)
+      <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep={null} />)
     expect(linje(container)).toBeTruthy()
   })
 
@@ -45,7 +42,7 @@ describe('RaekkeTranskript — workingStep som levende kilde', () => {
     // resultatet i datid. Mens runden derimod afventer sin syntese, holder
     // beskrivelsen sig levende — se `RaekkeTranskript.rundeTrin.test.tsx` § 2.
     const { container } = render(
-      <RaekkeTranskript blocks={afsluttet('wait_agents')} streaming={false} workingStep="Venter på agenter…"
+      <FoldScenarie blocks={afsluttet('wait_agents')} streaming={false} workingStep="Venter på agenter…"
         rundeEtiketter={{ 'wait_agents-1': 'Ventede på to agenter' }} />)
     // Uden streaming er turens fold lukket — åbn den, så runden rendres.
     const hoved = container.querySelector('.rv-tur')

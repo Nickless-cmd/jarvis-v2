@@ -1,12 +1,10 @@
 import { render } from '@testing-library/react'
-import { beforeEach, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { CodeMessageRows, type LiveCodeRow } from './CodeMessageRows'
 import { SettingsProvider } from '../../contexts/SettingsContext'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { LocalMessage } from '../../contexts/SessionContext'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
-beforeEach(() => localStorage.setItem(RAEKKE_KEY, '1'))
 const blocks: ContentBlock[] = [{ type: 'text', text: 'An answer that keeps its node.', phase: 'final_answer', code_answer_start: true }]
 const live: LiveCodeRow = { id: 'handoff', props: { presentation: 'code', role: 'assistant', blocks,
   density: 'compact', streaming: false, runId: 'handoff', turId: 'logical-turn', finalAnswerStarted: true } }
@@ -19,13 +17,26 @@ const draw = (messages: LocalMessage[], row?: LiveCodeRow) => <SettingsProvider>
 
 it('retains the answer and markdown nodes when the saved server row replaces the live row', () => {
   const { container, rerender } = render(draw([], live))
-  const answer = container.querySelector('.rv-svar')
-  const paragraph = container.querySelector('.rv-svar p')
+  const answer = container.querySelector('.chat-flow-answer')
+  const paragraph = container.querySelector('.chat-flow-answer p')
   expect(paragraph).not.toBeNull()
   rerender(draw([saved]))
-  expect(container.querySelector('.rv-svar')).toBe(answer)
-  expect(container.querySelector('.rv-svar p')).toBe(paragraph)
+  expect(container.querySelector('.chat-flow-answer')).toBe(answer)
+  expect(container.querySelector('.chat-flow-answer p')).toBe(paragraph)
   expect(container.querySelector('[data-rail-id]')).toHaveAttribute('data-rail-id', saved.id)
+})
+
+it('retains the published surface when live bytes become a saved reference', () => {
+  const published = { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'resultat',
+    attachment_id: 'image-1', kilde: 'generated', delivery: 'published' } as ContentBlock
+  const row: LiveCodeRow = { ...live, props: { ...live.props, blocks: [published, ...blocks] } }
+  const persisted: LocalMessage = { ...saved, content: [{ ...published, src: undefined } as ContentBlock, ...blocks] }
+  const { container, rerender } = render(draw([], row))
+  const image = container.querySelector('img[alt="resultat"]')
+  expect(image).not.toBeNull()
+  rerender(draw([persisted]))
+  expect(container.querySelector('img[alt="resultat"]')).toBe(image)
+  expect(image!.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('keeps live ownership when a saved copy arrives before pacing hands it over', () => {

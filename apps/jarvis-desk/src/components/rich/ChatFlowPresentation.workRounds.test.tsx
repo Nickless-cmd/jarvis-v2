@@ -14,7 +14,7 @@ const svar = (id: string, text: string): ContentBlock => ({
 
 function view(blocks: ContentBlock[], streaming = true) {
   return <ChatFlowPresentation blocks={blocks} streaming={streaming} status={streaming ? 'working' : 'done'}
-    mode="living" density="compact" finalAnswerStarted={streaming} />
+    density="compact" finalAnswerStarted={streaming} />
 }
 
 /**

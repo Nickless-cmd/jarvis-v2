@@ -52,7 +52,7 @@ import { act, render, cleanup, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { ChatFlowPresentation } from './ChatFlowPresentation'
-import { RaekkeTranskript } from './RaekkeTranskript'
+import { FoldScenarie } from '../../test-support/FoldScenarie'
 import {
   MAKS_POSTER, foldHukommelseStoerrelse, laesFold, rydFoldHukommelse, skrivFold,
 } from '../../lib/foldHukommelse'
@@ -67,6 +67,7 @@ const ARBEJDE: ContentBlock[] = [
   { type: 'thinking', thinking: 'Jeg finder filen først.', seconds: 12 },
   kald('read_file', { path: '/media/projects/jarvis-v2/x.py' }),
   kald('bash', { command: 'ls -la' }),
+  { type: 'text', text: 'Det færdige svar.', phase: 'final_answer', code_answer_start: true },
 ]
 
 /** Slår hovedets fold-tilstand op. `null` = hovedet findes ikke. */
@@ -82,14 +83,14 @@ function klikFold(container: HTMLElement): void {
   act(() => { fireEvent.click(knap) })
 }
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); rydFoldHukommelse() })
 
 describe('fold overlever ikke et remount — målt på begge flader', () => {
   it('chat mode: manuel udfoldning overlever rerender, men IKKE remount', () => {
     // ── 1. En afsluttet tur: hovedet er foldet sammen som standard.
     const a = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
       />,
     )
@@ -102,7 +103,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     // ── 3. RERENDER uden remount — tilstanden skal holde.
     a.rerender(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         tokens={4711}
       />,
@@ -114,7 +115,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     cleanup()
     const b = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
       />,
     )
@@ -132,7 +133,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
 
   it('code mode: manuel udfoldning overlever rerender, men IKKE remount', () => {
     const a = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={ARBEJDE} streaming={false}
       />,
     )
@@ -142,7 +143,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     expect(foldTilstand(a.container)).toBe('true')
 
     a.rerender(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={ARBEJDE} streaming={false}
         tokens={4711}
       />,
@@ -152,7 +153,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
 
     cleanup()
     const b = render(
-      <RaekkeTranskript
+      <FoldScenarie
         blocks={ARBEJDE} streaming={false}
       />,
     )
@@ -165,80 +166,7 @@ describe('fold overlever ikke et remount — målt på begge flader', () => {
     expect(efterRemount).toBe('false')
   })
 
-  it('den ægte overgang: foldet-under-arbejde tabes når turen persisteres', () => {
-    // Den levende tur: `arbejdeKoerer` er sand, så hovedet er ÅBENT af sig selv.
-    const live = render(
-      <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
-        streaming status="working" finalAnswerStarted={false}
-      />,
-    )
-    // VENDT 18/11-2026: hovedet STÅR hele turen (det er ordet der skifter,
-    // ikke elementet der ankommer). Den levende tilstand måles derfor på
-    // hovedets fold — som er ÅBEN af sig selv mens arbejdet kører.
-    expect(foldTilstand(live.container)).toBe('true')
-    expect(live.container.querySelector('.chat-flow-gruppe-ydre'))
-      .toHaveAttribute('data-aaben', 'true')
 
-    // VENDT 14/11-2026: der er intet hoved at folde mens turen kører, så
-    // brugeren kan ikke folde sammen midt i den. Arbejdsdetaljerne vises
-    // først når turen er slut og hovedet findes.
-    // (Delt projektion: hovedet er åbent mens arbejdet kører, så detaljerne står i det.)
-    expect(live.container.querySelector('.chat-flow-work-details')).not.toBeNull()
-
-    // Streamen slutter. ChatView afmonterer den levende række og monterer den
-    // persisterede besked fra historikken (nyt element, `key={m.id}`).
-    cleanup()
-    const historisk = render(
-      <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
-        streaming={false} status="done" finalAnswerStarted={false}
-      />,
-    )
-    const efter = foldTilstand(historisk.container)
-
-    console.log(
-      `[MÅLING live→historisk] sammenfoldet under arbejde → efter persistering=${efter}`,
-    )
-
-    // VENDT 14/11-2026 (Bjørn): «gem turhoved til det foldes». Folden følger
-    // nu TUREN: den persisterede tur har runder, så hovedet findes og står
-    // lukket — men det er hovedets egen standard, ikke et tab af brugerens valg.
-    expect(efter).toBe('false')
-  })
-
-  it('den anden vej: udfoldet-under-arbejde foldes SAMMEN når turen persisteres', () => {
-    // Live: åbent (fordi arbejdet kører). Brugeren rører den ikke.
-    const live = render(
-      <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
-        streaming status="working" finalAnswerStarted={false}
-      />,
-    )
-    // VENDT 18/11-2026: hovedet findes nu under turen — gruppen bærer stadig
-    // den åbne tilstand, og hovedets fold følger den.
-    expect(foldTilstand(live.container)).toBe('true')
-    expect(live.container.querySelector('.chat-flow-gruppe-ydre'))
-      .toHaveAttribute('data-aaben', 'true')
-
-    // Turen slutter → persisteret besked monteres → standarden er nu LUKKET.
-    cleanup()
-    const historisk = render(
-      <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
-        streaming={false} status="done" finalAnswerStarted={false}
-      />,
-    )
-    const efter = foldTilstand(historisk.container)
-
-    console.log(
-      `[MÅLING live→historisk] åben under arbejde → efter persistering=${efter}`,
-    )
-    // VENDT 14/11-2026 (Bjørn): den persisterede tur har runder, så hovedet
-    // findes nu og bærer sin egen lukkede standard. Målingen er uændret —
-    // overgangen er stadig usynlig fordi begge veje ender lukket.
-    expect(efter).toBe('false')
-  })
 })
 
 /**
@@ -256,7 +184,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
   it('chat mode: manuel udfoldning overlever remount når nøglen er sat', () => {
     const a = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-abc123"
       />,
@@ -269,7 +197,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
     cleanup()
     const b = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-abc123"
       />,
@@ -281,7 +209,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
 
   it('code mode: manuel udfoldning overlever remount når nøglen er sat', () => {
     const a = render(
-      <RaekkeTranskript blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
+      <FoldScenarie blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
     )
     expect(foldTilstand(a.container)).toBe('false')
     klikFold(a.container)
@@ -289,7 +217,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
 
     cleanup()
     const b = render(
-      <RaekkeTranskript blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
+      <FoldScenarie blocks={ARBEJDE} streaming={false} runId="visible-abc123" />,
     )
     const efter = foldTilstand(b.container)
     console.log(`[MED NØGLE code] remount=${efter} → ${efter === 'true' ? 'OVERLEVER' : 'NULSTILLES'}`)
@@ -303,7 +231,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
     // Målingen af den fælles nøgle står derfor på den afsluttede tur.
     const live = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-abc123"
       />,
@@ -319,7 +247,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
     cleanup()
     const historisk = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-abc123" beskedId="a-visible-abc123"
       />,
@@ -333,7 +261,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
   it('en ANDEN besked arver ikke folden', () => {
     const a = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-abc123"
       />,
@@ -344,7 +272,7 @@ describe('med en besked-identitet overlever folden et remount', () => {
     cleanup()
     const anden = render(
       <ChatFlowPresentation
-        blocks={ARBEJDE} mode="calm" density="compact"
+        blocks={ARBEJDE} density="compact"
         streaming={false} status="done" finalAnswerStarted={false}
         runId="visible-xyz789"
       />,

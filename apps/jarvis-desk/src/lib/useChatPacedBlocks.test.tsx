@@ -202,6 +202,47 @@ describe('useChatPacedBlocks', () => {
     expect((result.current[1] as Extract<ContentBlock, { type: 'text' }>).text).toBe('')
   })
 
+  it('giver en mellemliggende arbejdsrunde en synlig front før næste syntese', () => {
+    const blocks: ContentBlock[] = [
+      { type: 'text', text: 'a'.repeat(43) },
+      { type: 'tool_use', id: 'mellem', name: 'read_file', input: {}, status: 'done' },
+      { type: 'text', text: 'b'.repeat(80) },
+    ]
+    const { result } = renderHook(() => useChatPacedBlocks(blocks, {
+      live: true, finalAnswerStarted: true, runId: 'frontier-round',
+    }))
+    let sawRoundFront = false
+    for (let i = 0; i < 200; i++) {
+      nextFrame(100)
+      const first = result.current[0] as Extract<ContentBlock, { type: 'text' }>
+      const next = result.current[2] as Extract<ContentBlock, { type: 'text' }>
+      if (first.text.length === 43 && next.text.length === 0) sawRoundFront = true
+      if (next.text.length) break
+      if (sawRoundFront) {
+        nextFrame(100)
+        expect((result.current[2] as Extract<ContentBlock, { type: 'text' }>).text).toBe('')
+        break
+      }
+    }
+    expect(sawRoundFront).toBe(true)
+  })
+
+  it('giver også en nyligt modtaget runde tid ved en allerede indhentet front', () => {
+    const first: ContentBlock[] = [{ type: 'text', text: 'a'.repeat(10) }]
+    const later: ContentBlock[] = [...first,
+      { type: 'tool_use', id: 'later', name: 'read_file', input: {}, status: 'done' },
+      { type: 'text', text: 'b'.repeat(20) }]
+    const { result, rerender } = renderHook(({ blocks }) => useChatPacedBlocks(blocks, {
+      live: true, finalAnswerStarted: true, runId: 'new-frontier-round',
+    }), { initialProps: { blocks: first } })
+    while ((result.current[0] as Extract<ContentBlock, { type: 'text' }>).text.length < 10) nextFrame(100)
+    rerender({ blocks: later })
+    nextFrame(100)
+    expect((result.current[2] as Extract<ContentBlock, { type: 'text' }>).text).toBe('')
+    nextFrame(100)
+    expect((result.current[2] as Extract<ContentBlock, { type: 'text' }>).text).toBe('')
+  })
+
   it('indhenter et stort efterslæb hurtigere end den gamle 72-loft-kurve', () => {
     // Bjørn 20/10-2026: «synket mellem den ægte stream og pacen [skal] ikk
     // være så stort». Med MAX=72 tog 1000 tegn 18,8 s. Kontrakten er nu under

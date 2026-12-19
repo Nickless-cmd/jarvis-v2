@@ -11,7 +11,7 @@ it('renders a classified pause approval in the transcript', () => {
 })
 
 it.each(['chat', 'code'] as const)('shows the approval in the actual %s message row', (presentation) => {
-  render(<MessageRow presentation={presentation} chatMode="calm" status="done" role="assistant"
+  render(<MessageRow presentation={presentation} status="done" role="assistant"
     blocks={[{ type: 'routine_pause_approval', approvalId: 'rpa-' + 'a'.repeat(32), revision: 1, name: 'Daglig plan' }]}
     density="compact" streaming={false} config={{ apiBaseUrl: 'https://example.test', authToken: 'test-token' }} />)
   expect(screen.getByText('Godkendelse: Daglig plan')).toBeInTheDocument()

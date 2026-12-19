@@ -3,7 +3,6 @@ import { render, fireEvent } from '@testing-library/react'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, join, dirname } from 'node:path'
 import ts from 'typescript'
-import { RAEKKE_KEY } from '../../lib/visningsPref'
 
 /**
  * Godkendelses-kortet: ÉT sted der tegner det, og hver flade der kan sende
@@ -132,8 +131,7 @@ beforeEach(() => {
   stream.pending = null
   stream.approved = []
   stream.denied = []
-  localStorage.setItem(RAEKKE_KEY, '1')
-})
+  })
 
 describe('godkendelses-kortet', () => {
   it('tegnes kun af GodkendelsesKort', () => {

@@ -29,6 +29,12 @@ export interface RoundPresentationInput {
   phase: RoundRuntimePhase
   /** Brugerens manuelle disclosure; null/undefined = automatisk. */
   manualOpen?: boolean | null
+  /**
+   * Kompatibilitets-normalizer: runtime-fasen siger at svaret er begyndt, men blokkene
+   * bærer intet svarstempel (ældre relay / persisteret input). Grænsen bliver da første
+   * tekst/leverance efter sidste værktøjskald. Aldrig brugt når blokkene selv har grænsen.
+   */
+  answerDeclared?: boolean
 }
 
 export type RoundSlot = 'early' | 'late'
@@ -108,6 +114,11 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
   const explicitBoundary = boundary >= 0
   if (boundary < 0 && !working) boundary = finishedAnswerIndex(blocks)
   const hasTools = blocks.some(b => b?.type === 'tool_use')
+  if (boundary < 0 && input.answerDeclared) {
+    let lastTool = -1
+    blocks.forEach((b, i) => { if (b?.type === 'tool_use') lastTool = i })
+    boundary = blocks.findIndex((b, i) => i > lastTool && (b?.type === 'text' ? b.text.trim().length > 0 : !!b && SURFACE_TYPES.has(b.type)))
+  }
 
   // ── Opdel i arbejdsstrækninger (runder) og enkeltnoder.
   type Draft =

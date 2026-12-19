@@ -22,14 +22,14 @@ it.each(['done', 'interrupted', 'error'] as const)('retains the opening when a t
   expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
 })
 
-it('starts folding at the answer frontier before its first visible glyph', () => {
+it('starts folding at the first visible answer glyph, not at the frontier (UF-V03/UF-A08)', () => {
   shown = [blocks[0]!, { ...blocks[1], text: 'A' } as ContentBlock, { ...blocks[2], text: '' } as ContentBlock]
   const { container, rerender } = render(<ChatFlowPresentation {...props} />)
   const fold = container.querySelector('.chat-flow-gruppe-ydre')!
   expect(fold).toHaveAttribute('data-aaben', 'true')
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: '' } as ContentBlock]
   rerender(<ChatFlowPresentation {...props} />)
-  expect(fold).toHaveAttribute('data-aaben', 'false')
+  expect(fold).toHaveAttribute('data-aaben', 'true')
   expect(container.querySelector('.chat-flow-answer')).not.toHaveTextContent('Det oprindelige svar.')
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: 'D' } as ContentBlock]
   rerender(<ChatFlowPresentation {...props} />)

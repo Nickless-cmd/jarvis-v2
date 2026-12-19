@@ -225,6 +225,26 @@ describe('roundPresentation — normalisering af gammelt input', () => {
   })
 })
 
+describe('roundPresentation — answerDeclared-normalizer', () => {
+  const blocks = [
+    { type: 'tool_use', id: 't', name: 'read_file', input: {}, status: 'done' },
+    { type: 'text', text: 'Svar' },
+  ] as ContentBlock[]
+  it('runtime-fase uden blokstempel: grænse efter sidste kald, men kun synligt tegn folder', () => {
+    const hidden = projectRounds({ blocks, visibleBlocks: [blocks[0]!, { type: 'text', text: '' }] as ContentBlock[], phase: 'working', answerDeclared: true })
+    expect(hidden.boundaryIndex).toBe(1)
+    expect(hidden.answerStarted).toBe(false)
+    expect(hidden.headOpen).toBe(true)
+    const shown = projectRounds({ blocks, phase: 'working', answerDeclared: true })
+    expect(shown.answerStarted).toBe(true)
+    expect(shown.headOpen).toBe(false)
+  })
+  it('ignoreres når blokkene selv bærer grænsen', () => {
+    const stamped = [blocks[0]!, { type: 'text', text: 'A', delivery: 'terminal' }, { type: 'text', text: 'B' }] as ContentBlock[]
+    expect(projectRounds({ blocks: stamped, phase: 'working', answerDeclared: true }).boundaryIndex).toBe(1)
+  })
+})
+
 describe('roundPresentation — type-guard', () => {
   it('projektion er et RoundPresentation', () => {
     const p: RoundPresentation = projectRounds({ blocks: [], phase: 'working' })

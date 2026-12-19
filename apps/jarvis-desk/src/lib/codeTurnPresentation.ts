@@ -49,12 +49,3 @@ export function codeHasLateWork(blocks: readonly ContentBlock[]): boolean {
   const index = answerBoundaryIndex(blocks)
   return index >= 0 && blocks.slice(index + 1).some(b => b?.type === 'tool_use')
 }
-
-/** The answer has reached the presentation frontier, but may still contain
- * zero paced glyphs. Start disclosure now; never make the pacer await animation.
- * Future work/answer behind unfinished earlier text cannot trigger it early. */
-export function answerPresentationReady(source: readonly ContentBlock[], visible: readonly ContentBlock[]): boolean {
-  const boundary = answerBoundaryIndex(source)
-  const index = boundary < 0 ? -1 : source.findIndex((b, i) => i >= boundary && b?.type === 'text' && b.text.trim().length > 0)
-  return index >= 0 && index < visible.length
-}

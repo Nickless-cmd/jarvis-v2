@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock } from './sseProtocol'
-import { answerBoundaryIndex, answerPresentationReady, codeAnswerStarted, codeHasLateWork } from './codeTurnPresentation'
+import { answerBoundaryIndex, codeAnswerStarted, codeHasLateWork } from './codeTurnPresentation'
+import { projectRounds } from './roundPresentation'
 import { deriveChatFlow } from './chatFlowModel'
 import { opdel } from './raekkeModel'
 import { messageToBlocks } from './normalizeMessage'
@@ -21,7 +22,7 @@ describe('production legacy synthesis must stay before the fold', () => {
       const blocks = source.slice(0, n)
       expect(answerBoundaryIndex(blocks)).toBe(-1)
       expect(codeAnswerStarted(blocks)).toBe(false)
-      expect(answerPresentationReady(blocks, blocks)).toBe(false)
+      expect(projectRounds({ blocks, phase: 'working' }).answerStarted).toBe(false)
       expect(opdel(blocks, true, false, true).svar).toEqual([])
       expect(deriveChatFlow({ blocks, finalAnswerStarted: false, status: 'working' }).finalBlocks).toEqual([])
     }

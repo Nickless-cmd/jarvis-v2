@@ -233,10 +233,15 @@ def test_export_omits_unclassified_reasoning_without_altering_model_storage(isol
         reset_context(ctx)
 
 
-def test_pilot_account_export_hides_historical_tool_rows(isolated_runtime):
+def test_pilot_account_export_hides_historical_tool_rows(isolated_runtime, monkeypatch, tmp_path):
     from core.identity import user_db
     from core.identity.workspace_context import set_context, reset_context
-    from core.services import account_data_controls, chat_sessions
+    from core.services import account_data_controls, chat_sessions, tool_result_store
+
+    # TOOL_RESULTS_DIR bindes ved import — før isolated_runtime skifter HOME — og
+    # pytest kører med roden read-only i bwrap. Uden denne rammer skrivningen den
+    # rigtige runtime og fejler med EROFS (samme mønster som søstertesten nedenfor).
+    monkeypatch.setattr(tool_result_store, 'TOOL_RESULTS_DIR', tmp_path / 'tool-results')
 
     user = user_db.create_user(email='projection-export@example.test', name='Export', password='password123')
     ctx = set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
@@ -272,7 +277,7 @@ def test_pilot_rejects_unclassified_widget_before_creating_artifacts(isolated_ru
         reset_context(ctx)
 
 
-def test_pilot_account_export_http_hides_nested_tool_result(isolated_runtime, monkeypatch):
+def test_pilot_account_export_http_hides_nested_tool_result(isolated_runtime, monkeypatch, tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
@@ -280,8 +285,9 @@ def test_pilot_account_export_http_hides_nested_tool_result(isolated_runtime, mo
     from core.identity import user_db
     from core.identity.workspace_context import set_context, reset_context
     from core.runtime.jarvisx_auth import issue_token
-    from core.services import chat_sessions
+    from core.services import chat_sessions, tool_result_store
 
+    monkeypatch.setattr(tool_result_store, 'TOOL_RESULTS_DIR', tmp_path / 'tool-results')
     monkeypatch.setenv('JARVISX_AUTH_REQUIRED', '1')
     monkeypatch.setenv('JARVISX_AUTH_SECRET', 'a' * 64)
     user = user_db.create_user(email='http-export@example.test', name='Export', password='password123')

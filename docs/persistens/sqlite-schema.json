@@ -30416,7 +30416,7 @@
       ]
     },
     "proactive_candidates": {
-      "digest": "47:da:e6:4e:3a:91:0f:13:74:bb:7f:8d:be:81:cc:0d:3b:82:b5:b0:53:85:9c:96:bb:1c:0e:bb:eb:53:de:81",
+      "digest": "36:d0:7b:18:b3:6b:e2:1b:55:02:c3:3e:ad:ea:e4:d8:b3:d5:34:9d:4a:27:5e:fc:e1:94:49:d3:74:5b:11:24",
       "schema": {
         "columns": [
           {
@@ -30445,6 +30445,14 @@
           },
           {
             "name": "kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "mentioned_at",
             "type": "TEXT",
             "nullable": false,
             "default": "''",

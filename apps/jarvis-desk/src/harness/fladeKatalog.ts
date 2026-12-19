@@ -22,6 +22,11 @@ export const KATALOG: Record<string, unknown> = {
   gauge: { type: 'gauge', title: 'Kvote', items: [{ label: 'Ugen', value: 79, max: 100 }] },
   heatmap: { type: 'heatmap', title: 'Cache-hit', xLabels: ['00', '06', '12'], rows: [{ label: 'man', values: [10, 40, 90] }, { label: 'tir', values: [5, null, 70] }] },
   board: { type: 'board', title: 'Opgaver', columns: [{ label: 'paused', items: [{ title: 'Kortlæg' }] }, { label: 'failed', items: [{ title: 'Dyk' }] }, { label: 'pending', items: [{ title: 'Test' }] }] },
+  checklist: { type: 'checklist', title: 'Tjek', items: [{ label: 'Punkt A', checked: true }, { label: 'Punkt B', checked: false }] },
+  searchtable: { type: 'searchtable', title: 'Søg', columns: ['Navn', 'Tal'], rows: [['a', '1'], ['b', '2']] },
+  calendar: { type: 'calendar', title: 'Møder', year: 2026, month: 12, marks: [{ day: 19, label: 'Release' }] },
+  network: { type: 'network', title: 'Netværk', nodes: [{ id: 'api', label: 'API' }, { id: 'db', label: 'DB' }], edges: [{ from: 'api', to: 'db', label: 'læser' }] },
+  map: { type: 'map', title: 'Kort', points: [{ label: 'Her', address: 'København', latitude: 55.6, longitude: 12.5 }, { label: 'Der', address: 'Aarhus' }] },
 }
 
 export const HELE_KATALOG: Record<string, unknown> = {

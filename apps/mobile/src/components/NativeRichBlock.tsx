@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react-native'
-import Svg, { Circle, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
+import Svg, { Circle, G, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { WidgetFlade, WidgetPrompt } from './WidgetFlade'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../lib/fladeHandling'
@@ -78,6 +78,13 @@ export type NativeSpec =
   | { type: 'gauge'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
   | { type: 'heatmap'; title: string; xLabels: string[]; rows: Array<{ label: string; values: Array<number | null> }> }
   | { type: 'board'; title: string; columns: Array<{ label: string; items: Array<{ title: string; detail: string }> }> }
+  // Fjerde bølge (19/12-2026): tjekliste · tabelsøgning · kalendergitter ·
+  // netværksgraf · kort med flere punkter — samme kontrakt som desk.
+  | { type: 'checklist'; title: string; items: Array<{ label: string; checked: boolean }> }
+  | { type: 'searchtable'; title: string; columns: string[]; rows: string[][] }
+  | { type: 'calendar'; title: string; year: number; month: number; marks: Array<{ day: number; label: string }> }
+  | { type: 'network'; title: string; nodes: Array<{ id: string; label: string }>; edges: Array<{ from: string; to: string; label: string }> }
+  | { type: 'map'; title: string; points: Array<{ label: string; address: string; latitude?: number; longitude?: number }> }
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const tal = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -100,6 +107,14 @@ const HEATMAP_MAX_RAEKKER = 12
 const HEATMAP_MAX_KOLONNER = 24
 const BOARD_MAX_KOLONNER = 5
 const BOARD_MAX_POSTER = 20
+// Fjerde boelge (19/12-2026). Skal matche desk og guarden.
+const CHECKLIST_MAX_ITEMS = 12
+const SEARCHTABLE_MAX_KOLONNER = 12
+const SEARCHTABLE_MAX_RAEKKER = 100
+const CALENDAR_MAX_MARKS = 31
+const NETWORK_MAX_NODER = 12
+const NETWORK_MAX_KANTER = 20
+const MAP_MAX_PUNKTER = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
@@ -202,6 +217,62 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, items }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return columns.length ? { type, title, columns } : null
+  }
+  if (type === 'checklist') {
+    const items = list(raw.items, CHECKLIST_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 200)
+      if (!label) return null
+      return { label, checked: x.checked === true }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'searchtable') {
+    const columns = (Array.isArray(raw.columns) ? raw.columns : []).map((c) => text(c, 80)).slice(0, SEARCHTABLE_MAX_KOLONNER)
+    if (!columns.length || columns.some((c) => !c)) return null
+    const rows = (Array.isArray(raw.rows) ? raw.rows : [])
+      .slice(0, SEARCHTABLE_MAX_RAEKKER)
+      .map((r) => (Array.isArray(r) ? r.map((c) => text(c, 240)) : null))
+      .filter((r): r is string[] => Array.isArray(r) && r.length === columns.length)
+    return rows.length ? { type, title, columns, rows } : null
+  }
+  if (type === 'calendar') {
+    const year = tal(raw.year)
+    const month = tal(raw.month)
+    if (year === null || month === null || !Number.isInteger(year) || !Number.isInteger(month)) return null
+    if (year < 1970 || year > 2100 || month < 1 || month > 12) return null
+    const marks = list(raw.marks, CALENDAR_MAX_MARKS).map((m) => {
+      const day = tal(m.day)
+      if (day === null || !Number.isInteger(day) || day < 1 || day > 31) return null
+      return { day, label: text(m.label, 40) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return { type, title, year, month, marks }
+  }
+  if (type === 'network') {
+    const nodes = list(raw.nodes, NETWORK_MAX_NODER).map((n) => {
+      const id = text(n.id, 60)
+      if (!id) return null
+      return { id, label: text(n.label, 60) || id }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    const ids = new Set(nodes.map((n) => n.id))
+    if (!nodes.length || ids.size !== nodes.length) return null
+    const edges = list(raw.edges, NETWORK_MAX_KANTER).map((e) => {
+      const from = text(e.from, 60), to = text(e.to, 60)
+      if (!from || !to || !ids.has(from) || !ids.has(to)) return null
+      return { from, to, label: text(e.label, 60) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return { type, title, nodes, edges }
+  }
+  if (type === 'map') {
+    const points = list(raw.points, MAP_MAX_PUNKTER).map((p) => {
+      const label = text(p.label, 120)
+      if (!label) return null
+      const latitude = typeof p.latitude === 'number' && p.latitude >= -90 && p.latitude <= 90 ? p.latitude : undefined
+      const longitude = typeof p.longitude === 'number' && p.longitude >= -180 && p.longitude <= 180 ? p.longitude : undefined
+      const address = text(p.address, 300)
+      if (!address && (latitude === undefined || longitude === undefined)) return null
+      return { label, address, latitude, longitude }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return points.length ? { type, title, points } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)
@@ -523,6 +594,114 @@ export function NativeRichBlock({
   )
 }
 
+// Fjerde boelge (19/12-2026): tjekliste · soegetabel · kalender · netvaerk · kort.
+function TjeklisteFlade({ spec }: { spec: Extract<NativeSpec, { type: 'checklist' }> }) {
+  const styles = useStyles(makeStyles)
+  const [krydset, setKrydset] = useState<boolean[]>(() => spec.items.map((x) => x.checked))
+  return <View accessibilityLabel={spec.title || 'Tjekliste'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.items.map((x, i) => <Pressable key={`${x.label}-${i}`} accessibilityRole="checkbox"
+      accessibilityState={{ checked: krydset[i] ?? false }}
+      onPress={() => setKrydset((v) => v.map((b, j) => (j === i ? !b : b)))}
+      style={styles.checkPost}>
+      <View style={[styles.checkBoks, krydset[i] && styles.checkBoksValgt]}>
+        {krydset[i] ? <Text style={styles.checkKryds}>✓</Text> : null}
+      </View>
+      <Text style={styles.checkTekst}>{x.label}</Text>
+    </Pressable>)}
+  </View>
+}
+
+function SoegetabelFlade({ spec }: { spec: Extract<NativeSpec, { type: 'searchtable' }> }) {
+  const styles = useStyles(makeStyles); const theme = useTheme()
+  const [soeg, setSoeg] = useState('')
+  const q = soeg.trim().toLowerCase()
+  const raekker = q ? spec.rows.filter((r) => r.some((c) => c.toLowerCase().includes(q))) : spec.rows
+  return <View accessibilityLabel={spec.title || 'Tabel'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <TextInput style={styles.soegeFelt} value={soeg} placeholder="Søg…"
+      placeholderTextColor={theme.color.fg3} accessibilityLabel="Søg i tabel"
+      onChangeText={setSoeg} />
+    <View style={styles.soegeRaekke}>
+      {spec.columns.map((c, i) => <Text key={i} style={styles.soegeHoved}>{c}</Text>)}
+    </View>
+    {raekker.length === 0
+      ? <Text style={styles.muted}>{`Ingen rækker matcher «${soeg}»`}</Text>
+      : raekker.map((r, ri) => <View key={ri} style={styles.soegeRaekke}>
+          {r.map((c, ci) => <Text key={ci} style={styles.soegeCelle}>{c}</Text>)}
+        </View>)}
+  </View>
+}
+
+function KalenderFlade({ spec }: { spec: Extract<NativeSpec, { type: 'calendar' }> }) {
+  const styles = useStyles(makeStyles)
+  const foerste = new Date(spec.year, spec.month - 1, 1)
+  const dage = new Date(spec.year, spec.month, 0).getDate()
+  const forskydning = (foerste.getDay() + 6) % 7
+  const maerker = new Map(spec.marks.map((m) => [m.day, m.label]))
+  const ugedage = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn']
+  return <View accessibilityLabel={spec.title || 'Kalender'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <View style={styles.kalRaekke}>{ugedage.map((u) => <Text key={u} style={styles.kalUgedag}>{u}</Text>)}</View>
+    <View style={styles.kalGitter}>
+      {Array.from({ length: forskydning }, (_, i) => <View key={`t${i}`} style={styles.kalDag} />)}
+      {Array.from({ length: dage }, (_, i) => {
+        const dag = i + 1
+        const note = maerker.get(dag)
+        return <View key={dag} style={[styles.kalDag, note && styles.kalDagMaerket]}>
+          <Text style={styles.kalTal}>{dag}</Text>
+          {note ? <Text style={styles.kalNote} numberOfLines={2}>{note}</Text> : null}
+        </View>
+      })}
+    </View>
+  </View>
+}
+
+function NetvaerkFlade({ spec }: { spec: Extract<NativeSpec, { type: 'network' }> }) {
+  const styles = useStyles(makeStyles); const theme = useTheme()
+  const n = Math.max(1, spec.nodes.length)
+  const pos = new Map(spec.nodes.map((node, i) => {
+    const vinkel = (2 * Math.PI * i) / n - Math.PI / 2
+    return [node.id, { x: 50 + 34 * Math.cos(vinkel), y: 50 + 34 * Math.sin(vinkel) }] as const
+  }))
+  return <View accessibilityLabel={spec.title || 'Netværk'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    <Svg viewBox="0 0 100 100" width={300} height={300}>
+      {spec.edges.map((e, i) => {
+        const a = pos.get(e.from), b = pos.get(e.to)
+        if (!a || !b) return null
+        return <Line key={`e${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={theme.color.line} strokeWidth={1.5} />
+      })}
+      {spec.nodes.map((node) => {
+        const p = pos.get(node.id)
+        if (!p) return null
+        return <G key={node.id}>
+          <Circle cx={p.x} cy={p.y} r={7} fill={theme.color.bg2} stroke={theme.color.accent} strokeWidth={1.5} />
+          <SvgText x={p.x} y={p.y + 2} textAnchor="middle" fill={theme.color.fg1} fontSize="7">{node.label}</SvgText>
+        </G>
+      })}
+    </Svg>
+  </View>
+}
+
+function KortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'map' }> }) {
+  const styles = useStyles(makeStyles)
+  return <View accessibilityLabel={spec.title || 'Kort'} style={styles.card}>
+    {spec.title ? <Text style={styles.title}>{spec.title}</Text> : null}
+    {spec.points.map((p, i) => {
+      const q = p.latitude !== undefined && p.longitude !== undefined ? `${p.latitude},${p.longitude}` : p.address
+      return <View key={`${p.label}-${i}`} style={styles.kortPunkt}>
+        <Text style={styles.strong}>{p.label}</Text>
+        {p.address ? <Text style={styles.muted}>{p.address}</Text> : null}
+        <Pressable accessibilityRole="link" accessibilityLabel={`Åbn kort: ${p.label}`}
+          onPress={() => void Linking.openURL(`https://www.openstreetmap.org/search?query=${encodeURIComponent(q)}`)}>
+          <Text style={styles.muted}>Åbn kort</Text>
+        </Pressable>
+      </View>
+    })}
+  </View>
+}
+
 // Hver node er sin EGEN komponent (14/11-2026), saa `control` og `tabs` i et
 // barn har deres egen state, og hook-raekkefoelgen er konstant uanset
 // fladetype. Foer laa alt i een funktion, hvilket gjorde rekursion umulig.
@@ -629,6 +808,11 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       </View>)}</View>
     </ScrollView>
   </View>
+  if (spec.type === 'checklist') return <TjeklisteFlade spec={spec} />
+  if (spec.type === 'searchtable') return <SoegetabelFlade spec={spec} />
+  if (spec.type === 'calendar') return <KalenderFlade spec={spec} />
+  if (spec.type === 'network') return <NetvaerkFlade spec={spec} />
+  if (spec.type === 'map') return <KortFlade spec={spec} />
   if (spec.type === 'quote') return <View accessibilityLabel={spec.title || 'Citat'} style={styles.quote}>{heading}
     <Text style={styles.quoteTekst}>{spec.text}</Text>
     {spec.source ? (spec.href
@@ -1158,6 +1342,24 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   boardKolonne: { width: 150, gap: 6, padding: 8, borderRadius: t.radius.md, backgroundColor: t.color.bg2 },
   boardHoved: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   boardPost: { padding: 6, borderRadius: 6, backgroundColor: t.color.bg1 },
+  // Fjerde boelge (19/12-2026): tjekliste · soegetabel · kalender · netvaerk · kort
+  checkPost: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 4 },
+  checkBoks: { width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: t.color.line, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  checkBoksValgt: { backgroundColor: t.color.accent, borderColor: t.color.accent },
+  checkKryds: { color: t.color.bg1, fontSize: 12, fontWeight: '700' },
+  checkTekst: { color: t.color.fg1, fontSize: 14, flex: 1 },
+  soegeFelt: { borderWidth: 1, borderColor: t.color.line, borderRadius: t.radius.md, paddingHorizontal: 10, paddingVertical: 6, color: t.color.fg1, backgroundColor: t.color.bg1, marginBottom: 8 },
+  soegeRaekke: { flexDirection: 'row', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderColor: t.color.line },
+  soegeHoved: { color: t.color.fg3, fontSize: 12, fontWeight: '600', flex: 1 },
+  soegeCelle: { color: t.color.fg1, fontSize: 13, flex: 1 },
+  kalRaekke: { flexDirection: 'row', gap: 3 },
+  kalUgedag: { flex: 1, color: t.color.fg3, fontSize: 10, textAlign: 'center', textTransform: 'uppercase' },
+  kalGitter: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  kalDag: { width: '13.4%', minHeight: 38, padding: 3, borderRadius: 6, backgroundColor: t.color.bg2, alignItems: 'center' },
+  kalDagMaerket: { borderWidth: 1, borderColor: t.color.accent },
+  kalTal: { color: t.color.fg1, fontSize: 12 },
+  kalNote: { color: t.color.accent, fontSize: 9, textAlign: 'center' },
+  kortPunkt: { gap: 2, paddingVertical: 6, borderTopWidth: 1, borderColor: t.color.line },
   // quote: venstrekant i stedet for citationstegn — et uddrag, ikke pynt.
   quote: { marginVertical: t.spacing.xs, paddingLeft: t.spacing.md, borderLeftWidth: 3, borderColor: t.color.line, gap: 4 },
   quoteTekst: { color: t.color.fg1, fontStyle: 'italic', lineHeight: 21 },

@@ -128,6 +128,16 @@ _HEATMAP_MAX_RAEKKER = 12
 _HEATMAP_MAX_KOLONNER = 24
 _BOARD_MAX_KOLONNER = 5
 _BOARD_MAX_POSTER = 20
+#: Fjerde bølge (19/12-2026): tjekliste · tabelsøgning · kalendergitter ·
+#: netværksgraf · kort med flere punkter. Samme krav som de tre foregående:
+#: loftet her og i klienten er det samme tal.
+_CHECKLIST_MAX_ITEMS = 12
+_SEARCHTABLE_MAX_KOLONNER = 12
+_SEARCHTABLE_MAX_RAEKKER = 100
+_CALENDAR_MAX_MARKS = 31
+_NETWORK_MAX_NODER = 12
+_NETWORK_MAX_KANTER = 20
+_MAP_MAX_PUNKTER = 8
 
 
 from core.services.jarvis_ui_format import (  # compatibility re-exports
@@ -755,6 +765,132 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             fejl.append(f"table har {len(kolonner)} kolonner, kun {_TABLE_MAX_KOLONNER} vises")
         if len(raekker) > _TABLE_MAX_RAEKKER:
             fejl.append(f"table har {len(raekker)} rækker, kun {_TABLE_MAX_RAEKKER} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "checklist":
+        alle = data.get("items") if isinstance(data.get("items"), list) else []
+        brugbare = 0
+        for i, x in enumerate(alle):
+            if not isinstance(x, dict):
+                fejl.append(f"checklist item {i} er ikke et objekt")
+                continue
+            if not _tekst(x.get("label")):
+                fejl.append(f"checklist item {i} mangler label")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["checklist har ingen brugbare items"]
+        if len(alle) > _CHECKLIST_MAX_ITEMS:
+            fejl.append(f"checklist har {len(alle)} items, kun {_CHECKLIST_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "searchtable":
+        # Samme matrix-krav som `table` — forskellen er søgefeltet, ikke dataene.
+        kolonner = data.get("columns") if isinstance(data.get("columns"), list) else []
+        raekker = data.get("rows") if isinstance(data.get("rows"), list) else []
+        if not kolonner:
+            return "død", ["searchtable mangler columns"]
+        if not raekker:
+            return "død", ["searchtable mangler rows"]
+        if not all(_tekst(k) for k in kolonner):
+            fejl.append("searchtable har en tom kolonne-titel")
+        gode = 0
+        for i, r in enumerate(raekker):
+            if not isinstance(r, list):
+                fejl.append(f"searchtable række {i} er ikke en liste")
+            elif len(r) != len(kolonner):
+                fejl.append(f"searchtable række {i} har {len(r)} celler, {len(kolonner)} kræves")
+            else:
+                gode += 1
+        if not gode:
+            return "død", fejl or ["searchtable har ingen brugbare rækker"]
+        if len(kolonner) > _SEARCHTABLE_MAX_KOLONNER:
+            fejl.append(f"searchtable har {len(kolonner)} kolonner, kun {_SEARCHTABLE_MAX_KOLONNER} vises")
+        if len(raekker) > _SEARCHTABLE_MAX_RAEKKER:
+            fejl.append(f"searchtable har {len(raekker)} rækker, kun {_SEARCHTABLE_MAX_RAEKKER} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "calendar":
+        aar = data.get("year")
+        maaned = data.get("month")
+        if not isinstance(aar, int) or isinstance(aar, bool) or not (1970 <= aar <= 2100):
+            return "død", ["calendar mangler et gyldigt year (1970-2100)"]
+        if not isinstance(maaned, int) or isinstance(maaned, bool) or not (1 <= maaned <= 12):
+            return "død", ["calendar mangler et gyldigt month (1-12)"]
+        marks = data.get("marks") if isinstance(data.get("marks"), list) else []
+        brugbare = 0
+        for i, m in enumerate(marks):
+            if not isinstance(m, dict):
+                fejl.append(f"calendar mark {i} er ikke et objekt")
+                continue
+            dag = m.get("day")
+            if not isinstance(dag, int) or isinstance(dag, bool) or not (1 <= dag <= 31):
+                fejl.append(f"calendar mark {i} mangler en gyldig day (1-31)")
+            else:
+                brugbare += 1
+        if len(marks) > _CALENDAR_MAX_MARKS:
+            fejl.append(f"calendar har {len(marks)} marks, kun {_CALENDAR_MAX_MARKS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "network":
+        noder = data.get("nodes") if isinstance(data.get("nodes"), list) else []
+        kanter = data.get("edges") if isinstance(data.get("edges"), list) else []
+        if not noder:
+            return "død", ["network mangler nodes"]
+        ids: set[str] = set()
+        brugbare = 0
+        for i, n in enumerate(noder):
+            if not isinstance(n, dict):
+                fejl.append(f"network node {i} er ikke et objekt")
+                continue
+            nid = _tekst(n.get("id"))
+            if not nid:
+                fejl.append(f"network node {i} mangler id")
+            elif nid in ids:
+                fejl.append(f"network node {i} gentager id «{nid}»")
+            else:
+                ids.add(nid)
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["network har ingen brugbare noder"]
+        for i, e in enumerate(kanter):
+            if not isinstance(e, dict):
+                fejl.append(f"network edge {i} er ikke et objekt")
+                continue
+            fra, til = _tekst(e.get("from")), _tekst(e.get("to"))
+            if not fra or not til:
+                fejl.append(f"network edge {i} mangler from/to")
+            elif fra not in ids or til not in ids:
+                fejl.append(f"network edge {i} peger på et id der ikke findes")
+        if len(noder) > _NETWORK_MAX_NODER:
+            fejl.append(f"network har {len(noder)} noder, kun {_NETWORK_MAX_NODER} vises")
+        if len(kanter) > _NETWORK_MAX_KANTER:
+            fejl.append(f"network har {len(kanter)} kanter, kun {_NETWORK_MAX_KANTER} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "map":
+        punkter = data.get("points") if isinstance(data.get("points"), list) else []
+        if not punkter:
+            return "død", ["map mangler points"]
+        brugbare = 0
+        for i, p in enumerate(punkter):
+            if not isinstance(p, dict):
+                fejl.append(f"map punkt {i} er ikke et objekt")
+                continue
+            if not _tekst(p.get("label")):
+                fejl.append(f"map punkt {i} mangler label")
+                continue
+            lat, lon = p.get("latitude"), p.get("longitude")
+            gyldig_lat = isinstance(lat, (int, float)) and not isinstance(lat, bool) and -90 <= lat <= 90
+            gyldig_lon = isinstance(lon, (int, float)) and not isinstance(lon, bool) and -180 <= lon <= 180
+            if not _tekst(p.get("address")) and not (gyldig_lat and gyldig_lon):
+                fejl.append(f"map punkt {i} mangler address og gyldige koordinater")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["map har ingen brugbare punkter"]
+        if len(punkter) > _MAP_MAX_PUNKTER:
+            fejl.append(f"map har {len(punkter)} punkter, kun {_MAP_MAX_PUNKTER} vises")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "chart":

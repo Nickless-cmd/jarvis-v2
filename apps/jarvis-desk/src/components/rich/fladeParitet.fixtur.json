@@ -418,5 +418,125 @@
    "Dyk",
    "Test"
   ]
+ },
+ "checklist": {
+  "spec": {
+   "type": "checklist",
+   "title": "Tjek",
+   "items": [
+    {
+     "label": "Punkt A",
+     "checked": true
+    },
+    {
+     "label": "Punkt B",
+     "checked": false
+    }
+   ]
+  },
+  "tokens": [
+   "Tjek",
+   "Punkt A",
+   "Punkt B"
+  ]
+ },
+ "searchtable": {
+  "spec": {
+   "type": "searchtable",
+   "title": "Søg",
+   "columns": [
+    "Navn",
+    "Tal"
+   ],
+   "rows": [
+    [
+     "a",
+     "1"
+    ],
+    [
+     "b",
+     "2"
+    ]
+   ]
+  },
+  "tokens": [
+   "Søg",
+   "Navn",
+   "Tal",
+   "a",
+   "1"
+  ]
+ },
+ "calendar": {
+  "spec": {
+   "type": "calendar",
+   "title": "Møder",
+   "year": 2026,
+   "month": 12,
+   "marks": [
+    {
+     "day": 19,
+     "label": "Release"
+    }
+   ]
+  },
+  "tokens": [
+   "Møder",
+   "19",
+   "Release"
+  ]
+ },
+ "network": {
+  "spec": {
+   "type": "network",
+   "title": "Netværk",
+   "nodes": [
+    {
+     "id": "api",
+     "label": "API"
+    },
+    {
+     "id": "db",
+     "label": "DB"
+    }
+   ],
+   "edges": [
+    {
+     "from": "api",
+     "to": "db",
+     "label": "læser"
+    }
+   ]
+  },
+  "tokens": [
+   "Netværk",
+   "API",
+   "DB"
+  ]
+ },
+ "map": {
+  "spec": {
+   "type": "map",
+   "title": "Kort",
+   "points": [
+    {
+     "label": "Her",
+     "address": "København",
+     "latitude": 55.6,
+     "longitude": 12.5
+    },
+    {
+     "label": "Der",
+     "address": "Aarhus"
+    }
+   ]
+  },
+  "tokens": [
+   "Kort",
+   "Her",
+   "København",
+   "Der",
+   "Aarhus"
+  ]
  }
 }

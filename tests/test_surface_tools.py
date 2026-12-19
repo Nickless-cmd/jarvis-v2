@@ -175,6 +175,11 @@ ALLE_BLADTYPER = frozenset(
         "gauge",
         "heatmap",
         "board",
+        "checklist",
+        "searchtable",
+        "calendar",
+        "network",
+        "map",
     }
 )
 
@@ -320,6 +325,56 @@ NYE_FLADE_CASES: list[tuple[str, str, dict]] = [
             ],
         },
     ),
+    (
+        "checklist",
+        "checklist",
+        {
+            "title": "Tjek",
+            "items": [
+                {"label": "Punkt A", "checked": True},
+                {"label": "Punkt B", "checked": False},
+            ],
+        },
+    ),
+    (
+        "searchtable",
+        "searchtable",
+        {
+            "title": "Søg",
+            "columns": ["Navn", "Tal"],
+            "rows": [["a", "1"], ["b", "2"]],
+        },
+    ),
+    (
+        "calendar",
+        "calendar",
+        {
+            "title": "Møder",
+            "year": 2026,
+            "month": 12,
+            "marks": [{"day": 19, "label": "Release"}],
+        },
+    ),
+    (
+        "network",
+        "network",
+        {
+            "title": "Netværk",
+            "nodes": [{"id": "api", "label": "API"}, {"id": "db", "label": "DB"}],
+            "edges": [{"from": "api", "to": "db", "label": "læser"}],
+        },
+    ),
+    (
+        "map",
+        "map",
+        {
+            "title": "Kort",
+            "points": [
+                {"label": "Her", "address": "København", "latitude": 55.6, "longitude": 12.5},
+                {"label": "Der", "address": "Aarhus"},
+            ],
+        },
+    ),
 ]
 
 EKSISTERENDE_FLADE_PAYLOADS: dict[str, dict] = {
@@ -351,7 +406,7 @@ def _extract_json_from_blok(blok: str) -> dict:
 def test_alle_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
     assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_BLADTYPER
     assert VALGBARE_FLADER.isdisjoint(UDELADTE_FLADER)
-    assert len(VALGBARE_FLADER) == 21
+    assert len(VALGBARE_FLADER) == 26
     assert set(UDELADTE_FLADER) == {"box", "tabs", "tool"}
     for flade, grund in UDELADTE_FLADER.items():
         assert grund.strip(), f"mangler begrundelse for udeladt flade: {flade}"

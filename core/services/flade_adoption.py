@@ -44,6 +44,7 @@ _KENDTE_TYPER = frozenset({
     "chart", "form", "tree", "diff", "leverance-status", "fil-diff",
     "maaling-over-tid", "beslutningsvalg", "location", "html", "_uparsebar",
     "gauge", "heatmap", "board",
+    "checklist", "searchtable", "calendar", "network", "map",
 })
 _KENDTE_FELTER = frozenset({
     "title", "body", "tone", "children", "items", "label", "value", "description", "text",

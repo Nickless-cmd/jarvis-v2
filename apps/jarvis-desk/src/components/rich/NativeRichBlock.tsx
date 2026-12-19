@@ -257,6 +257,108 @@ function nodeOrdinal(knap: Element, noegle: string): number | undefined {
   return antal
 }
 
+// Fjerde bølge (19/12-2026): tjekliste · søgetabel · kalender · netværk · kort.
+// Tjekliste og søgetabel holder LOKAL state, så de er egne komponenter — et hook
+// må ikke stå efter en betinget return i FladeNode.
+function TjeklisteFlade({ spec }: { spec: Extract<NativeSpec, { type: 'checklist' }> }) {
+  const [krydset, setKrydset] = useState<boolean[]>(() => spec.items.map((x) => x.checked))
+  return <section className="native-rich native-checklist" aria-label={spec.title || 'Tjekliste'}>
+    <Heading title={spec.title} />
+    <ul className="native-checklist-liste">{spec.items.map((x, i) => <li key={`${x.label}-${i}`}>
+      <label>
+        <input type="checkbox" checked={krydset[i] ?? false}
+          onChange={() => setKrydset((v) => v.map((b, j) => (j === i ? !b : b)))} />
+        <span>{x.label}</span>
+      </label>
+    </li>)}</ul>
+  </section>
+}
+
+function SoegetabelFlade({ spec }: { spec: Extract<NativeSpec, { type: 'searchtable' }> }) {
+  const [soeg, setSoeg] = useState('')
+  const q = soeg.trim().toLowerCase()
+  const raekker = q ? spec.rows.filter((r) => r.some((c) => c.toLowerCase().includes(q))) : spec.rows
+  return <section className="native-rich native-searchtable" aria-label={spec.title || 'Tabel'}>
+    <Heading title={spec.title} />
+    <input type="search" className="native-searchtable-soeg" value={soeg} placeholder="Søg…"
+      aria-label="Søg i tabel" onChange={(e) => setSoeg(e.target.value)} />
+    {raekker.length === 0
+      ? <p className="native-searchtable-tom">Ingen rækker matcher «{soeg}»</p>
+      : <table className="native-searchtable-tabel">
+          <thead><tr>{spec.columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead>
+          <tbody>{raekker.map((r, ri) => <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>)}</tbody>
+        </table>}
+  </section>
+}
+
+function KalenderFlade({ spec }: { spec: Extract<NativeSpec, { type: 'calendar' }> }) {
+  const foerste = new Date(spec.year, spec.month - 1, 1)
+  const dage = new Date(spec.year, spec.month, 0).getDate()
+  const forskydning = (foerste.getDay() + 6) % 7
+  const maerker = new Map(spec.marks.map((m) => [m.day, m.label]))
+  const ugedage = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn']
+  return <section className="native-rich native-calendar" aria-label={spec.title || 'Kalender'}>
+    <Heading title={spec.title} />
+    <div className="native-calendar-gitter">
+      {ugedage.map((u) => <span key={u} className="native-calendar-ugedag">{u}</span>)}
+      {Array.from({ length: forskydning }, (_, i) => <span key={`t${i}`} aria-hidden="true" />)}
+      {Array.from({ length: dage }, (_, i) => {
+        const dag = i + 1
+        const note = maerker.get(dag)
+        return <span key={dag} className={`native-calendar-dag${note ? ' er-maerket' : ''}`}
+          title={note ? `${dag}: ${note}` : undefined}>
+          <span className="native-calendar-tal">{dag}</span>
+          {note && <span className="native-calendar-note">{note}</span>}
+        </span>
+      })}
+    </div>
+  </section>
+}
+
+function NetvaerkFlade({ spec }: { spec: Extract<NativeSpec, { type: 'network' }> }) {
+  const n = Math.max(1, spec.nodes.length)
+  const pos = new Map(spec.nodes.map((node, i) => {
+    const vinkel = (2 * Math.PI * i) / n - Math.PI / 2
+    return [node.id, { x: 50 + 34 * Math.cos(vinkel), y: 50 + 34 * Math.sin(vinkel) }] as const
+  }))
+  return <section className="native-rich native-network" aria-label={spec.title || 'Netværk'}>
+    <Heading title={spec.title} />
+    <svg viewBox="0 0 100 100" className="native-network-svg" role="img"
+      aria-label={`${spec.title || 'Netværk'}: ${spec.nodes.length} noder, ${spec.edges.length} kanter`}>
+      {spec.edges.map((e, i) => {
+        const a = pos.get(e.from), b = pos.get(e.to)
+        if (!a || !b) return null
+        return <line key={`e${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="native-network-kant" />
+      })}
+      {spec.nodes.map((node) => {
+        const p = pos.get(node.id)
+        if (!p) return null
+        return <g key={node.id}>
+          <circle cx={p.x} cy={p.y} r={7} className="native-network-node" />
+          <text x={p.x} y={p.y + 2} textAnchor="middle" className="native-network-label">{node.label}</text>
+        </g>
+      })}
+    </svg>
+  </section>
+}
+
+function KortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'map' }> }) {
+  return <section className="native-rich native-map" aria-label={spec.title || 'Kort'}>
+    <Heading title={spec.title} />
+    <ul className="native-map-punkter">{spec.points.map((p, i) => {
+      const q = p.latitude !== undefined && p.longitude !== undefined ? `${p.latitude},${p.longitude}` : p.address
+      return <li key={`${p.label}-${i}`}>
+        <MapPin size={18} aria-hidden="true" />
+        <div>
+          <strong>{p.label}</strong>
+          {p.address && <p>{p.address}</p>}
+          <button type="button" onClick={() => openExternalUrl(`https://www.openstreetmap.org/search?query=${encodeURIComponent(q)}`)}>Åbn kort</button>
+        </div>
+      </li>
+    })}</ul>
+  </section>
+}
+
 // Én node i fladetræet. Hver node er sin EGEN komponent med sine egne hooks,
 // så `control` i et barn har sin egen state, og hook-rækkefølgen i hver
 // instans er konstant uanset fladetype.
@@ -820,6 +922,11 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </li>)}</ul>}
     </div>)}</div>
   </section>
+  if (spec.type === 'checklist') return <TjeklisteFlade spec={spec} />
+  if (spec.type === 'searchtable') return <SoegetabelFlade spec={spec} />
+  if (spec.type === 'calendar') return <KalenderFlade spec={spec} />
+  if (spec.type === 'network') return <NetvaerkFlade spec={spec} />
+  if (spec.type === 'map') return <KortFlade spec={spec} />
   if (spec.type === 'quote') return <blockquote className="native-rich native-quote" aria-label={spec.title || 'Citat'}>
     <Heading title={spec.title} /><p>{spec.text}</p>
     {spec.source && (spec.href

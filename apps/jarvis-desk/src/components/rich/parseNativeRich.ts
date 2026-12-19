@@ -94,6 +94,14 @@ export type NativeSpec =
   | { type: 'gauge'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
   | { type: 'heatmap'; title: string; xLabels: string[]; rows: Array<{ label: string; values: Array<number | null> }> }
   | { type: 'board'; title: string; columns: Array<{ label: string; items: Array<{ title: string; detail: string }> }> }
+  // Fjerde bølge (19/12-2026): tjekliste · tabelsøgning · kalendergitter ·
+  // netværksgraf · kort med flere punkter. Genbrug af mønstre fra dsh og DIL,
+  // men kontrakten er vores — samme i desk, mobil og guard.
+  | { type: 'checklist'; title: string; items: Array<{ label: string; checked: boolean }> }
+  | { type: 'searchtable'; title: string; columns: string[]; rows: string[][] }
+  | { type: 'calendar'; title: string; year: number; month: number; marks: Array<{ day: number; label: string }> }
+  | { type: 'network'; title: string; nodes: Array<{ id: string; label: string }>; edges: Array<{ from: string; to: string; label: string }> }
+  | { type: 'map'; title: string; points: Array<{ label: string; address: string; latitude?: number; longitude?: number }> }
   // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
   // `beslutningsvalg` er genveje over de primitive typer, så jeg kan vælge et
   // færdigt produkt ved navn i stedet for at komponere. De har bevidst INGEN
@@ -120,6 +128,14 @@ const HEATMAP_MAX_RAEKKER = 12
 const HEATMAP_MAX_KOLONNER = 24
 const BOARD_MAX_KOLONNER = 5
 const BOARD_MAX_POSTER = 20
+// Fjerde bølge (19/12-2026). Skal matche `_CHECKLIST_MAX_ITEMS` m.fl. i guarden.
+const CHECKLIST_MAX_ITEMS = 12
+const SEARCHTABLE_MAX_KOLONNER = 12
+const SEARCHTABLE_MAX_RAEKKER = 100
+const CALENDAR_MAX_MARKS = 31
+const NETWORK_MAX_NODER = 12
+const NETWORK_MAX_KANTER = 20
+const MAP_MAX_PUNKTER = 8
 
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
@@ -221,6 +237,62 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, items }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return columns.length ? { type, title, columns } : null
+  }
+  if (type === 'checklist') {
+    const items = list(raw.items, CHECKLIST_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 200)
+      if (!label) return null
+      return { label, checked: x.checked === true }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'searchtable') {
+    const columns = (Array.isArray(raw.columns) ? raw.columns : []).map((c) => text(c, 80)).slice(0, SEARCHTABLE_MAX_KOLONNER)
+    if (!columns.length || columns.some((c) => !c)) return null
+    const rows = (Array.isArray(raw.rows) ? raw.rows : [])
+      .slice(0, SEARCHTABLE_MAX_RAEKKER)
+      .map((r) => (Array.isArray(r) ? r.map((c) => text(c, 240)) : null))
+      .filter((r): r is string[] => Array.isArray(r) && r.length === columns.length)
+    return rows.length ? { type, title, columns, rows } : null
+  }
+  if (type === 'calendar') {
+    const year = tal(raw.year)
+    const month = tal(raw.month)
+    if (year === null || month === null || !Number.isInteger(year) || !Number.isInteger(month)) return null
+    if (year < 1970 || year > 2100 || month < 1 || month > 12) return null
+    const marks = list(raw.marks, CALENDAR_MAX_MARKS).map((m) => {
+      const day = tal(m.day)
+      if (day === null || !Number.isInteger(day) || day < 1 || day > 31) return null
+      return { day, label: text(m.label, 40) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return { type, title, year, month, marks }
+  }
+  if (type === 'network') {
+    const nodes = list(raw.nodes, NETWORK_MAX_NODER).map((n) => {
+      const id = text(n.id, 60)
+      if (!id) return null
+      return { id, label: text(n.label, 60) || id }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    const ids = new Set(nodes.map((n) => n.id))
+    if (!nodes.length || ids.size !== nodes.length) return null
+    const edges = list(raw.edges, NETWORK_MAX_KANTER).map((e) => {
+      const from = text(e.from, 60), to = text(e.to, 60)
+      if (!from || !to || !ids.has(from) || !ids.has(to)) return null
+      return { from, to, label: text(e.label, 60) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return { type, title, nodes, edges }
+  }
+  if (type === 'map') {
+    const points = list(raw.points, MAP_MAX_PUNKTER).map((p) => {
+      const label = text(p.label, 120)
+      if (!label) return null
+      const latitude = typeof p.latitude === 'number' && p.latitude >= -90 && p.latitude <= 90 ? p.latitude : undefined
+      const longitude = typeof p.longitude === 'number' && p.longitude >= -180 && p.longitude <= 180 ? p.longitude : undefined
+      const address = text(p.address, 300)
+      if (!address && (latitude === undefined || longitude === undefined)) return null
+      return { label, address, latitude, longitude }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return points.length ? { type, title, points } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)

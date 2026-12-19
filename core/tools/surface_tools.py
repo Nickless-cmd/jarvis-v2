@@ -180,6 +180,41 @@ _UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
         grund_ok="{antal} kolonner — poster fordelt på tilstande",
         grund_prosa="tavle kræver mindst to kolonner; her er {antal}",
     ),
+    "checklist": _UdvidetFladeRegel(
+        flade="checklist",
+        navn="tjekliste",
+        min_antal=1,
+        grund_ok="{antal} punkter — læseren kan krydse af lokalt",
+        grund_prosa="tjekliste kræver mindst ét punkt; her er {antal}",
+    ),
+    "searchtable": _UdvidetFladeRegel(
+        flade="searchtable",
+        navn="søgetabel",
+        min_antal=2,
+        grund_ok="{antal} rækker — læseren kan søge i dem lokalt",
+        grund_prosa="søgetabel kræver mindst to rækker; her er {antal}",
+    ),
+    "calendar": _UdvidetFladeRegel(
+        flade="calendar",
+        navn="kalender",
+        min_antal=1,
+        grund_ok="måned med {antal} markerede dage — datoer i et gitter",
+        grund_prosa="kalender kræver år og måned",
+    ),
+    "network": _UdvidetFladeRegel(
+        flade="network",
+        navn="netværk",
+        min_antal=2,
+        grund_ok="{antal} noder — forbindelser tegnet som graf",
+        grund_prosa="netværksgraf kræver mindst to noder; her er {antal}",
+    ),
+    "map": _UdvidetFladeRegel(
+        flade="map",
+        navn="kort",
+        min_antal=2,
+        grund_ok="{antal} punkter — flere steder på ét kort",
+        grund_prosa="kortflade kræver mindst to punkter; her er {antal}",
+    ),
 }
 
 # Alle 18 bladtyper der kan nås gennem `vaelg_flade` (8 i `decide_surface` + 10 her).
@@ -210,7 +245,7 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
     """Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`."""
     if not isinstance(indhold, dict):
         return 0
-    if opgave in {"facts", "progress", "tree", "gauge"}:
+    if opgave in {"facts", "progress", "tree", "gauge", "checklist"}:
         items = indhold.get("items")
         return len(items) if isinstance(items, list) else 0
     if opgave == "heatmap":
@@ -219,6 +254,18 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
     if opgave == "board":
         cols = indhold.get("columns")
         return len(cols) if isinstance(cols, list) else 0
+    if opgave == "searchtable":
+        rows = indhold.get("rows")
+        return len(rows) if isinstance(rows, list) else 0
+    if opgave == "calendar":
+        marks = indhold.get("marks")
+        return len(marks) if isinstance(marks, list) else 1
+    if opgave == "network":
+        nodes = indhold.get("nodes")
+        return len(nodes) if isinstance(nodes, list) else 0
+    if opgave == "map":
+        points = indhold.get("points")
+        return len(points) if isinstance(points, list) else 0
     if opgave == "quote":
         txt = indhold.get("text")
         return 1 if isinstance(txt, str) and txt.strip() else 0
@@ -507,6 +554,11 @@ _INDHOLD_BESKRIVELSE = (
     "gauge {title?, items: [{label, value: number, max?: number, detail?}]} (max 4, finite number value, max > 0 default 100); "
     "heatmap {title?, xLabels?: [string], rows: [{label, values: [number|null]}]} (max 12 rows, 24 cols; null = tom celle); "
     "board {title?, columns: [{label, items: [{title, detail?}]}]} (max 5 columns, 20 cards each); "
+    "checklist {title?, items: [{label, checked?}]} (max 12, label required); "
+    "searchtable {title?, columns: [string], rows: [[string]]} (1-12 cols, 1-100 rows; local search field); "
+    "calendar {title?, year, month, marks?: [{day, label?}]} (year 1970-2100, month 1-12, max 31 marks); "
+    "network {title?, nodes: [{id, label?}], edges: [{from, to, label?}]} (max 12 nodes, 20 edges; edges must reference existing ids); "
+    "map {title?, points: [{label, address?, latitude?, longitude?}]} (max 8 points, each needs address or valid lat/lon); "
     "control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} "
     "(max 8, >=1 slider with min < max; chat view on desk, always on mobile); "
     "form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | "
@@ -569,6 +621,11 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "gauge",
                             "heatmap",
                             "board",
+                            "checklist",
+                            "searchtable",
+                            "calendar",
+                            "network",
+                            "map",
                             "numbers",
                             "flow",
                             "interactive",
@@ -596,6 +653,11 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "gauge = 1-4 radial meters: one number against a limit (gauge). "
                             "heatmap = grid of numbers across time (heatmap). "
                             "board = kanban columns with cards (board). "
+                            "checklist = items the reader can tick off locally (checklist). "
+                            "searchtable = table with a local search field (searchtable). "
+                            "calendar = month grid with marked days (calendar). "
+                            "network = nodes and edges drawn as a graph (network). "
+                            "map = several places, each opening in a map (map). "
                             "numbers = complex chart needing matplotlib drawing tool (vis_graf). "
                             "flow = architecture/process diagram needing Mermaid tool (render_mermaid). "
                             "adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves "

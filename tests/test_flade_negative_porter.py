@@ -176,13 +176,10 @@ def test_html_uden_fragment_afvises() -> None:
     assert _diagnosticér({"type": "html", "html": 42})[0] == "død"
 
 
-def test_ukendt_fragment_forlader_aldrig_guarden_upakket() -> None:
-    """Et lovligt fragment slipper kun ud PAKKET — med serverens eget hoved og CSP."""
+def test_html_fragment_forlader_ikke_guarden() -> None:
     ud = normalisér(_blok({"type": "html", "html": "<p>hej</p>"}), run_id="neg-port")
-    data = json.loads(ud.split("\n", 1)[1].rsplit("\n```", 1)[0])
-    assert er_vores_pakning(data["html"])
-    assert "default-src 'none'" in data["html"]
-    assert data["html"].startswith(DOKUMENT_PRAEFIKS)
+    assert '<p>hej</p>' not in ud
+    assert '```jarvis-ui' not in ud
 
 
 def test_dokument_med_falsk_doctype_men_uden_csp_slipper_ikke_igennem() -> None:
@@ -220,9 +217,16 @@ def test_overstor_html_flade_er_doed_og_nar_ikke_klienten() -> None:
 
 
 def test_overstor_widget_afvises_af_vis_widget() -> None:
+    from core.identity.workspace_context import reset_context, set_session_id
     from core.tools.widget_tools import _exec_vis_widget
 
-    ud = _exec_vis_widget({"html": "x" * (MAX_HTML_BYTES + 1), "titel": "stor"})
+    # Destinationen kontrolleres før widgetvalidering, så denne test skal
+    # stille en samtale til rådighed for at nå den tilsigtede størrelsesport.
+    token = set_session_id("chat-test")
+    try:
+        ud = _exec_vis_widget({"html": "x" * (MAX_HTML_BYTES + 1), "titel": "stor"})
+    finally:
+        reset_context(token)
     assert ud["status"] == "error"
     assert "bytes" in ud["error"]
 

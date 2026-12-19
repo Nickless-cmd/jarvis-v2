@@ -24,6 +24,13 @@ def _save(records: dict[str, dict[str, Any]]) -> None:
     save_json(_STATE_KEY, records)
 
 
+def _restricted() -> bool:
+    # These summaries can contain raw tool output and model paraphrases. They
+    # have no source provenance, so neither new writes nor old replay is safe.
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    return _classified_source_restricted()
+
+
 def update_working_conclusion(
     *,
     run_id: str,
@@ -33,7 +40,7 @@ def update_working_conclusion(
     observation: str = "",
     next_step: str = "",
 ) -> None:
-    if not run_id:
+    if not run_id or _restricted():
         return
     observation = " ".join(str(observation or "").split())[:1000]
     next_step = " ".join(str(next_step or "").split())[:500]
@@ -53,7 +60,7 @@ def update_working_conclusion(
 
 
 def latest_for_session(session_id: str | None) -> dict[str, Any] | None:
-    if not session_id:
+    if not session_id or _restricted():
         return None
     sid = str(session_id)
     records = [r for r in _load().values() if str(r.get("session_id") or "") == sid]

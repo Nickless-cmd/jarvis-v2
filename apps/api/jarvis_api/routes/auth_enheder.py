@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ def fjern_enhed(enheds_id: str) -> dict:
     return {"ok": True}
 
 
-def _token_med_app_id(uid: str, app_id: str) -> dict:
+def _token_med_app_id(uid: str, app_id: str, request: Request = None) -> dict:
     """Udsted et friskt token der BAERER `app_id` — og giv det til klienten.
 
     ## Hvorfor det her er noedvendigt (29/9-2026)
@@ -133,13 +133,19 @@ def _token_med_app_id(uid: str, app_id: str) -> dict:
     try:
         import uuid
         from core.identity.workspace_context import current_role
-        from core.runtime.jarvisx_auth import issue_token
+        from core.runtime.jarvisx_auth import issue_token, verify_token
+        generation = None
+        if request is not None and request.headers.get('authorization'):
+            claims = verify_token(request.headers['authorization'])
+            if str(claims.get('sub') or '') != uid:
+                return {}
+            generation = claims.get('canonical_generation')
         jti = uuid.uuid4().hex
-        ud = issue_token(
-            user_id=uid,
-            role=(current_role() or "member"),
-            extra_claims={"jti": jti, "app_id": app_id},
-        )
+        args = {"user_id": uid, "role": (current_role() or "member"),
+                "extra_claims": {"jti": jti, "app_id": app_id}}
+        if generation is not None:
+            args['canonical_generation'] = generation
+        ud = issue_token(**args)
         try:
             from core.runtime.token_renewal import _husk_jti
             _husk_jti(uid, jti)
@@ -151,7 +157,7 @@ def _token_med_app_id(uid: str, app_id: str) -> dict:
         # Registreringen LYKKEDES. Kan vi ikke udstede tokenet, skal svaret
         # stadig vaere et ja — klienten kan hente et nyt ad den almindelige
         # vej. Et halvt nej her ville se ud som om enheden ikke blev tilfoejet.
-        logger.warning("auth_enheder: kunne ikke udstede token med app_id", exc_info=True)
+        logger.warning("auth_enheder: kunne ikke udstede token med app_id")
         return {}
 
 
@@ -201,7 +207,7 @@ def anmod_om_browser(req: BrowserAnmodningReq) -> dict:
 
 
 @router.get("/enheder/browser-anmodning/{request_id}")
-def browser_anmodning_status(request_id: str) -> dict:
+def browser_anmodning_status(request_id: str, request: Request = None) -> dict:
     """Browserens poll; et godkendt svar bærer et nyt browser-bundet token."""
     from core.runtime.db_devices import browser_anmodning
 
@@ -210,7 +216,7 @@ def browser_anmodning_status(request_id: str) -> dict:
         raise HTTPException(status_code=404, detail="Anmodningen findes ikke")
     svar = {"state": item["status"]}
     if item["status"] == "approved":
-        svar.update(_token_med_app_id(item["user_id"], item["app_id"]))
+        svar.update(_token_med_app_id(item["user_id"], item["app_id"], request))
     return svar
 
 
@@ -238,7 +244,7 @@ def afgoer_browser(request_id: str, req: BrowserBeslutningReq) -> dict:
 
 
 @router.post("/enheder/denne-computer")
-def registrer_denne_computer(req: TotpReq) -> dict:
+def registrer_denne_computer(req: TotpReq, request: Request = None) -> dict:
     """Tilføj den desk-installation der spørger (dens app_id) — med totrinskode."""
     from core.runtime.db_devices import registrer_computer
     uid = _bruger()
@@ -249,7 +255,7 @@ def registrer_denne_computer(req: TotpReq) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     # Uden claim'et er enheden tilfoejet men usynlig for kontrollen.
-    svar.update(_token_med_app_id(uid, app_id))
+    svar.update(_token_med_app_id(uid, app_id, request))
     return svar
 
 
@@ -262,7 +268,7 @@ class KravReq(BaseModel):
 
 
 @router.put("/enheds-krav")
-def saet_enheds_krav(req: KravReq) -> dict:
+def saet_enheds_krav(req: KravReq, request: Request = None) -> dict:
     """Tænd/sluk reglen «code mode kræver en tilføjet enhed». Kun ejeren.
 
     Tændes den fra en desk, registreres DEN computer først — ellers ville man
@@ -286,5 +292,5 @@ def saet_enheds_krav(req: KravReq) -> dict:
     saet_kraev(req.aktiv, af=uid)
     svar = {"ok": True, "kraev_aktivt": req.aktiv}
     if req.aktiv:
-        svar.update(_token_med_app_id(uid, app_id))
+        svar.update(_token_med_app_id(uid, app_id, request))
     return svar

@@ -60,6 +60,7 @@ export interface VedhaefningsBlok {
   filename?: string
   url?: string
   attachment_id?: string
+  scopedReference?: true
   mime_type?: string
   size_bytes?: number
 }
@@ -111,31 +112,66 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
 
   // Billeder: hentes til en object-URL og vises som flade. Filer: hentes ved
   // klik og gemmes. To spor, fordi man SER et billede og GEMMER en fil.
-  const [billedeUrl, setBilledeUrl] = useState<string | null>(null)
+  const [imageState, setImageState] = useState<{ scope: string; url: string } | null>(null)
+  const imageScope = `${config?.apiBaseUrl ?? ''}\0${config?.authToken ?? ''}\0${adresse}`
+  const billedeUrl = imageState?.scope === imageScope ? imageState.url : null
   const [henter, setHenter] = useState(false)
   const [fejl, setFejl] = useState(false)
 
   useEffect(() => {
+    setImageState(null)
     if (block.type !== 'image' || !config || !adresse) return
-    let afbrudt = false
-    let lavet: string | null = null
-    setHenter(true)
-    setFejl(false)
-    fetchBlobWithAuth(config, adresse)
-      .then((blob) => {
-        if (afbrudt) return
-        lavet = URL.createObjectURL(blob)
-        setBilledeUrl(lavet)
-      })
-      .catch(() => { if (!afbrudt) setFejl(true) })
-      .finally(() => { if (!afbrudt) setHenter(false) })
-    return () => {
-      afbrudt = true
-      if (lavet) URL.revokeObjectURL(lavet)
+    let active = true
+    let objectUrl: string | null = null
+    let next: ReturnType<typeof setTimeout> | undefined
+    let slow: ReturnType<typeof setTimeout> | undefined
+    let expiry: ReturnType<typeof setTimeout> | undefined
+    const clearImage = () => {
+      setImageState(null)
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      objectUrl = null
     }
-    // `adresse` og `config` er de eneste indgange der ændrer hvad der hentes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adresse, block.type, settings])
+    const stop = () => {
+      active = false
+      if (next) clearTimeout(next)
+      if (slow) clearTimeout(slow)
+      clearImage()
+      setFejl(true)
+      setHenter(false)
+    }
+    const check = () => {
+      if (!active) return
+      setHenter(true)
+      setFejl(false)
+      if (block.scopedReference) slow = setTimeout(clearImage, 2000)
+      const request = block.scopedReference
+        ? fetchBlobWithAuth(config, adresse, { revalidate: true })
+        : fetchBlobWithAuth(config, adresse)
+      request.then((blob) => {
+        if (!active) return
+        if (slow) clearTimeout(slow)
+        const previous = objectUrl
+        objectUrl = URL.createObjectURL(blob)
+        setImageState({ scope: imageScope, url: objectUrl })
+        if (previous) URL.revokeObjectURL(previous)
+        if (block.scopedReference) next = setTimeout(check, 5000)
+      }).catch(() => { if (active) stop() }).finally(() => { if (active) setHenter(false) })
+    }
+    const onVisibility = () => { if (block.scopedReference && document.hidden) stop() }
+    if (block.scopedReference) {
+      expiry = setTimeout(stop, 30000)
+      document.addEventListener('visibilitychange', onVisibility)
+    }
+    check()
+    return () => {
+      active = false
+      if (next) clearTimeout(next)
+      if (slow) clearTimeout(slow)
+      if (expiry) clearTimeout(expiry)
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [adresse, block.type, block.scopedReference, settings?.apiBaseUrl, settings?.authToken])
 
   if (block.type === 'image') {
     if (fejl) return <span className="attachment-fejl"><AlertCircle size={14} /> {navn} kunne ikke hentes</span>

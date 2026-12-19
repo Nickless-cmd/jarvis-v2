@@ -172,6 +172,7 @@ from core.eventbus.bus import event_bus
 from core.identity.workspace_bootstrap import ensure_default_workspace
 from core.runtime.bootstrap import ensure_runtime_dirs
 from core.runtime.db import init_db
+from core.services import flade_action_receipt
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -239,6 +240,10 @@ def wire_root_logging() -> dict[str, int]:
 def create_app() -> FastAPI:
     ensure_runtime_dirs()
     init_db()
+    # Kvitteringsvagten skal staa foer trafik: en gammel destruktiv
+    # session-delete-trigger ville ellers slette kvitteringer indtil foerste
+    # kvitteringskald. Bevidst uden try — fejler den, starter API'et ikke.
+    flade_action_receipt.migrate()
     ensure_default_workspace()
 
     mcp_app = create_mcp_app()
@@ -1098,6 +1103,8 @@ def create_app() -> FastAPI:
     app.include_router(mobile_memory_router)
     app.include_router(chat_stream_v2_router)
     app.include_router(flade_deferred_turn_router)
+    from apps.api.jarvis_api.routes.routine_pause_approval import router as routine_pause_approval_router
+    app.include_router(routine_pause_approval_router)
     from apps.api.jarvis_api.routes.push import router as push_router
     app.include_router(push_router)
     from apps.api.jarvis_api.routes.presence import router as presence_router
@@ -1144,6 +1151,8 @@ def create_app() -> FastAPI:
     app.include_router(_central_connections.router)
     from apps.api.jarvis_api.routes import central_docs_drift as _central_docs_drift
     app.include_router(_central_docs_drift.router)
+    from apps.api.jarvis_api.routes import central_flade as _central_flade
+    app.include_router(_central_flade.router)
     from apps.api.jarvis_api.routes import central_proactivity as _central_proactivity
     app.include_router(_central_proactivity.router)
     from apps.api.jarvis_api.routes import central_agent_smith as _central_agent_smith

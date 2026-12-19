@@ -112,3 +112,65 @@ def test_stream_og_persistens_er_samme_projektion():
         stream = FladeReleaseGate().feed(raa)
         persistens = normalisér(raa)
         assert stream == persistens, f"divergens for input: {raa[:40]!r}"
+
+
+def test_oversized_single_delta_discards_in_bounded_slices(monkeypatch):
+    from core.services import flade_stream_gate as gate_module
+    original = gate_module.FladeReleaseGate._discard_overflow
+    observed = []
+    def measured(self):
+        observed.append(len(self._hold))
+        return original(self)
+    monkeypatch.setattr(gate_module.FladeReleaseGate, '_discard_overflow', measured)
+    for block in ('```jarvis-ui\n' + 'x' * 2_000_000 + 'SENTINEL```\nEfter',
+                  'jarvis-ui {"pad":"' + 'x' * 2_000_000 + 'SENTINEL"}\nEfter'):
+        gate = gate_module.FladeReleaseGate(maks_hold=20_000, fail_closed=True)
+        out = gate.feed(block) + gate.flush()
+        assert 'SENTINEL' not in out and 'Efter' in out
+    assert observed and max(observed) <= 28_192
+
+
+def test_large_ambiguous_bare_prefix_is_bounded_and_fail_closed(monkeypatch):
+    from core.services import flade_stream_gate as gate_module
+    original = gate_module.FladeReleaseGate._feed_piece
+    observed = []
+
+    def measured(self, piece, *, structured):
+        result = original(self, piece, structured=structured)
+        observed.append(len(self._hold))
+        return result
+
+    monkeypatch.setattr(gate_module.FladeReleaseGate, '_feed_piece', measured)
+    gate = gate_module.FladeReleaseGate(maks_hold=20_000, fail_closed=True)
+    out = gate.feed('Før\njarvis-ui' + ' ' * 2_000_000 + '{"x":"SENTINEL"}\nEfter') + gate.flush()
+    assert 'Før' in out and 'Efter' in out and 'SENTINEL' not in out
+    assert gate.degraderet == 1 and max(observed) <= 20_000
+
+
+def test_structured_large_delta_offsets_follow_released_unicode():
+    gate = FladeReleaseGate(identity_enabled=True, fail_closed=True)
+    result = gate.feed_structured('ø' * 8190 + GYLDIG + '🙂' * 9000 + GYLDIG)
+    assert len(result.surfaces) == 2
+    for surface in result.surfaces:
+        assert result.text[surface.start:surface.end] == GYLDIG
+
+
+def test_validator_exception_never_leaks_private_content_into_logs(monkeypatch, caplog):
+    import logging
+    from core.services import jarvis_ui_guard, run_autonomy_context
+    secret = 'PRIVATE_FLAT_SENTINEL'
+    def fail(*_args, **_kwargs):
+        raise RuntimeError(secret)
+    caplog.set_level(logging.DEBUG, logger='core.services.flade_stream_gate')
+    with monkeypatch.context() as patch:
+        patch.setattr(jarvis_ui_guard, 'normalisér', fail)
+        FladeReleaseGate().feed(GYLDIG)
+    with monkeypatch.context() as patch:
+        patch.setattr(jarvis_ui_guard, '_normalisér_indre', lambda block, **_kwargs: block)
+        patch.setattr(jarvis_ui_guard, '_validér', fail)
+        FladeReleaseGate(identity_enabled=True).feed_structured(GYLDIG)
+    with monkeypatch.context() as patch:
+        patch.setattr(run_autonomy_context, 'current_run_id', fail)
+        FladeReleaseGate(identity_enabled=True).feed_structured(GYLDIG)
+    assert secret not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)

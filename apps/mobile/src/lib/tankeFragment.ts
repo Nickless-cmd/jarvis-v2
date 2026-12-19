@@ -30,5 +30,5 @@ export function tankeFragment(tekst: string | undefined, maks = 80): string {
   // midt over ligner en fejl, ikke en forkortelse.
   const hugget = sidste.slice(0, maks)
   const mellemrum = hugget.lastIndexOf(' ')
-  return (mellemrum > maks - 20 ? hugget.slice(0, mellemrum) : hugget).trimEnd() + '…'
+  return (mellemrum >= 0 && mellemrum > maks - 20 ? hugget.slice(0, mellemrum) : hugget).trimEnd() + '…'
 }

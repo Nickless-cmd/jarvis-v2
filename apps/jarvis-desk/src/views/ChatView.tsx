@@ -80,6 +80,8 @@ import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
+import { useFladeStemmer } from '../hooks/useFladeStemmer'
+import { FladeStemmerContext } from '../components/rich/NativeRichBlock'
 import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
@@ -349,6 +351,8 @@ export function ChatView({
       sessions.reconcile({
         id: `a-${stream.activeRunId ?? Date.now()}`,
         role: 'assistant',
+        // Broen skal bære run-id'et, ellers forsvinder «Vis flade-ID'er» ved overdragelsen (række 11).
+        run_id: stream.activeRunId ?? undefined,
         content: stream.blocks,
         created_at: new Date().toISOString(),
         parent_id: null,
@@ -961,6 +965,11 @@ export function ChatView({
   )
   const stemmer = useBeskedStemmer(raekkeConfig, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
+  const fladeStemmer = useFladeStemmer(raekkeConfig, sessionId)
+  const fladeStemmerKanal = useMemo(
+    () => ({ votes: fladeStemmer.votes, stem: fladeStemmer.stem }),
+    [fladeStemmer.votes, fladeStemmer.stem],
+  )
   const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
 
@@ -1388,6 +1397,7 @@ export function ChatView({
         <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
       </div>
       <WidgetPrompt.Provider value={widgetPrompt}>
+      <FladeStemmerContext.Provider value={fladeStemmerKanal}>
       <MessageRail
         containerRef={transcriptRef}
         anchors={railAnchors}
@@ -1419,7 +1429,7 @@ export function ChatView({
                 onWorkExpanded={markerArbejdeUdvidet}
                 role="assistant" blocks={withoutPauseAsk(liveChatBlokke(stream))} density="compact" streaming={streaming}
                 finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter}
-                tankeResumeer={stream.tankeResumeer} config={raekkeConfig}
+                tankeResumeer={stream.tankeResumeer} config={raekkeConfig} sessionId={sessionId}
                 tokens={stream.usage.output}
                 paceFinalAnswer={afslutterSvarPacing}
                 onAnswerPaced={markerSvarPacet} />
@@ -1492,6 +1502,7 @@ export function ChatView({
             og intet flytter sig. */}
         <div className="bund-anker" aria-hidden="true" />
       </div>
+      </FladeStemmerContext.Provider>
       </WidgetPrompt.Provider>
       </div>
 

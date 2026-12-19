@@ -58,11 +58,12 @@ def _run_grounded_capability_followup(
             session_id=run.session_id,
         )
     except Exception as exc:
+        from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
         _visible_runs()._update_visible_execution_trace(
             run,
             {
                 "provider_second_pass_status": "failed",
-                "provider_error_summary": str(exc) or "second-pass-provider-error",
+                "provider_error_summary": "second-pass-provider-error" if _unclassified_checkpoint_restricted() else (str(exc) or "second-pass-provider-error"),
             },
         )
         return None
@@ -75,6 +76,11 @@ def _build_grounded_capability_followup_message(
     invocation: dict[str, object],
     initial_model_text: str,
 ) -> str:
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        return ("Svar på brugerens besked. Resultatet fra værktøjet er ikke "
+                "klassificeret til et synligt svar; sig at resultatet ikke er tilgængeligt.\n"
+                f"Brugerens besked: {run.user_message}")
     execution_mode = str(invocation.get("execution_mode") or "unknown")
     status = str(invocation.get("status") or "unknown")
     result = invocation.get("result") or {}
@@ -133,11 +139,12 @@ def _run_grounded_multi_capability_followup(
             session_id=run.session_id,
         )
     except Exception as exc:
+        from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
         _visible_runs()._update_visible_execution_trace(
             run,
             {
                 "provider_second_pass_status": "failed",
-                "provider_error_summary": str(exc) or "second-pass-provider-error",
+                "provider_error_summary": "second-pass-provider-error" if _unclassified_checkpoint_restricted() else (str(exc) or "second-pass-provider-error"),
             },
         )
         return None
@@ -149,6 +156,11 @@ def _build_grounded_multi_capability_followup_message(
     capability_results: list[dict[str, object]],
     initial_model_text: str,
 ) -> str:
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    if _classified_source_restricted():
+        return ("Svar på brugerens besked. Resultaterne fra værktøjerne er ikke "
+                "klassificeret til et synligt svar; sig at resultaterne ikke er tilgængelige.\n"
+                f"Brugerens besked: {run.user_message}")
     n = len(capability_results)
     parts = [
         "Second-pass visible response task.",

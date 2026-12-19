@@ -37,3 +37,8 @@ it('et enkelt meget langt ord hugges alligevel — ellers vokser linjen frit', (
 it('en kort linje staar uroert', () => {
   expect(tankeFragment('kort nok')).toBe('kort nok')
 })
+
+it('et enkelt meget langt ord uden mellemrum mister ikke et ekstra tegn', () => {
+  // Samme grænse som desk: lastIndexOf() = -1 må ikke vinde over hugget.
+  expect(tankeFragment('abcdefghijklmnop', 8)).toBe('abcdefgh…')
+})

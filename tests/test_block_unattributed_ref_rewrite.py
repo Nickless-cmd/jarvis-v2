@@ -37,15 +37,21 @@ def test_reference_transaction_allows_create_delete_and_non_branch_refs():
     ancestor.assert_not_called()
 
 
-def test_attributed_amend_escape_is_explicit(monkeypatch):
+def test_attributed_amend_escape_is_explicit(monkeypatch, capsys):
+    """Escapen tillader en ikke-fast-forward — og siger det højt.
+
+    Målt 19/12-2026: kandidatgrenen tilføjede en log-linje for den tilladte
+    rewrite, så `_is_ancestor` nu kaldes én gang for at afgøre om der ER en
+    rewrite. Testen krævede at den aldrig blev kaldt.
+    """
     monkeypatch.setenv("JARVIS_ATTRIBUTED_REWRITE", "1")
     with patch("scripts.block_unattributed_ref_rewrite._authorize_protected_update", return_value=True), patch(
-        "scripts.block_unattributed_ref_rewrite._is_ancestor"
-    ) as ancestor:
+        "scripts.block_unattributed_ref_rewrite._is_ancestor", return_value=False
+    ):
         assert main(
             ["prepared"], input_text="old new refs/heads/main\n"
         ) == 0
-    ancestor.assert_not_called()
+    assert "attributed rewrite permitted" in capsys.readouterr().err
 
 
 def test_unregistered_integration_is_rejected_even_with_rewrite_escape(monkeypatch, capsys):

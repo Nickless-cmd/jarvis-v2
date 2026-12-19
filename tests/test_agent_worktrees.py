@@ -689,6 +689,24 @@ def test_a_decided_worktree_still_counts_toward_the_disk_byte_quota(wt, monkeypa
         assert "decided" in wt.W_.HOLDING and "decided" not in wt.W_.COUNTED
 
 
+def test_decided_worktree_counts_its_measured_size_not_the_stale_reservation(wt, monkeypatch):
+    """reserved_bytes skrives kun ved reservation og opdateres aldrig. En afsluttet worktree
+    (decided) skal taelle sin faktiske size_bytes — ellers overvurderes kvoten og blokerer
+    uddelegering. Maalt 18/12-2026: 148 decided-raekker holdt 99,8 GB bogfoert mod 29,4 GB reelt."""
+    (w1, _), _ = _ved_loftet(wt, monkeypatch, decide_one=True)
+    with wt.c_._conn() as conn:
+        row = conn.execute("SELECT reserved_bytes, size_bytes FROM agent_worktrees "
+                           "WHERE worktree_id=?", (w1["worktree_id"],)).fetchone()
+        reserved, size = int(row["reserved_bytes"]), int(row["size_bytes"])
+        assert reserved > 0
+        before = wt.W_._holding_bytes(conn, "runtime-container")
+        conn.execute("UPDATE agent_worktrees SET size_bytes=? WHERE worktree_id=?",
+                     (1_000_000, w1["worktree_id"]))
+        conn.commit()
+        after = wt.W_._holding_bytes(conn, "runtime-container")
+    assert after == before - size + 1_000_000
+
+
 def test_two_session_workspaces_pin_distinct_shas_even_when_source_advances(wt, monkeypatch):
     """The session's checkout determines the base, not the main repo's HEAD."""
     from pathlib import Path

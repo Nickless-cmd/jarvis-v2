@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-10 — 562 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-18 — 565 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -219,6 +219,7 @@
 | `list_identity_pins` | native | no |
 | `list_initiatives` | native | no |
 | `list_learning_memos` | native | no |
+| `list_my_routines` | native | no |
 | `list_pending_nudges` | native | no |
 | `list_plans` | native | no |
 | `list_process_watches` | native | no |
@@ -313,6 +314,7 @@
 | `pollinations_video_edit` | native | no |
 | `pptx_create` | native | no |
 | `predict_outcome` | native | no |
+| `prepare_routine_pause` | native | no |
 | `process_list` | native | no |
 | `process_remove` | native | no |
 | `process_spawn` | native | no |
@@ -383,6 +385,7 @@
 | `rollback_identity_mutation` | native | no |
 | `rollback_skill_mutation` | native | no |
 | `route_directions` | native | no |
+| `routine_change` | native | no |
 | `run_code` | native | no |
 | `run_pytest` | native | no |
 | `scan_crisis_markers` | native | no |

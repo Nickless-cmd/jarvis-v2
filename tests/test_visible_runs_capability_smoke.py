@@ -30,6 +30,7 @@ def _run_visible_stream(
     user_message: str = "smoke",
     stream_error: Exception | None = None,
     second_pass_error: Exception | None = None,
+    persisted: list | None = None,
 ) -> tuple[list[str], dict[str, object]]:
     # 1/10-2026: hovedbogen skrives nu gennem `visible_run_cost`, saa
     # `visible_runs.record_cost` findes ikke laengere. Patch det rigtige
@@ -39,7 +40,7 @@ def _run_visible_stream(
         visible_runs, "_track_runtime_candidates", lambda run, assistant_text: None
     )
     monkeypatch.setattr(
-        visible_runs, "_persist_session_assistant_message", lambda run, message: None
+        visible_runs, "_persist_session_assistant_message", lambda run, message, **kwargs: persisted.append((message, kwargs)) if persisted is not None else None
     )
     monkeypatch.setattr(visible_runs, "append_chat_message", lambda **kwargs: {})
 
@@ -129,6 +130,31 @@ def test_visible_run_executes_read_capability_and_surfaces_result(
     assert last_use.get("capability_id") == "tool:read-workspace-user-profile"
     assert last_use.get("status") == "executed"
     assert len(last_use.get("second_pass_calls") or []) == 1
+
+
+def test_xml_capability_failed_followup_does_not_stream_unclassified_result(isolated_runtime, monkeypatch):
+    visible_runs = importlib.reload(importlib.import_module('core.services.visible_runs'))
+    visible_model = importlib.import_module('core.services.visible_model')
+    from core.services import tool_client_projection, visible_runs_outcomes
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: True)
+    monkeypatch.setattr(visible_runs_outcomes, '_persist_visible_run_outcome', lambda *args, **kwargs: None)
+    monkeypatch.setattr(visible_runs, '_run_memory_postprocess', lambda *args, **kwargs: None)
+    monkeypatch.setattr(visible_runs, '_maybe_trigger_continuation', lambda *args, **kwargs: None)
+    def invoke(*args, **kwargs):
+        visible_runs._update_visible_execution_trace(args[0], {'parsed_target_path': 'PRIVATE_SENTINEL'})
+        invocation = {'status': 'executed', 'execution_mode': 'native',
+                      'result': {'text': 'PRIVATE_SENTINEL'}, 'detail': 'PRIVATE_SENTINEL'}
+        return ([{'status': 'executed', 'capability_id': 'tool:read-workspace-user-profile',
+                  'invocation': invocation}], True,
+                [{'status': 'executed', 'detail': 'PRIVATE_SENTINEL', 'result_text': 'PRIVATE_SENTINEL'}])
+    monkeypatch.setattr(visible_runs, '_execute_visible_capability_entries', invoke)
+    persisted = []
+    chunks, _ = _run_visible_stream(
+        visible_runs=visible_runs, visible_model=visible_model, monkeypatch=monkeypatch,
+        text='<capability-call id="tool:run-non-destructive-command" command_text="PRIVATE_SENTINEL" />',
+        run_id='visible-cap-projection', second_pass_error=RuntimeError('PRIVATE_SENTINEL'), persisted=persisted)
+    assert 'PRIVATE_SENTINEL' not in ''.join(chunks)
+    assert persisted and 'PRIVATE_SENTINEL' not in repr(persisted)
 
 
 def test_visible_run_surfaces_gated_write_capability_without_execution(

@@ -42,7 +42,9 @@ _Circadian state — energy level from clock + activity density._
 
 ## `core/runtime/config.py`
 
-_(no top-level classes or functions)_
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_env_path` | `(navn)` | Eksplicit env-styring: en sat variabel vinder, ellers produktionsdefaulten. | [src](../../../core/runtime/config.py#L4) |
 
 ## `core/runtime/db.py`
 _Facade for core.runtime.db submodules._
@@ -192,38 +194,38 @@ _Leverance A af agent-contract-v1: assignment, run-binding og terminal outbox._
 | function | `_digest` | `(*parts)` | — | [src](../../../core/runtime/db_agent_contract.py#L242) |
 | function | `mark_legacy_unscoped` | `()` | Gamle rækker uden ejer er allerede mærket via kolonne-default; denne | [src](../../../core/runtime/db_agent_contract.py#L248) |
 | function | `accept_assignment` | `(*, agent_id, owner_user_id, origin_session_id, goal, parent_agent_id=…, parent_run_id=…, input_refs=…, expected_result=…, target=…, deadline_at=…, budget=…, created_by=…, operation=…, idempotency_key=…, request_digest=…)` | Accepter ét assignment atomisk sammen med dets første run. | [src](../../../core/runtime/db_agent_contract.py#L261) |
-| function | `set_base_commit` | `(*, assignment_id, base_commit)` | Fastlaeg opgavens worktree-grundlag som en konkret SHA. | [src](../../../core/runtime/db_agent_contract.py#L370) |
-| function | `_last_route` | `(conn, assignment_id)` | Den rute assignmentet VALGTE, og om det forsoeg faktisk startede. | [src](../../../core/runtime/db_agent_contract.py#L387) |
-| function | `commit_terminal_outcome` | `(*, assignment_id, status, summary=…, error_code=…, error_phase=…, artifact_ref=…, last_run_id=…, artifact_error=…, only_from=…, kraev_sidste_run=…)` | Fastlæg assignmentets samlede udfald OG dets ene terminalbesked i SAMME | [src](../../../core/runtime/db_agent_contract.py#L432) |
-| function | `_signal_feed` | `(assignment_id)` | Meld terminaludfaldet til Desks feed straks (G). Fejler det, tager supervisor-tikket det op - | [src](../../../core/runtime/db_agent_contract.py#L623) |
-| function | `advance_delivery` | `(*, message_id, owner_user_id, to_status)` | Flyt en terminalbesked fremad i leveringskæden. Kun fremad, kun ejeren. | [src](../../../core/runtime/db_agent_contract.py#L634) |
-| function | `release_stale_claims` | `(*, older_than_seconds=…)` | Frigiv claims hvis ejende tur døde før den kvitterede. | [src](../../../core/runtime/db_agent_contract.py#L662) |
-| function | `list_pending_results` | `(*, owner_user_id, origin_session_id)` | Ubehandlede terminalbeskeder for NETOP denne ejer og session. | [src](../../../core/runtime/db_agent_contract.py#L698) |
-| function | `get_assignment` | `(*, assignment_id, owner_user_id)` | Ejerfiltreret opslag; en anden ejers assignment er `None`, ikke 403. | [src](../../../core/runtime/db_agent_contract.py#L709) |
-| function | `worker_error_kode` | `(code)` | (error_code, error_phase) for en ``WorkerError``-kode — ellers ("", ""). | [src](../../../core/runtime/db_agent_contract.py#L784) |
-| function | `bind_agent_owner` | `(*, agent_id, owner_user_id, owner_session_id)` | Stempl den autentificerede ejer paa agenten. Skriver kun naar agenten | [src](../../../core/runtime/db_agent_contract.py#L794) |
-| function | `queued_contract_run` | `(agent_id)` | Id på det run accept_assignment forudoprettede og som endnu ikke er startet. | [src](../../../core/runtime/db_agent_contract.py#L806) |
-| function | `adopt_run` | `(*, agent_id, run_id)` | Bind et nyoprettet run til agentens åbne assignment som næste forsøg. | [src](../../../core/runtime/db_agent_contract.py#L815) |
-| function | `_infra_aarsag` | `(last_error)` | (kode, fase) for en kendt infrastruktur-aarsag — ellers ("", ""). | [src](../../../core/runtime/db_agent_contract.py#L863) |
-| function | `_arvet_kode_skal_ryddes` | `(*, target, error_code, full)` | Skal en ARVET fejlkode ryddes, fordi assignmentet faktisk lykkedes? | [src](../../../core/runtime/db_agent_contract.py#L872) |
-| function | `_run_fejlkode` | `(conn, assignment_id)` | (error_code, error_phase) fra det seneste run under assignmentet der HAR en kode. | [src](../../../core/runtime/db_agent_contract.py#L891) |
-| function | `reclassify_terminal_outcome` | `(conn, assignment_id)` | Ret en GAETTET fase paa et allerede terminalt assignment. | [src](../../../core/runtime/db_agent_contract.py#L926) |
-| function | `partial_delivery_error` | `(*, full, registry_status, run_error_code=…, run_error_phase=…, last_error=…)` | (error_code, error_phase) for et terminalt udfald. | [src](../../../core/runtime/db_agent_contract.py#L968) |
-| function | `error_fra_exception` | `(exc, *, registry_status=…, full=…, last_error=…)` | (error_code, error_phase) for en vilkaarlig undtagelse fra agent-koerslen. | [src](../../../core/runtime/db_agent_contract.py#L1020) |
-| function | `_agentens_tekst` | `(text)` | Agentens egne ord inde i markeringen — ikke runtime-præamblen. | [src](../../../core/runtime/db_agent_contract.py#L1055) |
-| function | `_markering_grund` | `(text)` | Årsagen inde i markeringen: ``UFULDSTÆNDIG (<grund>) — agentens tekst:``. | [src](../../../core/runtime/db_agent_contract.py#L1066) |
-| function | `_incomplete_kode` | `(text)` | (error_code, error_phase) for en ``UFULDSTÆNDIG``-markering — splittet på grunden. | [src](../../../core/runtime/db_agent_contract.py#L1085) |
-| function | `decline_error` | `(*, text)` | (error_code, error_phase) naar agenten SELV melder at opgaven ikke kunne loeses. | [src](../../../core/runtime/db_agent_contract.py#L1230) |
-| function | `latest_agent_reply` | `(conn, agent_id, *, run_id=…)` | Agentens seneste leverance til Jarvis — markeringen foretraekkes (26/10-2026). | [src](../../../core/runtime/db_agent_contract.py#L1281) |
-| function | `settle_agent_status` | `(*, agent_id, registry_status)` | Kaldes når agentens registry-status bliver terminal. Fastlægger det åbne | [src](../../../core/runtime/db_agent_contract.py#L1344) |
-| function | `claimed_result_run_ids` | `(*, owner_user_id, origin_session_id)` | Eksplicitte ejere af claims i ét ejer/session-scope. | [src](../../../core/runtime/db_agent_contract.py#L1523) |
-| function | `requeue_claimed_results` | `(*, owner_user_id, origin_session_id, claimed_by_run_id)` | Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload. | [src](../../../core/runtime/db_agent_contract.py#L1534) |
-| function | `claim_pending_results` | `(*, owner_user_id, origin_session_id, claiming_run_id=…)` | Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for | [src](../../../core/runtime/db_agent_contract.py#L1557) |
-| function | `find_assignment_by_key` | `(*, owner_user_id, origin_session_id, operation, idempotency_key)` | Findes der allerede et assignment for netop denne ejer/session/operation/noegle? | [src](../../../core/runtime/db_agent_contract.py#L1592) |
-| function | `open_assignment_for_agent` | `(agent_id)` | — | [src](../../../core/runtime/db_agent_contract.py#L1603) |
-| function | `count_open_assignments` | `(*, owner_user_id=…, parent_agent_id=…)` | Aabne assignments, globalt eller afgraenset til en ejer / en direkte parent. | [src](../../../core/runtime/db_agent_contract.py#L1609) |
-| function | `set_lifecycle` | `(*, agent_id, owner_user_id, lifecycle_status)` | Agentens livstidsstatus (available/active/suspended/closing/closed). Kun ejeren, | [src](../../../core/runtime/db_agent_contract.py#L1622) |
-| function | `discard_unstarted_assignment` | `(*, agent_id, owner_user_id)` | Fjern et assignment (og dets agent) der ALDRIG er startet: ingen terminalbesked, | [src](../../../core/runtime/db_agent_contract.py#L1636) |
+| function | `set_base_commit` | `(*, assignment_id, base_commit)` | Fastlaeg opgavens worktree-grundlag som en konkret SHA. | [src](../../../core/runtime/db_agent_contract.py#L373) |
+| function | `_last_route` | `(conn, assignment_id)` | Den rute assignmentet VALGTE, og om det forsoeg faktisk startede. | [src](../../../core/runtime/db_agent_contract.py#L390) |
+| function | `commit_terminal_outcome` | `(*, assignment_id, status, summary=…, error_code=…, error_phase=…, artifact_ref=…, last_run_id=…, artifact_error=…, only_from=…, kraev_sidste_run=…)` | Fastlæg assignmentets samlede udfald OG dets ene terminalbesked i SAMME | [src](../../../core/runtime/db_agent_contract.py#L435) |
+| function | `_signal_feed` | `(assignment_id)` | Meld terminaludfaldet til Desks feed straks (G). Fejler det, tager supervisor-tikket det op - | [src](../../../core/runtime/db_agent_contract.py#L626) |
+| function | `advance_delivery` | `(*, message_id, owner_user_id, to_status)` | Flyt en terminalbesked fremad i leveringskæden. Kun fremad, kun ejeren. | [src](../../../core/runtime/db_agent_contract.py#L637) |
+| function | `release_stale_claims` | `(*, older_than_seconds=…)` | Frigiv claims hvis ejende tur døde før den kvitterede. | [src](../../../core/runtime/db_agent_contract.py#L665) |
+| function | `list_pending_results` | `(*, owner_user_id, origin_session_id)` | Ubehandlede terminalbeskeder for NETOP denne ejer og session. | [src](../../../core/runtime/db_agent_contract.py#L701) |
+| function | `get_assignment` | `(*, assignment_id, owner_user_id)` | Ejerfiltreret opslag; en anden ejers assignment er `None`, ikke 403. | [src](../../../core/runtime/db_agent_contract.py#L712) |
+| function | `worker_error_kode` | `(code)` | (error_code, error_phase) for en ``WorkerError``-kode — ellers ("", ""). | [src](../../../core/runtime/db_agent_contract.py#L787) |
+| function | `bind_agent_owner` | `(*, agent_id, owner_user_id, owner_session_id)` | Stempl den autentificerede ejer paa agenten. Skriver kun naar agenten | [src](../../../core/runtime/db_agent_contract.py#L797) |
+| function | `queued_contract_run` | `(agent_id)` | Id på det run accept_assignment forudoprettede og som endnu ikke er startet. | [src](../../../core/runtime/db_agent_contract.py#L809) |
+| function | `adopt_run` | `(*, agent_id, run_id)` | Bind et nyoprettet run til agentens åbne assignment som næste forsøg. | [src](../../../core/runtime/db_agent_contract.py#L818) |
+| function | `_infra_aarsag` | `(last_error)` | (kode, fase) for en kendt infrastruktur-aarsag — ellers ("", ""). | [src](../../../core/runtime/db_agent_contract.py#L866) |
+| function | `_arvet_kode_skal_ryddes` | `(*, target, error_code, full)` | Skal en ARVET fejlkode ryddes, fordi assignmentet faktisk lykkedes? | [src](../../../core/runtime/db_agent_contract.py#L875) |
+| function | `_run_fejlkode` | `(conn, assignment_id)` | (error_code, error_phase) fra det seneste run under assignmentet der HAR en kode. | [src](../../../core/runtime/db_agent_contract.py#L894) |
+| function | `reclassify_terminal_outcome` | `(conn, assignment_id)` | Ret en GAETTET fase paa et allerede terminalt assignment. | [src](../../../core/runtime/db_agent_contract.py#L929) |
+| function | `partial_delivery_error` | `(*, full, registry_status, run_error_code=…, run_error_phase=…, last_error=…)` | (error_code, error_phase) for et terminalt udfald. | [src](../../../core/runtime/db_agent_contract.py#L971) |
+| function | `error_fra_exception` | `(exc, *, registry_status=…, full=…, last_error=…)` | (error_code, error_phase) for en vilkaarlig undtagelse fra agent-koerslen. | [src](../../../core/runtime/db_agent_contract.py#L1023) |
+| function | `_agentens_tekst` | `(text)` | Agentens egne ord inde i markeringen — ikke runtime-præamblen. | [src](../../../core/runtime/db_agent_contract.py#L1058) |
+| function | `_markering_grund` | `(text)` | Årsagen inde i markeringen: ``UFULDSTÆNDIG (<grund>) — agentens tekst:``. | [src](../../../core/runtime/db_agent_contract.py#L1069) |
+| function | `_incomplete_kode` | `(text)` | (error_code, error_phase) for en ``UFULDSTÆNDIG``-markering — splittet på grunden. | [src](../../../core/runtime/db_agent_contract.py#L1088) |
+| function | `decline_error` | `(*, text)` | (error_code, error_phase) naar agenten SELV melder at opgaven ikke kunne loeses. | [src](../../../core/runtime/db_agent_contract.py#L1233) |
+| function | `latest_agent_reply` | `(conn, agent_id, *, run_id=…)` | Agentens seneste leverance til Jarvis — markeringen foretraekkes (26/10-2026). | [src](../../../core/runtime/db_agent_contract.py#L1284) |
+| function | `settle_agent_status` | `(*, agent_id, registry_status)` | Kaldes når agentens registry-status bliver terminal. Fastlægger det åbne | [src](../../../core/runtime/db_agent_contract.py#L1347) |
+| function | `claimed_result_run_ids` | `(*, owner_user_id, origin_session_id)` | Eksplicitte ejere af claims i ét ejer/session-scope. | [src](../../../core/runtime/db_agent_contract.py#L1526) |
+| function | `requeue_claimed_results` | `(*, owner_user_id, origin_session_id, claimed_by_run_id)` | Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload. | [src](../../../core/runtime/db_agent_contract.py#L1537) |
+| function | `claim_pending_results` | `(*, owner_user_id, origin_session_id, claiming_run_id=…)` | Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for | [src](../../../core/runtime/db_agent_contract.py#L1560) |
+| function | `find_assignment_by_key` | `(*, owner_user_id, origin_session_id, operation, idempotency_key)` | Findes der allerede et assignment for netop denne ejer/session/operation/noegle? | [src](../../../core/runtime/db_agent_contract.py#L1595) |
+| function | `open_assignment_for_agent` | `(agent_id)` | — | [src](../../../core/runtime/db_agent_contract.py#L1606) |
+| function | `count_open_assignments` | `(*, owner_user_id=…, parent_agent_id=…)` | Aabne assignments, globalt eller afgraenset til en ejer / en direkte parent. | [src](../../../core/runtime/db_agent_contract.py#L1612) |
+| function | `set_lifecycle` | `(*, agent_id, owner_user_id, lifecycle_status)` | Agentens livstidsstatus (available/active/suspended/closing/closed). Kun ejeren, | [src](../../../core/runtime/db_agent_contract.py#L1625) |
+| function | `discard_unstarted_assignment` | `(*, agent_id, owner_user_id)` | Fjern et assignment (og dets agent) der ALDRIG er startet: ingen terminalbesked, | [src](../../../core/runtime/db_agent_contract.py#L1639) |
 
 ## `core/runtime/db_agent_council.py`
 _Raad paa agentmotoren (agent-contract-v1 F5, spec 5.1 + 7.1 om raad)._
@@ -448,11 +450,14 @@ _Ventekontrakter og brugerstop-spaerre for agent-contract-v1 (B2, §6)._
 | function | `ensure_wait_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_wait.py#L30) |
 | function | `_satisfied` | `(conn, ids, condition)` | — | [src](../../../core/runtime/db_agent_wait.py#L66) |
 | function | `_fire_if_satisfied` | `(conn, c)` | — | [src](../../../core/runtime/db_agent_wait.py#L75) |
-| function | `evaluate_in_tx` | `(conn, assignment_id)` | Koeres i terminalcommittets transaktion. Returnerer de kontrakter der blev | [src](../../../core/runtime/db_agent_wait.py#L86) |
-| function | `register_wait` | `(*, owner_user_id, origin_session_id, parent_run_id, assignment_ids, condition=…)` | Registrer hvad parenten venter paa. Hver assignment skal tilhoere samme | [src](../../../core/runtime/db_agent_wait.py#L97) |
-| function | `get_contract` | `(contract_id)` | — | [src](../../../core/runtime/db_agent_wait.py#L151) |
-| function | `materialize_pending_wakes` | `()` | Skriv vaekke-intentionen for hver `fired` kontrakt uden en. Idempotent og | [src](../../../core/runtime/db_agent_wait.py#L156) |
-| function | `block_wakes_for_run` | `(*, run_id, reason=…)` | Manuelt brugerstop af parentens run: skriv markoeren FOER afbrydelsen, | [src](../../../core/runtime/db_agent_wait.py#L184) |
+| function | `evaluate_in_tx` | `(conn, assignment_id)` | Koeres i terminalcommittets transaktion. Returnerer de kontrakter der blev | [src](../../../core/runtime/db_agent_wait.py#L92) |
+| function | `register_wait` | `(*, owner_user_id, origin_session_id, parent_run_id, assignment_ids, condition=…)` | Registrer hvad parenten venter paa. Hver assignment skal tilhoere samme | [src](../../../core/runtime/db_agent_wait.py#L103) |
+| function | `get_contract` | `(contract_id)` | — | [src](../../../core/runtime/db_agent_wait.py#L156) |
+| function | `materialize_pending_wakes` | `()` | Skriv vaekke-intentionen for hver `fired` kontrakt uden en. Idempotent og | [src](../../../core/runtime/db_agent_wait.py#L161) |
+| function | `_stop_reason` | `(conn, run_id)` | — | [src](../../../core/runtime/db_agent_wait.py#L189) |
+| function | `run_is_stopped` | `(run_id, *, conn=…)` | Use the durable cancellation marker for child admission as well as wakes. | [src](../../../core/runtime/db_agent_wait.py#L203) |
+| function | `agent_parent_stopped` | `(agent_id)` | Is the agent's open assignment under a cancelled run lineage? Fail-open to False. | [src](../../../core/runtime/db_agent_wait.py#L208) |
+| function | `block_wakes_for_run` | `(*, run_id, reason=…)` | Manuelt brugerstop af parentens run: skriv markoeren FOER afbrydelsen, | [src](../../../core/runtime/db_agent_wait.py#L222) |
 
 ## `core/runtime/db_anomalies.py`
 _Central-anomalier — persistent register over UDEFINEREDE fejl Centralen ikke selv har_
@@ -598,16 +603,16 @@ _Central-incidents — persistent log af det Den Intelligente Central GRIBER._
 | function | `record_central_incident` | `(*, cluster, nerve, kind, severity=…, message=…, run_id=…, session_id=…, dedup=…, ts=…, event_id=…)` | Persistér én incident. Returnerer row-id (eller None ved fejl/dedup). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L60) |
 | function | `bump_open_incident` | `(*, cluster, nerve, run_id=…, session_id=…, note=…)` | Refresh den STÅENDE åbne incident for (cluster, nerve) i stedet for at dedup'e | [src](../../../core/runtime/db_central_incidents.py#L128) |
 | function | `list_central_incidents` | `(*, limit=…, unresolved_only=…, min_severity=…)` | Læs incidents (nyeste først). Claude poller denne. Selv-sikker → [] ved fejl. | [src](../../../core/runtime/db_central_incidents.py#L174) |
-| function | `resolve_central_incident` | `(incident_id)` | Markér en incident som håndteret. Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L202) |
-| function | `resolve_central_incidents` | `(*, cluster, nerve)` | Auto-resolve ALLE uløste incidents for én (cluster, nerve). Returnerer antal lukkede. | [src](../../../core/runtime/db_central_incidents.py#L215) |
-| function | `expire_gate_enforce_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE governance-hændelser (kind='gate_enforce', severity != 'severe') ældre | [src](../../../core/runtime/db_central_incidents.py#L234) |
-| function | `expire_stale_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE incidents (severity <> 'severe') der ikke er SET i vinduet. | [src](../../../core/runtime/db_central_incidents.py#L265) |
-| function | `expire_run_bound_incidents` | `()` | Luk ULØSTE incidents hvis RUN er terminalt — en HÆNDELSE, ikke en timer. | [src](../../../core/runtime/db_central_incidents.py#L297) |
-| function | `expire_orphan_incidents` | `(*, older_than_hours=…)` | Luk ULØSTE incidents UDEN run-tilknytning der er ældre end vinduet. Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L328) |
-| function | `has_unresolved_message` | `(*, cluster, nerve, message, within_seconds=…)` | True hvis en uløst incident med SAMME besked allerede findes inden for tidsvinduet. | [src](../../../core/runtime/db_central_incidents.py#L356) |
-| function | `count_unresolved` | `(*, min_severity=…, exclude_nerve=…)` | Antal uhåndterede incidents (til hurtig live-status). Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L382) |
-| function | `count_open_incidents` | `()` | Antal ULØSTE incidents, opdelt — talt i DB, ikke i en klippet liste. | [src](../../../core/runtime/db_central_incidents.py#L409) |
-| function | `has_open_incident` | `(*, cluster, nerve)` | True hvis der allerede findes en uløst incident for (cluster, nerve). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L443) |
+| function | `resolve_central_incident` | `(incident_id)` | Markér en incident som håndteret. Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L212) |
+| function | `resolve_central_incidents` | `(*, cluster, nerve)` | Auto-resolve ALLE uløste incidents for én (cluster, nerve). Returnerer antal lukkede. | [src](../../../core/runtime/db_central_incidents.py#L225) |
+| function | `expire_gate_enforce_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE governance-hændelser (kind='gate_enforce', severity != 'severe') ældre | [src](../../../core/runtime/db_central_incidents.py#L244) |
+| function | `expire_stale_incidents` | `(*, older_than_hours=…)` | Auto-luk ULØSTE incidents (severity <> 'severe') der ikke er SET i vinduet. | [src](../../../core/runtime/db_central_incidents.py#L275) |
+| function | `expire_run_bound_incidents` | `()` | Luk ULØSTE incidents hvis RUN er terminalt — en HÆNDELSE, ikke en timer. | [src](../../../core/runtime/db_central_incidents.py#L307) |
+| function | `expire_orphan_incidents` | `(*, older_than_hours=…)` | Luk ULØSTE incidents UDEN run-tilknytning der er ældre end vinduet. Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L338) |
+| function | `has_unresolved_message` | `(*, cluster, nerve, message, within_seconds=…)` | True hvis en uløst incident med SAMME besked allerede findes inden for tidsvinduet. | [src](../../../core/runtime/db_central_incidents.py#L366) |
+| function | `count_unresolved` | `(*, min_severity=…, exclude_nerve=…)` | Antal uhåndterede incidents (til hurtig live-status). Selv-sikker → 0. | [src](../../../core/runtime/db_central_incidents.py#L392) |
+| function | `count_open_incidents` | `()` | Antal ULØSTE incidents, opdelt — talt i DB, ikke i en klippet liste. | [src](../../../core/runtime/db_central_incidents.py#L421) |
+| function | `has_open_incident` | `(*, cluster, nerve)` | True hvis der allerede findes en uløst incident for (cluster, nerve). Selv-sikker. | [src](../../../core/runtime/db_central_incidents.py#L455) |
 
 ## `core/runtime/db_chat_rewind.py`
 _Spol en samtale tilbage — og fortryd det, indtil næste besked._

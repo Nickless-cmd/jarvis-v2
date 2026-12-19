@@ -8,92 +8,17 @@
  *   - Auto-retry på transient fejl (network/5xx) op til 2x
  */
 import { StreamError } from './streamClient'
-import type { ContentBlock } from './sseProtocol'
+import { UI_CATALOG_HEADER, UI_CATALOG_VERSION } from './uiKatalog'
+import type { ApiConfig, ChatMessage, ChatSession, CompactionStats, WhoAmI } from './apiTypes'
+export type { ApiConfig, ChatMessage, ChatSession, CompactionStats, WhoAmI } from './apiTypes'
 import { messageToBlocks } from './normalizeMessage'
 import { sharedRead } from './sharedRead'
 import { AKTIVE_RUNS_LOFT_SYNLIG_MS } from './ro'
 import { reportUnauthorized } from './authEvents'
 
-export interface ChatSession {
-  id: string
-  title: string
-  updated_at: string
-  message_count?: number
-  /** Samtalens vedvarende art fra basen: 'chat' | 'code'. Serveren har sendt
-   *  den hele tiden; klienten læste den bare ikke, og grupperede i stedet paa
-   *  `workspace_kind` — se `sessionGroups.erKodeSamtale`. */
-  kind?: string | null
-  workspace_kind?: string | null
-  /** Projektet — stien til arbejdstraeet. Gemt i basen siden begyndelsen, men
-   *  sendt med foerst 16/9-2026, saa sidepanelet kan gruppere efter projekt. */
-  workspace_root?: string | null
-  /** Fastgjort (1/0) — staar OeVERST i listen. Serveren sorterer selv paa
-   *  `pinned DESC`, saa klienten skal ikke sortere: den skal bare vise listen
-   *  som den kommer. (Kolonnen har ligget i basen hele tiden; den blev foerst
-   *  sendt med 29/9-2026 — samme moenster som `kind` og `workspace_root`.) */
-  pinned?: number | null
-  /** Arkiveret (1/0) — falder UD af listen. Listningen udelader arkiverede som
-   *  standard, saa en arkiveret samtale forsvinder af sig selv uden at klienten
-   *  filtrerer. Fastgjort og arkiveret udelukker hinanden: arkivering frigoer
-   *  fastgoerelsen (se `set_session_flags` paa serveren). */
-  archived?: number | null
-}
-
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant' | 'tool' | 'system' | 'approval_request' | 'compact_marker'
-  content: ContentBlock[]       // ændret fra string — understøtter tool_use/image
-  created_at: string
-  parent_id?: string | null     // branch-søm
-  /** Hvem der skrev rækken. TOM betyder «skrevet af systemet» — rutinens
-   *  opgave-linje har tomt felt, mens en besked Bjørn selv skrev i samme
-   *  session har hans id. Rutinefladen skjuler netop systemets linje og
-   *  beholder hans egen (15/11-2026). */
-  user_id?: string
-  /** Run'et der skrev beskeden. Serveren sender det KUN når den ved det, så
-   *  `undefined` betyder «uvist» — aldrig «et andet run». Bruges til at droppe
-   *  bro-kopien præcist i stedet for at sammenligne prosa serveren selv har
-   *  omskrevet; se `mergeServer` og `core/services/besked_run_kobling.py`. */
-  run_id?: string
-  /** Blokkene praecis som SERVEREN gemte dem (31/10-2026).
-   *
-   *  `content` er allerede normaliseret til render-blokke, og den
-   *  normalisering KAN ikke baere felter som `approval_id` og `status` —
-   *  den er bygget til tekst, billeder og vaerktoejskald. En
-   *  `approval_request`-raekke har derfor brug for den raa form ved siden af.
-   *
-   *  MAALT 31/10: uden dette felt faldt `m.content_json` til `undefined` i
-   *  BEGGE views. Historik-grenen tegnede et TOMT kort, og fallbacken blev
-   *  aldrig undertrykt — saa godkendelsen forsvandt fra PWA'en mens APK'en
-   *  (gamle bundle) stadig viste den. */
-  content_json?: unknown
-}
-
-export interface CompactionStats {
-  marker_id: string
-  tokens_before: number
-  tokens_after: number
-  freed_tokens: number
-}
-
-export interface WhoAmI {
-  user_id: string
-  /** Stabilt database-id. `user_id` kan stadig være et eksternt Discord-id. */
-  canonical_user_id?: string
-  display_name: string
-  /** Rollerne fra `users.json` (samme opslag som `/api/whoami` bruger).
-   *  `partner` er husstanden — Bjørn er `owner`, Michelle er `partner`,
-   *  Mikkel/Lotte/Rune er `member`. Rangen er guest < member < partner <
-   *  owner (`core/runtime/token_renewal.py`), og den har været en rigtig
-   *  rolle i runtime hele tiden; typen her manglede den bare, så klienten
-   *  viste «member» for et token der sagde «partner». (Bjørn 29/9-2026.) */
-  role: 'owner' | 'partner' | 'member' | 'guest'
-}
-
-export interface ApiConfig {
-  apiBaseUrl: string
-  authToken: string | null
-}
+export { followRun, streamCentral, openEventSocket, WS_SUBPROTOKOL } from './apiRealtime'
+export type { FollowEndReason, FollowRunControl } from './apiRealtime'
+export * from './apiCentral'
 
 interface FetchOptions {
   method?: 'GET' | 'POST' | 'DELETE' | 'PATCH' | 'PUT'
@@ -412,8 +337,9 @@ export async function getSession(
   // beskeds content er en markdown-string. Vi normaliserer til ContentBlock[]
   // så streamede og loadede beskeder deler samme rendering-pipeline.
   type RawSession = {
+    presentation_contract?: string
     session: ChatSession & {
-      messages?: Array<{ id: string; role: ChatMessage['role']; content: string; content_json?: unknown; created_at: string; parent_id?: string | null }>
+      messages?: Array<{ id: string; role: ChatMessage['role']; content: string; content_json?: unknown; created_at: string; parent_id?: string | null; run_id?: string }>
     }
   }
   const result = await apiFetch<{ raw: RawSession; etag: string | null } | null>(
@@ -424,7 +350,8 @@ export async function getSession(
       // cachede krop. Det sparer netværk, men JavaScript parser stadig hele
       // transcriptet. Manuel revalidering lader 304 nå helt frem til React.
       cache: 'no-store',
-      headers: options?.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : undefined,
+      headers: { [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
+        ...(options?.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : {}) },
       acceptedStatuses: [304],
       responseHandler: async (response) => {
         if (response.status === 304) return null
@@ -443,7 +370,9 @@ export async function getSession(
     role: m.role,
     created_at: m.created_at,
     parent_id: m.parent_id ?? null,
-    content: messageToBlocks(m),
+    // Serverens run-binding (kun når kendt). Uden den kan «Vis flade-ID'er» (række 11) ikke vises efter overdragelsen.
+    ...(m.run_id ? { run_id: m.run_id } : {}),
+    content: messageToBlocks(m, raw.presentation_contract === 'registered_cards_v1'),
     // Ra formen med videre. Uden den kan en `approval_request`-raekke ikke
     // vise sin egen status, og fallbacken kan ikke se at raekken findes.
     content_json: m.content_json,
@@ -663,11 +592,16 @@ export async function fetchImageObjectUrl(
  *  Generisk hvor `fetchImageObjectUrl` er bundet til ét attachment_id: en
  *  UDGIVET fil bærer sin egen `url` og har intet id at slå op på.
  */
-export async function fetchBlobWithAuth(config: ApiConfig, url: string): Promise<Blob> {
-  const abs = new URL(url, config.apiBaseUrl).toString()
+export async function fetchBlobWithAuth(config: ApiConfig, url: string, options?: { revalidate?: boolean }): Promise<Blob> {
+  const base = new URL(config.apiBaseUrl)
+  const target = new URL(url, base)
+  if (!['http:', 'https:'].includes(base.protocol) || target.origin !== base.origin || target.username || target.password) {
+    throw new StreamError('unknown', 'Ugyldig beskyttet filadresse', { retryable: false })
+  }
+  const abs = target.toString()
   const headers: Record<string, string> = {}
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
-  const res = await fetch(abs, { headers })
+  const res = await fetch(abs, { headers, redirect: 'error', ...(options?.revalidate ? { cache: 'no-store' as const } : {}) })
   if (!res.ok) throw new StreamError('unknown', `Fil fejlede: ${await serverForklaring(res)}`, { retryable: false })
   return res.blob()
 }
@@ -885,349 +819,6 @@ export async function getActiveRunSessions(config: ApiConfig): Promise<ActiveRun
 
 export async function getActiveRuns(config: ApiConfig): Promise<string[]> {
   return (await getActiveRunSessions(config)).map((run) => run.session_id)
-}
-
-// ─── Den Intelligente Central — real-time owner-vindue (code mode) ───────────
-export interface CentralFeedItem {
-  cluster: string; nerve: string; kind: string; decision: string
-  reason: string; run_id: string; security: boolean
-}
-export interface CentralIncident {
-  cluster: string; nerve: string; kind: string; severity: string; message: string; ts: string
-}
-export interface CentralClusterStatus {
-  cluster: string; status: 'green' | 'yellow' | 'red' | 'idle'; security: boolean
-}
-export interface CentralAnomaly {
-  signature: string; category: string; importance: string; source: string
-  count: number; first_seen: string; last_seen: string; sample: string
-}
-export interface CentralSnapshot {
-  status: 'green' | 'yellow' | 'red'
-  coverage: { nerves?: number; clusters?: number; security_clusters?: number; trace_buffer?: number }
-  diagnose: { decide_ok?: boolean; observe_ok?: boolean; degraded?: boolean }
-  feed: CentralFeedItem[]
-  incidents: CentralIncident[]
-  open_breakers: string[]
-  config_drift: { declared_port?: unknown; actual_port?: unknown } | null
-  clusters?: CentralClusterStatus[]
-  anomalies?: { counts?: Record<string, number>; recent?: CentralAnomaly[] }
-  processes?: { process: string; degraded?: boolean; open_breakers?: string[] }[]
-  learning: {
-    degrading?: { target: string; rate_hr?: number }[]
-    autonomy?: string
-    autonomy_reason?: string
-    proposals?: number
-    root_causes?: { target: string; count: number }[]
-  }
-}
-
-/** Snapshot af Centralens live-tilstand (owner-only; 403 for ikke-ejere).
- *  Delt læsning: CentralPanel, CentralHud og CentralBadge poller alle denne → 128 req/min.
- *  Kollapses til ét kald pr. TTL; kraftig backoff mens et run streamer. */
-export async function getCentralRealtime(config: ApiConfig): Promise<CentralSnapshot> {
-  return sharedRead(
-    `central-realtime:${config.apiBaseUrl}`,
-    () => apiFetch<CentralSnapshot>(config, '/central/realtime'),
-    { ttlMs: 3_000, streamingTtlMs: 15_000 },
-  )
-}
-
-/** Live owner-terminal ind i Centralen: kør en kommando-linje, få terminal-linjer retur. */
-export async function runCentralCommand(
-  config: ApiConfig, line: string,
-): Promise<{ ok: boolean; command: string; lines: string[] }> {
-  return apiFetch(config, '/central/command', { method: 'POST', body: { line } })
-}
-
-/** Fuldt diagnostik-data til Central-HUD'ens Diagnostik-mode (incidents/anomalier/silent-
- *  failures/rod-årsager). Owner-only. */
-export interface CentralDiagnostics {
-  incidents: { severity: string; kind: string; cluster: string; nerve: string; message: string; ts: string; run_id?: string }[]
-  anomalies: { signature: string; importance: string; category: string; count: number; sample: string; last_seen: string; location?: string }[]
-  instrument: { kind: string; severity: string; score: number; file: string; line: number; snippet: string }[]
-  root_causes: { cluster: string; nerve: string; count: number }[]
-  degrading: { cluster: string; nerve: string; recent_rate_hr?: number }[]
-}
-export async function getCentralDiagnostics(config: ApiConfig): Promise<CentralDiagnostics> {
-  return apiFetch(config, '/central/diagnostics')
-}
-
-/** Provider-helbred til Central-HUD'en (læser gemt ping-snapshot — billigt). */
-export interface CentralProvider { provider: string; ok: boolean; degraded: boolean; latency_ms: number; model_count: number }
-export async function getCentralProviders(
-  config: ApiConfig,
-): Promise<{ providers: CentralProvider[]; dry_cheap: string[]; summary: string }> {
-  return apiFetch(config, '/central/providers')
-}
-
-/** Jarvis Mind-hub (Centralen som ÉT samlingspunkt). Uden section → index af alle faner.
- *
- *  `tabs` bærer undertab-strukturen fra hub-indexet (tom for sektioner uden). Den
- *  kommer fra serveren i stedet for at være hardcodet her: ellers ville fane-træet
- *  bo to steder og kunne drive fra hinanden. */
-export interface MindTabEntry { tab: string; label: string }
-export interface MindIndexEntry {
-  section: string
-  label: string
-  ready: boolean
-  tabs?: MindTabEntry[]
-}
-export async function getMindIndex(config: ApiConfig): Promise<{ index: MindIndexEntry[] }> {
-  return apiFetch(config, '/central/mind')
-}
-/** Én Jarvis Mind-sektions projektion (læst fra Centralens cachede kilde — ét ground truth).
- *  `tab` vælger en undertab (fx `mind` + `sjael`): hver gruppe er sin egen projektion, så
- *  payloaden bliver 2-36 KB i stedet for de 110 KB hele surfaces-dicten fylder. */
-export async function getMindSection(
-  config: ApiConfig, section: string, tab?: string,
-): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams({ section })
-  if (tab) q.set('tab', tab)
-  return apiFetch(config, `/central/mind?${q.toString()}`)
-}
-
-export interface MatrixKarakterUdfald {
-  outcome: string
-  tekst: string
-  tone: 'ok' | 'warn' | 'bad' | 'neutral' | 'ukendt'
-}
-export interface MatrixKarakter {
-  name: string
-  funktion: string
-  priority: number
-  cooldown_minutes: number
-  effektiv_cooldown_minutes: number
-  last_run_at: string | null
-  udfald: MatrixKarakterUdfald | null
-  udfald_at: string | null
-}
-export interface MatrixKarakterer {
-  active: boolean
-  tempo: number
-  antal: number
-  karakterer: MatrixKarakter[]
-}
-/** Matrix-karaktererne, filtreret ud af cadence-registret SERVER-SIDE (listen
- *  hardkodes aldrig her — se core/services/matrix_karakterer.py). */
-export async function getMatrixKarakterer(config: ApiConfig): Promise<MatrixKarakterer> {
-  return apiFetch(config, '/mc/matrix-karakterer')
-}
-
-const BESLUTNINGS_RUTER: Record<string, string> = {
-  'initiative:approve': '/mc/initiatives/{id}/approve',
-  'initiative:reject': '/mc/initiatives/{id}/reject',
-  'life_project:endorse': '/mc/life-projects/{id}/endorse',
-  'life_project:abandon': '/mc/life-projects/{id}/abandon',
-}
-
-/**
- * Svar på ét af Jarvis' egne forslag.
- *
- * Ruterne har eksisteret hele tiden; der var bare ingen knap, og 31 initiativer
- * udløb ubesvarede. Serveren svarer HTTP 200 med `ok: false` når id'et er væk
- * (typisk udløbet mens fanen stod åben) — derfor afgør `ok`, ikke status-koden.
- */
-export async function actOnDecision(
-  config: ApiConfig, kind: string, id: string, action: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const skabelon = BESLUTNINGS_RUTER[`${kind}:${action}`]
-  if (!skabelon) return { ok: false, error: `${action} findes ikke for ${kind}` }
-  const raw = await apiFetch<{ ok?: unknown; error?: unknown }>(
-    config, skabelon.replace('{id}', encodeURIComponent(id)), { method: 'POST' },
-  )
-  return { ok: raw.ok === true, error: typeof raw.error === 'string' ? raw.error : undefined }
-}
-
-/** SSE-live-feed af nerve-fyringer (ægte realtid). fetch-baseret (EventSource kan ikke
- *  sende Authorization). onItem pr. fyring. Returnér {abort}. */
-export function streamCentral(
-  config: ApiConfig,
-  onItem: (item: CentralFeedItem) => void,
-  onError?: () => void,
-): { abort: () => void } {
-  const ctrl = new AbortController()
-  const run = async () => {
-    const url = new URL('/central/stream', config.apiBaseUrl).toString()
-    const headers: Record<string, string> = { Accept: 'text/event-stream' }
-    if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
-    let resp: Response
-    try { resp = await fetch(url, { headers, signal: ctrl.signal }) } catch { onError?.(); return }
-    if (!resp.ok || !resp.body) { onError?.(); return }
-    const reader = resp.body.getReader()
-    const dec = new TextDecoder()
-    let buf = ''
-    try {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buf += dec.decode(value, { stream: true })
-        let i: number
-        while ((i = buf.indexOf('\n\n')) !== -1) {
-          const block = buf.slice(0, i); buf = buf.slice(i + 2)
-          for (const line of block.split('\n')) {
-            if (line.startsWith('data:')) {
-              try { onItem(JSON.parse(line.slice(5).trim()) as CentralFeedItem) } catch { /* skip */ }
-            }
-          }
-        }
-      }
-    } catch { /* aborted/network */ } finally {
-      try { reader.releaseLock() } catch { /* noop */ }
-      onError?.()
-    }
-  }
-  void run()
-  return { abort: () => ctrl.abort() }
-}
-
-export interface CentralNerveDetail {
-  nerve: string; cluster: string; security: boolean; location: string
-  enabled: boolean; recent: CentralFeedItem[]
-}
-export async function getCentralNerve(config: ApiConfig, nerve: string): Promise<CentralNerveDetail> {
-  return apiFetch<CentralNerveDetail>(config, `/central/nerve/${encodeURIComponent(nerve)}`)
-}
-export async function toggleCentralNerve(config: ApiConfig, nerve: string, enabled: boolean): Promise<unknown> {
-  return apiFetch(config, `/central/nerve/${encodeURIComponent(nerve)}/toggle?enabled=${enabled}`, { method: 'POST' })
-}
-
-export type FollowEndReason = 'terminal' | 'idle' | 'reconcile' | 'error'
-
-export interface FollowRunControl {
-  abort(): void
-  getOffset(): number
-  getRunId(): string | null
-}
-
-/** Passiv GET-follow med global frame-cursor. Starter aldrig et model-run. */
-export function followRun(
-  config: ApiConfig,
-  sessionId: string,
-  onEvent: (ev: import('./sseProtocol').StreamEvent) => void,
-  onDone: (reason: FollowEndReason) => void,
-  runId?: string | null,
-): FollowRunControl {
-  let ctrl: AbortController | null = null
-  let aborted = false
-  let generation = 0
-  let offset = 0
-  let currentRunId = runId ?? null
-  let finished = false
-  let attempt = 0
-
-  const finish = (reason: FollowEndReason) => {
-    if (finished || aborted) return
-    finished = true
-    onDone(reason)
-  }
-  const pause = (ms: number, myGeneration: number) => new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(!aborted && generation === myGeneration), ms)
-    if (aborted) { clearTimeout(timer); resolve(false) }
-  })
-
-  const run = async () => {
-    while (!aborted && !finished) {
-      const myGeneration = ++generation
-      ctrl = new AbortController()
-      const path = currentRunId
-        ? `/chat/runs/${encodeURIComponent(currentRunId)}/subscribe?from_idx=${offset}`
-        : `/chat/sessions/${encodeURIComponent(sessionId)}/live`
-      const url = new URL(path, config.apiBaseUrl).toString()
-      const headers: Record<string, string> = { Accept: 'text/event-stream' }
-      if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
-      let resp: Response
-      try {
-        resp = await fetch(url, { method: 'GET', headers, signal: ctrl.signal })
-      } catch {
-        if (aborted || generation !== myGeneration) return
-        attempt += 1
-        if (attempt > 6) { finish('error'); return }
-        if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
-        continue
-      }
-      if (aborted || generation !== myGeneration) return
-      const responseRunId = resp.headers.get('x-run-id')
-      if (responseRunId) currentRunId = responseRunId
-      if (resp.status === 204) { finish('idle'); return }
-      if (resp.status === 404 || resp.status === 410) { finish('reconcile'); return }
-      if (resp.status === 401 || resp.status === 403) {
-        if (resp.status === 401) reportUnauthorized()
-        finish('error')
-        return
-      }
-      if (resp.status === 503) {
-        attempt += 1
-        if (attempt > 6) { finish('error'); return }
-        if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
-        continue
-      }
-      if (!resp.ok || !resp.body) { finish('error'); return }
-
-      const reader = resp.body.getReader()
-      const dec = new TextDecoder()
-      let buf = ''
-      let sawStop = false
-      try {
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          if (aborted || generation !== myGeneration) return
-          buf += dec.decode(value, { stream: true })
-          let i: number
-          while ((i = buf.indexOf('\n\n')) !== -1) {
-            const block = buf.slice(0, i); buf = buf.slice(i + 2)
-            if (!block.trim()) continue
-            let data = ''
-            for (const line of block.split('\n')) {
-              if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).trimStart()
-            }
-            if (!data) continue
-            let event: import('./sseProtocol').StreamEvent
-            try { event = JSON.parse(data) as import('./sseProtocol').StreamEvent } catch { continue }
-            if (aborted || generation !== myGeneration) return
-            if (event.type === 'system_event' && event.kind === 'relay_gap') {
-              const raw = event as unknown as { resume_idx?: unknown; payload?: { resume_idx?: unknown } }
-              const resume = Number(raw.resume_idx ?? raw.payload?.resume_idx)
-              if (Number.isFinite(resume) && resume >= 0) offset = resume
-            } else if (event.type !== 'ping') {
-              offset += 1
-            }
-            // Nyt autoritativt indhold beviser fremgang. Retry-loftet beskytter
-            // mod en ubrudt fejlspiral, ikke mod mange adskilte netværksbrud i
-            // et langt run.
-            if (event.type !== 'ping') attempt = 0
-            onEvent(event)
-            if (event.type === 'message_stop') {
-              sawStop = true
-              finish('terminal')
-              break
-            }
-          }
-          if (sawStop) break
-        }
-      } catch {
-        if (aborted || generation !== myGeneration) return
-      } finally {
-        try { reader.releaseLock() } catch { /* noop */ }
-      }
-      if (sawStop || finished || aborted) return
-      attempt += 1
-      if (attempt > 6) { finish('error'); return }
-      if (!await pause(Math.min(250 * 2 ** (attempt - 1), 5000), myGeneration)) return
-    }
-  }
-  void run()
-  return {
-    abort: () => {
-      if (aborted) return
-      aborted = true
-      generation += 1
-      ctrl?.abort()
-    },
-    getOffset: () => offset,
-    getRunId: () => currentRunId,
-  }
 }
 
 /** Kontekst-tærskler til composer-ringen (#9). compact_at = autocompact-punkt. */
@@ -1562,35 +1153,6 @@ export async function pingServer(config: ApiConfig): Promise<number | null> {
   } finally {
     clearTimeout(timer)
   }
-}
-
-/** Navnet paa den WS-subprotokol der baerer tokenet. Skal matche
- *  `core/runtime/ws_auth.SUBPROTOKOL` og web-UI'ens `WS_SUBPROTOKOL`. */
-export const WS_SUBPROTOKOL = 'jarvis-bearer'
-
-/**
- * Aabn event-socketen MED legitimation.
- *
- * `/ws` var uden auth indtil 15/9-2026 og streamede hele event-bussen —
- * indre stemme, raesonnements-konklusioner, private_brain — til enhver der
- * forbandt. Middlewaren er `app.middleware("http")`, saa WebSockets gik uden
- * om den helt.
- *
- * Tokenet gaar ad subprotokollen og ikke som `?token=`: uvicorns adgangslog
- * skriver hele stien med query, saa hver forbindelse ville laegge et gyldigt
- * token i journalen. Browsere kan ikke saette headers paa en WebSocket, men
- * de kan saette denne.
- *
- * Samlet ét sted fordi der er TRE kaldesteder i desk. Tre kopier ville drive
- * fra hinanden, og den ene der blev glemt ville fejle tavst — socketen falder
- * tilbage til polling, saa intet ser i stykker ud.
- */
-export function openEventSocket(config: ApiConfig): WebSocket {
-  const url = config.apiBaseUrl.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws'
-  const token = (config.authToken || '').trim()
-  return token
-    ? new WebSocket(url, [WS_SUBPROTOKOL, token])
-    : new WebSocket(url)
 }
 
 /**

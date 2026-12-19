@@ -68,6 +68,7 @@ class RoutineRuntime:
             self._stop.wait(self.poll_seconds)
 
     def _reconciler_loop(self) -> None:
+        pause_cursor = ''
         while not self._stop.is_set():
             try:
                 self.reconciler.reconcile_once()
@@ -81,6 +82,14 @@ class RoutineRuntime:
                 # næste forekomst afgørlig på stedet.
                 logger.warning("routine reconciliation failed: %s: %s",
                                type(exc).__name__, exc, exc_info=True)
+            try:
+                from core.services.routine_pause_reconciliation import reconcile_batch
+
+                pause_cursor, _ = reconcile_batch(pause_cursor, should_stop=self._stop.is_set)
+            except Exception:
+                # The pilot's schema may be absent and errors may contain
+                # private data. No recovery is attempted outside its gates.
+                pause_cursor = ''
             try:
                 self.reconciler.sweep_retention()
             except Exception as exc:

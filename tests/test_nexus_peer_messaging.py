@@ -452,6 +452,68 @@ def test_proof_message_cannot_expand_recipients_mandate(isolated_nexus, monkeypa
 
 
 # ── MANDATORY PROOF 2: Reply-loop guard catches a runaway loop ───────────
+def test_long_lived_thread_can_continue_and_keeps_reply_history(isolated_nexus):
+    seed = peer.send_message(_m(CHATGPT), recipient_principal=CLAUDE, message_type="question",
+                             summary="start", idempotency_key="long-0", now=10000.0)
+    assert seed["status"] == "ok"
+    last_id = seed["message_id"]
+    thread_id = seed["thread_id"]
+    ids = [last_id]
+    for turn in range(1, 31):
+        sender, recipient = (CLAUDE, CHATGPT) if turn % 2 else (CHATGPT, CLAUDE)
+        result = peer.send_message(_m(sender), recipient_principal=recipient, message_type="followup",
+                                   summary=f"turn {turn}", reply_to=last_id,
+                                   idempotency_key=f"long-{turn}", now=10000.0 + 301 * turn)
+        assert result["status"] == "ok", (turn, result)
+        assert result["thread_id"] == thread_id
+        last_id = result["message_id"]
+        ids.append(last_id)
+    stored = nexus_inbox._load()
+    assert all(mid in stored for mid in ids)
+    assert stored[last_id]["reply_depth"] == 30
+    assert stored[last_id]["reply_to"] == ids[-2]
+
+
+def test_deep_thread_still_blocks_a_rapid_reply_loop(isolated_nexus):
+    previous = peer.send_message(_m(CHATGPT), recipient_principal=CLAUDE, message_type="question",
+                                 summary="start", idempotency_key="deep-0", now=20000.0)
+    assert previous["status"] == "ok"
+    for turn in range(1, 16):
+        sender, recipient = (CLAUDE, CHATGPT) if turn % 2 else (CHATGPT, CLAUDE)
+        previous = peer.send_message(_m(sender), recipient_principal=recipient, message_type="followup",
+                                     summary="slow", reply_to=previous["message_id"],
+                                     idempotency_key=f"deep-{turn}", now=20000.0 + 301 * turn)
+        assert previous["status"] == "ok"
+    for turn in range(16, 22):
+        sender, recipient = (CLAUDE, CHATGPT) if turn % 2 else (CHATGPT, CLAUDE)
+        result = peer.send_message(_m(sender), recipient_principal=recipient, message_type="followup",
+                                   summary="rapid", reply_to=previous["message_id"],
+                                   idempotency_key=f"deep-{turn}", now=20000.0 + 301 * 15 + turn - 15)
+        if result["status"] != "ok":
+            break
+        previous = result
+    assert result["code"] == "reply_loop_blocked"
+
+
+def test_long_reply_ancestry_scan_is_bounded_and_preserves_depth():
+    class CountingStore(dict):
+        calls = 0
+
+        def get(self, key, default=None):
+            self.calls += 1
+            return super().get(key, default)
+
+    store = CountingStore({
+        str(i): {"message_id": str(i), "reply_to": str(i - 1) if i else "",
+                 "reply_depth": i, "created_at": 1.0, "thread_id": "thread"}
+        for i in range(600)
+    })
+    depth, hops, error = peer._check_reply_loop(store, CHATGPT, "thread", store["599"],
+                                                auto_reply=False, now=10000.0)
+    assert error is None and hops == 0 and depth == 600
+    assert store.calls <= peer.MAX_REPLY_ANCESTRY_SCAN
+
+
 def test_proof_reply_loop_guard_catches_auto_reply_chain_and_unflagged_ping_pong_loop(isolated_nexus, monkeypatch):
     """PROOF 2:
     (a) Explicit auto-reply chain: M1 triggers auto-reply M2 (allowed once, wake notification suppressed),

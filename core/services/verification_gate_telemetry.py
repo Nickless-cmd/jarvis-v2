@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shlex
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -134,11 +135,46 @@ def _target_at_or_under(target: str, warned_target: str) -> bool:
         return False
     target = _norm_target(target).rstrip("/") or "/"
     warned_target = _norm_target(warned_target).rstrip("/") or "/"
+    # Relative file targets from this repository are comparable to absolute
+    # repo paths; leave service names and URLs on their existing semantics.
+    if target.startswith("/") != warned_target.startswith("/"):
+        relative = warned_target if target.startswith("/") else target
+        if ("/" in relative or "." in relative) and "://" not in relative:
+            from core.runtime.config import PROJECT_ROOT
+            absolute = os.path.normpath(os.path.join(str(PROJECT_ROOT), relative))
+            if target.startswith("/"):
+                warned_target = absolute
+            else:
+                target = absolute
     if target == warned_target:
         return True
     if warned_target == "/":
         return target.startswith("/")
     return target.startswith(f"{warned_target}/")
+
+
+def _shell_read_target(payload: dict[str, Any]) -> str:
+    """Infer only simple successful absolute-path reads; never execute commands.
+
+    Historical events omit cwd and can be truncated, so relative paths,
+    shell expansions, operators and multi-command pipelines are ambiguous.
+    This is a separate read proxy, not a strict verification.
+    """
+    from core.tools.tool_call_telemetry import COMMAND_GRAENSE
+    if payload.get("tool") not in _SHELL_TOOLS or payload.get("exit_code") != 0:
+        return ""
+    command = payload.get("command")
+    if not isinstance(command, str) or not command or len(command) >= COMMAND_GRAENSE:
+        return ""
+    if any(c in command for c in "\n\r;|&<>$`*?[]{}"):
+        return ""
+    try:
+        words = shlex.split(command)
+    except ValueError:  # an incomplete shell token cannot identify a read target
+        return ""
+    if len(words) != 2 or words[0] not in {"cat", "head", "tail"}:
+        return ""
+    return _norm_target(words[1]) if words[1].startswith("/") else ""
 
 
 def record_surface(
@@ -228,7 +264,11 @@ def record_verify_event(
                 s["reacted_at"] = now.isoformat()
                 need_latency = False
                 changed = True
-            if need_heed and not s.get("resolved") and wanted in (s.get("targets") or []):
+            same_target = any(
+                _target_at_or_under(wanted, warned) and _target_at_or_under(warned, wanted)
+                for warned in (s.get("targets") or [])
+            )
+            if need_heed and not s.get("resolved") and same_target:
                 s["resolved"] = True
                 s["heeded_by"] = tool
                 s["heeded_at"] = now.isoformat()
@@ -403,6 +443,7 @@ def measure_outcome_axis(
         "unmeasurable": 0,
         "unmeasurable_rate": None,
         "verified": 0,
+        "shell_read_matches": 0,
         "rate": None,
         "per_horizon": {int(h): 0 for h in horizons_minutes},
         "cross_tab": {},
@@ -454,6 +495,7 @@ def measure_outcome_axis(
     oldest = min(s["at"] for s in surfaces)
     newest = max(s["at"] for s in surfaces) + timedelta(minutes=max(horizons_minutes))
     verifies: list[tuple[datetime, str]] = []
+    shell_reads: list[tuple[datetime, str]] = []
     try:
         with connect() as conn:
             rows = conn.execute(
@@ -476,6 +518,12 @@ def measure_outcome_axis(
                 continue
             if str(payload.get("status") or "") != "ok":
                 continue
+            shell_target = _shell_read_target(payload)
+            if shell_target:
+                try:
+                    shell_reads.append((datetime.fromisoformat(str(created_at)), shell_target))
+                except ValueError:  # an unparseable timestamp cannot be ordered
+                    continue
             if str(payload.get("tool") or "") not in _strict:
                 continue
             target = _norm_target(_event_target(payload))
@@ -533,6 +581,18 @@ def measure_outcome_axis(
 
     outcome_horizon = min(_OUTCOME_HORIZON_MINUTES, widest)
     matched_outcome = _match(outcome_horizon)
+    # Separate proxy: at most one warning per observed simple shell read.
+    shell_reads.sort()
+    used_shell_reads: set[int] = set()
+    shell_read_matches = 0
+    for surface in sorted(surfaces, key=lambda s: s["at"]):
+        for j, (at, target) in enumerate(shell_reads):
+            if j in used_shell_reads or not surface["at"] < at <= surface["at"] + timedelta(minutes=outcome_horizon):
+                continue
+            if any(_target_at_or_under(target, warned) for warned in surface["targets"]):
+                used_shell_reads.add(j)
+                shell_read_matches += 1
+                break
     for h in sorted(horizons_minutes):
         per_horizon[int(h)] = len(_match(h))
     deltas = sorted(matched_outcome.values())
@@ -566,6 +626,7 @@ def measure_outcome_axis(
         "unmeasurable": unmeasurable,
         "unmeasurable_rate": round(unmeasurable / total, 3),
         "verified": verified,
+        "shell_read_matches": shell_read_matches,
         "rate": round(verified / measurable, 3) if measurable else None,
         "per_horizon": per_horizon,
         "cross_tab": cross,

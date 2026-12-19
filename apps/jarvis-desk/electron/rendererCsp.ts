@@ -59,3 +59,22 @@ export function rendererCsp({ development, connectOrigins, widgetNonce }: {
     connect,
   ]
 }
+
+/** Afgør om en subframe-navigation i Electron (`will-frame-navigate`) må tillades.
+ *
+ *  En sandboxet `srcdoc`-widget har uigennemsigtig origin (`initiator === 'null'`).
+ *  Den må indlæse sit eget `about:srcdoc`, men aldrig navigere sig selv til
+ *  eksterne URL'er, `'self'`, `blob:`, `data:` eller `file:`. Rendererens egne
+ *  `blob:`-frames (FilPreview PDF) tillades kun når initiatoren ikke er `'null'`. */
+export function erTilladtSubframeNavigation(details: {
+  isMainFrame: boolean
+  url: string
+  initiator?: string | null
+}): boolean {
+  if (details.isMainFrame) return true
+  const url = (details.url || '').trim().toLowerCase()
+  if (url === 'about:srcdoc') return true
+  const initiator = (details.initiator || '').trim().toLowerCase()
+  if (url.startsWith('blob:') && initiator !== '' && initiator !== 'null') return true
+  return false
+}

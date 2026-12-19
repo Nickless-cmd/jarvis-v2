@@ -81,18 +81,28 @@ export interface SessionContextValue {
 
 export const SessionContext = createContext<SessionContextValue | null>(null)
 
-export function SessionProvider({
+type SessionProviderProps = {
+  children: ReactNode
+  config: { apiBaseUrl: string; authToken: string | null }
+  onRestore?: (surface: 'chat' | 'code') => void
+}
+
+export function SessionProvider(props: SessionProviderProps) {
+  // Remount the entire session subtree when its authority changes. The key is
+  // an opaque counter, never a credential, and old requests cannot repopulate
+  // the new provider instance.
+  const scope = useRef({ baseUrl: props.config.apiBaseUrl, token: props.config.authToken, generation: 0 })
+  if (scope.current.baseUrl !== props.config.apiBaseUrl || scope.current.token !== props.config.authToken) {
+    scope.current = { baseUrl: props.config.apiBaseUrl, token: props.config.authToken, generation: scope.current.generation + 1 }
+  }
+  return <ScopedSessionProvider key={scope.current.generation} {...props} />
+}
+
+function ScopedSessionProvider({
   children,
   config,
   onRestore,
-}: {
-  children: ReactNode
-  config: { apiBaseUrl: string; authToken: string | null }
-  /** Kaldes ÉN gang ved opstart naar en gemt samtale gendannes, med den flade
-   *  den hoerer til. Uden den aabnede en kode-session i chat-fladen, og saa saa
-   *  det ud som om miljoe-panelet var vaek. */
-  onRestore?: (surface: 'chat' | 'code') => void
-}) {
+}: SessionProviderProps) {
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<LocalMessage[]>([])
@@ -100,6 +110,13 @@ export function SessionProvider({
   const [loadFejl, setLoadFejl] = useState('')
   const [ikkeDelt, setIkkeDelt] = useState(false)
   const lastListLoadAtRef = useRef(0)
+  // A response belongs to the exact session and credentials that started it.
+  // Increment also when returning to a previous scope (A → B → A).
+  const historyScopeRef = useRef({ activeId, baseUrl: config.apiBaseUrl, token: config.authToken, generation: 0 })
+  const oldHistoryScope = historyScopeRef.current
+  if (oldHistoryScope.activeId !== activeId || oldHistoryScope.baseUrl !== config.apiBaseUrl || oldHistoryScope.token !== config.authToken) {
+    historyScopeRef.current = { activeId, baseUrl: config.apiBaseUrl, token: config.authToken, generation: oldHistoryScope.generation + 1 }
+  }
 
   const loadSessions = useCallback(async () => {
     lastListLoadAtRef.current = Date.now()
@@ -116,6 +133,7 @@ export function SessionProvider({
   // genindlæser (og dermed wiper optimistiske/streamede beskeder) når ChatView
   // re-kalder select for en session vi allerede har — fx en netop oprettet.
   const loadedRef = useRef<string | null>(null)
+  const selectGenerationRef = useRef(0)
   const etagBySessionRef = useRef(new Map<string, string>())
 
   // Init: hent session-listen (til sidebar).
@@ -200,6 +218,8 @@ export function SessionProvider({
     // rydde det — kun et bevidst valg.
     afvistRef.current.delete(id)
     if (loadedRef.current === id) return // allerede loaded → behold lokale beskeder
+    const selectGeneration = ++selectGenerationRef.current
+    const isCurrentSelection = () => selectGenerationRef.current === selectGeneration && loadedRef.current === id
     const prevLoaded = loadedRef.current
     loadedRef.current = id
     // Ægte skift fra en ANDEN session → ryd den gamles beskeder først.
@@ -211,13 +231,16 @@ export function SessionProvider({
       // Merge med NUVÆRENDE lokale beskeder (ikke []) — så en optimistisk
       // besked tilføjet imens overlever (mergeServer bevarer optimistic_user).
       .then(({ messages: server, etag }) => {
+        if (!isCurrentSelection()) return
         if (etag) etagBySessionRef.current.set(id, etag)
-        setMessages((prev) => mergeServer(prev, server))
+        setMessages((prev) => isCurrentSelection() ? mergeServer(prev, server) : prev)
       })
       // Uden denne stod samtalen TOM naar hentningen fejlede — nøjagtig som en
       // ny samtale. Vi rydder loadedRef igen, saa «Prøv igen» faktisk henter
       // paa ny i stedet for at ramme «allerede loaded»-genvejen ovenfor.
       .catch((e: unknown) => {
+        if (!isCurrentSelection()) return
+        setLoading(false)
         loadedRef.current = prevLoaded
         // 403 = «ikke din samtale». Det er ikke en manglende hentning der kan
         // prøves igen — det er et nej. Vi siger det som det er, og mærker
@@ -239,7 +262,7 @@ export function SessionProvider({
         }
         setLoadFejl('Samtalens beskeder kunne ikke hentes. Det du ser her er ikke hele samtalen.')
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (isCurrentSelection()) setLoading(false) })
   }, [config])
 
   const genindlaes = useCallback(() => {
@@ -302,15 +325,19 @@ export function SessionProvider({
   const refreshActiveSession = useCallback(async () => {
     if (!activeId) return
     if (afvistRef.current.has(activeId)) return // afvist → spørg ikke igen
+    const scope = historyScopeRef.current
+    const isCurrent = () => historyScopeRef.current === scope && scope.activeId === activeId &&
+      scope.baseUrl === config.apiBaseUrl && scope.token === config.authToken
     const etag = etagBySessionRef.current.get(activeId)
     try {
       const snapshot = etag
         ? await getSession(config, activeId, { ifNoneMatch: etag })
         : await getSession(config, activeId)
-      if (!snapshot) return
+      if (!snapshot || !isCurrent()) return
       if (snapshot.etag) etagBySessionRef.current.set(activeId, snapshot.etag)
-      setMessages((local) => mergeServer(local, snapshot.messages))
+      setMessages((local) => isCurrent() ? mergeServer(local, snapshot.messages) : local)
     } catch (e) {
+      if (!isCurrent()) return
       // 403 = «ikke din samtale». Det er ikke en netværksfejl der går over, og
       // det skal ikke se ud som om samtalen er tom. Vi viser den ægte besked og
       // stopper pollingen af netop denne samtale.

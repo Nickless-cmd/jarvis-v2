@@ -100,17 +100,20 @@ def test_fremmed_dokument_erklaeres_doedt_og_slipper_ikke_igennem_uden_csp(doc):
     assert "evil.example" not in ud
 
 
-def test_fragment_pakkes_med_csp_og_normalisering_er_idempotent():
-    en = normalisér(_blok('<p id="x">hej</p>'))
-    assert CSP in _html_ud(en)
+def test_html_i_chat_afvises_selv_om_fragment_kan_pakkes():
+    fragment = '<p id="x">hej</p>'
+    assert CSP in pak(fragment, luft=False)
+    en = normalisér(_blok(fragment))
+    assert en == _DEGRADERET and fragment not in en
     to = normalisér(en)
     assert to == en  # kan køre to gange uden at ødelægge fladen
 
 
-def test_pakket_dokument_med_video_data_uri_baeres():
+def test_video_data_uri_pakkes_men_afvises_i_chat():
     frag = '<video controls src="data:video/mp4;base64,AAAA"></video>'
-    ud = _html_ud(normalisér(_blok(frag)))
+    ud = pak(frag, luft=False)
     assert frag in ud and "media-src data:" in ud
+    assert normalisér(_blok(ud)) == _DEGRADERET
 
 
 # ── Tilstedeværelse i det sæt modellen faktisk får ───────────────────────────
@@ -140,13 +143,13 @@ def test_html_flade_fejler_lukket_naar_guarden_kaster(monkeypatch):
     import core.services.jarvis_ui_guard as g
     from core.tools.surface_tools import _byg_flade_blok
 
-    def _kast(_t):
+    def _kast(_t, **_kwargs):
         raise RuntimeError("guard nede")
 
-    monkeypatch.setattr(g, "normalisér", _kast)
+    monkeypatch.setattr(g, "_normalisér_indre", _kast)
     blok, fejl = _byg_flade_blok("html", {"html": "<p>x</p>"})
     assert blok is None and fejl
 
-    # data-typer er stadig acceptabel præsentationsfallback
+    # Uvaliderede dataflader må heller ikke frigives ved guardfejl.
     blok2, fejl2 = _byg_flade_blok("chart", {"title": "t", "points": [1, 2]})
-    assert blok2 is not None and fejl2 == ""
+    assert blok2 is None and fejl2

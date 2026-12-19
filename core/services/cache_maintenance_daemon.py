@@ -95,6 +95,13 @@ def tick_cache_maintenance_daemon() -> dict[str, object]:
         except Exception:
             pass
 
+        # Expired scoped render evidence must not accumulate while idle.
+        try:
+            from core.services.flade_late_tickets import prune_expired as prune_render_tickets
+            prune_render_tickets()
+        except Exception as exc:
+            _log.warning("render-ticket-oprydning fejlede: %s", type(exc).__name__)
+
         # Kadence-journalen havde en prune-funktion der KUN blev kaldt fra en
         # test. Målt 16/11-2026: 231.645 rækker og ~19.000/dag, nul
         # produktionskald — samme figur som `cheap_lane_route_decisions`, der

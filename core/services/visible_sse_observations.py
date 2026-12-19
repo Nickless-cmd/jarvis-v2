@@ -54,6 +54,8 @@ def _live_udgivne_blokke(tool_use_id: str, allerede_sendt: set[str]) -> list[dic
         # 7/10-2026: send ALT turen udgav, ikke kun billeder. En widget er
         # `text/html` → typen `file`, og den blev droppet netop her.
         noegle = str(b.get("attachment_id") or b.get("url") or b.get("filename") or "")
+        if b == {'type': 'text', 'text': 'MCP App er midlertidigt utilgængelig.'}:
+            noegle = '__mcp_app_unavailable__'
         if not noegle or noegle in allerede_sendt:
             continue
         allerede_sendt.add(noegle)

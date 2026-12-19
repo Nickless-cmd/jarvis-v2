@@ -2,9 +2,49 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Callable, Iterator
 
 logger = logging.getLogger(__name__)
+
+_DISPATCH_PROBE: ContextVar[list[str] | None] = ContextVar("tool_dispatch_probe", default=None)
+
+
+@contextmanager
+def track_dispatch() -> Iterator[list[str]]:
+    """Saml navnene på de handlere der blev startet inden for blokken.
+
+    En tom liste beviser at kaldet blev afvist FØR nogen handler kørte, og
+    dermed uden effekt. Listen deles med worker-tråde (kopieret context).
+    """
+    startede: list[str] = []
+    token = _DISPATCH_PROBE.set(startede)
+    try:
+        yield startede
+    finally:
+        _DISPATCH_PROBE.reset(token)
+
+
+def mark_dispatched(name: str) -> None:
+    """Kaldes umiddelbart før en handler startes."""
+    startede = _DISPATCH_PROBE.get()
+    if startede is not None:
+        startede.append(name)
+
+
+def _dm_denial(name: str = '') -> dict[str, Any] | None:
+    # None means this call did not originate from a bound DM. An empty
+    # principal means the binding was revoked or cannot be revalidated.
+    from core.services.discord_dm_authority import principal
+    dm_principal = principal()
+    if dm_principal == '':
+        return {'status': 'error', 'error': 'Samtalens adgang kan ikke længere verificeres.'}
+    # This pilot has no general audience/effect contract. Permit only the
+    # scoped, minimised attachment listing; every other tool is unavailable.
+    if dm_principal is not None and name != 'list_attachments':
+        return {'status': 'error', 'error': 'Dette værktøj er endnu ikke tilgængeligt sikkert i samtalen.'}
+    return None
 
 
 def _publish_undispatched(name: str, arguments: dict[str, Any], result: dict[str, Any]) -> None:
@@ -27,6 +67,10 @@ def _with_hooks(name: str, arguments: dict[str, Any], execute: Callable[[], dict
     def marked_execute() -> dict[str, Any]:
         nonlocal started
         started = True
+        denied = _dm_denial(name)
+        if denied is not None:
+            _publish_undispatched(name, arguments, denied)
+            return denied
         return execute()
 
     result = execute_with_hooks(name, arguments, marked_execute)
@@ -50,6 +94,11 @@ def execute_tool_call(
     internal: bool,
 ) -> dict[str, Any]:
     """Run the pre-dispatch contract and the post-dispatch observation once."""
+    denied = _dm_denial(name)
+    if denied is not None:
+        if not internal:
+            _publish_undispatched(name, arguments, denied)
+        return denied
     try:
         from core.services import tool_contract_shadow as contract_shadow
 
@@ -70,6 +119,9 @@ def execute_tool_call(
         pass
 
     if internal:
+        denied = _dm_denial(name)
+        if denied is not None:
+            return denied
         return execute()
 
     # Chat Mode B+: direkte executor-kald i Chat-scope naar heller ikke shell/
@@ -118,7 +170,15 @@ def execute_force_tool_call(
     internal: bool,
 ) -> dict[str, Any]:
     """Lifecycle and observation gateway for the autonomous/approved path."""
+    denied = _dm_denial(name)
+    if denied is not None:
+        if not internal:
+            _publish_undispatched(name, arguments, denied)
+        return denied
     if internal:
+        denied = _dm_denial(name)
+        if denied is not None:
+            return denied
         return execute()
 
     blokeret = _genstart_afvisning(name, arguments)

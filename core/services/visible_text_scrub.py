@@ -121,7 +121,13 @@ def fjern_interne_markoerer(tekst: str) -> str:
     return _fjern_markoerer_faerdig(tekst)
 
 
-def _fjern_markoerer_faerdig(tekst: str) -> str:
+def _fjern_markoerer_faerdig(
+    tekst: str,
+    *,
+    ved_start: bool = True,
+    sidste_tegn: str = "",
+    hale_fra_note: bool = False,
+) -> str:
     """Færdigtekst-rensning uden startfilter; bruges efter streamens start."""
     if not tekst:
         return tekst
@@ -129,16 +135,91 @@ def _fjern_markoerer_faerdig(tekst: str) -> str:
     # paa samme funktion er det eneste der garanterer at det brugeren SER under
     # streaming, og det der GEMMES bagefter, er den samme tekst — to
     # implementeringer ville droppe ud af sync ved foerste saerlige tilfaelde.
-    klar, hale = fjern_interne_markoerer_stroem(tekst)
-    if _foerste_markoer(hale) >= 0:
-        hale = hale[: _foerste_markoer(hale)]  # uafsluttet note i halen er støj
-    return _ryd_tomrum(klar + hale)
+    klar, hale, note_i_hale = _skrub_stroem(
+        tekst,
+        ved_start=ved_start,
+        sidste_tegn=sidste_tegn,
+        hale_fra_note=hale_fra_note,
+    )
+    if klar:
+        sidste_tegn = klar[-1]
+        ved_start = False
+    j = _foerste_markoer(hale)
+    if j >= 0:
+        # Uafsluttet note i halen er støj — fjern den og kun det tomrum der
+        # rørte ved den i slutningen.
+        hale = _splejs_tomrum(
+            hale[:j], "", ved_start=ved_start, ved_slut=True, sidste_tegn=sidste_tegn,
+        )
+        return klar + hale
+    if note_i_hale:
+        # Tomrum tilbage efter en fjernet note ved slutningen af svaret.
+        hale = _splejs_tomrum(
+            hale, "", ved_start=ved_start, ved_slut=True, sidste_tegn=sidste_tegn,
+        )
+    return klar + hale
+
+
+_EFTERSTILLET_TOMRUM = re.compile(r"([^\s]?)([ \t]+)\n")
+_HALETOMRUM = re.compile(r"[ \t\r\n]+$")
+_STARTTOMRUM = re.compile(r"^[ \t\r\n]+")
+
+
+def _fjern_efterstillet_tomrum(tekst: str) -> str:
+    """Fjerner mellemrum foran linjeskift, men bevarer markdowns haarde
+    linjeskift («tekst  \\n»: mindst to mellemrum efter et tegn) — de er
+    BETYDNING, ikke tomrum, og at fjerne dem aendrer hvordan svaret renderes."""
+    def _erstat(m: "re.Match[str]") -> str:
+        tegn, tomrum = m.group(1), m.group(2)
+        # Ved bufferens start er tegnet foran sendt i et tidligere delta (halen
+        # starter altid lige efter sidste ikke-tomme tegn) — derfor «er der et».
+        har_tegn = bool(tegn) or m.start() == 0
+        if har_tegn and tomrum.endswith("  ") and "\t" not in tomrum:
+            return m.group(0)
+        return tegn + "\n"
+    return _EFTERSTILLET_TOMRUM.sub(_erstat, tekst)
+
+
+def _splejs_tomrum(
+    foer: str,
+    efter: str,
+    *,
+    ved_start: bool,
+    ved_slut: bool,
+    sidste_tegn: str = "",
+) -> str:
+    """Ryd KUN tomrummet i sømmen hvor en intern markør blev fjernet.
+
+    Almindelig prosa uden markører passerer aldrig gennem denne funktion og
+    forbliver derfor byte-for-byte uændret (acceptkrav 33).
+    """
+    m_foer = _HALETOMRUM.search(foer)
+    venstre_ws = m_foer.group(0) if m_foer else ""
+    venstre_krop = foer[: m_foer.start()] if m_foer else foer
+
+    m_efter = _STARTTOMRUM.match(efter)
+    hoejre_ws = m_efter.group(0) if m_efter else ""
+    hoejre_krop = efter[m_efter.end():] if m_efter else efter
+
+    if not venstre_krop and ved_start:
+        return hoejre_krop
+    if not hoejre_krop and ved_slut:
+        return venstre_krop
+    mellem = venstre_ws + hoejre_ws
+    if not mellem:
+        return venstre_krop + hoejre_krop
+    anker = venstre_krop[-1] if venstre_krop else sidste_tegn
+    if anker:
+        renset = _klap_tomrum_sammen(anker + mellem)[1:]
+    else:
+        renset = _klap_tomrum_sammen(mellem)
+    return venstre_krop + renset + hoejre_krop
 
 
 def _ryd_tomrum(tekst: str) -> str:
     """Noten stod i sit eget afsnit. Fjerner man den, står der tre tomme
     linjer tilbage — et hul der ligner en fejl i svaret."""
-    tekst = re.sub(r"[ \t]+\n", "\n", tekst)
+    tekst = _fjern_efterstillet_tomrum(tekst)
     tekst = re.sub(r"\n{3,}", "\n\n", tekst)
     return tekst.strip()
 
@@ -164,6 +245,9 @@ class StroemSkrubber:
         self._start_hale = ""
         self._start_afgjort = False
         self._fjernede_starttid = False
+        self._har_udsendt = False
+        self._sidste_tegn = ""
+        self._hale_fra_note = False
 
     def foed(self, stykke: str) -> str:
         """Den del af `stykke` der trygt kan sendes videre nu."""
@@ -187,7 +271,15 @@ class StroemSkrubber:
     def _foed_krop(self, stykke: str) -> str:
         """Eksisterende markørfilter efter at outputtets start er afgjort."""
         self._hale += stykke or ""
-        klar, self._hale = fjern_interne_markoerer_stroem(self._hale)
+        klar, self._hale, self._hale_fra_note = _skrub_stroem(
+            self._hale,
+            ved_start=not self._har_udsendt,
+            sidste_tegn=self._sidste_tegn,
+            hale_fra_note=self._hale_fra_note,
+        )
+        if klar:
+            self._har_udsendt = True
+            self._sidste_tegn = klar[-1]
         if len(self._hale) > MAKS_NOTE:
             # Loftet. En aegte note er ~110 tegn og ALTID lukket; en «[» der
             # holder 600+ tegn er ikke en note, men den kan tie resten af
@@ -196,6 +288,10 @@ class StroemSkrubber:
             # vaek, for det er det Bjoern ikke skal se.
             frigivet = _uden_markoerord(self._hale)
             self._hale = ""
+            self._hale_fra_note = False
+            if frigivet:
+                self._har_udsendt = True
+                self._sidste_tegn = frigivet[-1]
             return klar + frigivet
         return klar
 
@@ -209,13 +305,88 @@ class StroemSkrubber:
                 self._fjernede_starttid = True
             if self._fjernede_starttid:
                 self._start_hale = self._start_hale.lstrip()
-            if not _muligt_tidsstempel_i_start(self._start_hale):
+            kandidat = self._start_hale.lstrip()
+            er_afbrudt_tid = bool(kandidat) and _muligt_tidsstempel_i_start(self._start_hale)
+            if not er_afbrudt_tid and self._start_hale:
                 klar = self._foed_krop(self._start_hale)
             self._start_hale = ""
             self._start_afgjort = True
-        rest = _fjern_markoerer_faerdig(self._hale)
+        rest = _fjern_markoerer_faerdig(
+            self._hale,
+            ved_start=not self._har_udsendt,
+            sidste_tegn=self._sidste_tegn,
+            hale_fra_note=self._hale_fra_note,
+        )
         self._hale = ""
+        self._hale_fra_note = False
+        if rest:
+            self._har_udsendt = True
+            self._sidste_tegn = rest[-1]
         return klar + rest
+
+
+def _skrub_stroem(
+    buffer: str,
+    *,
+    ved_start: bool = False,
+    sidste_tegn: str = "",
+    hale_fra_note: bool = False,
+) -> tuple[str, str, bool]:
+    """Indre strømskrubber der kun rører tomrum i sømmen efter fjernede noter."""
+    fjernede_i_kald = False
+    note_ved_halen = hale_fra_note
+    if hale_fra_note and buffer:
+        # Tidligere delta efterlod en fjernet note ved halens slutning; ryd
+        # overgangen ind i den tekst der nu er ankommet, så længe der er tale
+        # om selve sømmen i starten af bufferen.
+        m_start = _STARTTOMRUM.match(buffer)
+        if m_start and m_start.end() < len(buffer):
+            # Der er ankommet ikke-tomt indhold efter sømmen — medmindre det er
+            # endnu en note, som while-løkken nedenfor så rydder sammen med den.
+            if _foerste_markoer(buffer) != m_start.end():
+                buffer = _splejs_tomrum(
+                    "", buffer, ved_start=ved_start, ved_slut=False, sidste_tegn=sidste_tegn,
+                )
+                note_ved_halen = False
+
+    while True:
+        j = _foerste_markoer(buffer)
+        if j < 0:
+            break
+        slut = _slut_paa_note(buffer, j)
+        if slut is None:
+            break  # uafsluttet note — resten af bufferen holdes tilbage
+        fjernede_i_kald = True
+        efter = buffer[slut:]
+        if not efter.strip():
+            note_ved_halen = True
+        buffer = _splejs_tomrum(
+            buffer[:j],
+            efter,
+            ved_start=ved_start,
+            ved_slut=False,
+            sidste_tegn=sidste_tegn,
+        )
+
+    j = _foerste_markoer(buffer)
+    if j >= 0:
+        # Uafsluttet note: hold den og tomrummet foran den tilbage.
+        krop = buffer[:j]
+    else:
+        # Kunne halen vaere begyndelsen paa en markoer? «[dec» er ikke en
+        # markoer endnu, men sender vi den, kan vi ikke traekke den tilbage.
+        hold = _muligt_praefiks(buffer)
+        krop = buffer[: len(buffer) - len(hold)]
+    skaering = len(krop.rstrip())
+    klar = buffer[:skaering]
+    hale = buffer[skaering:]
+    # Hvis vi ikke fjernede en note i dette kald og der ikke var en uafklaret
+    # note-hale der strakte sig ind i den nuværende hale, skal halen ikke røres.
+    if not fjernede_i_kald and klar:
+        note_ved_halen = False
+    elif fjernede_i_kald and klar and hale and not hale.isspace():
+        note_ved_halen = False
+    return klar, hale, note_ved_halen
 
 
 def fjern_interne_markoerer_stroem(buffer: str) -> tuple[str, str]:
@@ -229,40 +400,11 @@ def fjern_interne_markoerer_stroem(buffer: str) -> tuple[str, str]:
     teksten efter noten er ankommet. Holder vi afsluttende tomrum tilbage, er
     den blanke linje stadig i bufferen naar noten dukker op i naeste delta.
 
-    Foerste udgave gjorde det rekursivt og sendte `foer` af sted undervejs.
-    Resultatet afhang saa af HVOR strømmen knaekkede: maalt gav chunk=5
-    «abcdef» og chunk=3 én linje for lidt. Denne udgave klipper alle hele
-    noter ud af bufferen foerst, og afgoer FOERST derefter hvor lidt der trygt
-    kan sendes.
+    Uden interne markører røres tomrum slet ikke — slutprosa bevares
+    byte-for-byte (acceptkrav 33).
     """
-    while True:
-        j = _foerste_markoer(buffer)
-        if j < 0:
-            break
-        slut = _slut_paa_note(buffer, j)
-        if slut is None:
-            break  # uafsluttet note — resten af bufferen holdes tilbage
-        # Ingen syntese af afsnitsbrud. Foerste udgave skrev et "\n\n" naar
-        # noten blev klippet ud, men naar `efter` endnu var tom, ankom kildens
-        # EGEN blanke linje bagefter og lagde sig oven i det syntetiske — to
-        # noter efter hinanden gav «\n\n\n» midt i svaret (maalt v. chunk 32
-        # og 40). Tomrummet faar lov at staa som det er og klappes sammen
-        # nedenfor; det kan lade sig goere fordi afsluttende tomrum aldrig
-        # sendes ud, og derfor stadig er til stede naar resten ankommer.
-        buffer = buffer[:j] + buffer[slut:]
-
-    buffer = _klap_tomrum_sammen(buffer)
-    j = _foerste_markoer(buffer)
-    if j >= 0:
-        # Uafsluttet note: hold den og tomrummet foran den tilbage.
-        krop = buffer[:j]
-    else:
-        # Kunne halen vaere begyndelsen paa en markoer? «[dec» er ikke en
-        # markoer endnu, men sender vi den, kan vi ikke traekke den tilbage.
-        hold = _muligt_praefiks(buffer)
-        krop = buffer[: len(buffer) - len(hold)]
-    skaering = len(krop.rstrip())
-    return buffer[:skaering], buffer[skaering:]
+    klar, hale, _ = _skrub_stroem(buffer)
+    return klar, hale
 
 
 def _klap_tomrum_sammen(tekst: str) -> str:
@@ -272,7 +414,7 @@ def _klap_tomrum_sammen(tekst: str) -> str:
     sendt — derfor kan et hul der opstaar hen over to deltaer stadig naa at
     lukke sig. Roerer kun tomrum, aldrig tegn.
     """
-    tekst = re.sub(r"[ \t]+\n", "\n", tekst)
+    tekst = _fjern_efterstillet_tomrum(tekst)
     return re.sub(r"\n{3,}", "\n\n", tekst)
 
 

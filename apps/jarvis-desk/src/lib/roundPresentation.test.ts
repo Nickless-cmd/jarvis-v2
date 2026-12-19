@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest'
+import type { ContentBlock } from './sseProtocol'
+import { projectRounds, visibleNodes, type PresentationNode, type RoundPresentation } from './roundPresentation'
+
+const tool = (n: number, id = `t${n}`): ContentBlock =>
+  ({ type: 'tool_use', id, name: 'read', input: {}, status: 'done', roundKey: `run:round:${n}` })
+const text = (t: string, extra: Record<string, unknown> = {}): ContentBlock =>
+  ({ type: 'text', text: t, roundKey: 'run:round:x', ...extra }) as ContentBlock
+const card: ContentBlock = { type: 'image', url: 'c.png' } as unknown as ContentBlock
+
+// R0 M R1 A card R2 B R3 C R4 D R5 E
+function golden(): { blocks: ContentBlock[]; labels: Record<number, string> } {
+  const blocks: ContentBlock[] = [
+    tool(0), text('M', { phase: 'commentary', blokId: 'M' }),
+    tool(1), text('A', { code_answer_start: true, blokId: 'A' }), card,
+    tool(2), text('B', { blokId: 'B' }),
+    tool(3), text('C', { blokId: 'C' }),
+    tool(4), text('D', { blokId: 'D' }),
+    tool(5), text('E', { blokId: 'E' }),
+  ]
+  const labels: Record<number, string> = { 1: 'M', 3: 'A', 4: 'kort', 6: 'B', 8: 'C', 10: 'D', 12: 'E' }
+  return { blocks, labels }
+}
+
+function label(n: PresentationNode, labels: Record<number, string>): string {
+  if (n.kind === 'head') return 'head'
+  if (n.kind === 'round') return `R${n.roundKey.split(':').pop()}`
+  return labels[n.blockIndex] ?? '?'
+}
+const seq = (ns: PresentationNode[], l: Record<number, string>) => ns.map(n => label(n, l)).join(' > ')
+
+describe('roundPresentation — seks-runde golden', () => {
+  const { blocks, labels } = golden()
+
+  it('lukket: head > A > kort > B > C > D > E', () => {
+    const p = projectRounds({ blocks, phase: 'settled' })
+    expect(p.headOpen).toBe(false)
+    expect(seq(visibleNodes(p), labels)).toBe('head > A > kort > B > C > D > E')
+    expect(p.activeRoundKey).toBeNull()
+  })
+
+  it('udvidet: head > R0 > M > R1 > A > kort > R2 > B > R3 > C > R4 > D > R5 > E', () => {
+    const p = projectRounds({ blocks, phase: 'settled', manualOpen: true })
+    expect(seq(visibleNodes(p), labels)).toBe('head > R0 > M > R1 > A > kort > R2 > B > R3 > C > R4 > D > R5 > E')
+  })
+
+  it('R2–R5 kopieres aldrig ind under head; kun R0/R1 er tidlige', () => {
+    const p = projectRounds({ blocks, phase: 'settled', manualOpen: true })
+    const head = p.nodes[0]
+    expect(head?.kind === 'head' && head.earlyRoundKeys).toEqual(['run:round:0', 'run:round:1'])
+    const lateKeys = p.nodes.filter(n => n.kind === 'round' && n.slot === 'late').map(n => (n as { roundKey: string }).roundKey)
+    expect(lateKeys).toEqual(['run:round:2', 'run:round:3', 'run:round:4', 'run:round:5'])
+    // hver runde optræder præcis én gang
+    const keys = p.nodes.map(n => n.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    // sene runder står mellem de svar der omgav dem
+    const order = seq(p.nodes, labels).split(' > ')
+    expect(order.indexOf('R2')).toBe(order.indexOf('kort') + 1)
+    expect(order.indexOf('B')).toBe(order.indexOf('R2') + 1)
+  })
+
+  it('identisk input giver identisk projektion (samme model for Chat og Code)', () => {
+    const a = projectRounds({ blocks, phase: 'settled' })
+    const b = projectRounds({ blocks: structuredClone(blocks), phase: 'settled' })
+    expect(b).toEqual(a)
+  })
+})
+
+describe('roundPresentation — livscyklus (UF-V01..V04)', () => {
+  const { blocks, labels } = golden()
+  const upTo = (n: number, patch?: (b: ContentBlock[]) => void) => { const b = structuredClone(blocks.slice(0, n)); patch?.(b); return b }
+  const empty = (b: ContentBlock) => ({ ...b, text: '' }) as ContentBlock
+
+  it('0s: head åbent, R0 aktiv', () => {
+    const p = projectRounds({ blocks: upTo(1), phase: 'working' })
+    expect(p.headOpen).toBe(true)
+    expect(p.activeRoundKey).toBe('run:round:0')
+    expect(seq(visibleNodes(p), labels)).toBe('head > R0')
+  })
+
+  it('M modtaget men ikke synlig: R0 aktiv; første synlige tegn: R0 viger, head åbent', () => {
+    const src = upTo(2)
+    const hidden = projectRounds({ blocks: src, visibleBlocks: [src[0]!, empty(src[1]!)], phase: 'working' })
+    expect(hidden.activeRoundKey).toBe('run:round:0')
+    const shown = projectRounds({ blocks: src, visibleBlocks: [src[0]!, { ...src[1], text: 'M' } as ContentBlock], phase: 'working' })
+    expect(shown.activeRoundKey).toBeNull()
+    expect(shown.headOpen).toBe(true)
+  })
+
+  it('R1 kommer EFTER M og er den eneste aktive', () => {
+    const p = projectRounds({ blocks: upTo(3), phase: 'working' })
+    expect(p.activeRoundKey).toBe('run:round:1')
+    expect(p.nodes.filter(n => n.kind === 'round' && n.active)).toHaveLength(1)
+    expect(seq(visibleNodes(p), labels)).toBe('head > R0 > M > R1')
+  })
+
+  it('terminal markør uden synlig A: head lukker IKKE (UF-A07)', () => {
+    const src = upTo(4)
+    const p = projectRounds({ blocks: src, visibleBlocks: [...src.slice(0, 3), empty(src[3]!)], phase: 'working' })
+    expect(p.boundaryIndex).toBe(3)
+    expect(p.answerStarted).toBe(false)
+    expect(p.headOpen).toBe(true)
+  })
+
+  it('første synlige tegn i A: head lukker i samme projektion (UF-A08)', () => {
+    const src = upTo(4)
+    const p = projectRounds({ blocks: src, visibleBlocks: src, phase: 'working' })
+    expect(p.answerStarted).toBe(true)
+    expect(p.headOpen).toBe(false)
+  })
+
+  it('manuel åbning overlever answerStarted', () => {
+    const p = projectRounds({ blocks: upTo(4), phase: 'working', manualOpen: true })
+    expect(p.headOpen).toBe(true)
+  })
+
+  it('sen runde R2: aktiv linje under A/kort, uden for lukket head, head genåbner ikke', () => {
+    const p = projectRounds({ blocks: upTo(6), phase: 'working' })
+    expect(p.headOpen).toBe(false)
+    expect(p.activeRoundKey).toBe('run:round:2')
+    expect(seq(visibleNodes(p), labels)).toBe('head > A > kort > R2')
+  })
+
+  it('B synlig: R2 viger og kollapser i egen slot; A uændret', () => {
+    const p = projectRounds({ blocks: upTo(7), phase: 'working' })
+    expect(p.activeRoundKey).toBeNull()
+    expect(seq(visibleNodes(p), labels)).toBe('head > A > kort > B')
+  })
+
+  it('B modtaget men ikke synlig: R2 beholder linjen (ingen foregrebet handoff)', () => {
+    const src = upTo(7)
+    const p = projectRounds({ blocks: src, visibleBlocks: [...src.slice(0, 6), empty(src[6]!)], phase: 'working' })
+    expect(p.activeRoundKey).toBe('run:round:2')
+  })
+
+  it('hver sen runde R3..R5 har præcis én aktiv linje og aldrig to', () => {
+    for (const n of [8, 10, 12]) {
+      const p = projectRounds({ blocks: upTo(n), phase: 'working' })
+      expect(p.nodes.filter(x => x.kind === 'round' && x.active)).toHaveLength(1)
+      expect(p.headOpen).toBe(false)
+    }
+  })
+
+  it('afsluttet tur: nul aktive linjer også med fejl/afbrud', () => {
+    for (const phase of ['settled', 'failed', 'cancelled'] as const) {
+      expect(projectRounds({ blocks: upTo(6), phase }).activeRoundKey).toBeNull()
+    }
+  })
+
+  it('leveret kort forbliver, også i lukket fold; arbejdsartefakt før grænsen skjules', () => {
+    const withEarlyArtifact = [tool(0), card, ...blocks.slice(2)]
+    const p = projectRounds({ blocks: withEarlyArtifact, phase: 'settled' })
+    const surfaces = p.nodes.filter(n => n.kind === 'surface')
+    expect(surfaces.map(s => (s as { delivered: boolean }).delivered)).toEqual([false, true])
+    expect(surfaces.map(s => s.slotVisible)).toEqual([false, true])
+  })
+})
+
+describe('roundPresentation — mellemregninger (side-3b9474ff3b)', () => {
+  const commentary = (t: string, i: number): ContentBlock =>
+    ({ type: 'text', text: t, phase: 'commentary', roundKey: `run:round:${i}` }) as ContentBlock
+
+  it('færdig tur uden svargrænse: commentary har egen synlig slot i lukket fold', () => {
+    const blocks = [tool(0), commentary('mellem 1', 0), tool(1), commentary('mellem 2', 1)]
+    const p = projectRounds({ blocks, phase: 'settled' })
+    // slutteksten efter sidste værktøjskald er svaret (finishedAnswerIndex); mellemregning 1 står selvstændigt.
+    const syn = p.nodes.filter(n => n.kind === 'synthesis')
+    expect(syn).toHaveLength(1)
+    expect(syn[0]?.slotVisible).toBe(true)
+    expect(visibleNodes(p).some(n => n.kind === 'round')).toBe(false)
+  })
+
+  it('alle-commentary tur uden tool efter sidste tekst: ingen mellemregning begraves', () => {
+    const blocks = [tool(0), commentary('a', 0), commentary('b', 0), commentary('c', 0)]
+    const p = projectRounds({ blocks, phase: 'settled' })
+    const texts = p.nodes.filter(n => n.kind === 'synthesis' || n.kind === 'answer')
+    expect(texts.every(n => n.slotVisible)).toBe(true)
+    expect(texts).toHaveLength(3)
+  })
+
+  it('live tur: commentary før grænsen ejes af det åbne head', () => {
+    const p = projectRounds({ blocks: [tool(0), commentary('x', 0)], phase: 'working' })
+    const syn = p.nodes.find(n => n.kind === 'synthesis')
+    expect(syn && syn.kind === 'synthesis' && syn.owner).toBe('head')
+    expect(syn?.slotVisible).toBe(true)
+  })
+})
+
+describe('roundPresentation — normalisering af gammelt input', () => {
+  it('afsluttet tur uden svarstempel: sluttekst er svar, åbning bliver i folden', () => {
+    const blocks = [
+      { type: 'text', text: 'åbning', roundKey: 'r:round:0' },
+      { type: 'tool_use', id: 't', name: 'x', input: {}, status: 'done', roundKey: 'r:round:0' },
+      { type: 'text', text: 'slut', roundKey: 'r:round:1' },
+    ] as ContentBlock[]
+    const p = projectRounds({ blocks, phase: 'settled' })
+    expect(p.boundaryIndex).toBe(2)
+    expect(visibleNodes(p).map(n => n.kind)).toEqual(['head', 'answer'])
+  })
+
+  it('persisteret uden roundKey: afledt legacy-nøgle, stabil og markeret', () => {
+    const blocks = [
+      { type: 'tool_use', id: 'a', name: 'x', input: {}, status: 'done' },
+      { type: 'tool_use', id: 'b', name: 'x', input: {}, status: 'done' },
+      { type: 'text', text: 'svar', phase: 'final_answer' },
+    ] as ContentBlock[]
+    const p1 = projectRounds({ blocks, phase: 'settled' })
+    const p2 = projectRounds({ blocks, phase: 'settled' })
+    const rounds = p1.nodes.filter(n => n.kind === 'round')
+    expect(rounds).toHaveLength(1)
+    expect(rounds[0]?.kind === 'round' && rounds[0].legacy).toBe(true)
+    expect(p2.nodes.map(n => n.key)).toEqual(p1.nodes.map(n => n.key))
+  })
+
+  it('tur uden værktøjer: ingen head, tekst er svar', () => {
+    const p = projectRounds({ blocks: [{ type: 'text', text: 'hej' }] as ContentBlock[], phase: 'settled' })
+    expect(p.nodes.map(n => n.kind)).toEqual(['answer'])
+  })
+
+  it('mutér ikke input', () => {
+    const { blocks } = golden()
+    const snap = JSON.stringify(blocks)
+    projectRounds({ blocks, phase: 'settled', manualOpen: true })
+    expect(JSON.stringify(blocks)).toBe(snap)
+  })
+})
+
+describe('roundPresentation — type-guard', () => {
+  it('projektion er et RoundPresentation', () => {
+    const p: RoundPresentation = projectRounds({ blocks: [], phase: 'working' })
+    // UF-V01: hovedet er synligt fra start mens turen arbejder, uden runde endnu.
+    expect(p.nodes.map(n => n.kind)).toEqual(['head'])
+    expect(p.activeRoundKey).toBeNull()
+  })
+})

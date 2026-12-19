@@ -89,3 +89,20 @@ describe('streamWidgetLive', () => {
     vi.unstubAllGlobals()
   })
 })
+
+it('stops and reports revocation without forwarding it to the widget', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(
+    'data: {"kilde":"system","instans":"inst-1","revision":0,"type":"revoked"}\n\n',
+    { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+  ))
+  vi.stubGlobal('fetch', fetchMock)
+  const frames: unknown[] = []
+  const status: string[] = []
+  const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x', authToken: 'tok' }, 'system', 'inst-1', r => frames.push(r), s => status.push(s), 'att-1')
+  await vi.waitFor(() => expect(status).toContain('revoked'))
+  expect(frames).toEqual([])
+  const calls = fetchMock.mock.calls as unknown as [string][]
+  expect(new URL(calls[0]?.[0] ?? '').searchParams.get('attachment')).toBe('att-1')
+  ctrl.abort()
+  vi.unstubAllGlobals()
+})

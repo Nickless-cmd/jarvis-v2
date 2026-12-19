@@ -152,6 +152,91 @@ def test_serve_wrong_session_rejected():
     assert resp2.status_code == 403
 
 
+def test_cached_attachment_requires_user_scope_even_with_correct_session(
+    isolated_runtime, tmp_path, monkeypatch,
+):
+    from core.identity import workspace_context
+    from core.services import attachment_service
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+
+    session = create_chat_session(title="private attachment")
+    sid = str(session.get("session_id") or session["id"])
+    append_chat_message(session_id=sid, role="user", content="mine", user_id="user-a")
+    path = tmp_path / "private.txt"
+    path.write_bytes(b"private content")
+    aid = "cached-user-scope"
+    attachment_service._db_store(
+        attachment_id=aid, session_id=sid, channel_type="upload",
+        filename=path.name, mime_type="text/plain", size_bytes=15,
+        local_path=str(path), source_url="",
+    )
+    _registry[aid] = AttachmentMeta(aid, sid, path.name, "text/plain", 15, str(path))
+
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-a")
+    authorized = client.get(f"/attachments/{aid}", params={"session_id": sid})
+    assert authorized.status_code == 200
+    assert authorized.content == b"private content"
+
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-b")
+    denied = client.get(f"/attachments/{aid}", params={"session_id": sid})
+    assert denied.status_code == 403
+    assert b"private content" not in denied.content
+
+    _registry.pop(aid)  # Restart/fallback must retain the same user scope.
+    assert client.get(f"/attachments/{aid}", params={"session_id": sid}).status_code == 403
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-a")
+    restored = client.get(f"/attachments/{aid}", params={"session_id": sid})
+    assert restored.status_code == 200
+    assert restored.content == b"private content"
+
+
+def test_upload_rejects_another_users_session(isolated_runtime, monkeypatch):
+    from core.runtime.db import set_runtime_state_value
+    set_runtime_state_value("attachment_scope_pilot", True)
+    from core.identity import workspace_context
+    from core.services import chat_sessions
+
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-a")
+    session = chat_sessions.create_chat_session(title="private session")
+    sid = str(session.get("session_id") or session["id"])
+    monkeypatch.setattr(
+        "apps.api.jarvis_api.routes.attachments.get_chat_session",
+        chat_sessions.get_chat_session,
+    )
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-b")
+    monkeypatch.setattr(workspace_context, "current_role", lambda: "member")
+    response = client.post(
+        "/attachments/upload", data={"session_id": sid},
+        files={"file": ("note.txt", io.BytesIO(b"test"), "text/plain")},
+    )
+    assert response.status_code == 403
+
+
+def test_chat_hydration_rejects_foreign_attachment(isolated_runtime, tmp_path, monkeypatch):
+    from core.runtime.db import set_runtime_state_value
+    set_runtime_state_value("attachment_scope_pilot", True)
+    from core.identity import workspace_context
+    from core.services import attachment_service
+    from core.services.chat_sessions import append_chat_message, create_chat_session
+    from apps.api.jarvis_api.routes.attachments import apply_attachment_context
+
+    session = create_chat_session(title="private attachment")
+    sid = str(session.get("session_id") or session["id"])
+    append_chat_message(session_id=sid, role="user", content="mine", user_id="user-a")
+    path = tmp_path / "private-a.txt"
+    path.write_bytes(b"private content")
+    attachment_service._db_store(
+        attachment_id="foreign-file", session_id=sid, channel_type="upload",
+        filename=path.name, mime_type="text/plain", size_bytes=15,
+        local_path=str(path), source_url="",
+    )
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "user-b")
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as denied:
+        apply_attachment_context("hello", ["foreign-file"], session_id=sid, principal="user-b")
+    assert denied.value.status_code == 403
+
+
 def test_serve_unknown_id():
     resp = client.get(f"/attachments/doesnotexist?session_id={FAKE_SESSION}")
     assert resp.status_code == 404

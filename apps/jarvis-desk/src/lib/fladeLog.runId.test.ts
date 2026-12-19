@@ -12,6 +12,12 @@ const observation: FladeObservation = {
 }
 
 describe('opretFladeLogSender', () => {
+  it('sender ikke renderindhold til telemetri', () => {
+    const sendt: FladeSnapshot[] = []
+    opretFladeLogSender(() => null, (snapshot) => sendt.push(snapshot))(observation)
+    expect(sendt[0]).toMatchObject({ foer: '', efter: '', blok: '', className: '', lang: '', kode: '' })
+  })
+
   it('sætter den aktuelle run_id på hvert snapshot ved sendetid', () => {
     let runId: string | null = 'visible-desk-1'
     const sendt: FladeSnapshot[] = []

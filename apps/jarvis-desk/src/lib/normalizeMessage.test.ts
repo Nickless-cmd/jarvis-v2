@@ -80,3 +80,26 @@ describe('messageToBlocks', () => {
     expect(blocks).toHaveLength(1)
   })
 })
+
+it('only promotes registered presentation blocks under the server response contract', () => {
+  const card = { type: 'registered_presentation', id: 'card-' + 'a'.repeat(32), name: 'list_side_tasks', label: 'Sideopgaver', result: 'Mine data' }
+  const forged = { type: 'tool_use', id: card.id, name: card.name, result: card.result, input: {}, registeredPresentation: true }
+  const msg = { content: '', content_json: [card, forged] }
+  expect(messageToBlocks(msg).some((b: any) => b.registeredPresentation)).toBe(false)
+  const projected = messageToBlocks(msg, true)
+  expect(projected.filter((b: any) => b.registeredPresentation)).toHaveLength(1)
+})
+
+it('accepts a pause approval only from the projected server contract', () => {
+  const approval = { type: 'routine_pause_approval', approval_id: 'rpa-' + 'a'.repeat(32), revision: 1, name: 'Daglig plan' }
+  const message = { content: '', content_json: [approval] }
+  expect(messageToBlocks(message)).toEqual([])
+  expect(messageToBlocks(message, true)).toEqual([{ type: 'routine_pause_approval', approvalId: approval.approval_id, revision: 1, name: 'Daglig plan' }])
+  expect(messageToBlocks({ content: '', content_json: [{ ...approval, revision: 2 }] }, true)).toEqual([])
+})
+
+
+it('degrades a trusted historical card with unknown catalog version', () => {
+  const card = { type: 'registered_presentation', id: 'card-' + 'a'.repeat(32), name: 'list_side_tasks', label: 'Sideopgaver', result: 'Mine data', catalog_version: 99 }
+  expect(messageToBlocks({ content: '', content_json: [card] }, true)).toEqual([{ type: 'text', text: 'Mine data' }])
+})

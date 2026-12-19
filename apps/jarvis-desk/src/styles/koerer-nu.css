@@ -110,3 +110,9 @@
   background: var(--fg-3);
   opacity: 0.6;
 }
+
+/* Reduceret bevægelse (acceptscenarie 73): prikken er et statussignal, ikke
+   en animation — den står stille ved fuld synlighed. */
+@media (prefers-reduced-motion: reduce) {
+  .koerer-nu-prik { animation: none; opacity: 1; }
+}

@@ -151,6 +151,19 @@ def check_and_enqueue_due_periodic_jobs() -> dict[str, Any]:
     skipped: list[str] = []
     now = datetime.now(UTC)
 
+    # 18/12-2026: import-divergens-vagt (incident 19393). Første kald efter
+    # boot gemmer træets HEAD ('import_head_at_boot' i runtime_state_kv);
+    # herefter sammenlignes live HEAD hvert 10. min. Divergens → flag
+    # 'import_head_restart_required' + ntfy/central/attention-alarm. Ingen
+    # auto-genstart (restart-policy kræver 0 aktive synlige runs). Selv-sikker:
+    # fejler vagten, påvirkes cadence-enqueueing ikke.
+    try:
+        from core.services.import_head_guard import check_import_head_divergence
+
+        check_import_head_divergence()
+    except Exception as exc:
+        logger.debug("periodic_jobs_scheduler: import_head_guard fejlede: %s", exc)
+
     try:
         from core.services.jobs_engine import _TERMINAL_STATUSES, all_jobs, enqueue_job
     except Exception as exc:

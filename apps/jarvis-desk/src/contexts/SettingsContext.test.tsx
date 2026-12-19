@@ -10,6 +10,7 @@ import { whoami } from '../lib/api'
 import { StreamError } from '../lib/streamClient'
 import { draftKeyFor } from '../lib/composerPrefs'
 import { getLocalPasteStore } from '../lib/pasteScope'
+import { registerLiveSubscription, activeLiveSubscriptionCount, stopAllLiveSubscriptions } from '../lib/liveSubscriptions'
 
 vi.mock('../lib/api', () => ({
   whoami: vi.fn().mockResolvedValue({ user_id: 'u1', display_name: 'Bjørn', role: 'owner' }),
@@ -29,6 +30,22 @@ describe('SettingsContext', () => {
     await waitFor(() => expect(result.current.auth?.role).toBe('owner'))
     expect(result.current.settings?.apiBaseUrl).toBe(apiBaseUrl)
     expect(result.current.settings?.authToken).toBe('test-token')
+  })
+
+  it('logout (authToken -> null) aborterer alle live-abonnementer; token-fornyelse gør ikke', async () => {
+    const apiBaseUrl = new URL('/', window.location.origin).toString()
+    writeBrowserConfig({ apiBaseUrl, authToken: 'test-token' })
+    const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
+    const { result } = renderHook(() => useSettings(), { wrapper })
+    await waitFor(() => expect(result.current.authStatus).toBe('ready'))
+    stopAllLiveSubscriptions()
+    const abort = vi.fn()
+    registerLiveSubscription(abort)
+    await act(async () => { await result.current.update({ authToken: 'renewed-token' }) })
+    expect(abort).not.toHaveBeenCalled()
+    await act(async () => { await result.current.update({ authToken: null }) })
+    expect(abort).toHaveBeenCalledTimes(1)
+    expect(activeLiveSubscriptionCount()).toBe(0)
   })
 
   it('bliver ikke hængende i «checking» når fornyelsen giver samme token', async () => {

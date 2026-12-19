@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from 'react-native'
 import { render, waitFor } from '@testing-library/react-native'
 import { AuthVideo } from './AuthVideo'
 import { MessageAttachments } from './MessageAttachments'
@@ -26,10 +27,10 @@ const fsMock = jest.requireMock('expo-file-system/legacy') as {
   getInfoAsync: jest.Mock
 }
 beforeEach(() => {
+  jest.replaceProperty(Platform, 'OS', 'android')
+  NativeModules.ProtectedMediaTransport = { download: fsMock.createDownloadResumable }
   fsMock.getInfoAsync.mockResolvedValue({ exists: false, size: 0 })
-  fsMock.createDownloadResumable.mockReturnValue({
-    downloadAsync: jest.fn(async () => ({ uri: 'file:///cache/vid-aid-1' })),
-  })
+  fsMock.createDownloadResumable.mockResolvedValue('file:///cache/vid-aid-1')
 })
 
 jest.mock('../state/AuthContext', () => ({
@@ -43,9 +44,7 @@ describe('AuthVideo', () => {
   })
 
   it('siger at den henter mens den henter — ikke et tomt felt', async () => {
-    fsMock.createDownloadResumable.mockReturnValue({
-      downloadAsync: () => new Promise(() => {}),   // haenger med vilje
-    })
+    fsMock.createDownloadResumable.mockImplementation(() => new Promise(() => {}))
     const s = await render(<AuthVideo config={config} url="/attachments/media/aid-1" navn="aid-1" testID="v" />)
     expect(s.getByLabelText('Henter video')).toBeTruthy()
   })

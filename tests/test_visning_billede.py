@@ -30,6 +30,9 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 @pytest.fixture(autouse=True)
 def hjem_og_temp(tmp_path, monkeypatch):
     """Flyt BEGGE rødder ned i tmp_path, så testen ikke rører de rigtige."""
+    from core.services import attachment_authorization, tool_client_projection
+    monkeypatch.setattr(attachment_authorization, 'pilot_enabled', lambda: False)
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: False)
     hjem = tmp_path / "hjem"
     temp = tmp_path / "temp"
     hjem.mkdir()
@@ -68,6 +71,16 @@ def test_tempfil_med_jarvis_prefix(hjem_og_temp):
     _, temp = hjem_og_temp
     fil = _skriv(temp / "jarvisx-window-1790265530568.png")
     assert _hent(fil).status_code == 200
+
+
+@pytest.mark.parametrize('attachment_on,projection_on', [(True, False), (False, True), (True, True)])
+def test_security_pilots_deny_unbound_image_paths(hjem_og_temp, monkeypatch, attachment_on, projection_on):
+    from core.services import attachment_authorization, tool_client_projection
+    monkeypatch.setattr(attachment_authorization, 'pilot_enabled', lambda: attachment_on)
+    monkeypatch.setattr(tool_client_projection, '_enabled', lambda: projection_on)
+    hjem, temp = hjem_og_temp
+    assert _hent(_skriv(hjem / 'uploads' / 'other-user.png')).status_code == 403
+    assert _hent(_skriv(temp / 'jarvisx-window-other.png')).status_code == 403
 
 
 def test_tempfil_staget_af_analyze_image(hjem_og_temp):

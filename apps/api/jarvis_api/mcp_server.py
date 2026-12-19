@@ -1110,6 +1110,28 @@ class CapabilityGate(Middleware):
     afvist, ikke hvem.
     """
 
+    async def on_list_tools(self, context, call_next):
+        from core.services.mcp_capabilities import authorize_tool
+
+        uid, role = _principal_fra_request()
+        return [tool for tool in await call_next(context)
+                if authorize_tool(role, tool.name, uid)[0]]
+
+    async def on_list_resources(self, context, call_next):
+        from core.services.mcp_capabilities import authorize_resource
+
+        uid, role = _principal_fra_request()
+        return [resource for resource in await call_next(context)
+                if authorize_resource(role, str(resource.uri), uid)[0]]
+
+    async def on_list_resource_templates(self, context, call_next):
+        from core.services.mcp_capabilities import RESOURCE_CAPABILITIES, authorize_resource
+
+        uid, role = _principal_fra_request()
+        return [template for template in await call_next(context)
+                if template.uri_template in RESOURCE_CAPABILITIES
+                and authorize_resource(role, template.uri_template, uid)[0]]
+
     @staticmethod
     def _aktor(
         uid: str | None, rolle: str | None, navn: str, slags: str, tilstand: str

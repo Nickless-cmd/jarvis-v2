@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T16:35:28.507493+00:00",
+  "generated_at": "2026-12-18T19:17:02.750321+00:00",
   "hard": [],
   "soft": [
     {
@@ -117,6 +117,18 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "flade_degradering"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "flade_e2e"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "flade_intelligent_ui"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "google"
     },
     {
@@ -202,6 +214,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 47
+    "soft": 50
   }
 }

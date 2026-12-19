@@ -124,3 +124,21 @@ def test_afvist_godkendelse_er_terminal_ikke_retryable() -> None:
     assert udfald["status"] == "failed"
     assert udfald["code"] == "tool_failed"
     assert udfald["retryable"] is False
+
+
+def test_internal_tool_errors_never_reach_client_or_logs(caplog) -> None:
+    sentinel = "PRIVATE_ACTION_SENTINEL"
+
+    def fail(_name, _arguments):
+        raise RuntimeError(sentinel)
+
+    outputs = [
+        kør_deferred_tool(adresse(), tool_name="weather", arguments={},
+                          allowed_tools={"weather"}, execute=fail),
+        afslut_tool_resultat(adresse(), {"status": "error", "error": sentinel}),
+        aflæs_approval_resultat(adresse(), {"status": "failed", "error": sentinel}),
+    ]
+    assert all(result["status"] == "failed" for result in outputs)
+    assert outputs[0]["retryable"] is False
+    assert sentinel not in repr(outputs)
+    assert sentinel not in caplog.text

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cancelRun, getSession, createSession, apiFetch, followRun } from './api'
+import { cancelRun, getSession, createSession, apiFetch, followRun, runCentralCommand, streamCentral } from './api'
 import { StreamError } from './streamClient'
 import { onUnauthorized } from './authEvents'
 
@@ -7,6 +7,15 @@ const cfg = { apiBaseUrl: 'http://test', authToken: 't' }
 
 beforeEach(() => {
   vi.restoreAllMocks()
+})
+
+it('Central-facaden bruger den fælles HTTP-transport', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, command: 'status', lines: ['klar'] }), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  }))
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(runCentralCommand(cfg, 'status')).resolves.toEqual({ ok: true, command: 'status', lines: ['klar'] })
+  expect(fetchMock).toHaveBeenCalledWith('http://test/central/command', expect.objectContaining({ method: 'POST' }))
 })
 
 it('passiv desk følger det konkrete run med GET', async () => {
@@ -24,6 +33,56 @@ function sseResponse(events: unknown[]): Response {
   const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
 }
+
+it('afviser en uafsluttet SSE-ramme over størrelsesgrænsen', async () => {
+  const oversized = new TextEncoder().encode('data: ' + 'x'.repeat(2 * 1024 * 1024 + 1))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
+    start(controller) { controller.enqueue(oversized); controller.close() },
+  }), { status: 200 })))
+  const onEvent = vi.fn()
+  const onDone = vi.fn()
+  followRun(cfg, 's1', onEvent, onDone, 'run-large')
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('error'))
+  expect(onEvent).not.toHaveBeenCalled()
+})
+
+it('accepterer mange gyldige SSE-rammer i én stor transportchunk', async () => {
+  const frame = JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'x'.repeat(800_000) } })
+  const wire = new TextEncoder().encode(('data: ' + frame + '\n\n').repeat(3) + 'data: {"type":"message_stop"}\n\n')
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
+    start(controller) { controller.enqueue(wire); controller.close() },
+  }), { status: 200 })))
+  const onEvent = vi.fn()
+  const onDone = vi.fn()
+  followRun(cfg, 's1', onEvent, onDone, 'run-burst')
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('terminal'))
+  expect(onEvent).toHaveBeenCalledTimes(4)
+})
+
+it('Central-stream afviser for stor uafsluttet ramme uden at udsende data', async () => {
+  const oversized = new TextEncoder().encode('data: ' + 'x'.repeat(2 * 1024 * 1024 + 1))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
+    start(controller) { controller.enqueue(oversized); controller.close() },
+  }), { status: 200 })))
+  const onItem = vi.fn()
+  const onError = vi.fn()
+  streamCentral(cfg, onItem, onError)
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+  expect(onItem).not.toHaveBeenCalled()
+})
+
+it('Central-stream accepterer flere gyldige rammer i én stor transportchunk', async () => {
+  const frame = JSON.stringify({ cluster: 'fixture', nerve: 'test', kind: 'test', decision: 'ok', reason: 'x'.repeat(800_000), run_id: 'r', security: false })
+  const wire = new TextEncoder().encode(('data: ' + frame + '\n\n').repeat(3))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
+    start(controller) { controller.enqueue(wire); controller.close() },
+  }), { status: 200 })))
+  const onItem = vi.fn()
+  const onError = vi.fn()
+  streamCentral(cfg, onItem, onError)
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+  expect(onItem).toHaveBeenCalledTimes(3)
+})
 
 describe('followRun authoritative reconnect contract', () => {
   it.each([404, 410])('%s reconciles without inventing message_stop', async (status) => {
@@ -184,10 +243,11 @@ describe('createSession unwraps { session: {...} }', () => {
 
 describe('getSession normalizes string content to blocks', () => {
   it('wraps assistant string content in a text block', async () => {
-    const payload = { session: { id: 's', title: 't', updated_at: 'x', messages: [{ id: 'm1', role: 'assistant', content: '**hi**', created_at: 'x' }] } }
+    const payload = { session: { id: 's', title: 't', updated_at: 'x', messages: [{ id: 'm1', role: 'assistant', content: '**hi**', created_at: 'x', run_id: 'visible-history-run' }] } }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } })))
     const { messages } = await getSession(cfg, 's')
     expect(messages[0]?.content).toEqual([{ type: 'text', text: '**hi**' }])
+    expect(messages[0]?.run_id).toBe('visible-history-run')
   })
 
   it('revaliderer med ETag og returnerer null ved et uændret transcript', async () => {

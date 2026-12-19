@@ -153,3 +153,89 @@ def test_firstpass_real_transport_body_unchanged_when_armed(armed, monkeypatch):
 
 
 
+
+
+def test_source_pilot_switch_serializes_with_capture_write(armed, isolated_runtime, monkeypatch):
+    import threading
+    from concurrent.futures import TimeoutError
+    from core.runtime import db_core
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
+    started, release = threading.Event(), threading.Event()
+    original_write = store._write
+    def pause_write(directory, name, data):
+        if not started.is_set():
+            started.set()
+            assert release.wait(5)
+        return original_write(directory, name, data)
+    monkeypatch.setattr(store, '_write', pause_write)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writing = pool.submit(capture.capture_request, payload(), provider='deepseek',
+                              phase='followup', encoding='httpx-json', run_id='audit-a')
+        assert started.wait(5)
+        switch = pool.submit(db_core.set_runtime_state_value, 'routine_classified_source_pilot', True)
+        try:
+            with pytest.raises(TimeoutError):
+                switch.result(timeout=0.1)
+        finally:
+            release.set()
+        assert writing.result(timeout=5) is not None
+        switch.result(timeout=5)
+    before = {p.name: p.read_bytes() for p in armed[1].iterdir()}
+    assert capture.capture_request(payload(), provider='deepseek', phase='followup',
+                                   encoding='httpx-json', run_id='audit-a') is None
+    assert {p.name: p.read_bytes() for p in armed[1].iterdir()} == before
+
+
+def test_source_pilot_malformed_flag_denies_capture_without_files(armed, isolated_runtime):
+    from core.runtime import db_core
+    db_core.set_runtime_state_value('routine_classified_source_pilot', 'invalid')
+    assert capture.capture_request(payload(), provider='deepseek', phase='followup',
+                                   encoding='httpx-json', run_id='audit-a') is None
+    assert not armed[1].exists()
+
+
+def test_scoped_model_followup_never_captures_after_flag_is_switched_off(armed, isolated_runtime, monkeypatch):
+    from core.runtime import db_core
+    from core.services import cheap_provider_runtime, visible_followup_adapters
+    from core.services.routine_classified_provider_scope import private_provider_call
+    db_core.set_runtime_state_value('routine_classified_source_pilot', False)
+    monkeypatch.setattr(cheap_provider_runtime, '_require_credentials', lambda **kw: {'api_key': 'fixture-only'})
+    monkeypatch.setattr(cheap_provider_runtime, 'provider_runtime_defaults', lambda p: {'base_url': 'https://fixture.invalid'})
+    monkeypatch.setattr('core.runtime.provider_router.load_provider_router_registry', lambda: {'providers': []})
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def __iter__(self): return iter([b'data: {"choices":[{"delta":{"content":"ok"}}]}\n', b'\n', b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n', b'\n', b'data: [DONE]\n', b'\n'])
+    monkeypatch.setattr(visible_followup_adapters.urllib_request, 'urlopen', lambda *args, **kwargs: Response())
+    token = private_provider_call.set(True)
+    try:
+        adapter = visible_followup_adapters.OpenAICompatFollowupAdapter(provider_id='deepseek')
+        events = list(adapter.stream_followup(model='deepseek-v4-flash', base_messages=[{'role':'user','content':'PRIVATE_MODEL_INPUT_SENTINEL'}], exchanges=[], run_id='audit-a'))
+        assert events
+    finally:
+        private_provider_call.reset(token)
+    assert not armed[1].exists()
+
+
+def test_scoped_model_followup_does_not_retry_after_exhaustion(armed, isolated_runtime, monkeypatch):
+    from core.services import cheap_provider_runtime, visible_followup_adapters
+    from core.services.routine_classified_provider_scope import private_provider_call
+    monkeypatch.setattr(cheap_provider_runtime, '_require_credentials', lambda **kw: {'api_key': 'fixture-only'})
+    monkeypatch.setattr(cheap_provider_runtime, 'provider_runtime_defaults', lambda p: {'base_url': 'https://fixture.invalid'})
+    monkeypatch.setattr('core.runtime.provider_router.load_provider_router_registry', lambda: {'providers': []})
+    calls = []
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def __iter__(self): return iter([b'data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}\n', b'\n', b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n', b'\n', b'data: [DONE]\n', b'\n'])
+    def urlopen(*args, **kwargs):
+        calls.append(1)
+        return Response()
+    monkeypatch.setattr(visible_followup_adapters.urllib_request, 'urlopen', urlopen)
+    token = private_provider_call.set(True)
+    try:
+        adapter = visible_followup_adapters.OpenAICompatFollowupAdapter(provider_id='deepseek')
+        list(adapter.stream_followup(model='deepseek-v4-flash', base_messages=[{'role':'user','content':'private'}], exchanges=[], run_id='audit-a'))
+    finally:
+        private_provider_call.reset(token)
+    assert len(calls) == 1

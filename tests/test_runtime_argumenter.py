@@ -8,6 +8,8 @@ Navnerummet tilhører runtime: kun det runtime selv stempler må stå der.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import json
 
 import pytest
@@ -111,9 +113,20 @@ def test_subagent_kan_ikke_saette_runtime_noegler(monkeypatch):
     }}
 
 
-def test_flade_widget_kan_ikke_saette_runtime_noegler(monkeypatch):
+def test_flade_widget_kan_ikke_saette_runtime_noegler(monkeypatch, tmp_path):
     import asyncio
     from apps.api.jarvis_api.routes import flade_deferred_turn as route
+
+    from core.runtime import db_core
+    monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setenv("JARVISX_AUTH_SECRET", "synthetic-argument-test-key-" * 3)
+    with db_core.connect() as conn:
+        conn.execute("CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY)")
+    monkeypatch.setattr(route, "_source_message_content", lambda *_: (
+        '```jarvis-ui\n{"type":"tool","tool":"weather",'
+        '"arguments":{"location":"Svendborg"},"label":"x"}\n```'))
+    from core.services import flade_action_manifest
+    monkeypatch.setattr(flade_action_manifest, "enabled", lambda: False)
 
     body = route.DeferredToolTurnBody(address={
         "accountId": "owner-1", "conversationId": "chat-1",
@@ -121,6 +134,8 @@ def test_flade_widget_kan_ikke_saette_runtime_noegler(monkeypatch):
         "contentRevision": 0,
     }, tool="weather", arguments={"location": "Svendborg", **FORFALSKET})
     monkeypatch.setattr(route, "_current_user_id", lambda: "owner-1")
+    monkeypatch.setattr(route, "_current_workspace", lambda: "workspace")
+    monkeypatch.setattr(route, "_authorise_manifest", lambda *_: None)
     monkeypatch.setattr(route, "_kraev_adgang", lambda _sid: None)
     monkeypatch.setattr(route, "_source_message_belongs", lambda *_: True)
     udfoert = []
@@ -130,7 +145,8 @@ def test_flade_widget_kan_ikke_saette_runtime_noegler(monkeypatch):
         return {"status": "ok"}, {"weather"}
 
     monkeypatch.setattr(route, "_execute_chat_tool", kald)
-    resultat = asyncio.run(route.flade_deferred_tool_turn(body))
+    resultat = asyncio.run(route.flade_deferred_tool_turn(body, SimpleNamespace(
+        state=SimpleNamespace(jarvis_user_id="owner-1", jarvis_token_metadata={"status": "verified", "principal": "owner-1"}))))
     assert (resultat["status"], udfoert) == (
         "delivered", [("weather", {"location": "Svendborg"})])
 

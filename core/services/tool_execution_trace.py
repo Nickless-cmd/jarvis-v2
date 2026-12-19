@@ -101,6 +101,14 @@ _TRACES_LOCK = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
+def current_execution_scope() -> tuple[str, str, str, str] | None:
+    """Return the server-bound call identity, never requester-supplied arguments."""
+    binding = _CURRENT_EXECUTION.get()
+    if binding is None:
+        return None
+    return binding.run_id, binding.session_id, binding.tool_use_id, binding.tool_name
+
+
 def _timing_enabled() -> bool:
     from core.runtime.settings import load_settings
 

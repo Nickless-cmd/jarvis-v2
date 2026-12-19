@@ -77,8 +77,11 @@ def _indlaes() -> dict[str, dict]:
     global _skemaer
     if _skemaer is None:
         from core.tools.simple_tools_definitions import TOOL_DEFINITIONS
+        from core.tools.routine_readonly_tool import DEFINITION as ROUTINE_DEFINITION
+        from core.tools.routine_pause_producer import DEFINITION as PAUSE_DEFINITION
+        from core.tools.routine_rename_tool import DEFINITION as RENAME_DEFINITION
         _skemaer = {}
-        for d in TOOL_DEFINITIONS:
+        for d in [*TOOL_DEFINITIONS, ROUTINE_DEFINITION, PAUSE_DEFINITION, RENAME_DEFINITION]:
             f = d.get("function") or {}
             navn = str(f.get("name") or "")
             if navn:

@@ -145,3 +145,17 @@ def test_nye_regler_naar_chatten_men_ikke_code_mode() -> None:
     assert "ikke hele materialet igen" in chat
     assert "kompetent voksen" not in code
     assert "Efter sidste værktøjskald" not in code
+
+
+def test_intelligent_presentation_staar_i_chat_og_ikke_i_code() -> None:
+    """«Intelligent presentation»-blokken er tilføjet chat-mode først (19/12-2026).
+
+    Den skal ramme chat-prompten og ikke code-prompten, så vi kan se om den
+    bliver brugt før den også kommer med i code mode.
+    """
+    from core.services.chat_response_policy import CHAT_INTELLIGENT_PRESENTATION
+
+    assert "Choose the presentation that best serves" in CHAT_INTELLIGENT_PRESENTATION
+    assert "\n\n" not in CHAT_INTELLIGENT_PRESENTATION
+    assert CHAT_INTELLIGENT_PRESENTATION in _chat_prompt(message="hvordan ser det ud")
+    assert CHAT_INTELLIGENT_PRESENTATION not in _code_prompt(message="ret koden")

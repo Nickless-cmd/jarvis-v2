@@ -1,0 +1,278 @@
+{
+  "client": "desk",
+  "build": {
+    "id": "c461c226e",
+    "web": false
+  },
+  "url": "http://127.0.0.1:5198/src/harness/code-lifecycle.html",
+  "scenarios": [
+    "lifecycle",
+    "mechanical-complete",
+    "synthesis-begins",
+    "next-thinking-owner",
+    "second-synthesis",
+    "head-fold",
+    "saved-handoff",
+    "missing-synthesis",
+    "turn-end",
+    "parallel-tools",
+    "late-rounds",
+    "late-merge",
+    "fast-backlog",
+    "interrupted-transition",
+    "reduced-motion",
+    "negative-controls"
+  ],
+  "checks": [
+    {
+      "name": "tool result retains visual round ownership",
+      "ok": true
+    },
+    {
+      "name": "mechanical completion without synthesis keeps the active round line",
+      "ok": true,
+      "evidence": [
+        {
+          "id": 1,
+          "roundId": "runde:lifecycle:round:0",
+          "state": "active",
+          "mechanical": "true",
+          "h": 38,
+          "icon": true,
+          "text": "Kører git status…12sThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+        }
+      ]
+    },
+    {
+      "name": "the active line is held by the lifecycle, not by a timer",
+      "ok": true,
+      "evidence": [
+        {
+          "id": 1,
+          "roundId": "runde:lifecycle:round:0",
+          "state": "active",
+          "mechanical": "true",
+          "h": 38,
+          "icon": true,
+          "text": "Kører git status…12sThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+        }
+      ]
+    },
+    {
+      "name": "synthesis beginning hands the line over through settling",
+      "ok": true,
+      "evidence": [
+        "active",
+        "settling",
+        "settled"
+      ]
+    },
+    {
+      "name": "round identity is preserved through the whole transition",
+      "ok": true,
+      "evidence": {
+        "first": {
+          "id": 1,
+          "roundId": "runde:lifecycle:round:0",
+          "state": "active",
+          "mechanical": "false",
+          "h": 38,
+          "icon": true,
+          "text": "Kører git status…12sThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+        },
+        "now": {
+          "id": 1,
+          "roundId": "runde:lifecycle:round:0",
+          "state": "settled",
+          "mechanical": "true",
+          "h": 38,
+          "icon": false,
+          "text": "Kørte git statusThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+        }
+      }
+    },
+    {
+      "name": "thought-first round keeps its node when its tool arrives",
+      "ok": true,
+      "evidence": {
+        "beforeTool": [
+          {
+            "id": 1,
+            "roundId": "runde:lifecycle:round:0",
+            "state": "settled",
+            "mechanical": "true",
+            "h": 38,
+            "icon": false,
+            "text": "Kørte git statusThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+          },
+          {
+            "id": 6,
+            "roundId": "runde:lifecycle:round:1",
+            "state": "active",
+            "mechanical": "false",
+            "h": 38,
+            "icon": true,
+            "text": "Tænker12sThinkTHOUGHT-TWO belongs only to round two."
+          }
+        ],
+        "afterTool": [
+          {
+            "id": 1,
+            "roundId": "runde:lifecycle:round:0",
+            "state": "settled",
+            "mechanical": "true",
+            "h": 38,
+            "icon": false,
+            "text": "Kørte git statusThinkTHOUGHT-ONE belongs only to round one.Bashgit status"
+          },
+          {
+            "id": 6,
+            "roundId": "runde:lifecycle:round:1",
+            "state": "active",
+            "mechanical": "false",
+            "h": 38,
+            "icon": true,
+            "text": "Kører git status…12sThinkTHOUGHT-TWO belongs only to round two.Bashgit status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "historical thinking remains closed and has one owner",
+      "ok": true,
+      "evidence": [
+        {
+          "text": "ThinkTHOUGHT-ONE belongs only to round one.Bashgit status",
+          "hidden": true
+        },
+        {
+          "text": "ThinkTHOUGHT-TWO belongs only to round two.Bashgit status",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "name": "synthesis node survives the following work round",
+      "ok": true
+    },
+    {
+      "name": "main work has collapsed after its real transition",
+      "ok": true
+    },
+    {
+      "name": "live to saved retains answer paragraph",
+      "ok": true
+    },
+    {
+      "name": "manual history opening works",
+      "ok": true
+    },
+    {
+      "name": "manual old thinking remains available",
+      "ok": true
+    },
+    {
+      "name": "a completed round without synthesis is still the active line",
+      "ok": true,
+      "evidence": [
+        {
+          "id": 21,
+          "roundId": "runde:missing-synthesis:round:0",
+          "state": "active",
+          "mechanical": "true",
+          "h": 38,
+          "icon": true,
+          "text": "Kører git status…12sThinkTHOUGHT-WITHOUT-SYNTHESISBashgit status"
+        }
+      ]
+    },
+    {
+      "name": "a missing synthesis does not leave a permanently active round line",
+      "ok": true,
+      "evidence": {
+        "rounds": [
+          "settled"
+        ],
+        "active": 0
+      }
+    },
+    {
+      "name": "the line settles after the turn ended without a synthesis",
+      "ok": true,
+      "evidence": {
+        "rounds": [],
+        "active": 0
+      }
+    },
+    {
+      "name": "parallel tool completion leaves one continuous round",
+      "ok": true
+    },
+    {
+      "name": "late rounds retain natural places before final collection",
+      "ok": true
+    },
+    {
+      "name": "late rounds collapse into head at the existing terminal gate",
+      "ok": true
+    },
+    {
+      "name": "answer paragraph survives late merge",
+      "ok": true
+    },
+    {
+      "name": "all late rounds reopen at their original places",
+      "ok": true
+    },
+    {
+      "name": "server stop does not dump all paced text",
+      "ok": true,
+      "evidence": 13
+    },
+    {
+      "name": "reopening cancels obsolete content retirement",
+      "ok": true
+    },
+    {
+      "name": "content retires after the resumed close",
+      "ok": true
+    },
+    {
+      "name": "reduced motion leaves no retained hidden work body",
+      "ok": true
+    },
+    {
+      "name": "negative control detects duplicate",
+      "ok": true
+    },
+    {
+      "name": "negative control detects blink",
+      "ok": true
+    },
+    {
+      "name": "negative control detects remount",
+      "ok": true
+    },
+    {
+      "name": "negative control detects continuity",
+      "ok": true
+    },
+    {
+      "name": "negative control detects resurrection",
+      "ok": true
+    },
+    {
+      "name": "negative control detects jump",
+      "ok": true
+    },
+    {
+      "name": "no renderer errors",
+      "ok": true,
+      "evidence": []
+    }
+  ],
+  "errors": [],
+  "frames": 1850,
+  "mounts": 53,
+  "unmounts": 48
+}

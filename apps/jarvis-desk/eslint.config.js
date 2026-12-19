@@ -138,7 +138,13 @@ export default tseslint.config(
     // `process`, `console`, `document`, `window`, `localStorage` og `URL` —
     // alle i `scripts/syntest.mjs`, som blev tilfoejet i 070310cff. Blokken er
     // valgt frem for et ignore, saa scriptet stadig bliver laest igennem.
-    files: ['scripts/**/*.{mjs,js}', 'proeve-flade-browser.mjs'],
+    // MAALT 19/12-2026: samme fejlform igen, nu for maale-scripts i pakkens
+    // rod (`afgoer*.mjs`, `maal-*.mjs`, `proeve-*-browser.mjs`, `dump-pwa.mjs`).
+    // De blev tilfoejet med Intelligent UI uden at blive lagt i denne blok, saa
+    // ci faldt med 241 `no-undef` paa browser-globaler der kun findes inde i
+    // `page.evaluate`-callbacks. `*.mjs` daekker hele roden — de er alle
+    // maalevaerktoejer der koerer i baade Node og Chromium.
+    files: ['scripts/**/*.{mjs,js}', '*.mjs'],
     languageOptions: {
       sourceType: 'module',
       globals: {
@@ -157,6 +163,12 @@ export default tseslint.config(
         getComputedStyle: 'readonly', requestAnimationFrame: 'readonly',
         cancelAnimationFrame: 'readonly', MutationObserver: 'readonly',
         Element: 'readonly',
+        // MAALT 19/12-2026: `proeve-intelligent-ui-browser.mjs` og
+        // `maal-pwa-layout.mjs` bruger fetch- og DOM-typer inde i
+        // `page.evaluate`, og `location` staar i flere af afgoer-scriptene.
+        location: 'readonly', NodeFilter: 'readonly', Node: 'readonly',
+        Headers: 'readonly', Response: 'readonly', TextDecoder: 'readonly',
+        crypto: 'readonly',
       },
     },
     rules: {

@@ -78,7 +78,11 @@ describe('scene: paritet mellem desk og mobil', () => {
   const kilde = (rel: string) => readFileSync(join(__dirname, rel), 'utf8')
   const desk = kilde('../../../jarvis-desk/src/components/rich/NativeRichBlock.tsx')
   const mobil = kilde('./NativeRichBlock.tsx')
-  const guard = readFileSync(join(__dirname, '../../../../core/services/jarvis_ui_guard.py'), 'utf8')
+  // Reglerne bor i jarvis_ui_scene.py; guarden re-eksporterer dem. Pariteten
+  // gælder valideringen, uanset hvilken af de to filer der bærer teksten.
+  const guard = ['jarvis_ui_guard.py', 'jarvis_ui_scene.py']
+    .map((fil) => readFileSync(join(__dirname, '../../../../core/services', fil), 'utf8'))
+    .join('\n')
 
   it.each(['stroke', 'fill', 'rotation', 'scale', 'points', "'polygon'"])(
     'begge klienter OG guarden kender %s', (noegle) => {

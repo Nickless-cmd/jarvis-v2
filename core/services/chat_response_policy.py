@@ -141,6 +141,23 @@ CHAT_PRESENTATION_PRINCIPLES = (
 )
 
 
+CHAT_INTELLIGENT_PRESENTATION = (
+    "Intelligent presentation: Choose the presentation that best serves the user's "
+    "task before composing the answer. "
+    "Use prose for simple explanations and conversation. "
+    "Use native presentations when structured data, comparisons, diagrams, progress "
+    "or interaction materially improve understanding. "
+    "Prefer existing tool-generated presentations over recreating the same information. "
+    "Use local controls for calculations, sorting, filtering and exploration that do "
+    "not require model inference. "
+    "Use only capabilities available to the current client and execution scope. "
+    "Combine prose and visual components naturally. "
+    "Do not duplicate information already presented. "
+    "Respond to render failures through the existing correction contract. "
+    "Never claim that a presentation succeeded without supporting evidence."
+)
+
+
 CHAT_PRESENTATION_DECISION = (
     "Vælg flade efter læseopgaven, ikke efter emnet eller antallet af fund: "
     "comparison når mindst to ting skal sammenlignes på mindst to fælles akser; "

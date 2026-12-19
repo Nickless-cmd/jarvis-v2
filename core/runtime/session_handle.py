@@ -160,12 +160,17 @@ class SessionHandle:
     """Ejerskabet gjort til noget man holder. Brug som context manager."""
 
     def __init__(self, session_id: str, *, owner: str, token: int | None,
-                 header: SessionHeader | None, format_verdict: str):
+                 header: SessionHeader | None, format_verdict: str,
+                 session_generation: int | None = None, session_owner: str | None = None,
+                 session_workspace: str | None = None):
         self.session_id = str(session_id)
         self.owner = str(owner)
         self._token = token
         self.header = header
         self.format = format_verdict
+        self._session_generation = session_generation
+        self._session_owner = session_owner
+        self._session_workspace = session_workspace
         self._pending: list[dict[str, Any]] = []
         self._closed = False
 
@@ -177,6 +182,21 @@ class SessionHandle:
     @property
     def token(self) -> int | None:
         return self._token
+
+    @property
+    def session_generation(self) -> int | None:
+        """The session row captured at open; 0 means no row existed."""
+        return self._session_generation
+
+    @property
+    def session_owner(self) -> str | None:
+        """The owner captured with the session generation at open."""
+        return self._session_owner
+
+    @property
+    def session_workspace(self) -> str | None:
+        """The canonical owner's workspace, or None when provenance is unknown."""
+        return self._session_workspace
 
     def seq(self) -> int:
         from core.runtime.db_session_ledger import current_seq
@@ -209,7 +229,10 @@ class SessionHandle:
         batch, self._pending = self._pending, []
         try:
             append_session_events(self.session_id, owner=self.owner,
-                                  token=self._token, events=batch)
+                                  token=self._token, events=batch,
+                                  expected_session_generation=self._session_generation,
+                                  expected_session_owner=self._session_owner,
+                                  expected_session_workspace=self._session_workspace)
         except Exception:
             # Køen lægges TILBAGE. Mister vi lease'n, er hændelserne stadig i
             # hukommelsen og kan skrives af den der overtager — frem for at
@@ -298,6 +321,14 @@ def open_for_write(session_id: str, *, owner: str,
     """Tag skriveretten. Returnerer et skrivebeskyttet håndtag hvis en anden
     har den — aldrig et der lader som om det kan skrive."""
     from core.runtime.db_session_ledger import DEFAULT_LEASE_TTL_S, acquire_write_lease
+    from core.runtime.db import connect
+    # Capture the generation before acquiring the lease. A delete/recreate at
+    # any later point must invalidate this handle, even if its lease survives.
+    with connect() as conn:
+        row = conn.execute("SELECT s.id,COALESCE(s.owner_user_id,''),u.workspace FROM chat_sessions s LEFT JOIN users u ON u.user_id=s.owner_user_id WHERE s.session_id=?", (str(session_id),)).fetchone()
+    generation = int(row[0]) if row is not None else 0
+    session_owner = str(row[1]) if row is not None else ''
+    session_workspace = str(row[2]) if row is not None and row[2] is not None else None
     dom, h = _bedoem(session_id)
     if dom == FORMAT_HISTORICAL:
         # At skrive nyt format ind i en gammel session ville lave en blanding
@@ -307,4 +338,5 @@ def open_for_write(session_id: str, *, owner: str,
     token = acquire_write_lease(session_id, owner=owner,
                                 ttl_s=ttl_s or DEFAULT_LEASE_TTL_S)
     return SessionHandle(session_id, owner=owner, token=token, header=h,
-                         format_verdict=dom)
+                         format_verdict=dom, session_generation=generation, session_owner=session_owner,
+                         session_workspace=session_workspace)

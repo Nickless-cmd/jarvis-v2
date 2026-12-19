@@ -1,0 +1,151 @@
+{
+ "sourceMessageId": "m1",
+ "content": "Først:\n```jarvis-ui\n{\"type\": \"box\", \"children\": [\"ikke-en-node\", {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}, {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"dage\": 1, \"location\": \"A\"}}, {\"type\": \"tabs\", \"tabs\": [\"ikke-en-fane\", {\"label\": \"En\", \"children\": [{\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}]}, {\"label\": \"To\", \"children\": [7, {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}]}]}]}\n```\nIgen:\n```jarvis-ui\n{\"type\": \"box\", \"children\": [\"ikke-en-node\", {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}, {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"dage\": 1, \"location\": \"A\"}}, {\"type\": \"tabs\", \"tabs\": [\"ikke-en-fane\", {\"label\": \"En\", \"children\": [{\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}]}, {\"label\": \"To\", \"children\": [7, {\"type\": \"tool\", \"tool\": \"weather\", \"label\": \"Hent\", \"arguments\": {\"location\": \"A\", \"dage\": 1.0}}]}]}]}\n```",
+ "actions": [
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    1
+   ],
+   "ordinal": 0
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "dage": 1,
+    "location": "A"
+   },
+   "sti": [
+    "children",
+    2
+   ],
+   "ordinal": 0
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    3,
+    "tabs",
+    1,
+    "children",
+    0
+   ],
+   "ordinal": 0
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    3,
+    "tabs",
+    2,
+    "children",
+    1
+   ],
+   "ordinal": 0
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    1
+   ],
+   "ordinal": 1
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "dage": 1,
+    "location": "A"
+   },
+   "sti": [
+    "children",
+    2
+   ],
+   "ordinal": 1
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    3,
+    "tabs",
+    1,
+    "children",
+    0
+   ],
+   "ordinal": 1
+  },
+  {
+   "tool": "weather",
+   "arguments": {
+    "location": "A",
+    "dage": 1.0
+   },
+   "sti": [
+    "children",
+    3,
+    "tabs",
+    2,
+    "children",
+    1
+   ],
+   "ordinal": 1
+  }
+ ],
+ "kanonisk": [
+  {
+   "vaerdi": {
+    "b": 1,
+    "a": [
+     1.0,
+     true,
+     null,
+     "æ"
+    ]
+   },
+   "tekst": "{\"a\":[1,true,null,\"æ\"],\"b\":1}"
+  },
+  {
+   "vaerdi": {
+    "😀": 1,
+    "ｚ": 2,
+    "z": {
+     "y": 0,
+     "x": -0.0
+    }
+   },
+   "tekst": "{\"z\":{\"x\":0,\"y\":0},\"ｚ\":2,\"😀\":1}"
+  },
+  {
+   "vaerdi": {
+    "10": 1,
+    "2": 2,
+    "a": "\"\\\n"
+   },
+   "tekst": "{\"10\":1,\"2\":2,\"a\":\"\\\"\\\\\\n\"}"
+  }
+ ]
+}

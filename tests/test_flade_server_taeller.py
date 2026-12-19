@@ -54,7 +54,7 @@ def test_brudt_blok_taelles(log_sti):
     linjer = _linjer(log_sti)
     assert len(linjer) == 1
     assert linjer[0]["udfald"] == "degraderet"
-    assert linjer[0]["run_id"] == "run-test-1"
+    assert "run_id" not in linjer[0]
 
 
 def test_gyldig_blok_taelles_ikke(log_sti):
@@ -71,6 +71,13 @@ def test_allerede_degraderet_taelles_ikke_igen(log_sti):
     assert len(_linjer(log_sti)) == 1, "samme blok blev talt to gange"
 
 
+def test_to_brudte_blokke_i_samme_svar_taelles_hver_en_gang(log_sti):
+    svar = normalisér(BRUDT + "\n\n" + BRUDT, run_id="run-test-4")
+    assert len(_linjer(log_sti)) == 2
+    normalisér(svar, run_id="run-test-4")
+    assert len(_linjer(log_sti)) == 2
+
+
 def test_taelling_aggregerer(log_sti):
     taeller.noter("degraderet", fejl="død blok", run_id="r1")
     taeller.noter("degraderet", fejl="død blok", run_id="r2")
@@ -81,7 +88,16 @@ def test_taelling_aggregerer(log_sti):
     dag = next(iter(t["pr_dag"]))
     assert t["pr_dag"][dag]["degraderet"] == 2
     assert t["pr_dag"][dag]["repareret"] == 1
-    assert t["fejl"]["død blok"] == 2
+    assert t["fejl"]["degraderet"] == 2
+
+
+def test_taelling_markerer_mulige_tab_naar_dagsloftet_er_naaet(log_sti, monkeypatch):
+    monkeypatch.setattr(taeller, "_MAKS_PR_DAG", 2)
+    for _ in range(3):
+        taeller.noter("degraderet")
+    result = taeller.taelling()
+    assert result["i_alt"] == 2
+    assert result["status"] == "partial"
 
 
 def test_taelling_uden_fil_er_tom(tmp_path, monkeypatch):
@@ -89,6 +105,7 @@ def test_taelling_uden_fil_er_tom(tmp_path, monkeypatch):
     t = taeller.taelling()
     assert t["i_alt"] == 0
     assert t["pr_dag"] == {}
+    assert t["status"] == "unavailable"
 
 
 # ---------------------------------------------------------------------------
@@ -158,18 +175,20 @@ def test_daekning_udelader_krypterede_og_brugere(tmp_path, monkeypatch):
     d = taeller.daekning(dage=7)
     assert d["svar"] == 1, "krypterede eller bruger-rækker kom med i nævneren"
     assert d["andel"] == 100.0
+    assert d["status"] == "partial"
 
 
 def test_daekning_ved_db_fejl_rejser_ikke(monkeypatch):
     from core.runtime import db_core
 
     def _braek():
-        raise RuntimeError("db nede")
+        raise RuntimeError("SENSITIVE_DB_ERROR")
 
     monkeypatch.setattr(db_core, "connect", _braek)
     d = taeller.daekning(dage=7)
     assert d["svar"] == 0
-    assert "db nede" in d["fejl"]
+    assert d["status"] == "unavailable"
+    assert "SENSITIVE_DB_ERROR" not in repr(d)
 
 
 def test_daekning_afgraenser_til_aktuel_workspace(tmp_path, monkeypatch):
@@ -198,3 +217,19 @@ def test_daekning_tom_workspace_giver_nul_raekker(tmp_path, monkeypatch):
     assert d["med_flade"] == 0
     assert d["pr_dag"] == {}
     assert "fejl" not in d
+    assert d["status"] == "unavailable"
+
+
+def test_daekning_uses_same_calendar_window_and_excludes_future(tmp_path, monkeypatch):
+    from core.runtime import db_core
+
+    _falsk_db(tmp_path, monkeypatch, [("assistant", "today", None, 0)])
+    with db_core.connect() as conn:
+        for days in (-7, -6, 1):
+            conn.execute(
+                "INSERT INTO chat_messages (role,content,created_at,encrypted,workspace_name) "
+                "VALUES ('assistant','row',date('now', ?),0,'bjorn')", (f"{days:+d} days",),
+            )
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 2  # today and six days ago
+    assert d["status"] == "ok"

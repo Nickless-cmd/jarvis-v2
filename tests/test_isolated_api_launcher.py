@@ -45,3 +45,18 @@ def test_an_explicit_temp_path_is_used(tmp_path: Path) -> None:
     target = tmp_path / "probe.db"
 
     assert resolve_db_path(str(target)) == target.resolve()
+
+
+def test_a_redirected_home_does_not_turn_the_isolated_database_into_production(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The probe points HOME at its throwaway directory. The guard must still
+    find the live database through the account's home, not through HOME."""
+    from scripts import run_flade_acceptance as probe
+
+    home = tmp_path / "home"
+    database = tmp_path / "db" / "jarvis.db"
+    monkeypatch.setenv("HOME", str(home))
+    probe._bind_isolated_db(home, database, tmp_path)
+
+    assert resolve_db_path(str(database)) == database.resolve()

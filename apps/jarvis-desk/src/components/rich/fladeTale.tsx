@@ -14,6 +14,7 @@
  *
  * Løsningen er derfor ikke mere ARIA men færre hændelser: én region pr. dokument,
  * monteret TOM fra første render, og én samlet besked pr. række af opdateringer.
+ * De to spor har hver sin tekst, så en opdatering af det ene ikke tømmer det andet.
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -21,27 +22,30 @@ export type TaleHøflighed = 'polite' | 'assertive'
 
 type Tale = { tekst: string; høflighed: TaleHøflighed }
 
-let tale: Tale = { tekst: '', høflighed: 'polite' }
+let senestePolite = ''
+let senesteAssertiv = ''
 let ventende = new Map<string, TaleHøflighed>()
 let timer: ReturnType<typeof setTimeout> | null = null
 const lyttere = new Set<(t: Tale) => void>()
 
 /** Melder en status-/fejltekst til den delte region. Identiske tekster i samme
- *  række smelter sammen til én, så en batch af ens statusser bliver én sætning. */
+ *  række smelter sammen til én; forskellige tekster bevares alle, så en fejl
+ *  ikke kan overskrives af en senere status i samme batch. */
 export function sigFlade(tekst: string, høflighed: TaleHøflighed = 'polite') {
   if (!tekst) return
   ventende.set(tekst, høflighed)
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
-    const tekster = [...ventende.keys()]
-    const nogen = [...ventende.values()].includes('assertive')
-    tale = {
-      tekst: tekster.length === 1 ? (tekster[0] ?? '') : `${tekster.length} flader: ${tekster[0] ?? ''}`,
-      høflighed: nogen ? 'assertive' : 'polite',
-    }
+    const poster = [...ventende.entries()]
     ventende = new Map()
     timer = null
-    lyttere.forEach((l) => l(tale))
+    const unikke = [...new Set(poster.map(([t]) => t))]
+    const nogen = poster.some(([, h]) => h === 'assertive')
+    const samlet = unikke.length === 1 ? (unikke[0] ?? '') : `${unikke.length} flader: ${unikke.join('; ')}`
+    const besked: Tale = { tekst: samlet, høflighed: nogen ? 'assertive' : 'polite' }
+    if (besked.høflighed === 'assertive') senesteAssertiv = samlet
+    else senestePolite = samlet
+    lyttere.forEach((l) => l(besked))
   }, 150)
 }
 
@@ -49,18 +53,23 @@ export function sigFlade(tekst: string, høflighed: TaleHøflighed = 'polite') {
  *  teksten på én gang fyrer insert-hændelsen på et element skærmlæseren endnu
  *  ikke har set som live-region. */
 export function FladeTale() {
-  const [t, sæt] = useState<Tale>(tale)
+  const [polite, sætPolite] = useState(senestePolite)
+  const [assertiv, sætAssertiv] = useState(senesteAssertiv)
   useEffect(() => {
-    lyttere.add(sæt)
-    return () => { lyttere.delete(sæt) }
+    const lytter = (t: Tale) => {
+      if (t.høflighed === 'assertive') sætAssertiv(t.tekst)
+      else sætPolite(t.tekst)
+    }
+    lyttere.add(lytter)
+    return () => { lyttere.delete(lytter) }
   }, [])
   return (
     <>
       <section className="kun-skaermlaeser flade-tale" aria-live="polite" aria-atomic="true">
-        {t.høflighed === 'polite' ? t.tekst : ''}
+        {polite}
       </section>
       <section className="kun-skaermlaeser flade-tale" aria-live="assertive" aria-atomic="true">
-        {t.høflighed === 'assertive' ? t.tekst : ''}
+        {assertiv}
       </section>
     </>
   )

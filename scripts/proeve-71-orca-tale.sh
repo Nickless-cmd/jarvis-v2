@@ -87,11 +87,16 @@ with sync_playwright() as p:
         text: (e.innerText||'').replace(/\\s+/g,' ').trim(), role: e.getAttribute('role'), live: e.getAttribute('aria-live')}))""")
     print('DYN:', len(out['dyn_status']), flush=True)
 
-    # C) fejlfladen (?fejl=1) ved tryk på valgkort
+    # C) fejlfladen (?fejl=1) ved tryk på valgkort.
+    # Maalt 19/12-2026: klik lige efter `wait_klar` gav INGEN tale — tale-regionerne
+    # var ikke monteret og registreret i AT-SPI endnu. Vent paa dem, og giv Orca
+    # tid til at skrive loggen faerdig (debug-filen er bufret).
     page.goto(base + '?alle=1&fejl=1')
     wait_klar(page)
+    page.wait_for_function("() => document.querySelectorAll('.flade-tale').length >= 2", timeout=30000)
+    time.sleep(2.5)
     page.click("section[data-type='choices'] button")
-    time.sleep(2.0)
+    time.sleep(6.0)
     out['fejl'] = page.evaluate("""() => Array.from(document.querySelectorAll('.native-handling-fejl')).map(e => ({
         text: (e.innerText||'').replace(/\\s+/g,' ').trim(), role: e.getAttribute('role')}))""")
     print('FEJL:', out['fejl'], flush=True)
@@ -108,8 +113,12 @@ dbus-run-session -- bash -c '
   openbox > "$WORK/openbox.log" 2>&1 &
   sleep 2
   orca --replace --no-setup --debug-file "$WORK/orca-debug.out" > "$WORK/orca-run.log" 2>&1 &
+  ORCA_PID=$!
   sleep 5
-  "$CONDA_PY" "$WORK/driver.py" "http://127.0.0.1:$PORT/flade-katalog-proeve.html" "$WORK" > "$WORK/driver.log" 2>&1
+  "$CONDA_PY" "$WORK/driver.py" "http://127.0.0.1:$PORT/flade-katalog-proeve.html" "$WORK" > "$WORK/driver.log" 2>&1 || true
+  sleep 3
+  kill -TERM "$ORCA_PID" 2>/dev/null || true
+  sleep 2
 ' > "$WORK/dbus-run.log" 2>&1 || true
 
 echo "=== driver.log ==="

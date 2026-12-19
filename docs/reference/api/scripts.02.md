@@ -40,11 +40,11 @@ _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte k
 | function | `_stykker` | `(tekst)` | — | [src](../../../scripts/flade_fold.py#L37) |
 | class | `FalskFoldUdbyder` | `` | Ollama-kompatibel udbyder: seks runder med værktøjskald og synteser. | [src](../../../scripts/flade_fold.py#L41) |
 | method | `FalskFoldUdbyder.__init__` | `(self, vaerktoejssti)` | — | [src](../../../scripts/flade_fold.py#L52) |
-| method | `FalskFoldUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_fold.py#L89) |
-| method | `FalskFoldUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_fold.py#L93) |
-| method | `FalskFoldUdbyder.antal` | `(self, rolle)` | — | [src](../../../scripts/flade_fold.py#L145) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_fold.py#L149) |
-| function | `vurder` | `(maaling, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_fold.py#L159) |
+| method | `FalskFoldUdbyder.luk` | `(self)` | — | [src](../../../scripts/flade_fold.py#L98) |
+| method | `FalskFoldUdbyder.manuskript` | `(self, krop)` | — | [src](../../../scripts/flade_fold.py#L102) |
+| method | `FalskFoldUdbyder.antal` | `(self, rolle=…)` | Antal modelkald — samlet, eller kun for én rolle. | [src](../../../scripts/flade_fold.py#L158) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_fold.py#L163) |
+| function | `vurder` | `(maaling, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_fold.py#L173) |
 
 ## `scripts/flade_intelligent_ui.py`
 _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den ægte kæde._

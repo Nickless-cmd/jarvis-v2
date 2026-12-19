@@ -416,8 +416,9 @@ export function StreamProvider({
             // UI'et slipper working: transcriptet kan være færdigt, eller et nyt
             // stabilt run-id kan være dukket op under proces-genstarten.
             const cfg = { apiBaseUrl: config.apiBaseUrl, authToken: config.authToken }
+            const fulgteRun = runIdRef.current
             void Promise.all([getSession(cfg, sessionId), getActiveRunSessions(cfg)])
-              .then(([, active]) => {
+              .then(([snapshot, active]) => {
                 if (!erAktuel()) return
                 const live = active.find((item) => item.session_id === sessionId && item.run_id)
                 if (live) {
@@ -427,6 +428,20 @@ export function StreamProvider({
                   return
                 }
                 reconnectAttemptRef.current = 0
+                // 410 (stream_pruned) betyder at runnet er TERMINALT — ikke at
+                // turen fejlede. Ligger svaret i transcriptet, er turen færdig:
+                // afslut rent som ved message_stop i stedet for «afbrudt».
+                const beskeder = snapshot?.messages ?? []
+                const svarFindes = !!fulgteRun && (
+                  beskeder.some((m) => m.run_id === fulgteRun)
+                  || beskeder[beskeder.length - 1]?.role === 'assistant'
+                )
+                if (svarFindes) {
+                  afslutOverride()
+                  dispatch({ type: 'message_stop' } as StreamEvent)
+                  deskRunBridge()?.setActiveRun?.(null)
+                  return
+                }
                 saetOverride('interrupted')
                 deskRunBridge()?.setActiveRun?.(null)
               })

@@ -15,7 +15,11 @@ Now:
   "Siden sidst" line, and it counts as delivered when Jarvis mentions it.
 
 Statuses: pending → surfaced (sent by the bridge) | mentioned (Jarvis said it
-in a reply) | dismissed | expired.
+in a reply) | dismissed | expired. `expired` alene siger ikke, om kandidaten
+blev vist: `expire_stale()` lukker både uleveret `pending` (7 dage) og vist
+`surfaced`/`mentioned` (14 dage). Leveringshistorikken (`surfaced_at`,
+`mentioned_at`, `mentioned_run_id`) bevares ved udløb, så forbrugere kan
+skelne leveret-udløbet fra uleveret-udløbet.
 
 Bruger-dimension (bygget 6/10-2026, Bjørn). Køen var GLOBAL: 312 rækker og
 ingen `user_id`-kolonne overhovedet. Leverings-vejen matchede på TEKST-overlap,
@@ -251,17 +255,21 @@ def ensure_table(conn: sqlite3.Connection) -> None:
             updated_at TEXT NOT NULL,
             surfaced_at TEXT NOT NULL DEFAULT '',
             mentioned_run_id TEXT NOT NULL DEFAULT '',
-            user_id TEXT NOT NULL DEFAULT ''
+            user_id TEXT NOT NULL DEFAULT '',
+            mentioned_at TEXT NOT NULL DEFAULT ''
         )
         """
     )
     # Migrering af DB'er skabt før 6/10-2026. Kolonnen lægges SIDST, så
     # rækkefølgen matcher CREATE'en ovenfor — `_row`s tuple-gren læser efter
     # position, og en forskel mellem ny og migreret DB ville give `user_id`
-    # en anden plads i de to.
+    # en anden plads i de to. Samme regel for `mentioned_at` (18/12-2026):
+    # den lægges efter `user_id`, så ny og migreret DB har samme rækkefølge.
     kolonner = {str(r[1]) for r in conn.execute("PRAGMA table_xinfo(proactive_candidates)")}
     if "user_id" not in kolonner:
         conn.execute("ALTER TABLE proactive_candidates ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+    if "mentioned_at" not in kolonner:
+        conn.execute("ALTER TABLE proactive_candidates ADD COLUMN mentioned_at TEXT NOT NULL DEFAULT ''")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_proactive_candidates_status ON proactive_candidates(status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_proactive_candidates_user ON proactive_candidates(user_id, status)")
 
@@ -270,7 +278,8 @@ def _row(r: Any) -> dict[str, Any]:
     if isinstance(r, sqlite3.Row):
         return dict(r)
     cols = ["id", "candidate_id", "source", "kind", "text", "norm_text", "priority", "status",
-            "created_at", "updated_at", "surfaced_at", "mentioned_run_id", "user_id"]
+            "created_at", "updated_at", "surfaced_at", "mentioned_run_id", "user_id",
+            "mentioned_at"]
     return dict(zip(cols, r))
 
 
@@ -285,7 +294,8 @@ def normalize_priority(importance: str) -> str:
 
 def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str = "",
                   user_id: str | None = None, session_id: str = "",
-                  candidate_id: str = "") -> dict[str, Any]:
+                  candidate_id: str | None = None, exact_identity: bool = False,
+                  conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     """Queue a message for a user. Deduped on normalized text within 24 h — pr. user_id (to brugere med samme tekst blokerer ikke hinanden).
 
     `user_id=None` (default) → ejeren afgøres af `_bruger_for`, som også ser på
@@ -299,7 +309,20 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
     i stedet for tekstlighed. En anden brugers række med samme id lækkes
     ikke: den rapporteres som skipped/identity-conflict uden indhold.
 
+    `exact_identity=True` med et deterministisk `candidate_id` (scheduled_
+    overview-stabiliseringen, F06): generisk tekst-/Jaccard-deduplikering og
+    kind-loftet springes over, fordi tekstlig lighed ikke er bevis for samme
+    snapshot. Kun en eksisterende række med SAMME candidate_id er dublet.
+    Leak-guardet gælder stadig.
+
+    `conn` givet → kalderen ejer transaktionen: der committes, rollbackes
+    eller lukkes ikke her, og `connect()` kaldes ikke (den pooled
+    forbindelse ruller en åben transaktion tilbage ved næste kald). Uden
+    `conn` er adfærden som før: egen forbindelse, commit ved succes.
+
     Returns {"status": "added"|"duplicate"|"skipped", "candidate_id": ...}."""
+    if exact_identity and not str(candidate_id or "").strip():
+        return {"status": "skipped", "reason": "exact-identity-requires-candidate-id"}
     body = " ".join(str(text or "").split()).strip()
     if len(body) < 8:
         return {"status": "skipped", "reason": "empty"}
@@ -325,7 +348,10 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
     now = _now_iso()
     cutoff = (datetime.now(UTC) - timedelta(hours=_DEDUPE_HOURS)).isoformat()
     stable_id = str(candidate_id or "").strip()[:80]
-    with connect() as conn:
+    own_conn = conn is None
+    if own_conn:
+        conn = connect()
+    try:
         conn.row_factory = sqlite3.Row
         ensure_table(conn)
         if stable_id:
@@ -337,13 +363,17 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
             if existing is not None:
                 if str(existing[1] or "") != uid:
                     return {"status": "skipped", "reason": "identity-conflict"}
+                if own_conn:
+                    conn.commit()
                 return {"status": "duplicate", "candidate_id": existing[0]}
-        dup = conn.execute(
+        dup = None if exact_identity else conn.execute(
             "SELECT candidate_id FROM proactive_candidates WHERE norm_text = ? AND created_at > ? "
             "AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') LIMIT 1",
             (norm, cutoff, uid),
         ).fetchone()
         if dup is not None:
+            if own_conn:
+                conn.commit()
             return {"status": "duplicate", "candidate_id": dup[0]}
         # Samme spørgsmål i NY ordlyd? Skabelonen ændrer sig (tal, ordvalg), så
         # `norm_text` alene fanger den ikke — målt 3/10: «natlig sanseregistrering»
@@ -351,7 +381,7 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         # Her sammenlignes KÆRNEN (den citerede anmodning) i stedet for hele
         # spørgsmålet, og UDEN 24-timers-vinduet: et åbent forslag blokerer indtil
         # det er afsluttet eller udløbet.
-        aabne = conn.execute(
+        aabne = [] if exact_identity else conn.execute(
             "SELECT candidate_id, text FROM proactive_candidates "
             "WHERE kind = ? AND user_id = ? AND status IN ('pending', 'surfaced', 'mentioned') "
             "ORDER BY created_at DESC LIMIT 200",
@@ -360,11 +390,15 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
         kerne = _kerne(body)
         for row in aabne:
             if _kerne_similarity(kerne, _kerne(str(row[1] or ""))) >= _SAMME_KERNE:
+                if own_conn:
+                    conn.commit()
                 return {"status": "duplicate", "candidate_id": row[0]}
-        if len(aabne) >= _MAX_AABNE_PER_KIND:
+        if not exact_identity and len(aabne) >= _MAX_AABNE_PER_KIND:
             # Sikkerhedsnettet når ord-sammenligningen ikke rækker: dansk↔engelsk
             # deler næsten ingen ord, så «samme rutine, ny formulering» slipper
             # igennem kærne-tjekket. Tre ubesvarede er nok til at han ikke svarer.
+            if own_conn:
+                conn.commit()
             return {"status": "skipped", "reason": "kind-cap"}
         cid = stable_id or f"pc-{uuid4().hex[:12]}"
         try:
@@ -379,7 +413,8 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
             # mellem opslag og insert: det er en dublet, ikke en fejl.
             if not stable_id:
                 raise
-            conn.rollback()
+            if own_conn:
+                conn.rollback()
             existing = conn.execute(
                 "SELECT candidate_id, user_id FROM proactive_candidates "
                 "WHERE candidate_id = ? LIMIT 1",
@@ -398,7 +433,12 @@ def add_candidate(*, source: str, text: str, priority: str = "medium", kind: str
                 f"UPDATE proactive_candidates SET status='expired', updated_at=? WHERE candidate_id IN "
                 f"({','.join('?' for _ in old)})", [now, *old],
             )
-        conn.commit()
+        if own_conn:
+            conn.commit()
+    except Exception:
+        if own_conn:
+            conn.rollback()
+        raise
     return {"status": "added", "candidate_id": cid}
 
 
@@ -436,8 +476,15 @@ def mark(candidate_ids: list[str], status: str, *, run_id: str = "") -> int:
     with connect() as conn:
         ensure_table(conn)
         ph = ",".join("?" for _ in candidate_ids)
-        extra = ", surfaced_at=?" if status == "surfaced" else ""
-        extra_params = [now] if status == "surfaced" else []
+        # Leveringshistorik skrives ALTID ved levering, også når run_id er
+        # tomt: ellers er en mentioned-kandidat efter udløb umulig at skelne
+        # fra en, der aldrig blev vist (Codex-fund på PR #40).
+        extra = ""
+        extra_params: list[str] = []
+        if status == "surfaced":
+            extra, extra_params = ", surfaced_at=?", [now]
+        elif status == "mentioned":
+            extra, extra_params = ", mentioned_at=?", [now]
         cur = conn.execute(
             f"UPDATE proactive_candidates SET status=?, updated_at=?{extra}, "
             f"mentioned_run_id=CASE WHEN ? != '' THEN ? ELSE mentioned_run_id END "
@@ -450,7 +497,10 @@ def mark(candidate_ids: list[str], status: str, *, run_id: str = "") -> int:
 
 def expire_stale(*, days: int = _EXPIRE_DAYS, aabne_days: int = _STILLET_EXPIRE_DAYS) -> int:
     """Luk forældede kandidater. `pending` efter `days`; `surfaced`/`mentioned`
-    efter `aabne_days` — de er allerede VIST, men blev aldrig afsluttet."""
+    efter `aabne_days` — de er allerede VIST, men blev aldrig afsluttet.
+    Begge veje ender i `expired`, så leveringshistorikken (`surfaced_at`,
+    `mentioned_at`, `mentioned_run_id`) røres ikke her: den er det eneste,
+    der bagefter skelner leveret-udløbet fra uleveret-udløbet."""
     now = _now_iso()
     with connect() as conn:
         ensure_table(conn)

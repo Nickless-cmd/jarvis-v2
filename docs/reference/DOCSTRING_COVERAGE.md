@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12352/22223 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12361/22233 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12352/22223 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8434 | 15251 | 55% |
+| `core.services` | 8443 | 15261 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12352/22223 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3073)
+## Undocumented public functions (3072)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1881,13 +1881,13 @@ Generated from source. 12352/22223 functions/methods documented (55%). The list 
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `build_runtime_private_temporal_promotion_signal_surface` (L73)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `refresh_runtime_private_temporal_promotion_signal_statuses` (L69)
 - `core/services/private_temporal_promotion_signal_tracking.py` :: `track_runtime_private_temporal_promotion_signals_for_visible_turn` (L35)
-- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L598)
-- `core/services/proactive_candidates.py` :: `counts` (L472)
-- `core/services/proactive_candidates.py` :: `ensure_table` (L238)
-- `core/services/proactive_candidates.py` :: `lexical_coverage` (L227)
-- `core/services/proactive_candidates.py` :: `mark` (L430)
-- `core/services/proactive_candidates.py` :: `normalize_priority` (L277)
-- `core/services/proactive_candidates.py` :: `remember_shown` (L518)
+- `core/services/proactive_candidates.py` :: `build_proactive_candidates_surface` (L648)
+- `core/services/proactive_candidates.py` :: `counts` (L522)
+- `core/services/proactive_candidates.py` :: `ensure_table` (L242)
+- `core/services/proactive_candidates.py` :: `lexical_coverage` (L231)
+- `core/services/proactive_candidates.py` :: `mark` (L470)
+- `core/services/proactive_candidates.py` :: `normalize_priority` (L286)
+- `core/services/proactive_candidates.py` :: `remember_shown` (L568)
 - `core/services/proactive_context_governor.py` :: `list_context_versions` (L301)
 - `core/services/proactive_context_governor.py` :: `recall_context_version` (L316)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `build_runtime_proactive_loop_lifecycle_surface` (L160)
@@ -2332,8 +2332,7 @@ Generated from source. 12352/22223 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `build_scheduled_job_windows_surface` (L204)
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
-- `core/services/scheduled_overview.py` :: `build_overview_text` (L56)
-- `core/services/scheduled_overview.py` :: `current_window` (L48)
+- `core/services/scheduled_overview.py` :: `current_window` (L141)
 - `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L566)
 - `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L575)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)

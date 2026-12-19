@@ -313,19 +313,30 @@ _Udvendigt overblik på faste tider — morgen, eftermiddag, aften._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `OverviewItem` | `` | — | [src](../../../core/services/scheduled_overview.py#L42) |
-| function | `current_window` | `(now_local)` | — | [src](../../../core/services/scheduled_overview.py#L48) |
-| function | `build_overview_text` | `(window, items)` | — | [src](../../../core/services/scheduled_overview.py#L56) |
-| function | `_items_hash` | `(items)` | — | [src](../../../core/services/scheduled_overview.py#L71) |
-| function | `_read_marker` | `(key)` | — | [src](../../../core/services/scheduled_overview.py#L80) |
-| function | `_claim` | `(key, digest)` | Atomisk claim via INSERT OR IGNORE — kun én worker vinder vinduet. | [src](../../../core/services/scheduled_overview.py#L91) |
-| function | `_release_claim` | `(key)` | — | [src](../../../core/services/scheduled_overview.py#L112) |
-| function | `_write_marker` | `(key, digest)` | — | [src](../../../core/services/scheduled_overview.py#L123) |
-| function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L134) |
-| function | `_owner_id` | `()` | — | [src](../../../core/services/scheduled_overview.py#L144) |
-| function | `_load_items` | `()` | Ownerens åbne side-opgaver og planlagte handlinger. Fail closed: | [src](../../../core/services/scheduled_overview.py#L154) |
-| function | `_enqueue` | `(text, *, user_id)` | — | [src](../../../core/services/scheduled_overview.py#L194) |
-| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enqueue=…, enabled=…, read_marker=…, write_marker=…, owner_id=…, claim=…, release_claim=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L203) |
+| class | `OverviewItem` | `` | — | [src](../../../core/services/scheduled_overview.py#L110) |
+| class | `Snapshot` | `` | — | [src](../../../core/services/scheduled_overview.py#L121) |
+| function | `_tz` | `()` | — | [src](../../../core/services/scheduled_overview.py#L127) |
+| function | `to_local` | `(now)` | Et tidspunkt som Copenhagen-vægtid. Tz-bevidst konverteres; naivt | [src](../../../core/services/scheduled_overview.py#L133) |
+| function | `current_window` | `(now_local)` | — | [src](../../../core/services/scheduled_overview.py#L141) |
+| function | `_norm_ts` | `(value)` | Normalisér et tidsstempel til UTC ISO med Z. Naive læses som UTC — | [src](../../../core/services/scheduled_overview.py#L149) |
+| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/scheduled_overview.py#L166) |
+| function | `_tier` | `(item, now_utc)` | — | [src](../../../core/services/scheduled_overview.py#L173) |
+| function | `prioritize` | `(items, *, now=…)` | Deterministisk prioritering — se politikken i modul-docstringen. | [src](../../../core/services/scheduled_overview.py#L188) |
+| function | `build_overview_text` | `(window, items, *, now=…)` | Visning: maks. fem prioriterede poster; resten tælles mod det | [src](../../../core/services/scheduled_overview.py#L204) |
+| function | `snapshot_hash` | `(items)` | Kanonisk hash af det fulde snapshot: JSON med sorterede nøgler over | [src](../../../core/services/scheduled_overview.py#L223) |
+| function | `_candidate_id` | `(window_key, digest, attempt)` | — | [src](../../../core/services/scheduled_overview.py#L245) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L250) |
+| function | `_resolve_owner` | `()` | Én verificeret owner, eller ("", grund). De to autoritative | [src](../../../core/services/scheduled_overview.py#L260) |
+| function | `_load_snapshot` | `(owner, *, connect_factory=…)` | Ownerens fulde åbne tilstand. Hver kilde fejler for sig og gør | [src](../../../core/services/scheduled_overview.py#L291) |
+| function | `_ensure_state_table` | `(conn)` | — | [src](../../../core/services/scheduled_overview.py#L372) |
+| function | `_read_state` | `(conn, keys)` | Én læsning af alle relevante markører (ingen gentagne opslag). | [src](../../../core/services/scheduled_overview.py#L380) |
+| function | `_write_state` | `(conn, key, value, now_iso)` | — | [src](../../../core/services/scheduled_overview.py#L400) |
+| function | `_candidate_delivery_state` | `(conn, candidate_id)` | Kandidatens effektive leveringstilstand. Rå status, undtagen | [src](../../../core/services/scheduled_overview.py#L409) |
+| function | `_prune_markers` | `(conn, owner, today_iso)` | Slet denne owners vinduesmarkører ældre end retention. Datoen står | [src](../../../core/services/scheduled_overview.py#L431) |
+| function | `_default_connect` | `()` | — | [src](../../../core/services/scheduled_overview.py#L448) |
+| function | `_default_add_candidate` | `(conn, **kwargs)` | — | [src](../../../core/services/scheduled_overview.py#L454) |
+| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enabled=…, owner_id=…, connect_factory=…, add_candidate_fn=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L469) |
+| function | `build_scheduled_overview_surface` | `()` | Read-only Mission Control-projektion: sidste snapshot, dets | [src](../../../core/services/scheduled_overview.py#L626) |
 
 ## `core/services/scheduled_task_runner.py`
 _Scheduled task dispatcher — binds workspace_context before firing._

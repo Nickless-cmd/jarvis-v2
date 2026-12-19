@@ -64,6 +64,7 @@ _GROUPS: dict[str, list[tuple[str, str, str]]] = {
         ("proactive_candidates", "core.services.proactive_candidates", "build_proactive_candidates_surface"),
         ("candidate_review_digest", "core.services.candidate_review_digest", "build_candidate_review_digest_surface"),
         ("scheduled_tasks", "core.services.scheduled_tasks", "build_scheduled_tasks_surface"),
+        ("scheduled_overview", "core.services.scheduled_overview", "build_scheduled_overview_surface"),
         ("central_profiles", "core.services.central_profiles", "build_profiles_surface"),
         ("central_agent_smith", "core.services.central_agent_smith", "build_agent_smith_surface"),
         ("central_moltbook", "core.services.central_moltbook", "build_moltbook_surface"),

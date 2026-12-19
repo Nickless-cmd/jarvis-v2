@@ -20,8 +20,9 @@ from core.services import inner_state_surface as agg
 
 EXPECTED_GROUPS = ["indre", "beslutning", "verden"]
 
-# De 31, maalt 7/11-2026: nul påkrævede argumenter, dict-svar, nul fejl.
-EXPECTED_COUNT = 31
+# De 31, maalt 7/11-2026, plus scheduled_overview (18/12-2026): nul
+# påkrævede argumenter, dict-svar, nul fejl.
+EXPECTED_COUNT = 32
 
 
 def test_grupperne_er_de_tre_ejer_relationer():
@@ -63,7 +64,7 @@ def test_kastende_producent_isoleres(monkeypatch):
     assert "reason" in r["groups"]["indre"]["surfaces"]["sprængt"]
     # De to andre grupper er urørte.
     assert r["groups"]["beslutning"]["count"] == 6
-    assert r["groups"]["verden"]["count"] == 7
+    assert r["groups"]["verden"]["count"] == 8
 
 
 def test_active_false_med_grund_taelles_ikke_som_tavs(monkeypatch):

@@ -1,6 +1,26 @@
 {
   "_forklaring": "Varige formater under state_store. Et nyt format skal stå her med ejer, beskrivelse og dato. Registret fanger nye NØGLER, ikke ændrede felter.",
   "formater": {
+    "flade_late_tickets": {
+      "ejer": "core/services/flade_late_tickets.py",
+      "beskrivelse": "Ikke aktiveret pilot: SQLite-tickets med scoped bruger-, workspace-, sessions-, run-, connection- og surface-id, revision, nonce-hash, nøgleafledt indholdstag, udløb, sessiongeneration/autoritetsepoke, eventuelt followup-id og fast observationskategori. Ingen bearer, rå nonce eller fladetekst lagres. Tickets udløber efter højst 600 sekunder, terminale tickets højst 120 sekunder; oprydning er lazy, og en followup-markør uden tilhørende chatrække bevares til reconciliation. Sessionssletning, brugersletning og tombstone udløser scoped sletning via SQLite-triggere. Dette er ikke bevis for fuld personsletning, gammel worker-kompatibilitet, komplet retention eller fuld ACK-dækning. Kun beholdte tickets indgår i intern partiel kohortemåling; den samlede nævner er ukendt.",
+      "registreret": "2026-12-15"
+    },
+    "user_key_backend_provenance": {
+      "ejer": "core/services/key_backend_provenance.py",
+      "beskrivelse": "Ikke aktiveret prototype: opgivet ejer-id, backend, versionsnummer, tilstand, tidspunkt og SHA-256 af wrapped DEK for eksperimentelle atomisk oprettede headless-DEK'er. API-et beviser ikke canonical ejerskab. Stempel beviser ikke fravær af historiske OS-kopier eller gamle writers. Sletning/retention af selve stemplet og migrering er ikke implementeret; ingen produktionscaller.",
+      "registreret": "2026-12-15"
+    },
+    "user_erasure_jobs": {
+      "ejer": "core/services/user_erasure_jobs.py",
+      "beskrivelse": "SQLite-status for blokeret hård personsletning med canonical bruger-id, status, årsagskode og tidspunkt. Historisk keyring-proveniens er ukendt; rækken skal bevares til en verificeret og genkørbar sletteproces er implementeret. Retention/personsletning for selve statusrækken er endnu ikke løst.",
+      "registreret": "2026-12-15"
+    },
+    "discord_dm_attachment_journal": {
+      "ejer": "core/services/discord_dm_attachments.py",
+      "beskrivelse": "Prototype, ikke operationel: SQLite-journal med attachment-id, session-id, ejer-id, tilstand og tidspunkt; scoped filer og låsefiler under uploads/discord-dm-scoped. Recovery genoptager nye staging-/deleting-jobs. Legacy-filer, blandede versioner, personsletning og fuld retention er ikke bevist; gateway forbliver lukket indtil OS-hegn og dræn er verificeret.",
+      "registreret": "2026-12-15"
+    },
     "agency_bridge_repair_briefs": {
       "ejer": "core/services/agency_cartographer.py",
       "beskrivelse": "Agency Cartographer daemon.",
@@ -208,12 +228,12 @@
     },
     "flade_adoption_log.jsonl": {
       "ejer": "core/services/flade_adoption.py",
-      "beskrivelse": "Adoption vs ekspressivitet: hvert assistentsvar med/uden flade, og hvilke bladtyper/felter der reelt blev valgt. Naevneren er ALLE svar, ikke kun de vellykkede. Append-only JSONL med dagligt loft og rotation.",
+      "beskrivelse": "Adoption og ekspressivitet: antal svar med og uden flade samt faste, tilladte skematyper og felter. Nye poster indeholder ikke fritekst eller run-id. Append-only JSONL med dagligt loft og rotation; ældre poster kan indeholde fritekst.",
       "registreret": "2026-12-04"
     },
     "flade_log.jsonl": {
       "ejer": "apps/api/jarvis_api/routes/flade_log.py",
-      "beskrivelse": "Klientlog ved renderbeslutningen — fire målepunkter, ingen guard.",
+      "beskrivelse": "Klientlog ved renderbeslutningen: nye poster indeholder kun tidspunkt og fast udfaldskategori; ældre poster kan indeholde fritekst. Ingen render-ack eller guard.",
       "registreret": "2026-12-02"
     },
     "flade_paamindelse": {
@@ -223,7 +243,7 @@
     },
     "flade_server_log.jsonl": {
       "ejer": "core/services/flade_server_taeller.py",
-      "beskrivelse": "Server-side tæller for degraderede ``jarvis-ui``-flader.",
+      "beskrivelse": "Server-side tæller for degraderede ``jarvis-ui``-flader. Nye poster indeholder kun tidspunkt og faste kategorier; ældre poster kan indeholde fritekst.",
       "registreret": "2026-12-02"
     },
     "forgetting_curve": {
@@ -555,6 +575,35 @@
       "ejer": "core/services/flade_revision.py",
       "beskrivelse": "G5 lag 1: append-only revisioner af en redigerbar flades lokale state (DIL control/form/scene).",
       "registreret": "2026-12-08"
+    }
+  },
+  "sqlite_formater": {
+    "flade_scoped_revisions": {
+      "ejer": "core/services/flade_revision_db.py",
+      "beskrivelse": "Pilotens revisioner, bundet til owner/workspace/session/besked/flade og kildehash. Payload krypteres med brugerens DEK. Højst 200 revisioner pr. flade; slettes sammen med kildebesked eller session via triggers. Legacy-filhistorik ligger fortsat i sit eget format, uden automatisk import.",
+      "registreret": "2026-12-18"
+    },
+    "chat_sessions.discord_dm_binding": {
+      "ejer": "core/services/discord_dm_authority.py",
+      "beskrivelse": "HMAC-afledt binding af bot, privat DM-kanal, platformafsender og canonical ejer; intet råt platform-ID. Gemmes på sessionsrækken og slettes med den; ny session får tilfældigt ID. Rotation af autentifikationsnøglen afbryder bindingen og giver ny session. Eksisterende legacy-sessioner opgraderes ikke.",
+      "registreret": "2026-12-15"
+    },
+    "chat_rekey_operations": {
+      "ejer": "core/services/chat_crypto_rekey_plan.py",
+      "beskrivelse": "Ikke-operationel prototype: operationstilstand og antal. Ingen automatisk retention eller adgangsopdeling; må ikke bruges på driftsdata.",
+      "registreret": "2026-12-15"
+    },
+    "chat_rekey_journal": {
+      "ejer": "core/services/chat_crypto_rekey_plan.py",
+      "beskrivelse": "Ikke-operationel prototype: session-/ejer-ID og begge ciphertext-versioner. Kontosletning og retention dækker ikke journalen, og separat OS-rettighed mangler; må ikke bruges på driftsdata.",
+      "registreret": "2026-12-15"
+    }
+  },
+  "mobile_securestore_formater": {
+    "jarvis-routine-scoped-capability-v1": {
+      "ejer": "apps/mobile/src/lib/routineCapability.ts",
+      "beskrivelse": "Liste over server-origins hvor scoped rutineadgang er observeret; forhindrer automatisk downgrade. Ingen bearer-token. Slettes ved SecureStore-sletning/appdata-rydning.",
+      "registreret": "2026-12-15"
     }
   }
 }

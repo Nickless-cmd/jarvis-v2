@@ -2,6 +2,47 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_surgery.py`
+_Self-Surgery Kit — så Jarvis kan operere på sig selv uden at skære i blinde._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/central_surgery.py#L37) |
+| function | `_now` | `()` | — | [src](../../../core/services/central_surgery.py#L61) |
+| function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_surgery.py#L65) |
+| function | `_dotted` | `(target)` | — | [src](../../../core/services/central_surgery.py#L73) |
+| function | `_blast_count` | `(target)` | Antal filer i repoet der refererer target-modulet (import-graf-proxy). Self-safe. | [src](../../../core/services/central_surgery.py#L80) |
+| function | `assess_risk` | `(target, *, kind=…)` | Blast-radius FØR nogen rører noget: hvor mange filer/områder + rører det selvbilledet + | [src](../../../core/services/central_surgery.py#L98) |
+| function | `propose_surgery` | `(target, *, kind=…, rationale=…)` | Registrér et kirurgisk forslag + kør risikovurdering. INGEN kode-ændring. Self-safe. | [src](../../../core/services/central_surgery.py#L129) |
+| function | `_set_status` | `(pid, status, note=…)` | — | [src](../../../core/services/central_surgery.py#L149) |
+| function | `_get` | `(pid)` | — | [src](../../../core/services/central_surgery.py#L164) |
+| function | `simulate` | `(pid)` | Projicér indgrebets effekt (som The Construct): dækning + blast. Ingen mutation. Self-safe. | [src](../../../core/services/central_surgery.py#L174) |
+| function | `_is_tested` | `(target)` | — | [src](../../../core/services/central_surgery.py#L186) |
+| function | `verify` | `(pid)` | Kør SECURITY-mutation_gate: frossen kerne → blocked, ellers verified. Self-safe. | [src](../../../core/services/central_surgery.py#L197) |
+| function | `escalate` | `(pid)` | Send forslaget til Bjørn (owner-godkendelse). Kun et verificeret forslag kan eskaleres. | [src](../../../core/services/central_surgery.py#L211) |
+| function | `list_proposals` | `(*, limit=…)` | — | [src](../../../core/services/central_surgery.py#L224) |
+| function | `snapshot_file` | `(target)` | Sikkerhedsnet: fang en fils NUVÆRENDE indhold durabelt FØR et indgreb (undo uden git). | [src](../../../core/services/central_surgery.py#L234) |
+| function | `rollback` | `(snapshot_id)` | OWNER-handling: gendan en fil atomisk fra et tidligere snapshot (undo uden git). Nægter | [src](../../../core/services/central_surgery.py#L256) |
+| function | `build_surgery_surface` | `()` | Owner/self-view: åbne forslag + felt-linje. Self-safe. | [src](../../../core/services/central_surgery.py#L281) |
+
+## `core/services/central_switches.py`
+_Live-kontrol for Centralen (§11). On/off pr. nerve/cluster via shared_cache-flag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_key` | `(scope, name)` | — | [src](../../../core/services/central_switches.py#L14) |
+| function | `set_enabled` | `(scope, name, enabled, *, klass=…)` | Slå en nerve/cluster on/off live. Sikkerheds-nerve + enabled=False afvises. | [src](../../../core/services/central_switches.py#L18) |
+| function | `is_enabled` | `(scope, name)` | — | [src](../../../core/services/central_switches.py#L28) |
+| function | `set_cluster_enabled` | `(cluster, enabled)` | Slå et HELT cluster on/off live (Jarvis' idé). Sikkerheds-cluster + enabled=False | [src](../../../core/services/central_switches.py#L41) |
+| function | `is_cluster_enabled` | `(cluster)` | True medmindre clusteret er EKSPLICIT slået fra. Default ON. | [src](../../../core/services/central_switches.py#L57) |
+| class | `CircuitBreaker` | `` | Tæl fejl pr. nerve; isolér efter `threshold` på stribe. Nulstil ved succes. | [src](../../../core/services/central_switches.py#L62) |
+| method | `CircuitBreaker.__init__` | `(self, threshold=…)` | — | [src](../../../core/services/central_switches.py#L65) |
+| method | `CircuitBreaker.record` | `(self, nerve, ok)` | Returnér True hvis kredsen NETOP blev (eller fortsat er) åben/isoleret. | [src](../../../core/services/central_switches.py#L70) |
+| method | `CircuitBreaker.is_open` | `(self, nerve)` | — | [src](../../../core/services/central_switches.py#L79) |
+| method | `CircuitBreaker.open_nerves` | `(self)` | Nerver hvis kreds NETOP er åben/isoleret (til Centralens self-helbreds-check). | [src](../../../core/services/central_switches.py#L83) |
+| method | `CircuitBreaker.reset` | `(self, nerve)` | — | [src](../../../core/services/central_switches.py#L90) |
+| function | `drift_flag` | `(name, value, *, baseline, tol)` | Flag-on-change-skelet (§7): returnér en flag-dict hvis |value-baseline| > tol, | [src](../../../core/services/central_switches.py#L95) |
+
 ## `core/services/central_terminal.py`
 _central_terminal — en command-line ind i Den Intelligente Central (owner-terminal)._
 
@@ -247,16 +288,32 @@ _Kryptering af chat-historik i databasen (spec §16.2, plan-task 3.3)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `kryptering_slaaet_til` | `()` | Nødbremse. Tændt med mindre nogen eksplicit slukker. | [src](../../../core/services/chat_crypto.py#L65) |
-| function | `medlem_for_raekke` | `(*, workspace_name=…, user_id=…)` | `discord_id` for den registrerede NON-owner rækken tilhører, ellers None. | [src](../../../core/services/chat_crypto.py#L71) |
-| function | `medlem_for_session` | `(session_id, conn=…)` | Samme svar som `medlem_for_raekke`, men udledt af sessionen. | [src](../../../core/services/chat_crypto.py#L101) |
-| function | `er_krypteret` | `(raa)` | — | [src](../../../core/services/chat_crypto.py#L150) |
-| function | `krypter` | `(tekst, medlem_id)` | ``enc:v1:<base64>``. Allerede krypteret tekst røres ikke. | [src](../../../core/services/chat_crypto.py#L154) |
-| function | `dekrypter` | `(raa, medlem_id)` | Modsat `krypter`. Klartekst ind → klartekst ud, uændret. | [src](../../../core/services/chat_crypto.py#L164) |
-| function | `medlem_for_skrivning` | `(raekke, *, session_id=…, conn=…)` | Hvem rækken tilhører — rækkens egne felter først, ellers SESSIONEN. | [src](../../../core/services/chat_crypto.py#L184) |
-| function | `krypter_raekke` | `(raekke, *, session_id=…, conn=…)` | Krypter de tekstbærende felter i en chat-række, hvis den er en members. | [src](../../../core/services/chat_crypto.py#L216) |
-| function | `dekrypter_sessionsraekker` | `(raekker, session_id, conn=…)` | Dekryptér en sessions egne rækker. Kun til sessions-læserne. | [src](../../../core/services/chat_crypto.py#L240) |
-| function | `dekrypter_raekke` | `(raekke)` | Modsat `krypter_raekke`. Bruges KUN af sessions-læserne. | [src](../../../core/services/chat_crypto.py#L278) |
+| function | `kryptering_slaaet_til` | `()` | Nødbremse. Tændt med mindre nogen eksplicit slukker. | [src](../../../core/services/chat_crypto.py#L67) |
+| function | `canonical_v2_writes_enabled` | `(conn=…)` | Default-off write gate; v2 readers remain enabled during rollback. | [src](../../../core/services/chat_crypto.py#L75) |
+| function | `_verified_canonical_member` | `(uid, ws=…, *, conn=…)` | — | [src](../../../core/services/chat_crypto.py#L91) |
+| function | `medlem_for_raekke` | `(*, workspace_name=…, user_id=…, conn=…)` | `discord_id` for den registrerede NON-owner rækken tilhører, ellers None. | [src](../../../core/services/chat_crypto.py#L110) |
+| function | `medlem_for_session` | `(session_id, conn=…)` | Samme svar som `medlem_for_raekke`, men udledt af sessionen. | [src](../../../core/services/chat_crypto.py#L141) |
+| function | `er_krypteret` | `(raa)` | — | [src](../../../core/services/chat_crypto.py#L190) |
+| function | `krypter` | `(tekst, medlem_id, *, key=…, conn=…)` | ``enc:v1:<base64>``. Allerede krypteret tekst røres ikke. | [src](../../../core/services/chat_crypto.py#L194) |
+| function | `dekrypter` | `(raa, medlem_id)` | Modsat `krypter`. Klartekst ind → klartekst ud, uændret. | [src](../../../core/services/chat_crypto.py#L209) |
+| function | `medlem_for_skrivning` | `(raekke, *, session_id=…, conn=…)` | Hvem rækken tilhører — rækkens egne felter først, ellers SESSIONEN. | [src](../../../core/services/chat_crypto.py#L237) |
+| function | `krypter_raekke` | `(raekke, *, session_id=…, conn=…)` | Krypter de tekstbærende felter i en chat-række, hvis den er en members. | [src](../../../core/services/chat_crypto.py#L275) |
+| function | `dekrypter_sessionsraekker` | `(raekker, session_id, conn=…)` | Dekryptér en sessions egne rækker. Kun til sessions-læserne. | [src](../../../core/services/chat_crypto.py#L299) |
+| function | `dekrypter_raekke` | `(raekke)` | Modsat `krypter_raekke`. Bruges KUN af sessions-læserne. | [src](../../../core/services/chat_crypto.py#L342) |
+
+## `core/services/chat_crypto_rekey_plan.py`
+_Read-only, deliberately incomplete v2-to-v1 rekey feasibility check._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_quote` | `(name)` | — | [src](../../../core/services/chat_crypto_rekey_plan.py#L20) |
+| function | `_require_write_gate_off` | `(conn)` | — | [src](../../../core/services/chat_crypto_rekey_plan.py#L24) |
+| function | `_check_pastes` | `(root)` | — | [src](../../../core/services/chat_crypto_rekey_plan.py#L30) |
+| function | `_member_keys` | `(conn, uid, workspace, users, settings_file)` | — | [src](../../../core/services/chat_crypto_rekey_plan.py#L46) |
+| function | `_check_session_alias` | `(conn, session_id, uid, alias, users)` | — | [src](../../../core/services/chat_crypto_rekey_plan.py#L74) |
+| function | `plan_sqlite_rekey` | `(conn, *, settings_file, users_file, paste_dir, backend)` | Validate chat-message v2 cells only; reject every other v2 location. | [src](../../../core/services/chat_crypto_rekey_plan.py#L95) |
+| function | `apply_sqlite_rekey` | `(conn, *, operation_id, settings_file, users_file, paste_dir, backend)` | Rekey only proven chat cells and journal ciphertext in the same transaction. | [src](../../../core/services/chat_crypto_rekey_plan.py#L153) |
+| function | `rollback_sqlite_rekey` | `(conn, *, operation_id)` | Restore journalled v2 ciphertext if every migrated row is unchanged. | [src](../../../core/services/chat_crypto_rekey_plan.py#L240) |
 
 ## `core/services/chat_flow_preferences.py`
 _Authenticated per-user presentation preferences for Desk Chat Mode._
@@ -285,6 +342,21 @@ _Feedback i stedet for feedforward: mål FORRIGE svars form, vis ét tal._
 | function | `form_line` | `(measure)` | Ét konkret tal-udsagn. Ingen formaning. | [src](../../../core/services/chat_form_feedback.py#L88) |
 | function | `previous_answer_form_line` | `(session_id)` | Målelinjen for sessionens seneste assistent-svar — eller None. | [src](../../../core/services/chat_form_feedback.py#L96) |
 
+## `core/services/chat_message_write.py`
+_Chat message persistence entry point, re-exported by chat_sessions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `insert_prepared_legacy_row` | `(conn, *, message_id, session_id, role, content, user_id, workspace_name, reasoning_content, content_json, created_at, encrypted, run_id)` | Insert a prepared row on the caller's connection without committing it. | [src](../../../core/services/chat_message_write.py#L8) |
+| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_message_write.py#L26) |
+
+## `core/services/chat_named_session.py`
+_Creation of named autonomous chat sessions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `get_or_create_named_session` | `(session_id, title)` | Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny). | [src](../../../core/services/chat_named_session.py#L4) |
+
 ## `core/services/chat_question_policy.py`
 _Chat Mode B+: ÉT spørgeregelsæt._
 
@@ -304,14 +376,53 @@ _One chat-only decision vocabulary for closure and presentation._
 | function | `_why_surface` | `(surface, item_count, shared_dimensions)` | — | [src](../../../core/services/chat_response_policy.py#L353) |
 | function | `_why_prose` | `(task, item_count, shared_dimensions)` | — | [src](../../../core/services/chat_response_policy.py#L371) |
 
+## `core/services/chat_session_context.py`
+_Session context readers and compact markers._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `recent_chat_session_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_session_context.py#L5) |
+| function | `chat_session_messages_since_last_compact` | `(session_id, *, max_total=…)` | Hent ALT efter seneste compact_marker (eller hele session hvis ingen). | [src](../../../core/services/chat_session_context.py#L44) |
+| function | `recent_chat_session_messages_by_user_turns` | `(session_id, *, user_turns=…, max_total=…)` | Hent de seneste N *user-turns* og alt der hører til dem. | [src](../../../core/services/chat_session_context.py#L113) |
+| function | `_ensure_compact_marker_git_sha_column` | `()` | Add git_sha column to chat_messages if it doesn't exist (idempotent migration). | [src](../../../core/services/chat_session_context.py#L196) |
+| function | `store_compact_marker` | `(session_id, summary_text, git_sha=…)` | Store a compact marker for the session. Returns the marker message_id. | [src](../../../core/services/chat_session_context.py#L208) |
+| function | `get_compact_marker_with_sha` | `(session_id)` | Return (summary, git_sha) of the most recent compact marker, or (None, None). | [src](../../../core/services/chat_session_context.py#L285) |
+| function | `get_compact_marker` | `(session_id)` | Return the most recent compact marker summary for the session, or None. | [src](../../../core/services/chat_session_context.py#L309) |
+| function | `recent_chat_tool_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_session_context.py#L327) |
+
+## `core/services/chat_session_deletion.py`
+_Chat-session deletion and scoped attachment cleanup._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L5) |
+
+## `core/services/chat_session_listing.py`
+_Scoped chat-session listing and search._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `list_chat_sessions` | `(*, user_id=…, inkluder_arkiverede=…, kind=…, kun_delte=…)` | List chat sessions, optionally filtered to one user. | [src](../../../core/services/chat_session_listing.py#L5) |
+| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L183) |
+| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
+| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
+
 ## `core/services/chat_session_private_metadata.py`
 _Encrypt message-derived session metadata for registered non-owner users._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `encrypt_session_text` | `(text, session_id, *, user_id=…, workspace_name=…)` | — | [src](../../../core/services/chat_session_private_metadata.py#L8) |
-| function | `decrypt_session_text` | `(text, session_id)` | — | [src](../../../core/services/chat_session_private_metadata.py#L23) |
-| function | `search_member_sessions` | `(query, user_id, limit)` | Search ciphertext-backed member sessions after an indexed user scope. | [src](../../../core/services/chat_session_private_metadata.py#L34) |
+| function | `_canonical_session_key` | `(text, session_id, *, conn=…)` | — | [src](../../../core/services/chat_session_private_metadata.py#L25) |
+| function | `decrypt_session_text` | `(text, session_id)` | — | [src](../../../core/services/chat_session_private_metadata.py#L44) |
+| function | `search_member_sessions` | `(query, user_id, limit)` | Search ciphertext-backed member sessions after an indexed user scope. | [src](../../../core/services/chat_session_private_metadata.py#L56) |
+
+## `core/services/chat_session_projection_scope.py`
+_Authorization and cache identity for the projected session endpoint._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `authorized_cache_scope` | `(session_id)` | — | [src](../../../core/services/chat_session_projection_scope.py#L9) |
 
 ## `core/services/chat_sessions.py`
 
@@ -320,51 +431,36 @@ _Encrypt message-derived session metadata for registered non-owner users._
 | function | `_load_tool_result_for_reconstruct` | `(result_id)` | Serve-on-read loader: slå et gammelt tool-resultat op fra tool_result_store. | [src](../../../core/services/chat_sessions.py#L25) |
 | function | `_content_json_for_row` | `(role, content, raw_json, *, hent_resultat=…)` | Adapter: gemt content_json parses; ellers rekonstruér fra tekst (best-effort, | [src](../../../core/services/chat_sessions.py#L43) |
 | function | `create_chat_session` | `(*, title=…, workspace_kind=…, workspace_root=…, kind=…)` | — | [src](../../../core/services/chat_sessions.py#L67) |
-| function | `get_or_create_named_session` | `(session_id, title)` | Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny). | [src](../../../core/services/chat_sessions.py#L128) |
-| function | `most_recent_session_id_for_user` | `(user_id)` | Session_id of the most recently updated session BELONGING to `user_id`. | [src](../../../core/services/chat_sessions.py#L155) |
-| function | `most_recent_session_id` | `()` | Lightweight: session_id of the most recently updated session. | [src](../../../core/services/chat_sessions.py#L194) |
-| function | `_sikr_flag_kolonner` | `(conn)` | Doven migration: `pinned` og `archived` paa chat_sessions. | [src](../../../core/services/chat_sessions.py#L211) |
-| function | `set_session_flags` | `(session_id, *, pinned=…, archived=…)` | Saet fastgjort/arkiveret paa én samtale. Kun de felter der gives. | [src](../../../core/services/chat_sessions.py#L269) |
-| function | `set_session_remote_visible` | `(session_id, visible)` | Er sessionen synlig i andre klienter end Desk? Standard: nej. | [src](../../../core/services/chat_sessions.py#L314) |
-| function | `session_remote_visible` | `(session_id)` | Er DENNE session delt med klienter uden for Desk? Ukendt → nej. | [src](../../../core/services/chat_sessions.py#L339) |
-| function | `list_chat_sessions` | `(*, user_id=…, inkluder_arkiverede=…, kind=…, kun_delte=…)` | List chat sessions, optionally filtered to one user. | [src](../../../core/services/chat_sessions.py#L353) |
-| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_sessions.py#L531) |
-| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_sessions.py#L547) |
-| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_sessions.py#L562) |
-| function | `session_version` | `(session_id)` | Billig nøgle der ændrer sig præcis når sessionens indhold gør. | [src](../../../core/services/chat_sessions.py#L651) |
-| function | `session_kind` | `(session_id)` | Samtalens ART ('chat'/'code') — ét felt, ingen historik. | [src](../../../core/services/chat_sessions.py#L689) |
-| function | `_client_message_content` | `(role, content)` | Hvad klienten må se. Intern bogholderi bliver til én kort, ærlig linje. | [src](../../../core/services/chat_sessions.py#L726) |
-| function | `get_message_reasoning` | `(message_id)` | Den FULDE tankestrøm bag ét svar — dovent, kun når nogen beder om den. | [src](../../../core/services/chat_sessions.py#L733) |
-| function | `_er_json` | `(tekst)` | — | [src](../../../core/services/chat_sessions.py#L769) |
-| function | `_afkort_tool_resultater` | `(blokke)` | Lange værktøjs-resultater bærer kun deres begyndelse ud til klienten. | [src](../../../core/services/chat_sessions.py#L777) |
-| function | `get_message_tool_result` | `(message_id, tool_use_id)` | Ét fuldt værktøjs-resultat — dovent, kun når nogen folder linjen ud. | [src](../../../core/services/chat_sessions.py#L814) |
-| function | `get_chat_session` | `(session_id)` | HELE samtalens historik i ét synkront kald. UDFASET for nye kaldere. | [src](../../../core/services/chat_sessions.py#L839) |
-| function | `set_session_workspace` | `(session_id, *, kind, root)` | Bind (eller skift) en sessions Code-mode workspace. | [src](../../../core/services/chat_sessions.py#L971) |
-| function | `_besked_brugte_forslaget` | `(besked, forslag)` | Står forslagets tekst i den besked han sendte? | [src](../../../core/services/chat_sessions.py#L986) |
-| function | `_ryd_komponist_forslag` | `(session_id, content=…)` | Ryd komponistens forslag naar det er BRUGT, AFVIST eller AFLØST. | [src](../../../core/services/chat_sessions.py#L999) |
-| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_sessions.py#L1048) |
-| function | `_er_pladsholder` | `(titel)` | Er titlen en pladsholder — uanset hvordan den er stavet? | [src](../../../core/services/chat_sessions.py#L1452) |
-| function | `_navngiv_fra_foerste_besked` | `(session_id, content)` | Doeb sessionen efter det foerste brugeren skrev i den. | [src](../../../core/services/chat_sessions.py#L1471) |
-| function | `_recent_duplicate_user_message` | `(session_id, content, now_ts)` | Returnér en identisk brugerbesked-række inden for dedup-vinduet, HVIS der | [src](../../../core/services/chat_sessions.py#L1519) |
-| function | `_infer_tool_name_from_content` | `(content)` | — | [src](../../../core/services/chat_sessions.py#L1568) |
-| function | `recent_user_message_texts` | `(*, limit=…)` | Brugerens seneste beskeder paa TVAERS af sessioner — kun teksten. | [src](../../../core/services/chat_sessions.py#L1575) |
-| function | `recent_chat_session_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_sessions.py#L1605) |
-| function | `chat_session_messages_since_last_compact` | `(session_id, *, max_total=…)` | Hent ALT efter seneste compact_marker (eller hele session hvis ingen). | [src](../../../core/services/chat_sessions.py#L1644) |
-| function | `recent_chat_session_messages_by_user_turns` | `(session_id, *, user_turns=…, max_total=…)` | Hent de seneste N *user-turns* og alt der hører til dem. | [src](../../../core/services/chat_sessions.py#L1713) |
-| function | `_ensure_compact_marker_git_sha_column` | `()` | Add git_sha column to chat_messages if it doesn't exist (idempotent migration). | [src](../../../core/services/chat_sessions.py#L1796) |
-| function | `store_compact_marker` | `(session_id, summary_text, git_sha=…)` | Store a compact marker for the session. Returns the marker message_id. | [src](../../../core/services/chat_sessions.py#L1808) |
-| function | `get_compact_marker_with_sha` | `(session_id)` | Return (summary, git_sha) of the most recent compact marker, or (None, None). | [src](../../../core/services/chat_sessions.py#L1885) |
-| function | `get_compact_marker` | `(session_id)` | Return the most recent compact marker summary for the session, or None. | [src](../../../core/services/chat_sessions.py#L1909) |
-| function | `recent_chat_tool_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_sessions.py#L1927) |
-| function | `rename_chat_session` | `(session_id, *, title, origin=…, expected_title=…, expected_origin=…)` | — | [src](../../../core/services/chat_sessions.py#L1959) |
-| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_sessions.py#L1990) |
-| function | `_session_summary` | `(row)` | — | [src](../../../core/services/chat_sessions.py#L2012) |
-| function | `_normalize_title` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L2039) |
-| function | `_preview_text` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L2046) |
-| function | `_time_label` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L2053) |
-| function | `parse_channel_from_session_title` | `(title)` | Parse channel type and detail from a session title. | [src](../../../core/services/chat_sessions.py#L2061) |
-| function | `get_session_owner` | `(session_id)` | Hvem ejer samtalen? STEMPLET ved oprettelsen først, afledning som faldback. | [src](../../../core/services/chat_sessions.py#L2091) |
-| function | `latest_user_content_json` | `(session_id)` | `content_json` for sessionens SENESTE brugerbesked. | [src](../../../core/services/chat_sessions.py#L2133) |
+| function | `most_recent_session_id_for_user` | `(user_id)` | Session_id of the most recently updated session BELONGING to `user_id`. | [src](../../../core/services/chat_sessions.py#L131) |
+| function | `most_recent_session_id` | `()` | Lightweight: session_id of the most recently updated session. | [src](../../../core/services/chat_sessions.py#L170) |
+| function | `_sikr_flag_kolonner` | `(conn)` | Doven migration: `pinned` og `archived` paa chat_sessions. | [src](../../../core/services/chat_sessions.py#L187) |
+| function | `set_session_flags` | `(session_id, *, pinned=…, archived=…)` | Saet fastgjort/arkiveret paa én samtale. Kun de felter der gives. | [src](../../../core/services/chat_sessions.py#L245) |
+| function | `set_session_remote_visible` | `(session_id, visible)` | Er sessionen synlig i andre klienter end Desk? Standard: nej. | [src](../../../core/services/chat_sessions.py#L290) |
+| function | `session_remote_visible` | `(session_id)` | Er DENNE session delt med klienter uden for Desk? Ukendt → nej. | [src](../../../core/services/chat_sessions.py#L315) |
+| function | `session_version` | `(session_id)` | Billig nøgle der ændrer sig præcis når sessionens indhold gør. | [src](../../../core/services/chat_sessions.py#L334) |
+| function | `session_kind` | `(session_id)` | Samtalens ART ('chat'/'code') — ét felt, ingen historik. | [src](../../../core/services/chat_sessions.py#L372) |
+| function | `_client_message_content` | `(role, content)` | Hvad klienten må se. Intern bogholderi bliver til én kort, ærlig linje. | [src](../../../core/services/chat_sessions.py#L409) |
+| function | `get_message_reasoning` | `(message_id)` | Den FULDE tankestrøm bag ét svar — dovent, kun når nogen beder om den. | [src](../../../core/services/chat_sessions.py#L416) |
+| function | `_er_json` | `(tekst)` | — | [src](../../../core/services/chat_sessions.py#L452) |
+| function | `_afkort_tool_resultater` | `(blokke)` | Lange værktøjs-resultater bærer kun deres begyndelse ud til klienten. | [src](../../../core/services/chat_sessions.py#L460) |
+| function | `get_message_tool_result` | `(message_id, tool_use_id)` | Ét fuldt værktøjs-resultat — dovent, kun når nogen folder linjen ud. | [src](../../../core/services/chat_sessions.py#L497) |
+| function | `get_chat_session` | `(session_id)` | HELE samtalens historik i ét synkront kald. UDFASET for nye kaldere. | [src](../../../core/services/chat_sessions.py#L524) |
+| function | `set_session_workspace` | `(session_id, *, kind, root)` | Bind (eller skift) en sessions Code-mode workspace. | [src](../../../core/services/chat_sessions.py#L656) |
+| function | `_besked_brugte_forslaget` | `(besked, forslag)` | Står forslagets tekst i den besked han sendte? | [src](../../../core/services/chat_sessions.py#L671) |
+| function | `_ryd_komponist_forslag` | `(session_id, content=…)` | Ryd komponistens forslag naar det er BRUGT, AFVIST eller AFLØST. | [src](../../../core/services/chat_sessions.py#L684) |
+| function | `_er_pladsholder` | `(titel)` | Er titlen en pladsholder — uanset hvordan den er stavet? | [src](../../../core/services/chat_sessions.py#L744) |
+| function | `_navngiv_fra_foerste_besked` | `(session_id, content)` | Doeb sessionen efter det foerste brugeren skrev i den. | [src](../../../core/services/chat_sessions.py#L763) |
+| function | `_recent_duplicate_user_message` | `(session_id, content, now_ts)` | Returnér en identisk brugerbesked-række inden for dedup-vinduet, HVIS der | [src](../../../core/services/chat_sessions.py#L811) |
+| function | `_infer_tool_name_from_content` | `(content)` | — | [src](../../../core/services/chat_sessions.py#L860) |
+| function | `recent_user_message_texts` | `(*, limit=…)` | Brugerens seneste beskeder paa TVAERS af sessioner — kun teksten. | [src](../../../core/services/chat_sessions.py#L867) |
+| function | `rename_chat_session` | `(session_id, *, title, origin=…, expected_title=…, expected_origin=…)` | — | [src](../../../core/services/chat_sessions.py#L902) |
+| function | `_session_summary` | `(row)` | — | [src](../../../core/services/chat_sessions.py#L936) |
+| function | `_normalize_title` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L963) |
+| function | `_preview_text` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L970) |
+| function | `_time_label` | `(value)` | — | [src](../../../core/services/chat_sessions.py#L977) |
+| function | `parse_channel_from_session_title` | `(title)` | Parse channel type and detail from a session title. | [src](../../../core/services/chat_sessions.py#L985) |
+| function | `get_session_owner` | `(session_id)` | Hvem ejer samtalen? STEMPLET ved oprettelsen først, afledning som faldback. | [src](../../../core/services/chat_sessions.py#L1015) |
+| function | `latest_user_content_json` | `(session_id)` | `content_json` for sessionens SENESTE brugerbesked. | [src](../../../core/services/chat_sessions.py#L1057) |
 
 ## `core/services/cheap_lane_admission.py`
 _Cross-process pause, drain, and active-call leases for Cheap Lane._
@@ -509,106 +605,4 @@ _Reconcile balancer cooldowns with successful calls from the shared cheap lane._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `reconcile_successes` | `(states, now_epoch)` | A later successful invocation proves a profile's old failure has healed. | [src](../../../core/services/cheap_lane_health_reconcile.py#L12) |
-
-## `core/services/cheap_lane_history.py`
-_Hvordan klarer cheap lane sig? — historikken bag de 90.000 kald._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_siden` | `(timer)` | — | [src](../../../core/services/cheap_lane_history.py#L46) |
-| function | `_sikr_skema` | `(conn)` | Tabellen og dens `auth_profile`-kolonne skal findes, ogsaa foer foerste kald. | [src](../../../core/services/cheap_lane_history.py#L50) |
-| function | `_rows` | `(sql, params)` | — | [src](../../../core/services/cheap_lane_history.py#L74) |
-| function | `_percentil` | `(vaerdier, p)` | p50/p95 uden numpy. Tom liste → 0. | [src](../../../core/services/cheap_lane_history.py#L82) |
-| function | `udbyder_historik` | `(timer=…, lane=…)` | Én raekke pr. (udbyder, model) i vinduet: kald, fejl, latens, pris. | [src](../../../core/services/cheap_lane_history.py#L91) |
-| function | `_fejlkoder_pr_udbyder` | `(lane, siden)` | De hyppigste fejlkoder pr. (udbyder, model). Tomt ved fejl. | [src](../../../core/services/cheap_lane_history.py#L177) |
-| function | `seneste_fejl` | `(timer=…, lane=…, loft=…)` | De nyeste fejl med besked — halen man skal laese naar noget er galt. | [src](../../../core/services/cheap_lane_history.py#L197) |
-| function | `tidsserie` | `(timer=…, lane=…, spand_minutter=…)` | Kald og fejl pr. tidsspand — kurven bag «klarer den sig bedre i dag?». | [src](../../../core/services/cheap_lane_history.py#L231) |
-
-## `core/services/cheap_lane_payloads.py`
-_Bounded, redacted payload capture for Cheap Lane invocations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RedactionResult` | `` | — | [src](../../../core/services/cheap_lane_payloads.py#L29) |
-| function | `_configured_patterns` | `()` | — | [src](../../../core/services/cheap_lane_payloads.py#L35) |
-| function | `_retention_days` | `()` | — | [src](../../../core/services/cheap_lane_payloads.py#L45) |
-| function | `_redact_fields` | `(value)` | — | [src](../../../core/services/cheap_lane_payloads.py#L57) |
-| function | `_bounded_utf8` | `(text)` | — | [src](../../../core/services/cheap_lane_payloads.py#L81) |
-| function | `redact_payload` | `(value)` | Return a JSON-safe or textual payload with secrets removed and size bounded. | [src](../../../core/services/cheap_lane_payloads.py#L91) |
-| function | `capture_invocation_payload` | `(*, invocation_id, prompt, response)` | Redact and persist payloads without ever failing the provider call. | [src](../../../core/services/cheap_lane_payloads.py#L115) |
-| function | `purge_expired_payloads` | `(now=…)` | Delete expired payload bodies while retaining invocation metadata. | [src](../../../core/services/cheap_lane_payloads.py#L147) |
-
-## `core/services/cheap_lane_quotas.py`
-_Quota policy and measured capacity for the Cheap Lane control center._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `set_quota_policy` | `(*, provider, auth_profile, windows, expected_revision=…)` | — | [src](../../../core/services/cheap_lane_quotas.py#L18) |
-| function | `observe_provider_quota` | `(*, provider, auth_profile, observation)` | Persist an adapter's normalized provider quota observation. | [src](../../../core/services/cheap_lane_quotas.py#L31) |
-| function | `_utc` | `(value)` | — | [src](../../../core/services/cheap_lane_quotas.py#L65) |
-| function | `_parse_time` | `(value)` | — | [src](../../../core/services/cheap_lane_quotas.py#L71) |
-| function | `_period_bounds` | `(period, now)` | — | [src](../../../core/services/cheap_lane_quotas.py#L78) |
-| function | `_monthly_bounds` | `(reset_day, now)` | Return the current UTC monthly window for a provider reset day. | [src](../../../core/services/cheap_lane_quotas.py#L98) |
-| function | `_usage` | `(*, provider, auth_profile, unit, start, end)` | — | [src](../../../core/services/cheap_lane_quotas.py#L115) |
-| function | `_cheap_providers` | `(registry)` | — | [src](../../../core/services/cheap_lane_quotas.py#L133) |
-| function | `_active_profiles` | `(provider, registry_profile, *, multiprofile)` | Use the same ready account scan as the cheap-lane router. | [src](../../../core/services/cheap_lane_quotas.py#L150) |
-| function | `_account_group` | `(provider, profile)` | Logical owner of usage; gateway Ollama Cloud uses its own account2 login. | [src](../../../core/services/cheap_lane_quotas.py#L160) |
-| function | `_measured_usage` | `(now)` | Calendar-window token accounting, including profiles without policies. | [src](../../../core/services/cheap_lane_quotas.py#L173) |
-| function | `_estimated_capacity` | `(now, members, usage)` | Upper-bound forecast from configured request caps and observed call size. | [src](../../../core/services/cheap_lane_quotas.py#L222) |
-| function | `capacity_snapshot` | `(*, now=…)` | Combine configured policy, fresh provider truth, and observed usage. | [src](../../../core/services/cheap_lane_quotas.py#L300) |
-
-## `core/services/cheap_lane_route_write.py`
-_Best-effort persistence for cheap-lane route traces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_spor_uden_at_vaelte` | `(skriv, **felter)` | Write a route trace without letting telemetry interrupt the call. | [src](../../../core/services/cheap_lane_route_write.py#L4) |
-
-## `core/services/cheap_lane_selfheal.py`
-_cheap_lane_selfheal — cheap-lane maa ALDRIG stale eller doe (Bjoern 16.jul)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_slukket` | `()` | Udbydere og (udbyder, model) der er slået fra i registret. | [src](../../../core/services/cheap_lane_selfheal.py#L32) |
-| function | `_stale_targets` | `(limit)` | (provider, model) der skal re-probes. To kilder: | [src](../../../core/services/cheap_lane_selfheal.py#L50) |
-| function | `reprobe` | `(provider, model)` | Minimalt sundheds-probe. Healer state ved succes, saetter frisk cooldown ved fejl. | [src](../../../core/services/cheap_lane_selfheal.py#L116) |
-| function | `run_selfheal` | `(*, max_probes=…)` | Re-probe op til max_probes fastlaaste providere. Returnér {healed, still_down}. | [src](../../../core/services/cheap_lane_selfheal.py#L159) |
-
-## `core/services/cheap_lane_success_rate.py`
-_Kroniske fejlere: slots hvis FAKTISKE success-rate ligger under gulvet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_enabled` | `()` | — | [src](../../../core/services/cheap_lane_success_rate.py#L49) |
-| function | `find_chronic_failures` | `(*, days=…, min_calls=…, floor=…)` | Slots hvis success-rate over vinduet er UNDER `floor`, med mindst `min_calls`. | [src](../../../core/services/cheap_lane_success_rate.py#L58) |
-| function | `_allerede_doemt` | `(current)` | Er slottet allerede i karantæne for PRÆCIS denne grund, med tid tilbage? | [src](../../../core/services/cheap_lane_success_rate.py#L112) |
-| function | `apply_quarantine` | `(rows, *, hours=…)` | Sæt en tidsbegrænset cooldown i `cheap_provider_runtime_state` for hver dømt slot. | [src](../../../core/services/cheap_lane_success_rate.py#L138) |
-| function | `enforce` | `(*, days=…, min_calls=…, floor=…, hours=…)` | Flag-gated indgang: find kroniske fejlere og sæt dem i karantæne. | [src](../../../core/services/cheap_lane_success_rate.py#L198) |
-
-## `core/services/cheap_lane_trace_context.py`
-_Stable identity carried across Cheap Lane attempts and fallbacks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `CheapLaneTraceContext` | `` | — | [src](../../../core/services/cheap_lane_trace_context.py#L9) |
-| method | `CheapLaneTraceContext.create` | `(cls, *, correlation_id=…, daemon=…, task_kind=…, attempt=…, retry_parent_id=…, fallback_parent_id=…)` | — | [src](../../../core/services/cheap_lane_trace_context.py#L18) |
-| method | `CheapLaneTraceContext.next_fallback` | `(self, parent_id)` | — | [src](../../../core/services/cheap_lane_trace_context.py#L37) |
-| function | `candidate_slot_id` | `(candidate)` | — | [src](../../../core/services/cheap_lane_trace_context.py#L46) |
-
-## `core/services/cheap_provider_breaker_adapters.py`
-_Per-provider circuit-breaker adaptere for OllamaFreeAPI og Arko._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ofa_circuit_open` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L24) |
-| function | `_ofa_circuit_record_failure` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L31) |
-| function | `_ofa_circuit_record_success` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L38) |
-| function | `_arko_circuit_open` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L49) |
-| function | `_arko_circuit_record_failure` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L56) |
-| function | `_arko_circuit_record_success` | `()` | — | [src](../../../core/services/cheap_provider_breaker_adapters.py#L63) |
-
-## `core/services/cheap_provider_catalogue.py`
-_Kataloget over cheap-lane-udbydere — hvem findes, hvad koster de, hvad virker._
-
-_(no top-level classes or functions)_
 

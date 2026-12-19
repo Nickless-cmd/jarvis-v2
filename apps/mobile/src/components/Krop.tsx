@@ -12,6 +12,7 @@ import {
 import { useAuthOptional } from '../state/AuthContext'
 import { hentAgentKald, hentSigneretFilLink } from '../lib/apiClient'
 import { hentTilCache } from './AuthImage'
+import { useProtectedMedia } from '../lib/useProtectedMedia'
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 
@@ -516,21 +517,10 @@ export function BilledeKrop({ sti, navn, meta, spoergsmaal, tekst }: {
 }) {
   const styles = useStyles(makestyles)
   const { config } = useAuthOptional()
-  const [lokal, setLokal] = useState<string | null>(null)
-  useEffect(() => {
-    setLokal(null)
-    if (!sti) return
-    if (/^https?:\/\//i.test(sti)) { setLokal(sti); return }
-    if (!config) return
-    let levende = true
-    // Hele stien er cache-navn: `hentTilCache` saniterer selv, og to billeder
-    // med samme basnavn i hver sin mappe maa ikke dele fil.
-    void hentTilCache(config, `/visning/billede?sti=${encodeURIComponent(sti)}`, sti)
-      .then((p) => { if (levende) setLokal(p) })
-      // Tavs: maa stien ikke vises, staar navnet — praecis som før.
-      .catch(() => { if (levende) setLokal(null) })
-    return () => { levende = false }
-  }, [config?.apiBaseUrl, config?.authToken, sti])
+  const remote = /^https?:\/\//i.test(sti)
+  const { local, failed: utilgaengelig } = useProtectedMedia(config,
+    sti && !remote ? `/visning/billede?sti=${encodeURIComponent(sti)}` : '', sti, hentTilCache)
+  const lokal = remote ? sti : local
   return (
     <View style={styles.billede} testID="krop-billede">
       <View style={styles.billedeHoved}>
@@ -539,6 +529,7 @@ export function BilledeKrop({ sti, navn, meta, spoergsmaal, tekst }: {
         ) : null}
         <View style={styles.billedeTekstBlok}>
           <Text style={styles.billedeNavn} numberOfLines={1}>{navn || 'Billede'}</Text>
+          {utilgaengelig ? <Text style={styles.billedeMeta}>Forhåndsvisning er ikke tilgængelig.</Text> : null}
           {meta ? <Text style={styles.billedeMeta}>{meta}</Text> : null}
         </View>
       </View>

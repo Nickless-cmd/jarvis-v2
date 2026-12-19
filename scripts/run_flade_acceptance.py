@@ -39,6 +39,7 @@ Brug:
     python scripts/run_flade_acceptance.py                    # alle scenarier, to runder
     python scripts/run_flade_acceptance.py --runder 1
     python scripts/run_flade_acceptance.py --scenarie flade,streaming
+    python scripts/run_flade_acceptance.py --scenarie degradering
     python scripts/run_flade_acceptance.py --artefakt-dir /tmp/acc --resultat /tmp/acc.json
 """
 
@@ -63,6 +64,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 _REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO / "scripts"))
+import flade_degradering as _deg  # noqa: E402
+import flade_e2e as _e2e  # noqa: E402
+import flade_intelligent_ui as _iui  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
 # Den ægte eksterne afhængighed: produktionens API. Isolationen bevises ved at
@@ -199,6 +204,18 @@ def _vent_paa(url: str, timeout: float = 90.0, headers: dict[str, str] | None = 
 # ── det isolerede miljø ──────────────────────────────────────────────────
 
 
+def _bind_isolated_db(home: Path, database: Path, base: Path) -> None:
+    """Lad direkte state-opslag og db_core åbne den samme isolerede fil."""
+    root = base.resolve()
+    db = database.resolve()
+    state = (home / ".jarvis-v2" / "state").resolve()
+    if not db.is_relative_to(root) or not state.is_relative_to(root):
+        raise ValueError("database og state skal ligge i kørslens temp-mappe")
+    db.parent.mkdir(parents=True, exist_ok=True)
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "jarvis.db").symlink_to(db)
+
+
 def _skriv_home(home: Path) -> str:
     """Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden.
 
@@ -238,11 +255,17 @@ def _skriv_home(home: Path) -> str:
 
 
 def _udsted_token(home: Path) -> str:
-    """Udsted et kortlivet token med testhemmeligheden (HOME=temp)."""
+    """Udsted et kortlivet token med testhemmeligheden (HOME=temp).
+
+    Generationen læses fra den kanoniske konto-række med samme autoritative
+    funktion som login-ruten bruger, så tokenet bærer users.id og ikke et gæt.
+    """
     kode = (
         "from core.runtime.jarvisx_auth import issue_token\n"
+        "from core.services.canonical_token_authority import active_generation\n"
         "print(issue_token(user_id='probe-owner', role='owner', "
-        f"ttl_seconds={_TOKEN_TTL_SECONDS})['token'])\n"
+        f"ttl_seconds={_TOKEN_TTL_SECONDS}, "
+        "canonical_generation=active_generation('probe-owner'))['token'])\n"
     )
     env = {**_basis_env(), "HOME": str(home)}
     res = subprocess.run(
@@ -343,6 +366,8 @@ class Kontekst:
     # forælderens variabler som en lækage, mens barnet var korrekt filtreret.
     proces_env: dict[str, str] = field(default_factory=dict)
     checks: list[dict[str, Any]] = field(default_factory=list)
+    # Kun sat når scenariet `degradering` køres.
+    udbyder: Any = None
 
     def sig(self, ok: bool, navn: str, detalje: str = "") -> None:
         self.checks.append({"navn": navn, "ok": bool(ok), "detalje": detalje})
@@ -622,6 +647,188 @@ def _scenarie_replay(k: Kontekst) -> None:
           json.dumps(state)[:80] if state is not None else "ingen state")
 
 
+def _scenarie_degradering(k: Kontekst) -> None:
+    """Hændelsen 16/12: tabel uden `type` i followup-runden — se flade_degradering."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK,
+        env={**_basis_env(), "PROBE_API": k.api},
+        log=k.artefakt_dir / f"runde-{k.runde}-degradering-vite.log",
+    )
+    try:
+        _vent_paa(url, timeout=120)
+        for noegle, markoer, _titel in _deg.TILFAELDE:
+            _degradering_tilfaelde(k, noegle, markoer, url)
+    finally:
+        _stop(vite)
+        (k.artefakt_dir / f"runde-{k.runde}-degradering-modelkald.json").write_text(
+            json.dumps(k.udbyder.kald, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _degradering_tilfaelde(k: Kontekst, noegle: str, markoer: str, url: str) -> None:
+    pre = f"degradering[{noegle}]"
+    titel = f"degradering {noegle}"
+    kode, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": titel})
+    if kode != 200:
+        k.sig(False, f"{pre}: session oprettet", f"HTTP {kode} {body[:120]}")
+        return
+    svar = json.loads(body)
+    session = svar.get("session", svar)
+    session_id = str(session.get("id") or session.get("session_id") or "")
+    stem = k.artefakt_dir / f"runde-{k.runde}-degradering-{noegle}"
+    env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_SESSION": session_id,
+           "PROBE_BESKED": f"{markoer}: læs filen og vis tallene i en tabel",
+           "PROBE_SKAERM": str(stem), "PROBE_MODEL": _deg.MODEL}
+    try:
+        maaling = _deg.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+    except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
+        k.sig(False, f"{pre}: browserforløbet gennemført", str(exc)[:900])
+        return
+    k.sig(k.udbyder.antal(noegle, "foerste") == 1, f"{pre}: første pas kaldte værktøjet", "")
+    deltaer = [c["stykker"] for c in k.udbyder.kald
+               if c["sag"] == noegle and c["rolle"] == "followup"]
+    k.sig(len(deltaer) == 1 and deltaer[0] > 5,
+          f"{pre}: followup streamede tabellen i flere deltaer", f"{deltaer}")
+    db_tekst = _deg.gemte_svar(k.db, session_id)
+    for ok, navn, detalje in _deg.vurder(noegle, maaling, db_tekst,
+                                         k.udbyder.antal(noegle, "reparation")):
+        k.sig(ok, f"{pre}: {navn}", detalje)
+
+
+def _scenarie_e2e(k: Kontekst) -> None:
+    """Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient.
+
+    Chat Mode og Code Mode i den rigtige web-app (vite med proxy til den
+    isolerede API), med video og screenshots i artefakt-mappen.
+    """
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK,
+        env={**_basis_env(), "PROBE_API": k.api},
+        log=k.artefakt_dir / f"runde-{k.runde}-e2e-vite.log",
+    )
+    try:
+        _vent_paa(url, timeout=120)
+        sessioner: dict[str, str] = {}
+        for navn, krop in (("chat", {"title": "e2e chat"}),
+                           ("kode", {"title": "e2e code", "kind": "code"})):
+            kode_svar, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop=krop)
+            if kode_svar != 200:
+                k.sig(False, f"e2e: {navn}-session oprettet", f"HTTP {kode_svar} {body[:120]}")
+                return
+            svar = json.loads(body)
+            session = svar.get("session", svar)
+            sessioner[navn] = str(session.get("id") or session.get("session_id") or "")
+            if navn == "kode":
+                kode2, _ = _http(f"{k.api}/chat/sessions/{sessioner[navn]}/remote-visible",
+                                 token=k.token, metode="PUT", krop={"visible": True})
+                k.sig(kode2 == 200, "e2e: kode-sessionen gjort synlig for web-klienten", f"HTTP {kode2}")
+        stem = k.artefakt_dir / f"runde-{k.runde}-e2e"
+        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": _e2e.MODEL,
+               "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+               "PROBE_CHAT_SESSION": sessioner["chat"], "PROBE_CODE_SESSION": sessioner["kode"],
+               "PROBE_BESKED": f"{_e2e.MARKOER}: svar kort"}
+        try:
+            maaling = _e2e.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+        except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
+            k.sig(False, "e2e: browserforløbet gennemført", str(exc)[:900])
+            return
+        db_tekst = {n: _deg.gemte_svar(k.db, sid) for n, sid in sessioner.items()}
+        for ok, navn, detalje in _e2e.vurder(maaling, db_tekst, k.udbyder.antal()):
+            k.sig(ok, navn, detalje)
+    finally:
+        _stop(vite)
+        (k.artefakt_dir / f"runde-{k.runde}-e2e-modelkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _scenarie_intelligent_ui(k: Kontekst) -> None:
+    """De fire Intelligent UI-forløb gennem den autentificerede kæde.
+
+    Flade med data og handling, valget der når modellen, fremtvunget renderfejl
+    der når modellen inden turens afslutning, og reload/reconnect der bevarer
+    identitet, tilstand og handlingens sikkerhed — i Chat Mode og Code Mode.
+    """
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK,
+        env={**_basis_env(), "PROBE_API": k.api},
+        log=k.artefakt_dir / f"runde-{k.runde}-intelligent-ui-vite.log",
+    )
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        kode_p, krop_p = _iui.probe_enabled(k.api, k.token)
+        k.sig(kode_p == 400, "ui: enabled() er sand i den kørende API-proces",
+              f"HTTP {kode_p} {krop_p[:80]}")
+        sessioner: dict[str, str] = {}
+        for navn, krop in (("chat", {"title": "ui chat"}),
+                           ("kode", {"title": "ui code", "kind": "code"}),
+                           ("chat-fejl", {"title": "ui chat fejl"}),
+                           ("kode-fejl", {"title": "ui code fejl", "kind": "code"})):
+            kode_svar, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop=krop)
+            if kode_svar != 200:
+                k.sig(False, f"ui: {navn}-session oprettet", f"HTTP {kode_svar} {body[:120]}")
+                return
+            svar = json.loads(body)
+            session = svar.get("session", svar)
+            sessioner[navn] = str(session.get("id") or session.get("session_id") or "")
+            if krop.get("kind") == "code":
+                kode2, _ = _http(f"{k.api}/chat/sessions/{sessioner[navn]}/remote-visible",
+                                 token=k.token, metode="PUT", krop={"visible": True})
+                k.sig(kode2 == 200, f"ui: {navn}-sessionen gjort synlig for web-klienten", f"HTTP {kode2}")
+        stem = k.artefakt_dir / f"runde-{k.runde}-intelligent-ui"
+        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": _iui.MODEL,
+               "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+               "PROBE_CHAT_SESSION": sessioner["chat"], "PROBE_CODE_SESSION": sessioner["kode"],
+               "PROBE_CHAT_FEJL": sessioner["chat-fejl"], "PROBE_CODE_FEJL": sessioner["kode-fejl"]}
+        try:
+            maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+        except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
+            k.sig(False, "ui: browserforløbet gennemført", str(exc)[:900])
+            return
+        hdr_fil = k.artefakt_dir / f"runde-{k.runde}-headers.jsonl"
+        hdr_linjer = ([json.loads(x) for x in hdr_fil.read_text(encoding="utf-8").splitlines() if x.strip()]
+                      if hdr_fil.exists() else [])
+        k.sig(any(x.get("render_ack") == "v1" for x in hdr_linjer),
+              "ui: API'et modtog X-Jarvis-Render-Ack: v1", f"{len(hdr_linjer)} stream-requests")
+        for mn in ("chat-fejl", "kode-fejl"):
+            ff = maaling.get(mn) or {}
+            # Live-dokumentet modtog SSE-strømmen; probeReload er det NYE dokument
+            # efter navigationen. Kun live-proben kan sige hvad klienten fik
+            # under forløbet — den efter reload er nulstillet af addInitScript.
+            pr = ff.get("probeLive") or ff.get("probe") or {}
+            k.sig(bool(pr.get("tokenPresent")), f"ui[{mn}]: authToken findes i klienten", "")
+            reqs = (pr.get("probe") or {}).get("requests") or []
+            k.sig(any(r.get("ack") for r in reqs), f"ui[{mn}]: klienten sendte ack-headeren",
+                  str(reqs[:2]))
+            sse = (pr.get("probe") or {}).get("sse") or {}
+            k.sig(int(sse.get("releases") or 0) >= 1,
+                  f"ui[{mn}]: flade_surface_release nåede klienten", str(sse))
+            k.sig(int(sse.get("offers") or 0) >= 1,
+                  f"ui[{mn}]: klienten modtog flade_ack_offer", str(sse))
+        db_tekst = {n: _deg.gemte_svar(k.db, sid) for n, sid in sessioner.items()}
+        run_info = {n: _iui.seneste_run(k.db, sid) for n, sid in sessioner.items()}
+        for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder, run_info):
+            k.sig(ok, navn, detalje)
+    finally:
+        _stop(vite)
+        (k.artefakt_dir / f"runde-{k.runde}-intelligent-ui-modelkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "kald", []), ensure_ascii=False, indent=2), encoding="utf-8")
+        (k.artefakt_dir / f"runde-{k.runde}-intelligent-ui-hjaelperkald.json").write_text(
+            json.dumps(getattr(k.udbyder, "hjaelper_kald", []), ensure_ascii=False, indent=2),
+            encoding="utf-8")
+
+
 # Hvert scenarie har sin EGEN session. Målt 9/12-2026: alle brugte «s1», så
 # desktop-scenariet gemte 55 og mobil-scenariet arvede den historik og fejlede
 # på «10, 70, 40». En accept der deler state med den forrige måler den forrige.
@@ -632,7 +839,14 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "mobil": _scenarie_mobil,
     "streaming": _scenarie_streaming,
     "replay": _scenarie_replay,
+    "degradering": _scenarie_degradering,
+    "e2e": _scenarie_e2e,
+    "intelligent_ui": _scenarie_intelligent_ui,
 }
+
+# `degradering` er opt-in: det starter både isoleret API, falsk modeludbyder og
+# en separat browser-app og er derfor væsentligt tungere end standardsættet.
+_STANDARD_SCENARIER = ("flade", "mobil", "streaming", "replay")
 
 
 # ── én runde ─────────────────────────────────────────────────────────────
@@ -645,17 +859,39 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
     api: subprocess.Popen | None = None
     vite: subprocess.Popen | None = None
     k: Kontekst | None = None
+    udbyder: Any = None
     fejl: str | None = None
     try:
         home = base / "home"
         db = base / "db" / "jarvis.db"
         secret = _skriv_home(home)
+        _bind_isolated_db(home, db, base)
+        if "degradering" in scenarier:
+            proevefil = base / "tal.txt"
+            proevefil.write_text("æbler 41\npærer 17\n", encoding="utf-8")
+            udbyder = _deg.FalskUdbyder(str(proevefil))
+            _deg.konfigurer_home(home, udbyder.url)
+        if "e2e" in scenarier:
+            udbyder = _e2e.FalskUdbyder()
+            _deg.konfigurer_home(home, udbyder.url)
+        if "intelligent_ui" in scenarier:
+            udbyder = _iui.FalskIntelligentUdbyder()
+            _deg.konfigurer_home(home, udbyder.url)
 
         api_port = _ledig_port()
         vite_port = _ledig_port(undgaa=api_port)
         api_url = f"http://127.0.0.1:{api_port}"
 
         api_env = {**_basis_env(), "HOME": str(home)}
+        if "intelligent_ui" in scenarier:
+            # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
+            api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
+        if udbyder is not None:
+            # Scenariet må kun tale med den falske udbyder: baggrundsjobs'
+            # gratis cheap-lane ville ellers sende prøveprompter ud af huset.
+            spaerret = "http://127.0.0.1:9"
+            api_env.update(HTTP_PROXY=spaerret, HTTPS_PROXY=spaerret,
+                           NO_PROXY="127.0.0.1,localhost")
         api = _start(
             [sys.executable, str(_REPO / "scripts" / "run_isolated_api.py"),
              "--port", str(api_port), "--db", str(db)],
@@ -664,13 +900,17 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
             log=artefakt_dir / f"runde-{n}-api.log",
         )
         _vent_paa(f"{api_url}/health", timeout=180)
+        # Konto-rækken skal findes før tokenet: generationen ER users.id, og
+        # issue_token verificerer den mod samme række.
+        _iui.seed_probe_account(db)
         token = _udsted_token(home)
         # Hver session der skal bruges verificeres FØR nogen browser starter.
         for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
             _kendt_starttilstand(api_url, token, _s)
 
         k = Kontekst(api=api_url, token=token, vite_port=None, home=home, db=db,
-                     base=base, artefakt_dir=artefakt_dir, runde=n, proces_env=api_env)
+                     base=base, artefakt_dir=artefakt_dir, runde=n, proces_env=api_env,
+                     udbyder=udbyder)
 
         behov_vite = any(s in ("flade", "mobil") for s in scenarier)
         if behov_vite:
@@ -725,6 +965,25 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
     finally:
         _stop(vite)
         _stop(api)
+        if udbyder is not None:
+            udbyder.luk()
+        # Tidslinjen (offer → kvittering → korrektion → turslut) findes kun i den
+        # isolerede db, og temp-mappen ryddes her. Kopien er bevis, ikke facit.
+        if db.exists():
+            try:
+                import sqlite3
+
+                src = sqlite3.connect(str(db))
+                dst = sqlite3.connect(str(artefakt_dir / f"runde-{n}-jarvis.db"))
+                try:
+                    src.backup(dst)
+                finally:
+                    dst.close()
+                    src.close()
+            except (OSError, Exception) as exc:  # noqa: B014 — kopien må ikke skjule rundens udfald
+                (artefakt_dir / f"runde-{n}-dbkopi-fejl.txt").write_text(
+                    f"{type(exc).__name__}: {exc}", encoding="utf-8"
+                )
         # Beviset for hvad der skete skal overleve oprydningen.
         if k is not None and k.checks:
             (artefakt_dir / f"runde-{n}-checks.json").write_text(
@@ -741,7 +1000,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runder", type=int, default=2,
                         help="antal runder (>= 1). Nul eller negativt afvises: "
                              "en accept der ikke kører er ikke grøn.")
-    parser.add_argument("--scenarie", default=",".join(SCENARIER),
+    parser.add_argument("--scenarie", default=",".join(_STANDARD_SCENARIER),
                         help=f"kommasepareret liste af: {', '.join(SCENARIER)}")
     parser.add_argument("--artefakt-dir", default="",
                         help="hvor logs og checks gemmes (default: ny temp-mappe)")

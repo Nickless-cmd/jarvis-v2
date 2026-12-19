@@ -186,6 +186,10 @@ export type ContentBlock =
       partialJson?: string
       status?: 'running' | 'done' | 'error'
       result?: string
+      /** Server-projiceret kort: kun den signerede kort-event sætter denne. */
+      registeredPresentation?: true
+      /** Server-ejet korttitel fra registret. Rendereren må ikke kende værktøjsnavne. */
+      presentationLabel?: string
       /**
        * Sat af KLIENTEN når serveren annoncerer kaldet (`working_step`), før
        * den rigtige blok findes. Bærer starttidspunktet, så rækken kan vise

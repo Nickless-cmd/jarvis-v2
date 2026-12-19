@@ -50,6 +50,10 @@ def _plads_markoer(attachment_id: str) -> str:
 
 def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
     """Pak, gem og laeg widget'en i traaden. Kaster aldrig."""
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return {'status': 'error', 'retryable': False,
+                'error': 'Widgetten kan ikke vises sikkert i denne tilstand.'}
     from core.services.widget_dokument import WidgetFejl, pak
 
     # Destinationen afgoeres FOER der pakkes eller skrives (8/12-2026, Bjoern).
@@ -127,6 +131,10 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
             return {"status": "error", "retryable": False,
                     "error": (f"ukendt live-kilde «{kilde}» — kendte: "
                               + ", ".join(sorted(LIVE_KILDER)))}
+        from core.services.widget_live_authority import enabled as live_scope_enabled
+        if live_scope_enabled() and kilde != "system":
+            return {"status": "error", "retryable": False,
+                    "error": "Live-kilden er ikke tilgængelig med sikker scope."}
         try:
             stale = int(live.get("stale_efter_s") or LIVE_STALE_EFTER_S)
         except (TypeError, ValueError):
@@ -185,6 +193,18 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
                 "error": "widget'en blev gemt, men kunne ikke registreres som vedhaeftning "
                          "— den kan derfor ikke vises her",
                 "path": str(sti)}
+
+    if live_ud:
+        from core.services.widget_live_authority import enabled, register
+        if enabled():
+            try:
+                from core.identity.workspace_context import current_workspace_name
+                register(live_ud["instans"], live_ud["kilde"], attachment_id,
+                         aktiv_session_id(), current_workspace_name())
+            except Exception:
+                logger.warning("vis_widget: live-binding kunne ikke gemmes", exc_info=True)
+                return {"status": "error", "retryable": False,
+                        "error": "Live-fladen kunne ikke bindes sikkert."}
 
     try:
         from core.services.published_files import note as _note

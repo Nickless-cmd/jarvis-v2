@@ -10,27 +10,21 @@ import { byggWidgetPalet } from '../lib/widgetPalet'
 import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiveRamme } from '../lib/widgetLive'
 
 /**
- * En widget paa telefonen: model-skrevet HTML i en WebView der ikke kan naa
- * noget.
+ * En widget paa telefonen: model-skrevet HTML i en begrænset WebView.
  *
  * **Mobilen har ingen `sandbox`-attribut.** Desks graense er
- * `sandbox="allow-scripts"` uden `allow-same-origin`; her skal den samme
- * graense bygges af flag, og de er listet eksplicit nedenfor frem for at
- * arve WebView'ens standarder. En standard der aendrer sig i en ny udgave af
- * biblioteket maa ikke kunne aabne en doer vi aldrig har besluttet.
+ * `sandbox="allow-scripts"` uden `allow-same-origin`; flagene nedenfor giver
+ * ikke i sig selv en tilsvarende dokumenteret native sikkerhedsgraense.
  *
  * Tre lag:
- *  1. SERVEREN (`core/services/widget_dokument.py`) har givet dokumentet en
- *     CSP med `default-src 'none'` — intet netvaerk ind eller ud. Det er
- *     SAMME dokument som desk faar, saa de to flader ikke kan drive fra
- *     hinanden.
- *  2. `originWhitelist={[]}` + `onShouldStartLoadWithRequest` → ingen
- *     navigation nogen steder. Et klik paa et link doer her, ikke i et
- *     halvt-indlaest vindue.
+ *  1. SERVEREN (`core/services/widget_dokument.py`) pakker dokumentet med en
+ *     CSP. Den alene dokumenterer ikke, at navigation eller netvaerk standses.
+ *  2. `originWhitelist={[]}` og `onShouldStartLoadWithRequest` er forsøg paa
+ *     at begrænse navigation, ikke et native hegn: biblioteket kan åbne en
+ *     ikke-whitelistet URL eksternt og Android tillader ved callback-timeout.
  *  3. Ingen fil-adgang, ingen delt storage, ingen flere vinduer. Og INTET
  *     `baseUrl` paa `source`: uden den er dokumentets origin `about:blank`,
- *     altsaa ugennemsigtig — sat vi en baseUrl til API'et, ville dokumentet
- *     faa API'ets origin.
+ *     altsaa uden bevidst API-origin; dette beviser ikke netvaerksisolation.
  *
  * Tokenet kommer aldrig ind i WebView'en: HTML'en hentes af `ChatScreen` med
  * `Authorization` og gives videre som ren tekst.
@@ -39,6 +33,9 @@ import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiv
 /** Uafhaengigt loft. Serveren capper ved 256 KB; her staar et eget, saa en
  *  forkert reference ikke kan trække en stor fil ind paa telefonen. */
 export const MAX_WIDGET_BYTES = 512 * 1024
+
+// No current native boundary proves the WebView document after navigation.
+function widgetBridgeVerified(): boolean { return false }
 
 /** Takt-graenser for `jarvis.sendPrompt`. Widget'en koerer model-skrevet JS, saa
  *  graenserne er ikke hoeflighed — de er loftet over hvad en loekke kan koste.
@@ -109,9 +106,10 @@ export function dokumentets_egen(url: unknown): boolean {
   return u === '' || u === 'about:blank' || u.startsWith('data:')
 }
 
-export function WidgetFlade({ html, titel, config }: {
+function WidgetFladeUnverified({ html, titel, config, attachmentId }: {
   html: string
   titel?: string
+  attachmentId?: string
   /** Broen aabnes HER, fordi fladen ikke maa have netvaerk. Deskriptoren ligger
    *  i dokumentet; forbindelsen ejes af klienten. */
   config?: { apiBaseUrl: string; authToken?: string | null }
@@ -190,6 +188,8 @@ export function WidgetFlade({ html, titel, config }: {
   const live = laesLiveDeskriptor(html)
   const senesteLive = useRef<WidgetLiveRamme | null>(null)
   const [liveStale, setLiveStale] = useState(false)
+  const [liveRevoked, setLiveRevoked] = useState(false)
+  const tokenVedStart = useRef(config?.authToken ?? '')
   const sendLive = () => {
     const r = senesteLive.current
     if (!r) return
@@ -198,15 +198,21 @@ export function WidgetFlade({ html, titel, config }: {
     try { fuldRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
   }
   useEffect(() => {
+    // JS navigation callbacks do not establish the identity of the current
+    // WebView document. Keep the data bridge closed until native enforcement.
+    if (!widgetBridgeVerified()) { setLiveStale(!!live); return }
     if (!live || !config?.apiBaseUrl) { setLiveStale(!!live); return }
     const freshness = observeWidgetFreshness(live.stale_efter_s, setLiveStale)
     const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
       freshness.touch()
       senesteLive.current = r
       sendLive()
-    }, freshness.status)
-    return () => { freshness.stop(); stop.abort() }
-  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config?.apiBaseUrl, config?.authToken])
+    }, (status) => {
+      if (status === 'revoked') { senesteLive.current = null; setLiveRevoked(true); setFuld(false) }
+      else freshness.status(status)
+    }, attachmentId)
+    return () => { freshness.stop(); senesteLive.current = null; stop.abort() }
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config?.apiBaseUrl, config?.authToken, attachmentId])
 
   const vindue = useWindowDimensions()
   const bredde = Math.max(240, Math.round(vindue.width) - 2 * SIDE_LUFT)
@@ -235,6 +241,8 @@ export function WidgetFlade({ html, titel, config }: {
       }
 
       if (d?.type === 'jarvis-widget-prompt') {
+        // A navigated document can invoke the same native message bridge.
+        if (!widgetBridgeVerified()) return
         const nu = Date.now()
         if (sendte.current.antal >= MAX_PROMPTS) return
         if (nu - sendte.current.sidst < MIN_MS_MELLEM) return
@@ -299,6 +307,9 @@ export function WidgetFlade({ html, titel, config }: {
     />
   )
 
+  if (liveRevoked || tokenVedStart.current !== (config?.authToken ?? '')) {
+    return <Text accessibilityLiveRegion="polite">Live-fladen er ikke længere tilgængelig.</Text>
+  }
   return (
     <>
       <View style={[styles.ramme, { height: hoejde, width: bredde }]}>
@@ -343,6 +354,11 @@ export function WidgetFlade({ html, titel, config }: {
       </Modal>
     </>
   )
+}
+
+export function WidgetFlade(_props: Parameters<typeof WidgetFladeUnverified>[0]) {
+  // No WebView is mounted while native navigation/network isolation is unproven.
+  return <Text accessibilityRole="alert">Widget er midlertidigt utilgængelig.</Text>
 }
 
 const styles = StyleSheet.create({

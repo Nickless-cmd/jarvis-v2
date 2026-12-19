@@ -932,6 +932,12 @@ def allowed_tool_names(
             # mode, så alle 17». Bevidst IKKE i chat-grenen nedenfor: den arver
             # CODE_MODE_TOOLS_BASE når broen er paret, og mus/tastatur hører ikke
             # til i en samtale hvor man ikke kan se skærmen man peger på.
+            if role == "owner" and "list_my_routines" in names:
+                from core.services.tool_client_projection import _enabled as projection_enabled
+                from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled, list_routines
+                from core.tools.simple_tools import _TOOL_HANDLERS
+                if projection_enabled() and routine_pilot_enabled() and _TOOL_HANDLERS.get("list_my_routines") is list_routines:
+                    result.add("list_my_routines")
             result |= COMPUTER_USE_TOOLS & names
             if _owner_has_live_phone():
                 result |= _phone_tool_names() & names
@@ -940,6 +946,23 @@ def allowed_tool_names(
             result |= _forbundne_connector_vaerktoejer() & names
         elif scope == "chat":
             result = (set(CHAT_MODE_TOOLS_BASE) | CHAT_MODE_OWNER_EXTRA) & names
+            if role == 'owner' and 'prepare_routine_pause' in names:
+                from core.services.routine_pause_run_scope import enabled as pause_enabled
+                from core.tools.routine_pause_producer import prepare_pause
+                from core.tools.simple_tools import _TOOL_HANDLERS
+                if pause_enabled() and _TOOL_HANDLERS.get('prepare_routine_pause') is prepare_pause:
+                    result.add('prepare_routine_pause')
+            if role == "owner" and "list_my_routines" in names:
+                from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled, list_routines
+                from core.tools.simple_tools import _TOOL_HANDLERS
+                if routine_pilot_enabled() and _TOOL_HANDLERS.get("list_my_routines") is list_routines:
+                    result.add("list_my_routines")
+            if role == "owner" and "routine_change" in names:
+                from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled
+                from core.tools.routine_rename_tool import rename_routine
+                from core.tools.simple_tools import _TOOL_HANDLERS
+                if routine_pilot_enabled() and _TOOL_HANDLERS.get("routine_change") is rename_routine:
+                    result.add("routine_change")
             # Chat Mode B+ (4/12-2026): den tidligere desk-bro-undtagelse (2026-07-01),
             # der gav hele CODE_MODE_TOOLS_BASE — inkl. operator_* shell — i owner-chat
             # naar en bro var parret, er FJERNET. Modellens Chat-scope har ikke shell,

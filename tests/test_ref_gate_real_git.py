@@ -114,6 +114,25 @@ def test_attributed_move_is_allowed(world, env):
         assert main_oid(b, env) == good
 
 
+def test_authorized_rewrite_escape_leaves_audit_trace(world, env):
+    b, base, _bad, good, _ = world
+    git(b, env, "update-ref", "refs/heads/main", good)
+    r = git(b, {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"},
+            "update-ref", "refs/heads/main", base, check=False)
+    assert r.returncode == 0, r.stderr
+    assert "attributed rewrite" in r.stderr.lower()
+    assert "refs/heads/main" in r.stderr and good in r.stderr and base in r.stderr
+    assert main_oid(b, env) == base
+
+
+def test_rewrite_escape_does_not_authorize_unattributed_commits(world, env):
+    b, base, bad, *_ = world
+    r = git(b, {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"},
+            "update-ref", "refs/heads/main", bad, check=False)
+    assert r.returncode != 0
+    assert main_oid(b, env) == base
+
+
 def test_integration_commit_without_record_is_rejected(world, env):
     b, base, _bad, _good, integ = world
     r = git(b, env, "branch", "-f", "main", integ, check=False)

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { useAuthOptional } from '../state/AuthContext'
 import { hentTilCache } from './AuthImage'
+import { useProtectedMedia } from '../lib/useProtectedMedia'
 
 /** Rammens mål. Bjælken starter lige over kanten og ender lige under. */
 const RAMME_H = 148
@@ -31,23 +32,9 @@ export function ImageAnalysisCard({ kilde, sti }: { kilde?: string; sti?: string
   const { config } = useAuthOptional()
   const scan = useRef(new Animated.Value(0)).current
   const sloer = useRef(new Animated.Value(1)).current
-  const [lokal, setLokal] = useState<string | null>(null)
+  const { local: lokal, failed: utilgaengelig } = useProtectedMedia(config,
+    sti ? `/visning/billede?sti=${encodeURIComponent(sti)}` : '', sti || '', hentTilCache)
   const navn = (kilde || '').trim()
-
-  useEffect(() => {
-    setLokal(null)
-    if (!config || !sti) return
-    let levende = true
-    // Hele stien bruges som cache-navn: `hentTilCache` saniterer det selv, og
-    // to billeder med samme basnavn i hver sin mappe må ikke dele fil.
-    // Adressen goeres absolut af henteren.
-    void hentTilCache(config, `/visning/billede?sti=${encodeURIComponent(sti)}`, sti)
-      .then((p) => { if (levende) setLokal(p) })
-      // Tavs: må stien ikke vises, eller svigter netværket, står rammen tom —
-      // præcis som før. Navnet bærer resten.
-      .catch(() => { if (levende) setLokal(null) })
-    return () => { levende = false }
-  }, [config?.apiBaseUrl, config?.authToken, sti])
 
   useEffect(() => {
     if (reducedMotion) {
@@ -80,6 +67,7 @@ export function ImageAnalysisCard({ kilde, sti }: { kilde?: string; sti?: string
       <Text style={styles.label} numberOfLines={2}>
         Analyserer billede{navn ? ` · ${navn}` : ''}…
       </Text>
+      {utilgaengelig ? <Text style={styles.label}>Forhåndsvisning er ikke tilgængelig.</Text> : null}
       <View style={styles.ramme}>
         {lokal ? <>
           <Image testID="image-analysis-billede" source={{ uri: lokal }} style={styles.billede} resizeMode="cover" />

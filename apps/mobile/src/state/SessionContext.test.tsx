@@ -1,3 +1,4 @@
+jest.mock('expo-secure-store', () => { const data = new Map<string, string>(); return { getItemAsync: async (key: string) => data.get(key) ?? null, setItemAsync: async (key: string, value: string) => { data.set(key, value) } } })
 import { act, render, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { SessionProvider, mergeServer, useSessions } from './SessionContext'
@@ -6,11 +7,13 @@ import type { ChatMessage } from '../lib/types'
 const mockListSessions = jest.fn()
 const mockCreateSession = jest.fn()
 const mockGetSession = jest.fn()
+const mockGetRoutineUpdates = jest.fn()
 
 jest.mock('../lib/apiClient', () => ({
   listSessions: (config: unknown) => mockListSessions(config),
   createSession: (config: unknown) => mockCreateSession(config),
-  getSession: (config: unknown, sessionId: string) => mockGetSession(config, sessionId)
+  getSession: (config: unknown, sessionId: string) => mockGetSession(config, sessionId),
+  getRoutineUpdates: (config: unknown, sessionId: string) => mockGetRoutineUpdates(config, sessionId)
 }))
 
 const config = {
@@ -87,6 +90,7 @@ beforeEach(() => {
   mockListSessions.mockReset()
   mockCreateSession.mockReset()
   mockGetSession.mockReset()
+  mockGetRoutineUpdates.mockReset()
 })
 
 it('refreshes, selects, creates, and updates local messages', async () => {
@@ -484,4 +488,115 @@ describe('mergeServer: run-id slaar tekst-heuristikkerne', () => {
       server)
     expect(merged.find((m) => m.id.startsWith('local-assistant-'))).toBeDefined()
   })
+})
+
+it('loads a routine through the scoped endpoint before showing any history', async () => {
+  mockGetRoutineUpdates.mockResolvedValue({ mode: 'scoped', messages: [{ id: 'm', role: 'assistant', content: 'safe', created_at: 'now' }] })
+  function RoutineProbe() {
+    const { select, messages } = useSessions()
+    return <><Text onPress={() => void select(config, 'routine-1')}>openRoutine</Text><Text>{messages.map((m) => m.content).join(',')}</Text></>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  await waitFor(() => expect(screen.getByText('safe')).toBeTruthy())
+  expect(mockGetRoutineUpdates).toHaveBeenCalledWith(config, 'routine-1')
+  expect(mockGetSession).not.toHaveBeenCalled()
+})
+
+it('uses only the server-owned legacy response when the pilot is off', async () => {
+  const oldConfig = { ...config, apiBaseUrl: 'https://old-server.example' }
+  mockGetRoutineUpdates.mockResolvedValue({ mode: 'legacy', messages: [] })
+  mockGetSession.mockResolvedValue({ session: { id: 'routine-1', title: 'Routine', updated_at: 'now' }, messages: [] })
+  function RoutineProbe() {
+    const { select } = useSessions()
+    return <Text onPress={() => void select(oldConfig, 'routine-1')}>openRoutine</Text>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  expect(mockGetSession).not.toHaveBeenCalled()
+  expect(mockGetRoutineUpdates).toHaveBeenCalledWith(oldConfig, 'routine-1')
+})
+
+it('never falls back to legacy history when scoped routine access is denied', async () => {
+  mockGetRoutineUpdates.mockRejectedValue({ statusCode: 403 })
+  function RoutineProbe() {
+    const { select } = useSessions()
+    return <Text onPress={() => select(config, 'routine-1').catch(() => undefined)}>openRoutine</Text>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  expect(mockGetRoutineUpdates).toHaveBeenCalled()
+  expect(mockGetSession).not.toHaveBeenCalled()
+})
+
+it('discards a delayed result after a newer account selects a session', async () => {
+  let finish!: (value: unknown) => void
+  mockGetRoutineUpdates.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  mockGetRoutineUpdates.mockResolvedValueOnce({ mode: 'scoped', messages: [{ id: 'new', role: 'assistant', content: 'new-account', created_at: 'now' }] })
+  function RoutineProbe() {
+    const { select, messages } = useSessions()
+    return <><Text onPress={() => void select(config, 'routine-1').catch(() => undefined)}>old</Text><Text onPress={() => void select({ ...config, authToken: 'new-token' }, 'routine-2')}>new</Text><Text>{messages.map((m) => m.content).join(',')}</Text></>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { screen.getByText('old').props.onPress() })
+  await act(async () => { screen.getByText('new').props.onPress() })
+  await waitFor(() => expect(screen.getByText('new-account')).toBeTruthy())
+  await act(async () => { finish({ mode: 'scoped', messages: [{ id: 'old', role: 'assistant', content: 'old-account', created_at: 'now' }] }) })
+  expect(screen.queryByText('old-account')).toBeNull()
+})
+
+it('clears previously loaded routine content when a later initial fetch is denied', async () => {
+  mockGetRoutineUpdates.mockResolvedValueOnce({ mode: 'scoped', messages: [{ id: 'm', role: 'assistant', content: 'private', created_at: 'now' }] })
+    .mockRejectedValueOnce({ statusCode: 403 })
+  function RoutineProbe() {
+    const { select, messages, activeId } = useSessions()
+    return <><Text onPress={() => select(config, 'routine-1').catch(() => undefined)}>openRoutine</Text><Text>{activeId || 'none'}</Text><Text>{messages.map((m) => m.content).join(',') || 'empty'}</Text></>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  expect(screen.getByText('private')).toBeTruthy()
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  expect(screen.queryByText('private')).toBeNull()
+  expect(screen.getByText('empty')).toBeTruthy()
+})
+
+it('keeps in-flight local messages when scoped routine history is refreshed', async () => {
+  mockGetRoutineUpdates.mockResolvedValue({ mode: 'scoped', messages: [{ id: 'm', role: 'assistant', content: 'server', created_at: 'now' }] })
+  function RoutineProbe() {
+    const { select, messages, appendLocalMessage } = useSessions()
+    return <><Text onPress={() => void select(config, 'routine-1')}>openRoutine</Text><Text onPress={() => appendLocalMessage({ id: 'local', role: 'user', content: 'pending', created_at: 'now' })}>appendPending</Text><Text>{messages.map((m) => m.content).join(',')}</Text></>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { screen.getByText('openRoutine').props.onPress() })
+  await act(async () => { screen.getByText('appendPending').props.onPress() })
+  await act(async () => { screen.getByText('openRoutine').props.onPress() })
+  await waitFor(() => expect(screen.getByText('server,pending')).toBeTruthy())
+})
+
+it('never downgrades to legacy history after the scoped endpoint was observed', async () => {
+  const scopedConfig = { ...config, apiBaseUrl: 'https://previously-scoped.test' }
+  mockGetRoutineUpdates.mockResolvedValueOnce({ mode: 'scoped', messages: [] }).mockResolvedValueOnce({ mode: 'legacy', messages: [] })
+  function RoutineProbe() {
+    const { select } = useSessions()
+    return <Text onPress={() => select(scopedConfig, 'routine-1').catch(() => undefined)}>openRoutine</Text>
+  }
+  const first = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await first.getByText('openRoutine').props.onPress() })
+  await first.unmount()
+  const second = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await second.getByText('openRoutine').props.onPress() })
+  expect(mockGetRoutineUpdates).toHaveBeenCalledTimes(2)
+  expect(mockGetSession).not.toHaveBeenCalled()
+})
+
+it('shows a safe compatibility error for an old server without scoped capability', async () => {
+  mockGetRoutineUpdates.mockRejectedValue({ statusCode: 404 })
+  function RoutineProbe() {
+    const { select, sessionLoadError } = useSessions()
+    return <><Text onPress={() => select({ ...config, apiBaseUrl: 'https://old-404.test' }, 'routine-1').catch(() => undefined)}>openRoutine</Text><Text>{sessionLoadError}</Text></>
+  }
+  const screen = await render(<SessionProvider><RoutineProbe /></SessionProvider>)
+  await act(async () => { await screen.getByText('openRoutine').props.onPress() })
+  expect(screen.getByText('Rutinesamtalen kan ikke indlæses sikkert. Opdater serveren, eller prøv igen senere.')).toBeTruthy()
+  expect(mockGetSession).not.toHaveBeenCalled()
 })

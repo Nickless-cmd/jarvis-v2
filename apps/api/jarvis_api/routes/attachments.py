@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from core.services.chat_sessions import get_chat_session
@@ -19,6 +19,8 @@ from core.services.chat_sessions import get_chat_session
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/attachments", tags=["attachments"])
+from apps.api.jarvis_api.routes.protected_attachment_stream import router as protected_stream_router
+router.include_router(protected_stream_router)
 
 _MAX_FILE_BYTES = 200 * 1024 * 1024  # 200 MB
 # 4/12-2026 (Bjørn): «den fejler når jeg vil uploade et billede i composer».
@@ -99,13 +101,17 @@ def get_attachment(attachment_id: str) -> AttachmentMeta | None:
     )
 
 
-def get_attachment_meta_dicts(attachment_ids: list[str]) -> list[dict]:
+def get_attachment_meta_dicts(attachment_ids: list[str], *, session_id: str = "", principal: str = "") -> list[dict]:
     """Metadata som dicts, i den rækkefølge de blev vedhæftet.
 
     Bruges af chat-ruten til at lægge billed-referencer på brugerens besked.
     Ukendte id'er springes over frem for at give en tom plads klienten aldrig
     kan fylde.
     """
+    if attachment_ids:
+        from core.services.attachment_authorization import pilot_enabled, require_session_attachments
+        if pilot_enabled():
+            require_session_attachments(session_id, principal, attachment_ids)
     out: list[dict] = []
     for aid in attachment_ids or []:
         meta = get_attachment(str(aid or "").strip())
@@ -120,7 +126,8 @@ def get_attachment_meta_dicts(attachment_ids: list[str]) -> list[dict]:
     return out
 
 
-def apply_attachment_context(message: str, attachment_ids: list[str] | None) -> str:
+def apply_attachment_context(message: str, attachment_ids: list[str] | None, *,
+                             session_id: str = "", principal: str = "") -> str:
     """Prepend en attachment-direktiv-blok til beskeden, så Jarvis ved HVORDAN han
     ser filen (analyze_image / read_file med den eksakte server-sti). Delt mellem
     /chat/stream (v1) og /chat/stream/v2 så vision virker ens begge steder.
@@ -129,6 +136,9 @@ def apply_attachment_context(message: str, attachment_ids: list[str] | None) -> 
     """
     if not attachment_ids:
         return message
+    from core.services.attachment_authorization import pilot_enabled, require_session_attachments
+    if pilot_enabled():
+        require_session_attachments(session_id, principal, attachment_ids)
     image_lines: list[str] = []
     other_lines: list[str] = []
     for aid in attachment_ids:
@@ -194,6 +204,7 @@ def _is_executable_like(mime: str, filename: str) -> bool:
 
 @router.post("/upload")
 async def upload_attachment(
+    request: Request,
     file: UploadFile,
     session_id: str = Form(...),
 ) -> dict:
@@ -201,6 +212,9 @@ async def upload_attachment(
     session_id = session_id.strip()
     if not session_id or get_chat_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Chat session not found")
+    from core.services.attachment_authorization import pilot_enabled, require_session_owner, verified_principal
+    if pilot_enabled():
+        require_session_owner(session_id, verified_principal(request))
 
     mime = file.content_type or "application/octet-stream"
 
@@ -347,6 +361,14 @@ async def upload_attachment(
         )
     except Exception as _store_exc:
         logger.warning("attachment %s ikke persisteret: %s", attachment_id[:8], _store_exc)
+        if pilot_enabled():
+            _registry.pop(attachment_id, None)
+            _sandbox_roots.pop(attachment_id, None)
+            if _sandbox_root:
+                import shutil
+                shutil.rmtree(_sandbox_root, ignore_errors=True)
+            dest_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=503, detail="Vedhæftningen kunne ikke gemmes sikkert")
 
     return {
         "id": attachment_id,
@@ -359,7 +381,7 @@ async def upload_attachment(
 
 # Registreres FØR /{attachment_id} så "images"/"image" ikke fanges som id.
 @router.get("/images")
-async def list_images(limit: int = 200, session_id: str = "") -> dict:
+async def list_images(request: Request, limit: int = 200, session_id: str = "") -> dict:
     """Galleri-liste (#6): billed-attachments, user-scopet.
 
     `session_id` snævrer til én samtale. UDELADT betyder ALT — desk's galleri
@@ -367,6 +389,9 @@ async def list_images(limit: int = 200, session_id: str = "") -> dict:
     """
     from core.identity.workspace_context import current_user_id
     from core.services.attachment_service import list_image_attachments
+    from core.services.attachment_authorization import list_authorized_images, pilot_enabled, verified_principal
+    if pilot_enabled():
+        return {"items": list_authorized_images(verified_principal(request), session_id=session_id, limit=limit)}
     uid = current_user_id() or None
     return {"items": list_image_attachments(
         user_id=uid, limit=limit, session_id=(session_id or None),
@@ -374,7 +399,7 @@ async def list_images(limit: int = 200, session_id: str = "") -> dict:
 
 
 @router.get("/media/{attachment_id}")
-async def serve_media_from_db(attachment_id: str) -> FileResponse:
+async def serve_media_from_db(attachment_id: str, request: Request) -> FileResponse:
     """Samme fil, medie-agnostisk navn — til video og alt andet Jarvis laver.
 
     Ruten nedenfor hed `/image/` men var aldrig billed-specifik: den saetter
@@ -383,11 +408,11 @@ async def serve_media_from_db(attachment_id: str) -> FileResponse:
     hente fra en adresse der hed «image». Begge navne peger paa samme kode og
     samme user-scope; `/image/` bevares fordi klienterne bruger den i dag.
     """
-    return await serve_image_from_db(attachment_id)
+    return await serve_image_from_db(attachment_id, request)
 
 
 @router.get("/image/{attachment_id}")
-async def serve_image_from_db(attachment_id: str) -> FileResponse:
+async def serve_image_from_db(attachment_id: str, request: Request) -> FileResponse:
     """Serve et billede fra DB'ens local_path (virker for historiske billeder
     — i modsætning til /{attachment_id} der kun kender denne sessions registry).
     User-scopet: kun billeder fra sessioner brugeren deltog i."""
@@ -395,12 +420,21 @@ async def serve_image_from_db(attachment_id: str) -> FileResponse:
     from core.services.attachment_service import (
         get_attachment, attachment_visible_to_user,
     )
-    uid = current_user_id() or None
-    if not attachment_visible_to_user(attachment_id, uid):
+    from core.services.attachment_authorization import pilot_enabled, require_session_attachments, verified_principal
+    if pilot_enabled():
+        principal = verified_principal(request)
+        scoped_row = get_attachment(attachment_id)
+        if not scoped_row:
+            raise HTTPException(status_code=403, detail="Access denied")
+        require_session_attachments(str(scoped_row.get("session_id") or ""), principal, [attachment_id])
+    elif not attachment_visible_to_user(attachment_id, current_user_id() or None):
         raise HTTPException(status_code=403, detail="Access denied")
     row = get_attachment(attachment_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
+    from .widget_delivery_guard import blocked_widget
+    if blocked_widget(row.get("channel_type"), row.get("mime_type")):
+        raise HTTPException(status_code=403, detail="Widget er midlertidigt utilgængelig")
     local_path = str(row.get("local_path") or "")
     if not local_path or not Path(local_path).exists():
         raise HTTPException(status_code=404, detail="File missing from disk")
@@ -412,7 +446,7 @@ async def serve_image_from_db(attachment_id: str) -> FileResponse:
 
 
 @router.get("/{attachment_id}")
-async def serve_attachment(attachment_id: str, session_id: str = "") -> FileResponse:
+async def serve_attachment(attachment_id: str, request: Request, session_id: str = "") -> FileResponse:
     """Serve an uploaded file for browser display.
 
     ## Hvorfor `session_id` ikke laengere er paakraevet (7/10-2026)
@@ -439,9 +473,23 @@ async def serve_attachment(attachment_id: str, session_id: str = "") -> FileResp
     if meta is None or not session_id:
         # Ikke i denne process' registry (eller ingen session at scopes mod):
         # DB'en er den durable sandhed, og den er allerede user-scopet.
-        return await serve_image_from_db(attachment_id)
+        return await serve_image_from_db(attachment_id, request)
     if meta.session_id != session_id:
         raise HTTPException(status_code=403, detail="Access denied")
+    from core.identity.workspace_context import current_user_id
+    from core.services.attachment_service import attachment_visible_to_user
+    from core.services.attachment_authorization import pilot_enabled, require_session_attachments, verified_principal
+    if pilot_enabled():
+        require_session_attachments(session_id, verified_principal(request), [attachment_id])
+    elif not attachment_visible_to_user(attachment_id, current_user_id() or None):
+        # A freshly created session can have no message yet. Only a verified,
+        # explicitly stamped owner can use that fallback.
+        require_session_attachments(session_id, verified_principal(request), [attachment_id])
+    from core.services.attachment_service import get_attachment as get_durable_attachment
+    from .widget_delivery_guard import blocked_widget
+    row = get_durable_attachment(attachment_id)
+    if row and blocked_widget(row.get("channel_type"), row.get("mime_type")):
+        raise HTTPException(status_code=403, detail="Widget er midlertidigt utilgængelig")
     if not Path(meta.server_path).exists():
         raise HTTPException(status_code=404, detail="File missing from disk")
     return FileResponse(

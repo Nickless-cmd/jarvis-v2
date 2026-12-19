@@ -60,6 +60,8 @@ import os
 logger = logging.getLogger(__name__)
 
 _PRAEFIKS = "enc:v1:"
+_CANONICAL_PREFIX = "enc:v2:"
+_CANONICAL_KEY = "canonical:"
 
 
 def kryptering_slaaet_til() -> bool:
@@ -68,7 +70,44 @@ def kryptering_slaaet_til() -> bool:
     return raa not in {"0", "false", "no", "off"}
 
 
-def medlem_for_raekke(*, workspace_name: str = "", user_id: str = "") -> str | None:
+
+
+def canonical_v2_writes_enabled(conn=None) -> bool:
+    """Default-off write gate; v2 readers remain enabled during rollback."""
+    import json
+    def read(c):
+        row = c.execute("SELECT value_json FROM runtime_state_kv WHERE key=?", ("chat_crypto_v2_write_pilot",)).fetchone()
+        return bool(row and json.loads(str(row[0])) is True)
+    try:
+        if conn is not None:
+            return read(conn)
+        from core.runtime.db_core import connect
+        with connect() as c:
+            return read(c)
+    except Exception:
+        logger.warning("chat_crypto: canonical v2 write gate unavailable", exc_info=True)
+        return False
+
+def _verified_canonical_member(uid: str, ws: str = "", *, conn=None) -> str | None:
+    if not uid:
+        return None
+    def lookup(c):
+        return c.execute("SELECT role, workspace, deleted_at FROM users WHERE user_id=?", (uid,)).fetchone()
+    try:
+        if conn is not None:
+            row = lookup(conn)
+        else:
+            from core.runtime.db_core import connect
+            with connect() as c:
+                row = lookup(c)
+        if (row and not row[2] and str(row[0]).lower() in {"member", "partner", "guest"}
+                and (not ws or ws == str(row[1] or ""))):
+            return _CANONICAL_KEY + uid
+    except Exception:
+        logger.warning("chat_crypto: canonical identity lookup failed", exc_info=True)
+    return None
+
+def medlem_for_raekke(*, workspace_name: str = "", user_id: str = "", conn=None) -> str | None:
     """`discord_id` for den registrerede NON-owner rækken tilhører, ellers None.
 
     None betyder klartekst. Se modulets docstring for hvorfor ukendt IKKE
@@ -86,7 +125,7 @@ def medlem_for_raekke(*, workspace_name: str = "", user_id: str = "") -> str | N
         # Så skriver vi klartekst — at kryptere på et gæt ville betyde at
         # rækken ikke kan læses igen hvis gættet var forkert om hvem den var.
         logger.warning("chat_crypto: kunne ikke læse brugerlisten: %s", exc)
-        return None
+        brugere = []
     if ws:
         for u in brugere:
             if str(getattr(u, "workspace", "") or "").strip() == ws:
@@ -95,6 +134,7 @@ def medlem_for_raekke(*, workspace_name: str = "", user_id: str = "") -> str | N
         for u in brugere:
             if str(getattr(u, "discord_id", "") or "").strip() == uid:
                 return str(u.discord_id)
+        return _verified_canonical_member(uid, ws, conn=conn)
     return None
 
 
@@ -134,7 +174,7 @@ def medlem_for_session(session_id: str, conn=None) -> str | None:
     # hendes egne ord ligge i klartekst.
     fundne = {
         m for r in raekker
-        if (m := medlem_for_raekke(workspace_name=r[0] or "", user_id=r[1] or ""))
+        if (m := medlem_for_raekke(workspace_name=r[0] or "", user_id=r[1] or "", conn=conn))
     }
     if len(fundne) > 1:
         # To medlemmer i én session findes ikke i dataene i dag (målt: nul).
@@ -148,17 +188,22 @@ def medlem_for_session(session_id: str, conn=None) -> str | None:
 
 
 def er_krypteret(raa: object) -> bool:
-    return isinstance(raa, str) and raa.startswith(_PRAEFIKS)
+    return isinstance(raa, str) and raa.startswith((_PRAEFIKS, _CANONICAL_PREFIX))
 
 
-def krypter(tekst: str, medlem_id: str) -> str:
+def krypter(tekst: str, medlem_id: str, *, key: bytes | None = None, conn=None) -> str:
     """``enc:v1:<base64>``. Allerede krypteret tekst røres ikke."""
     if not tekst or er_krypteret(tekst):
         return tekst
     from core.services.encryption import encrypt
     from core.services.keyring_store import get_user_key
-    blob = encrypt(tekst.encode("utf-8"), get_user_key(medlem_id))
-    return _PRAEFIKS + base64.b64encode(blob).decode("ascii")
+    canonical = str(medlem_id).startswith(_CANONICAL_KEY)
+    if canonical and not canonical_v2_writes_enabled(conn):
+        raise PermissionError("canonical v2 writes are disabled")
+    key_id = str(medlem_id)[len(_CANONICAL_KEY):] if canonical else medlem_id
+    blob = encrypt(tekst.encode("utf-8"), key if key is not None else get_user_key(key_id))
+    prefix = f"{_CANONICAL_PREFIX}{key_id}:" if canonical else _PRAEFIKS
+    return prefix + base64.b64encode(blob).decode("ascii")
 
 
 def dekrypter(raa: str, medlem_id: str) -> str:
@@ -174,8 +219,16 @@ def dekrypter(raa: str, medlem_id: str) -> str:
     from core.services.encryption import decrypt
     from core.services.keyring_store import get_user_key
     try:
-        blob = base64.b64decode(raa[len(_PRAEFIKS):].encode("ascii"))
-        return decrypt(blob, get_user_key(medlem_id)).decode("utf-8")
+        if raa.startswith(_CANONICAL_PREFIX):
+            key_id, encoded = raa[len(_CANONICAL_PREFIX):].split(":", 1)
+            if medlem_id != _CANONICAL_KEY + key_id:
+                raise ValueError("canonical key identity mismatch")
+        else:
+            if str(medlem_id or "").startswith(_CANONICAL_KEY):
+                raise ValueError("legacy ciphertext requires its historical key identity")
+            key_id, encoded = medlem_id, raa[len(_PRAEFIKS):]
+        blob = base64.b64decode(encoded.encode("ascii"))
+        return decrypt(blob, get_user_key(key_id)).decode("utf-8")
     except Exception as exc:
         logger.warning("chat_crypto: kunne ikke dekryptere en besked: %s", exc)
         return raa
@@ -204,13 +257,19 @@ def medlem_for_skrivning(raekke: dict, *, session_id: str = "", conn=None) -> st
     eget = medlem_for_raekke(
         workspace_name=str(raekke.get("workspace_name") or ""),
         user_id=str(raekke.get("user_id") or ""),
+        conn=conn,
     )
     if eget is not None:
+        if eget.startswith(_CANONICAL_KEY) and not canonical_v2_writes_enabled(conn):
+            raise PermissionError("canonical v2 writes are disabled")
         return eget
     sid = str(session_id or raekke.get("session_id") or "")
     if not sid:
         return None
-    return medlem_for_session(sid, conn=conn)
+    session_member = medlem_for_session(sid, conn=conn)
+    if session_member and session_member.startswith(_CANONICAL_KEY) and not canonical_v2_writes_enabled(conn):
+        raise PermissionError("canonical v2 writes are disabled")
+    return session_member
 
 
 def krypter_raekke(raekke: dict, *, session_id: str = "", conn=None) -> dict:
@@ -232,7 +291,7 @@ def krypter_raekke(raekke: dict, *, session_id: str = "", conn=None) -> dict:
     for felt in ("content", "reasoning_content", "content_json"):
         vaerdi = ud.get(felt)
         if isinstance(vaerdi, str) and vaerdi:
-            ud[felt] = krypter(vaerdi, medlem)
+            ud[felt] = krypter(vaerdi, medlem, conn=conn)
     ud["encrypted"] = 1
     return ud
 
@@ -270,7 +329,12 @@ def dekrypter_sessionsraekker(
         for felt in ("content", "reasoning_content", "content_json"):
             vaerdi = ny_r.get(felt)
             if isinstance(vaerdi, str):
-                ny_r[felt] = dekrypter(vaerdi, medlem)
+                key = medlem
+                if vaerdi.startswith(_CANONICAL_PREFIX):
+                    uid = str(r.get("user_id") or "")
+                    ws = str(r.get("workspace_name") or "")
+                    key = _verified_canonical_member(uid, ws, conn=conn) or ""
+                ny_r[felt] = dekrypter(vaerdi, key)
         ud.append(ny_r)
     return ud
 
@@ -290,5 +354,11 @@ def dekrypter_raekke(raekke: dict) -> dict:
     for felt in ("content", "reasoning_content", "content_json"):
         vaerdi = ud.get(felt)
         if isinstance(vaerdi, str):
-            ud[felt] = dekrypter(vaerdi, medlem)
+            key = medlem
+            if vaerdi.startswith(_CANONICAL_PREFIX):
+                key = _verified_canonical_member(
+                    str(raekke.get("user_id") or ""),
+                    str(raekke.get("workspace_name") or ""),
+                ) or ""
+            ud[felt] = dekrypter(vaerdi, key)
     return ud

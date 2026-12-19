@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.services.tool_client_projection import project_tool_arguments, project_tool_result
+
 _INTERNAL_ARG_KEYS = {"session_id"}
 
 
@@ -28,7 +30,7 @@ def trim_arguments(arguments: Any = None, *, arg_value_cap: int = 600) -> dict[s
                 args_out[ks] = v[:arg_value_cap] + "…"
             else:
                 args_out[ks] = v
-    return args_out
+    return project_tool_arguments(args_out)
 
 
 def build_tool_capability_payload(
@@ -51,6 +53,7 @@ def build_tool_capability_payload(
         rt = normalise_tool_failure(
             status, rt, raw_result, timeout_s=timeout_s,
         )
+    rt = project_tool_result(rt, status)
     if len(rt) > result_cap:
         rt = rt[:result_cap] + "\n…(trunkeret)"
     ud: dict[str, Any] = {

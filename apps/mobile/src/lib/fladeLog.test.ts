@@ -20,6 +20,12 @@ const observation: FladeObservation = {
 afterEach(() => nulstilFladeLog())
 
 describe('mobilens flade-log', () => {
+  it('sender ikke renderindhold til telemetri', () => {
+    const sendt: FladeSnapshot[] = []
+    opretFladeLogSender(() => null, (snapshot) => sendt.push(snapshot))(observation)
+    expect(sendt[0]).toMatchObject({ foer: '', efter: '', blok: '', className: '', lang: '', kode: '' })
+  })
+
   it('sætter den aktuelle run_id på hvert snapshot ved sendetid', () => {
     let runId: string | null = 'visible-mobile-1'
     const sendt: FladeSnapshot[] = []

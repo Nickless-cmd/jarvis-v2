@@ -293,6 +293,22 @@ export async function getSession(
   }
 }
 
+/** Freshly authorized routine output, without the broad session-history route. */
+export type RoutineUpdates = { mode: 'legacy' | 'scoped'; messages: ChatMessage[] }
+export async function getRoutineUpdates(config: ApiConfig, sessionId: string): Promise<RoutineUpdates> {
+  const value = await apiFetch<unknown>(config, `/chat/sessions/${encodeURIComponent(sessionId)}/routine-updates`)
+  if (!value || typeof value !== 'object') throw new Error('Ugyldigt rutinesvar')
+  const data = value as { mode?: unknown; messages?: unknown }
+  if ((data.mode !== 'scoped' && data.mode !== 'legacy') || Object.keys(data).some((key) => key !== 'mode' && key !== 'messages') || !Array.isArray(data.messages) || !data.messages.every((item) =>
+    item && typeof item === 'object' && typeof item.id === 'string' && item.role === 'assistant'
+    && typeof item.content === 'string' && typeof item.created_at === 'string'
+    && (item.run_id === undefined || typeof item.run_id === 'string')
+    && Object.keys(item).every((key) => ['id', 'role', 'content', 'created_at', 'run_id'].includes(key)))) {
+    throw new Error('Ugyldigt rutinesvar')
+  }
+  return { mode: data.mode, messages: data.messages }
+}
+
 /** Den FULDE tankestrøm bag ét svar — dovent, kun når nogen beder om den.
  *
  *  Tænke-blokken i sessionen bærer kun HALEN (de sidste 4.000 tegn), fordi

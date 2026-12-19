@@ -90,6 +90,7 @@ async def local_frame_generator(run_id: str, from_idx: int) -> AsyncIterator[str
 async def proxy_owner_stream(
     location: RunStreamLocation,
     from_idx: int,
+    *, render_scope=None, client_catalog=None, authorization=None,
 ) -> StreamingResponse:
     """Open the owner process before committing a public 200 response."""
     import httpx
@@ -110,11 +111,32 @@ async def proxy_owner_stream(
         run_id=location.run_id
     )
     client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=2.0))
+    headers = {_INTERNAL_TOKEN_HEADER: token}
+    if client_catalog is not None:
+        from core.services.ui_catalog_version import HEADER
+        # En ulaeselig/ikke-ASCII-vaerdi kan httpx ikke sende; den ville give 503 i
+        # stedet for tekst-fallback. «ugyldig» er ukendt for ejeren → ren tekst.
+        raa = str(client_catalog)
+        valid = raa.isascii() and (not raa or raa.isprintable()) and len(raa) <= 64
+        headers[HEADER] = raa.strip() if valid else "ugyldig"
+    if authorization:
+        # Loopback + intern token: ejeren skal kunne genverificere abonnentens principal for at projicere kort.
+        headers['authorization'] = str(authorization)
+    if render_scope is not None:
+        import base64
+        import json
+        from core.services.flade_render_ack_state import RunScope
+        if not isinstance(render_scope, RunScope) or render_scope.session != location.session_id or render_scope.run != location.run_id:
+            await client.aclose()
+            raise stream_error(503, 'stream_unavailable', run_id=location.run_id)
+        raw_scope = json.dumps([render_scope.principal, render_scope.workspace, render_scope.session, render_scope.run],
+                               separators=(',', ':'), ensure_ascii=True).encode('ascii')
+        headers['X-Jarvis-Render-Scope'] = base64.urlsafe_b64encode(raw_scope).decode('ascii')
     upstream_context = client.stream(
         "GET",
         url,
         params={"from_idx": max(0, int(from_idx))},
-        headers={_INTERNAL_TOKEN_HEADER: token},
+        headers=headers,
     )
     try:
         upstream = await upstream_context.__aenter__()
@@ -131,7 +153,8 @@ async def proxy_owner_stream(
         ) from exc
 
     content_type = upstream.headers.get("content-type", "").lower()
-    if upstream.status_code != 200 or "text/event-stream" not in content_type:
+    if (upstream.status_code != 200 or "text/event-stream" not in content_type
+            or (render_scope is not None and upstream.headers.get('x-jarvis-render-scoped') != 'v1')):
         await upstream_context.__aexit__(None, None, None)
         await client.aclose()
         logger.warning(
@@ -159,11 +182,15 @@ async def proxy_owner_stream(
         location.producer_process,
         max(0, int(from_idx)),
     )
+    from core.services.ui_catalog_version import MODE_HEADER, SUPPORTED_HEADER
+    catalog_headers = {name: upstream.headers[name] for name in (MODE_HEADER, SUPPORTED_HEADER)
+                       if name in upstream.headers}
     return StreamingResponse(
         _bytes(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "X-Run-Id": location.run_id,
+            **catalog_headers,
         },
     )

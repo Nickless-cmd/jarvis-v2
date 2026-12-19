@@ -129,13 +129,16 @@ def find_user_by_discord_id(discord_id: str) -> dict[str, Any] | None:
     return matches[0] if matches else None
 
 
-def verify_login(email: str, password: str) -> dict[str, Any] | None:
+def verify_login(email: str, password: str, *, include_generation: bool = False) -> dict[str, Any] | None:
     row = db.get_user_row_by_email_hash(_email_hash(email))
     if not row or row.get("deleted_at"):
         return None
     if not verify_password(password, str(row.get("password_hash") or "")):
         return None
-    return _row_to_public(row)
+    user = _row_to_public(row)
+    if include_generation:
+        user['canonical_generation'] = int(row['id'])
+    return user
 
 
 def set_google_email(user_id: str, google_email: str, role: str = "member") -> bool:
@@ -236,15 +239,26 @@ def _effective_tier(user: dict[str, Any]) -> str:
 def create_api_key(user_id: str, *, ttl_days: int = 365) -> str | None:
     """Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer.
     Returnerer token-strengen, eller None hvis tier ikke kvalificerer / ukendt bruger."""
-    user = get_user(user_id)
+    try:
+        from core.services.canonical_token_authority import writer_enabled
+        scoped = writer_enabled()
+        row = db.get_user_row(user_id) if scoped else None
+        user = _row_to_public(row) if row and not row.get('deleted_at') else (None if scoped else get_user(user_id))
+    except Exception:
+        return None
     if not user:
         return None
     if _effective_tier(user) not in _API_KEY_TIERS:
         return None
     from core.runtime.jarvisx_auth import issue_token
     jti = uuid.uuid4().hex
-    minted = issue_token(user_id=user_id, role=user["role"], ttl_days=ttl_days,
-                         extra_claims={"jti": jti})
+    try:
+        args = {'user_id': user_id, 'role': user['role'], 'ttl_days': ttl_days, 'extra_claims': {'jti': jti}}
+        if scoped:
+            args['canonical_generation'] = int(row['id'])
+        minted = issue_token(**args)
+    except (ValueError, KeyError, TypeError):
+        return None
     token = minted["token"]
     db.update_user_row(user_id, {"api_key_enc": _enc(user_id, token),
                                  "api_key_jti": jti, "updated_at": _now()})
@@ -436,16 +450,28 @@ def delete_user(user_id: str, *, mode: str = "soft", actor: str = "owner") -> bo
     """mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period).
     mode='hard' → permanent sletning af user-row + keyring-DEK (GDPR §6.2).
     API-nøglen revokeres altid; audit logges altid."""
+    if mode == "hard":
+        # Legacy keys lack an authoritative inventory of historical OS and
+        # headless backends. Preserve the account and record the unresolved job.
+        from core.services.user_erasure_jobs import block_for_unknown_keys
+        try:
+            block_for_unknown_keys(user_id)
+        except ValueError:
+            return False
+        return False
     if not db.get_user_row(user_id):
         return False
     revoke_api_key(user_id)  # bloklist + ryd API-nøgle uanset mode
     if mode == "hard":
-        try:
-            from core.services.keyring_store import delete_user_key
-            delete_user_key(user_id)
-        except Exception:
-            pass
-        ok = db.hard_delete_user_row(user_id)
+        def _delete_account() -> bool:
+            try:
+                from core.services.keyring_store import delete_user_key
+                delete_user_key(user_id)
+            except Exception:
+                pass
+            return bool(db.hard_delete_user_row(user_id))
+        from core.services.discord_dm_attachments import purge_owner_and_call
+        ok = purge_owner_and_call(user_id, _delete_account)
     else:
         ok = db.soft_delete_user_row(user_id, deleted_at=_now())
     if ok:

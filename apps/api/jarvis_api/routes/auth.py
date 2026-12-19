@@ -95,14 +95,31 @@ def verify_email(token: str = Query(...)) -> JSONResponse:
 
 @router.post("/login")
 def login(req: LoginReq) -> JSONResponse:
-    user = user_db.verify_login(req.email, req.password)
+    try:
+        from core.services.canonical_token_authority import writer_enabled
+        scoped = writer_enabled()
+    except Exception:
+        return JSONResponse(status_code=503, content={"ok": False, "error": "login unavailable"})
+    user = (user_db.verify_login(req.email, req.password, include_generation=True)
+            if scoped else user_db.verify_login(req.email, req.password))
     if not user:
         return JSONResponse(status_code=401,
                             content={"ok": False, "error": "forkert email eller password"})
     if not user["email_verified"]:
         return JSONResponse(status_code=403,
                             content={"ok": False, "error": "email ikke verificeret"})
-    tok = issue_token(user_id=user["user_id"], role=user["role"])
+    if scoped and (type(user.get('canonical_generation')) is not int or user['canonical_generation'] <= 0):
+        return JSONResponse(status_code=503, content={"ok": False, "error": "login unavailable"})
+    try:
+        if writer_enabled() != scoped:
+            return JSONResponse(status_code=503, content={"ok": False, "error": "login unavailable"})
+    except Exception:
+        return JSONResponse(status_code=503, content={"ok": False, "error": "login unavailable"})
+    try:
+        tok = (issue_token(user_id=user["user_id"], role=user["role"], canonical_generation=user['canonical_generation'])
+               if scoped else issue_token(user_id=user["user_id"], role=user["role"]))
+    except ValueError:
+        return JSONResponse(status_code=401, content={"ok": False, "error": "login unavailable"})
     return JSONResponse(content={"ok": True, "token": tok["token"],
                                  "user_id": user["user_id"], "role": user["role"]})
 
@@ -158,7 +175,7 @@ class PairCreateReq(BaseModel):
 
 
 @router.post("/pair/create")
-def pair_create(req: PairCreateReq | None = None) -> JSONResponse:
+def pair_create(req: PairCreateReq | None = None, request: Request = None) -> JSONResponse:
     """Opret en kort-levende pairing-kode for den INDLOGGEDE bruger. Desktop viser
     den som QR; mobilen scanner + redeem'er. Kræver auth — og (19/9-2026, Codex'
     rækkefølge: tillad først, par bagefter) brugerens totrinskode."""
@@ -178,6 +195,18 @@ def pair_create(req: PairCreateReq | None = None) -> JSONResponse:
         role = (getattr(u, "role", "") or "member") if u else "member"
     except Exception:
         role = "member"
+    generation = None
+    if request is not None and request.headers.get('authorization'):
+        try:
+            from core.runtime.jarvisx_auth import verify_token
+            claims = verify_token(request.headers['authorization'])
+            if str(claims.get('sub') or '') != uid:
+                raise ValueError('scope mismatch')
+            generation = claims.get('canonical_generation')
+        except Exception:
+            return JSONResponse({'error': 'not_authenticated'}, status_code=401)
+    if generation is not None:
+        return JSONResponse(device_pairing.create_pairing(uid, role, canonical_generation=generation))
     return JSONResponse(device_pairing.create_pairing(uid, role))
 
 

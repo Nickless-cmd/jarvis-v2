@@ -38,6 +38,7 @@ tabe hændelser i stilhed.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Callable
@@ -59,6 +60,7 @@ class Projection:
 
 
 _REGISTER: dict[str, Projection] = {}
+_NO_CAS = object()
 
 
 def register(navn: str, *, version: str, fold: Fold,
@@ -96,10 +98,21 @@ def _ensure_checkpoint_table(conn) -> None:
             version TEXT NOT NULL,
             as_of_seq INTEGER NOT NULL,
             updated_at TEXT NOT NULL,
+            session_generation INTEGER,
+            session_owner TEXT,
+            session_workspace TEXT,
             PRIMARY KEY (session_id, projection)
         )
         """
     )
+    columns = {str(row[1]) for row in conn.execute('PRAGMA table_info(projection_checkpoints)')}
+    for column, kind in (('session_generation', 'INTEGER'), ('session_owner', 'TEXT'), ('session_workspace', 'TEXT')):
+        if column not in columns:
+            try:
+                conn.execute(f'ALTER TABLE projection_checkpoints ADD COLUMN {column} {kind}')
+            except sqlite3.OperationalError as exc:
+                if 'duplicate column name' not in str(exc).lower():
+                    raise
 
 
 def checkpoint(session_id: str, navn: str) -> dict[str, Any] | None:
@@ -109,7 +122,7 @@ def checkpoint(session_id: str, navn: str) -> dict[str, Any] | None:
         with connect() as conn:
             _ensure_checkpoint_table(conn)
             row = conn.execute(
-                "SELECT version, as_of_seq, updated_at FROM projection_checkpoints "
+                "SELECT version, as_of_seq, updated_at, session_generation, session_owner, session_workspace FROM projection_checkpoints "
                 "WHERE session_id = ? AND projection = ?",
                 (str(session_id or ""), str(navn or "")),
             ).fetchone()
@@ -120,32 +133,64 @@ def checkpoint(session_id: str, navn: str) -> dict[str, Any] | None:
         return None
     if row is None:
         return None
-    return {"version": str(row[0]), "as_of_seq": int(row[1]), "updated_at": str(row[2])}
+    return {"version": str(row[0]), "as_of_seq": int(row[1]), "updated_at": str(row[2]),
+            "session_generation": int(row[3]) if row[3] is not None else None,
+            "session_owner": str(row[4]) if row[4] is not None else None,
+            "session_workspace": str(row[5]) if row[5] is not None else None}
 
 
-def _gem_checkpoint(session_id: str, navn: str, version: str, as_of_seq: int) -> None:
+def _gem_checkpoint(session_id: str, navn: str, version: str, as_of_seq: int, *, expected_event=None, expected_scope=None,
+                    expected_checkpoint=_NO_CAS) -> None:
     from core.runtime.db import connect
     try:
+        proof = None
+        if expected_event is not None:
+            from core.services.session_projection_scope import prepare_current_event
+            proof, _ = prepare_current_event(expected_event)
         with connect() as conn:
+            if expected_scope is not None or expected_checkpoint is not _NO_CAS:
+                conn.execute('BEGIN IMMEDIATE')
             _ensure_checkpoint_table(conn)
+            if expected_checkpoint is not _NO_CAS:
+                current = conn.execute('SELECT version,as_of_seq,updated_at,session_generation,session_owner,session_workspace FROM projection_checkpoints WHERE session_id=? AND projection=?',
+                                       (str(session_id), str(navn))).fetchone()
+                expected = (None if expected_checkpoint is None else
+                            tuple(expected_checkpoint[k] for k in ('version', 'as_of_seq', 'updated_at', 'session_generation', 'session_owner', 'session_workspace')))
+                if (tuple(current) if current else None) != expected:
+                    raise RuntimeError('checkpoint changed')
+            if expected_scope is not None:
+                row = conn.execute("SELECT id,COALESCE(owner_user_id,'') FROM chat_sessions WHERE session_id=?", (str(session_id),)).fetchone()
+                if not row or (int(row[0]), str(row[1])) != expected_scope[:2]:
+                    raise RuntimeError('session generation changed')
+                if expected_scope[2] is not None:
+                    account = conn.execute('SELECT workspace,deleted_at FROM users WHERE user_id=?', (expected_scope[1],)).fetchone()
+                    if not account or account[0] != expected_scope[2] or account[1] is not None:
+                        raise RuntimeError('session authority changed')
+            if expected_event is not None:
+                from core.services.session_projection_scope import require_current_event
+                require_current_event(conn, expected_event, proof)
             conn.execute(
                 "INSERT INTO projection_checkpoints "
-                "(session_id, projection, version, as_of_seq, updated_at) "
-                "VALUES (?, ?, ?, ?, ?) "
+                "(session_id, projection, version, as_of_seq, updated_at, session_generation, session_owner, session_workspace) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(session_id, projection) DO UPDATE SET "
                 "version = excluded.version, as_of_seq = excluded.as_of_seq, "
-                "updated_at = excluded.updated_at",
+                "updated_at = excluded.updated_at, session_generation = excluded.session_generation, "
+                "session_owner = excluded.session_owner, session_workspace = excluded.session_workspace",
                 (str(session_id), str(navn), str(version), int(as_of_seq),
-                 datetime.now(UTC).isoformat()),
+                 datetime.now(UTC).isoformat(), *(expected_scope if expected_scope is not None else (None, None, None))),
             )
     except Exception:
+        if expected_scope is not None or expected_event is not None or expected_checkpoint is not _NO_CAS:
+            raise
         # En tabt markør koster en genfoldning, ikke en forkert tilstand.
         logger.warning("projection_runtime: kunne ikke gemme checkpoint", exc_info=True)
 
 
 # ── foldning ─────────────────────────────────────────────────────────────
 
-def project(session_id: str, navn: str, *, force_refold: bool = False) -> dict[str, Any]:
+def project(session_id: str, navn: str, *, force_refold: bool = False,
+            require_known_scope: bool = False) -> dict[str, Any]:
     """Fold sessionens hændelser gennem projektionen og ryk markøren frem.
 
     Returnerer `{state, as_of_seq, refolded, events}` — `refolded` siger om der
@@ -157,18 +202,39 @@ def project(session_id: str, navn: str, *, force_refold: bool = False) -> dict[s
     if p is None:
         raise KeyError(f"ukendt projektion: {navn!r}")
 
-    cp = None if force_refold else checkpoint(session_id, p.navn)
+    original_cp = checkpoint(session_id, p.navn)
+    cp = None if force_refold else original_cp
+    if require_known_scope and cp is not None and (cp.get('session_generation') is None or
+            not cp.get('session_owner') or not cp.get('session_workspace')):
+        raise RuntimeError('session provenance unknown')
     genfoldet = cp is None or cp["version"] != p.version
     fra = 0 if genfoldet else int(cp["as_of_seq"])
 
     tilstand = p.start()
-    haendelser = read_session_events(session_id, from_seq=fra)
+    haendelser = read_session_events(session_id, from_seq=fra, safe_stamped=True,
+                                    require_known_scope=require_known_scope)
+    scopes = [(e.get('session_generation'), e.get('session_owner'), e.get('session_workspace')) for e in haendelser]
+    checkpoint_scope = ((cp['session_generation'], cp['session_owner'], cp['session_workspace'])
+                        if cp is not None and cp.get('session_generation') is not None else None)
+    scope = checkpoint_scope
+    if scope is not None:
+        if any(item != scope for item in scopes):
+            raise RuntimeError('session generation changed')
+    elif cp is None and scopes and scopes[0][0] is not None and isinstance(scopes[0][1], str):
+        if all(item == scopes[0] for item in scopes):
+            scope = scopes[0]
+    if require_known_scope and (scope is None or type(scope[0]) is not int or scope[0] <= 0
+                                or not isinstance(scope[1], str) or not scope[1]
+                                or not isinstance(scope[2], str) or not scope[2]):
+        raise RuntimeError('session provenance unknown')
     seq = fra
     for e in haendelser:
         tilstand = p.fold(tilstand, e)
         seq = int(e["seq"])
 
-    _gem_checkpoint(session_id, p.navn, p.version, seq)
+    last_stamped = haendelser[-1] if haendelser and scope is not None else None
+    _gem_checkpoint(session_id, p.navn, p.version, seq, expected_event=last_stamped, expected_scope=scope,
+                    expected_checkpoint=original_cp)
     return {"state": tilstand, "as_of_seq": seq,
             "refolded": genfoldet, "events": len(haendelser)}
 

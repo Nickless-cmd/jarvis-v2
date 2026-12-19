@@ -1,3 +1,4 @@
+import { UI_CATALOG_HEADER, UI_CATALOG_VERSION } from './uiKatalog'
 import EventSource from 'react-native-sse'
 import { noterEvent } from './streamTempo'
 
@@ -143,7 +144,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
   }
 
   const authHeaders = (json: boolean): Record<string, string> => {
-    const h: Record<string, string> = { Accept: 'text/event-stream' }
+    const h: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
     if (json) h['Content-Type'] = 'application/json'
     if (request.config.authToken) h.Authorization = `Bearer ${request.config.authToken}`
     return h
@@ -352,7 +353,7 @@ export function followSession(
       : `/chat/sessions/${encodeURIComponent(sessionId)}/live`,
     config.apiBaseUrl
   ).toString()
-  const headers: Record<string, string> = { Accept: 'text/event-stream' }
+  const headers: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
 
   const source = new EventSource<StreamEventName>(url, {

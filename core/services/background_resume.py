@@ -143,6 +143,11 @@ async def poll_async(session_id: str, user_id: str) -> str:
 
     Self-safe: enhver fejl → "" (turen slutter normalt).
     """
+    # Shell output has no field classification or revocable source binding.
+    # Do not consume offsets or emit alerts while either safety pilot is active.
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    if _unclassified_checkpoint_restricted():
+        return ""
     try:
         from core.tools.operator_background import read_async
     except Exception:

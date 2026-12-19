@@ -17,6 +17,7 @@ class AutonomousFrameRelay:
     legacy_follow: bool = False
     _registered: bool = field(default=False, init=False)
     _finished: bool = field(default=False, init=False)
+    _withheld: list[str] = field(default_factory=list, init=False)
 
     def register(self) -> None:
         if self._registered:
@@ -35,7 +36,15 @@ class AutonomousFrameRelay:
             return
         from core.services import run_event_log
 
-        run_event_log.append(self.run_id, frame)
+        appended = run_event_log.append(self.run_id, frame)
+        if run_event_log.terminal_pending(self.run_id):
+            # En release eller terminal venter på varig lagring: hele
+            # legacy-follow-strømmen holdes tilbage, så en almindelig frame
+            # ikke kan lække eller komme foran den tilbageholdte release.
+            self._withheld.append(frame)  # følger først efter gemt replay (finish)
+            return
+        if not appended:
+            return
         if self.legacy_follow:
             from core.services.run_follow import publish_follow_frame
 
@@ -46,9 +55,14 @@ class AutonomousFrameRelay:
             return
         from core.services import run_event_log
 
+        # Blokerer, så kalderens «completed» først kommer efter gemt terminal.
+        run_event_log.wait_for_terminal_commit(self.run_id)
         run_event_log.mark_done(self.run_id)
         if self.legacy_follow:
-            from core.services.run_follow import end_follow
+            from core.services.run_follow import end_follow, publish_follow_frame
+
+            for frame in self._withheld:
+                publish_follow_frame(self.session_id, frame)
 
             end_follow(self.session_id)
         try:

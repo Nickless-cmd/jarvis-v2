@@ -245,7 +245,8 @@ def test_followup_sporet_noegler_ogsaa_paa_SESSIONEN():
         elif isinstance(n, ast.Attribute):
             brugt.append(n.attr)
     assert "aktivt_run_id" not in brugt
-    assert '_dt.noter("ind", str(session_id' in fu
+    helper = pathlib.Path("core/services/visible_followup_adapter_utils.py").read_text()
+    assert '_dt.noter("ind", str(session_id' in helper
 
 
 def test_sentinel_tjekket_kommer_FOER_arbejdet():

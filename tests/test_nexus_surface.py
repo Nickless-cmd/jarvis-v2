@@ -12,7 +12,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastmcp import Client
 from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 
 from apps.api.jarvis_api import nexus_surface
@@ -73,8 +72,7 @@ def test_the_surface_holds_exactly_the_external_nexus_tools_and_neither_the_owne
     nexus = nexus_surface.build_nexus_mcp()
 
     async def names():
-        async with Client(nexus) as client:
-            return sorted(t.name for t in await client.list_tools())
+        return sorted(t.name for t in await nexus.list_tools(run_middleware=False))
     listed = asyncio.run(names())
     assert listed == sorted(nexus_surface.NEXUS_TOOLS)
     assert "nexus_hand_over" not in listed and not [n for n in listed if n.startswith("jarvis_")]
@@ -145,7 +143,10 @@ def test_a_full_mcp_session_works_through_the_surface_for_an_external_principal(
         ("tools/call", {"name": "nexus_inbox_status", "arguments": {"message_id": "nope"}}),
         ("tools/call", {"name": "nexus_hand_over", "arguments": {"proposal_id": "x", "expected_hash": "y"}})])])
     assert _message(init)["result"]["capabilities"]["events"] == {}                       # discovered through the classic handshake too
-    assert sorted(t["name"] for t in _message(tools)["result"]["tools"]) == sorted(nexus_surface.NEXUS_TOOLS)
+    assert {t["name"] for t in _message(tools)["result"]["tools"]} == {
+        name for name in nexus_surface.NEXUS_TOOLS
+        if caps.authorize_tool("external_peer", name, "external:chatgpt")[0]
+    }
     assert json.loads(_tool_text(status)) == {"status": "error", "code": "not_found", "error": "no such message"}
     refused = _message(hand_over)                                                          # not on this surface at all
     assert refused.get("error") or refused["result"].get("isError")
@@ -155,7 +156,11 @@ def test_the_capability_gate_still_judges_every_tool_call_on_the_narrow_surface(
     """The surface narrows what is reachable; it does not replace a check. A mandate without the capability is refused."""
     real = nx.resolve_external
     monkeypatch.setattr(nx, "resolve_external", lambda uid: ({**real(uid), "capabilities": ("events.subscribe",)} if real(uid) else None))
-    (init, status), = run([_session_step([("tools/call", {"name": "nexus_inbox_status", "arguments": {"message_id": "x"}})])])
+    (init, tools, status), = run([_session_step([
+        ("tools/list", {}),
+        ("tools/call", {"name": "nexus_inbox_status", "arguments": {"message_id": "x"}}),
+    ])])
+    assert _message(tools)["result"]["tools"] == []
     answer = _message(status)
     assert "result" not in answer or answer["result"].get("isError") is True
     assert "ikke autoriseret" in json.dumps(answer, ensure_ascii=False).lower()

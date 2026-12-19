@@ -195,12 +195,14 @@ export function ImageAnalysisProgress({ kilde, sti, config }: { kilde?: string; 
   // det, så vi viser kun rundelinjen og henter ikke billedet unødigt.
   const visRamme = !erEgenUpload(sti)
   const [billede, setBillede] = useState<string | null>(null)
+  const [utilgaengelig, setUtilgaengelig] = useState(false)
 
   // Det billede der bliver kigget på — hentet gennem den SAMME hvidlistede
   // rute som rækkevisningen bruger. Desk har ingen disk-adgang, og stien er
   // Jarvis' egen, ikke brugerens: et skærmbillede tages på serveren.
   useEffect(() => {
     setBillede(null)
+    setUtilgaengelig(false)
     if (!config || !sti || !visRamme) return
     let afbrudt = false
     let objekt: string | null = null
@@ -211,6 +213,7 @@ export function ImageAnalysisProgress({ kilde, sti, config }: { kilde?: string; 
         objekt = URL.createObjectURL(blob)
         setBillede(objekt)
       } catch {
+        if (!afbrudt) setUtilgaengelig(true)
         // Uden for de hvidlistede rødder, eller netværket svigter: rammen står
         // tom, præcis som før. Navnet bærer resten.
       }
@@ -223,6 +226,7 @@ export function ImageAnalysisProgress({ kilde, sti, config }: { kilde?: string; 
     <span className="image-analysis-label">
       Analyserer billede{navn ? <> · <span className="image-analysis-kilde">{navn}</span></> : null}…
     </span>
+    {utilgaengelig && <span>Forhåndsvisning er ikke tilgængelig.</span>}
     {visRamme ? (
       <div className="image-analysis-ramme" aria-hidden="true">
         {billede ? <img className="image-analysis-billede" src={billede} alt="" /> : null}

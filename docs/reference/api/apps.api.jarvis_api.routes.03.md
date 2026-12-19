@@ -2,6 +2,132 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/jarvisx_bridge.py`
+_WebSocket endpoint for JarvisX tool-bridge._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `internal_dispatch` | `(request)` | Intern cross-process dispatch (runtime-proces → api-proces). | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L35) |
+| function | `jarvisx_bridge_ws` | `(ws)` | Accept WS from JarvisX-app, route messages between bridge and runtime. | [src](../../../apps/api/jarvis_api/routes/jarvisx_bridge.py#L163) |
+
+## `apps/api/jarvis_api/routes/jarvisx_channels.py`
+_JarvisX channels + scheduling state route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `channels_state` | `()` | Aggregate gateway status for the Channels view. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L20) |
+| function | `_scheduling_visible_to` | `(item, user_id)` | True if `item` should be shown to a user with this id. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L103) |
+| function | `_filter_scheduling_payload` | `(payload, user_id)` | Recursively filter dicts/lists in a scheduling-state payload. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L126) |
+| function | `scheduling_state` | `()` | Aggregate scheduled tasks + recurring + self-wakeups. | [src](../../../apps/api/jarvis_api/routes/jarvisx_channels.py#L136) |
+
+## `apps/api/jarvis_api/routes/jarvisx_common.py`
+_Shared constants + guards for the JarvisX route modules._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_resolve_workspace` | `(name)` | Resolve a workspace name to its directory, with traversal guard. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L46) |
+| function | `_safe_subpath` | `(workspace_dir, relative)` | Resolve a relative path under workspace_dir with traversal guard. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L65) |
+| function | `_require_owner` | `()` | Raise 403 if the current request isn't from the owner. | [src](../../../apps/api/jarvis_api/routes/jarvisx_common.py#L78) |
+
+## `apps/api/jarvis_api/routes/jarvisx_dispatches.py`
+_JarvisX Claude-Code dispatch dashboard route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_felt` | `(row, navn)` | Et kolonne-opslag der taaler at kolonnen ikke findes endnu. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L28) |
+| function | `list_dispatches` | `(limit=…)` | Recent dispatches, running first then by started_at desc. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L46) |
+| function | `dispatch_budget` | `()` | Current hour's dispatch budget — count + tokens vs caps. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L137) |
+| function | `get_dispatch` | `(task_id)` | Full audit row + parsed spec for a single dispatch. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L163) |
+| function | `get_dispatch_diff` | `(task_id)` | Live diff of a dispatch's worktree against main. | [src](../../../apps/api/jarvis_api/routes/jarvisx_dispatches.py#L180) |
+
+## `apps/api/jarvis_api/routes/jarvisx_processes.py`
+_JarvisX process-supervisor + trading + operator-wakeup route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `list_managed_processes` | `(include_stopped=…)` | List processes Jarvis has spawned via the process_supervisor. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L36) |
+| function | `tail_managed_process_log` | `(name, lines=…)` | Return the tail of a managed process's combined stdout/stderr log. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L43) |
+| function | `list_background_jobs` | `(include_done=…, session_id=…)` | Alle kørende baggrundsopgaver — supervisor OG operatørens egne shells. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L59) |
+| function | `_jobs_snapshot` | `(*, uid, session_id, include_done)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L89) |
+| function | `_job_source_pump` | `(uid)` | One source sampler per operator identity, shared by all Desk streams. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L100) |
+| function | `_sse_frame` | `(event, data, cursor=…)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L118) |
+| function | `stream_background_jobs` | `(session_id=…, after=…, last_event_id=…)` | Replayable live stream for the session-scoped Desk jobs projection. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L128) |
+| function | `_operator_exec_for_jobs` | `(navn, args)` | Bro-kald til operatørens maskine. Adskilt, så testen kan erstatte den. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L199) |
+| function | `pause_background_job` | `(kilde, job_id)` | Sæt en opgave på pause. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L206) |
+| function | `resume_background_job` | `(kilde, job_id)` | Kør videre hvor den slap. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L213) |
+| function | `stop_background_job` | `(kilde, job_id)` | Stop en opgave for altid. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L220) |
+| function | `remove_background_job` | `(kilde, job_id)` | Fjern et FAERDIGT job fra panelet. Ejer-kun. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L227) |
+| function | `_remove_job` | `(kilde, job_id)` | Slet det der KAN slettes — og sig nej til resten. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L233) |
+| function | `_signal_job` | `(kilde, job_id, handling)` | Én vej for alle kilder — de signaleres bare ikke samme sted. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L289) |
+| function | `stop_managed_process` | `(name, grace=…)` | SIGTERM (then SIGKILL after grace) a managed process. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L383) |
+| function | `remove_managed_process` | `(name)` | Remove a stopped process from the registry. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L394) |
+| class | `_SpawnPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L412) |
+| function | `spawn_managed_process` | `(payload)` | Spawn a managed background process. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L420) |
+| function | `trading_state` | `()` | Read the current trading-bot state. Read-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L479) |
+| function | `_trading_inactive_default` | `(reason)` | Synthetic 'inactive' state so UI always has something to render. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L512) |
+| function | `operator_wakeup_fired` | `(payload)` | Hit af jarvis-desk når en operator_wakeup-timer fyrer. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L545) |
+
+## `apps/api/jarvis_api/routes/jarvisx_project.py`
+_JarvisX project-anchor + file-watch route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kun_ejer` | `()` | Disse ruter læser og opremser værtens filsystem. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L19) |
+| function | `_skip_dir` | `(navn)` | Sandt for mapper der ikke hoerer til i en projektvisning. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L50) |
+| function | `_resolve_project_root` | `(root)` | Resolve a project root with strict guards. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L62) |
+| function | `_safe_project_subpath` | `(root, rel)` | Resolve a relative path under the project root, refusing escapes. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L85) |
+| function | `project_tree` | `(root=…, max_depth=…)` | Return a nested tree of the project root, depth-limited. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L98) |
+| function | `project_list` | `(root=…, limit=…)` | Flat list of files under root (for @file autocomplete). | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L160) |
+| function | `project_read` | `(root=…, path=…)` | Read a file from inside the project root with a 1 MB cap. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L202) |
+| function | `project_notes_get` | `(root=…)` | Read .jarvisx/notes.md inside the anchored project, if it exists. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L243) |
+| class | `ProjectNotesUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L267) |
+| function | `project_notes_set` | `(payload)` | Write .jarvisx/notes.md inside the anchored project. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L273) |
+| function | `_watch_lock` | `()` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L302) |
+| class | `WatchAddRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L309) |
+| class | `WatchPollRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L314) |
+| function | `project_watch_add` | `(payload)` | Start watching a list of files/dirs for the session. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L319) |
+| function | `project_watch_poll` | `(payload)` | Return the list of watched paths whose mtime changed since last poll. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L349) |
+| function | `project_watch_clear` | `(payload)` | Stop all watches for a session. | [src](../../../apps/api/jarvis_api/routes/jarvisx_project.py#L382) |
+
+## `apps/api/jarvis_api/routes/jarvisx_sessions.py`
+_JarvisX chat-session support route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `preferences_get` | `()` | User-level UI preferences (output style, tool permissions, etc). | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L23) |
+| class | `PreferencesUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L50) |
+| function | `preferences_set` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L57) |
+| function | `tools_inventory` | `()` | Return the full tool catalog with name + description + required params. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L100) |
+| function | `todos_list` | `(session_id=…)` | List todos for a session — used by JarvisX's TodoPanel UI. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L127) |
+| class | `TodoStatusUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L134) |
+| function | `todos_status` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L141) |
+| function | `chat_search` | `(q=…, limit=…, scope=…)` | Full-text search across chat_messages. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L147) |
+| function | `staged_edits` | `(session_id=…)` | List staged edits for a session, including full diffs. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L233) |
+| function | `staged_edits_commit` | `(session_id=…, stage_ids=…)` | Apply staged edits. Same as the commit_staged_edits tool, but | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L244) |
+| function | `staged_edits_discard` | `(session_id=…, stage_ids=…)` | Drop staged edits without applying. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L255) |
+| function | `get_tool_result` | `(result_id)` | Fetch the full body of a stored tool_result. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L265) |
+| function | `list_plans` | `(session_id=…, include_resolved=…)` | Pending plan proposals for a session (optionally including resolved). | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L308) |
+| function | `approve_plan` | `(plan_id)` | Mark a plan as approved. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L321) |
+| function | `dismiss_plan` | `(plan_id)` | Mark a plan as dismissed. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L332) |
+| class | `_ForkPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L348) |
+| function | `fork_session` | `(payload)` | Clone a session up to a specific message_id. | [src](../../../apps/api/jarvis_api/routes/jarvisx_sessions.py#L355) |
+
+## `apps/api/jarvis_api/routes/jarvisx_workspace.py`
+_JarvisX workspace + identity/mind route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `whoami` | `()` | Return the resolved identity for the current request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L37) |
+| function | `list_workspaces` | `()` | List every directory under workspaces/ with the user (if any) | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L75) |
+| function | `workspace_tree` | `(workspace=…)` | List canonical files + dreams + daily notes for the workspace. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L97) |
+| function | `workspace_read` | `(path=…, workspace=…)` | Read a markdown / text file from the workspace. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L147) |
+| function | `mind_snapshot` | `()` | One-shot summary of Jarvis's inner state for the Mind view. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L181) |
+| class | `_PinPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L316) |
+| function | `add_identity_pin` | `(payload)` | Pin a piece of text as permanent awareness. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L323) |
+| function | `remove_identity_pin` | `(pin_id)` | Unpin by pin_id. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L344) |
+| class | `_ChroniclePayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L354) |
+| function | `write_chronicle_entry` | `(payload)` | Append a new chronicle entry to the workspace's chronicle/ dir. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L361) |
+
 ## `apps/api/jarvis_api/routes/live.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -391,10 +517,10 @@ _Mobil auto-updater: manifest + APK-download. Auth-scopet til en bruger._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_current_user` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L18) |
-| function | `_mobile_dir` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L23) |
-| function | `mobile_latest` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L29) |
-| function | `mobile_download` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L45) |
+| function | `_current_user` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L19) |
+| function | `_mobile_dir` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L24) |
+| function | `mobile_latest` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L30) |
+| function | `mobile_download` | `(version_code=…, sha256=…)` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L46) |
 
 ## `apps/api/jarvis_api/routes/nexus_shared_files.py`
 _Authorized HTTP binary file service + private/public share link endpoints for Nexus Shared Workspaces._
@@ -532,6 +658,20 @@ _Device-presence + proaktive desktop-notifikationer. Scoper til auth'et bruger._
 | class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L204) |
 | function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L210) |
 
+## `apps/api/jarvis_api/routes/protected_attachment_stream.py`
+_Opt-in attachment delivery with bounded, repeated authority checks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `StreamAuthorityLost` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L22) |
+| class | `_Binding` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L27) |
+| function | `_flag` | `(conn, name)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L42) |
+| function | `_principal` | `(bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L47) |
+| function | `_binding` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L62) |
+| function | `_chunks` | `(attachment_id, bearer, binding)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L99) |
+| function | `open_checked_chunks` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L121) |
+| function | `protected_attachment` | `(attachment_id, request)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L127) |
+
 ## `apps/api/jarvis_api/routes/provider_registry.py`
 _Registret over udbydere og modeller — laesning OG skrivning. Owner-only._
 
@@ -599,117 +739,14 @@ _Hvilket arbejdstræ kigger vi i — serverens eller Bjørns egen maskine?_
 | function | `ny_fil_post` | `(sti, indhold)` | En utracket fil som en fil-post. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L99) |
 | function | `ny_fil_diff` | `(sti, indhold)` | En diff-blok for en ny fil, i samme form som git selv skriver den. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L114) |
 
-## `apps/api/jarvis_api/routes/sensory.py`
-_Sansernes Arkiv HTTP endpoints._
+## `apps/api/jarvis_api/routes/routine_pause_approval.py`
+_Narrow HTTP boundary for server-issued Routine pause approvals._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `SensoryRecordPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L23) |
-| function | `list_memories` | `(modality=…, limit=…, offset=…, since=…)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L31) |
-| function | `search_memories` | `(q=…, modality=…, limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L44) |
-| function | `summary` | `()` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L54) |
-| function | `get_memory` | `(memory_id)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L59) |
-| function | `record_memory` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L67) |
-
-## `apps/api/jarvis_api/routes/status.py`
-_Status-endpoints til forsiden — én rig og én offentlig._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_format_uptime` | `(seconds)` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L36) |
-| function | `_running_commit` | `()` | Commit-SHA læst én gang (første kald). Kun til den rige /status. | [src](../../../apps/api/jarvis_api/routes/status.py#L51) |
-| function | `_daemon_count` | `()` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L59) |
-| function | `_visible_model_label` | `()` | — | [src](../../../apps/api/jarvis_api/routes/status.py#L67) |
-| function | `status` | `()` | Den RIGE status. Kræver token — bærer model og daemons. | [src](../../../apps/api/jarvis_api/routes/status.py#L77) |
-| function | `status_public` | `()` | Den OFFENTLIGE status: online + uptime, intet andet. | [src](../../../apps/api/jarvis_api/routes/status.py#L92) |
-
-## `apps/api/jarvis_api/routes/system_health.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `system_health` | `()` | — | [src](../../../apps/api/jarvis_api/routes/system_health.py#L19) |
-| function | `system_git` | `()` | Return current git branch and diff stats (insertions/deletions since HEAD). | [src](../../../apps/api/jarvis_api/routes/system_health.py#L39) |
-| class | `CommitRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/system_health.py#L85) |
-| function | `system_git_commit` | `(body)` | Stage tracked changes and commit with the given message. | [src](../../../apps/api/jarvis_api/routes/system_health.py#L90) |
-
-## `apps/api/jarvis_api/routes/tool_hooks.py`
-_Owner-facing read/reload surface for configured shell hooks and their JSONL log._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_log_metadata` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L17) |
-| function | `_timestamp` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L33) |
-| function | `_confinement` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L46) |
-| function | `_normalise_entry` | `(entry)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L58) |
-| function | `_coverage` | `(entries)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L75) |
-| function | `_read_entries` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L91) |
-| function | `get_tool_hooks` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L114) |
-| function | `reload_tool_hooks` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L120) |
-| function | `get_tool_hook_log` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L126) |
-| function | `get_tool_hook_config` | `()` | Det rå dokument redigeringen arbejder på — med kommandoerne. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L138) |
-| function | `_kraev_ejer` | `()` | En hook-regel er en shell-kommando på hvert tool-kald — kun ejeren rører den. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L144) |
-| class | `HookRule` | `` | — | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L158) |
-| class | `HooksConfigBody` | `` | Body for gem og tør-kørsel. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L167) |
-| function | `put_tool_hooks` | `(body)` | Erstat hook-konfigurationen. Validering sker før filen røres. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L185) |
-| function | `validate_tool_hooks` | `(body)` | Tør kørsel: svarer hvad der ville fejle, uden at skrive noget. | [src](../../../apps/api/jarvis_api/routes/tool_hooks.py#L202) |
-
-## `apps/api/jarvis_api/routes/tool_router.py`
-_MC observability for tool_router._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_bucket_count` | `(values, n_buckets=…)` | — | [src](../../../apps/api/jarvis_api/routes/tool_router.py#L14) |
-| function | `get_state` | `()` | — | [src](../../../apps/api/jarvis_api/routes/tool_router.py#L25) |
-
-## `apps/api/jarvis_api/routes/totp.py`
-_TOTP-setup — hver bruger sætter sin EGEN anden faktor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_bruger_eller_403` | `()` | Returnér den indloggede bruger. Ubundet (no-auth) → owner. | [src](../../../apps/api/jarvis_api/routes/totp.py#L43) |
-| function | `totp_status` | `()` | — | [src](../../../apps/api/jarvis_api/routes/totp.py#L62) |
-| function | `_do_setup` | `()` | — | [src](../../../apps/api/jarvis_api/routes/totp.py#L67) |
-| function | `totp_setup` | `()` | Generér + gem en ny TOTP-seed for den indloggede bruger. Returnér secret | [src](../../../apps/api/jarvis_api/routes/totp.py#L84) |
-| function | `totp_revoke` | `()` | Fjern kalderens EGEN TOTP-seed (deaktivér til ny setup, §9 kompromittering). | [src](../../../apps/api/jarvis_api/routes/totp.py#L92) |
-
-## `apps/api/jarvis_api/routes/transcribe.py`
-_POST /transcribe — diktering-transskription til jarvis-desk's mic-knap._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `transcribe` | `(file, language=…)` | — | [src](../../../apps/api/jarvis_api/routes/transcribe.py#L22) |
-
-## `apps/api/jarvis_api/routes/tts.py`
-_TTS synthesis route — ElevenLabs primær (Jarvis' egen stemme, Mads),_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_elevenlabs_voice_id` | `()` | Jarvis' stemme-id — ÉT sted, nemlig i voice-skillen. | [src](../../../apps/api/jarvis_api/routes/tts.py#L26) |
-| class | `TTSRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L44) |
-| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L68) |
-| function | `_synthesize_elevenlabs_bytes` | `(text)` | Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen | [src](../../../apps/api/jarvis_api/routes/tts.py#L80) |
-| function | `synthesize` | `(req)` | Synthesize text → MP3 bytes via edge-tts. | [src](../../../apps/api/jarvis_api/routes/tts.py#L97) |
-| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L167) |
-
-## `apps/api/jarvis_api/routes/ui_view_requests.py`
-_`GET /ui/view-requests/pending` og `POST /ui/view-requests/{id}/svar`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ViewSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L22) |
-| function | `_ventende` | `()` | — | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L26) |
-| function | `view_requests_pending` | `()` | Ubesvarede visnings-forespørgsler for samtaler brugeren må røre. | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L36) |
-| function | `view_request_svar` | `(request_id, body)` | Desk's svar. Kun det første svar tæller. | [src](../../../apps/api/jarvis_api/routes/ui_view_requests.py#L42) |
-
-## `apps/api/jarvis_api/routes/users.py`
-_Owner-only user-administration (spec 2026-06-15 §4/§6). CRUD + GDPR-erasure._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PatchUserReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L20) |
-| class | `DeleteUserReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L30) |
-| function | `list_all` | `(claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L35) |
-| function | `get_one` | `(user_id, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L40) |
-| function | `patch_one` | `(user_id, req, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L48) |
-| function | `delete_one` | `(user_id, req, claims=…)` | — | [src](../../../apps/api/jarvis_api/routes/users.py#L94) |
+| class | `PrivatePauseRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L11) |
+| class | `Decision` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L20) |
+| function | `_require_projection` | `()` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L27) |
+| function | `read_approval` | `(approval_id, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L34) |
+| function | `decide_approval` | `(approval_id, decision, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L46) |
 

@@ -84,7 +84,13 @@ export function lukAabneMarkeringer(md: string): string {
   // fence-agtig sekvens, og `` ``` `` midt i prosa er tre tegn tekst — den
   // må ikke tælles som en åben markering. (Fanget af en eksisterende test:
   // «Brug ``` for kode.» fik ellers en fjerde backtick hængt på.)
-  const runs = synlig.match(/`+/g) ?? []
+  // Inline code cannot cross a paragraph or a fenced block. Counting an
+  // unmatched delimiter from an earlier paragraph would append a backtick
+  // to a completed fence and change its meaning during streaming.
+  const lastFenceEnd = spans.length ? spans[spans.length - 1]!.end : 0
+  const lastBreak = synlig.lastIndexOf('\n\n')
+  const paragraphStart = Math.max(lastFenceEnd, lastBreak < 0 ? 0 : lastBreak + 2)
+  const runs = synlig.slice(paragraphStart).match(/`+/g) ?? []
   const ticks = runs.filter((r) => r.length === 1).length
   if (ticks % 2 === 1) ud += '`'
 

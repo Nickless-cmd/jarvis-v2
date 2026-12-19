@@ -87,9 +87,9 @@ _Owner-identity resolution for autonomous dispatch._
 | function | `resolve_owner_target_session` | `()` | Find the session that an autonomous Bjørn-event should target. | [src](../../../core/identity/owner_resolver.py#L104) |
 | function | `session_is_external_channel` | `(session_id)` | True hvis sessionen er en EKSTERN kanal (Discord/Telegram) ud fra titlen. | [src](../../../core/identity/owner_resolver.py#L166) |
 | function | `is_owner_app_session` | `(session_id)` | Er dette BEVIST Bjørns egen app-samtale? Fail-CLOSED. | [src](../../../core/identity/owner_resolver.py#L186) |
-| function | `_senest_aktive_app_session` | `(sessions)` | Sidste udvej: den senest opdaterede APP-session med bruger-beskeder. | [src](../../../core/identity/owner_resolver.py#L332) |
-| function | `resolve_owner_app_session` | `()` | Som resolve_owner_target_session, men returnerer KUN en app/webchat- | [src](../../../core/identity/owner_resolver.py#L379) |
-| function | `owner_user_id` | `()` | Ejerens `user_id` — det id hans egne beskeder er stemplet med. | [src](../../../core/identity/owner_resolver.py#L430) |
+| function | `_senest_aktive_app_session` | `(sessions)` | Sidste udvej: den senest opdaterede APP-session med bruger-beskeder. | [src](../../../core/identity/owner_resolver.py#L333) |
+| function | `resolve_owner_app_session` | `()` | Som resolve_owner_target_session, men returnerer KUN en app/webchat- | [src](../../../core/identity/owner_resolver.py#L380) |
+| function | `owner_user_id` | `()` | Ejerens `user_id` — det id hans egne beskeder er stemplet med. | [src](../../../core/identity/owner_resolver.py#L431) |
 
 ## `core/identity/passwords.py`
 _Password-hashing (spec 2026-06-15 §5.2) — bcrypt, cost-factor 12._
@@ -186,28 +186,28 @@ _Højniveau-bruger-adapter (spec 2026-06-15) ovenpå users-tabellen._
 | function | `get_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L103) |
 | function | `find_user_by_email` | `(email)` | — | [src](../../../core/identity/user_db.py#L108) |
 | function | `find_user_by_discord_id` | `(discord_id)` | Resolve one encrypted Discord account to one active canonical user. | [src](../../../core/identity/user_db.py#L113) |
-| function | `verify_login` | `(email, password)` | — | [src](../../../core/identity/user_db.py#L132) |
-| function | `set_google_email` | `(user_id, google_email, role=…)` | Knyt en Google-email til en konto (migration/linking). STORE-AGNOSTISK: | [src](../../../core/identity/user_db.py#L141) |
-| function | `has_google_link` | `(user_id)` | Har brugeren en Google-konto linket? (vedvarende UI-indikator). | [src](../../../core/identity/user_db.py#L156) |
-| function | `find_user_by_google_email` | `(google_email)` | Slå en konto op via sin linkede Google-email. Returnerer {user_id, role}. | [src](../../../core/identity/user_db.py#L161) |
-| function | `set_email_verified` | `(user_id, verified=…)` | — | [src](../../../core/identity/user_db.py#L175) |
-| function | `mute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L180) |
-| function | `unmute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L184) |
-| function | `set_quota_tier` | `(user_id, tier)` | — | [src](../../../core/identity/user_db.py#L188) |
-| function | `set_language` | `(user_id, language)` | Sæt brugerens sprog-præference (da/en/auto). Self-scope via account-route. | [src](../../../core/identity/user_db.py#L194) |
-| function | `set_consent` | `(user_id, *, data_processing=…, marketing=…, blind_access=…)` | — | [src](../../../core/identity/user_db.py#L201) |
-| function | `list_users` | `(*, include_deleted=…)` | — | [src](../../../core/identity/user_db.py#L213) |
-| function | `_effective_tier` | `(user)` | Eksplicit tier vinder. Uden eksplicit tier kvalificerer kun owner-rollen | [src](../../../core/identity/user_db.py#L226) |
-| function | `create_api_key` | `(user_id, *, ttl_days=…)` | Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer. | [src](../../../core/identity/user_db.py#L236) |
-| function | `revoke_api_key` | `(user_id)` | Revokér brugerens API-nøgle: bloklist dens jti + ryd den lagrede nøgle. | [src](../../../core/identity/user_db.py#L254) |
-| function | `is_api_key_revoked` | `(jti)` | Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej». | [src](../../../core/identity/user_db.py#L272) |
-| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L290) |
-| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L305) |
-| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L320) |
-| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L329) |
-| function | `_audit` | `(*, user_id, action, actor)` | Append ÉN post til revisionsloggen — atomisk i SQL. | [src](../../../core/identity/user_db.py#L349) |
-| function | `read_audit_log` | `()` | Læs revisionsloggen direkte fra DB — uden om read-cachen. | [src](../../../core/identity/user_db.py#L410) |
-| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L435) |
+| function | `verify_login` | `(email, password, *, include_generation=…)` | — | [src](../../../core/identity/user_db.py#L132) |
+| function | `set_google_email` | `(user_id, google_email, role=…)` | Knyt en Google-email til en konto (migration/linking). STORE-AGNOSTISK: | [src](../../../core/identity/user_db.py#L144) |
+| function | `has_google_link` | `(user_id)` | Har brugeren en Google-konto linket? (vedvarende UI-indikator). | [src](../../../core/identity/user_db.py#L159) |
+| function | `find_user_by_google_email` | `(google_email)` | Slå en konto op via sin linkede Google-email. Returnerer {user_id, role}. | [src](../../../core/identity/user_db.py#L164) |
+| function | `set_email_verified` | `(user_id, verified=…)` | — | [src](../../../core/identity/user_db.py#L178) |
+| function | `mute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L183) |
+| function | `unmute_user` | `(user_id)` | — | [src](../../../core/identity/user_db.py#L187) |
+| function | `set_quota_tier` | `(user_id, tier)` | — | [src](../../../core/identity/user_db.py#L191) |
+| function | `set_language` | `(user_id, language)` | Sæt brugerens sprog-præference (da/en/auto). Self-scope via account-route. | [src](../../../core/identity/user_db.py#L197) |
+| function | `set_consent` | `(user_id, *, data_processing=…, marketing=…, blind_access=…)` | — | [src](../../../core/identity/user_db.py#L204) |
+| function | `list_users` | `(*, include_deleted=…)` | — | [src](../../../core/identity/user_db.py#L216) |
+| function | `_effective_tier` | `(user)` | Eksplicit tier vinder. Uden eksplicit tier kvalificerer kun owner-rollen | [src](../../../core/identity/user_db.py#L229) |
+| function | `create_api_key` | `(user_id, *, ttl_days=…)` | Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer. | [src](../../../core/identity/user_db.py#L239) |
+| function | `revoke_api_key` | `(user_id)` | Revokér brugerens API-nøgle: bloklist dens jti + ryd den lagrede nøgle. | [src](../../../core/identity/user_db.py#L268) |
+| function | `is_api_key_revoked` | `(jti)` | Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej». | [src](../../../core/identity/user_db.py#L286) |
+| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L304) |
+| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L319) |
+| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L334) |
+| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L343) |
+| function | `_audit` | `(*, user_id, action, actor)` | Append ÉN post til revisionsloggen — atomisk i SQL. | [src](../../../core/identity/user_db.py#L363) |
+| function | `read_audit_log` | `()` | Læs revisionsloggen direkte fra DB — uden om read-cachen. | [src](../../../core/identity/user_db.py#L424) |
+| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L449) |
 
 ## `core/identity/users.py`
 _User Registry — per-user workspace mapping for multi-user Jarvis._

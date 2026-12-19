@@ -60,6 +60,14 @@ _MIN_RAEKKER = 100_000
 #: Tabeller der ryddes af deres eget modul, ikke af `events_retention`.
 #: Værdien siger HVOR, så påstanden kan efterprøves i stedet for at tros.
 _EGEN_OPRYDNING: dict[str, str] = {
+    "flade_late_tickets":
+        "Udløbne, nonce-hash-bundne renderkvitteringer ryddes ved reservation "
+        "og af cache_maintenance_daemon; højst 4096 rækker. Uprojicerede "
+        "committede ledger-hændelser bevares til projektion. Session- og "
+        "kontosletning fjerner dem via SQLite-triggere.",
+    "widget_live_leases":
+        "Korte live-stream-leases slettes ved lukning og udløbne rækker "
+        "ryddes ved næste kapacitetsreservation; højst 32 aktive slots.",
     "causal_edges":
         "causal_inference_daemon._prune_old_edges — 30 dage for udledte, 60 "
         "for eksplicitte, kørt ved hvert tick af dæmonen.",
@@ -82,6 +90,14 @@ _EGEN_OPRYDNING: dict[str, str] = {
 #: Tabeller der bliver liggende for evigt — med grunden. Værdien er ikke
 #: pynt: den er hele forskellen på en beslutning og en forglemmelse.
 _BEVIDST_UDEN_ALDER: dict[str, str] = {
+    "widget_live_bindings":
+        "Bindings bevares med attachment og samtale; SQLite-triggere sletter "
+        "dem ved sletning af enten attachment eller samtale.",
+    "flade_action_receipts":
+        "Uafklarede og afsluttede intentionsnøgler må ikke aldersslettes, da "
+        "det kan genudføre en sen retry. De bevares også ved samtalesletning, "
+        "fordi navngivne samtale-id'er kan genbruges. De indeholder scoped "
+        "identifikatorer, payload-hash og udfald, men ikke resultat eller fejl.",
     "chat_messages":
         "Bjørns samtaler. Slettes kun når han beder om det, aldrig på alder.",
     "private_brain_records":

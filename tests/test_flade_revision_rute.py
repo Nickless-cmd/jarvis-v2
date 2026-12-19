@@ -28,6 +28,34 @@ def klient(tmp_path, monkeypatch):
 IDENT = {"session_id": "s1", "besked_id": "m1"}
 
 
+@pytest.mark.parametrize("route", ["/flade/revision", "/flade/revisioner"])
+@pytest.mark.parametrize("field,size", [("typ", 41), ("session_id", 201),
+                                      ("besked_id", 201), ("instans", 41),
+                                      ("workspace", 65), ("binds", 16385)])
+def test_revision_get_afviser_for_store_identitetsfelter_uden_ekko(klient, route, field, size):
+    params = {"typ": "control", "binds": "", "workspace": "bjorn", **IDENT}
+    params[field] = "z" * size
+    response = klient.get(route, params=params)
+    assert response.status_code == 422
+    assert "z" * size not in response.text
+
+
+def test_ugyldigt_unicode_input_giver_ikke_serializeringsfejl_eller_ekko(klient):
+    response = klient.post(
+        "/flade/revision", headers={"content-type": "application/json"},
+        content=b'{"typ":"\\ud800","state":{},"session_id":"secret-sentinel","besked_id":"m1"}',
+    )
+    assert response.status_code == 422
+    assert "secret-sentinel" not in response.text
+
+
+def test_revision_afviser_for_stor_request_foer_json_parser(klient):
+    response = klient.post("/flade/revision", json={
+        "typ": "control", "state": {}, **IDENT, "padding": "x" * (1024 * 1024),
+    })
+    assert response.status_code == 413
+
+
 def test_gem_og_hent_revision(klient):
     r = klient.post("/flade/revision", json={
         "typ": "control", "state": {"antal": 3}, "workspace": "bjorn", **IDENT,
@@ -125,6 +153,34 @@ def test_historik_listes_nyeste_foerst(klient):
     assert rev == [3, 2, 1]
 
 
+def test_historik_for_flade_uden_bind_kan_genlaeses(klient):
+    gemt = klient.post("/flade/revision", json={
+        "typ": "keyvalue", "state": {}, "spec": {"title": "Oversigt"}, **IDENT,
+    })
+    assert gemt.status_code == 200
+    historik = klient.get("/flade/revisioner", params={
+        "typ": "keyvalue", "binds": "", **IDENT,
+    })
+    assert historik.status_code == 200
+    assert historik.json()["revisioner"][0]["spec"] == {"title": "Oversigt"}
+
+
+@pytest.mark.parametrize("route", ["/flade/revision", "/flade/revisioner"])
+def test_ulaesbar_historik_er_ikke_en_tom_historik(klient, tmp_path, route):
+    (tmp_path / "flade_revisioner.json").write_text("{invalid", encoding="utf-8")
+    response = klient.get(route, params={"typ": "control", "binds": "x", **IDENT})
+    assert response.status_code == 503
+
+
+def test_ulaesbar_historik_ved_gemning_er_servicefejl(klient, monkeypatch):
+    def deny(*_args):
+        raise PermissionError("private path must not appear")
+    monkeypatch.setattr(fr, "load_json_private_strict", deny)
+    response = klient.post("/flade/revision", json={"typ": "control", "state": {}, **IDENT})
+    assert response.status_code == 503
+    assert "private path" not in response.text
+
+
 def test_bestemt_revision_kan_hentes(klient):
     for n in (1, 2):
         klient.post("/flade/revision", json={"typ": "control", "state": {"antal": n}, **IDENT})
@@ -151,6 +207,13 @@ def test_uden_praesentationsidentitet_afvises(klient):
     assert r.status_code == 422
 
 
+def test_tom_identitet_efter_trim_afvises_som_klientfejl(klient):
+    svar = klient.post("/flade/revision", json={
+        "typ": "control", "state": {}, "session_id": " ", "besked_id": "m1",
+    })
+    assert svar.status_code == 400
+
+
 def test_fremmed_workspace_afvises(klient, monkeypatch):
     """Workspace kommer fra konteksten, ikke fra kroppen."""
     import core.identity.workspace_context as wc
@@ -159,3 +222,29 @@ def test_fremmed_workspace_afvises(klient, monkeypatch):
         "typ": "control", "state": {"antal": 1}, "workspace": "mikkel", **IDENT,
     })
     assert r.status_code == 403
+
+
+def test_foraeldet_expected_base_revision_giver_revision_konflikt_409(klient):
+    """Matrix 40: stale write -> 409 `revision_konflikt` (ikke flade_id_afvigelse), intet overskrevet."""
+    assert klient.post("/flade/revision", json={"typ": "control", "state": {"antal": 1}, **IDENT}).status_code == 200
+    r2 = klient.post("/flade/revision", json={
+        "typ": "control", "state": {"antal": 2}, "expected_base_revision": 1, **IDENT})
+    assert r2.status_code == 200 and r2.json()["revision"] == 2
+    stale = klient.post("/flade/revision", json={
+        "typ": "control", "state": {"antal": 99}, "expected_base_revision": 1, **IDENT})
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["kode"] == "revision_konflikt"
+    seneste = klient.get("/flade/revision", params={"typ": "control", "binds": "antal", **IDENT}).json()
+    assert seneste["revision"] == 2 and seneste["state"]["antal"] == 2
+
+
+def test_uden_base_revision_er_raekkefoelgen_last_writer_med_fortloebende_numre(klient):
+    """Matrix 41 (maaling): uden base_revision gemmes begge deterministisk i ankomstrækkefølge."""
+    revs = []
+    for v in (1, 2, 3):
+        r = klient.post("/flade/revision", json={"typ": "control", "state": {"antal": v}, **IDENT})
+        assert r.status_code == 200
+        revs.append(r.json()["revision"])
+    assert revs == [1, 2, 3]
+    seneste = klient.get("/flade/revision", params={"typ": "control", "binds": "antal", **IDENT}).json()
+    assert seneste["state"]["antal"] == 3

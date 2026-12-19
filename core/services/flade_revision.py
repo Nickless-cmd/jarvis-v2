@@ -27,16 +27,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from core.runtime.state_store import (
-    er_ulaesbar,
-    load_json,
+    PrivateStoreError,
+    load_json_private_strict,
     med_laas,
-    save_json_strict,
+    save_json_private,
 )
 
 #: Filnavn uden endelse — ``state_store`` tilføjer ``.json`` og ``.lock``.
@@ -62,6 +63,8 @@ _MAX_REVISIONER_PR_FLADE = 200
 #: revision: rollback af form og værdier hører til samme nummer, og der findes
 #: stadig kun ét lager.
 _MAX_SPEC_BYTES = 128 * 1024
+_MAX_SPEC_DEPTH = 32
+_MAX_SPEC_NODES = 4096
 
 Scalar = str | int | float | bool
 
@@ -77,6 +80,10 @@ class RevisionKonflikt(RevisionFejl):
     nyeste revision i tavshed — konflikten skal tilbage til brugeren, som så
     vælger eksplicit (rollback eller overskriv).
     """
+
+
+class RevisionUtilgaengelig(RevisionFejl):
+    """The authoritative history could not be safely read or written."""
 
 
 @dataclass(frozen=True)
@@ -166,6 +173,10 @@ def flade_identitet(
             "ikke entydigt identificeret, og to flader med samme struktur ville "
             "dele historik"
         )
+    # Behold de eksisterende ID'er for normale presentationer, men afvis
+    # tvetydige input: separatoren bruges i det historiske hash-format.
+    if any("|" in part for part in (str(typ).strip(), sid, bid, str(instans or "0").strip())):
+        raise RevisionFejl("flade-identitet indeholder en ugyldig separator")
     # Bind-navnene indgår BEVIDST IKKE i identiteten (målt 8/12-2026, GPT's
     # review): klienten sender alle binds ved læsning, men kun de ændrede ved
     # skrivning. Hashede vi dem, fik samme flade to identiteter — og en
@@ -190,11 +201,17 @@ def _valider_state(state: Mapping[str, Any]) -> dict[str, Scalar]:
             raise RevisionFejl(f"ugyldigt bind-navn: {n!r}")
         if n in _FORBUDTE:
             raise RevisionFejl(f"bind-navnet {n!r} er reserveret af DIL")
+        if isinstance(vaerdi, float) and not math.isfinite(vaerdi):
+            raise RevisionFejl(f"talværdien for {n!r} skal være endelig")
         if isinstance(vaerdi, bool) or isinstance(vaerdi, (int, float)):
             rent[n] = vaerdi
         elif isinstance(vaerdi, str):
             if len(vaerdi) > _MAX_TEKST:
                 raise RevisionFejl(f"tekstværdien for {n!r} er for lang")
+            try:
+                vaerdi.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise RevisionFejl(f"tekstværdien for {n!r} er ugyldig") from exc
             rent[n] = vaerdi
         else:
             # Lister og objekter hører i `data`, ikke i state: en revision er
@@ -217,8 +234,27 @@ def _valider_spec(spec: Mapping[str, Any] | None) -> dict[str, Any] | None:
         return None
     if not isinstance(spec, Mapping):
         raise RevisionFejl("spec skal være et objekt")
-    raa = json.dumps(dict(spec), ensure_ascii=False, separators=(",", ":"))
-    if len(raa.encode("utf-8")) > _MAX_SPEC_BYTES:
+    pending: list[tuple[Any, int]] = [(spec, 0)]
+    nodes = 0
+    while pending:
+        value, depth = pending.pop()
+        nodes += 1
+        if nodes > _MAX_SPEC_NODES or depth > _MAX_SPEC_DEPTH:
+            raise RevisionFejl("spec er for kompleks")
+        if isinstance(value, Mapping):
+            if len(value) > _MAX_SPEC_NODES - nodes:
+                raise RevisionFejl("spec er for kompleks")
+            pending.extend((child, depth + 1) for child in value.values())
+        elif isinstance(value, (list, tuple)):
+            if len(value) > _MAX_SPEC_NODES - nodes:
+                raise RevisionFejl("spec er for kompleks")
+            pending.extend((child, depth + 1) for child in value)
+    try:
+        raa = json.dumps(dict(spec), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        antal_bytes = len(raa.encode("utf-8"))
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise RevisionFejl("spec skal indeholde gyldig JSON") from exc
+    if antal_bytes > _MAX_SPEC_BYTES:
         raise RevisionFejl(f"spec er for stor (max {_MAX_SPEC_BYTES} bytes)")
     ud: Any = json.loads(raa)
     if not isinstance(ud, dict):
@@ -226,18 +262,42 @@ def _valider_spec(spec: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return ud
 
 
+def _historik(post: Any) -> list[dict[str, Any]]:
+    """Reject damaged nested history rather than silently deleting or hiding it."""
+    if not isinstance(post, dict) or not isinstance(post.get("revisioner"), list):
+        raise RevisionUtilgaengelig("revisionshistorikken er ugyldig")
+    revisioner = post["revisioner"]
+    seen: set[int] = set()
+    for row in revisioner:
+        if not isinstance(row, dict) or not isinstance(row.get("state"), dict):
+            raise RevisionUtilgaengelig("revisionshistorikken er ugyldig")
+        try:
+            nummer = int(row["revision"])
+            if isinstance(row["revision"], bool) or nummer < 1 or nummer in seen:
+                raise ValueError
+            _valider_state(row["state"])
+            _valider_spec(row.get("spec"))
+            FladeRevision.fra_json("", str(post.get("typ") or ""), row)
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise RevisionUtilgaengelig("revisionshistorikken er ugyldig") from exc
+        seen.add(nummer)
+    return revisioner
+
+
 def _alle(flade_id: str, *, owner: str, workspace: str) -> list[FladeRevision]:
-    raa = load_json(_STATE_NAVN, {})
+    try:
+        raa = load_json_private_strict(_STATE_NAVN, {})
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise RevisionUtilgaengelig("revisionshistorikken kan ikke læses") from exc
     if not isinstance(raa, dict):
+        raise RevisionUtilgaengelig("revisionshistorikken er ugyldig")
+    if flade_id not in raa:
         return []
-    post = raa.get(flade_id)
-    if not isinstance(post, dict):
-        return []
+    post = raa[flade_id]
+    revisioner = _historik(post)
     typ = str(post.get("typ") or "")
     ud: list[FladeRevision] = []
-    for r in post.get("revisioner") or []:
-        if not isinstance(r, dict):
-            continue
+    for r in revisioner:
         if str(r.get("owner") or "") != str(owner):
             continue
         if str(r.get("workspace") or "") != str(workspace):
@@ -270,28 +330,23 @@ def gem_revision(
         typ, rent, session_id=session_id, besked_id=besked_id, instans=instans
     )
     with med_laas(_STATE_NAVN):
-        # `load_json` svarer `default` i BÅDE tilfældet «filen findes
-        # ikke» og «filen er korrupt». For en læser er det rigtigt; for en
-        # skriver er det et tab af hele historikken. `er_ulaesbar` findes
-        # netop til at skelne dem, så vi spørger den FØRST.
-        if er_ulaesbar(_STATE_NAVN):
-            raise RevisionFejl(
-                f"state/{_STATE_NAVN}.json kan ikke læses — nægter at "
-                f"overskrive revisionshistorikken"
-            )
-        raa = load_json(_STATE_NAVN, {})
+        # A missing file is normal, but unreadable or corrupt state must not
+        # silently become an empty object and overwrite existing history.
+        try:
+            raa = load_json_private_strict(_STATE_NAVN, {})
+        except (OSError, ValueError, UnicodeError) as exc:
+            raise RevisionUtilgaengelig("revisionshistorikken kan ikke læses") from exc
         if not isinstance(raa, dict):
             # Korrupt fil: vi nægter at overskrive den, fordi det ville slette
             # alle eksisterende revisioner uden et spor.
-            raise RevisionFejl(
+            raise RevisionUtilgaengelig(
                 f"state/{_STATE_NAVN}.json er ikke et objekt — nægter at overskrive"
             )
-        post = raa.get(flade_id)
-        if not isinstance(post, dict):
+        if flade_id not in raa:
             post = {"typ": str(typ), "revisioner": []}
-        revisioner = post.get("revisioner")
-        if not isinstance(revisioner, list):
-            revisioner = []
+        else:
+            post = raa[flade_id]
+        revisioner = _historik(post)
         seneste = max(
             (int(r.get("revision") or 0) for r in revisioner if isinstance(r, dict)),
             default=0,
@@ -337,7 +392,18 @@ def gem_revision(
         post["typ"] = str(typ)
         post["revisioner"] = behold
         raa[flade_id] = post
-        save_json_strict(_STATE_NAVN, raa)
+        # Never create a store that our bounded strict reader cannot reopen.
+        # Counting incrementally also avoids constructing a second giant string.
+        from core.runtime import state_store
+        size = 0
+        for chunk in json.JSONEncoder(ensure_ascii=False, default=str).iterencode(raa):
+            size += len(chunk.encode("utf-8"))
+            if size > state_store.PRIVATE_STATE_MAX_BYTES:
+                raise RevisionUtilgaengelig("revisionshistorikken er for stor")
+        try:
+            save_json_private(_STATE_NAVN, raa)
+        except (OSError, PrivateStoreError) as exc:
+            raise RevisionUtilgaengelig("revisionshistorikken kan ikke gemmes") from exc
     return ny
 
 

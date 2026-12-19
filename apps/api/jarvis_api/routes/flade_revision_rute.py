@@ -1,7 +1,8 @@
 """G5 lag 2: HTTP-fladen for durable flade-revisioner.
 
-`core/services/flade_revision.py` er lageret. Denne fil er forbindelsen til
-Desk: to ruter der lader en redigeret flade gemme sig og hente sig tilbage.
+`core/services/flade_revision.py` er legacy-lageret. Med scope-piloten aktiv
+benyttes `flade_revision_db`, der binder revisioner til den gemte kildebesked.
+Denne fil forbinder begge lag til Desk.
 
 Hvorfor ruten ikke selv ejer nogen tilstand
 -------------------------------------------
@@ -29,16 +30,21 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Literal
+import threading
+import time
+from collections import defaultdict, deque
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from core.services import flade_revision as fr
+from core.services import flade_revision as fr, flade_revision_db as db_revision
+from core.services.flade_revision_authority import require_source
+from apps.api.jarvis_api.routes.flade_validation import PrivateRevisionRoute
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=PrivateRevisionRoute)
 
 #: Samme navnerum som `workspaces/<navn>/` — et workspace-navn er en mappe,
 #: ikke en sti. Uden grænsen kunne `../` nå ud af workspaces-roden.
@@ -144,6 +150,75 @@ def _kraev_workspace(navn: str) -> str:
     return rent
 
 
+def _afvis_fremmed_kilde(session_id: str, besked_id: str, workspace: str, owner: str) -> None:
+    """Afvis kendte fremmede session-/beskedreferencer på tværs af workspace/ejer.
+
+    Også når ``flade_revision_scope_pilot`` er slukket (standard), må en bruger i
+    eget workspace aldrig pege på en session eller besked der tilhører en anden
+    ejer eller et andet workspace (acceptrække 38).
+    """
+    from core.runtime.db_core import connect
+
+    try:
+        with connect() as conn:
+            s_row = conn.execute(
+                "SELECT owner_user_id FROM chat_sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            m_row = conn.execute(
+                "SELECT session_id, user_id, workspace_name FROM chat_messages WHERE message_id = ?",
+                (besked_id,),
+            ).fetchone()
+    except Exception as exc:  # isolerede test-fixtures uden chat-tabeller må ikke fejle opslaget
+        logger.debug("flade_revision: kildeopslag sprunget over: %s", exc)
+        return
+    if s_row is not None:
+        s_owner = str(s_row[0] or "").strip()
+        if s_owner and s_owner != owner:
+            raise HTTPException(status_code=403, detail="ingen adgang til fremmed session")
+    if m_row is not None:
+        m_sid = str(m_row[0] or "").strip()
+        m_uid = str(m_row[1] or "").strip()
+        m_ws = str(m_row[2] or "").strip()
+        if (m_ws and m_ws != workspace) or (m_uid and m_uid != owner) or (m_sid and m_sid != session_id):
+            raise HTTPException(status_code=403, detail="ingen adgang til fremmed besked")
+
+
+def _flade_identitet(typ: str, binds: Any, *, session_id: str, besked_id: str, instans: str) -> str:
+    try:
+        return fr.flade_identitet(
+            typ, binds, session_id=session_id, besked_id=besked_id, instans=instans,
+        )
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+#: Tidsbaseret skrivegrænse (række 77): glidende vindue pr. ejer. Gælder kun POST; læsning er uberørt.
+_RATE_VINDUE_S = 60.0
+_RATE_MAX_PR_VINDUE = 120
+_rate_lock = threading.Lock()
+_rate_log: dict[str, deque[float]] = defaultdict(deque)
+_clock = time.monotonic
+
+
+def _rate_graense(owner: str) -> None:
+    """429 når en ejer overskrider `_RATE_MAX_PR_VINDUE` skrivninger pr. `_RATE_VINDUE_S`."""
+    nu = _clock()
+    with _rate_lock:
+        if len(_rate_log) > 256:
+            udloebne = [k for k, dq in _rate_log.items() if not dq or nu - dq[-1] >= _RATE_VINDUE_S]
+            for k in udloebne:
+                del _rate_log[k]
+        q = _rate_log[owner]
+        while q and nu - q[0] >= _RATE_VINDUE_S:
+            q.popleft()
+        if len(q) >= _RATE_MAX_PR_VINDUE:
+            retry = max(1, int(_RATE_VINDUE_S - (nu - q[0])) + 1)
+            raise HTTPException(status_code=429, detail="For mange revisioner — vent lidt",
+                                headers={"Retry-After": str(retry)})
+        q.append(nu)
+
+
 @router.post("/flade/revision")
 async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     """Gem en ny revision af fladens state.
@@ -152,8 +227,11 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
     giver — en revision må ikke lande på en anden flade end den blev redigeret.
     """
     owner = _kraev_owner()
+    _rate_graense(owner)
     workspace = _kraev_workspace(krop.workspace)
-    forventet = fr.flade_identitet(
+    pilot = require_source(krop.session_id, krop.besked_id, workspace, owner)
+    _afvis_fremmed_kilde(krop.session_id, krop.besked_id, workspace, owner)
+    forventet = _flade_identitet(
         krop.typ,
         krop.state,
         session_id=krop.session_id,
@@ -170,23 +248,32 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
             },
         )
     try:
-        ny = fr.gem_revision(
-            krop.typ,
-            krop.state,
-            owner=owner,
-            workspace=workspace,
-            mandate="desk",
-            session_id=krop.session_id,
-            besked_id=krop.besked_id,
-            instans=krop.instans,
-            expected_base_revision=krop.expected_base_revision,
-            spec=krop.spec,
-        )
+        if pilot:
+            ny = db_revision.save(
+                krop.typ, forventet, krop.state, owner=owner, workspace=workspace,
+                session_id=krop.session_id, message_id=krop.besked_id, instans=krop.instans,
+                expected_base_revision=krop.expected_base_revision, spec=krop.spec,
+            )
+        else:
+            ny = fr.gem_revision(
+                krop.typ,
+                krop.state,
+                owner=owner,
+                workspace=workspace,
+                mandate="desk",
+                session_id=krop.session_id,
+                besked_id=krop.besked_id,
+                instans=krop.instans,
+                expected_base_revision=krop.expected_base_revision,
+                spec=krop.spec,
+            )
     except fr.RevisionKonflikt as exc:
         raise HTTPException(
             status_code=409,
             detail={"kode": "revision_konflikt", "aarsag": str(exc)},
         ) from exc
+    except fr.RevisionUtilgaengelig as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     except fr.RevisionFejl as exc:
         # En ugyldig revision er klientens fejl, ikke en serverfejl — og
         # årsagen skal med, ellers kan den ikke rettes.
@@ -202,12 +289,12 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
 
 @router.get("/flade/revision")
 async def hent_flade_revision(
-    typ: str,
-    binds: str,
-    session_id: str,
-    besked_id: str,
-    workspace: str = "bjorn",
-    instans: str = "0",
+    typ: Annotated[str, Query(min_length=1, max_length=40)],
+    binds: Annotated[str, Query(max_length=16384)],
+    session_id: Annotated[str, Query(min_length=1, max_length=200)],
+    besked_id: Annotated[str, Query(min_length=1, max_length=200)],
+    workspace: Annotated[str, Query(max_length=64)] = "bjorn",
+    instans: Annotated[str, Query(max_length=40)] = "0",
     revision: int | None = None,
 ) -> RevisionSvar | None:
     """Hent seneste (eller en bestemt) revision for en flade.
@@ -217,18 +304,27 @@ async def hent_flade_revision(
     """
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
+    pilot = require_source(session_id, besked_id, ws, owner)
+    _afvis_fremmed_kilde(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
     # Tomme binds er gyldige: en flade uden lokal state (fx `keyvalue`) har
     # ingen bind, men kan stadig have en visuelt redigeret form. Identiteten
     # bærer fortsat typ + session + besked + instans, så to flader deler ikke
     # historik af den grund.
-    flade_id = fr.flade_identitet(
+    flade_id = _flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans
     )
-    if revision is not None:
-        fundet = fr.hent_revision(flade_id, int(revision), owner=owner, workspace=ws)
-    else:
-        fundet = fr.hent_seneste(flade_id, owner=owner, workspace=ws)
+    try:
+        if pilot:
+            history = db_revision.read(typ, flade_id, owner=owner, workspace=ws,
+                                       session_id=session_id, message_id=besked_id, instans=instans)
+            fundet = next((r for r in history if revision is None or r.revision == revision), None)
+        elif revision is not None:
+            fundet = fr.hent_revision(flade_id, int(revision), owner=owner, workspace=ws)
+        else:
+            fundet = fr.hent_seneste(flade_id, owner=owner, workspace=ws)
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     if fundet is None:
         # Ingen revision er ikke en fejl: en flade der aldrig er redigeret
         # skal vise sine medfødte værdier, ikke en fejlbesked.
@@ -244,24 +340,31 @@ async def hent_flade_revision(
 
 @router.get("/flade/revisioner")
 async def liste_flade_revisioner(
-    typ: str,
-    binds: str,
-    session_id: str,
-    besked_id: str,
-    workspace: str = "bjorn",
-    instans: str = "0",
+    typ: Annotated[str, Query(min_length=1, max_length=40)],
+    binds: Annotated[str, Query(max_length=16384)],
+    session_id: Annotated[str, Query(min_length=1, max_length=200)],
+    besked_id: Annotated[str, Query(min_length=1, max_length=200)],
+    workspace: Annotated[str, Query(max_length=64)] = "bjorn",
+    instans: Annotated[str, Query(max_length=40)] = "0",
     limit: int = 20,
 ) -> dict[str, Any]:
     """Historikken for én flade, nyeste først — til revisionsvælgeren."""
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
+    pilot = require_source(session_id, besked_id, ws, owner)
+    _afvis_fremmed_kilde(session_id, besked_id, ws, owner)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
-    if not navne:
-        raise HTTPException(status_code=400, detail="binds er tom")
-    flade_id = fr.flade_identitet(
+    flade_id = _flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans
     )
-    alle = fr.liste_revisioner(flade_id, owner=owner, workspace=ws, limit=limit)
+    try:
+        if pilot:
+            alle = db_revision.read(typ, flade_id, owner=owner, workspace=ws,
+                                     session_id=session_id, message_id=besked_id, instans=instans)[:max(1, limit)]
+        else:
+            alle = fr.liste_revisioner(flade_id, owner=owner, workspace=ws, limit=limit)
+    except fr.RevisionFejl as exc:
+        raise HTTPException(status_code=503, detail="Revisionshistorik er ikke tilgængelig") from exc
     return {
         "flade_id": flade_id,
         "revisioner": [

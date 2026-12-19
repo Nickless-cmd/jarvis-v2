@@ -162,12 +162,26 @@ def _start_execution(agent_id: str) -> bool:
     """Start only after the durable scheduler wins an active worker slot."""
     from core.runtime.db_agent_capacity import claim_worker_slot, release_unstarted_claim
 
+    from core.runtime.db_agent_wait import run_is_stopped
+    from core.services.agent_runtime_spawn import cancel_agent
+
     assignment = c.open_assignment_for_agent(agent_id)
-    if assignment is None or not claim_worker_slot(assignment_id=assignment["assignment_id"]):
+    if assignment is None:
+        return False
+    if assignment["status"] == "queued" and run_is_stopped(assignment["parent_run_id"]):
+        cancel_agent(agent_id, note="parent run is cancelled")
+        return False
+    if not claim_worker_slot(assignment_id=assignment["assignment_id"]):
         return False
 
     def _go() -> None:
         from core.services.agent_runtime_spawn import execute_agent_task
+        if run_is_stopped(assignment["parent_run_id"]):
+            current = c.open_assignment_for_agent(agent_id)
+            if current is not None and current["assignment_id"] == assignment["assignment_id"]:
+                cancel_agent(agent_id, note="parent run is cancelled")
+            _drain_ready_queue()
+            return
         try:
             execute_agent_task(agent_id=agent_id)
         except Exception:
@@ -525,6 +539,9 @@ def dispatch_agent(
         if prior["request_digest"] != digest:
             return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
         return {**_replay_view(prior), "route": replay_route(prior["assignment_id"])}
+    from core.runtime.db_agent_wait import run_is_stopped
+    if run_is_stopped(parent_run_id):
+        return _err("POLICY_DENIED", "parent run is cancelled")
     if (unavailable := _worker_unavailable()):
         did = _record_refusal(
             owner_user_id=owner_user_id, code=unavailable["code"], detail=unavailable["error"],
@@ -628,6 +645,8 @@ def dispatch_agent(
                 if hit["request_digest"] != digest:
                     return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
                 return {**_replay_view(hit), "route": replay_route(hit["assignment_id"])}
+        if run_is_stopped(parent_run_id):
+            return _err("POLICY_DENIED", "parent run is cancelled")
         err = (_capacity_error(owner_user_id, parent_agent_id)
                or _err("INVALID_SCOPE", "agenten blev ikke bundet til kontrakten", "admission"))
         stage = "capacity" if err["code"] == "CAPACITY" else "admission"
@@ -744,6 +763,9 @@ def followup_agent(
         if prior["request_digest"] != digest:
             return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
         return _replay_view(prior)
+    from core.runtime.db_agent_wait import run_is_stopped
+    if run_is_stopped(parent_run_id):
+        return _err("POLICY_DENIED", "parent run is cancelled")
     if (unavailable := _worker_unavailable()):
         return unavailable
     if (full := _capacity_error(owner_user_id, agent["parent_agent_id"] or "jarvis")):
@@ -967,6 +989,34 @@ def interrupt_agent(*, owner_user_id: str, origin_session_id: str, agent_id: str
     cancel_agent(agent_id, note=note or "interrupt_agent")
     return {"status": "stop_requested", "agent_id": agent_id,
             "assignment_id": open_a["assignment_id"], "contract_version": CONTRACT_VERSION}
+
+
+def cancel_active_descendants(run_id: str, *, note: str = "workflow cancelled") -> list[str]:
+    """Workflow-cancel: stop every open descendant (queued/active/waiting, any depth).
+
+    The stop marker already bars new children; this settles the ones already admitted.
+    ``cancel_agent`` flips the registry status, which every worker route polls (sandbox
+    worker, CLI backend, in-process tool loop) and settles the assignment as cancelled.
+    Effects already started stay reconciled by the lease/receipt path.
+    """
+    from core.runtime.db_agent_wait import run_is_stopped
+    from core.services.agent_runtime_spawn import cancel_agent
+
+    if not run_id:
+        return []
+    rows = c._conn().execute(
+        "SELECT DISTINCT agent_id, parent_run_id FROM agent_assignments "
+        "WHERE status IN ('queued','active','waiting') AND parent_run_id!=''").fetchall()
+    stopped: list[str] = []
+    for row in rows:
+        if not run_is_stopped(row["parent_run_id"]):
+            continue
+        try:
+            cancel_agent(row["agent_id"], note=note)
+            stopped.append(row["agent_id"])
+        except Exception:
+            logger.warning("descendant %s kunne ikke stoppes", row["agent_id"], exc_info=True)
+    return stopped
 
 
 def _acknowledge_terminal(*, agent_id: str, owner_user_id: str) -> list[str]:

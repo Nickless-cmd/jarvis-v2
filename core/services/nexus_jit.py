@@ -53,6 +53,12 @@ def mint(principal_id: str = "jarvis", *, ttl_seconds: int = DEFAULT_TTL_S) -> s
     uid = str(principal_id or "").strip()
     if not uid:
         return ""
+    try:
+        from core.services.canonical_token_authority import writer_enabled
+        if writer_enabled():
+            return ""
+    except Exception:
+        return ""
     from core.services.nexus_collaboration import er_ekstern_principal, resolve_principal
 
     # `resolve_principal` falder tilbage til den EKSTERNE kontrakt, saa den
@@ -73,12 +79,15 @@ def mint(principal_id: str = "jarvis", *, ttl_seconds: int = DEFAULT_TTL_S) -> s
             return str(rec["token"])
     from core.runtime.jarvisx_auth import issue_token
 
-    udstedt = issue_token(
-        user_id=uid,
-        role="owner",
-        ttl_seconds=ttl,
-        extra_claims={CLAIM: True, "nexus_surface": "internal"},
-    )
+    try:
+        udstedt = issue_token(
+            user_id=uid,
+            role="owner",
+            ttl_seconds=ttl,
+            extra_claims={CLAIM: True, "nexus_surface": "internal"},
+        )
+    except ValueError:
+        return ""
     with _laas:
         _cache[noegle] = {"token": udstedt["token"], "expires_at": nu + ttl}
     return str(udstedt["token"])

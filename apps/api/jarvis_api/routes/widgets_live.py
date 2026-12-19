@@ -10,7 +10,11 @@ Kontrakten (8/12-2026, Bjoern) — de syv krav og hvor de bor:
 3. **Ingen direkte netvaerk fra fladen.** Se 1.
 4. **Autorisation og kildevalg.** `_require_owner` kraever en bundet identitet
    og den faelles strenge owner-gate. Kilden er en whitelist, ikke en adresse.
-   Instans-id'et valideres/ekkoes, men er endnu ikke en attachment/workspace-binding.
+   Instans-id'et valideres altid. Er pilot-flaget `widget_live_scope_pilot`
+   slaaet til (`widget_live_authority.enabled()`), er det desuden bundet til
+   attachment + workspace: `authority.authorize` kontrolleres ved aabning og
+   i hvert loop, og lease'en frigives i `_gen`s finally. Uden flaget (default)
+   er der INGEN attachment/workspace-binding og ingen revoke midt i strømmen.
 5. **Revisioner, afmelding, reconnect, foraeldede data.** Revisionen stiger
    kun naar dataene aendrer sig; klienten afmelder ved unmount og genaabner
    med backoff; sandkassen viser foraeldelse naar den ikke har hoert noget.
@@ -30,10 +34,11 @@ import json
 import re
 import time
 import uuid
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 router = APIRouter()
@@ -108,6 +113,29 @@ def _system_snapshot() -> dict[str, Any]:
     return snap
 
 
+def _pilot_system_snapshot() -> dict[str, Any]:
+    """Fixed host metrics only; no unscoped tool or user-derived text."""
+    import os
+    snap: dict[str, Any] = {"tid": datetime.now(UTC).isoformat()}
+    try:
+        snap["load1"] = round(float(os.getloadavg()[0]), 2)
+    except (OSError, AttributeError):
+        snap["load1"] = None
+    try:
+        with open('/proc/meminfo', encoding='utf-8') as fh:
+            mem = {}
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0] in ('MemTotal:', 'MemAvailable:'):
+                    mem[parts[0]] = int(parts[1])
+        total, available = mem.get('MemTotal:', 0), mem.get('MemAvailable:', 0)
+        snap['mem_total_mb'] = round(total / 1024) if total else None
+        snap['mem_brug_pct'] = round(100.0 * (total - available) / total, 2) if total else None
+    except (OSError, ValueError):
+        snap['mem_total_mb'] = snap['mem_brug_pct'] = None
+    return snap
+
+
 def _visible_runs_snapshot() -> dict[str, Any]:
     """Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende."""
     from core.runtime.db import recent_visible_runs
@@ -128,18 +156,41 @@ def _heartbeat_snapshot() -> dict[str, Any]:
     }
 
 
+def _agents_snapshot() -> dict[str, Any]:
+    """Ejerens agentstatus fra DB-projektionen. Ren laesning — ingen modelkald.
+
+    Kun faste, afgraensede felter (id, rolle, bucket, status); intet frit
+    resume. Kilden er owner-scoped via den bundne identitet og er IKKE
+    tilgaengelig i pilot-scope (`authorize` afviser alt andet end `system`).
+    """
+    from core.identity.workspace_context import current_user_id
+    from core.services import agent_contract_projection as proj
+
+    owner = str(current_user_id() or "").strip()
+    out = proj.overview(owner, scope="all") if owner else {"status": "error", "agents": [], "counts": {}}
+    rows = [
+        {k: r.get(k) for k in ("agent_id", "role", "bucket", "assignment_status", "attention")}
+        for r in (out.get("agents") or [])
+    ][:50]
+    return {"tid": datetime.now(UTC).isoformat(), "status": out.get("status"),
+            "counts": out.get("counts") or {}, "agents": rows}
+
+
 #: Kilder serveren kender. Samme navne som `widget_dokument.LIVE_KILDER`; en
 #: test sammenligner dem, saa de ikke kan drive fra hinanden.
 _KILDER: dict[str, Any] = {
     "system": _system_snapshot,
     "visible_runs": _visible_runs_snapshot,
     "heartbeat": _heartbeat_snapshot,
+    "agents": _agents_snapshot,
 }
 
 #: Revisionen pr. kilde. Den stiger KUN naar indholdet aendrer sig, saa en
 #: klient kan se forskel paa «ny data» og «samme data igen».
 _REV: dict[str, int] = {}
 _HASH: dict[str, str] = {}
+_PILOT_REVISIONS: OrderedDict[tuple[str, str, str], tuple[str, int, str]] = OrderedDict()
+_MAX_PILOT_REVISIONS = 256
 
 #: Denne proces' generation. `_REV` er proces-global og starter forfra ved 0
 #: naar tjenesten genstarter — men en iframe beholder sin `sidsteRev` gennem
@@ -156,6 +207,9 @@ _EPOCH: str = uuid.uuid4().hex[:12]
 _FLYGTIGE_FELTER = ("tid",)
 
 _INSTANS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+_MAX_STREAMS = 32
+_MAX_FRAME_BYTES = 65536
+_MAX_PER_PRINCIPAL = 4
 
 
 def _revision_for(kilde: str, snapshot: dict[str, Any]) -> int:
@@ -169,13 +223,30 @@ def _revision_for(kilde: str, snapshot: dict[str, Any]) -> int:
     return _REV.get(kilde, 0)
 
 
+def _pilot_revision_for(principal: str, workspace: str, source: str,
+                        snapshot: dict[str, Any]) -> tuple[str, int]:
+    key = (principal, workspace, source)
+    payload = {k: v for k, v in snapshot.items() if k not in _FLYGTIGE_FELTER}
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    entry = _PILOT_REVISIONS.pop(key, None)
+    epoch, rev, old_digest = entry if entry else (uuid.uuid4().hex[:12], 0, '')
+    if digest != old_digest:
+        rev += 1
+    _PILOT_REVISIONS[key] = (epoch, rev, digest)
+    if len(_PILOT_REVISIONS) > _MAX_PILOT_REVISIONS:
+        _PILOT_REVISIONS.popitem(last=False)
+    return epoch, rev
+
+
 @router.get("/widgets/live/{kilde}")
 async def widgets_live(
     kilde: str,
     interval_s: int = 5,
     instans: str = "",
+    attachment: str = "",
     epoch: str = "",
     siden_revision: int | None = None,
+    request: Request = None,
 ) -> StreamingResponse:
     """SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only.
 
@@ -194,28 +265,71 @@ async def widgets_live(
     navn = str(kilde or "").strip()
     if navn not in _KILDER:
         raise HTTPException(status_code=404, detail=f"ukendt live-kilde: {navn}")
+    from core.services import widget_live_authority as authority
+    pilot = authority.enabled()
+    credential = principal = workspace = ""
+    if pilot:
+        from core.services.attachment_authorization import verified_principal
+        from core.identity.workspace_context import current_workspace_name
+        principal = verified_principal(request)
+        workspace = str(current_workspace_name() or "").strip()
+        credential = str(request.headers.get("authorization") or "")
+        authority.authorize(credential, principal, workspace, instans_id, navn, attachment)
     interval = max(2, min(60, int(interval_s or 5)))
+    ticket = authority.acquire(principal, capacity=_MAX_STREAMS, per_principal=_MAX_PER_PRINCIPAL) if pilot else ""
+    frame_epoch = _EPOCH
+
+    def _still_authorized() -> bool:
+        if authority.enabled() != pilot:
+            return False
+        if pilot:
+            try:
+                renewed = authority.renew(ticket)
+            except HTTPException:  # renew afviser naar lease er udloebet eller ukendt
+                return False
+            if not renewed:
+                return False
+            try:
+                authority.authorize(credential, principal, workspace, instans_id, navn, attachment)
+            except HTTPException:  # authorize afviste — ikke laengere autoriseret, luk stroemmen
+                return False
+        return True
 
     def _ramme(*, rammetype: str, revision: int, data: dict[str, Any] | None = None) -> str:
         indhold: dict[str, Any] = {
             "kilde": navn,
             "instans": instans_id,
-            "epoch": _EPOCH,
+            "epoch": frame_epoch,
             "type": rammetype,
             "revision": revision,
         }
         if rammetype == "data":
             indhold["data"] = data
-        return f"data: {json.dumps(indhold, ensure_ascii=False, default=str)}\n\n"
+        frame = f"data: {json.dumps(indhold, ensure_ascii=False, default=str)}\n\n"
+        if pilot and len(frame.encode('utf-8')) > _MAX_FRAME_BYTES:
+            indhold["data"] = {"error": "Live-data er for store til at blive vist."}
+            frame = f"data: {json.dumps(indhold, ensure_ascii=False, default=str)}\n\n"
+        return frame
 
     async def _gen():
+        nonlocal frame_epoch
         try:
-            snap = await asyncio.to_thread(_KILDER[navn])
-            rev = _revision_for(navn, snap)
-            gammel_epoch = bool(epoch) and epoch != _EPOCH
+            if not _still_authorized():
+                yield _ramme(rammetype="revoked", revision=0)
+                return
+            snap = await asyncio.to_thread(_pilot_system_snapshot if pilot else _KILDER[navn])
+            if not _still_authorized():
+                yield _ramme(rammetype="revoked", revision=0)
+                return
+            if pilot:
+                frame_epoch, rev = _pilot_revision_for(principal, workspace, navn, snap)
+            else:
+                rev = _revision_for(navn, snap)
+            gammel_epoch = bool(epoch) and epoch != frame_epoch
             if gammel_epoch:
-                # Ny servergeneration starter klientens revisionsrum forfra.
-                yield _ramme(rammetype="data", revision=1, data=snap)
+                # Ny generation nulstiller klientens revisionsrum, men serveren
+                # kan allerede have observeret flere ændringer i generationen.
+                yield _ramme(rammetype="data", revision=rev, data=snap)
             elif siden_revision is not None and siden_revision == rev:
                 yield _ramme(rammetype="heartbeat", revision=rev)
             else:
@@ -223,11 +337,29 @@ async def widgets_live(
                 # revision heler alle med serverens aktuelle snapshot.
                 yield _ramme(rammetype="data", revision=rev, data=snap)
             sidste = rev
-            await asyncio.sleep(interval)
-
             while True:
-                snap = await asyncio.to_thread(_KILDER[navn])
-                rev = _revision_for(navn, snap)
+                # Authorization is checked independently of the source poll.
+                remaining = interval
+                while remaining > 0:
+                    step = min(2, remaining) if pilot else remaining
+                    await asyncio.sleep(step)
+                    remaining -= step
+                    if not _still_authorized():
+                        yield _ramme(rammetype="revoked", revision=0)
+                        return
+                if not _still_authorized():
+                    yield _ramme(rammetype="revoked", revision=0)
+                    return
+                snap = await asyncio.to_thread(_pilot_system_snapshot if pilot else _KILDER[navn])
+                if not _still_authorized():
+                    yield _ramme(rammetype="revoked", revision=0)
+                    return
+                if pilot:
+                    next_epoch, rev = _pilot_revision_for(principal, workspace, navn, snap)
+                    if next_epoch != frame_epoch:
+                        frame_epoch, sidste = next_epoch, -1
+                else:
+                    rev = _revision_for(navn, snap)
                 if rev != sidste:
                     sidste = rev
                     yield _ramme(rammetype="data", revision=rev, data=snap)
@@ -237,11 +369,13 @@ async def widgets_live(
                     # indholdet ikke skiftede — praecis den fejl GPT pegede
                     # paa. Den baerer samme revision og nulstiller kun uret.
                     yield _ramme(rammetype="heartbeat", revision=rev)
-                await asyncio.sleep(interval)
         except asyncio.CancelledError:
             # Klienten afmeldte. Ingen oprydning noedvendig — revisionen er
             # proces-global og skal overleve at en flade lukkes.
             raise
+        finally:
+            if ticket:
+                authority.release(ticket)
 
     return StreamingResponse(
         _gen(),

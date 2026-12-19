@@ -139,9 +139,22 @@ def test_there_is_no_network_not_even_loopback_to_a_listener_on_the_host():
 
 @needs_bwrap
 def test_the_process_lives_in_its_own_pid_namespace_and_cannot_see_the_host():
-    rc, out, _ = _run("import os; print(os.getpid(), len([p for p in os.listdir('/proc') if p.isdigit()]))")
-    pid, n = map(int, out.split())
-    assert pid < 50 and n < 10 and pid != os.getpid()
+    """Sandkassen har sit EGET pid-namespace: faa processer og en anden ns-identitet.
+
+    Pid-TALLENE sammenlignes ikke: i den isolerede testvej (bwrap --unshare-pid)
+    er testprocessen selv PID 2 i sit namespace, så «pid != os.getpid()» kunne
+    tilfældigt fejle. Namespace-linket er den ægte identitet.
+    """
+    kode = (
+        "import os\n"
+        "print(os.getpid(), len([p for p in os.listdir('/proc') if p.isdigit()]), "
+        "os.readlink('/proc/self/ns/pid'))\n"
+    )
+    rc, out, err = _run(kode)
+    assert rc == 0, err
+    pid_s, n_s, ns = out.split()
+    assert int(pid_s) < 50 and int(n_s) < 10, out
+    assert ns != os.readlink("/proc/self/ns/pid"), (ns, os.readlink("/proc/self/ns/pid"))
 
 
 @needs_bwrap

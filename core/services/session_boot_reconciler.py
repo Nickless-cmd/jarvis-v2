@@ -151,8 +151,8 @@ def reconcile_on_boot(stale_after_s: float = STALE_AFTER_SECONDS) -> dict[str, A
     if enforced:
         for rec in orphans:
             run_id = str(rec.get("run_id") or "")
-            if not run_id:
-                continue
+            if not run_id or rec.get("completion_pending"):
+                continue  # færdig, mangler kun gemt terminal — dispatcheren retryer
             try:
                 # GENOPTAGELIG, ikke bare afbrudt (opgave 4, 17/9-2026). En
                 # synlig tur der døde med processen har stadig sin opgave,

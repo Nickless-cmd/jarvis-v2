@@ -160,9 +160,17 @@ def _krypterede_traef(
             # Én nøgleopslag pr. session, ikke pr. besked.
             medlem_per_session[sid] = chat_crypto.medlem_for_session(sid, conn=conn)
         medlem = medlem_per_session[sid]
-        if not medlem or medlem != str(user_id or ""):
+        if str(row["content"] or "").startswith(chat_crypto._CANONICAL_PREFIX):
+            foreign = conn.execute(
+                "SELECT 1 FROM chat_messages WHERE session_id=? AND COALESCE(user_id,'')<>'' "
+                "AND user_id<>? LIMIT 1", (sid, str(user_id or "")),
+            ).fetchone()
+            medlem = None if foreign else chat_crypto._verified_canonical_member(str(user_id or ""), conn=conn)
+        elif not medlem or medlem != str(user_id or ""):
             # Samme spærring som i `db_fts._search_encrypted_for_owner`: en delt
             # session må ikke give den ene part den andens nøgle.
+            continue
+        if not medlem:
             continue
         tekst = chat_crypto.dekrypter(row["content"] or "", medlem)
         if chat_crypto.er_krypteret(tekst) or needle not in tekst.lower():
@@ -197,8 +205,23 @@ def _dekrypter_raekker(rows: list[Any], user_id: str) -> list[Any]:
         if sid not in medlem_per_session:
             medlem_per_session[sid] = chat_crypto.medlem_for_session(sid)
         medlem = medlem_per_session[sid]
-        if not medlem or medlem != str(user_id or ""):
+        if str(row["content"] or "").startswith(chat_crypto._CANONICAL_PREFIX):
+            with connect() as conn:
+                own = conn.execute(
+                    "SELECT 1 FROM chat_messages WHERE session_id=? AND user_id=? LIMIT 1",
+                    (sid, str(user_id or "")),
+                ).fetchone()
+                foreign = conn.execute(
+                    "SELECT 1 FROM chat_messages WHERE session_id=? AND COALESCE(user_id,'')<>'' "
+                    "AND user_id<>? LIMIT 1", (sid, str(user_id or "")),
+                ).fetchone()
+                medlem = (chat_crypto._verified_canonical_member(str(user_id or ""), conn=conn)
+                          if own and not foreign else None)
+        elif not medlem or medlem != str(user_id or ""):
             # Kun den kaldendes EGEN nøgle — se `_krypterede_traef`.
+            ud.append(row)
+            continue
+        if not medlem:
             ud.append(row)
             continue
         kopi = dict(row)

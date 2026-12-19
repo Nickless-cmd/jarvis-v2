@@ -760,7 +760,21 @@ def _reading_for(backend: str) -> QuotaReading:
 
 # ── Preflight ──────────────────────────────────────────────────────────────
 
-def _windows(reading: QuotaReading) -> list[tuple[str, float, str]]:
+def _agy_family(model: str) -> str:
+    """Hvilken agy-kvotefamilie en model trækker på.
+
+    ``agy usage`` melder to familier: ``Gemini Models`` og ``Claude and GPT
+    models``. Uden ``--model`` bruger CLI'en Gemini; et modelnavn der starter
+    med ``claude`` eller ``gpt`` hører til den anden familie. Ukendt/tomt
+    giver Gemini — det er CLI'ens egen standard, ikke et gæt.
+    """
+    m = str(model or "").strip().lower()
+    if m.startswith("claude") or m.startswith("gpt"):
+        return "claude_gpt"
+    return "gemini"
+
+
+def _windows(reading: QuotaReading, model: str = "") -> list[tuple[str, float, str]]:
     """(label, pct, resets_at) for BEGGE vinduer — det korteste først.
 
     Den ugentlige kvote har ligget i målingen hele tiden (`seven_day_pct` /
@@ -777,20 +791,29 @@ def _windows(reading: QuotaReading) -> list[tuple[str, float, str]]:
              str(reading.get("seven_day_resets_at") or "")),
         ]
     if reading.backend == "agy":
+        # (18/12-2026) agy har TO kvotefamilier med hvert sit budget:
+        # Gemini og Claude/GPT. Uden et eksplicit --model bruger CLI'en
+        # Gemini, og det er den familie preflighten historisk målte. Men en
+        # dispatch med --model claude-sonnet-5-5-high bruger Claude/GPT-
+        # familiens vinduer — og blev afvist på Gemini-tallene, som den ikke
+        # rører. Familien vælges derfor ud fra modellen.
+        family = _agy_family(model)
+        prefix = "claude_gpt" if family == "claude_gpt" else "gemini"
+        label = "Claude/GPT" if family == "claude_gpt" else "Gemini"
         # Et vindue CLI'en selv melder «disabled» findes ikke, og må ikke
         # formateres som «0 % brugt» — det ville være en grøn vi aldrig målte.
         # Målt 12/12-2026: agy 1.5.29 slog Gemini-familiens 5-timers-vindue
         # fra, mens det ugentlige stod på 0 % tilbage (altså 100 % brugt).
         agy_windows: list[tuple[str, float, str]] = []
-        if not reading.get("gemini_five_hour_disabled"):
+        if not reading.get(f"{prefix}_five_hour_disabled"):
             agy_windows.append(
-                ("Antigravitys 5-timers-vindue (Gemini)",
-                 float(reading.get("gemini_five_hour_pct") or 0.0),
-                 str(reading.get("gemini_five_hour_resets_at") or "")))
+                (f"Antigravitys 5-timers-vindue ({label})",
+                 float(reading.get(f"{prefix}_five_hour_pct") or 0.0),
+                 str(reading.get(f"{prefix}_five_hour_resets_at") or "")))
         agy_windows.append(
-            ("Antigravitys ugentlige vindue (Gemini)",
-             float(reading.get("gemini_weekly_pct") or 0.0),
-             str(reading.get("gemini_weekly_resets_at") or "")))
+            (f"Antigravitys ugentlige vindue ({label})",
+             float(reading.get(f"{prefix}_weekly_pct") or 0.0),
+             str(reading.get(f"{prefix}_weekly_resets_at") or "")))
         return agy_windows
     # Codex' vinduer har ikke faste pladser: CLI'en kan lægge det KORTE
     # vindue i `primary` og det lange i `secondary` — eller omvendt. Målt
@@ -842,7 +865,7 @@ def _format_windows(windows: list[tuple[str, float, str]], *, peak_label: str,
 KNOWN_BACKENDS = frozenset({"claude", "codex", "agy"})
 
 
-def quota_preflight(backend: str) -> dict[str, Any]:
+def quota_preflight(backend: str, model: str = "") -> dict[str, Any]:
     """Skal denne dispatch startes? Svar FØR worktreet oprettes.
 
     `severity`: ok · warn · block · unknown. `unknown` betyder at kvoten ikke
@@ -891,7 +914,7 @@ def quota_preflight(backend: str) -> dict[str, Any]:
             "pct": None, "resets_at": "", "reading": reading,
         }
 
-    windows = _windows(reading)
+    windows = _windows(reading, model)
     peak_label, peak_pct, peak_reset = max(windows, key=lambda w: w[1])
     reason = _format_windows(
         windows, peak_label=peak_label, peak_pct=peak_pct, peak_reset=peak_reset

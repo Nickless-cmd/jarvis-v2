@@ -170,6 +170,34 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
     from core.services.chat_sessions import delete_chat_session, list_chat_sessions
     sessions = list_chat_sessions(user_id=user_id or None) or []
     deleted, failed = 0, 0
+    # Scoped DM rows have an explicit canonical owner; include even archived
+    # or empty ones, without widening the legacy/shared-session selection.
+    uid = str(user_id or '').strip()
+    scoped_dm_ids: set[str] = set()
+    if uid:
+        try:
+            from core.runtime.db_core import connect
+            with connect() as conn:
+                columns = {row[1] for row in conn.execute('PRAGMA table_info(chat_sessions)')}
+                rows = (conn.execute("SELECT session_id FROM chat_sessions WHERE owner_user_id=? AND discord_dm_binding IS NOT NULL AND discord_dm_binding<>''", (uid,)).fetchall()
+                        if 'discord_dm_binding' in columns else [])
+                journal = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='discord_dm_attachment_journal'").fetchone()
+                if journal:
+                    rows = list(rows) + list(conn.execute("SELECT DISTINCT session_id FROM discord_dm_attachment_journal WHERE owner_user_id=? AND state='deleting'", (uid,)).fetchall())
+            scoped_dm_ids = {str(row[0]) for row in rows}
+            sessions = [s for s in sessions if str(s.get('id') or s.get('session_id') or '') not in scoped_dm_ids]
+        except Exception:
+            return {'layer': 'sessions', 'deleted': 0, 'failed': 1}
+    if scoped_dm_ids:
+        from core.services.discord_dm_authority import delete_owned_dm_session
+        for sid in scoped_dm_ids:
+            try:
+                if delete_owned_dm_session(sid, uid):
+                    deleted += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
     for s in sessions:
         sid = str(s.get("id") or s.get("session_id") or "").strip()
         if not sid:
@@ -379,7 +407,29 @@ def export_all(user_id: str) -> dict[str, Any]:
     systemet, de er bare ikke i denne kopi.
     """
     taeller = [0]
-    ud = _redigér_træet(_export_raa(user_id), taeller)
+    from core.services.mcp_app_legacy_redaction import redact
+    from core.services.legacy_html_egress import redact_tree
+    ud = redact_tree(redact(_redigér_træet(_export_raa(user_id), taeller)))
+    from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
+    projected = _unclassified_checkpoint_restricted()
+    if projected and isinstance(ud.get("sessions"), list):
+        for session in ud["sessions"]:
+            if isinstance(session, dict) and isinstance(session.get("messages"), list):
+                from core.services.routine_classified_response import PREFIX, read as read_classified_response
+                messages = []
+                for message in session["messages"]:
+                    if not isinstance(message, dict) or message.get("role") == "tool":
+                        continue
+                    item = {key: message[key] for key in ("message_id", "role", "content", "created_at", "user_id") if key in message}
+                    content = item.get('content')
+                    if item.get('role') == 'assistant' and isinstance(content, str) and content.startswith(PREFIX):
+                        try:
+                            text = read_classified_response(content, session_id=str(session.get('id') or ''))
+                            item['content'] = _redigér_træet(text, taeller)
+                        except Exception:
+                            item['content'] = 'Svaret er ikke længere tilgængeligt.'
+                    messages.append(item)
+                session["messages"] = messages
     ud["redaction"] = {
         "applied": True,
         "values_redacted": taeller[0],
@@ -387,6 +437,9 @@ def export_all(user_id: str) -> dict[str, Any]:
                  "DENNE KOPI. De findes stadig i systemet — eksporten er en "
                  "kopi, ikke en flytning."),
     }
+    if projected:
+        ud["redaction"]["tool_results_omitted"] = True
+        ud["redaction"]["unclassified_message_fields_omitted"] = True
     return ud
 
 

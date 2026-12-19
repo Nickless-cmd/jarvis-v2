@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import type { ApiConfig } from '../lib/types'
 import { useTheme, type Theme } from '../theme/ThemeContext'
 import { hentTilCache } from './AuthImage'
+import { useProtectedMedia } from '../lib/useProtectedMedia'
 
 /**
  * En video bag en beskyttet rute.
@@ -38,17 +38,7 @@ export function AuthVideo({
 }) {
   const tokens = useTheme()
   const styles = stilAf(tokens)
-  const [lokal, setLokal] = useState<string | null>(null)
-  const [fejlede, setFejlede] = useState(false)
-
-  useEffect(() => {
-    let levende = true
-    setFejlede(false)
-    void hentTilCache(config, url, navn, 'vid-')
-      .then((sti) => { if (levende) setLokal(sti) })
-      .catch(() => { if (levende) { setLokal(null); setFejlede(true) } })
-    return () => { levende = false }
-  }, [config.apiBaseUrl, config.authToken, url, navn])
+  const { local: lokal, failed: fejlede } = useProtectedMedia(config, url, navn, hentTilCache, 'vid-')
 
   // Hooket skal kaldes ubetinget — en tidlig return over det ville bryde
   // hook-rækkefølgen og tage HELE visningen med sig (det skete 20/9-2026 i

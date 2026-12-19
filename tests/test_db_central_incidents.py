@@ -24,11 +24,29 @@ def test_record_list_resolve_count(isolated_runtime):
 
 
 def test_record_is_self_safe_on_bad_input(isolated_runtime):
-    from core.runtime.db_central_incidents import record_central_incident
+    from core.runtime.db_central_incidents import record_central_incident, list_central_incidents
     # ukendt severity → normaliseres til 'error', kaster ikke
     rid = record_central_incident(cluster="x", nerve="y", kind="error",
                                   severity="nonsense", message="m")
     assert rid
+    assert next(row for row in list_central_incidents() if row['id'] == rid)['severity'] == 'error'
+
+
+def test_warning_is_preserved_and_minimum_filters_follow_severity(isolated_runtime):
+    from core.runtime.db_central_incidents import (
+        record_central_incident, list_central_incidents, count_unresolved,
+    )
+    ids = {}
+    for severity in ('info', 'warning', 'error', 'severe'):
+        ids[severity] = record_central_incident(cluster='test', nerve=severity, kind='test',
+                                                 severity=severity, message=severity)
+    rows = {r['id']: r for r in list_central_incidents()}
+    assert rows[ids['warning']]['severity'] == 'warning'
+    assert {r['id'] for r in list_central_incidents(min_severity='warning')} == {
+        ids['warning'], ids['error'], ids['severe']}
+    assert count_unresolved(min_severity='warning') == 3
+    assert {r['id'] for r in list_central_incidents(min_severity='error')} == {
+        ids['error'], ids['severe']}
 
 
 def test_resolve_central_incidents_batch(isolated_runtime):

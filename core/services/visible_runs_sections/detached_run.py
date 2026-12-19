@@ -368,6 +368,17 @@ def start_user_run_detached(
         legacy_iter = start_visible_run(
             **visible_args, **({"origin": origin} if origin else {}),
             **({"consent_text": consent_text} if consent_text is not None else {}))
+    terminal_origin = None
+    try:
+        from core.services.flade_render_ack_state import enabled as _render_enabled
+        from core.services.visible_stream_gate_wrapper import verified_stream_run
+        verified_producer = verified_stream_run(legacy_iter, session_id=sid, principal=str(force_user_id or ''))
+        if verified_producer and _render_enabled():
+            from core.services.flade_terminal_provenance import origin as _make_terminal_origin, register_detached
+            terminal_origin = _make_terminal_origin(run_id, sid, object(), producer_run=verified_producer)
+            register_detached(terminal_origin)
+    except Exception:
+        terminal_origin = None  # Unknown producer must never mint terminal evidence.
     from core.services.plan_mode import (
         session_plan_mode as _session_plan_mode,
         wrap_stream as _plan_wrap_stream,
@@ -437,6 +448,7 @@ def start_user_run_detached(
                 session_id=sid,
                 origin=origin,
                 ping_interval_s=5.0,
+                **({'terminal_origin': terminal_origin} if terminal_origin else {}),
             )
             aliaseret = False
             # Kørslens EGET id (ikke wrapperens). Det er dét id udfaldet
@@ -492,6 +504,9 @@ def start_user_run_detached(
                     await gen.aclose()  # -> _stream_visible_run finally -> unregister
                 except Exception:
                     pass
+                # Fail closed: intet herunder (afregning, mark_done, push) må
+                # ske, før en tilbageholdt terminal faktisk er gemt.
+                rel.wait_for_terminal_commit(run_id)
                 # ── OPGAVEN LUKKES NÅR FORTSÆTTELSEN ER FÆRDIG ────────────
                 # Målt 17/9-2026 i produktionen: den samme opgave blev
                 # genoptaget TRE gange — 21:48:12, 21:50:13, 21:52:14 — og hver

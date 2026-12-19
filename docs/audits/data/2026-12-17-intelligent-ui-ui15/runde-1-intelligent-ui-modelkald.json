@@ -1,0 +1,92 @@
+[
+  {
+    "rolle": "flade",
+    "mode": "chat",
+    "uddrag": "UIPROBE chat: vis flade",
+    "ts": 1797545168.0726037,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "valg",
+    "mode": "chat",
+    "uddrag": "[fra valgkort] UIPROBE-VALG chat rød",
+    "ts": 1797545173.4086063,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "valg",
+    "mode": "chat",
+    "uddrag": "[fra valgkort] UIPROBE-VALG chat rød",
+    "ts": 1797545181.7587185,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "flade",
+    "mode": "kode",
+    "uddrag": "UIPROBE kode: vis flade",
+    "ts": 1797545198.577264,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "valg",
+    "mode": "kode",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød",
+    "ts": 1797545203.62796,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "valg",
+    "mode": "kode",
+    "uddrag": "[fra valgkort] UIPROBE-VALG kode rød",
+    "ts": 1797545211.375883,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "fejlflade",
+    "mode": "chat",
+    "uddrag": "UIPROBE-FEJL chat: vis flade",
+    "ts": 1797545226.1782882,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "korrektion",
+    "mode": "chat",
+    "uddrag": "UIPROBE-FEJL chat: vis flade",
+    "ts": 1797545229.2310555,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "fejlflade",
+    "mode": "kode",
+    "uddrag": "UIPROBE-FEJL kode: vis flade",
+    "ts": 1797545242.5856376,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  },
+  {
+    "rolle": "korrektion",
+    "mode": "kode",
+    "uddrag": "UIPROBE-FEJL kode: vis flade",
+    "ts": 1797545245.6254675,
+    "model": "probe-model:latest",
+    "stream": true,
+    "format": "ndjson"
+  }
+]

@@ -12,6 +12,19 @@ describe('foldToolResults', () => {
     ])
   })
 
+  it('hydrerer serverens blok_id som blokId på gemte tekstblokke', () => {
+    const ud = foldToolResults([
+      { type: 'text', text: 'Et', phase: 'commentary', blok_id: 'blk_abc' },
+      { type: 'text', text: 'To', phase: 'final_answer' },
+      { type: 'text', text: 'Tre', blok_id: 42 },
+    ])
+    expect(ud).toEqual([
+      { type: 'text', text: 'Et', phase: 'commentary', blokId: 'blk_abc' },
+      { type: 'text', text: 'To', phase: 'final_answer' },
+      { type: 'text', text: 'Tre' },
+    ])
+  })
+
   it('bevarer billedets generation og kald-id til galleriet efter genindlæsning', () => {
     const [image] = foldToolResults([{
       type: 'image', attachment_id: 'att-1', filename: 'a.png',

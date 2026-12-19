@@ -25,3 +25,15 @@ it('shows stale status inline and fullscreen, retaining it until a live frame ar
   await screen.unmount()
   expect(mockAbort).toHaveBeenCalled()
 })
+it('removes live webviews on revocation or logout', async () => {
+  const html = '<script type="application/json" id="jarvis-live">{"kilde":"system","instans":"widget-1","stale_efter_s":20}</script>'
+  const config = { apiBaseUrl: 'https://api.test', authToken: 'token' } as never
+  const screen = await render(<WidgetFlade html={html} config={config} attachmentId="a1" />)
+  expect(screen.getByTestId('widget-webview')).toBeTruthy()
+  await act(async () => mockStatus('revoked'))
+  expect(screen.queryByTestId('widget-webview')).toBeNull()
+  await screen.unmount()
+  const second = await render(<WidgetFlade html={html} config={config} attachmentId="a1" />)
+  await second.rerender(<WidgetFlade html={html} config={undefined} attachmentId="a1" />)
+  expect(second.queryByTestId('widget-webview')).toBeNull()
+})

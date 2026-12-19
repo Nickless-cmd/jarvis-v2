@@ -7,8 +7,10 @@ Only line-start declarations outside fenced code are protocol. No prose is buffe
 from __future__ import annotations
 
 import re
+import secrets
 
 from core.services.code_answer_boundary import LineQuoting
+from core.services.flade_stream_gate import _DEGRADERET
 
 _MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
 #: Kald der afslutter en tur uden at være arbejde: et svar foran dem er stadig turens sidste svar.
@@ -123,6 +125,44 @@ class WorkContentProjection:
         self.hollow_floor: int | None = None
         #: 'none' | 'open' | 'closed' — det oprindelige svarspans identitet gennem parseren.
         self.answer_span_state = 'none'
+        #: Én post pr. markør i den tekst der er på vej ind, i strømorden: fladens
+        #: identitet, eller None for en markør uden. Bindes til blokken den lander i.
+        self.flade_koe: list[dict | None] = []
+        self._markoerer: dict[int, int] = {}
+        #: Identitet reserveret til den tekstblok der FØDES næste gang (se ``tekst_blok_id``).
+        self._naeste_blok_id: str | None = None
+
+    def tekst_blok_id(self) -> str:
+        """Identiteten på den tekstblok næste tekst lander i.
+
+        Er en tekstblok åben, er det dens id. Ellers reserveres et id som den
+        blok der fødes næste gang får — også når ekko-filteret holder teksten
+        tilbage, så streamen kan stemple det på sin wire-blok FØR blokken findes.
+        """
+        if self.text_index is not None and self.text_index < len(self.blocks):
+            aaben = self.blocks[self.text_index].get('blok_id')
+            if aaben:
+                return str(aaben)
+        if self._naeste_blok_id is None:
+            self._naeste_blok_id = f"blk_{secrets.token_urlsafe(12)}"
+        return self._naeste_blok_id
+
+    def _bind_flader(self, index: int) -> None:
+        """Bind nyankomne markører til netop denne blok (``nr`` = plads I blokken).
+
+        Tælles på blokkens samlede tekst, så en markør delt over to stykker
+        (ekko-filteret holder linjer tilbage) stadig bindes præcis én gang.
+        """
+        block = self.blocks[index]
+        antal = block['text'].count(_DEGRADERET)
+        for nr in range(self._markoerer.get(index, 0), antal):
+            flade = self.flade_koe.pop(0) if self.flade_koe else None
+            if flade:
+                # Bindingen bærer sin bloks identitet: reparationen finder blokken
+                # på den, ikke på hvilken liste den tilfældigvis står i.
+                block.setdefault('flade_bindinger', []).append(
+                    {**flade, 'nr': nr, **({'blok_id': block['blok_id']} if block.get('blok_id') else {})})
+        self._markoerer[index] = antal
 
     def _stamp(self, block: dict) -> dict:
         if self.round_key:
@@ -158,7 +198,9 @@ class WorkContentProjection:
                 block['text'] += text
             else:
                 self.text_index = len(self.blocks)
-                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
+                blok_id, self._naeste_blok_id = self._naeste_blok_id or f"blk_{secrets.token_urlsafe(12)}", None
+                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase, 'blok_id':blok_id}))
+            self._bind_flader(self.text_index)
 
     def _graense_sat(self) -> bool:
         """Er turens svargrænse allerede etableret? Den første markør vinder."""
@@ -219,9 +261,10 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
+        from core.services.tool_client_projection import project_tool_arguments
         self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
             'name':str(function.get('name') or call.get('name') or 'tool'),
-            'input':arguments if isinstance(arguments, dict) else {}}))
+            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {})}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:
@@ -268,6 +311,8 @@ class WorkContentProjection:
         open_len = mark[2] if len(mark) > 2 else None
         self.answer_span_state = mark[3] if len(mark) > 3 else self.answer_span_state
         del self.blocks[count:]
+        self.flade_koe.clear()
+        self._markoerer = {i: n for i, n in self._markoerer.items() if i < count}
         if (open_len is not None and text_index is not None and text_index < len(self.blocks)
                 and self.blocks[text_index].get('type') == 'text'):
             self.blocks[text_index]['text'] = str(self.blocks[text_index].get('text', ''))[:open_len]

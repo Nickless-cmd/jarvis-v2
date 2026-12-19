@@ -274,8 +274,19 @@ def _recent_transcript_section(
         _tool_hist_cap = int(getattr(_ls_render(), "tool_result_history_max_chars", 1500))
     except Exception:
         _tool_hist_cap = 1500
+    from core.services.agentic_checkpoints import _classified_source_restricted as _model_projection_enabled
+    _model_projection = _model_projection_enabled()
     for index, item in enumerate(window):
         raw_role = item["role"]
+        if raw_role == "tool" and _model_projection:
+            lines.append("Internal tool result: Resultatet kan ikke bruges i et synligt svar.")
+            continue
+        if raw_role == "approval_request" and _model_projection:
+            lines.append("Godkendelsesudfald kan ikke verificeres.")
+            continue
+        if raw_role != "user" and _model_projection:
+            lines.append("Et tidligere svar kan ikke verificeres.")
+            continue
         if raw_role == "user":
             role = "User"
         elif raw_role == "tool":
@@ -468,6 +479,8 @@ def _build_structured_transcript_messages(
     _cold_floor = _cold_floor_for(session_id) if _cold_on else 0
     _collapse_on = _round_collapse_enabled()
     _cold_run: list[str] = []   # buffer: konsekutive COLD tool-navne
+    from core.services.agentic_checkpoints import _classified_source_restricted as _model_projection_enabled
+    _model_projection = _model_projection_enabled()
     merged: list[dict[str, str]] = []
     for index, item in enumerate(window):
         raw_role = str(item.get("role") or "")
@@ -494,6 +507,9 @@ def _build_structured_transcript_messages(
         # (handlingen skete aldrig), og netop dét skal naeste tur vide — ellers
         # kan den finde paa at koere den igen som om intet var sket.
         if raw_role == "approval_request":
+            if _model_projection:
+                merged.append({"role": "user", "content": "Godkendelsesudfald kan ikke verificeres."})
+                continue
             _udfald = _approval_udfald(item)
             if _udfald == "pending":
                 continue
@@ -511,6 +527,12 @@ def _build_structured_transcript_messages(
         # actual tool messages — apply it only there. User/assistant text
         # gets normal whitespace normalization and the per-role cap below.
         raw_content = str(item.get("content") or "")
+        if raw_role == "tool" and _model_projection:
+            raw_content = "Resultatet kan ikke bruges i et synligt svar."
+        elif raw_role != "user" and _model_projection:
+            # Old assistant prose may paraphrase tool values; its source set is
+            # unknown. Keep a truthful placeholder until source-bound replay.
+            raw_content = "Et tidligere svar kan ikke verificeres."
         _mid = int(item.get("id", 0) or 0) if raw_role == "tool" else 0
         _is_cold_tool = bool(
             raw_role == "tool" and _cold_on and _mid and _mid <= _cold_floor
@@ -621,7 +643,7 @@ def _build_structured_transcript_messages(
             # reasoning_content fra prior assistant-turns sendes med tilbage.
             # Vi gemmer det nu pr. message i chat_messages.reasoning_content;
             # threades her ind i transcript-output så API'et får det.
-            r_content = str(item.get("reasoning_content") or "").strip()
+            r_content = "" if _model_projection else str(item.get("reasoning_content") or "").strip()
             if r_content:
                 # Capper reasoning ved 2400: Deepseek thinking-mode KRÆVER at
                 # feltet er der (400 uden — se 949712ba), men bryder sig ikke
@@ -638,7 +660,7 @@ def _build_structured_transcript_messages(
             # role/content/created_at, saa markeringen baeres eksplicit over —
             # ellers laeses en tabt tur som bevaret i naeste gennemloeb.
             for _felt in ("reasoning_provenance", "reasoning_translated"):
-                if _felt in item:
+                if not _model_projection and _felt in item:
                     assistant_msg[_felt] = item[_felt]
             merged.append(assistant_msg)
 
@@ -676,8 +698,10 @@ def _build_structured_transcript_messages(
                 result.append(msg)
                 expected_role = "assistant" if role == "user" else "user"
 
+    # Legacy summaries can paraphrase tool values without source provenance.
+    # Do not replay or create them while either security pilot is active.
     # ── Compact marker injection ───────────────────────────────────────────
-    if session_id:
+    if session_id and not _model_projection:
         # Facade-opslag (monkeypatch-søm): tests patcher
         # prompt_contract._get_compact_marker_for_transcript /
         # ._maybe_auto_compact_session og forventer at denne (udskilte) bygger

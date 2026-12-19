@@ -15,6 +15,11 @@ import { join } from 'path'
  * halve appen for at måle én prop bliver slukket næste gang den er i vejen.
  */
 const kilde = (sti: string) => readFileSync(join(__dirname, sti), 'utf8')
+const chatMedLivscyklus = () => {
+  const screen = kilde('screens/ChatScreen.tsx')
+  expect(screen).toMatch(/useChatLifecycle\(\{[\s\S]*?sessions, stream, routeIntent/)
+  return screen + kilde('screens/useChatLifecycle.ts')
+}
 
 it('App fører kontekst-tallet OP i headerens ring', () => {
   const app = kilde('App.tsx')
@@ -45,21 +50,21 @@ it('code-fladen kan baade aabnes og forlades', () => {
 })
 
 it('ChatScreen spørger faktisk serveren om kontekst-fyldet', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/getContextUsage\(config, sid\)/)
   // Og den melder det op. Et kald uden en modtager er ingen kobling.
   expect(cs).toMatch(/onKontekst\?\.\(brug\)/)
 })
 
 it('ChatScreen giver panelet flade-feltet', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   const panel = cs.slice(cs.indexOf('<SidePanel'))
   expect(panel).toMatch(/kodeTilstand=\{kodeTilstand\}/)
   expect(panel).toMatch(/onSkiftFlade=\{/)
 })
 
 it('komprimér-signalet når helt ud til serveren', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/compactSignal/)
   expect(cs).toMatch(/compactNow\(config, sessions\.activeId\)/)
 })
@@ -67,7 +72,7 @@ it('komprimér-signalet når helt ud til serveren', () => {
 it('en ny samtale i code-fladen faar BAADE desk\'s navn og arten', () => {
   // Navnet, saa den ser ens ud paa begge enheder. Arten, saa den ogsaa
   // HAVNER i code-listen - et navn alene er ikke en markoer.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art\)/)
 })
 
@@ -78,7 +83,7 @@ it('ALLE veje til en ny samtale gaar gennem ÉN funktion der baerer arten', () =
   // til kind='chat' - saa en samtale startet fra kode-fladen havnede i
   // chat-listen uden at nogen havde valgt det. Nu er der én doer, og den
   // husker fladen.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/const opretSession = \(\) =>\s*\n\s*sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art\)/)
   // De tre kaldesteder maa ikke oprette direkte laengere - de skal gennem doen.
   const direkte = cs.match(/sessions\.create\(config\)/g) || []
@@ -99,7 +104,7 @@ it('ALLE fire hentninger spoerger om samme flade', () => {
   // Fire kaldesteder henter sessioner. Glemmer ét af dem arten, ville en
   // omdoebning i code-fladen hente chat-listen tilbage - og samtalen ville
   // se ud som om den forsvandt.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   const kald = cs.match(/sessions\.refresh\(config[^)]*\)/g) || []
   expect(kald.length).toBeGreaterThanOrEqual(4)
   expect(kald.every((k) => k.includes('art'))).toBe(true)
@@ -107,13 +112,13 @@ it('ALLE fire hentninger spoerger om samme flade', () => {
 
 it('et fladeskift henter listen OM', () => {
   // Uden det ville man staa i code-fladen med chat-listen foran sig.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/forrigeArt\.current === art/)
   expect(cs).toMatch(/\}, \[art, config\]\)/)
 })
 
 it('ChatScreen henter git-tilstanden — og KUN i code-fladen', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/getGitStatus\(config, ws\.kind, ws\.root\)/)
   // Et subprocess-kald pr. opslag skal ikke koere i chat, hvor tallet
   // hverken vises eller er relevant.
@@ -130,7 +135,7 @@ it('fladen bestemmer mode — ikke «Fuld adgang»-kontakten alene', () => {
   // Vagten matcher kilden, fordi koblingen ER i kilden: BEGGE send-veje skal
   // give fladen med. Glemmer én af dem (offline-outbox'en er den stille), kan
   // den sende chat i en code-samtale — og fejlen er usynlig i UI'et.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   const kald = cs.match(/tilStreamFelter\(chatCfg[^)]*\)/g) || []
   expect(kald.length).toBeGreaterThanOrEqual(2)
   expect(kald.every((k) => k.includes('kodeTilstand'))).toBe(true)
@@ -139,12 +144,12 @@ it('fladen bestemmer mode — ikke «Fuld adgang»-kontakten alene', () => {
 it('der er INGEN diff-badge over komponisten laengere', () => {
   // Bjoern: «i stedet for badge over composer skal +xx -xx flyttes til de
   // inline tool resultater». Tallene bor nu dér hvor arbejdet staar.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).not.toMatch(/DiffBadge/)
 })
 
 it('code-headeren faar titel og git meldt OP', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/onKodeKontekst\?\.\(\{ titel: aktivTitel, git \}\)/)
   const app = kilde('App.tsx')
   expect(app).toMatch(/onKodeKontekst=\{setKodeKontekst\}/)
@@ -153,7 +158,7 @@ it('code-headeren faar titel og git meldt OP', () => {
 })
 
 it('billed-feltet aabner DENNE samtales billeder', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/onOpenBilleder=\{/)
   expect(cs).toMatch(/<BillederScreen\s+sessionId=\{sessions\.activeId \?\? ''\}/)
 })
@@ -161,7 +166,7 @@ it('billed-feltet aabner DENNE samtales billeder', () => {
 it('fladen gendannes FOER sessionen', () => {
   // Saetter man sessionen foerst, staar man et oejeblik i chat-fladen med en
   // code-samtale og en chat-liste - praecis den modstrid Bjoern beskrev.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   // Ankeret er `loadLastSession(` — ikke `loadLastSession()`: 18/10-2026 fik
   // kaldet et argument (fladen hvis spor skal læses), og et anker der kræver
   // den tomme parentes fældede testen på en ændring der var rigtig. Det er
@@ -176,7 +181,7 @@ it('fladeskiftet tager den rigtige samtale med — ikke den man kom fra', () => 
   // Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
   // chatview ikk til enten den sidste aktive session i chat mode eller ny chat
   // skærmen». Effekten hentede kun listen; `activeId` stod urørt.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   const start = cs.indexOf('const forrigeArt = useRef(art)')
   expect(start).toBeGreaterThan(-1)
   const blok = cs.slice(start, start + 1200)
@@ -199,14 +204,14 @@ it('samtalens art spoerges KUN naar fladen er uvist', () => {
   // Er fladen gemt, er den brugerens eget valg. Skifter man bevidst til chat
   // med en code-samtale aaben og lukker appen, skal den aabne i chat igen -
   // ikke hoppe tilbage til code.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/if \(plads\.kode === null\) onSkiftFlade\?\.\(s\.kind === 'code'\)/)
   // ... og en gemt flade saettes uden at spoerge.
   expect(cs).toMatch(/if \(plads\.kode !== null && plads\.kode !== kodeTilstand\) onSkiftFlade\?\.\(plads\.kode\)/)
 })
 
 it('fladen gemmes ogsaa naar man skifter UDEN at skifte samtale', () => {
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/saveLastSession\(sessions\.activeId, kodeTilstand\)/)
   expect(cs).toMatch(/\}, \[sessions\.activeId, kodeTilstand\]\)/)
 })
@@ -215,14 +220,14 @@ it('git-tilstanden pulser HURTIGERE mens der streames', () => {
   // Bjoern: badgen skal vises «fra foerste aendring». Arbejdstraeet aendrer
   // sig praecis mens han arbejder og naesten aldrig ellers, saa en fast puls
   // er enten for langsom eller for dyr.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/setInterval\(hent, arbejder \? 4_000 : 20_000\)/)
 })
 
 it('og henter ÉN gang til naar streamen slutter', () => {
   // Det sidste vaerktoejskald kan skrive efter det sidste tick. Hentningen
   // kommer af at `arbejder` staar i afhaengighederne.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/\}, \[config, kodeTilstand, arbejder, ws\.kind, ws\.root\]\)/)
 })
 
@@ -232,7 +237,7 @@ it('kontekst-ringen vises KUN i code-fladen', () => {
   const app = kilde('App.tsx')
   expect(app).toMatch(/kontekst=\{mode === 'snak' && kodeTilstand \? kontekst : null\}/)
   // ... og saa skal den heller ikke HENTES i chat.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/if \(!config \|\| !sid \|\| !kodeTilstand\) \{ onKontekst\?\.\(null\); return \}/)
 })
 
@@ -240,7 +245,7 @@ it('titlen i headeren AABNER workspace-vaelgeren', () => {
   const app = kilde('App.tsx')
   expect(app).toMatch(/onTrykTitel=\{\(\) => setWorkspaceSignal/)
   expect(app).toMatch(/workspaceSignal=\{workspaceSignal\}/)
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/if \(workspaceSignal > 0\) setWsAaben\(true\)/)
   expect(cs).toMatch(/<WorkspacePicker/)
 })
@@ -248,14 +253,14 @@ it('titlen i headeren AABNER workspace-vaelgeren', () => {
 it('et valg gemmes PAA sessionen, ikke kun lokalt', () => {
   // Ellers ville det vaere glemt naeste gang appen aabnede - og desk ville
   // aldrig faa det at vide.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/saetSessionWorkspace\(config, sessions\.activeId, kind, root\)/)
 })
 
 it('sessionens eget workspace vinder ved gendannelse', () => {
   // Uden det ville headeren vise «repo» for en samtale der i virkeligheden
   // koerer paa Bjoerns egen computer.
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/setWs\(\{ kind: s\.workspace_kind, root: s\.workspace_root \}\)/)
 })
 
@@ -279,7 +284,7 @@ it('baggrundsjobs sidder i tre-prik menuen — og KUN i code', () => {
   const app = kilde('App.tsx')
   expect(app).toMatch(/onJobs=\{\(\) => setJobsSignal/)
   expect(app).toMatch(/jobsSignal=\{jobsSignal\}/)
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).toMatch(/if \(jobsSignal > 0\) setJobsAaben\(true\)/)
   expect(cs).toMatch(/<JobsPanel/)
 })
@@ -291,7 +296,7 @@ it('koerende vaerktoejer staar INLINE i traaden, ikke som et kort ved siden af',
   const r = kilde('lib/streamReducer.ts')
   expect(r).toMatch(/foreloebig: \{/)
   expect(r).not.toMatch(/liveSteps/)
-  const cs = kilde('screens/ChatScreen.tsx')
+  const cs = chatMedLivscyklus()
   expect(cs).not.toMatch(/LiveToolCard/)
   // ... og raekken bruger serverens EGEN etiket.
   const ml = kilde('components/MessageList.tsx')

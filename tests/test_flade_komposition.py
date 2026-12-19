@@ -54,6 +54,15 @@ def test_teksten_deler_sig_om_markoeren() -> None:
     assert tekster == ["Før", "efter"]
 
 
+def test_gentaget_markoer_monterer_kun_en_flade() -> None:
+    ud, rest = _monter_paa_plads(
+        [{"type": "text", "text": "A ⟦flade:a1⟧ B ⟦flade:a1⟧ C"}], [_flade("a1")],
+    )
+    assert _typer(ud).count("file:a1") == 1
+    assert rest == []
+    assert "".join(b["text"] for b in ud if b.get("type") == "text").replace(" ", "") == "ABC"
+
+
 def test_ukendt_id_bliver_staaende() -> None:
     """En flade der stille forsvinder er værre end en synlig fejl."""
     blokke = [{"type": "text", "text": "A ⟦flade:findes_ikke⟧ B"}]

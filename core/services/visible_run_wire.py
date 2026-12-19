@@ -70,12 +70,28 @@ def explicit_answer_stream(function):
                 if event == "delta":
                     payload = json.loads(raw)
                     run_id = str(payload.get("run_id") or run_id)
+                    # The terminal delivery gate already sanitized this data
+                    # and its surface offsets refer to these exact bytes.
+                    if payload.get("delivery") == "terminal":
+                        yield chunk
+                        continue
                     before = scanner.rejected
-                    for part in encode(scanner.feed(str(payload.get("delta") or "")), payload):
+                    source_text = str(payload.get("delta") or "")
+                    parts = scanner.feed(source_text)
+                    if 'flade_release' in payload and (
+                        len(parts) != 1 or parts[0] != ('text', source_text)
+                    ):
+                        # Offsets belong to the exact source frame, not text
+                        # buffered or rewritten by the declaration scanner.
+                        payload = {key: value for key, value in payload.items() if key != 'flade_release'}
+                    for part in encode(parts, payload):
                         yield part
                     if scanner.rejected > before:
                         logger.info("answer-declaration-rejected: work_opening run=%s", run_id)
                     continue
+                if event == "delivery_committed":
+                    for part in encode(scanner.flush(), {"type": "delta", "run_id": run_id}):
+                        yield part
                 if event == "done":
                     for part in encode(scanner.flush(), {"type": "delta", "run_id": run_id}):
                         yield part

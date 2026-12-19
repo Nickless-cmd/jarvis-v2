@@ -199,7 +199,12 @@ class WorkContentProjection:
             else:
                 self.text_index = len(self.blocks)
                 blok_id, self._naeste_blok_id = self._naeste_blok_id or f"blk_{secrets.token_urlsafe(12)}", None
-                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase, 'blok_id':blok_id}))
+                # The marker is the authoritative first visible-answer boundary.
+                # Preserve it in the saved block so a later terminal delivery
+                # cannot move already displayed answers back into the work fold.
+                first_answer = phase == 'final_answer' and not self._graense_sat()
+                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase, 'blok_id':blok_id,
+                                                **({'code_answer_start': True} if first_answer else {})}))
             self._bind_flader(self.text_index)
 
     def _graense_sat(self) -> bool:

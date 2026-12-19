@@ -56,6 +56,11 @@ def _live_udgivne_blokke(tool_use_id: str, allerede_sendt: set[str]) -> list[dic
         noegle = str(b.get("attachment_id") or b.get("url") or b.get("filename") or "")
         if b == {'type': 'text', 'text': 'MCP App er midlertidigt utilgængelig.'}:
             noegle = '__mcp_app_unavailable__'
+        elif noegle:
+            # Persistence retains the same reference when distinct tool calls
+            # publish it at different points. Send those same occurrences live;
+            # suppress only a repeat observation of the same call and reference.
+            noegle = json.dumps([str(b.get('tool_use_id') or ''), noegle], ensure_ascii=True)
         if not noegle or noegle in allerede_sendt:
             continue
         allerede_sendt.add(noegle)

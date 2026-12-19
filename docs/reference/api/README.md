@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22241 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22242 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -71,8 +71,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22241 functions/
 - [`core.services.34`](core.services.34.md) — `temporal_narrative` … `tool_result_binding_store`
 - [`core.services.35`](core.services.35.md) — `tool_result_store` … `verification_gate_telemetry`
 - [`core.services.36`](core.services.36.md) — `versioneret_json_svar` … `visible_round_identity`
-- [`core.services.37`](core.services.37.md) — `visible_run_abandonment` … `visible_tool_exec`
-- [`core.services.38`](core.services.38.md) — `visible_tool_labels` … `world_model_signal_tracking`
+- [`core.services.37`](core.services.37.md) — `visible_run_abandonment` … `visible_tool_echo`
+- [`core.services.38`](core.services.38.md) — `visible_tool_exec` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

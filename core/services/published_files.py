@@ -210,6 +210,10 @@ def as_blocks(poster: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "type": _bloktype(mime),
             "filename": navn,
             "mime_type": mime or "application/octet-stream",
+            # Publication records that the artifact exists; it is not the
+            # authoritative answer delivery. Preserve the same fact in live
+            # and saved blocks so the presentation can distinguish the two.
+            "delivery": "published",
         }
         if p.get("tool_use_id"):
             blok["tool_use_id"] = str(p["tool_use_id"])

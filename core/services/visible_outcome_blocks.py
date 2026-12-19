@@ -165,8 +165,9 @@ def _monter_paa_plads(
             foer = tekst[sidste:m.start()]
             if foer.strip():
                 dele.append({**b, "text": foer})
-            dele.append(fil)
-            brugte.add(aid)
+            if aid not in brugte:
+                dele.append(fil)
+                brugte.add(aid)
             brugt_her = True
             sidste = m.end()
 

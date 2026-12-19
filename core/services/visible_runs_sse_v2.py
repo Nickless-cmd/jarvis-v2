@@ -920,6 +920,12 @@ async def translate_to_v2(
                         logger.info("code-answer-start: EXPLICIT run=%s", _state["run_id"])
 
                 elif event_name == "delta":
+                    # The legacy flat transcript needs an explicit separator;
+                    # v2 already separates rounds into blocks. Rendering this
+                    # synthetic delta creates a transient block with no saved
+                    # counterpart and can steal the following block's identity.
+                    if payload.get("round_separator") is True and not _state["text_block_open"]:
+                        continue
                     await _emit_message_start_if_needed()
                     await _close_thinking_block_if_open()  # tanke færdig → nu svaret
                     _lev = payload.get("delivery")

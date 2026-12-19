@@ -72,6 +72,8 @@ export interface FladePraesentation {
   sessionId: string
   beskedId: string
   instans: string
+  /** Positionsbaseret stemme-identitet (række 83) når blokken ikke har et blokId. */
+  stemmeInstans?: string
 }
 export const FladePraesentationContext = createContext<FladePraesentation | undefined>(undefined)
 
@@ -115,6 +117,7 @@ export function NativeRichBlock({
   hostMessageIsStreaming = false,
   fallbackNode = null,
   fladeInstans = '',
+  fladeStemmeInstans = '',
   renderSource,
 }: {
   code: string
@@ -124,6 +127,8 @@ export function NativeRichBlock({
   fallbackNode?: ReactNode
   /** Beskedens blok-identitet — fladens plads blandt beskedens flader. */
   fladeInstans?: string
+  /** Positionsbaseret fallback der kun må bære stemmen, ikke revisioner. */
+  fladeStemmeInstans?: string
   renderSource?: { turn: string; blockIndex: number; start: number; end: number }
 }) {
   // DIL lag 4. Et nyt program der fejler lader det SIDST VIRKENDE stå.
@@ -201,7 +206,11 @@ export function NativeRichBlock({
           <FladePraesentationContext.Provider
             value={
               ydrePraesentation
-                ? { ...ydrePraesentation, instans: fladeInstans || ydrePraesentation.instans }
+                ? {
+                    ...ydrePraesentation,
+                    instans: fladeInstans || ydrePraesentation.instans,
+                    stemmeInstans: fladeStemmeInstans || fladeInstans || ydrePraesentation.instans,
+                  }
                 : undefined
             }
           >

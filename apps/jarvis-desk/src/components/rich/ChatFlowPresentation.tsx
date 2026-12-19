@@ -211,7 +211,7 @@ export function ChatFlowPresentation({
   // kan være kompakt.
   const inlineQuestions = retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
-  const pauseApprovals = blocks.filter((block) => block.type === 'routine_pause_approval')
+  const pauseApprovals = blocks.filter((block) => block?.type === 'routine_pause_approval')
   // These blocks are created only by the verified stream/history contract.
   const registeredCards = retainedWork.filter((block) =>
     block.type === 'tool_use' && block.registeredPresentation === true)

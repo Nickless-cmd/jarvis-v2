@@ -101,11 +101,14 @@ export function FladeVaerktoejer({
   const identitet = praesentation
     ? { sessionId: praesentation.sessionId, beskedId: praesentation.beskedId, instans: praesentation.instans }
     : undefined
+  // Stemmen er ikke en revision: den må hvile på blokkens position i en frossen
+  // besked (række 83), mens revisioner kræver et ægte blokId.
+  const stemmeInstans = praesentation?.stemmeInstans ?? praesentation?.instans ?? ''
   const kanStemme = Boolean(
-    fladeStemmer && identitet?.sessionId && identitet?.beskedId && identitet?.instans,
+    fladeStemmer && identitet?.sessionId && identitet?.beskedId && stemmeInstans,
   )
   const aktuelStemme: MessageVote | null = kanStemme && identitet
-    ? (fladeStemmer?.votes[identitet.beskedId]?.[identitet.instans] ?? null)
+    ? (fladeStemmer?.votes[identitet.beskedId]?.[stemmeInstans] ?? null)
     : null
 
   const [historik, setHistorik] = useState<FladeRevisionPost[]>([])
@@ -224,10 +227,10 @@ export function FladeVaerktoejer({
   }
 
   const stemFlade = async (ny: MessageVote) => {
-    if (!fladeStemmer || !identitet?.beskedId || !identitet?.instans) return
+    if (!fladeStemmer || !identitet?.beskedId || !stemmeInstans) return
     setKonflikt(null)
     const rev = historik[0]?.revision ?? 0
-    const ok = await fladeStemmer.stem(identitet.beskedId, identitet.instans, ny, rev, spec.type)
+    const ok = await fladeStemmer.stem(identitet.beskedId, stemmeInstans, ny, rev, spec.type)
     if (!ok) setKonflikt('Kunne ikke gemme flade-stemme.')
   }
 

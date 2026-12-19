@@ -148,6 +148,7 @@ async function koerFlade(navn, sessionId, erKode) {
   const fejlLog = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
   page.on('console', (m) => { if (m.type() === 'error') fejlLog.push(`console: ${m.text()}`) })
+  page.on('response', (r) => { if (r.status() >= 400) fejlLog.push(`http ${r.status()}: ${r.url()}`) })
   const out = { fejlLog }
   try {
     await aabn(page, erKode, sessionId)
@@ -213,6 +214,7 @@ async function koerFejl(navn, sessionId, erKode) {
   const ack = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
   page.on('console', (m) => { if (m.type() === 'error') fejlLog.push(`console: ${m.text()}`) })
+  page.on('response', (r) => { if (r.status() >= 400) fejlLog.push(`http ${r.status()}: ${r.url()}`) })
   page.on('response', (r) => {
     if (!r.url().includes('/chat/render-ack')) return
     let outcome = null

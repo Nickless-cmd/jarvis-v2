@@ -121,7 +121,9 @@ describe('streamafslutning (33 og 37)', () => {
     const slider = await view.findByRole('slider', { name: /Timer/ }, { timeout: 4000 })
     slider.focus()
     expect(slider).toHaveFocus()
-    const prose = () => Array.from(view.container.querySelectorAll('.chat-flow-answer p')).map(p => p.textContent)
+    // Fladens status-linje («Revisionshistorik er midlertidigt utilgængelig»)
+    // er flade-chrome, ikke prosa — den sættes asynkront af revisionseffekten.
+    const prose = () => Array.from(view.container.querySelectorAll('.chat-flow-answer p:not([role="status"])')).map(p => p.textContent)
     const before = prose()
     expect(before.join('')).toContain('Før: æøå 🙂.')
     state = streamReducer(state, { type: 'content_block_stop', index: 0 })

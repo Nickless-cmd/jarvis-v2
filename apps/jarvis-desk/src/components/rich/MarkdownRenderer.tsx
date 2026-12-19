@@ -72,6 +72,8 @@ const FladeStreamingContext = createContext(false)
  *  rammer ikke memo-sammenligningen, så fladen kan få sin identitet uden at
  *  hele beskeden mister sin genbrug. */
 const FladeBlokContext = createContext<string | undefined>(undefined)
+/** Positionsbaseret id pr. blok — kun til flade-stemmer (række 83) når `blokId` mangler. */
+const FladeStemmeBlokContext = createContext<string | undefined>(undefined)
 type RenderSource = { turn: string; blockIndex: number; base: number; text: string }
 const RenderSourceContext = createContext<RenderSource | null>(null)
 
@@ -126,6 +128,7 @@ function Pre({ children, node }: {
   // Fladens plads blandt beskedens flader — uden den kan to identiske flader
   // i samme besked ikke skelnes, og de ville dele historik.
   const blokId = useContext(FladeBlokContext)
+  const stemmeFallback = useContext(FladeStemmeBlokContext)
   const source = useContext(RenderSourceContext)
   if (!isValidElement(children)) return <pre>{children}</pre>
   const props = children.props as { className?: string; children?: unknown }
@@ -203,6 +206,9 @@ function Pre({ children, node }: {
         hostMessageIsStreaming={streaming}
         fallbackNode={fallbackNode}
         fladeInstans={blokId && node?.position?.start?.line ? `${blokId}#L${node.position.start.line}` : ''}
+        fladeStemmeInstans={(blokId ?? stemmeFallback) && node?.position?.start?.line
+          ? `${blokId ?? stemmeFallback}#L${node.position.start.line}`
+          : ''}
         renderSource={renderSource}
       />
     )
@@ -579,7 +585,7 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId, ackTurn, streamIndex }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId, fladeStemmeFallback, ackTurn, streamIndex }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
@@ -597,6 +603,8 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   bevarBlokke?: boolean
   /** Code Mode: beskedens blok-identitet — se `GlobalAst`. */
   blokId?: string
+  /** Positionsbaseret id der KUN må bære flade-stemmen (række 83), aldrig revisioner. */
+  fladeStemmeFallback?: string
   ackTurn?: string
   streamIndex?: number
 }) {
@@ -666,20 +674,20 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
   if (bevarBlokke) {
     return (
-      <FladeBlokContext.Provider value={blokId}>
+      <FladeBlokContext.Provider value={blokId}><FladeStemmeBlokContext.Provider value={fladeStemmeFallback}>
         <RenderSourceContext.Provider value={source && enforceStructure(md) === md ? source : null}>
           <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
         </RenderSourceContext.Provider>
-      </FladeBlokContext.Provider>
+      </FladeStemmeBlokContext.Provider></FladeBlokContext.Provider>
     )
   }
   if (!blokke) {
     return (
-      <FladeBlokContext.Provider value={blokId}>
+      <FladeBlokContext.Provider value={blokId}><FladeStemmeBlokContext.Provider value={fladeStemmeFallback}>
         <RenderSourceContext.Provider value={source && enforceStructure(md) === md ? source : null}>
           <MarkdownBlok md={md} />
         </RenderSourceContext.Provider>
-      </FladeBlokContext.Provider>
+      </FladeStemmeBlokContext.Provider></FladeBlokContext.Provider>
     )
   }
   // Kun den SIDSTE blok er levende — de øvrige er frosne og færdige. Det er
@@ -690,7 +698,7 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   const noterEjer = blokke.findIndex((b) => blokEjerNoter(b))
   const positions = source ? mapMarkdownParts(md, blokke) : null
   return (
-    <FladeBlokContext.Provider value={blokId}>
+    <FladeBlokContext.Provider value={blokId}><FladeStemmeBlokContext.Provider value={fladeStemmeFallback}>
       {blokke.map((b, i) => {
         const mapped = source && positions && enforceStructure(b) === b ? { ...source, base: positions[i]! } : null
         return <RenderSourceContext.Provider key={i} value={mapped}>
@@ -698,7 +706,7 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
             hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
         </RenderSourceContext.Provider>
       })}
-    </FladeBlokContext.Provider>
+    </FladeStemmeBlokContext.Provider></FladeBlokContext.Provider>
   )
 }
 

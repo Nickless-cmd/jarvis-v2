@@ -1065,14 +1065,14 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-heatmap-gitter { display: grid; gap: 2px; align-items: center; max-width: 620px; }
 .native-heatmap-akse { color: var(--fg-3); font-size: 0.7em; text-align: center; font-variant-numeric: tabular-nums; }
 .native-heatmap-navn { color: var(--fg-2); font-size: 0.82em; padding-right: 6px; white-space: nowrap; }
-.native-heatmap-celle { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
+.native-heatmap-celle { display: block; aspect-ratio: 1; border-radius: var(--radius-xs); background: var(--accent); }
 .native-heatmap-celle.er-tom { background: var(--bg-3); opacity: 0.5; }
 .native-board-kolonner { display: flex; gap: 10px; align-items: flex-start; overflow-x: auto; }
-.native-board-kolonne { flex: 1 1 0; min-width: 150px; background: var(--bg-2); border-radius: 10px; padding: 8px; }
+.native-board-kolonne { flex: 1 1 0; min-width: 150px; background: var(--bg-2); border-radius: var(--radius-md); padding: 8px; }
 .native-board-hoved { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--fg-2); font-size: 0.86em; font-weight: 600; }
 .native-board-hoved output { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .native-board-poster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.native-board-post { background: var(--bg-1); border-radius: 6px; padding: 6px 8px; font-size: 0.9em; }
+.native-board-post { background: var(--bg-1); border-radius: var(--radius-sm); padding: 6px 8px; font-size: 0.9em; }
 .native-board-post small { display: block; color: var(--fg-3); font-size: 0.86em; margin-top: 2px; }
 .native-board-tom { margin: 0; color: var(--fg-3); font-size: 0.84em; }
 /* Fjerde bølge (19/12-2026): tjekliste · søgetabel · kalender · netværk · kort */
@@ -1088,7 +1088,7 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-searchtable-tom { margin: 0; color: var(--fg-3); font-size: 0.88em; }
 .native-calendar-gitter { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; max-width: 420px; }
 .native-calendar-ugedag { color: var(--fg-3); font-size: 0.7em; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; padding-bottom: 2px; }
-.native-calendar-dag { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 38px; padding: 4px 2px; border-radius: 6px; background: var(--bg-2); }
+.native-calendar-dag { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 38px; padding: 4px 2px; border-radius: var(--radius-sm); background: var(--bg-2); }
 .native-calendar-dag.er-maerket { background: color-mix(in srgb, var(--accent) 18%, var(--bg-2)); }
 .native-calendar-tal { color: var(--fg-1); font-size: 0.86em; font-variant-numeric: tabular-nums; }
 .native-calendar-note { color: var(--accent-text); font-size: 0.62em; text-align: center; overflow-wrap: anywhere; line-height: 1.1; }
@@ -1147,8 +1147,8 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-carousel-styring button { padding: 2px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-2); color: var(--fg-1); cursor: pointer; }
 .native-icon-rack { display: flex; align-items: center; gap: 8px; color: var(--fg-1); }
 .native-badge-rack { display: flex; flex-wrap: wrap; gap: 6px; }
-.native-badge-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.82em; font-weight: 600; background: var(--bg-3); color: var(--fg-1); }
-.native-badge-pill--success { background: color-mix(in srgb, var(--ok-fg, #3fb950) 18%, transparent); color: var(--ok-fg, #3fb950); }
+.native-badge-pill { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 0.82em; font-weight: 600; background: var(--bg-3); color: var(--fg-1); }
+.native-badge-pill--success { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .native-badge-pill--warning { background: color-mix(in srgb, var(--warn-fg, #d29922) 18%, transparent); color: var(--warn-fg, #d29922); }
 .native-badge-pill--danger { background: color-mix(in srgb, var(--error-fg, #ff6b6b) 18%, transparent); color: var(--error-fg, #ff6b6b); }
 .native-list-punkter { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }

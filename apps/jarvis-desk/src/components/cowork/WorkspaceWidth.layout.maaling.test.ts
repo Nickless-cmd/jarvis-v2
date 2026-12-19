@@ -16,8 +16,8 @@ describe.skipIf(process.env.RUN_BROWSER_LAYOUT_MEASUREMENT !== '1')('Arbejde-sid
       await page.setContent(`<style>${css}</style><main style="width:1630px"><div class="arbejde-side category-page category-page--wide category-page--workspace-wide"><div class="category-page-content"><div class="mc agentpool">Agent</div></div></div><div class="arbejde-side category-page category-page--wide category-page--workspace-wide"><div class="category-page-content"><div class="cowork-rutiner"><section class="routines-view"><aside>Rutiner</aside><main>Detaljer</main></section></div></div></div></main>`)
       const widths = await page.evaluate(() => Object.fromEntries(['.category-page', '.agentpool', '.cowork-rutiner'].map((selector) => [selector, document.querySelector(selector)!.getBoundingClientRect().width])))
       expect(widths['.category-page']).toBeGreaterThan(1500)
-      expect(widths['.agentpool']).toBeGreaterThan(widths['.category-page'] - 35)
-      expect(widths['.cowork-rutiner']).toBeGreaterThan(widths['.category-page'] - 35)
+      expect(widths['.agentpool']).toBeGreaterThan((widths['.category-page'] ?? 0) - 35)
+      expect(widths['.cowork-rutiner']).toBeGreaterThan((widths['.category-page'] ?? 0) - 35)
     } finally { await browser.close() }
   })
 })

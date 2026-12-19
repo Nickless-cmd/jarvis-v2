@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "chat",
+    "terminal_count": 1,
+    "reload": true,
+    "provider": "synthetic",
+    "online": "stubbed",
+    "offers": 0,
+    "ack_statuses": [],
+    "reduced_motion": false
+  },
+  {
+    "mode": "code",
+    "terminal_count": 1,
+    "reload": true,
+    "provider": "synthetic",
+    "online": "stubbed",
+    "offers": 0,
+    "ack_statuses": [],
+    "reduced_motion": false
+  }
+]

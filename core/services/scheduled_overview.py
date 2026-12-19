@@ -156,7 +156,7 @@ def _norm_ts(value: object) -> str:
         return ""
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
+    except ValueError:  # ulæseligt tidsstempel er en forventet værdi: kalderen bevarer råværdien
         return ""
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
@@ -611,7 +611,7 @@ def tick(
         if conn is not None:
             try:
                 conn.rollback()
-            except Exception:
+            except Exception:  # forbindelsen kan være lukket; rollback-fejlen må ikke sløre den oprindelige
                 pass
         logger.debug("scheduled_overview tick fejlede", exc_info=True)
         return {"status": "error"}
@@ -619,7 +619,7 @@ def tick(
         if conn is not None and connect_factory is not None:
             try:
                 conn.close()
-            except Exception:
+            except Exception:  # forbindelsen kan allerede være lukket — close skal ikke sløre udfaldet
                 pass
 
 
@@ -658,6 +658,6 @@ def build_scheduled_overview_surface() -> dict[str, Any]:
                 + (f", kandidat {delivery}" if delivery else "")
             ),
         }
-    except Exception as exc:
+    except Exception as exc:  # read-only projektion: svar ærligt med fejlen i stedet for at kaste
         return {"active": False, "reason": f"{type(exc).__name__}: {exc}"[:200],
                 "summary": "scheduled_overview: projektion fejlede"}

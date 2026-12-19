@@ -41,16 +41,11 @@ describe('faden arver foldens varighed og kurve', () => {
     expect(r).toMatch(/--fold-kurve:\s*var\(--ease-fold\)/)
   })
 
-  it('chat mode: faden læser variablen, ikke et eget tal', () => {
-    const r = regel(chat, '.chat-flow-round[data-pacing-skjult]')
-    expect(r).toMatch(/transition-duration:\s*var\(--fold-varighed\)/)
-    expect(r).toMatch(/transition-timing-function:\s*var\(--fold-kurve\)/)
-  })
-
-  it('code mode: faden læser variablen, ikke et eget tal', () => {
-    const r = regel(code, '.raekkevisning .rv-arbejdsrunde[data-pacing-skjult]')
-    expect(r).toMatch(/transition-duration:\s*var\(--fold-varighed\)/)
-    expect(r).toMatch(/transition-timing-function:\s*var\(--fold-kurve\)/)
+  it('den fælles rundelinjes ikon og ur følger foldens varighed og kurve', () => {
+    expect(regel(code, '.rv-code-look [data-code-round] .rv-arbejdsikon'))
+      .toMatch(/opacity var\(--fold-varighed\) var\(--fold-kurve\)/)
+    expect(regel(code, '.rv-code-look [data-code-round] .rv-rundeur'))
+      .toMatch(/opacity var\(--fold-varighed\) var\(--fold-kurve\)/)
   })
 
   it('fold-reglen i begge flader læser SAMME variabel som faden', () => {
@@ -62,10 +57,11 @@ describe('faden arver foldens varighed og kurve', () => {
 
   it('den gamle kontrakt må ikke komme tilbage: ingen eget tal i faden', () => {
     const par: Array<[string, string]> = [
-      ['chat', regel(chat, '.chat-flow-round[data-pacing-skjult]')],
-      ['code', regel(code, '.raekkevisning .rv-arbejdsrunde[data-pacing-skjult]')],
+      ['fold', regel(chat, '.chat-flow-gruppe-ydre')],
+      ['rundelinje', regel(code, '.rv-code-look [data-code-round] .rv-arbejdsikon')],
     ]
     for (const [navn, r] of par) {
+      expect(r, `${navn}: reglen mangler`).not.toBe('')
       expect(r, `${navn}: faden har fået sit eget ms-tal igen`).not.toMatch(/transition-duration:\s*\d/)
       expect(r, `${navn}: faden har fået sin egen kurve igen`)
         .not.toMatch(/transition-timing-function:\s*(ease|linear|cubic-bezier)/)

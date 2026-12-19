@@ -583,6 +583,48 @@ def agent_contract_pinned() -> tuple[str, ...]:
     return contract_tool_names_advertised()
 
 
+def flag_gated_pilot_names() -> frozenset[str]:
+    """Navne paa flag-gatede pilot-vaerktoejer hvis flag er AABNE lige nu.
+
+    Konstant i forhold til flagene - ikke til beskeden - saa det laaste saet
+    staar stille fra tur til tur og kun skifter naar et flag skifter.
+
+    Routeren kan ikke finde dem: dens kerne er frekvens-drevet, saa et
+    vaerktoej med nul kald kommer aldrig ind, og en allerede laast session ser
+    det aldrig. Maalt 19/12-2026: `list_my_routines` stod i code-kataloget
+    efter `routine_card_pilot=true`, men 0 af 691 pins indeholdt det, og
+    routerens embedding-udvalg pegede paa andre. De flettes derfor ind i
+    LAASEN af `turens_vaerktoejer`.
+
+    Betingelsen her er den LOESESTE af de to scopes (chat kraever kun
+    `routine_pilot_enabled`, code ogsaa `projection_enabled`). Scope-skringen
+    sker i kalderen, som filtrerer paa det faktiske scope-katalog: et navn der
+    ikke er i kataloget for dette scope, bliver ikke foejet til laasen.
+    """
+    ud: set[str] = set()
+    try:
+        from core.tools.simple_tools import _TOOL_HANDLERS
+        from core.tools.routine_readonly_tool import enabled as routine_pilot_enabled
+        if routine_pilot_enabled():
+            from core.tools.routine_readonly_tool import list_routines
+            if _TOOL_HANDLERS.get("list_my_routines") is list_routines:
+                ud.add("list_my_routines")
+            from core.tools.routine_rename_tool import rename_routine
+            if _TOOL_HANDLERS.get("routine_change") is rename_routine:
+                ud.add("routine_change")
+    except Exception as exc:
+        logger.debug("flag_gated_pilot_names: rutine-flag kunne ikke afgoeres: %s", exc)
+    try:
+        from core.tools.simple_tools import _TOOL_HANDLERS
+        from core.services.routine_pause_run_scope import enabled as pause_enabled
+        from core.tools.routine_pause_producer import prepare_pause
+        if pause_enabled() and _TOOL_HANDLERS.get("prepare_routine_pause") is prepare_pause:
+            ud.add("prepare_routine_pause")
+    except Exception as exc:
+        logger.debug("flag_gated_pilot_names: pause-flag kunne ikke afgoeres: %s", exc)
+    return frozenset(ud)
+
+
 def _faestn_kraevede(
     selected_names: list[str], seen: set[str], by_name: dict[str, dict],
     max_tools: int, user_message: str,

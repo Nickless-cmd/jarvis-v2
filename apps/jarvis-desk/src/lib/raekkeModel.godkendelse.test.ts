@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { opdel, opdelArbejdsrunder } from './raekkeModel'
+import { opdel } from './raekkeModel'
 import type { ContentBlock } from './sseProtocol'
 
 /**
@@ -51,8 +51,8 @@ describe('opdel: godkendelsen hører i arbejdet', () => {
       { type: 'text', text: 'Færdig.' },
     ]
 
-    const { arbejde } = opdel(blokke)
-    const sektioner = opdelArbejdsrunder(arbejde)
+    const { workLines } = opdel(blokke)
+    const sektioner = workLines
     const runder = sektioner.filter((s) => s.slags === 'runde')
 
     // Begge kald ligger i samme runde, fordi intet mellemsvar skiller dem.

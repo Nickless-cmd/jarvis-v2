@@ -222,7 +222,7 @@ export function ChatFlowPresentation({
   // rækkefølgen: i den ordnede flade ligger en sen runde ALTID i sin egen
   // container mellem synteserne, og den bliver der — også efter turen. Før
   // blev den kopieret ind i foldens arbejdslog ved turens slutning, hvor
-  // `opdelArbejdsrunder` smeltede den sammen med de tidlige runder: ved
+  // linjegrupperingen smeltede den sammen med de tidlige runder: ved
   // udfoldning dukkede R1/R2 op som ÉN linje øverst, ikke mellem synteserne.
   //
   // MÅLT 27/11-2026: rettelsen ramte kun den ordnede gren. Filteret havde en
@@ -790,7 +790,7 @@ export function ChatFlowPresentation({
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment}
-                    workingStep={lastPresentedSegment === segment ? workingStep : null} codeLook codeLifecycle />
+                    workingStep={lastPresentedSegment === segment ? workingStep : null} codeLook />
                 </div>
               </div>
             ) : null)}

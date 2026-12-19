@@ -41,7 +41,7 @@ const events: StreamEvent[] = [
 
 const delt = (n: number, faerdig: boolean) => {
   const blokke = liveChatBlokke(events.slice(0, n).reduce(streamReducer, initialStreamState())).filter(Boolean)
-  const o = opdel(blokke, !faerdig, true, true, faerdig)
+  const o = opdel(blokke, !faerdig, faerdig)
   const arbejdeIds = o.arbejde.flatMap((e) => e.slags === 'blok' ? [e.blok] : [])
   const svarKald = o.svarSektioner.flatMap((s) => s.slags === 'runde'
     ? s.elementer.flatMap((e) => e.slags === 'blok' ? [e.blok] : []) : [])

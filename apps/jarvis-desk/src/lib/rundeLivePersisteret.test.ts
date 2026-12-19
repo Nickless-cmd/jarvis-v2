@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { initialStreamState, streamReducer } from './streamReducer'
 import { foldToolResults } from './foldToolResults'
-import { opdel, opdelArbejdsrunder } from './raekkeModel'
+import { opdel } from './raekkeModel'
 import { tildelRunder } from './rundeModel'
 import type { StreamEvent, ContentBlock } from './sseProtocol'
 
@@ -48,7 +48,7 @@ const persisteret = (medNoegler: boolean): ContentBlock[] => foldToolResults([
   { type: 'thinking', text: 't3', seconds: 1, ...(medNoegler ? { round_key: R(2) } : {}) },
 ])
 
-const struktur = (bl: ContentBlock[], faerdig = false) => opdelArbejdsrunder(opdel(bl, true, false, true).arbejde, true, faerdig)
+const struktur = (bl: ContentBlock[], faerdig = false) => opdel(bl, true, faerdig).workLines
   .map((s) => (s.slags === 'runde' ? `runde[${s.elementer.map((e) => (e.slags === 'blok' ? e.blok.type : e.slags)).join(',')}]` : s.slags))
 
 describe('live og persisteret form har samme identitet, kronologi og ejerskab', () => {

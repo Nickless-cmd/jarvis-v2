@@ -15,7 +15,7 @@ describe('owner contract: chronology survives later terminal delivery', () => {
   const before=derive(blocks),after=derive(appended)
   expect(after.segmenter[0]?.nøgle).toBe(before.segmenter[0]?.nøgle)
   expect(after.finalBlocks.filter(b=>b.type==='text').map(b=>b.text)).toEqual(['Answer A','New B','New C'])
-  const split=opdel(appended,false,true,true,false)
+  const split=opdel(appended,false,false)
   expect(split.arbejde.some(e=>e.slags==='mellemsvar'&&e.tekst.includes('Answer A'))).toBe(false)
   expect(split.svar.filter(b=>b.type==='text').map(b=>b.text)).toEqual(['Answer A','New B','New C'])
  })

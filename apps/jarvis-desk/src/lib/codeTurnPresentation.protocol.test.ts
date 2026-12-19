@@ -15,7 +15,7 @@ describe('explicit code protocol supersedes legacy length classification', () =>
     const opening: ContentBlock = { type: 'text', text: 'Checking.', phase: 'final_answer', code_answer_protocol: 1 }
     expect(opdel([opening], true, true).svar).toEqual([])
     const answer: ContentBlock = { type: 'text', text: 'Result.', code_answer_protocol: 1, code_answer_start: true }
-    expect(opdel([opening, answer], false, true).svar).toEqual([answer])
+    expect(opdel([opening, answer], false).svar).toEqual([answer])
   })
   it('keeps even a long legacy-final synthesis in work until the declared answer', () => {
     const work: ContentBlock[] = [
@@ -25,7 +25,7 @@ describe('explicit code protocol supersedes legacy length classification', () =>
     expect(codeAnswerStarted(work)).toBe(false)
     expect(opdel(work, true, true).svar).toEqual([])
     // Server stop can precede the reader reaching the declared boundary.
-    expect(opdel(work, false, false, false, false).svar).toEqual([])
+    expect(opdel(work, false, false).svar).toEqual([])
     const all: ContentBlock[] = [...work,
       { type: 'text', text: '\nOK', phase: 'commentary', code_answer_protocol: 1, code_answer_start: true },
       { type: 'tool_use', id: 'late', name: 'bash', input: {} },

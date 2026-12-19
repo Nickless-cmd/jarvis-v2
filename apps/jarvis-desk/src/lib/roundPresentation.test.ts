@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock } from './sseProtocol'
-import { projectRounds, visibleNodes, type PresentationNode, type RoundPresentation } from './roundPresentation'
+import { projectRounds, type PresentationNode, type RoundPresentation } from './roundPresentation'
 
 const tool = (n: number, id = `t${n}`): ContentBlock =>
   ({ type: 'tool_use', id, name: 'read', input: {}, status: 'done', roundKey: `run:round:${n}` })
@@ -28,6 +28,9 @@ function label(n: PresentationNode, labels: Record<number, string>): string {
   return labels[n.blockIndex] ?? '?'
 }
 const seq = (ns: PresentationNode[], l: Record<number, string>) => ns.map(n => label(n, l)).join(' > ')
+
+/** Det der faktisk vises nu (afgøres af `slotVisible`) — testhjælper, ikke en produktionseksport. */
+const visibleNodes = (p: RoundPresentation): PresentationNode[] => p.nodes.filter(n => n.slotVisible)
 
 describe('roundPresentation — seks-runde golden', () => {
   const { blocks, labels } = golden()

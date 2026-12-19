@@ -106,7 +106,7 @@ function erTankestemme(tekst: string): boolean {
  *    `TANKE_MAKS_TEGN`).
  *
  * Køres EFTER `groupToolRounds` og KUN i chat mode. Code mode har sin egen
- * rækkevisning (`raekkeModel.opdelArbejdsrunder`), hvor synteser bevidst står
+ * rækkevisning (`projectRounds().workLines`), hvor synteser bevidst står
  * frit som `syntese`-sektioner.
  */
 export function mergeActiveItem(blocks: RenderBlock[]): RenderBlock[] {

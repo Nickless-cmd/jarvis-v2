@@ -198,7 +198,8 @@ describe('TurHoved-argumenter — de to flader sammenlignet', () => {
     // aktiv, så uret TÆLLER stadig i den aktive runde — og fryser først når
     // kaldene er færdige. Præmissen («code mode viser uret LIVE i rundelinjen»)
     // holder derfor; vagten matcher nu den faktiske form i stedet for den gamle.
-    expect(tekst).toContain('(codeLifecycle ? frozenSeconds.current : turSekunder)')
+    // Unified Round: `codeLifecycle` er ikke længere et flag; uret følger altid `frozenSeconds`.
+    expect(tekst).toContain('<RullendeUr sek={frozenSeconds.current!} />')
   })
 
   it('skillelinjen er VÆK fra begge flader — ikke længere en forskel', () => {

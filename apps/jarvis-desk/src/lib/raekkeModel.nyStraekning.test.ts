@@ -4,14 +4,14 @@
  * fødder derfor linjen straks. Tænkning midt i en strækning (situation A: kald → tænkning → kald) bufres stadig, så der ikke opstår en separat tænkelinje.
  */
 import { describe, expect, it } from 'vitest'
-import { opdel, opdelArbejdsrunder } from './raekkeModel'
+import { opdel } from './raekkeModel'
 import type { ContentBlock } from './sseProtocol'
 
 const R = (n: number) => `run:round:${n}`
 const tænk = (n: number, seconds?: number): ContentBlock => ({ type: 'thinking', thinking: 'x', roundKey: R(n), ...(seconds != null ? { seconds } : {}) } as ContentBlock)
 const tekst = (n: number, t = 'Syntese'): ContentBlock => ({ type: 'text', text: t, phase: 'commentary', roundKey: R(n), code_answer_protocol: 1 } as ContentBlock)
 const kald = (n: number, id: string): ContentBlock => ({ type: 'tool_use', id, name: 'bash', input: {}, status: 'done', roundKey: R(n), roundComplete: true } as ContentBlock)
-const form = (blokke: ContentBlock[]) => opdelArbejdsrunder(opdel(blokke, true, false, true).arbejde, true, false)
+const form = (blokke: ContentBlock[]) => opdel(blokke, true, false).workLines
   .map((s) => (s.slags === 'runde' ? `runde[${s.elementer.map((e) => (e.slags === 'blok' ? e.blok.type : e.slags)).join(',')}]` : s.slags))
 
 describe('tænkning efter en syntese fødder strækningens linje straks (situation B)', () => {

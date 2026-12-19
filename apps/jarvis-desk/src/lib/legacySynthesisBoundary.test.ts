@@ -29,7 +29,7 @@ describe('production legacy synthesis must stay before the fold', () => {
       expect(answerBoundaryIndex(blocks)).toBe(-1)
       expect(codeAnswerStarted(blocks)).toBe(false)
       expect(projectRounds({ blocks, phase: 'working' }).answerStarted).toBe(false)
-      expect(opdel(blocks, true, false, true).svar).toEqual([])
+      expect(opdel(blocks, true).svar).toEqual([])
       expect(deriveChatFlow({ blocks, finalAnswerStarted: false, status: 'working' }).finalBlocks).toEqual([])
     }
   })
@@ -37,7 +37,7 @@ describe('production legacy synthesis must stay before the fold', () => {
     const blocks = [...work, candidate, terminal]
     expect(answerBoundaryIndex(blocks)).toBe(25)
     expect(codeHasLateWork(blocks)).toBe(false)
-    expect(opdel(blocks, status === 'working', true, true).svar).toEqual([terminal])
+    expect(opdel(blocks, status === 'working').svar).toEqual([terminal])
     const model = deriveChatFlow({ blocks, finalAnswerStarted: true, status })
     expect(model.finalBlocks).toEqual([terminal])
     expect(model.segmenter.filter(s => s.plassering === 'foer').flatMap(s => s.blokke)).toEqual([...work, candidate])
@@ -48,7 +48,7 @@ describe('production legacy synthesis must stay before the fold', () => {
     const blocks = [...work, answer, late, terminal]
     expect(answerBoundaryIndex(blocks)).toBe(work.length)
     expect(codeHasLateWork(blocks)).toBe(true)
-    expect(opdel(blocks, false, true, true).svar).toEqual([answer, late, terminal])
+    expect(opdel(blocks, false).svar).toEqual([answer, late, terminal])
     expect(deriveChatFlow({ blocks, finalAnswerStarted: true, status: 'done' }).finalBlocks).toEqual([answer, terminal])
   })
 })
@@ -58,7 +58,7 @@ it('preserves the terminal boundary through persisted history decoding', () => {
   const persisted = [...work, candidate, terminal].map(b => ({ ...b, round_key: 'roundKey' in b ? b.roundKey : undefined }))
   const decoded = messageToBlocks({ content: '', content_json: persisted })
   expect(decoded.at(-1)).toMatchObject({ delivery: 'terminal', roundKey: 'run:round:12' })
-  expect(opdel(decoded, false, false, true, true).svar).toEqual([terminal])
+  expect(opdel(decoded, false, true).svar).toEqual([terminal])
   expect(deriveChatFlow({ blocks: decoded, finalAnswerStarted: false, status: 'done' }).finalBlocks).toEqual([terminal])
 })
 
@@ -69,8 +69,8 @@ describe('finished turn without answer stamps (message 391973 shape)', () => {
   ]
   it('code mode: closing prose is the answer when finished, work while live', () => {
     const closing = blocks[blocks.length - 1]
-    expect(opdel(blocks, false, false, true, true).svar).toEqual([closing])
-    expect(opdel(blocks, true, false, true, false).svar).toEqual([])
+    expect(opdel(blocks, false, true).svar).toEqual([closing])
+    expect(opdel(blocks, true, false).svar).toEqual([])
   })
   it('chat mode: closing prose becomes finalBlocks only when done', () => {
     const closing = blocks[blocks.length - 1]

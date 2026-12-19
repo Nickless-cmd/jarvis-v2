@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { opdel, opdelArbejdsrunder, turFortalt, turHoved } from './raekkeModel'
+import { opdel, turFortalt } from './raekkeModel'
 import type { ContentBlock } from './sseProtocol'
 import { erBilledVaerktoej } from '../components/rich/ImageGeneration'
 
@@ -31,7 +31,7 @@ describe('opdel', () => {
       tekst('Færdig.'),
     ])
     expect(arbejde.map((e) => e.slags)).toEqual(['blok', 'mellemsvar', 'blok'])
-    expect(arbejde[1]).toEqual({ slags: 'mellemsvar', tekst: 'Den svarer 200. Nu henter jeg kataloget.' })
+    expect(arbejde[1]).toMatchObject({ slags: 'mellemsvar', tekst: 'Den svarer 200. Nu henter jeg kataloget.' })
     expect(svar).toEqual([tekst('Færdig.')])
   })
 
@@ -321,7 +321,7 @@ describe('opdel', () => {
   })
 
   it('er tom for en tom besked', () => {
-    expect(opdel([])).toEqual({ arbejde: [], svar: [], svarSektioner: [], kald: 0, sekunder: 0 })
+    expect(opdel([])).toEqual({ arbejde: [], workLines: [], svar: [], svarSektioner: [], kald: 0, sekunder: 0 })
   })
 
   it('lader runder efter foldet vaere RUNDER i svarSektioner, ikke loese blokke', () => {
@@ -359,21 +359,6 @@ describe('opdel', () => {
   })
 })
 
-describe('turHoved', () => {
-  it('skriver sekunder, ikke «a while» (Bjørn 22/9-2026)', () => {
-    expect(turHoved(9, 90)).toBe('Thought for 90s · 9 tool calls')
-  })
-  it('bøjer ental', () => {
-    expect(turHoved(1, 7)).toBe('Thought for 7s · 1 tool call')
-  })
-  it('siger ikke «0s» når der ikke blev tænkt', () => {
-    expect(turHoved(2, 0)).toBe('Worked · 2 tool calls')
-  })
-  it('lader «0 tool calls» være — en tur der kun tænkte har ikke et kald at tælle', () => {
-    expect(turHoved(0, 12)).toBe('Thought for 12s')
-  })
-})
-
 describe('turFortalt', () => {
   it('siger Arbejdet og turen — ikke en opremsning af værktøjer', () => {
     // Bjørn 15/11-2026: «denne generiske dele af hoved når det er foldet skal
@@ -397,42 +382,39 @@ describe('turFortalt', () => {
   })
 })
 
-describe('opdelArbejdsrunder', () => {
+describe('arbejdslinjer (afledt af projektionen)', () => {
   it('bevarer synteser mellem foldbare værktøjsrunder', () => {
-    const { arbejde } = opdel([
+    const { workLines: sektioner } = opdel([
       tekst('Jeg finder filen.'), kald('read_file'), kald('grep'),
       tekst('Jeg retter fejlen.'), kald('edit_file'),
       tekst('Rettet.'),
     ])
-    const sektioner = opdelArbejdsrunder(arbejde)
     expect(sektioner.map((s) => s.slags)).toEqual(['syntese', 'runde', 'syntese', 'runde'])
-    expect(sektioner[0]).toEqual({ slags: 'syntese', tekst: 'Jeg finder filen.' })
+    // Syntesen bærer sin stabile nøgle (projektionen stempler altid identitet).
+    expect(sektioner[0]).toMatchObject({ slags: 'syntese', tekst: 'Jeg finder filen.' })
     expect(sektioner[1]).toMatchObject({ slags: 'runde' })
-    expect(sektioner[2]).toEqual({ slags: 'syntese', tekst: 'Jeg retter fejlen.' })
+    expect(sektioner[2]).toMatchObject({ slags: 'syntese', tekst: 'Jeg retter fejlen.' })
     expect(sektioner[3]).toMatchObject({ slags: 'runde' })
     expect(sektioner.filter((s) => s.slags === 'runde').map((s) => s.elementer.length)).toEqual([2, 1])
   })
 
   it('bruger en neutral fallback når Jarvis ikke selv skrev en arbejdslinje', () => {
-    const { arbejde } = opdel([kald('read_file'), kald('bash'), tekst('Færdig.')])
-    expect(opdelArbejdsrunder(arbejde)).toEqual([{
-      slags: 'runde',
-      elementer: arbejde,
-    }])
+    const { arbejde, workLines } = opdel([kald('read_file'), kald('bash'), tekst('Færdig.')])
+    expect(workLines).toEqual([{ slags: 'runde', elementer: arbejde }])
   })
 
   it('bevarer tanke og progress i den værktøjsrunde de tilhører', () => {
     const p: ContentBlock = { type: 'progress', tool_use_id: 'read_file', parent_tool_use_id: null, message: 'Læser', status: 'running' }
-    const { arbejde } = opdel([tekst('Jeg læser.'), tanke(2), kald('read_file'), p, tekst('Svar.')])
-    const runde = opdelArbejdsrunder(arbejde)[1]
+    const runde = opdel([tekst('Jeg læser.'), tanke(2), kald('read_file'), p, tekst('Svar.')]).workLines[1]
     expect(runde?.slags).toBe('runde')
     if (runde?.slags !== 'runde') throw new Error('forventede en arbejdsrunde')
     expect(runde.elementer.map((e) => e.slags)).toEqual(['blok', 'blok', 'spor'])
   })
 
-  it('laver ikke en tom arbejdsrunde af en tanke uden værktøjskald', () => {
-    const { arbejde } = opdel([tanke(3), tekst('Jeg læser filen.'), kald('read_file'), tekst('Svar.')])
-    expect(opdelArbejdsrunder(arbejde).map((s) => s.slags)).toEqual(['enkelt', 'syntese', 'runde'])
+  // NY KONTRAKT (Unified Round): én gruppering for begge modes. Tænkning er en del af en runde i
+  // begge, så en tanke før en syntese danner sin egen rundelinje i stedet for et løst element.
+  it('en tanke uden værktøjskald er en rundelinje (samme kontrakt i Chat og Code)', () => {
+    expect(opdel([tanke(3), tekst('Jeg læser filen.'), kald('read_file'), tekst('Svar.')]).workLines.map((s) => s.slags)).toEqual(['runde', 'syntese', 'runde'])
   })
 })
 

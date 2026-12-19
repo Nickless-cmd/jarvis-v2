@@ -89,6 +89,11 @@ export type NativeSpec =
   // bevis er en påstand. Skabelonen sparer den komposition jeg ellers bygger
   // som box + stats + timeline hver gang jeg rapporterer en leverance.
   | { type: 'leverance-status'; title: string; items: Array<{ label: string; status: 'leveret' | 'igang' | 'blokeret' | 'naeste'; bevis: string }> }
+  // Tredje bølge (19/12-2026): gauge · heatmap · board. Tre typer der ikke fandtes
+  // i nogen standard — bygget her. Hver har en gren i guarden og i begge klienter.
+  | { type: 'gauge'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
+  | { type: 'heatmap'; title: string; xLabels: string[]; rows: Array<{ label: string; values: Array<number | null> }> }
+  | { type: 'board'; title: string; columns: Array<{ label: string; items: Array<{ title: string; detail: string }> }> }
   // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
   // `beslutningsvalg` er genveje over de primitive typer, så jeg kan vælge et
   // færdigt produkt ved navn i stedet for at komponere. De har bevidst INGEN
@@ -109,6 +114,12 @@ const TABLE_MAX_RAEKKER = 100
 const CHART_MAX_SERIER = 4
 const CHART_MAX_PUNKTER = 40
 const TREE_MAX_DYBDE = 8
+// Tredje bølge (19/12-2026). Skal matche `_GAUGE_MAX_ITEMS` m.fl. i guarden.
+const GAUGE_MAX_ITEMS = 4
+const HEATMAP_MAX_RAEKKER = 12
+const HEATMAP_MAX_KOLONNER = 24
+const BOARD_MAX_KOLONNER = 5
+const BOARD_MAX_POSTER = 20
 
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
@@ -177,6 +188,39 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, value, max, detail: text(x.detail, 240) }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return items.length ? { type, title, items } : null
+  }
+  if (type === 'gauge') {
+    const items = list(raw.items, GAUGE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      const value = tal(x.value)
+      const max = tal(x.max) ?? 100
+      if (!label || value === null || max <= 0) return null
+      return { label, value, max, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'heatmap') {
+    const xLabels = (Array.isArray(raw.xLabels) ? raw.xLabels : []).map((l) => text(l, 20)).slice(0, HEATMAP_MAX_KOLONNER)
+    const rows = list(raw.rows, HEATMAP_MAX_RAEKKER).map((r) => {
+      const label = text(r.label, 60)
+      const values = (Array.isArray(r.values) ? r.values : [])
+        .slice(0, HEATMAP_MAX_KOLONNER)
+        .map((v) => tal(v))
+      if (!label || !values.some((v) => v !== null)) return null
+      return { label, values }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return rows.length ? { type, title, xLabels, rows } : null
+  }
+  if (type === 'board') {
+    const columns = list(raw.columns, BOARD_MAX_KOLONNER).map((k) => {
+      const label = text(k.label, 60)
+      if (!label) return null
+      const items = list(k.items, BOARD_MAX_POSTER).map((p) => ({
+        title: text(p.title, 160), detail: text(p.detail, 240),
+      })).filter((p) => p.title)
+      return { label, items }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return columns.length ? { type, title, columns } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)

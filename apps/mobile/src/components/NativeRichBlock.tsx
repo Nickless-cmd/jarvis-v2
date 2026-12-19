@@ -74,6 +74,10 @@ export type NativeSpec =
   // kopier må ikke drive fra hinanden, ellers ser den samme flade forskellig ud
   // alt efter hvilken app den åbnes i.
   | { type: 'leverance-status'; title: string; items: Array<{ label: string; status: 'leveret' | 'igang' | 'blokeret' | 'naeste'; bevis: string }> }
+  // Tredje bølge (19/12-2026): gauge · heatmap · board — samme kontrakt som desk.
+  | { type: 'gauge'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
+  | { type: 'heatmap'; title: string; xLabels: string[]; rows: Array<{ label: string; values: Array<number | null> }> }
+  | { type: 'board'; title: string; columns: Array<{ label: string; items: Array<{ title: string; detail: string }> }> }
 
 const text = (v: unknown, max = 500) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const tal = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -90,6 +94,12 @@ const TABLE_MAX_RAEKKER = 100
 const CHART_MAX_SERIER = 4
 const CHART_MAX_PUNKTER = 40
 const TREE_MAX_DYBDE = 8
+// Tredje boelge (19/12-2026). Skal matche desk og guarden.
+const GAUGE_MAX_ITEMS = 4
+const HEATMAP_MAX_RAEKKER = 12
+const HEATMAP_MAX_KOLONNER = 24
+const BOARD_MAX_KOLONNER = 5
+const BOARD_MAX_POSTER = 20
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
@@ -159,6 +169,39 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       return { label, value, max, detail: text(x.detail, 240) }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return items.length ? { type, title, items } : null
+  }
+  if (type === 'gauge') {
+    const items = list(raw.items, GAUGE_MAX_ITEMS).map((x) => {
+      const label = text(x.label, 120)
+      const value = tal(x.value)
+      const max = tal(x.max) ?? 100
+      if (!label || value === null || max <= 0) return null
+      return { label, value, max, detail: text(x.detail, 240) }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return items.length ? { type, title, items } : null
+  }
+  if (type === 'heatmap') {
+    const xLabels = (Array.isArray(raw.xLabels) ? raw.xLabels : []).map((l) => text(l, 20)).slice(0, HEATMAP_MAX_KOLONNER)
+    const rows = list(raw.rows, HEATMAP_MAX_RAEKKER).map((r) => {
+      const label = text(r.label, 60)
+      const values = (Array.isArray(r.values) ? r.values : [])
+        .slice(0, HEATMAP_MAX_KOLONNER)
+        .map((v) => tal(v))
+      if (!label || !values.some((v) => v !== null)) return null
+      return { label, values }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return rows.length ? { type, title, xLabels, rows } : null
+  }
+  if (type === 'board') {
+    const columns = list(raw.columns, BOARD_MAX_KOLONNER).map((k) => {
+      const label = text(k.label, 60)
+      if (!label) return null
+      const items = list(k.items, BOARD_MAX_POSTER).map((p) => ({
+        title: text(p.title, 160), detail: text(p.detail, 240),
+      })).filter((p) => p.title)
+      return { label, items }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return columns.length ? { type, title, columns } : null
   }
   if (type === 'quote') {
     const body = text(raw.text, 2000)
@@ -536,6 +579,55 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
       </View>
     })}
+  </View>
+  if (spec.type === 'gauge') return <View accessibilityLabel={spec.title || 'Måler'} style={styles.card}>{heading}
+    <View style={styles.gaugeRaekke}>{spec.items.map((x, i) => {
+      const pct = Math.max(0, Math.min(100, (x.value / x.max) * 100))
+      const r = 38, omkreds = 2 * Math.PI * r
+      return <View key={`${x.label}-${i}`} style={styles.gaugePost}>
+        <Svg viewBox="0 0 100 100" width={92} height={92}>
+          <Circle cx="50" cy="50" r={r} fill="none" stroke={theme.color.bg2} strokeWidth={10} />
+          <Circle cx="50" cy="50" r={r} fill="none" stroke={theme.color.accent} strokeWidth={10}
+            strokeDasharray={`${(pct / 100) * omkreds} ${omkreds}`} strokeLinecap="round" transform="rotate(-90 50 50)" />
+          <SvgText x="50" y="56" textAnchor="middle" fill={theme.color.fg1} fontSize="20">{`${Math.round(pct)}%`}</SvgText>
+        </Svg>
+        <Text style={styles.strong}>{x.label}</Text>
+        <Text style={styles.muted}>{`${x.value} / ${x.max}`}</Text>
+        {x.detail ? <Text style={styles.muted}>{x.detail}</Text> : null}
+      </View>
+    })}</View>
+  </View>
+  if (spec.type === 'heatmap') {
+    const alle = spec.rows.flatMap((r) => r.values).filter((v): v is number => v !== null)
+    const min = alle.length ? Math.min(...alle) : 0
+    const maks = alle.length ? Math.max(...alle) : 0
+    const spaend = maks - min || 1
+    const kolonner = Math.max(1, ...spec.rows.map((r) => r.values.length), spec.xLabels.length)
+    return <View accessibilityLabel={spec.title || 'Varmekort'} style={styles.card}>{heading}
+      {spec.xLabels.length > 0 && <View style={styles.heatRaekke}>
+        <Text style={styles.heatNavn} />
+        {Array.from({ length: kolonner }, (_, i) => <Text key={`x${i}`} style={styles.heatAkse}>{spec.xLabels[i] ?? ''}</Text>)}
+      </View>}
+      {spec.rows.map((r, ri) => <View key={`${r.label}-${ri}`} style={styles.heatRaekke}>
+        <Text style={styles.heatNavn}>{r.label}</Text>
+        {Array.from({ length: kolonner }, (_, ci) => {
+          const v = r.values[ci]
+          if (v === null || v === undefined) return <View key={ci} style={[styles.heatCelle, styles.heatTom]} />
+          return <View key={ci} style={[styles.heatCelle, { opacity: 0.18 + 0.82 * ((v - min) / spaend) }]} />
+        })}
+      </View>)}
+    </View>
+  }
+  if (spec.type === 'board') return <View accessibilityLabel={spec.title || 'Tavle'} style={styles.card}>{heading}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <View style={styles.boardRaekke}>{spec.columns.map((k, i) => <View key={`${k.label}-${i}`} style={styles.boardKolonne}>
+        <View style={styles.boardHoved}><Text style={styles.strong}>{k.label}</Text><Text style={styles.muted}>{k.items.length}</Text></View>
+        {k.items.map((p, j) => <View key={`${p.title}-${j}`} style={styles.boardPost}>
+          <Text style={styles.strong}>{p.title}</Text>
+          {p.detail ? <Text style={styles.muted}>{p.detail}</Text> : null}
+        </View>)}
+      </View>)}</View>
+    </ScrollView>
   </View>
   if (spec.type === 'quote') return <View accessibilityLabel={spec.title || 'Citat'} style={styles.quote}>{heading}
     <Text style={styles.quoteTekst}>{spec.text}</Text>
@@ -1054,6 +1146,18 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   progressHoved: { flexDirection: 'row', justifyContent: 'space-between', gap: t.spacing.sm },
   progressBjaelke: { height: 7, borderRadius: 4, backgroundColor: t.color.bg2, overflow: 'hidden' },
   progressFyld: { height: 7, borderRadius: 4, backgroundColor: t.color.accent },
+  // Tredje boelge (19/12-2026): gauge · heatmap · board
+  gaugeRaekke: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md },
+  gaugePost: { alignItems: 'center', gap: 4, minWidth: 100 },
+  heatRaekke: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  heatNavn: { width: 56, color: t.color.fg2, fontSize: 12 },
+  heatAkse: { flex: 1, color: t.color.fg3, fontSize: 10, textAlign: 'center' },
+  heatCelle: { flex: 1, aspectRatio: 1, borderRadius: 2, backgroundColor: t.color.accent },
+  heatTom: { backgroundColor: t.color.bg2, opacity: 0.5 },
+  boardRaekke: { flexDirection: 'row', gap: t.spacing.sm, alignItems: 'flex-start' },
+  boardKolonne: { width: 150, gap: 6, padding: 8, borderRadius: t.radius.md, backgroundColor: t.color.bg2 },
+  boardHoved: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  boardPost: { padding: 6, borderRadius: 6, backgroundColor: t.color.bg1 },
   // quote: venstrekant i stedet for citationstegn — et uddrag, ikke pynt.
   quote: { marginVertical: t.spacing.xs, paddingLeft: t.spacing.md, borderLeftWidth: 3, borderColor: t.color.line, gap: 4 },
   quoteTekst: { color: t.color.fg1, fontStyle: 'italic', lineHeight: 21 },

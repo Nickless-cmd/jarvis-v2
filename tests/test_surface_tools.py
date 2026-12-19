@@ -149,7 +149,7 @@ def test_stats_bygges_med_sine_items():
 
 # --- Udvidet blokordforråd (18 af 21 bladtyper, 4/12-2026) ----------------
 
-ALLE_21_BLADTYPER = frozenset(
+ALLE_BLADTYPER = frozenset(
     {
         "box",
         "callout",
@@ -172,6 +172,9 @@ ALLE_21_BLADTYPER = frozenset(
         "timeline",
         "tool",
         "tree",
+        "gauge",
+        "heatmap",
+        "board",
     }
 )
 
@@ -283,6 +286,40 @@ NYE_FLADE_CASES: list[tuple[str, str, dict]] = [
             ],
         },
     ),
+    (
+        "gauge",
+        "gauge",
+        {
+            "title": "Kvote",
+            "items": [
+                {"label": "Ugen", "value": 79, "max": 100, "detail": "af 100"},
+            ],
+        },
+    ),
+    (
+        "heatmap",
+        "heatmap",
+        {
+            "title": "Cache-hit",
+            "xLabels": ["00", "06", "12"],
+            "rows": [
+                {"label": "man", "values": [10, 40, 90]},
+                {"label": "tir", "values": [5, None, 70]},
+            ],
+        },
+    ),
+    (
+        "board",
+        "board",
+        {
+            "title": "Opgaver",
+            "columns": [
+                {"label": "paused", "items": [{"title": "Kortlæg"}]},
+                {"label": "failed", "items": [{"title": "Dyk"}]},
+                {"label": "pending", "items": [{"title": "Test"}]},
+            ],
+        },
+    ),
 ]
 
 EKSISTERENDE_FLADE_PAYLOADS: dict[str, dict] = {
@@ -311,10 +348,10 @@ def _extract_json_from_blok(blok: str) -> dict:
     return json.loads(indre)
 
 
-def test_alle_21_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
-    assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_21_BLADTYPER
+def test_alle_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
+    assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_BLADTYPER
     assert VALGBARE_FLADER.isdisjoint(UDELADTE_FLADER)
-    assert len(VALGBARE_FLADER) == 18
+    assert len(VALGBARE_FLADER) == 21
     assert set(UDELADTE_FLADER) == {"box", "tabs", "tool"}
     for flade, grund in UDELADTE_FLADER.items():
         assert grund.strip(), f"mangler begrundelse for udeladt flade: {flade}"
@@ -385,6 +422,9 @@ def test_hver_valgbar_flade_validerer_rent_i_guarden():
         ("diff", 1, "diff"),
         ("control", 1, "control"),
         ("form", 1, "form"),
+        ("gauge", 1, "gauge"),
+        ("heatmap", 2, "heatmap"),
+        ("board", 2, "board"),
     ],
 )
 def test_ny_flade_uden_indhold_returnerer_router_beslutning(
@@ -410,6 +450,9 @@ def test_ny_flade_uden_indhold_returnerer_router_beslutning(
         ("diff", 0),
         ("control", 0),
         ("form", 0),
+        ("gauge", 0),
+        ("heatmap", 1),
+        ("board", 1),
     ],
 )
 def test_ny_flade_under_taerskel_giver_prosa(opgave: str, antal: int):

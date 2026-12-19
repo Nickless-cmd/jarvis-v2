@@ -1052,6 +1052,29 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-progress-bjaelke { height: 7px; margin-top: 5px; border-radius: var(--radius-cirkel); background: var(--bg-3); overflow: hidden; }
 .native-progress-bjaelke > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur-fast) var(--ease-out); }
 .native-progress-post small { display: block; margin-top: 4px; color: var(--fg-3); font-size: 0.88em; }
+/* Tredje bølge (19/12-2026): gauge · heatmap · board */
+.native-gauge-raekke { display: flex; flex-wrap: wrap; gap: 18px; }
+.native-gauge-post { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 104px; }
+.native-gauge-svg { width: 96px; height: 96px; }
+.native-gauge-bane { fill: none; stroke: var(--bg-3); stroke-width: 10; }
+.native-gauge-bue { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; }
+.native-gauge-tal { fill: var(--fg-1); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.native-gauge-hoved { display: flex; gap: 8px; color: var(--fg-2); font-size: 0.9em; }
+.native-gauge-hoved output { color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.native-gauge-post small { color: var(--fg-3); font-size: 0.84em; text-align: center; }
+.native-heatmap-gitter { display: grid; gap: 2px; align-items: center; max-width: 620px; }
+.native-heatmap-akse { color: var(--fg-3); font-size: 0.7em; text-align: center; font-variant-numeric: tabular-nums; }
+.native-heatmap-navn { color: var(--fg-2); font-size: 0.82em; padding-right: 6px; white-space: nowrap; }
+.native-heatmap-celle { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
+.native-heatmap-celle.er-tom { background: var(--bg-3); opacity: 0.5; }
+.native-board-kolonner { display: flex; gap: 10px; align-items: flex-start; overflow-x: auto; }
+.native-board-kolonne { flex: 1 1 0; min-width: 150px; background: var(--bg-2); border-radius: 10px; padding: 8px; }
+.native-board-hoved { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--fg-2); font-size: 0.86em; font-weight: 600; }
+.native-board-hoved output { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.native-board-poster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.native-board-post { background: var(--bg-1); border-radius: 6px; padding: 6px 8px; font-size: 0.9em; }
+.native-board-post small { display: block; color: var(--fg-3); font-size: 0.86em; margin-top: 2px; }
+.native-board-tom { margin: 0; color: var(--fg-3); font-size: 0.84em; }
 /* quote: venstrekant i stedet for citationstegn, saa den laeses som et uddrag
  * og ikke som dekorativ typografi. */
 .native-quote { margin: 10px 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); }

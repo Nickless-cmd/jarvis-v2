@@ -764,6 +764,62 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       </div>
     })}</div>
   </section>
+  if (spec.type === 'gauge') return <section className="native-rich native-gauge" aria-label={spec.title || 'Måler'}>
+    <Heading title={spec.title} />
+    <div className="native-gauge-raekke">{spec.items.map((x, i) => {
+      const pct = Math.max(0, Math.min(100, (x.value / x.max) * 100))
+      const r = 38, omkreds = 2 * Math.PI * r
+      const straek = (pct / 100) * omkreds
+      return <div className="native-gauge-post" key={`${x.label}-${i}`}>
+        <svg viewBox="0 0 100 100" className="native-gauge-svg" role="img"
+          aria-label={`${x.label}: ${x.value} af ${x.max} (${Math.round(pct)} %)`}>
+          <circle cx="50" cy="50" r={r} className="native-gauge-bane" />
+          <circle cx="50" cy="50" r={r} className="native-gauge-bue"
+            strokeDasharray={`${straek} ${omkreds - straek}`} transform="rotate(-90 50 50)" />
+          <text x="50" y="55" textAnchor="middle" className="native-gauge-tal">{Math.round(pct)}%</text>
+        </svg>
+        <div className="native-gauge-hoved"><span>{x.label}</span><output>{x.value} / {x.max}</output></div>
+        {x.detail && <small>{x.detail}</small>}
+      </div>
+    })}</div>
+  </section>
+  if (spec.type === 'heatmap') {
+    const alle = spec.rows.flatMap((r) => r.values).filter((v): v is number => v !== null)
+    const min = alle.length ? Math.min(...alle) : 0
+    const maks = alle.length ? Math.max(...alle) : 0
+    const spaend = maks - min || 1
+    const kolonner = Math.max(1, ...spec.rows.map((r) => r.values.length), spec.xLabels.length)
+    return <section className="native-rich native-heatmap" aria-label={spec.title || 'Varmekort'}>
+      <Heading title={spec.title} />
+      <div className="native-heatmap-gitter" style={{ gridTemplateColumns: `minmax(52px, auto) repeat(${kolonner}, minmax(10px, 1fr))` }}>
+        {spec.xLabels.length > 0 && <>
+          <span />
+          {Array.from({ length: kolonner }, (_, i) => <span key={`x${i}`} className="native-heatmap-akse">{spec.xLabels[i] ?? ''}</span>)}
+        </>}
+        {spec.rows.map((r, ri) => <div className="native-heatmap-raekke" key={`${r.label}-${ri}`} style={{ display: 'contents' }}>
+          <span className="native-heatmap-navn">{r.label}</span>
+          {Array.from({ length: kolonner }, (_, ci) => {
+            const v = r.values[ci]
+            if (v === null || v === undefined) return <span key={ci} className="native-heatmap-celle er-tom" />
+            const andel = (v - min) / spaend
+            return <span key={ci} className="native-heatmap-celle" style={{ opacity: 0.18 + 0.82 * andel }}
+              title={`${r.label} ${spec.xLabels[ci] ?? ci}: ${v}`} />
+          })}
+        </div>)}
+      </div>
+    </section>
+  }
+  if (spec.type === 'board') return <section className="native-rich native-board" aria-label={spec.title || 'Tavle'}>
+    <Heading title={spec.title} />
+    <div className="native-board-kolonner">{spec.columns.map((k, i) => <div className="native-board-kolonne" key={`${k.label}-${i}`}>
+      <div className="native-board-hoved"><span>{k.label}</span><output>{k.items.length}</output></div>
+      {k.items.length === 0
+        ? <p className="native-board-tom">ingen</p>
+        : <ul className="native-board-poster">{k.items.map((p, j) => <li key={`${p.title}-${j}`} className="native-board-post">
+            <span>{p.title}</span>{p.detail && <small>{p.detail}</small>}
+          </li>)}</ul>}
+    </div>)}</div>
+  </section>
   if (spec.type === 'quote') return <blockquote className="native-rich native-quote" aria-label={spec.title || 'Citat'}>
     <Heading title={spec.title} /><p>{spec.text}</p>
     {spec.source && (spec.href

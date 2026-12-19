@@ -159,6 +159,27 @@ _UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
         grund_ok="brugeren skal prøve kombinationer med valg/til-fra/skyder lokalt",
         grund_prosa="formularflade kræver mindst ét bundet felt",
     ),
+    "gauge": _UdvidetFladeRegel(
+        flade="gauge",
+        navn="måler",
+        min_antal=1,
+        grund_ok="{antal} radialt mål — ét tal mod en grænse skal aflæses",
+        grund_prosa="målerflade kræver mindst ét tal med en grænse",
+    ),
+    "heatmap": _UdvidetFladeRegel(
+        flade="heatmap",
+        navn="varmekort",
+        min_antal=2,
+        grund_ok="{antal} rækker i et gitter — tæthed på tværs af tid",
+        grund_prosa="varmekort kræver mindst to rækker; her er {antal}",
+    ),
+    "board": _UdvidetFladeRegel(
+        flade="board",
+        navn="tavle",
+        min_antal=2,
+        grund_ok="{antal} kolonner — poster fordelt på tilstande",
+        grund_prosa="tavle kræver mindst to kolonner; her er {antal}",
+    ),
 }
 
 # Alle 18 bladtyper der kan nås gennem `vaelg_flade` (8 i `decide_surface` + 10 her).
@@ -189,9 +210,15 @@ def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
     """Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`."""
     if not isinstance(indhold, dict):
         return 0
-    if opgave in {"facts", "progress", "tree"}:
+    if opgave in {"facts", "progress", "tree", "gauge"}:
         items = indhold.get("items")
         return len(items) if isinstance(items, list) else 0
+    if opgave == "heatmap":
+        rows = indhold.get("rows")
+        return len(rows) if isinstance(rows, list) else 0
+    if opgave == "board":
+        cols = indhold.get("columns")
+        return len(cols) if isinstance(cols, list) else 0
     if opgave == "quote":
         txt = indhold.get("text")
         return 1 if isinstance(txt, str) and txt.strip() else 0
@@ -477,6 +504,9 @@ _INDHOLD_BESKRIVELSE = (
     "chart {title?, kind?: line|bar, xLabels?: [string], series: [{name?, values: [number]}]} (1-4 series, 2-40 finite numbers each); "
     "tree {title?, items: [{name, kind?: dir|file, depth?: 0..8, note?}]} (max 60, name required, int depth 0-8); "
     "diff {title?, path?, old?, new?} (old or new non-empty string required); "
+    "gauge {title?, items: [{label, value: number, max?: number, detail?}]} (max 4, finite number value, max > 0 default 100); "
+    "heatmap {title?, xLabels?: [string], rows: [{label, values: [number|null]}]} (max 12 rows, 24 cols; null = tom celle); "
+    "board {title?, columns: [{label, items: [{title, detail?}]}]} (max 5 columns, 20 cards each); "
     "control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} "
     "(max 8, >=1 slider with min < max; chat view on desk, always on mobile); "
     "form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | "
@@ -536,6 +566,9 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "diff",
                             "control",
                             "form",
+                            "gauge",
+                            "heatmap",
+                            "board",
                             "numbers",
                             "flow",
                             "interactive",
@@ -560,6 +593,9 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "diff = before/after line diff on code or text (diff). "
                             "control = local numeric slider(s) updating calculated text without server round-trip (control). "
                             "form = local interactive slider/select/toggle form updating text without server round-trip (form). "
+                            "gauge = 1-4 radial meters: one number against a limit (gauge). "
+                            "heatmap = grid of numbers across time (heatmap). "
+                            "board = kanban columns with cards (board). "
                             "numbers = complex chart needing matplotlib drawing tool (vis_graf). "
                             "flow = architecture/process diagram needing Mermaid tool (render_mermaid). "
                             "adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves "

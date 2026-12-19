@@ -120,6 +120,14 @@ _CHART_MAX_PUNKTER = 40
 _CONTROL_MAX_FELTER = 8
 _FORM_MAX_FELTER = 10
 _TREE_MAX_DYBDE = 8
+#: Tredje bølge (19/12-2026): gauge · heatmap · board. Tallene er de samme som
+#: `GAUGE_MAX_ITEMS` m.fl. i desk og mobil — en guard der ikke kender loftet
+#: erklærer fladen «ok» og lader klienten klippe uden at nogen ser det.
+_GAUGE_MAX_ITEMS = 4
+_HEATMAP_MAX_RAEKKER = 12
+_HEATMAP_MAX_KOLONNER = 24
+_BOARD_MAX_KOLONNER = 5
+_BOARD_MAX_POSTER = 20
 
 
 from core.services.jarvis_ui_format import (  # compatibility re-exports
@@ -626,6 +634,85 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", fejl or ["progress har ingen brugbare items"]
         if len(alle) > 8:
             fejl.append(f"progress har {len(alle)} items, kun 8 vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "gauge":
+        alle = data.get("items") if isinstance(data.get("items"), list) else []
+        brugbare = 0
+        for i, x in enumerate(alle):
+            if not isinstance(x, dict):
+                fejl.append(f"gauge item {i} er ikke et objekt")
+                continue
+            maks = x.get("max")
+            if not _tekst(x.get("label")):
+                fejl.append(f"gauge item {i} mangler label")
+            elif not _endeligt_tal(x.get("value")):
+                fejl.append(f"gauge item {i} mangler et gyldigt value")
+            elif maks is not None and (not _endeligt_tal(maks) or maks <= 0):
+                fejl.append(f"gauge item {i} har ulovligt max")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["gauge har ingen brugbare items"]
+        if len(alle) > _GAUGE_MAX_ITEMS:
+            fejl.append(f"gauge har {len(alle)} items, kun {_GAUGE_MAX_ITEMS} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "heatmap":
+        raekker = data.get("rows") if isinstance(data.get("rows"), list) else []
+        if not raekker:
+            return "død", ["heatmap mangler rows"]
+        brugbare = 0
+        for i, r in enumerate(raekker):
+            if not isinstance(r, dict):
+                fejl.append(f"heatmap række {i} er ikke et objekt")
+                continue
+            vaerdier = r.get("values") if isinstance(r.get("values"), list) else []
+            if len(vaerdier) > _HEATMAP_MAX_KOLONNER:
+                fejl.append(f"heatmap række {i} har {len(vaerdier)} kolonner, kun {_HEATMAP_MAX_KOLONNER} vises")
+            if not _tekst(r.get("label")):
+                fejl.append(f"heatmap række {i} mangler label")
+            elif not any(_endeligt_tal(v) for v in vaerdier):
+                fejl.append(f"heatmap række {i} har ingen gyldige tal")
+            else:
+                brugbare += 1
+        if not brugbare:
+            return "død", fejl or ["heatmap har ingen brugbare rækker"]
+        if len(raekker) > _HEATMAP_MAX_RAEKKER:
+            fejl.append(f"heatmap har {len(raekker)} rækker, kun {_HEATMAP_MAX_RAEKKER} vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "board":
+        kolonner = data.get("columns") if isinstance(data.get("columns"), list) else []
+        if not kolonner:
+            return "død", ["board mangler columns"]
+        brugbare = 0
+        for i, k in enumerate(kolonner):
+            if not isinstance(k, dict):
+                fejl.append(f"board kolonne {i} er ikke et objekt")
+                continue
+            poster = k.get("items") if isinstance(k.get("items"), list) else []
+            if not _tekst(k.get("label")):
+                fejl.append(f"board kolonne {i} mangler label")
+                continue
+            gyldige = 0
+            for j, p in enumerate(poster):
+                if not isinstance(p, dict):
+                    fejl.append(f"board kolonne {i} post {j} er ikke et objekt")
+                elif not _tekst(p.get("title")):
+                    fejl.append(f"board kolonne {i} post {j} mangler title")
+                else:
+                    gyldige += 1
+            if len(poster) > _BOARD_MAX_POSTER:
+                fejl.append(f"board kolonne {i} har {len(poster)} poster, kun {_BOARD_MAX_POSTER} vises")
+            if poster and not gyldige:
+                fejl.append(f"board kolonne {i} har ingen brugbare poster")
+            else:
+                brugbare += gyldige
+        if not brugbare:
+            return "død", fejl or ["board har ingen brugbare poster"]
+        if len(kolonner) > _BOARD_MAX_KOLONNER:
+            fejl.append(f"board har {len(kolonner)} kolonner, kun {_BOARD_MAX_KOLONNER} vises")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "quote":

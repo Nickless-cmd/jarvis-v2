@@ -19,6 +19,9 @@ export const KATALOG: Record<string, unknown> = {
   diff: { type: 'diff', title: 'Ændring', path: 'a.ts', old: 'a', new: 'b' },
   'leverance-status': { type: 'leverance-status', title: 'Leverance', items: [{ label: 'Rapport', status: 'leveret', bevis: 'fil:1' }] },
   location: { type: 'location', title: 'Her', address: 'København', latitude: 55.6, longitude: 12.5 },
+  gauge: { type: 'gauge', title: 'Kvote', items: [{ label: 'Ugen', value: 79, max: 100 }] },
+  heatmap: { type: 'heatmap', title: 'Cache-hit', xLabels: ['00', '06', '12'], rows: [{ label: 'man', values: [10, 40, 90] }, { label: 'tir', values: [5, null, 70] }] },
+  board: { type: 'board', title: 'Opgaver', columns: [{ label: 'paused', items: [{ title: 'Kortlæg' }] }, { label: 'failed', items: [{ title: 'Dyk' }] }, { label: 'pending', items: [{ title: 'Test' }] }] },
 }
 
 export const HELE_KATALOG: Record<string, unknown> = {

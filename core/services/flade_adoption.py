@@ -43,6 +43,7 @@ _KENDTE_TYPER = frozenset({
     "scene", "box", "tabs", "keyvalue", "progress", "quote", "code", "table",
     "chart", "form", "tree", "diff", "leverance-status", "fil-diff",
     "maaling-over-tid", "beslutningsvalg", "location", "html", "_uparsebar",
+    "gauge", "heatmap", "board",
 })
 _KENDTE_FELTER = frozenset({
     "title", "body", "tone", "children", "items", "label", "value", "description", "text",

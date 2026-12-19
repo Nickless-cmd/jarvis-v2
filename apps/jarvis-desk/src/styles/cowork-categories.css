@@ -231,7 +231,7 @@
 .category-page--wide .cowork-rutiner { width: 100%; min-width: 0; }
 @media (max-width: 760px) { .system-status-layout { grid-template-columns: minmax(0, 1fr); } .system-status-nav { flex-direction: row; overflow-x: auto; } .system-status-nav button { white-space: nowrap; } }
 
-.category-page--workspace-wide { --side-bredde-max: 1600px; }
+.arbejde-side.category-page--workspace-wide { --side-bredde-max: 1600px; }
 
 .system-status-summary { padding: 16px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2); }
 .system-status-summary-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }

@@ -295,3 +295,52 @@ def test_duplicate_http_ack_is_idempotent_and_does_not_change_outcome(monkeypatc
     # En modstridende gentagelse ændrer ikke det første udfald (ingen 5xx).
     third = client.post('/chat/render-ack', json={**body, 'outcome': 'render_failed'}, headers=h)
     assert third.status_code < 500
+
+
+def test_ack_timeout_gennem_http_ruten_er_ukendt_og_sen_kvittering_afvises(monkeypatch):
+    """Række 26: ægte route + ægte broker + injiceret klokke. Ingen ack inden fristen
+    => ack_timeout (hverken bekræftet render eller observeret fejl); en sen kvittering
+    afvises gennem HTTP-laget og ændrer intet."""
+    from core.identity import workspace_context
+    from core.services import flade_ack_authority
+    from apps.api.jarvis_api.routes import chat_session_view
+    now = [100.0]
+    broker = AckConnections(clock=lambda: now[0])
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(flade_ack_authority, 'record_scoped',
+                        lambda _auth, scope, connection, ticket, outcome, broker:
+                        broker.record(scope, connection, ticket, outcome))
+    monkeypatch.setattr(route, '_render_ack_connections', broker, raising=False)
+    monkeypatch.setattr(workspace_context, 'current_user_id', lambda: 'user')
+    monkeypatch.setattr(workspace_context, 'current_workspace_name', lambda: 'ws')
+    monkeypatch.setattr(chat_session_view, 'kraev_adgang', lambda _: None)
+    app = FastAPI()
+    @app.middleware('http')
+    async def principal(request: Request, call_next):
+        request.state.jarvis_user_id = request.headers.get('x-test-user', '')
+        request.state.jarvis_token_metadata = {'status': 'verified', 'principal': request.state.jarvis_user_id}
+        return await call_next(request)
+    app.include_router(route.router)
+    client = TestClient(app)
+    scope = ack.RunScope('user', 'ws', 'session', 'run')
+    connection = broker.open(scope)
+    ticket = broker.offer(connection, 'surf-t', 1)
+    state = broker._connections[connection][1]
+    assert state.status(scope, connection, ticket) == 'server_accepted'
+    body = {'session_id': 'session', 'run_id': 'run', 'connection_id': connection,
+            'surface_id': ticket.surface_id, 'revision': ticket.revision,
+            'nonce': ticket.nonce, 'outcome': 'rendered'}
+
+    now[0] += ack._MAX_DEADLINE_SECONDS + 0.01  # fristen udløber uden HTTP-kvittering
+
+    assert state.status(scope, connection, ticket) == 'ack_timeout'
+    assert broker.confirmed_render(scope, {'surf-t'}) is None
+    assert broker.observed_failure(scope, {'surf-t'}) is None
+    # Sen kvittering (rendered og render_failed) afvises gennem ruten.
+    for outcome in ('rendered', 'render_failed'):
+        r = client.post('/chat/render-ack', json={**body, 'outcome': outcome}, headers={'x-test-user': 'user'})
+        assert r.status_code == 404, (outcome, r.status_code)
+    assert broker.record(scope, connection, ticket, 'rendered') == 'expired'
+    assert state.status(scope, connection, ticket) == 'ack_timeout'
+    assert broker.confirmed_render(scope, {'surf-t'}) is None
+    assert broker.observed_failure(scope, {'surf-t'}) is None

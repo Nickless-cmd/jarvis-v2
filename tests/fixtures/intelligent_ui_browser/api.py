@@ -130,21 +130,32 @@ async def app(scope, receive, send):
         # uden kompression, så versionen omskrives i både historik og SSE.
         scope = {**scope, 'headers': [(k, v) for k, v in scope.get('headers', [])
                                       if k.lower() != b'accept-encoding']}
-        start, chunks = {}, []
+        start, pending = {}, b''
+        pattern = re.compile(rb'("catalog_version":\s*)1(?=\s*[,}])')
 
         async def rewritten_send(message):
+            nonlocal pending
             if message['type'] == 'http.response.start':
                 start.update(message)
+                headers = [(k, v) for k, v in start.get('headers', []) if k.lower() != b'content-length']
+                await send({**start, 'headers': headers})
                 return
             if message['type'] != 'http.response.body':
                 return await send(message)
-            chunks.append(message.get('body', b''))
+            pending += message.get('body', b'')
             if message.get('more_body'):
+                # SSE frames are separated by a blank line; a JSON token never
+                # spans two frames, so rewriting whole frames is enough and the
+                # stream reaches the browser while the run is still producing.
+                cut = pending.rfind(b'\n\n')
+                if cut < 0:
+                    return
+                frame, pending = pending[:cut + 2], pending[cut + 2:]
+                await send({'type': 'http.response.body',
+                            'body': pattern.sub(rb'\g<1>999', frame), 'more_body': True})
                 return
-            body = re.sub(rb'("catalog_version":\s*)1(?=\s*[,}])', rb'\g<1>999', b''.join(chunks))
-            headers = [(k, v) for k, v in start.get('headers', []) if k.lower() != b'content-length']
-            headers.append((b'content-length', str(len(body)).encode()))
-            await send({**start, 'headers': headers})
+            body = pattern.sub(rb'\g<1>999', pending)
+            pending = b''
             await send({'type': 'http.response.body', 'body': body, 'more_body': False})
 
         await jarvis_app(scope, receive, rewritten_send)

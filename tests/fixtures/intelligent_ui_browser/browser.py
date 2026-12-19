@@ -138,6 +138,23 @@ def run(mode: str) -> dict:
                             }}
                         }})().catch(() => note('observation-error'));
                     }}
+                    if (/\\/chat\\/sessions\\/[^/?]+(?:\\?.*)?$/.test(url) && response.status === 200) {{
+                        // Playwright drops a response body once the page navigates again,
+                        // so the reloaded history is captured while it is still live.
+                        try {{
+                            const sent = {{}};
+                            const init = args[1];
+                            const raw = (init && init.headers)
+                                || (typeof Request !== 'undefined' && args[0] instanceof Request ? args[0].headers : null);
+                            if (raw instanceof Headers) raw.forEach((v, k) => {{ sent[k.toLowerCase()] = v; }});
+                            else if (raw && typeof raw === 'object') {{
+                                Object.keys(raw).forEach(k => {{ sent[k.toLowerCase()] = String(raw[k]); }});
+                            }}
+                            response.clone().json().then(payload => {{
+                                (window.__fixtureHistory = window.__fixtureHistory || []).push({{url, headers: sent, payload}});
+                            }}).catch(() => {{}});
+                        }} catch (error) {{}}
+                    }}
                     return response;
                 }};
             }})()""")
@@ -512,8 +529,10 @@ def run(mode: str) -> dict:
                     page.get_by_text(expected, exact=False).first.wait_for(state='visible', timeout=20000)
                     reloaded = history_responses[history_count_before_reload:]
                     assert reloaded, 'no successful history response after reload'
-                    blocks = [block for response in reloaded
-                              for message in response.json().get('session', {}).get('messages', [])
+                    captured = page.evaluate("window.__fixtureHistory || []")
+                    assert captured, 'no reloaded history payload captured'
+                    blocks = [block for entry in captured
+                              for message in entry.get('payload', {}).get('session', {}).get('messages', [])
                               if message.get('role') == 'assistant'
                               for block in (message.get('content_json') or [])]
                     if os.environ.get('FIXTURE_CATALOG_UNKNOWN_CLIENT') == '1':

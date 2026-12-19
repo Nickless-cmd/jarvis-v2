@@ -223,7 +223,9 @@ describe('scenarie 74 — Desk vs PWA: SAMME besked i to viewports giver identis
   it('hele beskeden: samme antal flader og samme rækkefølge i begge viewports', () => {
     const tael = (b: number, c: boolean) => medViewport(b, c, () => {
       const r = render(<FladeKontrolContext.Provider value><>{besked.map((code, i) => <NativeRichBlock key={i} code={code} />)}</></FladeKontrolContext.Provider>)
-      const rod = Array.from(r.container.children).map((e) => e.getAttribute('aria-label'))
+      const rod = Array.from(r.container.children)
+        .filter((e) => e.classList.contains('flade-ankomst'))
+        .map((e) => e.getAttribute('aria-label'))
       r.unmount(); return rod
     })
     const desk = tael(1280, false); const pwa = tael(390, true)

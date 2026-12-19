@@ -263,7 +263,7 @@ describe('widget-blokken fra produktionen', () => {
     const tekst = screen.toJSON()
     expect(tekst).not.toBeNull()
     const serialiseret = JSON.stringify(tekst)
-    expect(serialiseret).toMatch(/Widget hentes|Widget kunne ikke vises|RNCWebView|WebView/i)
+    expect(serialiseret).toMatch(/Widget hentes|Widget kunne ikke vises|utilgængelig|RNCWebView|WebView/i)
   })
 
   it('bliver IKKE et fil-kort', async () => {

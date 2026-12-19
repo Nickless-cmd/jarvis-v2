@@ -1,8 +1,17 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { usePollWhenVisible } from './usePollWhenVisible'
 
 describe('usePollWhenVisible', () => {
+  it('starter ikke overlappende kald mens et svar afventes', async () => {
+    vi.useFakeTimers()
+    const fetcher = vi.fn(() => new Promise<string>(() => {}))
+    const { unmount } = renderHook(() => usePollWhenVisible(fetcher, 1000))
+    await act(async () => { vi.advanceTimersByTime(3000) })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    unmount()
+    vi.useRealTimers()
+  })
   it('sætter data selv når fetcher-identiteten skifter ved hver re-render (Bjørn-bug)', async () => {
     // Simulér forælder der re-renderer konstant (live-puls) → ny fetcher-closure hver gang.
     let calls = 0

@@ -13,10 +13,18 @@ vi.mock('../lib/coworkApi', () => ({
 }))
 
 import { useCoworkData } from './useCoworkData'
+import { getCoworkQueue } from '../lib/coworkApi'
 
 const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
 
 describe('useCoworkData', () => {
+  it('henter ikke Mission Control-data når siden ikke er aktiv, men henter ved aktivering', async () => {
+    vi.mocked(getCoworkQueue).mockClear()
+    const { rerender } = renderHook(({ enabled }) => useCoworkData(cfg, true, enabled), { initialProps: { enabled: false } })
+    expect(getCoworkQueue).not.toHaveBeenCalled()
+    rerender({ enabled: true })
+    await waitFor(() => expect(getCoworkQueue).toHaveBeenCalledTimes(1))
+  })
   it('henter queue+plans (+channels for owner)', async () => {
     const { result } = renderHook(() => useCoworkData(cfg, true))
     await waitFor(() => expect(result.current.queue.length).toBe(1))

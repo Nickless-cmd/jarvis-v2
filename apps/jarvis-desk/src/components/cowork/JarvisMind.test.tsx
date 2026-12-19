@@ -212,6 +212,19 @@ describe('JarvisMind', () => {
     expect(screen.getByRole('tab', { name: 'Council' })).toBeTruthy()
   })
 
+  it('skifter mellem eksisterende indre visning og rå data uden at miste faner', async () => {
+    const { rerender } = render(<JarvisMind config={CFG} advanced={false} />)
+    await waitFor(() => expect(screen.getAllByText(/inner voice/i).length).toBeGreaterThan(0))
+    expect(screen.getByRole('tab', { name: 'Bevidsthed' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Sjæl' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Kognition' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Observabilitet' })).toBeTruthy()
+    rerender(<JarvisMind config={CFG} advanced />)
+    expect(document.querySelector('.jm-raw')?.textContent).toContain('inner_voice')
+    rerender(<JarvisMind config={CFG} advanced={false} />)
+    expect(screen.getAllByText(/inner voice/i).length).toBeGreaterThan(0)
+  })
+
   it('åbner den DELTE Central-stream for den levende puls', () => {
     render(<JarvisMind config={CFG} />)
     expect(subscribeCentralStream).toHaveBeenCalled()

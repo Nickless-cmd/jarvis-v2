@@ -214,3 +214,27 @@
 @media (max-width: 800px) {
   .category-section-body { padding-inline: 14px; }
 }
+
+/* Systemstatus: ét aktivt område ad gangen, med samme tokens som Arbejde. */
+.system-status-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.system-status-nav { display: flex; flex-direction: column; gap: 4px; }
+.category-page .system-status-nav button { text-align: left; background: transparent; border: 0; padding: 10px 12px; color: var(--fg-2); }
+.category-page .system-status-nav button[aria-current="page"] { color: var(--fg-1); background: var(--bg-3); }
+.system-status-content { min-width: 0; }
+.system-status-description { margin: 0 0 16px; color: var(--fg-2); }
+.system-status-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.category-page .system-status-overview button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 5px; padding: 16px; background: var(--bg-2); border: 1px solid var(--line); }
+.system-status-overview span { color: var(--fg-2); }
+.system-status-mode { display: flex; gap: 4px; }
+.category-page .system-status-mode button[aria-pressed="true"] { background: var(--bg-4); color: var(--accent-text); }
+.category-page--wide .category-page-content > .agentpool { width: 100%; max-width: none; margin: 0; }
+.category-page--wide .cowork-rutiner { width: 100%; min-width: 0; }
+@media (max-width: 760px) { .system-status-layout { grid-template-columns: minmax(0, 1fr); } .system-status-nav { flex-direction: row; overflow-x: auto; } .system-status-nav button { white-space: nowrap; } }
+
+.category-page--workspace-wide { --side-bredde-max: 1600px; }
+
+.system-status-summary { padding: 16px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2); }
+.system-status-summary-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.system-status-summary h2 { margin: 0 0 7px; font-size: 15px; }
+.system-status-summary p { color: var(--fg-2); margin: 8px 0 0; }
+.system-status-summary ul { margin: 10px 0 0; padding-left: 20px; }

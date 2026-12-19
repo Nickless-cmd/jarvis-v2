@@ -17,7 +17,7 @@ const tommeKilder = (): CoworkKilder => ({ queue: nyKilde(), shareGuard: nyKilde
 
 /** Henter de fire datasæt + poller hver 6s + abonnerer på Mission Control-WS.
  *  channels hentes kun for owner. */
-export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean) {
+export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean, enabled = true) {
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [plans, setPlans] = useState<CoworkPlan[]>([])
   const [todos, setTodos] = useState<CoworkTodo[]>([])
@@ -64,26 +64,29 @@ export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean) {
   }, [isOwner, config?.apiBaseUrl, config?.authToken])
 
   useEffect(() => {
-    void refresh()
-    const id = setInterval(() => void refresh(), POLL_MS)
-    return () => clearInterval(id)
-  }, [refresh, config?.apiBaseUrl, config?.authToken])
+    if (!enabled) return
+    const visibleRefresh = () => { if (document.visibilityState !== 'hidden') void refresh() }
+    visibleRefresh()
+    const id = setInterval(visibleRefresh, POLL_MS)
+    document.addEventListener('visibilitychange', visibleRefresh)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', visibleRefresh) }
+  }, [enabled, refresh, config?.apiBaseUrl, config?.authToken])
 
   // Live-updates via Mission Control-websocket (polling-fallback dækker hvis nede).
   useEffect(() => {
     const cfg = cfgRef.current
-    if (!cfg) return
+    if (!cfg || !enabled) return
     let ws: WebSocket | null = null
     // Throttlet (12/11-2026): HVER besked fra strømmen udløste før seks GET'er, og strømmen
     // sender hændelser hele tiden → ~490 × 429 pr. endpoint på 5 minutter.
-    const genhent = lavTrailingThrottle(() => void refresh(), WS_GENHENT_MS)
+    const genhent = lavTrailingThrottle(() => { if (document.visibilityState !== 'hidden') void refresh() }, WS_GENHENT_MS)
     try {
       ws = openEventSocket(cfg)
       ws.onmessage = () => genhent.kald()
       ws.onerror = () => { /* polling-fallback dækker; sluger fejl-event så det ikke bobler */ }
     } catch { /* polling-fallback dækker */ }
     return () => { genhent.annuller(); try { ws?.close() } catch { /* noop */ } }
-  }, [refresh, config?.apiBaseUrl])
+  }, [enabled, refresh, config?.apiBaseUrl, config?.authToken])
 
   const resolve = useCallback(async (id: string, decision: 'approve' | 'reject') => {
     const cfg = cfgRef.current

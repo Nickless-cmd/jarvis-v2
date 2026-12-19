@@ -12,7 +12,7 @@ import { ArrowRight } from 'lucide-react'
  *  `category-page`-klassenavnene bevares som krog: eksisterende CSS-regler
  *  (fx `.category-page .account-fields`) og tests refererer dem. */
 export function CategoryPage({
-  title, description, status, action, children, wide = false, focusSection,
+  title, description, status, action, children, wide = false, focusSection, className = '',
 }: {
   title: string
   description: string
@@ -21,6 +21,7 @@ export function CategoryPage({
   children: ReactNode
   wide?: boolean
   focusSection?: string
+  className?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -32,7 +33,7 @@ export function CategoryPage({
   return (
     <div
       ref={root}
-      className={`arbejde-side category-page${wide ? ' category-page--wide' : ''}`}
+      className={`arbejde-side category-page${wide ? ' category-page--wide' : ''} ${className}`}
     >
       <header className="arbejde-hoved category-page-head">
         <div className="arbejde-hoved-tekst">

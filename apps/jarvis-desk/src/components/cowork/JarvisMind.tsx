@@ -20,7 +20,7 @@ import { ConnectionPill } from '../shell/ConnectionPill'
 
 const POLL_MS = 20_000
 
-export function JarvisMind({ config }: { config?: ApiConfig }) {
+export function JarvisMind({ config, advanced }: { config?: ApiConfig; advanced?: boolean }) {
   const { data: idx } = usePollWhenVisible(
     () => getMindIndex(config!), 60_000, !!config,
   )
@@ -85,6 +85,7 @@ export function JarvisMind({ config }: { config?: ApiConfig }) {
         <Section
           key={`${tab}:${effektivTab}`}
           config={config}
+          advanced={advanced}
           section={tab}
           tab={effektivTab}
           ready={active?.ready ?? false}
@@ -126,13 +127,15 @@ function LivePulseLine({ config, onLive }: { config?: ApiConfig; onLive: (v: boo
 /** Én sektion: ren visning + AVANCERET-toggle (rå projektion). `tab` vælger en
  *  undertab — hver undertab er sin egen gruppe på serveren, så payloaden bliver
  *  2-36 KB i stedet for hele surfaces-dicten. */
-function Section({ config, section, tab, ready }: {
+function Section({ config, section, tab, ready, advanced: controlledAdvanced }: {
   config?: ApiConfig
   section: string
   tab?: string
   ready: boolean
+  advanced?: boolean
 }) {
-  const [advanced, setAdvanced] = useState(false)
+  const [localAdvanced, setAdvanced] = useState(false)
+  const advanced = controlledAdvanced ?? localAdvanced
   const { data, loading, error, refresh } = usePollWhenVisible(
     () => getMindSection(config!, section, tab), POLL_MS, !!config && ready,
   )
@@ -143,10 +146,10 @@ function Section({ config, section, tab, ready }: {
     <div className="jm-section">
       <div className="jm-section-head">
         <span>{loading ? <span className="jm-dim">opdaterer…</span> : ''}</span>
-        <button type="button" className={`jm-adv ${advanced ? 'on' : ''}`}
+        {controlledAdvanced === undefined && <button type="button" className={`jm-adv ${advanced ? 'on' : ''}`}
           onClick={() => setAdvanced((a) => !a)} title="Avanceret: rå projektion">
           <Code2 size={13} /> avanceret
-        </button>
+        </button>}
       </div>
       {advanced
         ? <pre className="jm-raw">{JSON.stringify(data, null, 2)}</pre>

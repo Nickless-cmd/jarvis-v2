@@ -1,21 +1,17 @@
-import { type ReactNode } from 'react'
-import { normalizeZone, emitZone, type Zone } from '../lib/coworkZone'
+import { useEffect, useState, type ReactNode } from 'react'
+import { getCurrentZone, normalizeZone, onZone, emitZone, type Zone } from '../lib/coworkZone'
 import { openSettingsModal } from '../lib/settingsModal'
 import { useSettings } from '../hooks/useSettings'
 import { useCoworkData } from '../hooks/useCoworkData'
 import { MissionControlSide } from '../components/cowork/missioncontrol/MissionControlSide'
 import { CoworkZones } from '../components/cowork/CoworkZones'
 import { CategoryPage, CategorySection } from '../components/cowork/CategoryPage'
-import { JarvisMind } from '../components/cowork/JarvisMind'
-import { MatrixKarakterer } from '../components/cowork/MatrixKarakterer'
-import { PromptManifest } from '../components/cowork/missioncontrol/PromptManifest'
-import { CentralBadge } from '../components/shell/CentralBadge'
+import { SystemStatus } from '../components/cowork/SystemStatus'
 import { CheapLanePanel } from '../components/cowork/cheaplane/CheapLanePanel'
 import { AgentPoolPanel } from '../components/cowork/agentpool/AgentPoolPanel'
 import { ProvidersPanel } from '../components/cowork/providers/ProvidersPanel'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { WorkbenchSection } from '../components/settings/WorkbenchSection'
-import { HooksSection } from '../components/settings/HooksSection'
 import { SideOpgavePanel } from '../components/cowork/SideOpgavePanel'
 import { ExternalWorkforcePanel } from '../components/cowork/ExternalWorkforcePanel'
 import { NotifikationerPanel } from '../components/cowork/NotifikationerPanel'
@@ -39,7 +35,9 @@ export function CoworkView({
   const { settings } = useSettings()
   const isOwner = role === 'owner'
   const config = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
-  const { queue, plans, todos, channels, shareGuard, agents, kilder, resolve, resolveShare, refresh } = useCoworkData(config, isOwner)
+  const [activeZone, setActiveZone] = useState(getCurrentZone)
+  useEffect(() => onZone(setActiveZone), [])
+  const { queue, plans, todos, channels, shareGuard, agents, kilder, resolve, resolveShare, refresh } = useCoworkData(config, isOwner, normalizeZone(activeZone) === 'mc')
   const missionControl = (
     <MissionControlSide
       agents={agents}
@@ -73,6 +71,7 @@ export function CoworkView({
           title="Rutiner"
           description="Dit arbejde, der kan køre af sig selv — med kørsler, plan og adgang."
           wide
+          className="category-page--workspace-wide"
         >
           <div className="cowork-rutiner">
             <RoutinesView
@@ -100,7 +99,7 @@ export function CoworkView({
       )
 
       case 'agentPool': return isOwner ? (
-        <CategoryPage title="Agent" description="Se hvilke agenter der findes, hvad de arbejder på, og hvad deres kørsler koster." wide>
+        <CategoryPage title="Agent" description="Se hvilke agenter der findes, hvad de arbejder på, og hvad deres kørsler koster." wide className="category-page--workspace-wide">
           <AgentPoolPanel config={config} />
         </CategoryPage>
       ) : null
@@ -145,19 +144,7 @@ export function CoworkView({
         </CategoryPage>
       )
 
-      case 'system': return isOwner ? (
-        <CategoryPage title="Systemstatus" description="Teknisk tilstand og avanceret indsigt i Jarvis' drift." focusSection={zone} wide>
-          <CategorySection id="toolHooks" title="Tool-hooks og sandbox"><HooksSection config={config} mode="observe" /></CategorySection>
-          <CategorySection id="central" title="Central"><CentralBadge config={config} isOwner={isOwner} /></CategorySection>
-          <CategorySection id="jarvisMind" title="Jarvis Mind"><JarvisMind config={config} /></CategorySection>
-          <CategorySection id="matrixKarakterer" title="Matrix-karakterer" description="Hvem der kører, hvor tit — og hvad de senest faktisk gjorde.">
-            <MatrixKarakterer config={config} />
-          </CategorySection>
-          <CategorySection id="promptManifest" title="Prompt-lager" description="Hvad der blev sendt til modellen, og hvad det blev sendt fra — dedupliceret pr. sektion, med ét manifest pr. modelrunde.">
-            <PromptManifest config={config} />
-          </CategorySection>
-        </CategoryPage>
-      ) : null
+      case 'system': return isOwner ? <SystemStatus config={config} isOwner={isOwner} initialSection={zone} /> : null
 
       default: return missionControl
     }

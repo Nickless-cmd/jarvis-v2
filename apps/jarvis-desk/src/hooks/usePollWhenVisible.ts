@@ -28,9 +28,11 @@ export function usePollWhenVisible<T>(
     if (!enabled) return
     let alive = true
     let timer: ReturnType<typeof setInterval> | null = null
+    let inFlight = false
 
     const poll = async () => {
-      if (document.visibilityState === 'hidden') return  // skjult → spring over
+      if (document.visibilityState === 'hidden' || inFlight) return
+      inFlight = true
       setLoading(true)
       try {
         const r = await fetcherRef.current()
@@ -38,6 +40,7 @@ export function usePollWhenVisible<T>(
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'fetch-fejl')
       } finally {
+        inFlight = false
         if (alive) setLoading(false)
       }
     }

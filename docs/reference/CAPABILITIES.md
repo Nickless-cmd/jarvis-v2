@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-19 — 565 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-19 — 566 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -438,6 +438,7 @@
 | `smart_outline` | native | no |
 | `snooze_side_task` | native | no |
 | `spawn_agent_task` | native | no |
+| `speak` | native | no |
 | `stage_edit_file` | native | no |
 | `stage_write_file` | native | no |
 | `start_prompt_experiment` | native | no |

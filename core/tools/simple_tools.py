@@ -1812,6 +1812,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     # Active mic listening + transcription
     "mic_listen": _exec_mic_listen,
     # Text-to-speech: speak aloud through system speakers
+    "speak": _exec_speak,
     # Screen control: DPMS on/off/standby/status
     "screen_control": _exec_screen_control,
     # Voice journal (30-60s → memory_density)

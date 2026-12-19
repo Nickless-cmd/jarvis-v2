@@ -384,6 +384,11 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # værktøjet i scopet kan jeg ikke levere det, uanset hvor mange gange
     # reglen staar i prompten.
     "suggest_next_task", "pause_and_ask", "react_to_message", "suggest_followups",
+    # `speak` (19/12-2026): stemmen ud i rummet. Stod i katalog og handlers men i
+    # ingen scope-liste — samme doede fejlform som `git_status` (27/10-2026).
+    # Fast kernesaet i BEGGE modes; den rorer hverken det sendte array eller dets
+    # cache, fordi en laast session filtrerer paa navne den allerede har.
+    "speak",
     # `no_reply` (10/12-2026): det terminale stilheds-udfald. Samme fejlform som
     # de to ovenfor — staar den ikke i scopet, findes den ikke for modellen,
     # uanset at kataloget peger paa den.
@@ -581,6 +586,10 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # se den, member/guest filtreres af permission_engine, og `partner` faar
     # den via `_PARTNER_BY_MODE`.
     "find_usages", "find_symbol", "calculate", "home_assistant", "react_to_message", "suggest_followups",
+    # `speak` (19/12-2026): stemmen ud i rummet — samme begrundelse som i
+    # chat-listen. Et vaerktoej der kun findes i chat findes reelt ikke for den
+    # der arbejder i code.
+    "speak",
 })
 CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     "read_file", "write_file", "edit_file", "search", "find_files", "bash",

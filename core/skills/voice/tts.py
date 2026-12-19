@@ -33,6 +33,7 @@ _CONDA_BIN = Path("/home/bs/miniconda3/envs/ai/bin")
 _FFMPEG = shutil.which("ffmpeg") or str(_CONDA_BIN / "ffmpeg")
 _PAPLAY = shutil.which("paplay") or str(_CONDA_BIN / "paplay")
 _FFPLAY = shutil.which("ffplay") or str(_CONDA_BIN / "ffplay")
+_APLAY = shutil.which("aplay") or "/usr/bin/aplay"
 
 
 def _get_elevenlabs_key() -> str | None:
@@ -80,7 +81,12 @@ def _pipewire_env() -> dict:
 
 
 def play_audio(path: str) -> None:
-    """Play an audio file through PipeWire/PulseAudio default sink."""
+    """Play an audio file: PipeWire/PulseAudio, then SDL, then ALSA direkte.
+
+    Containeren har hverken PulseAudio eller PipeWire (målt 19/12-2026):
+    `paplay` og `ffplay` giver begge exit 1, mens `aplay` på kort 0 virker.
+    Uden det tredje led fejlede `speak` på hver eneste container-kørsel.
+    """
     wav_path = path + ".play.wav"
     subprocess.run(
         [_FFMPEG, "-y", "-i", path, "-ar", "48000", "-ac", "2", wav_path],
@@ -89,20 +95,23 @@ def play_audio(path: str) -> None:
         check=True,
     )
     try:
-        subprocess.run(
-            [_PAPLAY, wav_path],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=_pipewire_env(),
-        )
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        subprocess.run(
-            [_FFPLAY, "-nodisp", "-autoexit", wav_path],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
-        )
+        for argv, env in (
+            ([_PAPLAY, wav_path], _pipewire_env()),
+            ([_FFPLAY, "-nodisp", "-autoexit", wav_path], None),
+            ([_APLAY, "-q", wav_path], None),
+        ):
+            try:
+                subprocess.run(
+                    argv,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                )
+                return
+            except (FileNotFoundError, subprocess.CalledProcessError):  # mangler eller fejler her — prøv den næste
+                continue
+        raise RuntimeError(f"ingen afspiller kunne spille {path}")
     finally:
         try:
             Path(wav_path).unlink()

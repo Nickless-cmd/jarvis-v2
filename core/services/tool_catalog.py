@@ -146,6 +146,10 @@ _CORE_TOOL_GROUPS: list[tuple[str, list[str]]] = [
         "operator_browser_open", "operator_keyboard_type", "operator_mouse_click",
         "operator_reminder", "operator_wakeup", "operator_speak", "operator_notify",
     ]),
+    # Stemmen ud i rummet (19/12-2026). Stod i katalog og handlers, men i ingen
+    # scope-liste — og blev derfor aldrig sendt. Katalogteksten bygges EFTER
+    # cache-graensen, saa denne linje koster ikke praefiks-cachen noget.
+    ("Tale & lyd", ["speak"]),
     ("Notifikation", ["notify_user", "notify_out"]),
 ]
 # Flad liste (bevarer bagudkompatibilitet for evt. eksterne kald + dedup-tælling).

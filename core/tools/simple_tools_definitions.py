@@ -30,6 +30,7 @@ from core.tools.surface_tools import (SURFACE_TOOL_DEFINITIONS)
 from core.tools.widget_tools import (WIDGET_TOOL_DEFINITIONS)
 from core.tools.hf_inference_tools import (HF_INFERENCE_TOOL_DEFINITIONS)
 from core.tools.mic_listen_tool import (MIC_LISTEN_TOOL_DEFINITIONS)
+from core.tools.speak_tool import (SPEAK_TOOL_DEFINITIONS)
 from core.tools.screen_tool import (SCREEN_TOOL_DEFINITIONS)
 from core.tools.voice_journal_tool import (VOICE_JOURNAL_TOOL_DEFINITIONS)
 from core.tools.wake_word_tool import (WAKE_WORD_TOOL_DEFINITIONS)
@@ -3633,6 +3634,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *SURFACE_TOOL_DEFINITIONS,
     *HF_INFERENCE_TOOL_DEFINITIONS,
     *MIC_LISTEN_TOOL_DEFINITIONS,
+    *SPEAK_TOOL_DEFINITIONS,
     *SCREEN_TOOL_DEFINITIONS,
     *VOICE_JOURNAL_TOOL_DEFINITIONS,
     *WAKE_WORD_TOOL_DEFINITIONS,

@@ -54,7 +54,7 @@ function Proeve() {
     <FladeKontrolContext.Provider value={mode === 'chat'}>
       <WidgetPrompt.Provider value={mode === 'chat' ? (p: string) => {
         ;(window as unknown as { __prompts: string[] }).__prompts.push(p)
-        if (fejl) return fejletUdfald
+        return fejl ? fejletUdfald : undefined
       } : null}>
         <div style={{ maxWidth: 720, margin: '8px auto' }}>
           {Object.entries(katalog).map(([type, spec]) => (

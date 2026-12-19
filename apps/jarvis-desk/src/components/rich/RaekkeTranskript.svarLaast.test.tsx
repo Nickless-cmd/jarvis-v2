@@ -19,15 +19,22 @@ const kald: ContentBlock = {
   type: 'tool_use', id: 't1', name: 'read_file', input: { path: '/x' }, status: 'done',
 }
 
-function vis(props: { finalAnswerStarted?: boolean; arbejdeEfterSvar?: boolean }) {
+const svar: ContentBlock = { type: 'text', text: 'Svaret.' }
+
+function vis(props: { finalAnswerStarted?: boolean; arbejdeEfterSvar?: boolean }, blokke: ContentBlock[] = [kald, svar]) {
   return render(
     <SettingsProvider>
-      <RaekkeTranskript blocks={[kald]} streaming {...props} />
+      <RaekkeTranskript blocks={blokke} streaming {...props} />
     </SettingsProvider>,
   )
 }
 
 describe('RaekkeTranskript — arbejde efter svar-låsen', () => {
+  it('runtime-erklæring alene uden synligt svartegn lukker ikke hovedet (UF-A07)', () => {
+    const { container } = vis({ finalAnswerStarted: true }, [kald])
+    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+  })
+
   it('holder det nye arbejde inde i det foldede hoved', () => {
     // VENDT 21/11-2026 (Bjørn: «Hoved folder foerst naar beskeden er faerdig..
     // Det skal ske naar slutbeskeden fortsaetter? Hvad goer GPT?»).

@@ -26,7 +26,8 @@ import { Sparkles, Sparkle, ChevronDown, type LucideIcon } from 'lucide-react'
 import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
-import { codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
+import { projectRounds } from '../../lib/roundPresentation'
+import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { efterfoelgerSynlig, rundeTilstande, samlRunder, type RundeTilstand } from '../../lib/rundeModel'
@@ -799,7 +800,7 @@ function RaekkeTranskriptImpl({
   // `effectiveAnswerStarted` sendes ogsaa som SVAR-LAAS: naar serveren har
   // bekræftet at svaret er begyndt, maa et senere vaerktoejskald ikke flytte
   // skillelinjen og goere slutteksten til arbejde (målt 21/11-2026).
-  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true, !streaming && !(svarRuller ?? false))
+  const { arbejde: oprindeligtArbejde, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true, !streaming && !(svarRuller ?? false))
   const svarSamles = !streaming && !(svarRuller ?? false)
   // ── Skriver en syntese sig lige nu? (målt 27/11-2026) ───────────────────
   //
@@ -918,21 +919,17 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
   // `arbejdeEfterSvar` er daekket: naar et nyt run arbejder efter svaret, er
   // `svarBegyndt` stadig sand — folden bliver lukket, og hovedet bliver
   // turens ansigt. Det var netop fejlen 20/11 at den sprang OP i stedet.
-  const explicitProtocol = declaredProtocol
   // KUN DEN TERMINALE LEVERING AABNER FOLDEN (28/11-2026). En aeldre delvis
   // besvarelse maa ikke lukke hovedet mens den nye terminale blok stadig er tom
   // — praecis den fejl `delivery` blev indfoert for at forhindre. Er der ingen
   // terminal-slot (aeldre relay), gaelder den gamle regel uaendret.
-  const harTerminalSlot = blocks.some((b) => b.type === 'text' && b.delivery === 'terminal')
-  // Legacy media is deliverable content, not a runtime answer-start signal.
-  // Keep active work open until text or the authoritative phase arrives.
-  const svarBegyndt = effectiveAnswerStarted || codeAnswerStarted(transcriptBlocks)
-    || (!explicitProtocol && (harTerminalSlot
-      ? terminalContentVisible(blocks, finalAnswerStarted)
-      : svar.some((b) => b.type === 'text' ? b.text.trim().length > 0
-        : !streaming && (b.type === 'image' || b.type === 'file' || b.type === 'video'))))
-  const svarKlar = runtimeBlokke ? answerPresentationReady(runtimeBlokke, blocks) : svarBegyndt
-  const aaben = aabenManuelt ?? (arbejdeKoerer && !svarKlar)
+  // Foldbeslutningen ejes af den delte projektion (Unified Round, trin 3) — ingen lokal gate.
+  const runde = projectRounds({
+    blocks: runtimeBlokke ?? blocks, visibleBlocks: blocks,
+    phase: streaming || arbejdeKoerer ? 'working' : 'settled', manualOpen: aabenManuelt, answerDeclared: effectiveAnswerStarted,
+  })
+  const aaben = runde.headOpen
+  const svarBegyndt = runde.answerStarted
   // Code Mode keeps content through the actual CSS transition, including
   // cancellation and reduced motion, without sharing the pacer's clock.
   const foldPresence = useCodeCollapsePresence(aaben)

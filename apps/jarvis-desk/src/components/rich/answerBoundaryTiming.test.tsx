@@ -18,13 +18,17 @@ describe.each(['Chat', 'Code'])('%s answer boundary timing', mode => {
   const view = (source: ContentBlock[], signal: boolean) => mode === 'Chat'
     ? <ChatFlowPresentation mode="living" density="compact" blocks={source} streaming status="working" finalAnswerStarted={signal} />
     : <RaekkeTranskript blocks={codeVisibleBlocks(source, shown)} runtimeBlokke={source} streaming finalAnswerStarted={signal} />
-  it.each([false, true])('uses the block frontier with a late/early terminal signal (%s)', signal => {
+  it.each([false, true])('folds at the first visible answer glyph, never at the frontier or a terminal signal (%s)', signal => {
     const source = [work, tool, answer]
     shown = [{ ...work, text: 'C' }, tool, { ...answer, text: '' }]
     const { container, rerender } = render(view(source, signal))
     const fold = container.querySelector(foldSelector)!
     expect(fold).toHaveAttribute('data-aaben', 'true')
     shown = [work, tool, { ...answer, text: '' }]
+    rerender(view(source, signal))
+    // UF-V03/UF-A07: grænsen/framen alene lukker ikke hovedet — først første SYNLIGE tegn.
+    expect(fold).toHaveAttribute('data-aaben', 'true')
+    shown = [work, tool, { ...answer, text: 'T' }]
     rerender(view(source, signal))
     expect(fold).toHaveAttribute('data-aaben', 'false')
     expect(container.querySelector(answerSelector)?.textContent ?? '').not.toContain('The result.')

@@ -9,7 +9,8 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
-import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
+import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { projectRounds } from '../../lib/roundPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { RegisteredPresentations } from './RegisteredPresentations'
 import { JarvisRing } from '../shell/JarvisRing'
@@ -539,10 +540,13 @@ export function ChatFlowPresentation({
   // (se `!arbejdeAabent`-grenen nedenfor).
   const arbejdeKoerer = streaming || arbejdeEfterSvar
   // One disclosure controls early work and the original slots of late rounds.
+  // Foldbeslutningen ejes af den delte projektion (Unified Round, trin 3) — ingen lokal gate.
+  // Kompatibilitet: transporten er slut og turen har en umærket besvarelse → svaret er erklæret.
   const harBesvarelse = model.segmenter.some((segment) => segment.slags === 'besvarelse')
-  const answerStartedSynligt = answerPresentationReady(presentationSource, presentationBlocks)
-    || (!streaming && harBesvarelse)
-  const aaben = aabenManuelt ?? (turenKoerer && !answerStartedSynligt)
+  const aaben = projectRounds({
+    blocks: presentationSource, visibleBlocks: presentationBlocks,
+    phase: turenKoerer ? 'working' : 'settled', manualOpen: aabenManuelt, answerDeclared: finalAnswerStarted || (!streaming && harBesvarelse),
+  }).headOpen
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør

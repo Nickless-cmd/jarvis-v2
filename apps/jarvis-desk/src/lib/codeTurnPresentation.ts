@@ -24,6 +24,18 @@ export function answerBoundaryIndex(blocks: readonly ContentBlock[]): number {
     && (b.code_answer_start || b.delivery === 'terminal' || (!runtime && b.phase === 'final_answer')))
 }
 
+/** A FINISHED round-bearing turn whose rows carry no answer stamp (no terminal,
+ * no code_answer_start — measured on persisted message 391973) would otherwise
+ * classify every text block as work and hide it inside the closed fold. The
+ * closing prose after the last tool call is the answer. Never use while the
+ * turn is live: an unstamped candidate may still be followed by more work. */
+export function finishedAnswerIndex(blocks: readonly ContentBlock[]): number {
+  if (answerBoundaryIndex(blocks) >= 0 || !hasRuntimeAnswerContract(blocks)) return -1
+  let lastTool = -1
+  blocks.forEach((b, i) => { if (b?.type === 'tool_use') lastTool = i })
+  return blocks.findIndex((b, i) => i > lastTool && b?.type === 'text' && b.text.trim().length > 0)
+}
+
 export function codeAnswerStarted(blocks: readonly ContentBlock[]): boolean {
   const index = answerBoundaryIndex(blocks)
   return index >= 0 && blocks.slice(index).some(b => b?.type === 'text' && b.text.trim().length > 0)

@@ -1,4 +1,5 @@
 import { FladeVaerktoejer } from './FladeVaerktoejer'
+import { FladeTale, FladeTaleTekst, useErTaleVaert } from './fladeTale'
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { RenderAckContext } from '../../lib/renderAckContext'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react'
@@ -148,6 +149,8 @@ export function NativeRichBlock({
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
   // historik.
   const ydrePraesentation = useContext(FladePraesentationContext)
+  // Én delt tale-region pr. dokument (række 71): se fladeTale.tsx for de målte tal.
+  const taleVaert = useErTaleVaert()
   const domRef = useRef<HTMLDivElement | null>(null)
   const ack = useContext(RenderAckContext)
   const ackVersion = useSyncExternalStore(ack?.subscribe ?? noAckSubscribe, ack?.snapshot ?? noAckSnapshot)
@@ -225,7 +228,9 @@ export function NativeRichBlock({
           </FladePraesentationContext.Provider>
         </FladeRollbackContext.Provider>
       </div>
-      {status ? <div className="flade-status" role="status" aria-live="polite">{status}</div> : null}
+      {status ? <div className="flade-status">{status}</div> : null}
+      <FladeTaleTekst tekst={status ?? ''} />
+      {taleVaert ? <FladeTale /> : null}
       {recoveryUnavailable && <p role="status">Fladen kunne ikke gendannes. Prøv igen senere.</p>}
     </>
   )
@@ -465,6 +470,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         onClick={() => tryk(x.prompt)}
       >{x.label}</button>)}</div>
       {fejlTekst && <p className="native-handling-fejl" role="note">{fejlTekst}</p>}
+      <FladeTaleTekst tekst={fejlTekst} høflighed="assertive" />
     </section>
   }
   if (spec.type === 'tool') {
@@ -499,6 +505,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       </button>
       {toolResultat !== null && <p style={{ whiteSpace: 'pre-line' }} data-content-revision={toolRevision}>{typeof toolResultat === 'string' ? toolResultat : JSON.stringify(toolResultat, null, 2)}</p>}
       {fejl && <p className="native-handling-fejl" role="note">{fejl}</p>}
+      <FladeTaleTekst tekst={fejl} høflighed="assertive" />
       {toolUdfald?.status === 'failed' && toolUdfald.retryable
         && <button type="button" onClick={(e) => void kør(e.currentTarget)}>Prøv igen</button>}
     </section>

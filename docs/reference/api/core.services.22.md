@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/narrative_identity.py`
+_Narrative Identity — periodisk "Hvem er jeg lige nu?" selvfortælling._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `generate_narrative_identity` | `()` | Generate a "who am I right now?" narrative from accumulated state. | [src](../../../core/services/narrative_identity.py#L21) |
+| function | `build_narrative_identity_surface` | `()` | — | [src](../../../core/services/narrative_identity.py#L85) |
+
 ## `core/services/narrative_summary_daemon.py`
 _Narrative summary daemon — Phase 2.5 of causal graph._
 
@@ -798,19 +806,4 @@ _Nexus External Response Completion Gate._
 | function | `_phases` | `(rec)` | — | [src](../../../core/services/nexus_response_gate.py#L660) |
 | function | `open_assessments` | `(*, now=…)` | Gate items still in awaiting_assessment: an open, visible commitment (nothing decides them automatically). | [src](../../../core/services/nexus_response_gate.py#L687) |
 | function | `mission_control_surface` | `()` | — | [src](../../../core/services/nexus_response_gate.py#L701) |
-
-## `core/services/nexus_review_store.py`
-_Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ReviewStoreError` | `` | Invalid input or illegal lifecycle transition. | [src](../../../core/services/nexus_review_store.py#L35) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_review_store.py#L39) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_review_store.py#L43) |
-| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_review_store.py#L62) |
-| function | `create_review` | `(*, principal_id, requested_by, target_kind, target_ref, base_commit=…)` | — | [src](../../../core/services/nexus_review_store.py#L66) |
-| function | `list_reviews` | `(principal_id, status=…, limit=…)` | — | [src](../../../core/services/nexus_review_store.py#L85) |
-| function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
-| function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
-| function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
 

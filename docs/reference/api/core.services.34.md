@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/temporal_context.py`
+_Temporal Context — time-based situational awareness._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_temporal_context` | `()` | Build current temporal context in local (CEST/CET) time. | [src](../../../core/services/temporal_context.py#L20) |
+| function | `build_temporal_context_surface` | `()` | — | [src](../../../core/services/temporal_context.py#L44) |
+| function | `_classify_day_phase` | `(hour)` | — | [src](../../../core/services/temporal_context.py#L53) |
+| function | `_emit_temporal_context_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/temporal_context.py#L67) |
+
 ## `core/services/temporal_depth.py`
 _Temporal Depth — predictive coding for internal signals._
 
@@ -580,22 +590,4 @@ _Server-owned, narrow descriptors for registered read-only tool presentations._
 | function | `classify_outcome` | `(raw)` | (outcome, verification) ud fra en lukket enum — fail-closed. | [src](../../../core/services/tool_presentation_registry.py#L209) |
 | function | `project_outcome` | `(raw, *, subject=…)` | Sandfærdig, enum-styret statuslinje. Viser aldrig rå felter; subject renses og kappes. | [src](../../../core/services/tool_presentation_registry.py#L225) |
 | function | `unclassified_fields` | `(found, item)` | Felter i `item` som deskriptoren ikke har klassificeret (række 12) — deny by default. | [src](../../../core/services/tool_presentation_registry.py#L235) |
-
-## `core/services/tool_result_aging.py`
-_Provider-agnostic tool-result aging for the visible agentic loop._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tool_results_dir` | `()` | Runtime-store for originals, matching the existing TOOL_RESULTS_DIR. | [src](../../../core/services/tool_result_aging.py#L60) |
-| function | `_recovery_path` | `(recovery_key)` | — | [src](../../../core/services/tool_result_aging.py#L66) |
-| function | `_recovery_key` | `(tool_call_id, content)` | — | [src](../../../core/services/tool_result_aging.py#L71) |
-| function | `_store_tool_result` | `(recovery_key, content)` | Persist exact content atomically; propagate failure so aging can abstain. | [src](../../../core/services/tool_result_aging.py#L78) |
-| function | `recover_tool_result` | `(tool_use_id)` | Return an aged tool result's exact original text, or ``None`` if absent. | [src](../../../core/services/tool_result_aging.py#L95) |
-| function | `aging_trigger_tokens` | `()` | Configured full-content token trigger for aging. Default 120k. Self-safe. | [src](../../../core/services/tool_result_aging.py#L107) |
-| function | `tool_result_aging_mode` | `()` | Current aging mode: 'off' | 'shadow' | 'active'. Default 'shadow'. | [src](../../../core/services/tool_result_aging.py#L118) |
-| function | `tool_aging_allowed` | `(model)` | Har DENNE model tilladelse til at aelde tool-resultater? Egen switch. | [src](../../../core/services/tool_result_aging.py#L135) |
-| function | `_recovery_hint` | `(recovery_key, path)` | — | [src](../../../core/services/tool_result_aging.py#L172) |
-| function | `_clear_placeholder` | `(n, recovery_key, path)` | — | [src](../../../core/services/tool_result_aging.py#L176) |
-| function | `_is_already_aged` | `(content)` | Er resultatet ALLEREDE aeldet? Baade ryddet og forkortet taeller. | [src](../../../core/services/tool_result_aging.py#L180) |
-| function | `age_tool_results` | `(exchanges, *, keep_full=…, mode, strength=…, allowed=…, round_index, compress_fn=…, trigger_tokens=…)` | Age tool-result content on exchanges older than the ``keep_full`` most recent. | [src](../../../core/services/tool_result_aging.py#L190) |
 

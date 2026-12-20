@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12378/22260 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12380/22265 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12378/22260 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8456 | 15279 | 55% |
+| `core.services` | 8457 | 15281 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 12378/22260 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 733 | 1384 | 52% |
+| `core.tools` | 734 | 1387 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -47,7 +47,7 @@ Generated from source. 12378/22260 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3076)
+## Undocumented public functions (3079)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1444,6 +1444,7 @@ Generated from source. 12378/22260 functions/methods documented (55%). The list 
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
+- `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_projektion.py` :: `projektion` (L21)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L252)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L91)
@@ -2822,6 +2823,8 @@ Generated from source. 12378/22260 functions/methods documented (55%). The list 
 - `core/tools/security_predicates.py` :: `all_predicates` (L169)
 - `core/tools/session_search.py` :: `exec_search_sessions` (L406)
 - `core/tools/streaming_subprocess.py` :: `run_streaming` (L28)
+- `core/tools/surface_catalog.py` :: `discover_surface` (L10)
+- `core/tools/surface_composition.py` :: `decide_composition` (L18)
 - `core/tools/tool_definition_v2.py` :: `ToolDefinitionV2.annonceret_uden_executor` (L86)
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)

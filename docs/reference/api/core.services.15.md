@@ -501,6 +501,14 @@ _Bounded durable evidence for an offered surface after a normal terminal._
 | function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L239) |
 | function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L248) |
 
+## `core/services/flade_layout.py`
+_Optional box layout contract shared by the existing guard and native renderer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `layout_error` | `(data)` | — | [src](../../../core/services/flade_layout.py#L2) |
+| function | `strict_descendants` | `(data, depth, diagnose)` | Explicit layouts must not hide rejected descendants inside legacy containers. | [src](../../../core/services/flade_layout.py#L21) |
+
 ## `core/services/flade_llm_probe.py`
 _Live LLM-probe for acceptscenarie 82 (adoption negative controls)._
 
@@ -593,12 +601,4 @@ _G5 lag 1: durable flade-revisioner._
 | function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L410) |
 | function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L418) |
 | function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L428) |
-
-## `core/services/flade_revision_authority.py`
-_Revision scope pilot: verify the current principal and assistant source._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `enabled` | `()` | — | [src](../../../core/services/flade_revision_authority.py#L12) |
-| function | `require_source` | `(session_id, message_id, workspace, owner)` | Require current verified principal, stamped session and assistant message. | [src](../../../core/services/flade_revision_authority.py#L28) |
 

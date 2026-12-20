@@ -455,6 +455,21 @@ _Stripe integration tools — balance, transactions, and Issuing virtual cards._
 | function | `_exec_stripe_payouts` | `(args)` | — | [src](../../../core/tools/stripe_tools.py#L150) |
 | function | `_exec_stripe_create_issuing_card` | `(args)` | — | [src](../../../core/tools/stripe_tools.py#L181) |
 
+## `core/tools/surface_catalog.py`
+_On-demand schemas from the existing tool's authoritative field documentation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `discover_surface` | `(surface_type=…)` | — | [src](../../../core/tools/surface_catalog.py#L10) |
+
+## `core/tools/surface_composition.py`
+_Bounded composition in vaelg_flade; uses the existing UI guard, no action authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `composition_types` | `(data)` | Only called after the composition's bounded tree has been validated. | [src](../../../core/tools/surface_composition.py#L7) |
+| function | `decide_composition` | `(content, already_rendered)` | — | [src](../../../core/tools/surface_composition.py#L18) |
+
 ## `core/tools/surface_tools.py`
 _`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 
@@ -635,38 +650,4 @@ _Læsbar `text`-form for strukturerede tool-resultater._
 | function | `render_daemons` | `(daemons)` | Én linje pr. dæmon: navn, om den kører, kadence, hvornår sidst. | [src](../../../core/tools/tool_text_render.py#L37) |
 | function | `render_events` | `(events)` | Én linje pr. hændelse: tid, art, og begyndelsen af payload. | [src](../../../core/tools/tool_text_render.py#L77) |
 | function | `render_rows` | `(columns, rows, *, capped=…)` | Et resultatsæt som en justeret tabel. | [src](../../../core/tools/tool_text_render.py#L102) |
-
-## `core/tools/ui_panel_tools.py`
-_open_ui_panel-tool (spec §8.2, Fase 6 #3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_open_ui_panel` | `(args)` | — | [src](../../../core/tools/ui_panel_tools.py#L24) |
-
-## `core/tools/veo_video_tools.py`
-_Veo videogenerering (text-to-video & image-to-video) med async job-lifecycle og videobudget-gate._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_gemini_router_config` | `()` | Læs eksisterende Gemini-provider-entry fra ``provider_router.json``. | [src](../../../core/tools/veo_video_tools.py#L124) |
-| function | `_gemini_credentials` | `()` | Returnér ``(api_key, auth_profile, base_url)`` fra Jarvis' auth-lag. | [src](../../../core/tools/veo_video_tools.py#L155) |
-| function | `_normalize_model_id` | `(model)` | — | [src](../../../core/tools/veo_video_tools.py#L197) |
-| function | `_pricing_catalog` | `()` | — | [src](../../../core/tools/veo_video_tools.py#L204) |
-| function | `_match_family_key` | `(model_id, table)` | — | [src](../../../core/tools/veo_video_tools.py#L222) |
-| function | `model_capabilities` | `(model_id, *, discovered_entry=…)` | Returnér kendte kapabiliteter for modellen — antager ikke alt på ukendte modeller. | [src](../../../core/tools/veo_video_tools.py#L233) |
-| function | `estimate_veo_max_cost_usd` | `(model_id, *, duration_seconds, resolution=…, generate_audio=…)` | Beregn konservativ maksimalpris i USD, eller ``(None, reason)`` ved ukendt pris. | [src](../../../core/tools/veo_video_tools.py#L258) |
-| function | `_http_json` | `(method, url, *, api_key, body=…, timeout=…)` | Lav ét autentificeret JSON-HTTP-kald mod Gemini API. Kaster aldrig. | [src](../../../core/tools/veo_video_tools.py#L290) |
-| function | `_http_download_bytes` | `(url, *, api_key, timeout=…)` | Download videobytes med API-nøgle i header (aldrig logget). | [src](../../../core/tools/veo_video_tools.py#L352) |
-| function | `discover_veo_models` | `(*, timeout=…)` | Afdæk faktisk tilgængelige Veo-modeller via ``GET /v1beta/models`` (gratis, read-only). | [src](../../../core/tools/veo_video_tools.py#L372) |
-| function | `_select_veo_model` | `(requested_model, discovery)` | Vælg model ud fra discovery/konfiguration — ingen hårdkodede udfasede id'er. | [src](../../../core/tools/veo_video_tools.py#L469) |
-| function | `_build_predict_payload` | `(*, prompt, reference_image_path, duration_seconds, aspect_ratio, resolution, generate_audio, caps)` | — | [src](../../../core/tools/veo_video_tools.py#L504) |
-| function | `submit_veo_video_job` | `(*, prompt, reference_image=…, model=…, duration_seconds=…, aspect_ratio=…, resolution=…, generate_audio=…, idempotency_key=…, max_retries=…, session_id=…, run_id=…, user_id=…, extra_allowed_ref_roots=…, now=…)` | Start et asynkront Veo-videojob efter discovery, kapacitetstjek og atomisk budgetreservation. | [src](../../../core/tools/veo_video_tools.py#L534) |
-| function | `_extract_video_output` | `(op_data)` | Udtræk (raw_bytes_or_none, download_uri, mime_type) fra et færdigt LRO-svar. | [src](../../../core/tools/veo_video_tools.py#L816) |
-| function | `poll_veo_video_job` | `(job_id, *, save_dir=…, now=…)` | Hent aktuel status for et persisteret Veo-job (genoptager også efter genstart). | [src](../../../core/tools/veo_video_tools.py#L837) |
-| function | `resume_pending_veo_jobs` | `(*, save_dir=…, now=…)` | Genoptag alle ikke-terminale Veo-jobs fra SQLite efter en genstart. | [src](../../../core/tools/veo_video_tools.py#L1050) |
-| function | `cancel_veo_video_job` | `(job_id, *, now=…)` | Annullér et aktivt Veo-job hvor modellen/provideren understøtter det. | [src](../../../core/tools/veo_video_tools.py#L1058) |
-| function | `_exec_veo_video_generate` | `(args)` | — | [src](../../../core/tools/veo_video_tools.py#L1150) |
-| function | `_exec_veo_video_status` | `(args)` | — | [src](../../../core/tools/veo_video_tools.py#L1193) |
-| function | `_exec_veo_video_cancel` | `(args)` | — | [src](../../../core/tools/veo_video_tools.py#L1211) |
-| function | `_exec_video_budget_status` | `(args)` | — | [src](../../../core/tools/veo_video_tools.py#L1218) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22260 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22265 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -49,30 +49,30 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22260 functions/
 - [`core.services.12`](core.services.12.md) — `decision_breach_reader` … `discord_direct_message`
 - [`core.services.13`](core.services.13.md) — `discord_dm_attachments` … `egress_guard`
 - [`core.services.14`](core.services.14.md) — `egress_routing` … `experience_episodes`
-- [`core.services.15`](core.services.15.md) — `experience_substrate` … `flade_revision_authority`
-- [`core.services.16`](core.services.16.md) — `flade_revision_db` … `git_workspace_actions`
-- [`core.services.17`](core.services.17.md) — `github_connector` … `heartbeat_runtime_providers`
-- [`core.services.18`](core.services.18.md) — `heartbeat_scheduler` … `integration_authorization`
-- [`core.services.19`](core.services.19.md) — `integration_recovery` … `life_milestones`
-- [`core.services.20`](core.services.20.md) — `life_projects` … `memory_hierarchy`
-- [`core.services.21`](core.services.21.md) — `memory_hygiene` … `narrative_identity`
-- [`core.services.22`](core.services.22.md) — `narrative_summary_daemon` … `nexus_review_store`
-- [`core.services.23`](core.services.23.md) — `nexus_sender_proof` … `override_store`
-- [`core.services.24`](core.services.24.md) — `paid_lane_guard` … `proactive_context_governor`
-- [`core.services.25`](core.services.25.md) — `proactive_loop_lifecycle_tracking` … `prompt_meta_learning`
-- [`core.services.26`](core.services.26.md) — `prompt_mode_layout` … `query_language_bridge`
-- [`core.services.27`](core.services.27.md) — `quota_store` … `remembered_fact_signal_tracking`
-- [`core.services.28`](core.services.28.md) — `repeated_requests` … `routine_dispatch`
-- [`core.services.29`](core.services.29.md) — `routine_identity` … `runtime_learning_signals`
-- [`core.services.30`](core.services.30.md) — `runtime_operational_memory` … `self_model_predictive`
-- [`core.services.31`](core.services.31.md) — `self_model_signal_tracking` … `session_titling`
-- [`core.services.32`](core.services.32.md) — `session_tool_pin` … `skill_scanner`
-- [`core.services.33`](core.services.33.md) — `skill_security_scanner` … `temporal_context`
-- [`core.services.34`](core.services.34.md) — `temporal_depth` … `tool_result_aging`
-- [`core.services.35`](core.services.35.md) — `tool_result_binding_store` … `verification_gate_denominators`
-- [`core.services.36`](core.services.36.md) — `verification_gate_telemetry` … `visible_prompt_manifest`
-- [`core.services.37`](core.services.37.md) — `visible_round_identity` … `visible_thinking_trace`
-- [`core.services.38`](core.services.38.md) — `visible_tool_echo` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `experience_substrate` … `flade_revision`
+- [`core.services.16`](core.services.16.md) — `flade_revision_authority` … `git_actions`
+- [`core.services.17`](core.services.17.md) — `git_workspace_actions` … `heartbeat_runtime_influence`
+- [`core.services.18`](core.services.18.md) — `heartbeat_runtime_providers` … `inner_voice_shadow`
+- [`core.services.19`](core.services.19.md) — `integration_authorization` … `lessons`
+- [`core.services.20`](core.services.20.md) — `life_milestones` … `memory_graph`
+- [`core.services.21`](core.services.21.md) — `memory_hierarchy` … `my_projects`
+- [`core.services.22`](core.services.22.md) — `narrative_identity` … `nexus_response_gate`
+- [`core.services.23`](core.services.23.md) — `nexus_review_store` … `override_command`
+- [`core.services.24`](core.services.24.md) — `override_store` … `proactive_candidates`
+- [`core.services.25`](core.services.25.md) — `proactive_context_governor` … `prompt_memory_recall`
+- [`core.services.26`](core.services.26.md) — `prompt_meta_learning` … `pushback`
+- [`core.services.27`](core.services.27.md) — `query_language_bridge` … `release_marker_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `remembered_fact_signal_tracking` … `routine_diagnostics`
+- [`core.services.29`](core.services.29.md) — `routine_dispatch` … `runtime_hooks`
+- [`core.services.30`](core.services.30.md) — `runtime_learning_signals` … `self_model_history`
+- [`core.services.31`](core.services.31.md) — `self_model_predictive` … `session_spawn`
+- [`core.services.32`](core.services.32.md) — `session_titling` … `skill_relevance_surface`
+- [`core.services.33`](core.services.33.md) — `skill_scanner` … `temporal_body`
+- [`core.services.34`](core.services.34.md) — `temporal_context` … `tool_presentation_registry`
+- [`core.services.35`](core.services.35.md) — `tool_result_aging` … `verification_gate`
+- [`core.services.36`](core.services.36.md) — `verification_gate_denominators` … `visible_preview_crypto`
+- [`core.services.37`](core.services.37.md) — `visible_prompt_manifest` … `visible_text_scrub`
+- [`core.services.38`](core.services.38.md) — `visible_thinking_trace` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -86,8 +86,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22260 functions/
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `desk_browser_tools`
 - [`core.tools.02`](core.tools.02.md) — `desk_view_tools` … `nano_banana_tools`
 - [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `semantic_search_tools`
-- [`core.tools.04`](core.tools.04.md) — `sensory_tools` … `veo_video_tools`
-- [`core.tools.05`](core.tools.05.md) — `verify_tools` … `world_model_tools`
+- [`core.tools.04`](core.tools.04.md) — `sensory_tools` … `tool_text_render`
+- [`core.tools.05`](core.tools.05.md) — `ui_panel_tools` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

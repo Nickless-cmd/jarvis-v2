@@ -42,7 +42,12 @@ def _bare(blok: str) -> str:
 @pytest.mark.parametrize("variant", list(VARIANTER))
 @pytest.mark.parametrize("typ", TYPER)
 def test_malformed_native_blok_lækker_ingen_raa_json(typ, variant, form):
-    indhold = (_fence if form == "fence" else _bare)(VARIANTER[variant](typ))
+    raw = VARIANTER[variant](typ)
+    if typ == "emptystate" and variant == "forkert-form":
+        # A nonempty title alone is valid for emptystate. Exercise an actual
+        # malformed payload instead of misclassifying the valid title fixture.
+        raw = '{"type":"emptystate","title":{},"body":[],"private_sentinel":"HIDDEN"}'
+    indhold = (_fence if form == "fence" else _bare)(raw)
     ud = _render([indhold])
     if typ == "callout" and variant == "forkert-form":
         # Alle callout-felter er valgfrie og ukendte felter ignoreres: blokken ER

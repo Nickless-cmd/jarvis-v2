@@ -384,7 +384,7 @@ def test_row64_unmodified_bridge_handshake_forgery_and_live_port_isolation(brows
         url = f"{env['host_url']}/row64-verified.html?attachment=w_unmod&token={HOST_TOKEN}"
         resp = page.goto(url, wait_until="domcontentloaded")
         assert resp is not None and resp.status == 200
-        assert resp.headers.get("content-security-policy") == "frame-src blob:"
+        assert resp.headers.get("content-security-policy") == "frame-src blob: https://www.youtube-nocookie.com"
 
         _wait_until(
             page,
@@ -858,7 +858,7 @@ def test_row64_csp_and_sandbox_enforced_by_chromium(browser, env):
         url = f"{env['host_url']}/row64-verified.html?attachment=w_csp&token={HOST_TOKEN}"
         resp = page.goto(url, wait_until="domcontentloaded")
         assert resp is not None and resp.status == 200
-        assert resp.headers.get("content-security-policy") == "frame-src blob:"
+        assert resp.headers.get("content-security-policy") == "frame-src blob: https://www.youtube-nocookie.com"
 
         _wait_until(
             page,

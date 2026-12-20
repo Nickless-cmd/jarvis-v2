@@ -17,11 +17,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 DESK_DIR = Path(__file__).resolve().parent.parent / 'apps' / 'jarvis-desk'
-EXPECTED_TYPES = [
-    'box', 'callout', 'stats', 'timeline', 'comparison', 'choices', 'control',
-    'keyvalue', 'progress', 'quote', 'code', 'tabs', 'table', 'chart', 'form',
-    'tree', 'diff', 'leverance-status', 'location',
-]
+EXPECTED_TYPES = ['box', 'callout', 'stats', 'timeline', 'comparison', 'choices', 'control', 'keyvalue', 'progress', 'quote', 'code', 'tabs', 'table', 'chart', 'form', 'tree', 'diff', 'leverance-status', 'location', 'gauge', 'heatmap', 'board', 'checklist', 'searchtable', 'calendar', 'network', 'map', 'sparkline', 'statdelta', 'emptystate', 'citation', 'followup', 'agenda', 'mapview', 'image', 'lottie', 'youtube', 'carousel', 'icon', 'badge', 'list', 'flashcard', 'tooltip', 'popover']
 
 
 def _free_port() -> int:
@@ -91,7 +87,7 @@ def _wait_ready(page) -> dict:
 
 
 def test_row25_headless_chromium_offline_all_19_types_no_deadlock(vite_url, browser):
-    """Række 25: ægte headless Chromium + ægte context.set_offline(True) — alle 19 fladetyper
+    """Række 25: ægte headless Chromium + ægte context.set_offline(True) — alle 44 fladetyper
     tegnes med reel geometri og forbliver interaktive offline uden deadlock eller fejl."""
     errors: list[str] = []
     ctx = browser.new_context(viewport={'width': 1280, 'height': 900})
@@ -104,7 +100,7 @@ def test_row25_headless_chromium_offline_all_19_types_no_deadlock(vite_url, brow
         timing = _wait_ready(page)
         assert timing['mountMs'] >= 0 and timing['paintMs'] < 5000
 
-        # Alle 19 katalogtyper har ikke-nul geometri i headless Chromium
+        # Alle 44 katalogtyper har ikke-nul geometri i headless Chromium
         boxes = page.evaluate("""() => {
             const out = {};
             for (const sec of document.querySelectorAll('section[data-type]')) {
@@ -281,7 +277,7 @@ def test_row73_reduced_motion_computed_styles_in_chromium(vite_url, browser):
 
 
 def test_row75_chat_code_parity_and_real_chromium_paint_pace(vite_url, browser):
-    """Række 75: alle 19 typer målt i ægte Chromium i både ?mode=chat og ?mode=code.
+    """Række 75: alle 44 typer målt i ægte Chromium i både ?mode=chat og ?mode=code.
     Verificerer identisk tekst/geometri for de 17 delte typer, Chat-only kontrol/formular,
     og måler reel mount- og paint-tid (ingen pace-regression mellem Chat og Code)."""
     def measure(mode: str) -> tuple[dict, list[float], list[float]]:
@@ -331,7 +327,7 @@ def test_row75_chat_code_parity_and_real_chromium_paint_pace(vite_url, browser):
 
     med_chat = sorted(chat_paints)[1]
     med_code = sorted(code_paints)[1]
-    # Reel Chromium-paint for samtlige 19 typer skal være under 1500 ms og Code må ikke være markant langsommere end Chat
+    # Reel Chromium-paint for samtlige 44 typer skal være under 1500 ms og Code må ikke være markant langsommere end Chat
     assert med_chat < 1500, f'Chat median paintMs for høj: {chat_paints}'
     assert med_code < 1500, f'Code median paintMs for høj: {code_paints}'
     assert med_code <= max(med_chat * 1.5, med_chat + 150), f'Code pace-regression: chat={chat_paints} code={code_paints}'

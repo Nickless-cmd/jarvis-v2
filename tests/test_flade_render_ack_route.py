@@ -9,6 +9,13 @@ from core.services import flade_render_ack_state as ack
 from core.services.flade_ack_connections import AckConnections
 
 
+@pytest.fixture(autouse=True)
+def headless_server_keys(monkeypatch):
+    """Model the server store explicitly; never borrow the desktop OS keyring."""
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+
+
 def test_report_requires_verified_principal_scope_live_nonce_and_enabled_flag(monkeypatch):
     from core.identity import workspace_context
     from core.services import flade_ack_authority

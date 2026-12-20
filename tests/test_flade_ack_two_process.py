@@ -10,6 +10,13 @@ from core.services.canonical_token_authority import active_generation
 from fastapi import FastAPI
 
 
+@pytest.fixture(autouse=True)
+def headless_server_keys(monkeypatch):
+    """Model the server store explicitly; never borrow the desktop OS keyring."""
+    from core.services import keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+
+
 def _serve(listener, ready, session, scope_fields):
     import uvicorn
     from apps.api.jarvis_api.routes.internal_run_stream import router

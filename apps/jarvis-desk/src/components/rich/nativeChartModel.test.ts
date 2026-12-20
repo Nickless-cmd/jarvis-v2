@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseChart, chartGeometry, chartTicks } from './nativeChart'
+import { parseChart, chartGeometry, chartTicks } from './nativeChartModel'
 const base = { type: 'chart', series: [{ name: 'A', values: [2, null, 6] }] }
 describe('chart data and geometry', () => {
   it('retains missing positions and rejects nonfinite values', () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import './NativeChart.css'
-import { chartGeometry, chartLabel, chartTicks, type ChartSpec } from './nativeChart'
+import { chartGeometry, chartLabel, chartTicks, type ChartSpec } from './nativeChartModel'
 
 /** Existing inline SVG chart, with bounded local controls; no action/network API. */
 export function NativeChart({ spec }: { spec: ChartSpec }) {

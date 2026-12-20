@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {parseRouteData,projectCoordinate} from './nativeMap'
+import {parseRouteData,projectCoordinate} from './nativeMapModel'
 describe('provider geometry',()=>{
  const good={provider:'osrm',profile:'driving',geometry_status:'available',attribution:'OSM / OSRM',distance_km:2,duration_min:3,geometry:{type:'LineString',coordinates:[[12,55],[12.1,55.1]]}}
  it('retains exact supported provider geometry',()=>expect(parseRouteData(good)?.geometry.coordinates).toEqual(good.geometry.coordinates))
@@ -11,7 +11,7 @@ describe('provider geometry',()=>{
  })
 })
 
-import {fitMapView,visibleMapTiles,mapPosition,panMapView} from './nativeMap'
+import {fitMapView,visibleMapTiles,mapPosition,panMapView} from './nativeMapModel'
 it('fits markers across the antimeridian without a world-spanning chord',()=>{
  const view=fitMapView([[179.8,20],[-179.8,20.1]])
  expect(view.zoom).toBeGreaterThan(7)

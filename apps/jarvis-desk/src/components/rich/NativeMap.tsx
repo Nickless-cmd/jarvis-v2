@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react'
 import type {NativeSpec} from './parseNativeRich'
-import {fitMapView,mapPosition,panMapView,routeMapPaths,visibleMapTiles} from './nativeMap'
-import type {MapView} from './nativeMap'
+import {fitMapView,mapPosition,panMapView,routeMapPaths,visibleMapTiles} from './nativeMapModel'
+import type {MapView} from './nativeMapModel'
 import '../../styles/native-map.css'
 
 /** Only an explicit local click can mount external tile images. Consent is never persisted. */

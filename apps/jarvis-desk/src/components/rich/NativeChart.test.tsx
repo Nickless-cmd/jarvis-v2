@@ -2,7 +2,7 @@ import { it, expect } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { NativeChart } from './NativeChart'
-import { parseChart } from './nativeChart'
+import { parseChart } from './nativeChartModel'
 it('splits null gaps and provides exact accessible table and local series controls', () => {
   const spec = parseChart({ title: 'Usage', series: [{ name: 'A', values: [2, null, 6] }, { name: 'B', values: [1, 2, 3] }], xLabels: ['Mon', 'Tue', 'Wed'], yAxis: { unit: 'GB' } })!
   const { container } = render(<NativeChart spec={spec} />)

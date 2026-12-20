@@ -1,6 +1,6 @@
 import {isConsentGatedMapSource} from '../../lib/sanitize'
-import {parseRouteData, type RouteData} from './nativeMap'
-import { parseChart, type ChartSpec } from './nativeChart'
+import {parseRouteData, type RouteData} from './nativeMapModel'
+import { parseChart, type ChartSpec } from './nativeChartModel'
 import { parseShared, type NativeShared } from './nativeShared'
 import { parseBoxLayout, type NativeBoxLayout } from './nativeBoxLayout'
 import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'

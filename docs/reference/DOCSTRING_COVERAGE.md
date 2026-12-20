@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12333/22201 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12334/22203 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12333/22201 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1025 | 1802 | 56% |
-| `core.services` | 8420 | 15240 | 55% |
+| `core.services` | 8421 | 15242 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12333/22201 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3074)
+## Undocumented public functions (3075)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -2598,10 +2598,11 @@ Generated from source. 12333/22201 functions/methods documented (55%). The list 
 - `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L156)
 - `core/services/tool_result_binding_store.py` :: `hent` (L31)
 - `core/services/tool_result_binding_store.py` :: `registrer` (L19)
-- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L215)
-- `core/services/tool_result_store.py` :: `cleanup_old_results` (L188)
-- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L227)
-- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L284)
+- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L231)
+- `core/services/tool_result_store.py` :: `cleanup_old_results` (L204)
+- `core/services/tool_result_store.py` :: `new_tool_result_id` (L33)
+- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L243)
+- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L300)
 - `core/services/tool_result_store.py` :: `summarize_result` (L26)
 - `core/services/tool_router_runtime.py` :: `start_tool_router_runtime` (L46)
 - `core/services/tool_router_runtime.py` :: `stop_tool_router_runtime` (L58)
@@ -2664,10 +2665,10 @@ Generated from source. 12333/22201 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L257)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L693)
-- `core/services/visible_followup_codex_adapter.py` :: `CodexFollowupAdapter.stream_followup` (L66)
-- `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L218)
+- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L259)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L695)
+- `core/services/visible_followup_codex_adapter.py` :: `CodexFollowupAdapter.stream_followup` (L69)
+- `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L213)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L172)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L53)

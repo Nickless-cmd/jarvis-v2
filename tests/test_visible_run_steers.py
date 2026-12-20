@@ -1,23 +1,4 @@
-"""Steer-beskeder skal ligge i HISTORIKKEN — ikke i halen (Bjørn 7/10-2026).
-
-Fejlen der blev maalt: én followup-besked sendt midt i en tur blev leveret som
-en frisk brugerbesked i HVER efterfoelgende runde. Modellen svarede den 12
-gange for én besked. Aarsagen var ikke koeen — `consume_visible_run_steers`
-markerer beskeden consumed og giver den kun ÉN gang. Aarsagen var levetiden:
-`tilfoej_vedvarende` betyder «resten af turen», og halen genopbygges hver
-runde som `base_messages + exchanges + trailing`.
-
-Her staar styringen i stedet i historikken (`exchanges`). Den vokser
-append-only, saa styringen faar en FAST position og bliver en del af det
-cachelagrede praefiks fra naeste runde. DeepSeeks praefiks-cache roeres derfor
-ikke — det er hele grunden til at den ikke ligger i halen. I halen var den
-ALDRIG cachelagret: den blev genopbygget og gensendt hver runde.
-
-`run_trailing.py` dokumenterer selv prisen for den modsatte vej: da
-vedvarende beskeder aendrede hvilken besked der er den sidste user-besked, gik
-ét run fra hale 5.859 til 26.838 tegn og tabte 120.704 tokens genkendelse paa
-én runde.
-"""
+"""Styringer bevares i historikken og vises kun i den første følge-runde."""
 from core.services.visible_followup_adapters import OllamaFollowupAdapter
 from core.services.visible_followup_events import ToolExchange
 from core.services.visible_run_steers import append_real_user_steers
@@ -70,24 +51,27 @@ def test_ren_styring_efterlader_ikke_tomt_assistant_turn():
     assert msgs == [{"role": "user", "content": "skift retning"}]
 
 
-def test_positionen_er_append_only_saa_praefikset_holdes():
-    """Kernen i cache-garantien.
+def test_styringer_vises_kun_i_den_foerste_runde():
+    from core.services.visible_followup_adapters import OpenAICompatFollowupAdapter
+    from core.services.visible_followup_codex_adapter import CodexFollowupAdapter
 
-    Naar nye runder lægges EFTER styringen, staar den paa praecis samme indeks.
-    Alt op til og med den er derfor byte-identisk mellem runderne — det er
-    praecis det DeepSeeks praefiks-cache genkender.
-    """
-    adapter = OllamaFollowupAdapter()
+    adapters = [OllamaFollowupAdapter(), OpenAICompatFollowupAdapter(provider_id="deepseek")]
     exchanges = [ToolExchange(text="a", tool_calls=[], results=[])]
-    append_real_user_steers(exchanges, [{"content": "skift retning"}])
-    foer = adapter._serialize_exchanges(exchanges)
-    idx = [m.get("content") for m in foer].index("skift retning")
+    append_real_user_steers(exchanges, [{"content": "skift retning"}, {"content": "fortsæt"}])
 
+    def texts():
+        for adapter in adapters:
+            yield [m["content"] for m in adapter._serialize_exchanges(exchanges)]
+        yield [item["content"][0]["text"] for item in CodexFollowupAdapter()._build_input([], exchanges)]
+
+    for messages in texts():
+        assert messages.count("skift retning") == messages.count("fortsæt") == 1
     exchanges.append(ToolExchange(text="b", tool_calls=[], results=[]))
-    efter = adapter._serialize_exchanges(exchanges)
-
-    assert [m.get("content") for m in efter].index("skift retning") == idx
-    assert efter[: idx + 1] == foer[: idx + 1]
+    for messages in texts():
+        assert messages == ["a", "b"]
+    append_real_user_steers(exchanges, [{"content": "fortsæt"}])
+    for messages in texts():
+        assert messages == ["a", "b", "fortsæt"]
 
 
 def test_aldringen_dropper_ikke_styringen():

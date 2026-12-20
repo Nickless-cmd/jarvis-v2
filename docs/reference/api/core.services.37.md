@@ -159,7 +159,8 @@ _Keep real mid-flight user steers distinct from runtime turn notices._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `append_real_user_steers` | `(exchanges, steers)` | Læg ægte klient-styringer i HISTORIKKEN — ikke i halen. | [src](../../../core/services/visible_run_steers.py#L12) |
+| function | `append_real_user_steers` | `(exchanges, steers)` | Gem ægte klient-styringer i historikken til den næste modelrunde. | [src](../../../core/services/visible_run_steers.py#L12) |
+| function | `exchanges_for_model_step` | `(exchanges)` | Send kun styringer efter den seneste assistentrunde. | [src](../../../core/services/visible_run_steers.py#L33) |
 
 ## `core/services/visible_run_terminal_recovery.py`
 _Resolve whether an agentic run segment completed or needs recovery._

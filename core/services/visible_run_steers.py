@@ -12,17 +12,7 @@ _STOP_WORDS = frozenset({"stop", "stop.", "cancel", "afbryd", "abort", "stop nu"
 def append_real_user_steers(
     exchanges: list[ToolExchange], steers: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Læg ægte klient-styringer i HISTORIKKEN — ikke i halen.
-
-    Bjørn 7/10-2026: «den skal bar ikk sende den samme i alle runder.. kun til
-    næste runde». Halen genopbygges hver runde, så en styring dér blev gensendt
-    som en frisk brugerbesked i hver eneste runde — modellen svarede den 12
-    gange for én besked.
-
-    Historikken vokser append-only. Her staar styringen ÉN gang, i sin naturlige
-    position mellem runderne, og bliver en del af det cachelagrede praefiks fra
-    naeste runde. DeepSeek-praefiks-cachen roeres derfor ikke — i modsaetning til
-    halen, som genopbygges hver runde og altid er et cache-miss.
+    """Gem ægte klient-styringer i historikken til den næste modelrunde.
 
     Stopper ved en afbrydelses-styring: resten maa ikke naa frem.
     """
@@ -38,3 +28,26 @@ def append_real_user_steers(
         if content.lower() in _STOP_WORDS:
             return accepted, True
     return accepted, False
+
+
+def exchanges_for_model_step(exchanges: list[ToolExchange]) -> list[ToolExchange]:
+    """Send kun styringer efter den seneste assistentrunde.
+
+    Historikken og checkpoints bevarer alle styringer. Provider-requesten
+    medtager de nye styringer, indtil modellen har produceret en ny exchange.
+    """
+    from dataclasses import replace
+
+    pending_start = len(exchanges)
+    while pending_start:
+        exchange = exchanges[pending_start - 1]
+        if not exchange.user_message or exchange.text or exchange.tool_calls or exchange.results:
+            break
+        pending_start -= 1
+    history = []
+    for exchange in exchanges[:pending_start]:
+        if not exchange.user_message:
+            history.append(exchange)
+        elif exchange.text or exchange.tool_calls or exchange.results:
+            history.append(replace(exchange, user_message=""))
+    return history + exchanges[pending_start:]

@@ -226,12 +226,12 @@ _Leverer agenters terminale resultater ind i parentens modelrequest (A/B, §6)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_render` | `(msgs, *, leveret_i_runde=…)` | — | [src](../../../core/services/agent_result_inbox.py#L23) |
-| function | `_render_state` | `(p)` | Tilstandsbesked (ikke et resultat): et uvist udfald. Hverken succes eller noget at genforsoege. | [src](../../../core/services/agent_result_inbox.py#L64) |
-| function | `_render_approvals` | `(rows)` | — | [src](../../../core/services/agent_result_inbox.py#L73) |
-| function | `_claim_for_model_step_parts` | `(*, owner_user_id, session_id, runde=…, run_id=…)` | Claim nye leverancer og returnér ``(varigt indhold, aktuel status)``. | [src](../../../core/services/agent_result_inbox.py#L83) |
-| function | `claim_for_model_step` | `(*, owner_user_id, session_id, runde=…, run_id=…)` | Claim alle ubehandlede resultater og render den bagudkompatible blok. | [src](../../../core/services/agent_result_inbox.py#L126) |
-| function | `settle_run_claims` | `(*, run_id, run_status)` | Afregn et terminalt runs claims. Kaster aldrig. | [src](../../../core/services/agent_result_inbox.py#L138) |
-| function | `add_to_turn_tail` | `(tur_hale, *, owner_user_id, session_id, runde=…, run_id=…)` | Claim det der venter og haeft det VEDVARENDE paa turens hale (resten af turen). | [src](../../../core/services/agent_result_inbox.py#L161) |
+| function | `_render_state` | `(p)` | Tilstandsbesked (ikke et resultat): et uvist udfald. Hverken succes eller noget at genforsoege. | [src](../../../core/services/agent_result_inbox.py#L51) |
+| function | `_render_approvals` | `(rows)` | — | [src](../../../core/services/agent_result_inbox.py#L60) |
+| function | `_claim_for_model_step_parts` | `(*, owner_user_id, session_id, runde=…, run_id=…)` | Claim nye leverancer og returnér ``(varigt indhold, aktuel status)``. | [src](../../../core/services/agent_result_inbox.py#L70) |
+| function | `claim_for_model_step` | `(*, owner_user_id, session_id, runde=…, run_id=…)` | Claim alle ubehandlede resultater og render den bagudkompatible blok. | [src](../../../core/services/agent_result_inbox.py#L113) |
+| function | `settle_run_claims` | `(*, run_id, run_status)` | Afregn et terminalt runs claims. Kaster aldrig. | [src](../../../core/services/agent_result_inbox.py#L125) |
+| function | `add_to_turn_tail` | `(tur_hale, *, owner_user_id, session_id, runde=…, run_id=…)` | Claim nye leverancer til den aktuelle runde efter ``ny_runde()``. | [src](../../../core/services/agent_result_inbox.py#L148) |
 
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._

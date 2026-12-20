@@ -41,6 +41,8 @@ from core.services.visible_followup_events import (
     _observe_malformed_stream_payload,
 )
 
+from core.services.visible_run_steers import exchanges_for_model_step
+
 _log = logging.getLogger(__name__)
 
 
@@ -201,7 +203,7 @@ class OllamaFollowupAdapter:
         infer continuation from the structured turn pattern.
         """
         messages: list[dict] = []
-        for exch in self._compact_exchanges(exchanges):
+        for exch in self._compact_exchanges(exchanges_for_model_step(exchanges)):
             # En bruger-styring der landede mellem runder: ÉN gang, i sin
             # naturlige position — ikke i halen (se ToolExchange.user_message).
             if exch.user_message:
@@ -642,7 +644,7 @@ class OpenAICompatFollowupAdapter:
         cleanly via :class:`FollowupFailed`.
         """
         messages: list[dict] = []
-        for exch in exchanges:
+        for exch in exchanges_for_model_step(exchanges):
             # En bruger-styring der landede mellem runder: ÉN gang, i sin
             # naturlige position — ikke i halen (se ToolExchange.user_message).
             if exch.user_message:

@@ -6,6 +6,7 @@ from typing import Iterator
 from core.services.visible_followup_events import FollowupDelta, FollowupDone, FollowupEvent, FollowupFailed, FollowupToolCalls, ToolExchange
 from core.services.stream_failure_kind import classify_failure
 from core.services.visible_followup_adapters import _log
+from core.services.visible_run_steers import exchanges_for_model_step
 
 class CodexFollowupAdapter:
     """Follow-up via the OpenAI Codex Responses API (chatgpt.com/backend-api).
@@ -33,7 +34,9 @@ class CodexFollowupAdapter:
                 items.append({"role": "assistant", "content": [{"type": "output_text", "text": text}]})
             else:  # user / system → input_text
                 items.append({"role": role, "content": [{"type": "input_text", "text": text}]})
-        for exch in exchanges:
+        for exch in exchanges_for_model_step(exchanges):
+            if exch.user_message:
+                items.append({"role": "user", "content": [{"type": "input_text", "text": exch.user_message}]})
             if exch.text:
                 items.append({"role": "assistant", "content": [{"type": "output_text", "text": exch.text}]})
             for tc in exch.tool_calls:

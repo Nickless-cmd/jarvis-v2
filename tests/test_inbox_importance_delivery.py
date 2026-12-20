@@ -102,7 +102,7 @@ def test_round_guard_appends_claimed_rows_as_runtime_data(monkeypatch):
         def __init__(self):
             self.messages = []
 
-        def tilfoej_vedvarende(self, text):
+        def tilfoej_runde(self, text):
             self.messages.append(text)
 
     tail = Tail()

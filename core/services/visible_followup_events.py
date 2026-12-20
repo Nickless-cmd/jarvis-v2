@@ -193,13 +193,8 @@ class ToolExchange:
     reasoning_content: str = ""
     # Optional provider thinking-block signature (DeepSeek Messages API).
     reasoning_signature: str = ""
-    # En ægte bruger-styring der landede MELLEM runder (Bjørn 7/10-2026).
-    # Den hører i historikken, ikke i halen. Halen genopbygges hver runde, saa
-    # en styring dér blev gensendt som en frisk brugerbesked i HVER runde —
-    # modellen svarede den 12 gange for én besked. Historikken vokser
-    # append-only: her staar styringen ÉN gang, i sin naturlige position, og
-    # bliver en del af det cachelagrede praefiks fra naeste runde. DeepSeeks
-    # praefiks-cache roeres derfor ikke.
+    # En ægte bruger-styring mellem runder. Bevares i checkpoints;
+    # provider-adapterne viser kun nye styringer efter sidste exchange.
     user_message: str = ""
     # MN-004 (Bjoern 9/12-2026): sat naar denne exchange blev genbrugt efter et
     # provider-failover. Uden markeringen ser det ud som om modellen husker sin

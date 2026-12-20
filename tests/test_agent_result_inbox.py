@@ -98,7 +98,7 @@ def test_claim_never_raises_on_db_failure(k, monkeypatch):
 
 def test_visible_run_loop_claims_results_every_round_before_the_request():
     """Et fuldt stream-run kan ikke koeres i en enhedstest, saa ledningen pinnes paa AST'en:
-    add_to_turn_tail (claim + vedvarende) kommer EFTER ny_runde() og FOER pumpen faar halen."""
+    add_to_turn_tail (claim + rundenote) kommer EFTER ny_runde() og FOER pumpen faar halen."""
     import ast
     import inspect
     import textwrap
@@ -121,9 +121,6 @@ def test_visible_run_loop_claims_results_every_round_before_the_request():
     assert ny_runde[0] < claim[0].lineno < min(halen)
     assert ast.unparse(claim[0].args[0]) == "_tur_hale"            # det er turens hale der haeftes paa
     kw = {k.arg: ast.unparse(k.value) for k in claim[0].keywords}
-    # 11/11-2026: `runde` kom til, saa blokken kan baere sit eget rundestempel.
-    # Den er en DEL af kontrakten nu — fjernes den, laeser et kvitteret resultat
-    # som friskt i hver efterfoelgende runde (se test_et_kvitteret_resultat_...).
     assert kw == {
         "owner_user_id": "run.user_id",
         "session_id": "run.session_id or ''",
@@ -186,47 +183,24 @@ def test_a_decided_approval_is_not_announced_as_waiting(k):
     assert claim_for_model_step(owner_user_id="bjorn", session_id="s1") == ""
 
 
-def test_add_to_turn_tail_claims_once_and_appends_persistently_not_as_next_round_only(k):
-    from core.services import agent_result_inbox as inbox
-
-    class Hale:
-        def __init__(self): self.vedvarende, self.naeste = [], []
-        def tilfoej_vedvarende(self, t): self.vedvarende.append(t)
-        def tilfoej_naeste(self, t): self.naeste.append(t)
-
-    hale = Hale()
-    assert inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1") is False       # intet ventende
-    k.settle("a1", summary="fandt Y")
-    assert inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1") is True
-    assert len(hale.vedvarende) == 1 and "fandt Y" in hale.vedvarende[0] and hale.naeste == []
-    assert inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1") is False       # claimes kun én gang
-    assert inbox.add_to_turn_tail(hale, owner_user_id="anden", session_id="s1") is False       # en anden ejer ser intet
-    assert len(hale.vedvarende) == 1
-
-
-def test_add_to_turn_tail_reuses_one_source_block_across_rounds(monkeypatch):
+def test_add_to_turn_tail_delivers_only_new_claims(k):
     from core.services import agent_result_inbox as inbox
     from core.services.run_trailing import RundeHale
 
-    svar = iter([
-        ("resultat et", "1 aktiv"),
-        ("resultat et", "2 aktive"),
-        ("resultat to", "0 aktive"),
-    ])
-    monkeypatch.setattr(inbox, "_claim_for_model_step_parts", lambda **_: next(svar))
-    monkeypatch.setattr("core.runtime.db_inbox.claim_high_for_run", lambda **_: [])
-
     hale = RundeHale()
-    for _ in range(3):
+    def round_text(round_number):
         hale.ny_runde()
-        assert inbox.add_to_turn_tail(
-            hale, owner_user_id="bjorn", session_id="s1",
-        ) is True
+        inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1", runde=round_number)
+        return "\n".join(m["content"] for m in hale.som_liste())
 
-    assert hale.antal_vedvarende == 1
-    tekst = hale.som_liste()[0]["content"]
-    assert tekst.count("resultat et") == 1
-    assert "resultat to" in tekst and "0 aktive" in tekst
+    k.settle("a1", summary="fandt Y")
+    assert "fandt Y" in round_text(1)
+    assert round_text(2) == ""
+    k.settle("a2", summary="fandt Z")
+    text = round_text(3)
+    assert "fandt Z" in text and "fandt Y" not in text
+    assert "er ankommet" in text and "LEVERET I RUNDE" not in text
+    assert round_text(4) == ""
 
 
 def test_the_visible_run_uses_the_inbox_helper_and_no_loop_gate_is_persistent():
@@ -239,43 +213,26 @@ def test_the_visible_run_uses_the_inbox_helper_and_no_loop_gate_is_persistent():
     assert "_tur_hale.tilfoej_vedvarende(" not in src          # upstream-reglen (test_run_trailing) holder
 
 
-def test_et_kvitteret_resultat_baerer_sit_eget_rundestempel(monkeypatch):
-    """11/11-2026: blokken er vedvarende, men skal ikke laese som NY i runde 3+.
-
-    MAALT i drift: et claimet resultat blev gen-analyseret som friskt tre gange i
-    traek i ét run — én spildt runde hver gang. Levetiden er uaendret (cachen
-    kraever det); det er FORMULERINGEN der nu baerer sin egen alder.
-    """
+def test_round_delivery_uses_only_new_claims(monkeypatch):
     from core.services import agent_result_inbox as inbox
     from core.services.run_trailing import RundeHale
 
-    # Vi patcher CLAIMET paa DB-niveau, ikke `_claim_for_model_step_parts`:
-    # rundestemplet saettes i `_render`, og en patch af den ydre funktion ville
-    # skjule praecis det vi maaler.
-    krav = iter([True, False, False, False])
-    monkeypatch.setattr(
-        "core.runtime.db_agent_contract.claim_pending_results",
-        lambda **_: ([{"payload_json": '{"agent_id":"a1","assignment_id":"as1","status":"completed","summary":"resultat et"}',
-                       "message_kind": "terminal"}] if next(krav) else []),
-    )
+    def row(agent_id, summary):
+        return {"payload_json": json.dumps({"agent_id": agent_id, "summary": summary}),
+                "message_kind": "terminal"}
+
+    claims = iter([[row("a1", "resultat et")], [], [row("a2", "resultat to")], []])
+    monkeypatch.setattr("core.runtime.db_agent_contract.claim_pending_results", lambda **_: next(claims))
     monkeypatch.setattr("core.runtime.db_agent_approvals.claim_announcements", lambda **_: [])
-    monkeypatch.setattr(
-        "core.services.prompt_sections.agent_orchestration.orchestrator_state",
-        lambda **_: "1 aktiv",
-    )
+    monkeypatch.setattr("core.services.prompt_sections.agent_orchestration.orchestrator_state", lambda **_: "0 aktive")
     monkeypatch.setattr("core.runtime.db_inbox.claim_high_for_run", lambda **_: [])
-
     hale = RundeHale()
-    hale.ny_runde()
-    assert inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1", runde=1) is True
-    tekst_runde_1 = hale.som_liste()[0]["content"]
-    assert "LEVERET I RUNDE" not in tekst_runde_1
-
-    # Runde 3: blokken ligger stadig (vedvarende), men siger nu at den er gammel.
-    hale.ny_runde()
-    inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1", runde=3)
-    tekst_runde_3 = hale.som_liste()[0]["content"]
-    assert "LEVERET I RUNDE 2" in tekst_runde_3
-    assert "Gen-analyser dem IKKE" in tekst_runde_3
-    # Ingen informationstab: resumeet staar stadig i blokken.
-    assert "resultat et" in tekst_runde_3
+    texts = []
+    for runde in range(1, 5):
+        hale.ny_runde()
+        inbox.add_to_turn_tail(hale, owner_user_id="bjorn", session_id="s1", runde=runde)
+        texts.append("\n".join(m["content"] for m in hale.som_liste()))
+    assert "resultat et" in texts[0]
+    assert texts[1] == texts[3] == ""
+    assert "resultat to" in texts[2] and "resultat et" not in texts[2]
+    assert "er ankommet" in texts[2] and "LEVERET I RUNDE" not in texts[2]

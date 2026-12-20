@@ -164,6 +164,10 @@ def ensure_agent_contract_tables(conn: sqlite3.Connection) -> None:
     # verificeres mod det faktiske trae foer agenten aktiveres.
     _add_columns(conn, "agent_assignments", [
         ("base_commit", "TEXT NOT NULL DEFAULT ''"),
+        ("base_ref", "TEXT NOT NULL DEFAULT ''"),      # det bestilleren bad om
+        ("base_repo", "TEXT NOT NULL DEFAULT ''"),
+        ("base_branch", "TEXT NOT NULL DEFAULT ''"),
+        ("delivery_check_json", "TEXT NOT NULL DEFAULT ''"),
     ])
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_agent_result_outbox_recipient "
@@ -376,7 +380,8 @@ def accept_assignment(
             "status": "queued", "replayed": False, "contract_version": CONTRACT_VERSION}
 
 
-def set_base_commit(*, assignment_id: str, base_commit: str) -> bool:
+def set_base_commit(*, assignment_id: str, base_commit: str, base_ref: str = "", repo: str = "",
+                    branch: str = "") -> bool:
     """Fastlaeg opgavens worktree-grundlag som en konkret SHA.
 
     Grundlaget bestemmes FOER agenten oprettes (se ``_resolve_worktree_base``),
@@ -384,11 +389,18 @@ def set_base_commit(*, assignment_id: str, base_commit: str) -> bool:
     opgaven stadig er koe-fri og intet worktree er oprettet endnu. Kolonnen er
     det spor der goer grundlaget efterproveligt bagefter — og den vaerdi
     ``materialize`` verificerer worktree'ets HEAD imod.
+
+    En aftalt SHA er immutable: et forsoeg paa at skrive en ANDEN returnerer ``False``.
     """
     conn = _conn()
     cur = conn.execute(
-        "UPDATE agent_assignments SET base_commit=?, updated_at=? WHERE assignment_id=?",
-        (str(base_commit or ""), _now_iso(), str(assignment_id or "")))
+        "UPDATE agent_assignments SET base_commit=?, "
+        "base_ref=CASE WHEN ?='' THEN base_ref ELSE ? END, "
+        "base_repo=CASE WHEN ?='' THEN base_repo ELSE ? END, "
+        "base_branch=CASE WHEN ?='' THEN base_branch ELSE ? END, updated_at=? "
+        "WHERE assignment_id=? AND base_commit IN ('', ?)",
+        (str(base_commit or ""), base_ref, base_ref, repo, repo, branch, branch, _now_iso(),
+         str(assignment_id or ""), str(base_commit or "")))
     conn.commit()
     return cur.rowcount > 0
 
@@ -1572,6 +1584,18 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
                 _error_code, _error_phase = "AGENT_DELIVERY_UNVERIFIED", "delivery"
             else:
                 _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
+    # P0: baseline og commit-paastande proeves i den FAELLES vej (codex, claude, agy, native).
+    summary_text = full[:500]
+    if wt_summary is not None:
+        from core.services.agent_delivery_gate import settlement_evidence
+        wt_summary = settlement_evidence(assignment_id=a["assignment_id"], run=run, reply=full,
+                                         summary=wt_summary)
+        if target == "completed" and wt_summary.get("baseline_violations"):
+            target = "failed"
+            _error_code, _error_phase = "AGENT_BASELINE_VIOLATION", "delivery"
+        if wt_summary.get("unverified_claims"):
+            summary_text = ("[UVERIFICERET COMMIT-PAASTAND: "
+                            f"{', '.join(wt_summary['unverified_claims'])}] {full}")[:500]
     # Dommen gaelder `run`. Er et nyt forsoeg kommet til imens, afgoer det selv udfaldet.
     nu = afsluttende_run(conn, a["assignment_id"])
     if (nu["run_id"] if nu else "") != run_id:
@@ -1580,10 +1604,10 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
         return None
     art = write_terminal_artifacts(run_id=run_id,
         agent_id=agent_id, assignment_id=a["assignment_id"], owner_user_id=owner, status=target,
-        reply=full, summary=full[:500], error_code=_error_code,
+        reply=full, summary=summary_text, error_code=_error_code,
         error_phase=_error_phase, worktree=wt_summary)
     return commit_terminal_outcome(
-        assignment_id=a["assignment_id"], status=target, summary=full[:500],
+        assignment_id=a["assignment_id"], status=target, summary=summary_text,
         error_code=_error_code,
         error_phase=_error_phase,
         artifact_ref=art["artifact_ref"], artifact_error=art["artifact_error"],

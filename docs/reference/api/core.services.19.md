@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/integration_authorization.py`
+_Durable authorization records for protected-ref agent integrations._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_primary_key_columns` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L77) |
+| function | `_migrate_legacy_approval_id_primary_key` | `(conn)` | Rewrite a table keyed on ``approval_id`` alone to the exact-ref identity. | [src](../../../core/services/integration_authorization.py#L83) |
+| function | `_ensure_agent_commit_table` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L104) |
+| function | `record_agent_commit` | `(*, repo, commit_oid, branch=…, assignment_id=…)` | Register an agent-authored commit at commit time (durable, survives branch deletion). | [src](../../../core/services/integration_authorization.py#L113) |
+| function | `any_agent_commit_registered` | `(*, repo, commit_oids)` | True if ANY oid is a registered agent commit. One query per 500 oids. | [src](../../../core/services/integration_authorization.py#L132) |
+| function | `ensure_integration_authorization_tables` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L164) |
+| function | `record_authorization` | `(*, approval_id, assignment_id, repo, target_ref, target_commit, integrate_commit, diff_sha256)` | Persist the exact protected-ref action covered by one human approval. | [src](../../../core/services/integration_authorization.py#L182) |
+| function | `has_any_authorization_record` | `(*, repo, target_ref, integrate_commit)` | True if a record exists for the OID in ANY state, consumed or not. | [src](../../../core/services/integration_authorization.py#L225) |
+| function | `consume_authorization` | `(*, repo, target_ref, integrate_commit)` | Atomically mark the record consumed. True only for the one caller that wins. | [src](../../../core/services/integration_authorization.py#L246) |
+| function | `consume_authorizations` | `(*, repo, target_ref_commits)` | Consume many records ATOMICALLY: all or none. | [src](../../../core/services/integration_authorization.py#L263) |
+| function | `consume_authorized_commits` | `(*, repo, target_ref_commits)` | Consume one authorizing row per commit — an approval record OR a recovery. | [src](../../../core/services/integration_authorization.py#L298) |
+| function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L349) |
+| function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L364) |
+
+## `core/services/integration_recovery.py`
+_Owner-authorized recovery of integrations that landed without a record._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose, allow_consumed=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L109) |
+| function | `request_recovery_approval` | `(*, owner_user_id, origin_session_id, assignment_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose)` | Request a human decision for one exact protected-ref recovery mutation. | [src](../../../core/services/integration_recovery.py#L235) |
+| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L274) |
+| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose, expected_oid, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L305) |
+| function | `authorize_recovery_mutation` | `(*, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256)` | Verify and atomically claim the recovery mandate for this mutation. | [src](../../../core/services/integration_recovery.py#L389) |
+| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L430) |
+| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L447) |
+| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L461) |
+| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L495) |
+
 ## `core/services/interlanguage_practice.py`
 _Inter-sprog practice engine — internaliseret protokol på tværs af modeller._
 
@@ -583,29 +617,4 @@ _Lessons service — from mistake to next conversation (memory repair 2026-09-04
 | function | `record_review_lessons` | `(lessons, source)` | Self-review / regret / arc-rule lessons → proposed (active at evidence ≥ 2). | [src](../../../core/services/lessons.py#L125) |
 | function | `_format` | `(lesson)` | — | [src](../../../core/services/lessons.py#L139) |
 | function | `build_lessons_section` | `(user_message, *, limit_similar=…, limit_strong=…)` | Render the lessons block for the prompt, or "" when nothing is active. | [src](../../../core/services/lessons.py#L149) |
-
-## `core/services/life_milestones.py`
-_Life milestones — identity-defining moments surfaced in the prompt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_milestones_file` | `()` | — | [src](../../../core/services/life_milestones.py#L17) |
-| function | `_manifest_file` | `()` | — | [src](../../../core/services/life_milestones.py#L21) |
-| function | `get_milestones_for_prompt` | `(max_chars=…)` | Return a formatted milestones block for prompt injection, or None. | [src](../../../core/services/life_milestones.py#L25) |
-| function | `get_manifest_excerpt` | `(max_chars=…)` | Return first ~600 chars of MANIFEST.md as a first-principles reminder. | [src](../../../core/services/life_milestones.py#L47) |
-| function | `build_life_history_prompt_section` | `()` | Combine milestones + manifest excerpt into a prompt section. | [src](../../../core/services/life_milestones.py#L63) |
-| function | `append_milestone` | `(text)` | Append a new milestone entry to MILESTONES.md. Returns True on success. | [src](../../../core/services/life_milestones.py#L71) |
-| function | `build_life_milestones_surface` | `()` | — | [src](../../../core/services/life_milestones.py#L88) |
-| function | `_emit_life_milestones_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/life_milestones.py#L103) |
-
-## `core/services/life_projects.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `create_life_project` | `(*, title, why, source=…, source_id=…, priority=…)` | — | [src](../../../core/services/life_projects.py#L12) |
-| function | `build_life_projects_surface` | `()` | — | [src](../../../core/services/life_projects.py#L36) |
-| function | `abandon_life_project` | `(initiative_id, *, note=…)` | — | [src](../../../core/services/life_projects.py#L50) |
-| function | `endorse_life_project` | `(initiative_id, *, note=…)` | «Det er i orden» — projektet lever videre, nu med et menneskes ja bag sig. | [src](../../../core/services/life_projects.py#L57) |
-| function | `_har_spor` | `(item, *, now, threshold)` | Er projektet blevet LOEFTET inden for decay-vinduet — ikke bare rørt? | [src](../../../core/services/life_projects.py#L66) |
-| function | `tick_life_projects_reassessment` | `(*, trigger=…, last_visible_at=…)` | Periodisk re-vurdering af aktive life projects. | [src](../../../core/services/life_projects.py#L110) |
 

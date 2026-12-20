@@ -303,7 +303,8 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
            max_depth: int | None = None,
            max_fanout: int | None = None,
            parent_mandate_id: str = "",
-           grant_id: str = "") -> dict[str, Any]:
+           grant_id: str = "",
+           base_ref: str = "") -> dict[str, Any]:
     description, prompt = description.strip(), prompt.strip()
     kind = subagent_type.strip().lower()
     if not description or not prompt:
@@ -326,6 +327,9 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     workspace = os.path.realpath(workspace) if workspace else ""
     has_repo = bool(workspace and os.path.exists(os.path.join(workspace, ".git")))
     writes = kind in _WRITE_TYPES
+    base_ref = str(base_ref or "").strip()
+    if base_ref and not writes:
+        raise ValueError("base_ref gaelder kun skrivende agenter (executor)")
     # 10/11-2026: `workstation` manglede i saettet, og det blokerede HVER executor startet
     # fra en Desk-session — maalt: sessionens workspace_kind er "workstation" med
     # workspace_root = serverens eget repo, saa `derive()` afviste med "executor kraever et
@@ -514,6 +518,8 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         canonical["parent_mandate_id"] = parent_mandate["mandate_id"]
     if eff_grant_id:
         canonical["grant_id"] = eff_grant_id
+    if base_ref:
+        canonical["base_ref"] = base_ref
     idem = "task-" + hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()[:32]
     mandate_id = "mnd-" + hashlib.sha256(idem.encode()).hexdigest()[:16]
     scoped_prompt = prompt
@@ -573,6 +579,7 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     return {
         "goal": scoped_prompt, "description": description, "role": role,
         "expected_result": description, "model": model.strip(), "writes": writes,
+        **({"base_commit": base_ref} if base_ref else {}),
         # (6/12-2026) En modelstreng der peger paa en CLI-rute er et KRAV, ikke en
         # praeference. Uden dette faldt `claude-cli/sonnet` stille tilbage til
         # agent-puljen naar ruten blev afvist — maalt: det gemte valg viste

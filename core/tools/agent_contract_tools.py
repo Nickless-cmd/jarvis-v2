@@ -72,6 +72,11 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
          "prompt": {"type": "string", "description": "Complete task instructions."},
          "subagent_type": {"type": "string",
                            "enum": ["researcher", "critic", "planner", "watcher", "executor"]},
+         "base_ref": {"type": "string",
+                      "description": "Optional, writing agents only: the branch, ref or commit the "
+                                     "agent's worktree must be created from. Resolved once to an "
+                                     "immutable SHA and reused on retries. Omitted = the session's "
+                                     "HEAD. An unresolvable ref is refused."},
          "model": {"type": "string",
                    "description": "Optional model preference; runtime validates allowed routes. "
                                   "For the owner's installed agent CLIs use claude-cli, codex-cli or agy-cli (Antigravity)."},
@@ -114,7 +119,10 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "while it still has an active task or after close_agent.",
         {"agent_id": _ID, "goal": {"type": "string"},
          "expected_result": {"type": "string"}, "budget_tokens": {"type": "integer"},
-         "idempotency_key": _KEY},
+         "idempotency_key": _KEY,
+         "base_ref": {"type": "string",
+                      "description": "Optional, writing agents only: approve a NEW baseline. Omitted "
+                                     "reuses the SHA agreed for the previous task."}},
         ["agent_id", "goal"]),
     _fn("wait_agents",
         "Wait for agent assignments. With timeout_seconds (max 120) it blocks briefly. If still "
@@ -390,6 +398,7 @@ def _exec_task(args: dict[str, Any]) -> dict[str, Any]:
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),
         side_task_id=str(args.get("side_task_id") or ""),
     )
+    base_ref = str(args.get("base_ref") or "").strip()
     team = args.get("team")
     if isinstance(team, dict) and team:
         # Et team er en anden bestilling end én agent. Spaerringen paa skriveret ligger i
@@ -397,8 +406,11 @@ def _exec_task(args: dict[str, Any]) -> dict[str, Any]:
         # Koblingen til en side-opgave gaelder ÉN opgave; et team er flere, og
         # en syntese kan ikke vaere «den» loesning paa en enkelt post.
         fields.pop("side_task_id", None)
+        if base_ref:
+            return {"status": "error", "code": "INVALID_SCOPE",
+                    "error": "base_ref gaelder ikke teams: medlemmer faar aldrig skriveret"}
         return execute_team(**fields, team=team)
-    return execute(**fields)
+    return execute(**fields, **({"base_ref": base_ref} if base_ref else {}))
 
 
 def _exec_followup_agent(args: dict[str, Any]) -> dict[str, Any]:
@@ -408,7 +420,8 @@ def _exec_followup_agent(args: dict[str, Any]) -> dict[str, Any]:
         agent_id=str(args.get("agent_id") or "").strip(), goal=str(args.get("goal") or ""),
         expected_result=str(args.get("expected_result") or ""),
         budget_tokens=max(0, int(args.get("budget_tokens") or 0)),
-        idempotency_key=str(args.get("idempotency_key") or ""))
+        idempotency_key=str(args.get("idempotency_key") or ""),
+        base_ref=str(args.get("base_ref") or "").strip())
 
 
 def _exec_wait_agents(args: dict[str, Any]) -> dict[str, Any]:

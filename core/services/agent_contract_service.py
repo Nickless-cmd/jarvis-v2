@@ -42,7 +42,28 @@ _SUPPORTED_TARGETS = ("runtime-container",)
 # --- kapabilitet ---------------------------------------------------------------
 
 
-def _resolve_worktree_base(workspace: str, explicit: str = "") -> str:
+def _authorize_base_ref(workspace: str, ref: str, owner_user_id: str) -> None:
+    """Repoet skal ligge under en tilladt rod, og en andens agentarbejde maa ikke vaere grundlag."""
+    from core.services import agent_worktree_git as g
+    from core.services.agent_worktrees import allowed_workspace_roots
+
+    try:
+        g.validate_repo(workspace, allowed_workspace_roots())
+        if not ref:
+            return
+        full = g.run_git(["rev-parse", "--symbolic-full-name", g.safe_ref(ref)], cwd=workspace,
+                         check=False).stdout.decode().strip() or ref
+    except g.GitError as exc:
+        raise ContractError("INVALID_SCOPE", f"base_ref afvist: {exc.detail}") from exc
+    for prefix in ("refs/agent-work/", "refs/agent-handoff/", "refs/heads/agent/"):
+        if full.startswith(prefix):
+            row = c._conn().execute("SELECT owner_user_id FROM agent_assignments WHERE assignment_id=?",
+                                    (full[len(prefix):],)).fetchone()
+            if row is None or row["owner_user_id"] != owner_user_id:
+                raise ContractError("POLICY_DENIED", f"base_ref {ref!r} tilhoerer ikke denne ejer")
+
+
+def _resolve_worktree_base(workspace: str, explicit: str = "", *, owner_user_id: str = "") -> str:
     """Den KONKRETE revision en agents worktree skal dannes fra.
 
     Returnerer en SHA, ikke en ref. En ref kan flytte sig mellem beslutning og
@@ -59,6 +80,7 @@ def _resolve_worktree_base(workspace: str, explicit: str = "") -> str:
     """
     from core.services import agent_worktree_git as g
 
+    _authorize_base_ref(workspace, (explicit or "").strip(), owner_user_id)
     kandidater = [(explicit or "").strip() or "HEAD"]
 
     fejl: list[str] = []
@@ -468,9 +490,12 @@ def dispatch_agent(
     # opgaven mens den er gratis. En agent der foerst opdager det i sit worktree
     # har allerede brugt modelressourcer paa at naa dertil.
     resolved_base = ""
+    base_commit = (base_commit or "").strip()
+    if base_commit and not writes:
+        return _err("INVALID_SCOPE", "base_ref gaelder kun skrivende agenter")
     if writes:
         try:
-            resolved_base = _resolve_worktree_base(workspace, base_commit)
+            resolved_base = _resolve_worktree_base(workspace, base_commit, owner_user_id=owner_user_id)
         except ContractError as exc:
             did = _record_refusal(
                 owner_user_id=owner_user_id, code=exc.code, detail=exc.detail,
@@ -684,7 +709,9 @@ def dispatch_agent(
         # maaling kan efterproeve. Fejler skrivningen, afvises opgaven — et
         # worktree uden et dokumenteret grundlag er praecis den tilstand der
         # gav fire afviste agenter 8/12-2026.
-        if not c.set_base_commit(assignment_id=a["assignment_id"], base_commit=resolved_base):
+        if not c.set_base_commit(assignment_id=a["assignment_id"], base_commit=resolved_base,
+                                 base_ref=base_commit or "HEAD", repo=workspace,
+                                 branch=f"agent/{a['assignment_id']}"):
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
             return _err("INVALID_SCOPE", "worktree-grundlaget kunne ikke fastlaegges")
         try:
@@ -739,6 +766,7 @@ def followup_agent(
     *, owner_user_id: str, origin_session_id: str, agent_id: str, goal: str,
     parent_run_id: str = "", budget_tokens: int = 0, expected_result: str = "",
     idempotency_key: str = "", operation: str = "followup", wake_parent: bool = True,
+    base_ref: str = "",
 ) -> dict[str, Any]:
     """Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent."""
     if (bad := _guard(owner_user_id, origin_session_id)):
@@ -756,7 +784,7 @@ def followup_agent(
     if agent["lifecycle_status"] in ("closing", "closed"):
         return _err("POLICY_DENIED", f"agenten er {agent['lifecycle_status']}")
     digest = _digest(agent=agent_id, goal=goal, budget=budget_tokens, expected=expected_result,
-                     parent_run=parent_run_id)
+                     parent_run=parent_run_id, **({"base_ref": base_ref} if base_ref else {}))
     prior = c.find_assignment_by_key(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                                      operation=operation, idempotency_key=idempotency_key)
     if prior is not None:
@@ -804,14 +832,23 @@ def followup_agent(
         # followups dode 5 ms efter start, mens den foerste koersel fuldfoerte.
         # Dispatch-stien provisionerer (se `writes`-blokken ovenfor); followup
         # gjorde ikke, saa ruten fejlede kun paa anden koersel.
-        from core.services.agent_worktrees import provision, repo_path_for_agent
+        from core.services.agent_worktrees import base_for_agent, provision, repo_path_for_agent
 
         repo = repo_path_for_agent(owner_user_id=owner_user_id, agent_id=agent_id)
         if not repo:
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
             return _err("INVALID_SCOPE", "agenten har intet worktree at arve repo-stien fra")
         try:
-            provision(owner_user_id=owner_user_id, assignment_id=acc["assignment_id"], repo_path=repo)
+            # Genbrug den AFTALTE SHA; kun en eksplicit ``base_ref`` er en ny, godkendt baseline.
+            if base_ref:
+                base = _resolve_worktree_base(repo, base_ref, owner_user_id=owner_user_id)
+            else:
+                base = base_for_agent(owner_user_id=owner_user_id, agent_id=agent_id)
+            if not base or not c.set_base_commit(assignment_id=acc["assignment_id"], base_commit=base,
+                                                 base_ref=base_ref, repo=repo):
+                raise ContractError("INVALID_SCOPE", "den aftalte baseline kunne ikke genbruges")
+            provision(owner_user_id=owner_user_id, assignment_id=acc["assignment_id"], repo_path=repo,
+                      base_ref=base)
         except Exception as exc:
             logger.warning("worktree kunne ikke reserveres til followup", exc_info=True)
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)

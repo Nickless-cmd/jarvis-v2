@@ -56,6 +56,15 @@ def _worktree_for(args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str
     wt = wtm.get_for_assignment(owner_user_id=a["owner_user_id"], assignment_id=a["assignment_id"])
     if wt is None:
         return None, {"status": "error", "code": "NO_WORKTREE", "error": "opgaven har intet worktree"}
+    if wt["status"] == "active":        # P0: vagten foer HVER mutation
+        from core.services import agent_baseline as bl
+        try:
+            problem = bl.head_problem(wt)
+        except Exception as exc:        # noqa: BLE001 — en fejlet maaling afviser mutationen
+            return None, _fail(exc)
+        if problem:
+            return None, {"status": "error", "code": "BASELINE_VIOLATION",
+                          "error": f"{problem}. Skift ikke gren og checkout ikke selv — meld det."[:300]}
     return wt, None
 
 

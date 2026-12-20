@@ -40,3 +40,12 @@ Theme, notifications and location are application/device settings, not text-rewr
 ## Integration status
 
 The historical44-commit integration blocker was resolved by owner-approved change aba9465a0; no bypass.0.6.594 was subsequently integrated, published and installed.0.6.595 candidate adds legacy account language persistence, native touch/Lottie corrections and the separately authorized PTC title change. Full General pre-release enforcement remains blocked by the protected release boundaries. Release/evidence is tracked separately from all30-criterion product acceptance.
+
+
+## Owner ruling after0.6.595 —20 December2026
+
+Keep smooth streaming unchanged. Apply selected preferences as far as possible before generation through the existing response contract. Objective requirements needing text holding remain PARTIAL. An isolated validation experiment may be measured, but must not be integrated without owner approval of its actual visual experience in both modes.
+
+The existing `chat_response_policy` now states that explicit selections outrank generic style defaults and mimicry. Current-turn signals may fill adaptive choices or the stated conditions of a fixed choice; they cannot override it. Style adjustments preserve source material, while user-requested code edits, translations and data transformations remain permitted. The same current-turn contract is reused in Chat/Code and protected through lean/compaction. No release filter, buffering, delivery, SSE, fold or pacing change is included.
+
+This is pre-generation instruction precedence, not deterministic response admission. GP01–GP08 retain their semantic/online enforcement limitations. A direct isolated trace confirms that two emoji can pass the current release boundary before the draft utility would remove the second. The protected terminal-whitespace discrepancy also still reproduces. Both remain visible rather than being hidden by a late rewrite or weakened test.

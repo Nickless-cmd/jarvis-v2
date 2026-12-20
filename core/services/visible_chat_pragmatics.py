@@ -32,10 +32,11 @@ from core.services.chat_response_policy import (
     CHAT_PRESENTATION_DECISION,
     CHAT_PRESENTATION_PRINCIPLES,
     CHAT_RESPONSE_DECISION,
+    CHAT_PREFERENCE_PRECEDENCE,
 )
 
 
-#: Ét regelsæt med rangorden. Niveau 1 overstyrer alt; niveau 5 lægges oven på.
+#: Fælles stilstandarder; eksplicitte brugerpræferencer prioriteres i den dynamiske hale.
 #: Bygget som ``"\n".join`` for at garantere at der ikke er tomme linjer internt —
 #: se modulets docstring om lean-transformen.
 CHAT_MODE_HOW_I_TALK = "\n".join([
@@ -126,7 +127,7 @@ def _chat_style_contract(message: str, session_id: str | None, *, workspace: str
     signal_text = f" Aktuelle signaler: {'; '.join(signals)}." if signals else ""
     return "\n".join([
         "## Chatmode: denne brugers samtalestil",
-        "Niveau 5 i hierarkiet ovenfor: disse valg regulerer den fælles kerne op eller ned; de erstatter den ikke. Gør intensiteten mærkbar, når situationen passer, uden at omtale indstillingerne.",
+        CHAT_PREFERENCE_PRECEDENCE,
         tone_text,
         emoji_text,
         profanity_text,
@@ -152,10 +153,6 @@ def _general_preferences_contract(message: str, session_id: str | None, *, incom
     }.get(language, "Svar på Dansk.")
     style = _chat_style_contract(message, session_id, workspace=room)
     style = style.replace("## Chatmode: denne brugers samtalestil", "## Generelt: denne brugers samtalestil")
-    style = style.replace(
-        "Niveau 5 i hierarkiet ovenfor: disse valg regulerer den fælles kerne op eller ned; de erstatter den ikke.",
-        "Disse brugerindstillinger gælder i både Chat og Code og regulerer den fælles kerne op eller ned; de ændrer ikke modens opgave eller værktøjsregler.",
-    )
     hint = hint_for_bruger(room)
     if hint.strip() and hint.strip() in incoming_tail:
         # Protect the existing complete fragment before lean trimming. A partial

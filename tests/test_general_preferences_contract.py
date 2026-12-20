@@ -108,3 +108,46 @@ def test_exact_existing_hint_reused_and_survives_lean(preferences, monkeypatch, 
     assert tail.count(hint.strip()) == 1
     assert lean[1]['content'].count(hint.strip()) == 1
     assert 'noise' not in lean[1]['content']
+
+
+@pytest.mark.parametrize('mode', ['chat', 'code'])
+def test_explicit_preferences_override_mimicry_and_generic_defaults(preferences, mode):
+    from core.services.chat_response_policy import CHAT_PREFERENCE_PRECEDENCE
+    with tool_scope(mode):
+        text = vp.build_chat_mode_dynamic_tail('', message='Haha 😂 fuck 😂', session_id='a')
+    assert CHAT_PREFERENCE_PRECEDENCE in text
+    assert 'Niveau 5 i hierarkiet ovenfor' not in text
+    assert 'går foran generelle stilstandarder' in text
+    assert 'signaler kan udfylde adaptive valg og udtrykkelige betingelser i et fast valg' in text
+    assert 'kode, citater, kilder og data' in text
+
+
+def test_preference_precedence_survives_lean_and_compaction(preferences):
+    from core.services.chat_response_policy import CHAT_PREFERENCE_PRECEDENCE
+    from core.services.visible_followup_lean import build_lean_base_messages
+    from core.context.kompaktering import mekanisk_opsummering
+    for mode in ('chat', 'code'):
+        history = mekanisk_opsummering([{'role':'user','content':'old'}, {'role':'assistant','content':'old'}])
+        with tool_scope(mode):
+            tail = vp.build_chat_mode_dynamic_tail(history, message='Continue', session_id='a')
+        lean, _ = build_lean_base_messages([{'role':'system','content':'identity'}, {'role':'system','content':tail}])
+        assert CHAT_PREFERENCE_PRECEDENCE in lean[1]['content']
+
+
+@pytest.mark.parametrize('user_prompt', ['Ret fejlen i denne kode', 'Oversæt dette citat', 'Gengiv kilden ordret'])
+def test_style_preservation_does_not_forbid_requested_transformation(preferences, user_prompt):
+    with tool_scope('code'):
+        text = vp.build_chat_mode_dynamic_tail('', message=user_prompt, session_id='a')
+    assert 'Stiltilpasning må ikke omskrive kode, citater, kilder og data' in text
+    assert 'udfør dog de ændringer, oversættelser og transformationer, brugeren beder om' in text
+
+
+@pytest.mark.parametrize('choice, expected', [('comfortable', 'Spejl gerne ét naturligt bandeord'), ('avoid', 'Undgå bandeord og kraftsprog')])
+def test_turn_signal_respects_conditions_of_fixed_choice(preferences, monkeypatch, choice, expected):
+    from core.context import output_style as os
+    monkeypatch.setattr(os, 'hent_chat_style', lambda room: {**os.CHAT_STYLE_DEFAULTS, 'profanity':choice})
+    with tool_scope('chat'):
+        text = vp.build_chat_mode_dynamic_tail('', message='Det er fandeme træls', session_id='a')
+    assert expected in text
+    assert 'signaler kan udfylde adaptive valg og udtrykkelige betingelser i et fast valg' in text
+    assert 'må ikke tilsidesætte et eksplicit valg' in text

@@ -61,11 +61,11 @@ logger = logging.getLogger(__name__)
 UDELADTE_FLADER: dict[str, str] = {
     "box": (
         "Kompositions-container der kræver indlejrede børne-flader (`children`, "
-        "maks dybde 3). `vaelg_flade` router til én bladtype, ikke et layouttræ."
+        "maks dybde 3). Brug opgave=compose for komposition; ikke en bladtype."
     ),
     "tabs": (
         "Kompositions-container med mindst 2 faner der hver bærer indlejrede "
-        "børne-flader (`tabs[].children`). Samme grund som `box`."
+        "børne-flader (`tabs[].children`). Brug opgave=compose med type=tabs."
     ),
     "tool": (
         "Udskudt server-værktøjsknap (`{tool, label, arguments}`), ikke en visuel "
@@ -556,6 +556,9 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
 
     opgave_raa = str(args.get("opgave") or "")
     opgave = opgave_raa.strip().lower()
+    if opgave == "catalog":
+        from core.tools.surface_catalog import discover_surface
+        return discover_surface(args.get("fladetype"))
     indhold = args.get("indhold")
     har_eksplicit_antal = "antal" in args and args.get("antal") is not None
     antal = _as_int(args.get("antal"))
@@ -574,6 +577,9 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
             antal=antal,
             allerede_vist=bool(args.get("allerede_vist") or False),
         )
+        if opgave == "compose":
+            from core.tools.surface_composition import decide_composition
+            dom = decide_composition(indhold, bool(args.get("allerede_vist")))
         if dom is None:
             dom = decide_surface(
                 opgave_raa,
@@ -605,6 +611,11 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
             if uid:
                 prefs = flade_praeferencer_for_bruger(user_id=uid)
                 flade_navn = str(valgt_flade).strip().lower()
+                if opgave == "compose" and isinstance(indhold, dict):
+                    from core.tools.surface_composition import composition_types
+                    opted_out = sorted(composition_types(indhold) & set(prefs["fravalgte"]))
+                    if opted_out:
+                        flade_navn = opted_out[0]
                 stat = prefs["pr_type"].get(flade_navn)
                 if flade_navn in prefs["fravalgte"] and stat:
                     dom = {
@@ -765,6 +776,9 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "key figures, compact key/value facts, progress bars, a sortable table, "
                 "an inline chart, a hierarchy tree, a code excerpt or diff, a quote, "
                 "actionable choices, a local slider/form/scene, or a custom HTML fragment. "
+                "Use compose for a report with complementary parts: one conclusion, then evidence in reading order. "
+                "Use a table for exact values; label units, sources and missing data. Never invent data. "
+                "Keep trivial conversation as prose; do not decorate or duplicate an answer. "
                 "It returns prose, one native jarvis-ui surface, or one drawing tool — with the reason. "
                 "Pass the surface's fields in `indhold` and the finished block comes back in "
                 "`blok`, ready to insert verbatim. Do not mention the call in the reply."
@@ -776,6 +790,8 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": [
                             "none",
+                            "compose",
+                            "catalog",
                             "compare",
                             "sequence",
                             "scan_numbers",
@@ -824,6 +840,8 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "html",
                         ],
                         "description": (
+                            "compose = complementary parts in one answer using box or tabs; supply indhold. "
+                            "catalog = read available types or a single schema via fladetype; no rendering. "
                             "none = a plain answer needs no surface. "
                             "compare = 2-4 alternatives on >=2 shared axes (comparison). "
                             "sequence = >=3 ordered steps (timeline). "
@@ -872,6 +890,10 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "html = free HTML/CSS fragment wrapped server-side with CSP (html)."
                         ),
                     },
+                    "fladetype": {
+                        "type": "string",
+                        "description": "For catalog only: optional surface type whose fields you need.",
+                    },
                     "antal": {
                         "type": "integer",
                         "description": "How many items the reading task covers.",
@@ -886,7 +908,20 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     "indhold": {
                         "type": "object",
-                        "description": _INDHOLD_BESKRIVELSE,
+                        "description": (
+                            "Known fields of the chosen type; optional catalog+fladetype returns its full schema. "
+                            "No discovery call needed when you already know the fields. "
+                            "compose: {type?: box|tabs, title?, retning?: grid|kolonne|raekke, "
+                            "children?: [typed surfaces], layout?: {columns: 1|2|3, spans?: [integer]}, "
+                            "tabs?: [{label, children: [typed surfaces]}]}. "
+                            "box: 2-8 children; tabs: 2-5 tabs, each 1-8 children; max depth 3, 40 nodes, "
+                            "20000 chars; no html or tool nodes. layout requires grid, "
+                            "spans match children and are 1..columns. "
+                            "stats {title?, items:[{label,value:string,detail?}]}; "
+                            "chart {title?,kind?:line|bar,xLabels?:[string],series:[{name?,values:[number]}]}; "
+                            "table {title?,columns:[string],rows:[[string]]}. "
+                            "Use measured data, units and sources; never invent missing values."
+                        ),
                     },
                 },
                 "required": ["opgave"],

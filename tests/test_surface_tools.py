@@ -499,11 +499,11 @@ def test_alle_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
 def test_skema_indeholder_alle_valgbare_og_ingen_udeladte():
     params = SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]
     enum = set(params["opgave"]["enum"])
-    indhold_beskrivelse = params["indhold"]["description"]
+    indhold_beskrivelse = _exec_vaelg_flade({"opgave": "catalog", "fladetype": "scene"})["text"]
 
     for opgave, flade, _ in NYE_FLADE_CASES:
         assert opgave in enum, f"{opgave} mangler i opgave-enum"
-        assert f"{flade} {{" in indhold_beskrivelse, f"{flade} mangler i indhold-beskrivelsen"
+        assert f"{flade} {{" in _exec_vaelg_flade({"opgave": "catalog", "fladetype": flade})["text"], f"{flade} mangler i indhold-beskrivelsen"
 
     for udeladt in UDELADTE_FLADER:
         assert udeladt not in enum, f"udeladt type {udeladt} må ikke stå i opgave-enum"
@@ -662,7 +662,7 @@ def test_negativ_type_der_ikke_er_gyldig_i_router_eller_guard_kan_ikke_vaelges(a
 
 def test_scene_text_element_skema_matcher_guarden():
     """Guarden og begge klienter kræver `label` (ikke `text`) på scene-text-elementer."""
-    beskrivelse = SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]["indhold"]["description"]
+    beskrivelse = _exec_vaelg_flade({"opgave": "catalog", "fladetype": "scene"})["text"]
     assert "text x,y,label" in beskrivelse
 
     ok_out = _exec_vaelg_flade(

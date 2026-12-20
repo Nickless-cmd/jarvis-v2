@@ -35,6 +35,7 @@ import math
 import re
 from collections.abc import Mapping
 
+from core.services.flade_layout import layout_error, strict_descendants
 from core.services.flade_guard_incidents import _registrér  # compatibility re-export
 
 logger = logging.getLogger(__name__)
@@ -563,6 +564,10 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "box":
+        if problem := layout_error(data):
+            return "død", [problem]
+        if "layout" in data and not strict_descendants(data, dybde, _diagnosticér):
+            return "død", ["layout har ugyldige efterkommere"]
         # (14/11-2026) Nesting landede i renderer og prompt, men IKKE her.
         # Målt: `_diagnosticér` faldt til «ukendt flade-type» for hver box, så
         # `_validér` sagde nej, blokken blev erstattet af `_DEGRADERET`, og
@@ -581,6 +586,8 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                 fejl.append(f"box barn {i} er ikke et objekt")
                 continue
             _n, _f = _diagnosticér(x, dybde + 1)
+            if "layout" in data and _n != "ok":
+                return "død", [f"layout barn {i} er ikke fuldt gyldigt"]
             if _n == "død":
                 fejl.append(f"box barn {i} er dødt: {'; '.join(_f)[:120]}")
             else:

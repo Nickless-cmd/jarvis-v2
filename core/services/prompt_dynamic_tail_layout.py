@@ -29,6 +29,36 @@ _POST_MEMORY_PREFIXES = (
 )
 
 
+# Blokke hvis tekst er byte-identisk tur for tur: de tre statiske kontrakter.
+# De ligger alle FØR det første lean-markør (📊 INTERN DIAGNOSTIK / [REASONING]
+# / [MEMORY-RECALL] …), så en omplacering af dem ændrer IKKE hvad lean beholder.
+# Den venderede ADHD-skill ligger EFTER markøren og må derfor ikke flyttes —
+# målt: lean ville vokse 12.193 → 19.291 tegn.
+_STABLE_TAIL_PREFIXES = (
+    "🚫═══ KOMMUNIKATIONS-GRÆNSER",
+    "🔧 TOOL-OUTPUT:",
+    "🎬 WORKFLOW (every round)",
+)
+
+
+def move_stable_blocks_first(blocks: list[str]) -> list[str]:
+    """Flyt de byte-stabile hale-blokke foran de volatile — samme bytes, ny rækkefølge.
+
+    Halens første blok er `▲ CONTINUITY` (minutter siden sidst), så hver tur
+    begynder med et brud. En blok hvis tekst er uændret mellem ture kan stå
+    foran og blive en del af det cachede prefix i stedet. Rækkefølgen inden
+    for hver gruppe bevares, og ingen blok ændres eller deles.
+    """
+    items = [str(b or "") for b in blocks]
+    if not items:
+        return items
+    stable = [b for b in items if b.lstrip().startswith(_STABLE_TAIL_PREFIXES)]
+    if not stable:
+        return items
+    volatile = [b for b in items if not b.lstrip().startswith(_STABLE_TAIL_PREFIXES)]
+    return stable + volatile
+
+
 def move_query_memory_to_tail_end(tail: str) -> str:
     """Move the contiguous query-selected memory group to the absolute end.
 

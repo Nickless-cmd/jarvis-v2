@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12396/22295 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12397/22296 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12396/22295 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8468 | 15301 | 55% |
+| `core.services` | 8469 | 15302 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1939,13 +1939,13 @@ Generated from source. 12396/22295 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3767)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3638)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3904)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3773)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3644)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3910)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4851)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4857)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)

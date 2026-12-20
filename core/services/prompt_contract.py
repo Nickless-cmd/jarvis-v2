@@ -3537,6 +3537,12 @@ def _build_visible_chat_prompt_assembly_impl(
     # sektions komme-og-gaa kun sektionen selv. Det er samme konklusion som
     # 30/9-kommentaren naaede for tool-kataloget.
     if _dyn_tail:
+        # Byte-identisk omplacering: de statiske kontrakt-blokke (kommunikations-
+        # grænser, TOOL-OUTPUT, WORKFLOW) flyttes foran de volatile i halen —
+        # samme bytes, kun rækkefølgen. De ligger alle FØR det første lean-markør,
+        # så lean-transformen beholder præcis samme blokke som før.
+        from core.services.prompt_dynamic_tail_layout import move_stable_blocks_first
+        _dyn_tail = move_stable_blocks_first(_dyn_tail)
         parts.append(DYNAMIC_TAIL_SENTINEL)
         parts.extend(_dyn_tail)
 

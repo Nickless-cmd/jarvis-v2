@@ -292,6 +292,29 @@ def test_decide_is_owner_checked_and_only_from_retained(wt):
         wt.W_.decide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="discarded")
 
 
+def test_redecide_retter_en_afgjort_post_og_naegter_andre_tilstande(wt):
+    """En beslutning truffet paa et ufuldstaendigt grundlag skal kunne rettes af ejeren.
+
+    Maalt 20/12-2026: tre worktrees blev sat til ``kept`` foer arbejdet var maalt mod
+    hovedgrenen. ``decide()`` naegter at koere igen ("kan ikke afgoeres fra decided"),
+    saa den rettede beslutning kunne ikke registreres.
+    """
+    w = _retained(wt)
+    d = wt.W_.decide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="kept")
+    with pytest.raises(wt.c_.ContractError):
+        wt.W_.redecide(owner_user_id="anden", worktree_id=w["worktree_id"], decision="discarded")
+    with pytest.raises(wt.c_.ContractError):
+        wt.W_.redecide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="merged")
+    r = wt.W_.redecide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="discarded")
+    assert (r["status"], r["decision"]) == ("decided", "discarded")
+    assert r["decided_at"] >= d["decided_at"]
+    same = wt.W_.redecide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="discarded")
+    assert same["decided_at"] == r["decided_at"]        # uaendret beslutning forlaenger ikke fristen
+    w2 = _retained(wt, "a2")
+    with pytest.raises(wt.c_.ContractError):
+        wt.W_.redecide(owner_user_id="bjorn", worktree_id=w2["worktree_id"], decision="discarded")
+
+
 def test_a_decided_worktree_is_removed_after_seven_days_and_only_then(wt):
     w = _retained(wt)
     d = wt.W_.decide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="integrated")

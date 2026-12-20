@@ -651,15 +651,16 @@ _Worktrees til skrivende kodeagenter (agent-contract-v1 C5a, spec 8.1 og 12.3)._
 | function | `check_growth` | `(*, worktree_id)` | Maal diskforbruget. Over kvoten (eller for lidt ledig plads) stopper NYE skrivninger og bevarer | [src](../../../core/services/agent_worktrees.py#L373) |
 | function | `snapshot_for_assignment` | `(*, assignment_id)` | Ved terminalt udfald: gem diff, aendrede filer og commits som artefakter, og bevar worktree'et | [src](../../../core/services/agent_worktrees.py#L389) |
 | function | `decide` | `(*, owner_user_id, worktree_id, decision)` | Registrer ejerens/approverens beslutning om det bevarede arbejde. Selve integrationen i hovedgrenen | [src](../../../core/services/agent_worktrees.py#L447) |
-| function | `_verified_remove` | `(wt)` | Fjern et worktree - KUN hvis posten, ejeren og stien hænger sammen. Returnerer om det lykkedes. | [src](../../../core/services/agent_worktrees.py#L470) |
-| function | `_archive` | `(wt)` | Pak diff + commits (bundle) i checksumverificerede artefakter foer fysisk oprydning. | [src](../../../core/services/agent_worktrees.py#L493) |
-| function | `_ghost_work_safe` | `(wt)` | Er der INTET unikt arbejde tilbage uden for den manglende mappe? Sandt kun naar agentens | [src](../../../core/services/agent_worktrees.py#L516) |
-| function | `_release_ghost` | `(wt, t)` | Luk en post hvis mappe er væk, efter verificeret sti/ejer og at intet unikt arbejde gaar tabt. | [src](../../../core/services/agent_worktrees.py#L540) |
-| function | `drift_report` | `()` | Skrivebeskyttet vagt: poster der holder kvote (HOLDING) men hvis sti ikke findes paa disken. | [src](../../../core/services/agent_worktrees.py#L555) |
-| function | `sweep` | `(*, now=…)` | Retentionrunde. Afgjort + 7 dage -> fjernes. Ubehandlet: opmaerksomhed efter 14 dage, arkiveres | [src](../../../core/services/agent_worktrees.py#L566) |
-| function | `_mergede_grene` | `(repo, cache)` | Grennavne der er fuldt merget i ``main`` — ét git-kald pr. repo, ikke pr. raekke. | [src](../../../core/services/agent_worktrees.py#L629) |
-| function | `pending_decisions` | `(*, min_age=…)` | Bevarede worktrees der venter paa en beslutning - altsaa arbejde nogen skal tage stilling til. | [src](../../../core/services/agent_worktrees.py#L654) |
-| function | `reconcile` | `()` | Markér aktive/bevarede poster hvis worktree er forsvundet fra disken som ``unknown`` (ikke 'removed'). | [src](../../../core/services/agent_worktrees.py#L695) |
+| function | `redecide` | `(*, owner_user_id, worktree_id, decision)` | Ret en beslutning der allerede er registreret. | [src](../../../core/services/agent_worktrees.py#L470) |
+| function | `_verified_remove` | `(wt)` | Fjern et worktree - KUN hvis posten, ejeren og stien hænger sammen. Returnerer om det lykkedes. | [src](../../../core/services/agent_worktrees.py#L493) |
+| function | `_archive` | `(wt)` | Pak diff + commits (bundle) i checksumverificerede artefakter foer fysisk oprydning. | [src](../../../core/services/agent_worktrees.py#L516) |
+| function | `_ghost_work_safe` | `(wt)` | Er der INTET unikt arbejde tilbage uden for den manglende mappe? Sandt kun naar agentens | [src](../../../core/services/agent_worktrees.py#L539) |
+| function | `_release_ghost` | `(wt, t)` | Luk en post hvis mappe er væk, efter verificeret sti/ejer og at intet unikt arbejde gaar tabt. | [src](../../../core/services/agent_worktrees.py#L563) |
+| function | `drift_report` | `()` | Skrivebeskyttet vagt: poster der holder kvote (HOLDING) men hvis sti ikke findes paa disken. | [src](../../../core/services/agent_worktrees.py#L578) |
+| function | `sweep` | `(*, now=…)` | Retentionrunde. Afgjort + 7 dage -> fjernes. Ubehandlet: opmaerksomhed efter 14 dage, arkiveres | [src](../../../core/services/agent_worktrees.py#L589) |
+| function | `_mergede_grene` | `(repo, cache)` | Grennavne der er fuldt merget i ``main`` — ét git-kald pr. repo, ikke pr. raekke. | [src](../../../core/services/agent_worktrees.py#L652) |
+| function | `pending_decisions` | `(*, min_age=…)` | Bevarede worktrees der venter paa en beslutning - altsaa arbejde nogen skal tage stilling til. | [src](../../../core/services/agent_worktrees.py#L677) |
+| function | `reconcile` | `()` | Markér aktive/bevarede poster hvis worktree er forsvundet fra disken som ``unknown`` (ikke 'removed'). | [src](../../../core/services/agent_worktrees.py#L718) |
 
 ## `core/services/agentic_checkpoints.py`
 _Durable checkpoints for visible agentic loops._

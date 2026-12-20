@@ -467,6 +467,29 @@ def decide(*, owner_user_id: str, worktree_id: str, decision: str) -> dict[str, 
     return get(worktree_id=worktree_id) or {}
 
 
+def redecide(*, owner_user_id: str, worktree_id: str, decision: str) -> dict[str, Any]:
+    """Ret en beslutning der allerede er registreret.
+
+    ``decide()`` er en afslutning og naegter at koere igen. Men en beslutning kan vaere
+    truffet paa et ufuldstaendigt grundlag - fx ``kept`` foer arbejdet var maalt mod
+    hovedgrenen - og skal kunne rettes af ejeren uden at worktree'et rives ned og oprettes
+    igen. Fristen regnes fra den nye beslutning; en uaendret beslutning er et no-op, saa
+    gentagne kald ikke forlaenger den.
+    """
+    if decision not in ("integrated", "discarded", "kept"):
+        raise ContractError("INVALID_TRANSITION", decision)
+    owner = _require(owner_user_id, "owner_user_id")
+    wt = get(worktree_id=worktree_id)
+    if wt is None or wt["owner_user_id"] != owner:
+        raise ContractError("INVALID_SCOPE", "ukendt worktree for denne ejer")
+    if wt["status"] != "decided":
+        raise ContractError("INVALID_TRANSITION", f"kan kun rette en afgjort post, ikke {wt['status']}")
+    if wt["decision"] == decision:
+        return wt
+    _set(worktree_id, decision=decision, decided_at=_now_iso())
+    return get(worktree_id=worktree_id) or {}
+
+
 def _verified_remove(wt: dict[str, Any]) -> bool:
     """Fjern et worktree - KUN hvis posten, ejeren og stien hænger sammen. Returnerer om det lykkedes."""
     root = worktree_root()

@@ -252,3 +252,23 @@ def test_isolationen_taaler_at_produktionen_ikke_findes(tmp_path) -> None:
     navne = {c["navn"]: c for c in k.checks}
     assert navne["produktionen kunne ikke spørges"]["ok"] is True
     assert "produktionen afviser testtokenet" not in navne
+
+
+def test_real_deepseek_probe_copies_only_required_provider_key(tmp_path, monkeypatch):
+    from scripts.run_flade_acceptance import _konfigurer_real_fold
+    from core.runtime import secrets
+    monkeypatch.setenv('FOLD_REAL_PROVIDER', 'deepseek')
+    monkeypatch.setenv('FOLD_REAL_MODEL', 'deepseek-flash')
+    monkeypatch.setattr(secrets, 'read_runtime_key', lambda name: 'probe-only-key' if name == 'deepseek_api_key' else '')
+    _skriv_home(tmp_path)
+    _konfigurer_real_fold(tmp_path)
+    config = tmp_path / '.jarvis-v2' / 'config'
+    runtime = json.loads((config / 'runtime.json').read_text())
+    assert runtime['visible_model_provider'] == 'deepseek'
+    assert runtime['visible_model_name'] == 'deepseek-flash'
+    assert runtime['deepseek_api_key'] == 'probe-only-key'  # pragma: allowlist secret — synthetic test fixture
+    credential = tmp_path / '.jarvis-v2/auth/profiles/default/providers/deepseek/credentials.json'
+    assert json.loads(credential.read_text()) == {'api_key': 'probe-only-key'}  # pragma: allowlist secret — synthetic test fixture
+    assert credential.stat().st_mode & 0o777 == 0o600
+    router = json.loads((config / 'provider_router.json').read_text())
+    assert [p['provider'] for p in router['providers']] == ['deepseek']

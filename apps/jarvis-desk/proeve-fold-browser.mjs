@@ -145,7 +145,7 @@ async function koerMode(navn, sessionId, erKode) {
     window.__foldDom = () => {
       const scroller = document.querySelector('.transcript')
       const nodes = [...document.querySelectorAll('img[alt^="fold-probe-"], video.video-block-player, .chat-flow-answer p')]
-      const rail = document.querySelector('img[alt="fold-probe-1.png"]')?.closest('.msg-block')
+      const rail = document.querySelector('.chat-flow-answer p')?.closest('.msg-block')
       if (rail && !window.__foldNodeIds.has(rail)) window.__foldNodeIds.set(rail, window.__foldNextNodeId++)
       return {
         scrollTop: scroller?.scrollTop ?? null,
@@ -182,6 +182,7 @@ async function koerMode(navn, sessionId, erKode) {
     const lukkede = grupper.filter((g) => g.getAttribute('data-aaben') === 'false')
     return {
       tekst,
+      mediaInWork: document.querySelectorAll('.chat-flow-gruppe-ydre img, .chat-flow-gruppe-ydre video, .chat-flow-runde img, .chat-flow-runde video').length,
       foldGrupper: grupper.length,
       aabneGrupper: aabne.length,
       lukkedeGrupper: lukkede.length,
@@ -225,6 +226,7 @@ async function koerMode(navn, sessionId, erKode) {
         const active = [...document.querySelectorAll('[data-round-state="active"]')].filter(el =>
           !el.closest('[inert], [hidden], [aria-hidden="true"]') && el.getClientRects().length > 0)
         window.__foldTimeline.push({ tekst: window.__foldSynligTekst(),
+          mediaInWork: document.querySelectorAll('.chat-flow-gruppe-ydre img, .chat-flow-gruppe-ydre video, .chat-flow-runde img, .chat-flow-runde video').length,
           foldet: groups.some(el => el.getAttribute('data-aaben') === 'false'),
           hovedSynligt: [...document.querySelectorAll('.rv-tur')].some(el =>
             !el.hidden && el.getClientRects().length > 0),

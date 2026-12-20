@@ -1214,7 +1214,7 @@ it('bevarer publicerede billeders DOM gennem overgang fra live til gemt chatbesk
   act(() => {
     gem?.({ id: 'saved-r1', role: 'assistant', run_id: 'r1', created_at: '2026-12-19T10:00:00Z', content: [
       { type: 'tool_use', id: 'billedkald', name: 'call_loaded_tool', input: {}, status: 'done' },
-      { type: 'image', alt: 'levende billede', attachment_id: 'billede-1', tool_use_id: 'billedkald', kilde: 'generated', delivery: 'published' },
+      { type: 'image', alt: 'levende billede', attachment_id: 'billede-1', tool_use_id: 'billedkald', kilde: 'generated', delivery: 'terminal' },
       { type: 'text', text: 'Her er resultatet af billedarbejdet.', phase: 'final_answer', code_answer_start: true, blokId: 'svar-blok' },
     ] })
     handlersRef.current?.onEvent({ type: 'message_stop' })

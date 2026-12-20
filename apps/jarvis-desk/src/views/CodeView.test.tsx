@@ -30,7 +30,8 @@ vi.mock('../lib/streamClient', () => ({
 // rigtige klient og fejlede tavst — og så kunne ingen test se om viewet
 // sendte SAMTALEN med. Det er hele pointen med testen nedenfor.
 const listJobs = vi.fn().mockResolvedValue({ jobs: [], bridge_ok: true })
-vi.mock('../lib/jobsApi', () => ({
+vi.mock('../lib/jobsApi', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/jobsApi')>(),
   listJobs: (...a: unknown[]) => listJobs(...a),
 }))
 vi.mock('../lib/api', () => ({
@@ -381,9 +382,9 @@ describe('CodeView', () => {
       handlersRef.current?.onRunId('r1')
       handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
       handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'read_file', input: {} } })
-      handlersRef.current?.onEvent({ type: 'content_block_start', index: 1, content_block: { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'code-resultat', url: 'https://t/resultat.png', delivery: 'published' } })
+      handlersRef.current?.onEvent({ type: 'content_block_start', index: 1, content_block: { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'code-resultat', attachment_id: 'code-result', url: 'https://t/resultat.png', delivery: 'published' } })
       handlersRef.current?.onEvent({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: '', phase: 'final_answer', code_answer_start: true } })
-      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'Resultat.' } })
+      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: '⟦flade:code-result⟧Resultat.' } })
     })
     const image = await screen.findByAltText('code-resultat')
     const rail = image.closest('.msg-block')

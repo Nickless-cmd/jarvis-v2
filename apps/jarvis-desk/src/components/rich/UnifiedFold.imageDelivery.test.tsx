@@ -34,8 +34,8 @@ it.each(['chat', 'code'] as const)('bevarer publicerede billeders node og plads 
   expect(screen.getAllByAltText('first-image')[0]!).toBe(first)
   expect(screen.getAllByAltText('second-image')[0]!).toBe(second)
   expect(first.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  const saved = blocks.map(block => block.type === 'image' ? { ...block, src: undefined } : block)
-  rerender(<MessageRow {...props} blocks={[...saved, answer]} streaming={false} status="done" finalAnswerStarted />)
+  const saved = blocks.map(block => block.type === 'image' ? { ...block, src: undefined, delivery: 'terminal' as const } : block)
+  rerender(<MessageRow {...props} blocks={[saved[0]!, { ...answer, text: '' }, ...saved.slice(1), answer]} streaming={false} status="done" finalAnswerStarted />)
   expect(screen.getAllByAltText('first-image')[0]!).toBe(first)
   expect(screen.getAllByAltText('second-image')[0]!).toBe(second)
   expect(first.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -69,12 +69,11 @@ it.each(['chat', 'code'] as const)('bevarer en publiceret flade når en tidliger
   const props = { role: 'assistant' as const, presentation, density: 'compact' as const,
     runId: `duplicate-surface-${presentation}`, turId: `duplicate-surface-${presentation}` }
   const { rerender } = render(<MessageRow {...props} blocks={live} streaming status="working" finalAnswerStarted />, { wrapper })
-  expect(screen.getAllByAltText('første.png')).toHaveLength(2)
-  const node = screen.getByAltText('anden.png')
-  expect(node).toBeVisible()
+  expect(screen.queryByAltText('første.png')).not.toBeInTheDocument()
+  expect(screen.queryByAltText('anden.png')).not.toBeInTheDocument()
   rerender(<MessageRow {...props} blocks={saved} streaming={false} status="done" finalAnswerStarted />)
-  expect(screen.getByAltText('anden.png')).toBe(node)
-  expect(node).toBeVisible()
+  expect(screen.getAllByAltText('første.png')).toHaveLength(2)
+  expect(screen.getByAltText('anden.png')).toBeVisible()
 })
 
 it.each(['chat', 'code'] as const)('holder en video tilbage til foldning og bevarer noden ved gemt reference i %s', presentation => {
@@ -92,7 +91,7 @@ it.each(['chat', 'code'] as const)('holder en video tilbage til foldning og beva
   expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
   const text = container.querySelector('.chat-flow-answer p')!
   expect(player.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  rerender(<MessageRow {...props} blocks={[work, { ...video, src: undefined }, answer]} streaming={false} status="done" finalAnswerStarted />)
+  rerender(<MessageRow {...props} blocks={[work, { ...answer, text: '' }, { ...video, src: undefined, delivery: 'terminal' }, answer]} streaming={false} status="done" finalAnswerStarted />)
   expect(container.querySelector('video')).toBe(player)
   expect(player.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -127,7 +126,7 @@ it.each([
   const liveBeforeText = !!(liveNode.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_FOLLOWING)
 
   // Persistens splitter teksten ved forfatterens eksisterende placeringsmarkør.
-  const saved = [work, { ...answer, text: 'Før ' }, surface, { ...answer, text: ' efter', blokId: 'answer-after' }] as ContentBlock[]
+  const saved = [work, { ...answer, text: 'Før ' }, { ...surface, delivery: 'terminal' }, { ...answer, text: ' efter', blokId: 'answer-after' }] as ContentBlock[]
   rerender(<MessageRow {...props} blocks={saved} streaming={false} status="done" finalAnswerStarted />)
   const savedNode = container.querySelector(selector)!
   expect(savedNode).toBe(liveNode)
@@ -151,7 +150,7 @@ it.each(['chat', 'code'] as const)('bevarer allerede synlig tekst når en markø
   expect(container.querySelector('.chat-flow-answer p')).toBe(paragraph)
   const node = screen.getByAltText(id)
   expect(paragraph.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  const saved = [work, firstText, picture, { ...answer, text: ' efter', blokId: 'after' }]
+  const saved = [work, firstText, { ...picture, delivery: 'terminal' as const }, { ...answer, text: ' efter', blokId: 'after' }]
   rerender(<MessageRow {...props} blocks={saved} streaming={false} status="done" finalAnswerStarted />)
   expect(container.querySelector('.chat-flow-answer p')).toBe(paragraph)
   expect(screen.getByAltText(id)).toBe(node)

@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 _REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO))
 sys.path.insert(0, str(_REPO / "scripts"))
 import flade_degradering as _deg  # noqa: E402
 import flade_e2e as _e2e  # noqa: E402
@@ -282,8 +283,33 @@ def _konfigurer_real_fold(home: Path) -> None:
         runtime['visible_model_name'] = model
         runtime_path.write_text(json.dumps(runtime), encoding='utf-8')
         return
+    if provider == 'deepseek':
+        from core.runtime.secrets import read_runtime_key
+        cfg = home / '.jarvis-v2' / 'config'
+        runtime_path = cfg / 'runtime.json'
+        runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
+        runtime.update(visible_model_provider=provider, visible_model_name=model,
+                       visible_auth_profile='default', deepseek_api_key=read_runtime_key('deepseek_api_key'))
+        runtime_path.write_text(json.dumps(runtime), encoding='utf-8')
+        runtime_path.chmod(0o600)
+        provider_dir = home / '.jarvis-v2/auth/profiles/default/providers/deepseek'
+        provider_dir.mkdir(parents=True, mode=0o700)
+        credential = provider_dir / 'credentials.json'
+        credential.write_text(json.dumps({'api_key': runtime['deepseek_api_key']}), encoding='utf-8')
+        credential.chmod(0o600)
+        (provider_dir / 'state.json').write_text(json.dumps({
+            'provider': provider, 'profile': 'default', 'status': 'active',
+            'credentials_path': str(credential), 'revoked_at': None,
+        }), encoding='utf-8')
+        (provider_dir.parent.parent / 'profile.json').write_text(json.dumps({'profile': 'default'}), encoding='utf-8')
+        (cfg / 'provider_router.json').write_text(json.dumps({
+            'providers': [{'provider': provider, 'enabled': True, 'auth_mode': 'api-key',
+                           'auth_profile': 'default', 'base_url': 'https://api.deepseek.com/v1'}],
+            'models': [{'provider': provider, 'model': model, 'enabled': True, 'lane': 'visible'}],
+        }), encoding='utf-8')
+        return
     if provider != 'github-copilot':
-        raise ValueError('Kun Copilot eller den lokale Ollama understøttes af den isolerede prøve')
+        raise ValueError('Kun DeepSeek, Copilot eller den lokale Ollama understøttes af den isolerede prøve')
     source = Path.home() / '.jarvis-v2'
     source_dir = source / 'auth' / 'profiles' / 'copilot' / 'providers' / provider
     state = json.loads((source_dir / 'state.json').read_text(encoding='utf-8'))

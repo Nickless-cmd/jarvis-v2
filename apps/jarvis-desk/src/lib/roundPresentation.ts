@@ -114,22 +114,32 @@ const SURFACE_TYPES = new Set(['image', 'image_generation_call', 'video', 'file'
 export function placePublishedSurfaces(
   blocks: readonly ContentBlock[], visible: readonly ContentBlock[], settled: boolean,
 ): { blocks: ContentBlock[]; visible: ContentBlock[] } {
+  const isMedia = (b: ContentBlock | undefined) => b?.type === 'image' || b?.type === 'video'
+  let boundary = answerBoundaryIndex(blocks)
+  if (boundary < 0 && settled) boundary = finishedAnswerIndex(blocks)
   const surfaces = new Map<string, { block: ContentBlock; shown: ContentBlock | undefined }>()
   blocks.forEach((block, i) => {
-    if (!block || !SURFACE_TYPES.has(block.type) || !('delivery' in block) || block.delivery !== 'published') return
+    if (!block || !SURFACE_TYPES.has(block.type)) return
+    if (!isMedia(block) && (!('delivery' in block) || block.delivery !== 'published')) return
     const id = 'attachment_id' in block ? block.attachment_id : undefined
     if (id) surfaces.set(id, { block, shown: visible[i] })
   })
-  if (!surfaces.size) return { blocks: [...blocks], visible: [...visible] }
   const marker = /⟦flade:([A-Za-z0-9_.:-]{1,128})⟧/g
   const placed = new Set<string>()
-  for (const block of blocks) {
-    if (block?.type !== 'text') continue
-    for (const match of block.text.matchAll(marker)) if (surfaces.has(match[1]!)) placed.add(match[1]!)
-  }
+  blocks.forEach((block, i) => {
+    if (block?.type !== 'text') return
+    for (const match of block.text.matchAll(marker)) {
+      const surface = surfaces.get(match[1]!)
+      // A reference in work is not presentation intent. Only the answer may
+      // place image/video output, even if publish_file ran in an early round.
+      if (surface && (!isMedia(surface.block) || (boundary >= 0 && i >= boundary))) placed.add(match[1]!)
+    }
+  })
   const output: ContentBlock[] = []
   const shown: ContentBlock[] = []
+  const pending: Array<{ block: ContentBlock; view: ContentBlock | undefined }> = []
   const mounted = new Set<string>()
+  const delivery = (b: ContentBlock): ContentBlock => isMedia(b) ? { ...b, delivery: 'terminal' } as ContentBlock : b
   const push = (block: ContentBlock, view: ContentBlock | undefined) => {
     output.push(block)
     if (!settled && view?.type === 'text') {
@@ -139,36 +149,46 @@ export function placePublishedSurfaces(
         view = { ...view, text: view.text.slice(0, start) }
       }
     }
-    // A hole means the pacer has not reached this slot yet.
     shown.push(view as ContentBlock)
   }
   blocks.forEach((block, i) => {
     if (!block) { push(block, visible[i]); return }
     const id = 'attachment_id' in block ? block.attachment_id : undefined
     if (id && surfaces.has(id) && placed.has(id)) return
-    if (id && surfaces.has(id) && !settled) { push(block, undefined); return }
     const view = visible[i]
+    if (isMedia(block)) {
+      if ('delivery' in block && block.delivery === 'terminal') { push(block, view); return }
+      pending.push({ block, view })
+      return
+    }
+    if (id && surfaces.has(id) && !settled) { push(block, undefined); return }
     if (block.type !== 'text') { push(block, view); return }
     const shownText = view?.type === 'text' ? view.text : ''
     let start = 0
     let split = false
     for (const match of block.text.matchAll(marker)) {
       const surface = surfaces.get(match[1]!)
-      if (!surface) continue
+      if (!surface || (isMedia(surface.block) && (boundary < 0 || i < boundary))) continue
       split = true
       const pos = match.index!
       const before = block.text.slice(start, pos)
-      if (before) push({ ...block, text: before }, { ...block, text: shownText.slice(start, pos) })
+      // Keep the declared text anchor even for a leading media marker.
+      if (before || (start === 0 && i === boundary)) push({ ...block, text: before }, view ? { ...block, text: shownText.slice(start, pos) } : undefined)
       if (!mounted.has(match[1]!)) {
-        push(surface.block, shownText.length >= pos + match[0].length ? surface.shown : undefined)
+        const revealed = shownText.length >= pos + match[0].length
+        push(delivery(surface.block), revealed && surface.shown ? delivery(surface.shown) : undefined)
         mounted.add(match[1]!)
       }
       start = pos + match[0].length
     }
     if (!split) { push(block, view); return }
     const tail = block.text.slice(start)
-    if (tail) push({ ...block, text: tail }, { ...block, text: shownText.slice(start) })
+    if (tail) push({ ...block, text: tail }, view ? { ...block, text: shownText.slice(start) } : undefined)
   })
+  // No author slot: release after the completed answer, never back in work.
+  // Do not move an already presented medium while the author is still writing.
+  if (settled) for (const { block, view } of pending) push(delivery(block), view ? delivery(view) : undefined)
+
   return { blocks: output, visible: shown }
 }
 

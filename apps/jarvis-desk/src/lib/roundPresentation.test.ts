@@ -10,7 +10,7 @@ const card: ContentBlock = { type: 'image', url: 'c.png', delivery: 'terminal' }
 
 describe('placerede publiceringer', () => {
   const image: ContentBlock = { type: 'image', attachment_id: 'pic', src: 'data:image/png;base64,AAAA', delivery: 'published' }
-  const answer = text('Før ⟦flade:pic⟧ efter', { phase: 'final_answer', blokId: 'answer' }) as Extract<ContentBlock, { type: 'text' }>
+  const answer = text('Før ⟦flade:pic⟧ efter', { phase: 'final_answer', code_answer_start: true, blokId: 'answer' }) as Extract<ContentBlock, { type: 'text' }>
   it('venter på den synlige front, og holder samme rækkefølge efter markøren', () => {
     const source = [tool(0), image, answer]
     const before = placePublishedSurfaces(source, [source[0]!, image, { ...answer, text: 'Før ⟦flade:' }], false)
@@ -18,29 +18,37 @@ describe('placerede publiceringer', () => {
     expect(before.visible[1]).toMatchObject({ type: 'text', text: 'Før ' })
     expect(before.visible[2]).toBeUndefined()
     const after = placePublishedSurfaces(source, source, false)
-    expect(after.visible[2]).toBe(image)
+    expect(after.visible[2]).toMatchObject({ ...image, delivery: 'terminal' })
     expect(after.blocks.map(b => b.type)).toEqual(['tool_use', 'text', 'image', 'text'])
   })
   it('holder en ikke-placeret publicering tilbage indtil strømmen er afsluttet', () => {
-    const blocks = [tool(0), image, text('Svaret', { phase: 'final_answer' })]
+    const blocks = [tool(0), image, text('Svaret', { phase: 'final_answer', code_answer_start: true })]
     const pending = placePublishedSurfaces(blocks, blocks, false)
-    expect(pending.blocks.map(b => b.type)).toEqual(['tool_use', 'image', 'text'])
-    expect(pending.visible[1]).toBeUndefined()
-    expect(placePublishedSurfaces(blocks, blocks, true).blocks.map(b => b.type)).toEqual(['tool_use', 'image', 'text'])
+    expect(pending.blocks.map(b => b.type)).toEqual(['tool_use', 'text'])
+    expect(pending.visible.some(b => b?.type === 'image')).toBe(false)
+    expect(placePublishedSurfaces(blocks, blocks, true).blocks.map(b => b.type)).toEqual(['tool_use', 'text', 'image'])
+  })
+  it.each(['image', 'video'] as const)('holder sent publiceret %s tilbage til efter sidste syntese', type => {
+    const media = { type, attachment_id: 'late', delivery: 'published' } as ContentBlock
+    const source = [tool(0), text('Svar', { code_answer_start: true }), tool(1), media, text('Tilføjelse')]
+    expect(placePublishedSurfaces(source, source, false).visible.some(b => b?.type === type)).toBe(false)
+    const done = placePublishedSurfaces(source, source, true)
+    expect(done.blocks.map(b => b.type)).toEqual(['tool_use', 'text', 'tool_use', 'text', type])
+    expect(done.blocks.at(-1)).toMatchObject({ delivery: 'terminal' })
   })
   it('viser ikke et ufærdigt markeringsfragment mens tekst ankommer', () => {
-    const blocks = [tool(0), image, text('Før ⟦flad', { phase: 'final_answer' })]
-    expect(placePublishedSurfaces(blocks, blocks, false).visible[2]).toMatchObject({ type: 'text', text: 'Før ' })
+    const blocks = [tool(0), image, text('Før ⟦flad', { phase: 'final_answer', code_answer_start: true })]
+    expect(placePublishedSurfaces(blocks, blocks, false).visible[1]).toMatchObject({ type: 'text', text: 'Før ' })
   })
   it.each(['image', 'video', 'file'] as const)('bruger samme markerede slot til %s', type => {
     const surface = { type, attachment_id: 'pic', filename: 'resultat', delivery: 'published' } as ContentBlock
     const source = [tool(0), surface, answer]
     const result = placePublishedSurfaces(source, source, false)
     expect(result.blocks.map(b => b.type)).toEqual(['tool_use', 'text', type, 'text'])
-    expect(result.visible[2]).toBe(surface)
+    expect(result.visible[2]).toMatchObject({ ...surface, delivery: type === 'file' ? 'published' : 'terminal' })
   })
   it('monterer kun én flade når den samme markør gentages', () => {
-    const repeated = text('A ⟦flade:pic⟧ B ⟦flade:pic⟧ C', { phase: 'final_answer' })
+    const repeated = text('A ⟦flade:pic⟧ B ⟦flade:pic⟧ C', { phase: 'final_answer', code_answer_start: true })
     const source = [tool(0), image, repeated]
     const result = placePublishedSurfaces(source, source, false)
     expect(result.blocks.filter(block => block?.type === 'image')).toHaveLength(1)

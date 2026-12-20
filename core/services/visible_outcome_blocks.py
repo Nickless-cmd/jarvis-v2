@@ -140,7 +140,12 @@ def _monter_paa_plads(
 
     ud: list[dict] = []
     brugte: set[str] = set()
-    for b in blocks:
+    boundary = next((i for i, b in enumerate(blocks) if b.get("type") == "text"
+                     and (b.get("code_answer_start") or b.get("delivery") == "terminal")), -1)
+    if boundary < 0 and not any(b.get("type") == "text" and (b.get("code_answer_protocol") == 1 or b.get("roundKey")) for b in blocks):
+        boundary = next((i for i, b in enumerate(blocks) if b.get("type") == "text"
+                         and b.get("phase") == "final_answer"), -1)
+    for index, b in enumerate(blocks):
         if not (isinstance(b, dict) and b.get("type") == "text"
                 and isinstance(b.get("text"), str)):
             ud.append(b)
@@ -162,11 +167,14 @@ def _monter_paa_plads(
                     "markoeren bliver staaende", aid,
                 )
                 continue
+            media = fil.get("type") in ("image", "video")
+            if media and (boundary < 0 or index < boundary):
+                continue
             foer = tekst[sidste:m.start()]
             if foer.strip():
                 dele.append({**b, "text": foer})
             if aid not in brugte:
-                dele.append(fil)
+                dele.append({**fil, "delivery": "terminal"} if media else fil)
                 brugte.add(aid)
             brugt_her = True
             sidste = m.end()

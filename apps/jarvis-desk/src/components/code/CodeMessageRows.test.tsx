@@ -36,7 +36,7 @@ it('retains the published surface when live bytes become a saved reference', () 
   expect(image).not.toBeNull()
   rerender(draw([persisted]))
   expect(container.querySelector('img[alt="resultat"]')).toBe(image)
-  expect(image!.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(image!.compareDocumentPosition(container.querySelector('.chat-flow-answer p')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
 })
 
 it('keeps live ownership when a saved copy arrives before pacing hands it over', () => {

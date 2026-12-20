@@ -9,6 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './Arbejdsforloeb'
 import { useFoldPosition } from './useFoldPosition'
+import { useTurnAnswerBoundary } from '../../lib/useTurnAnswerBoundary'
 import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { placePublishedSurfaces, projectRounds } from '../../lib/roundPresentation'
 import { BlocksRenderer, afslutForladteKald, etiketterFraBlokke } from './BlocksRenderer'
@@ -170,7 +171,8 @@ export function ChatFlowPresentation({
   const turenKoerer = streaming || arbejdeEfterSvar || uafklaretTransport || (paceFinalAnswer && !svarFaerdigPacet)
   const transportFase = status === 'error' ? 'failed' : status === 'interrupted' ? 'cancelled'
     : turenKoerer ? 'working' : 'settled'
-  const placed = placePublishedSurfaces(blocks, pacedBlocks, transportFase === 'settled')
+  const anchored = useTurnAnswerBoundary(turId ?? runId ?? beskedId, blocks, pacedBlocks, runId ?? beskedId)
+  const placed = placePublishedSurfaces(anchored.blocks, anchored.visible, transportFase === 'settled')
   const presentationSource = placed.blocks
   const presentationBlocks = placed.visible
   // Summaries may arrive after an answer but describe an earlier tool round.
@@ -274,7 +276,7 @@ export function ChatFlowPresentation({
   const venterPaaLeverance = (!faseErSlutsvar && !turDoed)
     || (paceFinalAnswer && !svarFaerdigPacet && !turDoed)
   const erLeverance = (block: ContentBlock): boolean =>
-    (block.type === 'file' || block.type === 'image' || block.type === 'video')
+    block.type === 'file'
     && block.delivery !== 'published'
     && String(block.kilde || '') === 'generated'
     && !!String(block.attachment_id || '').trim()

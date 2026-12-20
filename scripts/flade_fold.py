@@ -206,6 +206,13 @@ def vurder(maaling: dict[str, Any], kald: int) -> list[tuple[bool, str, str]]:
         live = fase.get("live") or {}
         tekst = str(live.get("tekst") or "")
         tidslinje = fase.get("timeline") or []
+        folds = sum(frame.get("foldet") is True and (i == 0 or not tidslinje[i - 1].get("foldet"))
+                    for i, frame in enumerate(tidslinje))
+        ud.append((folds == 1, f"fold[{navn}]: præcis én automatisk foldning", str(folds)))
+        media_in_work = [frame.get("mediaInWork", 0) for frame in tidslinje]
+        media_in_work.extend((fase.get(stage) or {}).get("mediaInWork", 0) for stage in ("live", "udfold", "reload"))
+        ud.append((bool(tidslinje) and not any(media_in_work),
+                   f"fold[{navn}]: ingen billeder eller videoer i arbejdsrunder", str(max(media_in_work, default=0))))
         mounts = fase.get("mounts") or []
         wire = fase.get("wire") or []
         svar_start = next((i for i, event in enumerate(wire)
@@ -281,9 +288,9 @@ def vurder(maaling: dict[str, Any], kald: int) -> list[tuple[bool, str, str]]:
             slots = (live.get("dom") or {}).get("slots") or []
             placering = next((i for i, slot in enumerate(slots) if slot.get("type") == billednavn), -1)
             svarplacering = next((i for i, slot in enumerate(slots)
-                                 if slot.get("type") == "answer" and "FOLDPROBE-svar:" in str(slot.get("text") or "")), -1)
-            ud.append((placering >= 0 and svarplacering > placering,
-                       f"fold[{navn}]: {billednavn} forbliver før svaret", str(slots)))
+                                 if slot.get("type") == "answer" and SEN_SVAR in str(slot.get("text") or "")), -1)
+            ud.append((svarplacering >= 0 and placering > svarplacering,
+                       f"fold[{navn}]: {billednavn} står efter det samlede svar", str(slots)))
         ud.append((not fase.get("fejl") and not fase.get("fejlLog"),
                    f"fold[{navn}]: ingen side-/konsolfejl",
                    str(fase.get("fejl") or fase.get("fejlLog"))[:200]))
@@ -308,10 +315,10 @@ def vurder(maaling: dict[str, Any], kald: int) -> list[tuple[bool, str, str]]:
         reload_ = fase.get("reload") or {}
         reload_slots = (reload_.get("dom") or {}).get("slots") or []
         reload_svar = next((i for i, slot in enumerate(reload_slots)
-                            if slot.get("type") == "answer" and "FOLDPROBE-svar:" in str(slot.get("text") or "")), -1)
+                            if slot.get("type") == "answer" and SEN_SVAR in str(slot.get("text") or "")), -1)
         for billednavn in ("fold-probe-1.png", "fold-probe-2.png", "fold-probe-video.mp4"):
             plads = next((i for i, slot in enumerate(reload_slots) if slot.get("type") == billednavn), -1)
-            ud.append((plads >= 0 and reload_svar > plads,
+            ud.append((reload_svar >= 0 and plads > reload_svar,
                        f"fold[{navn}]: {billednavn} bevarer sin plads efter reload", str(reload_slots)))
         ud.append((SVAR in str(reload_.get("tekst") or ""),
                    f"fold[{navn}]: svaret står der efter genindlæsning",

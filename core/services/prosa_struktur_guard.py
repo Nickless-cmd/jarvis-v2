@@ -41,8 +41,6 @@ problemet.
 
 from __future__ import annotations
 
-from core.services.chat_response_constraints import constrain_current_response
-
 import re
 from dataclasses import dataclass
 
@@ -335,12 +333,6 @@ def ret_pseudo_overskrift(text: str) -> str:
 
     Fail-open: en fejl returnerer teksten uændret.
     """
-    # Same delivery normalizer: current-turn settings are active even without
-    # pseudo-headings. The existing caller owns scan_correction and persistence.
-    try:
-        text = constrain_current_response(text).text
-    except Exception:  # Settings/measurement failure must not discard an otherwise valid answer.
-        pass
     if not text or "**" not in text:
         return text
     try:

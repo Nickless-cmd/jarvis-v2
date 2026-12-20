@@ -77,29 +77,27 @@ def test_multiline_source_quote_and_math_starting_on_same_line_are_protected():
     text = '😀\n\n“a source\n😃 😂\nends here”\n\n$$x=\n😃 😂\n$$'
     assert constrain_response(text, {'emoji': 'rare'}).text == text
 
-def test_delivery_normalizer_enforces_current_settings_before_no_bold_early_return(monkeypatch):
+@pytest.mark.parametrize('scope', ['chat', 'code'])
+def test_terminal_normalizer_does_not_apply_preferences_to_already_released_text(monkeypatch, scope):
     from core.context import output_style
     from core.identity.workspace_context import set_context, reset_context
     from core.services.prosa_struktur_guard import ret_pseudo_overskrift
     from core.tools.tool_scoping import tool_scope
-    profiles = {'alice': {'emoji': 'rare'}, 'bob': {'emoji': 'adaptive'}}
-    monkeypatch.setattr(output_style, 'hent_chat_style', lambda workspace: dict(profiles[workspace]))
-    with tool_scope('chat'):
-        for principal in ('alice', 'bob', 'alice'):
-            token = set_context(workspace_name=principal, user_id=principal)
-            try:
-                expected = '😀 ' if principal == 'alice' else '😀 😃'
-                assert ret_pseudo_overskrift('😀 😃') == expected
-            finally:
-                reset_context(token)
-        profiles['alice']['emoji'] = 'adaptive'
+    # This normalizer's production caller emits scan_correction AFTER deltas.
+    # A pure-function correction test cannot establish pre-release enforcement.
+    reads = []
+    def profile(workspace):
+        reads.append(workspace)
+        return {'emoji': 'rare'}
+    monkeypatch.setattr(output_style, 'hent_chat_style', profile)
+    with tool_scope(scope):
         token = set_context(workspace_name='alice', user_id='alice')
         try:
-            assert ret_pseudo_overskrift('😀 😃') == '😀 😃'
+            for text in ('😀 😃', 'First\n\n---\n\nSecond\n\n***\n\nThird'):
+                assert ret_pseudo_overskrift(text) == text
         finally:
             reset_context(token)
-    with tool_scope('code'):
-        assert ret_pseudo_overskrift('😀 😃') == '😀 😃'
+    assert reads == []
 
 
 def test_delivery_normalizer_keeps_existing_spacing_when_settings_lookup_fails(monkeypatch):

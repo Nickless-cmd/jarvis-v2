@@ -182,14 +182,13 @@ CHAT_PRESENTATION_DECISION = (
     "til data et værktøj allerede renderer, eller når samme indhold allerede "
     "står i en tabel. Placér fladen inline præcis hvor dens begreb behandles, "
     "ikke automatisk øverst eller nederst. "
-    "**Triggeren er de samme former som prosa-guarden måler** — én sandhed om "
-    "hvornår noget burde have været en flade, ikke to der driver fra hinanden: "
-    "en opremsning på tre eller flere parallelle led med hver sin værdi; fem "
-    "eller flere tal i samme afsnit der skal sammenlignes; en markdown-tabel på "
-    "mindst fire rækker og tre kolonner. Rammer dit svar en af dem, er prosa "
-    "ikke et gyldigt svar — vælg fladen FØR du skriver den første sætning. "
-    "Prosa er stadig rigtigt til forklaring, råd, begrundelse og samtale: "
-    "triggeren handler om form, ikke om emne."
+    "Prosa-guardens fund er signaler til at vurdere læseopgaven: tre parallelle "
+    "led, fem tal eller en stor tabel afgør ikke alene fladevalget. Kontrollér "
+    "om elementerne faktisk deler struktur, og om brugeren skal sammenligne, "
+    "følge et forløb eller aflæse nøgletal. Genbrug en allerede dækkende tabel "
+    "eller flade i stedet for at duplikere den. Vælg den relevante flade FØR "
+    "formuleringen når den hjælper læseopgaven; ellers er sammenhængende tekst "
+    "rigtigt til forklaring, råd, begrundelse og almindelig samtale."
 )
 
 

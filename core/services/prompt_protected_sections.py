@@ -22,6 +22,7 @@ PROTECTED_SECTION_NAMES: tuple[str, ...] = (
     "loop-compliance self-check",
     "ptc toolbox",
     "code turn instruction",
+    "general response preferences",
 )
 
 # Rigeligt til samtidige runs; ældste indhold ryger først.

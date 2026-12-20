@@ -64,11 +64,11 @@ _EMOJI_RE = re.compile(
 )
 
 
-def _chat_style_contract(message: str, session_id: str | None) -> str:
+def _chat_style_contract(message: str, session_id: str | None, *, workspace: str | None = None) -> str:
     """Build a short, per-user/current-turn style contract for the cache tail."""
     from core.context.output_style import hent_chat_style, rum_for_tur
 
-    profile = hent_chat_style(rum_for_tur(session_id or ""))
+    profile = hent_chat_style(rum_for_tur(session_id or "") if workspace is None else workspace)
     tone = profile["tone"]
     emoji = profile["emoji"]
     profanity = profile["profanity"]
@@ -135,6 +135,43 @@ def _chat_style_contract(message: str, session_id: str | None) -> str:
     ])
 
 
+def _general_preferences_contract(message: str, session_id: str | None, *, incoming_tail: str = "") -> str:
+    """Fresh session-owned instructions, shared by Chat and Code; no compliance claim."""
+    from core.context.output_style import hint_for_bruger, rum_for_tur
+    from core.runtime.db_users import get_user_row_by_workspace
+
+    room = rum_for_tur(session_id or "")
+    # Account language uses the existing workspace-linked user row. Missing rows
+    # retain the account API's Danish default; no new preference store is added.
+    try:
+        row = get_user_row_by_workspace(room) if room else None
+    except Exception:  # fail-open: a language lookup must not prevent prompt assembly
+        row = None
+    language = str((row or {}).get("language") or "da")
+    language_text = {
+        "da": "Svar på Dansk.",
+        "en": "Reply in English.",
+        "auto": "Svar på brugerens aktuelle sprog; bevar kilders og kodes sprog.",
+    }.get(language, "Svar på Dansk.")
+    style = _chat_style_contract(message, session_id, workspace=room)
+    style = style.replace("## Chatmode: denne brugers samtalestil", "## Generelt: denne brugers samtalestil")
+    style = style.replace(
+        "Niveau 5 i hierarkiet ovenfor: disse valg regulerer den fælles kerne op eller ned; de erstatter den ikke.",
+        "Disse brugerindstillinger gælder i både Chat og Code og regulerer den fælles kerne op eller ned; de ændrer ikke modens opgave eller værktøjsregler.",
+    )
+    hint = hint_for_bruger(room)
+    if hint.strip() and hint.strip() in incoming_tail:
+        # Protect the existing complete fragment before lean trimming. A partial
+        # or stale hint never suppresses the current turn's complete preference.
+        from core.services.prompt_protected_sections import register
+        register("general response preferences", hint.strip())
+        hint = ""
+    return "\n\n".join(part for part in (
+        style, hint,
+        "Sprog fra kontoindstillingen (gælder også ADHD-stilens generiske sprogadapter): " + language_text,
+    ) if part)
+
+
 def build_chat_mode_dynamic_tail(
     tail: str, *, message: str, session_id: str | None,
 ) -> str:
@@ -154,6 +191,10 @@ def build_chat_mode_dynamic_tail(
         part for part in (base, user_reaction_line(session_id)) if part
     )
     scope = current_tool_scope()
+    preferences = ""
+    if scope in {"chat", "code"}:
+        preferences = _general_preferences_contract(message, session_id, incoming_tail=base)
+        register("general response preferences", preferences)
     if scope == "code":
         if mode_layout_v2_enabled():
             from core.services.plan_mode import prompt_section
@@ -161,12 +202,12 @@ def build_chat_mode_dynamic_tail(
             turn_parts = (prompt_section(), recency_anchor(scope="code"))
             for part in turn_parts:
                 register("code turn instruction", part)
-            return "\n\n".join(part for part in (base, *turn_parts) if part)
+            return "\n\n".join(part for part in (base, preferences, *turn_parts) if part)
         from core.services.prompt_sections.code_mode import section as code_section
 
         contract = code_section(compact=False)
         register("code turn instruction", contract)
-        return "\n\n".join(part for part in (base, contract) if part)
+        return "\n\n".join(part for part in (base, preferences, contract) if part)
     if scope != "chat":
         return base
     # Feedback, ikke feedforward: ét målt tal om FORRIGE svars form. Står i
@@ -175,14 +216,14 @@ def build_chat_mode_dynamic_tail(
     form_feedback = previous_answer_form_line(session_id)
     if mode_layout_v2_enabled():
         additions = [
-            _chat_style_contract(message, session_id).strip(),
+            preferences,
             form_feedback,
             recency_anchor(scope="chat"),
         ]
         return "\n\n".join(part for part in [base, *additions] if part)
     additions = [
         CHAT_MODE_HOW_I_TALK.strip(),
-        _chat_style_contract(message, session_id).strip(),
+        preferences,
         form_feedback,
     ]
     return "\n\n".join(part for part in [base, *additions] if part)

@@ -74,12 +74,18 @@ def test_styringer_vises_kun_i_den_foerste_runde():
         assert messages == ["a", "b", "fortsæt"]
 
 
-def test_aldringen_dropper_ikke_styringen():
+def test_aldringen_dropper_ikke_styringen(tmp_path, monkeypatch):
     """Aldrings-transformen bygger nye ToolExchange-objekter. Baerer den ikke
     `user_message` med, forsvinder styringen fra prompten naar gamle
     tool-resultater komprimeres."""
     from core.services.tool_result_aging import age_tool_results
     from core.services.visible_followup_events import ToolResult
+
+    # active-mode gemmer originalen under $JARVIS_HOME/tool_results foer den
+    # rydder. Kan den ikke skrive (fx skrivebeskyttet hjem i sandbox/CI) springer
+    # aging resultatet over og objektet ombygges ikke — testen skal derfor have
+    # sit eget skrivbare hjem i stedet for at ramme det rigtige.
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path))
 
     def _ex(tekst: str, *, um: str = "") -> ToolExchange:
         return ToolExchange(

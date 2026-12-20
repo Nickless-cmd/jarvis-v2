@@ -67,6 +67,7 @@ def compact_quick_facts_evidence(text: str) -> str:
 # uændrede, og kill-switchen gendanner den fulde blok byte-for-byte.
 _CHAT_CODE_ONLY_SECTIONS = frozenset((
     "værktøjskanaler — hvad er hvad",
+    "værktøjer — hvor de bor",
 ))
 
 

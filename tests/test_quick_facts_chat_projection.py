@@ -16,6 +16,10 @@ SOURCE = (
     "| `bash` | min container | approval-kort ved mutation |\n"
     "| `operator_bash` | CheifOne | approval-kort hver gang |\n"
     "\n"
+    "## Værktøjer — hvor de bor\n"
+    "- **Decisions:** `core/services/behavioral_decisions.py` (IKKE db-laget).\n"
+    "- **Agent-modelvalg (`Task(model=…)`):** bart CLI-navn virker — `sonnet` udleder `claude-cli`.\n"
+    "\n"
     "## Se også\n"
     "- **PLAYBOOKS.md** — opskrifter og fælder\n"
 )
@@ -54,6 +58,7 @@ def test_disabled_switch_restores_legacy_bytes(tmp_path, monkeypatch):
 
 
 def test_drop_is_identity_when_section_is_absent():
-    assert qf.drop_code_only_sections_for_chat(SOURCE.replace(
+    renamed = SOURCE.replace(
         "## Værktøjskanaler — hvad er hvad", "## Andre kanaler",
-    )) == SOURCE.replace("## Værktøjskanaler — hvad er hvad", "## Andre kanaler")
+    ).replace("## Værktøjer — hvor de bor", "## Andre værktøjer")
+    assert qf.drop_code_only_sections_for_chat(renamed) == renamed

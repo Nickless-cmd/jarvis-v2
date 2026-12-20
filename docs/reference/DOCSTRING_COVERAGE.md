@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12364/22241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12364/22242 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12364/22241 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8443 | 15261 | 55% |
+| `core.services` | 8443 | 15262 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12364/22241 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3075)
+## Undocumented public functions (3076)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -2687,22 +2687,23 @@ Generated from source. 12364/22241 functions/methods documented (55%). The list 
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.error` (L61)
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.set_error` (L93)
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.status` (L57)
+- `core/services/visible_run_round_separator.py` :: `round_separator_event` (L8)
 - `core/services/visible_run_terminal_recovery.py` :: `resolve_agentic_exit` (L98)
 - `core/services/visible_run_trace.py` :: `get_last_visible_execution_trace` (L73)
 - `core/services/visible_run_trust.py` :: `RunTrustEvidence.degenerated` (L19)
 - `core/services/visible_run_trust.py` :: `RunTrustEvidence.mark` (L11)
-- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L532)
-- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L538)
-- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L535)
-- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L545)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7587)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7612)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7650)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7646)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7583)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7545)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7667)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7598)
+- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L533)
+- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
+- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
+- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7585)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7610)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7648)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7644)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7581)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7543)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7665)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7596)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L911)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

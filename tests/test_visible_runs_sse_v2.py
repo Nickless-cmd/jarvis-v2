@@ -42,6 +42,39 @@ async def _collect(gen: AsyncIterator[str]) -> list[str]:
 
 
 @pytest.mark.asyncio
+async def test_svarmarkoer_efter_rundeseparator_beholder_producentens_blokidentitet():
+    async def legacy() -> AsyncIterator[str]:
+        yield _legacy_sse('delta', {'type': 'delta', 'run_id': 'r', 'delta': '\n\n', 'round_separator': True})
+        yield _legacy_sse('delta', {'type': 'delta', 'run_id': 'r',
+                                    'delta': '[[jarvis:answer]]Svaret', 'blok_id': 'blk_svar'})
+        yield _legacy_sse('done', {'type': 'done', 'run_id': 'r', 'status': 'completed'})
+
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='r', session_id='s', ping_interval_s=999)))
+    answer_index = next(data['index'] for kind, data in events
+                        if kind == 'content_block_delta' and 'Svaret' in data['delta'].get('text', ''))
+    answer = next(data['content_block'] for kind, data in events
+                  if kind == 'content_block_start' and data['index'] == answer_index)
+    assert answer['blok_id'] == 'blk_svar'
+    assert not any(kind == 'content_block_delta' and data['delta'].get('text') == '\n\n'
+                   for kind, data in events)
+
+
+@pytest.mark.asyncio
+async def test_rundeseparator_bevares_naar_tekstblokken_stadig_er_aaben():
+    async def legacy() -> AsyncIterator[str]:
+        yield _legacy_sse('delta', {'type': 'delta', 'run_id': 'r', 'delta': 'Første.'})
+        yield _legacy_sse('delta', {'type': 'delta', 'run_id': 'r', 'delta': '\n\n', 'round_separator': True})
+        yield _legacy_sse('delta', {'type': 'delta', 'run_id': 'r', 'delta': 'Næste.'})
+        yield _legacy_sse('done', {'type': 'done', 'run_id': 'r', 'status': 'completed'})
+
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='r', session_id='s', ping_interval_s=999)))
+    text = ''.join(data['delta'].get('text', '') for kind, data in events if kind == 'content_block_delta')
+    assert text == 'Første.\n\nNæste.'
+
+
+@pytest.mark.asyncio
 async def test_basic_text_flow():
     """Standard: delta'er + done → message_start, text-block, deltas, stop."""
     async def legacy() -> AsyncIterator[str]:

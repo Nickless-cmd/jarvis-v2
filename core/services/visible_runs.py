@@ -29,6 +29,7 @@ from uuid import uuid4
 
 from core.services import visible_text_scrub as _vts
 from core.services.orb_phase import set_phase as _set_orb_phase
+from core.services.visible_run_round_separator import round_separator_event
 
 from core.services.markdown_structure import normalize_markdown_structure
 
@@ -2765,14 +2766,11 @@ async def _stream_visible_run(
                     # stemmer med det der persisteres.
                     if _all_followup_parts and not _all_followup_parts[-1].endswith("\n"):
                         _all_followup_parts.append("\n\n")
-                        # Separatoren deler wire-blok med rundens tekst, så den bærer
-                        # identiteten på den blok teksten fødes i.
-                        yield _sse("delta", {
-                            "type": "delta",
-                            "run_id": run.run_id,
-                            "delta": "\n\n",
-                            **({"blok_id": _bid} if (_bid := _turn.tekst_blok_id()) else {}),
-                        })
+                        # Separatoren føjes ikke til den persisterede projektion.
+                        # Giv den derfor ikke næste tekstbloks reserverede id:
+                        # en efterfølgende svarmarkør kan lukke separatorens wire-blok
+                        # før selve svaret fødes og ellers stjæle svarblokkens id.
+                        yield _sse("delta", round_separator_event(run.run_id))
                     _a_parts = []
                     _a_tool_calls: list[dict] = []
                     _a_round_reasoning: str = ""  # captured from FollowupDone

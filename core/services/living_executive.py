@@ -295,8 +295,11 @@ def _impulse_from_event(event: dict[str, Any]) -> dict[str, Any] | None:
         )
 
     if kind == _GENOPTAG_ART:
-        # TO porte foer en genoptagelse bookes — og de svarer paa to
-        # FORSKELLIGE spoergsmaal.
+        # TRE porte foer en genoptagelse bookes:
+        #
+        # 0) Findes koerslen overhovedet i `visible_runs`? (side-01a48ee1a4):
+        #    falske/placeholder run-id'er (som «r1»/«zombie-1») eller tomme id'er
+        #    maa aldrig booke en vaekning der starter et forgaeves autonomt run.
         #
         # 1) Er koerslen allerede SLUT? Det kan journalen nedenfor ikke svare
         #    paa: `mark_completed` FJERNER posten ved terminal tilstand, saa
@@ -310,21 +313,42 @@ def _impulse_from_event(event: dict[str, Any]) -> dict[str, Any] | None:
         #    løs synlig tur uden composer-kontekst og kan genstarte arbejdet
         #    efter at dispatcheren har afsluttet det.
         rid = str(payload.get("run_id") or "").strip()
-        if rid:
-            try:
-                from core.services.visible_runs_outcomes import run_er_terminal
-                if run_er_terminal(rid) is True:
-                    return None
-            except Exception:
-                logger.warning("kunne ikke afgoere om %s er terminal", rid,
-                               exc_info=True)
-            try:
-                from core.services.in_flight_runs import get_record
-                if get_record(rid) is not None:
-                    return None
-            except Exception:
-                logger.warning("kunne ikke kontrollere run-journalen for %s", rid,
-                               exc_info=True)
+        if not rid:
+            logger.warning(
+                "living_executive: afviser %s uden run_id (event_id=%s)",
+                kind, event_id,
+            )
+            return None
+        try:
+            from core.services.visible_runs_outcomes import visible_run_findes
+            if visible_run_findes(rid) is not True:
+                logger.warning(
+                    "living_executive: afviser %s for ukendt run_id=%s "
+                    "— findes ikke i visible_runs (event_id=%s)",
+                    kind, rid, event_id,
+                )
+                return None
+        except Exception:
+            logger.warning(
+                "living_executive: kunne ikke afgoere om %s findes i visible_runs "
+                "— afviser genoptagelse",
+                rid, exc_info=True,
+            )
+            return None
+        try:
+            from core.services.visible_runs_outcomes import run_er_terminal
+            if run_er_terminal(rid) is True:
+                return None
+        except Exception:
+            logger.warning("kunne ikke afgoere om %s er terminal", rid,
+                           exc_info=True)
+        try:
+            from core.services.in_flight_runs import get_record
+            if get_record(rid) is not None:
+                return None
+        except Exception:
+            logger.warning("kunne ikke kontrollere run-journalen for %s", rid,
+                           exc_info=True)
         # Noeglen staar paa KOERSLEN og ikke paa arten. Foer var den
         # konstanten «visible-run-interrupted» med 900 sekunder, saa to
         # forskellige koersler der doer tre minutter fra hinanden gav ÉN
@@ -427,7 +451,32 @@ def _action_schedule_self_wakeup(impulse: dict[str, Any]) -> dict[str, object]:
 
     payload = dict(impulse.get("payload") or {})
     er_genoptagelse = _GENOPTAG_NOEGLE in str(payload.get("reason") or "")
+    rid = str(payload.get("run_id") or "").strip()
     if er_genoptagelse:
+        try:
+            from core.services.visible_runs_outcomes import visible_run_findes
+
+            if not rid or visible_run_findes(rid) is not True:
+                logger.warning(
+                    "living_executive: afviser genoptagelses-vaekning for ukendt run_id=%s",
+                    rid or "<tom>",
+                )
+                return {
+                    "status": "skipped",
+                    "summary": (
+                        f"afvist: run_id {rid or '<tom>'} findes ikke i visible_runs"
+                    ),
+                }
+        except Exception:
+            logger.warning(
+                "living_executive: kunne ikke verificere %s i visible_runs — afviser vaekning",
+                rid or "<tom>",
+                exc_info=True,
+            )
+            return {
+                "status": "skipped",
+                "summary": f"afvist: kunne ikke verificere run_id {rid or '<tom>'} i visible_runs",
+            }
         naaet = _genoptag_loft_naaet()
         if naaet is not None:
             # IKKE tavst. At droppe uden spor er praecis den fejl hele denne
@@ -445,7 +494,6 @@ def _action_schedule_self_wakeup(impulse: dict[str, Any]) -> dict[str, object]:
     # fallback vælge, og arbejdet kunne dukke op i en anden samtale end den hvor
     # det blev afbrudt. `schedule_self_wakeup` tager imod `session_id`; vi sendte
     # den bare ikke.
-    rid = str(payload.get("run_id") or "").strip()
     session_id = _session_for_run(rid) if rid else ""
     # OPGAVENS ID (14/10-2026). Vækningen bærer nu den FORPLIGTELSE den hører
     # til — ikke kun dens samtale. Uden det måtte starteren gætte ud fra

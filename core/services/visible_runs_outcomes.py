@@ -1027,6 +1027,27 @@ def _profil_for_raekken(run) -> tuple[str, str, int]:
         logger.debug("kunne ikke afgoere profil for koerslen", exc_info=True)
         return "", "", 0
 
+def visible_run_findes(run_id: str) -> bool | None:
+    """Findes ``run_id`` som en reel række i ``visible_runs``?
+
+    Returnerer ``True`` hvis rækken findes, ``False`` hvis den med sikkerhed
+    mangler, og ``None`` hvis opslaget fejlede (fx DB utilgængelig).
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return False
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM visible_runs WHERE run_id = ? LIMIT 1",
+                (rid,),
+            ).fetchone()
+    except Exception:
+        logger.debug("kunne ikke afgoere om %s findes i visible_runs", rid, exc_info=True)
+        return None
+    return row is not None
+
+
 def stamp_visible_run_interrupted(run_id: str, *, reason: str = "") -> bool:
     """Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører.
 
@@ -1035,12 +1056,36 @@ def stamp_visible_run_interrupted(run_id: str, *, reason: str = "") -> bool:
     bagefter. Kaldes fra de to steder der allerede VED at et run blev dræbt:
     nedluknings-sweepen i ``app.py`` og boot-reconcileren. Returnerer True hvis
     rækken faktisk blev stemplet. Self-safe: kaster aldrig.
+
+    Guard (side-01a48ee1a4): et ``run_id`` der ikke kan resolves til en række i
+    ``visible_runs`` afvises og logges før der opdateres eller udsendes et
+    ``runtime.visible_run_interrupted``-event.
     """
     rid = str(run_id or "").strip()
     if not rid:
+        logger.warning(
+            "stamp_visible_run_interrupted: afviser tomt run_id (reason=%s)",
+            str(reason or "")[:120],
+        )
         return False
     try:
         with connect() as conn:
+            check_cur = conn.execute(
+                "SELECT status FROM visible_runs WHERE run_id = ? LIMIT 1",
+                (rid,),
+            )
+            if hasattr(check_cur, "fetchone"):
+                row = check_cur.fetchone()
+                if row is None:
+                    logger.warning(
+                        "stamp_visible_run_interrupted: afviser ukendt run_id=%s "
+                        "— findes ikke i visible_runs (reason=%s)",
+                        rid,
+                        str(reason or "")[:120],
+                    )
+                    return False
+                if str(row[0] or "").strip().lower() != "running":
+                    return False
             cur = conn.execute(
                 "UPDATE visible_runs SET status = 'interrupted', finished_at = ?, "
                 "error = ? WHERE run_id = ? AND status = 'running'",

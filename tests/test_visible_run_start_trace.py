@@ -124,6 +124,11 @@ def test_stempel_saetter_interrupted_paa_en_igangvaerende(tmp_path, monkeypatch)
     sti = _db(tmp_path, [("r1", "primary", "p", "m", "running",
                           "2026-09-12T16:45:34", "", "x", None, None)])
     _forbind(monkeypatch, vro, sti)
+    sendt: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        vro.event_bus, "publish",
+        lambda navn, nyttelast=None, **k: sendt.append((navn, dict(nyttelast or {}))),
+    )
     assert vro.stamp_visible_run_interrupted("r1", reason="api-nedlukning") is True
     con = sqlite3.connect(sti)
     row = con.execute("SELECT status, finished_at, error FROM visible_runs").fetchone()
@@ -131,6 +136,29 @@ def test_stempel_saetter_interrupted_paa_en_igangvaerende(tmp_path, monkeypatch)
     assert row[0] == "interrupted"
     assert row[1]                    # nu afsluttet
     assert row[2] == "api-nedlukning"
+    assert len(sendt) == 1
+    assert sendt[0][0] == "runtime.visible_run_interrupted"
+    assert sendt[0][1]["run_id"] == "r1"
+
+
+def test_stempel_afviser_og_logger_ukendt_run_id_uden_event(tmp_path, monkeypatch, caplog):
+    """Guard (side-01a48ee1a4): et run_id der ikke findes i visible_runs maa
+    afvises og logges FOER der udsendes et runtime.visible_run_interrupted-event."""
+    sti = _db(tmp_path)  # tom visible_runs
+    _forbind(monkeypatch, vro, sti)
+    sendt: list[tuple] = []
+    monkeypatch.setattr(vro.event_bus, "publish", lambda *a, **k: sendt.append(a))
+
+    with caplog.at_level("WARNING", logger=vro.logger.name):
+        assert vro.stamp_visible_run_interrupted("r1", reason="api-nedlukning") is False
+        assert vro.stamp_visible_run_interrupted("zombie-1", reason="afbrudt af container-genstart") is False
+        assert vro.stamp_visible_run_interrupted("", reason="api-nedlukning") is False
+
+    assert sendt == [], f"ukendte/tomme run_id maa aldrig udsende events: {sendt}"
+    advarsler = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any("r1" in m and "visible_runs" in m for m in advarsler), advarsler
+    assert any("zombie-1" in m and "visible_runs" in m for m in advarsler), advarsler
+    assert any("tomt run_id" in m for m in advarsler), advarsler
 
 
 def test_stempel_rorer_ALDRIG_en_afsluttet_raekke(tmp_path, monkeypatch):
@@ -139,18 +167,24 @@ def test_stempel_rorer_ALDRIG_en_afsluttet_raekke(tmp_path, monkeypatch):
                           "2026-09-12T16:45:34", "2026-09-12T16:45:40", "svar",
                           None, None)])
     _forbind(monkeypatch, vro, sti)
+    sendt: list[tuple] = []
+    monkeypatch.setattr(vro.event_bus, "publish", lambda *a, **k: sendt.append(a))
     assert vro.stamp_visible_run_interrupted("r1", reason="api-nedlukning") is False
     con = sqlite3.connect(sti)
     row = con.execute("SELECT status, text_preview FROM visible_runs").fetchone()
     con.close()
     assert row[0] == "completed"
     assert row[1] == "svar"
+    assert sendt == []
 
 
 def test_stempel_er_self_safe_ved_ingen_sti(tmp_path, monkeypatch):
     _forbind(monkeypatch, vro, str(tmp_path / "findes-ikke" / "umuligt.db"))
+    sendt: list[tuple] = []
+    monkeypatch.setattr(vro.event_bus, "publish", lambda *a, **k: sendt.append(a))
     assert vro.stamp_visible_run_interrupted("r1") is False
     assert vro.stamp_visible_run_interrupted("") is False
+    assert sendt == []
 
 
 # ── recent_visible_runs ─────────────────────────────────────────────────────
@@ -183,6 +217,11 @@ def test_boot_reconciler_stempler_baade_post_og_raekke(tmp_path, monkeypatch):
     sti = _db(tmp_path, [("zombie-1", "p", "p", "m", "running",
                           "2026-09-12T10:00:00", "", "x", None, None)])
     _forbind(monkeypatch, vro, sti)
+    sendt: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        vro.event_bus, "publish",
+        lambda navn, nyttelast=None, **k: sendt.append((navn, dict(nyttelast or {}))),
+    )
 
     stemplet: list[tuple] = []
     monkeypatch.setattr(
@@ -198,6 +237,8 @@ def test_boot_reconciler_stempler_baade_post_og_raekke(tmp_path, monkeypatch):
     summary = sbr.reconcile_on_boot()
     assert summary["enforced"] is True
     assert stemplet == [("post", "zombie-1")]
+    afbrudt = [p for n, p in sendt if n == "runtime.visible_run_interrupted"]
+    assert len(afbrudt) == 1 and afbrudt[0]["run_id"] == "zombie-1"
 
     con = sqlite3.connect(sti)
     row = con.execute("SELECT status FROM visible_runs").fetchone()

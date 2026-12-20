@@ -9,7 +9,7 @@ import pytest
 
 from core.services import agent_worktree_git as g
 
-ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+ENV = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
        "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null"}
 O, S = "bjorn", "s1"
 
@@ -91,6 +91,54 @@ def test_a_request_binds_the_exact_diff_and_only_jarvis_asked(ig):
     assert args["target_ref"] == "refs/heads/main"
     assert args["target_commit"] == ig.host()["head"]
     assert ig.ask(acc)["approval_id"] == r["approval_id"]                      # idempotent for samme diff
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_vnext_approval_binds_actual_delivery_branch(ig, private):
+    # En eksisterende udviklingsgren har historik, som ikke maa medregnes i leverancen.
+    sh("git", "checkout", "-b", "development", cwd=ig.repo_)
+    open(os.path.join(ig.repo_, "unrelated.txt"), "w").write("tidligere arbejde\n")
+    sh("git", "add", "-A", cwd=ig.repo_)
+    sh("git", "commit", "-m", "udviklingsgren", cwd=ig.repo_)
+    acc, wt = ig.finished()
+    branch = wt["branch"] + "-vnext"
+
+    def git(*args):
+        options = ["--git-dir", wt["path"] + ".gitdir", "--work-tree", wt["path"]] if private else []
+        return sh("git", *options, *args, cwd=wt["path"])
+
+    git("checkout", "-b", branch)
+    open(os.path.join(wt["path"], "ny.py"), "w").write("print('ny')\n")
+    open(os.path.join(wt["path"], "a.txt"), "w").write("linje 1\nAGENTENS linje 2\nlinje 3\n")
+    for name in ("one.txt", "two.txt", "three.txt"):
+        open(os.path.join(wt["path"], name), "w").write("leverance\n")
+    git("add", "-A")
+    git("commit", "-m", "leverance")
+    source = git("rev-parse", "HEAD").strip()
+    with pytest.raises(ig.c_.ContractError, match="baseline"):
+        ig.ask(acc)
+    r = ig.I_.request_integration(owner_user_id=O, origin_session_id=S,
+                                   assignment_id=acc["assignment_id"], target_ref="refs/heads/development")
+    args = json.loads(r["arguments_json"])
+    assert args["branch"] == branch
+    assert args["source_sha"] == source
+    assert args["base_commit"] == wt["base_commit"]
+    assert args["files"] == 5
+    assert sorted(args["files_preview"]) == ["A ny.py", "A one.txt", "A three.txt", "A two.txt", "M a.txt"]
+    result = ig.human(r)["integration"]
+    assert result["status"] == "integrated", result
+    assert result["agent_branch"] == branch
+    assert sh("git", "rev-parse", wt["branch"], cwd=ig.repo_).strip() == wt["base_commit"]
+    assert sh("git", "rev-parse", branch, cwd=ig.repo_).strip() == result["agent_commit"]
+
+
+def test_branch_changed_after_approval_is_rejected(ig):
+    acc, wt = ig.finished()
+    r = ig.ask(acc)
+    sh("git", "checkout", "-b", wt["branch"] + "-vnext", cwd=wt["path"])
+    result = ig.human(r)["integration"]
+    assert result["error_code"] == "BRANCH_CHANGED"
+    assert f"integrate/{acc['assignment_id']}" not in ig.host()["branches"]
 
 
 def test_changing_the_work_changes_the_digest_so_an_old_approval_cannot_cover_it(ig):

@@ -54,6 +54,27 @@ genstarts-loop.
 Hver kørsel skriver én linje, også når alt er i orden. En 0-byte log kan ikke
 skelne «aldrig kørt» fra «dræbt undervejs» fra «venter stadig» — den skelnen
 er hele pointen med en vagt, så loggen må ikke være tavs når den er rask.
+
+## OOM-detektion (målt 19/12-2026)
+
+`jarvis-runtime` blev OOM-dræbt kl. 03:01:43 (`CONSTRAINT_MEMCG`, 7G peak).
+Systemd genstartede den efter 5 sekunder (`Restart=always`), og kl. 03:02:07
+loggede vagten `aktiv=active sund=True -> ok` uden spor af dræbningen.
+Yderligere nulstiller systemd `Result` til `success` ved næste start, så en
+vagt der kun læser `Result` eller `/health` bliver blind for OOM-kills.
+
+Derfor læser vagten på hver kørsel både:
+1. `systemctl show jarvis-runtime -p Result -p NRestarts -p ExecMainStatus -p InvocationID`
+2. systemd's egne enhedsbeskeder i journalen (`UNIT=jarvis-runtime.service _PID=1`),
+   fremadskridende via `--after-cursor` (fallback `--since -180s`), og
+3. kernens OOM-linjer via `journalctl -k` (best-effort; kan være tom i LXC).
+
+Opdages et OOM-kill — enten direkte (`Result=oom-kill`) eller efter genstart
+via `NRestarts`-delta/journal — vil vagten:
+(a) logge tydeligt og skelne `oom-kill` fra `success` og `signal`,
+(b) varsle Bjørn via ntfy med cooldown, og
+(c) publicere eventet `runtime.oom_kill_detected` (flushet til SQLite), så
+    OOM-kills kan tælles over tid.
 """
 from __future__ import annotations
 
@@ -71,6 +92,12 @@ logger = logging.getLogger(__name__)
 #: Runtime'ens port. API'et er 8080 og siger intet om denne.
 PORT = 8011
 SERVICE = "jarvis-runtime"
+
+#: Systemd's officielle MESSAGE_ID for "The kernel OOM killer killed some processes in this unit."
+_SYSTEMD_OOM_MESSAGE_ID = "fe6faa94e7774663a0da52717891d8ef"
+
+#: Fallback-vindue i journalen når der endnu ikke findes en gemt cursor (fx første kørsel).
+_OOM_JOURNAL_VINDUE_SEKUNDER = 180
 
 #: Hvor længe vi venter på at en rejst service svarer, før vi kalder det fejl.
 START_VENT_SEKUNDER = 25
@@ -96,6 +123,29 @@ _STATE_STI = Path.home() / ".jarvis-v2" / "state" / "runtime_guard.json"
 
 def _nu() -> datetime:
     return datetime.now(UTC)
+
+
+def _parse_int(vaerdi: str | None) -> int | None:
+    if vaerdi is None:
+        return None
+    tekst = str(vaerdi).strip()
+    if not tekst:
+        return None
+    try:
+        return int(tekst)
+    except ValueError:  # journalfeltet er ikke et tal - behandles som ukendt
+        return None
+
+
+def _parse_journal_ts(raat: Any) -> str:
+    """Konvertér journalctl's `__REALTIME_TIMESTAMP` (mikrosekunder) til ISO UTC."""
+    us = _parse_int(str(raat) if raat is not None else None)
+    if us is None or us <= 0:
+        return ""
+    try:
+        return datetime.fromtimestamp(us / 1_000_000, tz=UTC).isoformat()
+    except (OSError, OverflowError, ValueError):  # ugyldigt tidsstempel i journalen
+        return ""
 
 
 def probe_health(port: int = PORT, timeout: float = 3.0) -> bool:
@@ -130,6 +180,298 @@ def systemd_tilstand(service: str = SERVICE) -> str:
         return tekst or "unknown"
     except (OSError, subprocess.SubprocessError):  # kan vi ikke SPØRGE systemd, er svaret ukendt — ikke «død», så vagten venter
         return "unknown"
+
+
+def laes_systemd_status(service: str = SERVICE) -> dict[str, Any]:
+    """Læs `Result`, `NRestarts`, `ExecMainStatus` (og `InvocationID`) fra systemd.
+
+    Systemd nulstiller `Result` til `success` ved næste opstart, så `Result`
+    alene fanger kun OOM i det korte vindue før systemd genstarter enheden.
+    Sammen med `NRestarts`-delta og journalen kan et OOM-kill ikke skjules.
+    """
+    ukendt: dict[str, Any] = {
+        "result": "unknown",
+        "n_restarts": None,
+        "exec_main_status": None,
+        "invocation_id": "",
+    }
+    try:
+        svar = subprocess.run(
+            [
+                "systemctl", "show", service,
+                "-p", "Result",
+                "-p", "NRestarts",
+                "-p", "ExecMainStatus",
+                "-p", "InvocationID",
+            ],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        if svar.returncode != 0:
+            return ukendt
+    except (OSError, subprocess.SubprocessError):  # systemctl utilgaengelig - status er ukendt
+        return ukendt
+
+    felter: dict[str, str] = {}
+    for linje in (svar.stdout or "").splitlines():
+        if "=" not in linje:
+            continue
+        noegle, _, vaerdi = linje.partition("=")
+        felter[noegle.strip()] = vaerdi.strip()
+
+    if not felter:
+        return ukendt
+
+    result_raat = (felter.get("Result") or "").strip().lower()
+    return {
+        "result": result_raat or "unknown",
+        "n_restarts": _parse_int(felter.get("NRestarts")),
+        "exec_main_status": _parse_int(felter.get("ExecMainStatus")),
+        "invocation_id": (felter.get("InvocationID") or "").strip(),
+    }
+
+
+def _er_systemd_oom_entry(entry: dict[str, Any]) -> bool:
+    unit_result = str(entry.get("UNIT_RESULT") or "").strip().lower()
+    if unit_result == "oom-kill":
+        return True
+    msg_id = str(entry.get("MESSAGE_ID") or "").strip().lower()
+    if msg_id == _SYSTEMD_OOM_MESSAGE_ID:
+        return True
+    msg_low = str(entry.get("MESSAGE") or "").lower()
+    return (
+        "failed with result 'oom-kill'" in msg_low
+        or "oom killer killed" in msg_low
+        or "oom-kill" in msg_low
+    )
+
+
+def laes_systemd_oom_journal(
+    service: str = SERVICE,
+    *,
+    siden_cursor: str = "",
+    siden_sekunder: int = _OOM_JOURNAL_VINDUE_SEKUNDER,
+) -> dict[str, Any]:
+    """Læs systemd PID 1's egne livscyklus-linjer for enheden fra journalen.
+
+    Filtrering på `UNIT=<service>.service _PID=1` springer applikationens egne
+    loglinjer over og læser kun systemd's afslutnings- og OOM-meddelelser.
+    Med `siden_cursor` avancerer vi uden huller eller dubletter mellem ticks.
+    """
+    tom: dict[str, Any] = {
+        "oom_fundet": False,
+        "oom_linjer": [],
+        "seneste_unit_result": "",
+        "oom_invocation_id": "",
+        "oom_tid": "",
+        "memory_peak_linje": "",
+        "cursor": siden_cursor,
+    }
+    unit = service if service.endswith(".service") else f"{service}.service"
+    basis_cmd = ["journalctl", f"UNIT={unit}", "_PID=1", "-o", "json", "--no-pager"]
+
+    def _koer(ekstra: list[str]) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                basis_cmd + ekstra,
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):  # journalctl utilgaengelig - ingen loglinjer
+            return None
+
+    svar = _koer([f"--after-cursor={siden_cursor}"]) if siden_cursor else _koer(["--since", f"-{siden_sekunder}s"])
+    if svar is None:
+        return tom
+    # En forældet cursor efter journal-rotation fejler med non-zero; fald tilbage til tidsvinduet.
+    if svar.returncode != 0 and siden_cursor:
+        svar = _koer(["--since", f"-{siden_sekunder}s"])
+        if svar is None or svar.returncode != 0:
+            return tom
+    elif svar.returncode != 0:
+        return tom
+
+    oom_fundet = False
+    oom_linjer: list[str] = []
+    seneste_unit_result = ""
+    oom_invocation_id = ""
+    oom_tid = ""
+    memory_peak_linje = ""
+    sidste_cursor = siden_cursor
+
+    for raa_linje in (svar.stdout or "").splitlines():
+        tekst = raa_linje.strip()
+        if not tekst:
+            continue
+        try:
+            entry = json.loads(tekst)
+        except ValueError:  # ikke-JSON-linje i journalen springes over
+            continue
+        if not isinstance(entry, dict):
+            continue
+
+        if entry.get("__CURSOR"):
+            sidste_cursor = str(entry["__CURSOR"])
+
+        unit_result = str(entry.get("UNIT_RESULT") or "").strip().lower()
+        if unit_result:
+            seneste_unit_result = unit_result
+
+        msg = str(entry.get("MESSAGE") or "").strip()
+        inv_id = str(entry.get("INVOCATION_ID") or "").strip()
+
+        if _er_systemd_oom_entry(entry):
+            oom_fundet = True
+            if msg and msg not in oom_linjer and len(oom_linjer) < 5:
+                oom_linjer.append(msg)
+            if inv_id:
+                oom_invocation_id = inv_id
+            ts = _parse_journal_ts(entry.get("__REALTIME_TIMESTAMP"))
+            if ts:
+                oom_tid = ts
+        elif oom_fundet and "memory peak" in msg.lower():
+            if not oom_invocation_id or not inv_id or inv_id == oom_invocation_id:
+                memory_peak_linje = msg
+
+    return {
+        "oom_fundet": oom_fundet,
+        "oom_linjer": oom_linjer,
+        "seneste_unit_result": seneste_unit_result,
+        "oom_invocation_id": oom_invocation_id,
+        "oom_tid": oom_tid,
+        "memory_peak_linje": memory_peak_linje,
+        "cursor": sidste_cursor,
+    }
+
+
+def _er_kernel_oom_linje(linje: str) -> bool:
+    lav = linje.lower()
+    if any(
+        markoer in lav
+        for markoer in (
+            "oom-kill",
+            "out of memory: killed process",
+            "memory cgroup out of memory",
+            "oom_reaper",
+        )
+    ):
+        return True
+    return "killed process" in lav and ("anon-rss" in lav or "oom" in lav)
+
+
+def laes_kernel_oom_journal(*, siden_sekunder: int = _OOM_JOURNAL_VINDUE_SEKUNDER) -> list[str]:
+    """Læs kernens OOM-kill-linjer via `journalctl -k` (best-effort).
+
+    I en uprivilegeret LXC-container kan `journalctl -k` være tom fordi hosten
+    ejer kernel-ringbufferen. En tom liste er derfor ikke en fejl.
+    """
+    try:
+        svar = subprocess.run(
+            ["journalctl", "-k", "--since", f"-{siden_sekunder}s", "--no-pager", "-o", "short-iso"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        if svar.returncode != 0:
+            return []
+    except (OSError, subprocess.SubprocessError):  # journalctl utilgaengelig - ingen OOM-fund
+        return []
+
+    fund: list[str] = []
+    for linje in (svar.stdout or "").splitlines():
+        ren = linje.strip()
+        if ren and _er_kernel_oom_linje(ren):
+            fund.append(ren)
+    return fund[-5:]
+
+
+def vurder_oom(
+    systemd_status: dict[str, Any],
+    *,
+    tidligere_n_restarts: int | None = None,
+    systemd_journal: dict[str, Any] | None = None,
+    kernel_oom_linjer: list[str] | None = None,
+) -> dict[str, Any]:
+    """Ren OOM-klassificering uden I/O — skelner `oom-kill` fra `success`/`signal`.
+
+    Kombinerer det aktuelle `Result`-felt, `NRestarts`-delta, systemd's
+    enhedsjournal og evt. kernens `journalctl -k`-linjer, så et OOM-kill
+    opdages selv når systemd allerede har genstartet enheden og nulstillet
+    `Result` til `success`.
+    """
+    raw_result = str(systemd_status.get("result") or "unknown").strip().lower() or "unknown"
+    n_restarts = _parse_int(systemd_status.get("n_restarts"))
+    exec_main_status = _parse_int(systemd_status.get("exec_main_status"))
+    invocation_id = str(systemd_status.get("invocation_id") or "").strip()
+
+    tidligere = _parse_int(tidligere_n_restarts)
+    if n_restarts is not None and tidligere is not None and n_restarts > tidligere:
+        n_restarts_delta = n_restarts - tidligere
+    else:
+        n_restarts_delta = 0
+
+    j = systemd_journal or {}
+    journal_oom = bool(j.get("oom_fundet"))
+    journal_unit_result = str(j.get("seneste_unit_result") or "").strip().lower()
+    journal_linjer = [str(l).strip() for l in (j.get("oom_linjer") or []) if str(l).strip()]
+    oom_invocation_id = str(j.get("oom_invocation_id") or "").strip() or invocation_id
+    oom_tid = str(j.get("oom_tid") or "").strip()
+    memory_peak_linje = str(j.get("memory_peak_linje") or "").strip()
+    k_linjer = [str(l).strip() for l in (kernel_oom_linjer or []) if str(l).strip()]
+
+    oom_detekteret = False
+    kilde = ""
+    effektiv_result = raw_result
+
+    if raw_result == "oom-kill":
+        oom_detekteret = True
+        effektiv_result = "oom-kill"
+        kilde = "systemctl_result"
+    elif journal_oom:
+        oom_detekteret = True
+        effektiv_result = "oom-kill"
+        kilde = "nrestarts_delta+systemd_journal" if n_restarts_delta > 0 else "systemd_journal"
+    elif n_restarts_delta > 0 and k_linjer:
+        oom_detekteret = True
+        effektiv_result = "oom-kill"
+        kilde = "nrestarts_delta+kernel_journal"
+    elif raw_result == "success" and n_restarts_delta > 0 and journal_unit_result and journal_unit_result != "success":
+        effektiv_result = journal_unit_result
+
+    signatur = ""
+    if oom_detekteret:
+        if j.get("oom_invocation_id") or oom_tid:
+            signatur = f"journal:{j.get('oom_invocation_id') or ''}:{oom_tid}"
+        elif raw_result == "oom-kill":
+            signatur = f"result:{invocation_id}:{n_restarts}:{exec_main_status}"
+        else:
+            signatur = f"kernel:{invocation_id}:{n_restarts}:{k_linjer[-1][:80] if k_linjer else ''}"
+
+    return {
+        "oom_detekteret": oom_detekteret,
+        "effektiv_result": effektiv_result,
+        "raw_result": raw_result,
+        "kilde": kilde,
+        "n_restarts": n_restarts,
+        "n_restarts_delta": n_restarts_delta,
+        "exec_main_status": exec_main_status,
+        "invocation_id": oom_invocation_id,
+        "oom_tid": oom_tid,
+        "memory_peak_linje": memory_peak_linje,
+        "journal_linjer": journal_linjer,
+        "kernel_linjer": k_linjer,
+        "signatur": signatur,
+    }
+
+
+def _format_status_del(oom: dict[str, Any]) -> str:
+    """Kort, maskinlæsbar statusdel til loglinjen — skelner `oom-kill` fra `success`/`signal`."""
+    dele = [f"result={oom['effektiv_result']}"]
+    if oom.get("raw_result") and oom["raw_result"] != oom["effektiv_result"]:
+        dele.append(f"systemctl_result={oom['raw_result']}")
+    if oom.get("n_restarts") is not None:
+        delta = int(oom.get("n_restarts_delta") or 0)
+        delta_del = f"(+{delta})" if delta > 0 else ""
+        dele.append(f"n_restarts={oom['n_restarts']}{delta_del}")
+    if oom.get("exec_main_status") is not None:
+        dele.append(f"exec_status={oom['exec_main_status']}")
+    return " ".join(dele)
 
 
 def beslut(aktiv: str, sund: bool) -> str:
@@ -189,7 +531,14 @@ def _log(linje: str) -> None:
     logger.info("runtime-guard: %s", linje.rstrip())
 
 
-def _varsl(besked: str, titel: str, *, state: dict[str, Any], noegle: str) -> bool:
+def _varsl(
+    besked: str,
+    titel: str,
+    *,
+    state: dict[str, Any],
+    noegle: str,
+    tags: list[str] | None = None,
+) -> bool:
     """Send til Bjørns telefon — men ikke oftere end cooldown tillader.
 
     Går gennem `ntfy_gateway.send_notification`, som er den ægte port: den
@@ -208,12 +557,99 @@ def _varsl(besked: str, titel: str, *, state: dict[str, Any], noegle: str) -> bo
     try:
         from core.services.ntfy_gateway import send_notification
 
-        send_notification(besked, title=titel, priority="high", tags=["wrench"])
+        send_notification(besked, title=titel, priority="high", tags=tags or ["wrench"])
         state[f"varsel_{noegle}"] = nu.isoformat()
         return True
     except Exception as exc:  # porten må ikke kunne vælte vagten
         logger.warning("runtime_guard: kunne ikke varsle: %s", exc)
         return False
+
+
+def _publicer_oom_event(oom: dict[str, Any], *, service: str = SERVICE) -> bool:
+    """Skriv `runtime.oom_kill_detected` til eventbussen og flush før oneshot afslutter.
+
+    Oneshot-servicen afslutter straks efter `main()`, så uden `flush()` ville
+    eventbussens daemon-writer-tråd blive dræbt før SQLite-INSERT'en committer.
+    """
+    payload: dict[str, Any] = {
+        "service": service,
+        "result": oom["effektiv_result"],
+        "raw_result": oom["raw_result"],
+        "kilde": oom["kilde"],
+        "n_restarts": oom["n_restarts"],
+        "n_restarts_delta": oom["n_restarts_delta"],
+        "exec_main_status": oom["exec_main_status"],
+        "invocation_id": oom["invocation_id"],
+        "oom_tid": oom["oom_tid"],
+        "memory_peak": oom["memory_peak_linje"],
+        "journal_linjer": list(oom["journal_linjer"])[:5],
+        "kernel_linjer": list(oom["kernel_linjer"])[:5],
+    }
+    try:
+        from core.eventbus.bus import event_bus
+
+        seq = event_bus.publish("runtime.oom_kill_detected", payload)
+        event_bus.flush(timeout=5.0)
+        return seq is not None
+    except Exception as exc:  # eventbussen må aldrig vælte vagten
+        logger.warning("runtime_guard: kunne ikke publicere runtime.oom_kill_detected: %s", exc)
+        return False
+
+
+def _haandter_oom(
+    oom: dict[str, Any],
+    *,
+    state: dict[str, Any],
+    tør_handle: bool,
+    service: str = SERVICE,
+) -> tuple[bool, bool]:
+    """Log, skriv event og varsl ved OOM-kill. Returnerer ``(event_skrevet, varslet)``."""
+    if not oom["oom_detekteret"]:
+        return False, False
+
+    detaljer: list[str] = []
+    if oom.get("journal_linjer"):
+        detaljer.append(oom["journal_linjer"][-1])
+    if oom.get("memory_peak_linje"):
+        detaljer.append(oom["memory_peak_linje"])
+    if oom.get("kernel_linjer"):
+        detaljer.append(f"kernel={oom['kernel_linjer'][-1]}")
+    ekstra = f" | {' | '.join(detaljer)}" if detaljer else ""
+
+    _log(
+        f"OOM-KILL DETEKTERET: service={service} {_format_status_del(oom)} "
+        f"kilde={oom['kilde']}{ekstra}"
+    )
+
+    if not tør_handle:
+        return False, False
+
+    event_skrevet = False
+    signatur = str(oom.get("signatur") or "")
+    if not signatur or signatur != str(state.get("sidste_oom_signatur") or ""):
+        event_skrevet = _publicer_oom_event(oom, service=service)
+        if signatur:
+            state["sidste_oom_signatur"] = signatur
+        state["oom_kills_observeret"] = int(state.get("oom_kills_observeret") or 0) + 1
+
+    besked_dele = [
+        f"{service} blev OOM-dræbt (kilde: {oom['kilde']}, {_format_status_del(oom)})."
+    ]
+    if oom.get("memory_peak_linje"):
+        besked_dele.append(oom["memory_peak_linje"])
+    elif oom.get("journal_linjer"):
+        besked_dele.append(oom["journal_linjer"][-1])
+    if oom.get("kernel_linjer"):
+        besked_dele.append(f"Kerne: {oom['kernel_linjer'][-1]}")
+
+    oom_varslet = _varsl(
+        " ".join(besked_dele),
+        "Jarvis runtime-vagt: OOM-kill detekteret",
+        state=state,
+        noegle="oom_kill",
+        tags=["rotating_light", "warning"],
+    )
+    return event_skrevet, oom_varslet
 
 
 def _rejs(handling: str, service: str = SERVICE) -> tuple[bool, str]:
@@ -274,6 +710,43 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
     handling = beslut(aktiv, sund)
 
     state = _laes_state()
+    state_foer = json.dumps(state, sort_keys=True)
+
+    sd_status = laes_systemd_status()
+    sd_journal = laes_systemd_oom_journal(siden_cursor=str(state.get("journal_cursor") or ""))
+
+    tidligere_n_restarts = _parse_int(state.get("sidste_n_restarts"))
+    aktuel_n_restarts = _parse_int(sd_status.get("n_restarts"))
+    har_restart_delta = (
+        aktuel_n_restarts is not None
+        and tidligere_n_restarts is not None
+        and aktuel_n_restarts > tidligere_n_restarts
+    )
+    kernel_oom_linjer: list[str] = []
+    if (
+        str(sd_status.get("result") or "").strip().lower() == "oom-kill"
+        or bool(sd_journal.get("oom_fundet"))
+        or har_restart_delta
+    ):
+        kernel_oom_linjer = laes_kernel_oom_journal()
+
+    oom = vurder_oom(
+        sd_status,
+        tidligere_n_restarts=tidligere_n_restarts,
+        systemd_journal=sd_journal,
+        kernel_oom_linjer=kernel_oom_linjer,
+    )
+    if aktuel_n_restarts is not None:
+        state["sidste_n_restarts"] = aktuel_n_restarts
+    if sd_journal.get("cursor"):
+        state["journal_cursor"] = str(sd_journal["cursor"])
+
+    oom_event_skrevet, oom_varslet = _haandter_oom(
+        oom, state=state, tør_handle=tør_handle
+    )
+    status_del = _format_status_del(oom)
+    oom_suffiks = " (OOM-KILL DETEKTERET)" if oom["oom_detekteret"] else ""
+
     resultat: dict[str, Any] = {
         "tid": _nu().isoformat(),
         "aktiv": aktiv,
@@ -281,31 +754,44 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
         "handling": handling,
         "udfoert": False,
         "detalje": "",
-        "varslet": False,
+        "varslet": oom_varslet,
+        "systemd_result": oom["effektiv_result"],
+        "n_restarts": oom["n_restarts"],
+        "exec_main_status": oom["exec_main_status"],
+        "oom_detekteret": oom["oom_detekteret"],
+        "oom_event_skrevet": oom_event_skrevet,
+        "oom_varslet": oom_varslet,
+        "oom": oom,
     }
 
     if handling == "ok":
-        _log(f"aktiv={aktiv} sund=True -> ok")
+        _log(f"aktiv={aktiv} sund=True {status_del} -> ok{oom_suffiks}")
         # En rask tilstand skal rydde rate-limit, ellers bærer en gammel
         # hændelse straffen ind i en fremtidig, urelateret fejl.
         if state.get("forsøg"):
             state["forsøg"] = []
+        if tør_handle and json.dumps(state, sort_keys=True) != state_foer:
             _skriv_state(state)
         return resultat
 
     if handling == "vent":
-        _log(f"aktiv={aktiv} sund={sund} -> vent (planlagt overgang)")
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> vent (planlagt overgang){oom_suffiks}")
+        if tør_handle and json.dumps(state, sort_keys=True) != state_foer:
+            _skriv_state(state)
         return resultat
 
     if handling == "blind":
-        _log(f"aktiv={aktiv} sund={sund} -> blind (porten svarer, men ikke vores service)")
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> blind (porten svarer, men ikke vores service){oom_suffiks}")
         resultat["detalje"] = "porten svarer uden at systemd kender servicen"
         if tør_handle:
-            resultat["varslet"] = _varsl(
-                f"Runtime-vagten kan ikke afgøre tilstanden: systemd siger "
-                f"'{aktiv}', men port {PORT} svarer. Jeg har ikke genstartet "
-                f"noget — det kan være en anden proces på porten.",
-                "Jarvis runtime-vagt: blind", state=state, noegle="blind",
+            resultat["varslet"] = bool(
+                resultat["varslet"]
+                or _varsl(
+                    f"Runtime-vagten kan ikke afgøre tilstanden: systemd siger "
+                    f"'{aktiv}', men port {PORT} svarer. Jeg har ikke genstartet "
+                    f"noget — det kan være en anden proces på porten.",
+                    "Jarvis runtime-vagt: blind", state=state, noegle="blind",
+                )
             )
             _skriv_state(state)
         return resultat
@@ -317,22 +803,25 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
         if isinstance(t, str) and _nu() - datetime.fromisoformat(t) < FORSOEG_VINDUE
     ]
     if len(forsoeg) >= MAKS_FORSOEG:
-        _log(f"aktiv={aktiv} sund={sund} -> GIVER OP ({len(forsoeg)} forsøg i vinduet)")
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> GIVER OP ({len(forsoeg)} forsøg i vinduet){oom_suffiks}")
         resultat["detalje"] = f"rate-limit: {len(forsoeg)} forsøg uden virkning"
         if tør_handle:
-            resultat["varslet"] = _varsl(
-                f"Runtime er nede, og jeg har forsøgt at rejse den "
-                f"{len(forsoeg)} gange inden for 30 minutter uden at det holdt. "
-                f"Jeg stopper med at genstarte i ring — der er noget galt, som "
-                f"en genstart ikke løser.",
-                "Jarvis runtime-vagt: giver op", state=state, noegle="opgivet",
+            resultat["varslet"] = bool(
+                resultat["varslet"]
+                or _varsl(
+                    f"Runtime er nede, og jeg har forsøgt at rejse den "
+                    f"{len(forsoeg)} gange inden for 30 minutter uden at det holdt. "
+                    f"Jeg stopper med at genstarte i ring — der er noget galt, som "
+                    f"en genstart ikke løser.",
+                    "Jarvis runtime-vagt: giver op", state=state, noegle="opgivet",
+                )
             )
             _skriv_state(state)
         return resultat
 
     resultat["detalje"] = f"{handling}: aktiv={aktiv} sund={sund}"
     if not tør_handle:
-        _log(f"aktiv={aktiv} sund={sund} -> {handling} (tør-kørsel, intet udført)")
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> {handling} (tør-kørsel, intet udført){oom_suffiks}")
         return resultat
 
     ok, detalje = _rejs(handling)
@@ -342,11 +831,14 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
     resultat["detalje"] = detalje
 
     if not ok:
-        _log(f"aktiv={aktiv} sund={sund} -> {handling} MISLYKKEDES: {detalje}")
-        resultat["varslet"] = _varsl(
-            f"Runtime er nede og jeg kunne ikke rejse den: {detalje}",
-            "Jarvis runtime-vagt: kunne ikke rejse runtime",
-            state=state, noegle="mislykket",
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> {handling} MISLYKKEDES: {detalje}{oom_suffiks}")
+        resultat["varslet"] = bool(
+            resultat["varslet"]
+            or _varsl(
+                f"Runtime er nede og jeg kunne ikke rejse den: {detalje}",
+                "Jarvis runtime-vagt: kunne ikke rejse runtime",
+                state=state, noegle="mislykket",
+            )
         )
         _skriv_state(state)
         return resultat
@@ -366,22 +858,28 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
     if handling == "restart":
         _rapportér_hængt_restart(detected_at=nu, recovered_at=_nu(), health_after=svarer)
     if svarer:
-        _log(f"aktiv={aktiv} sund={sund} -> {handling} UDFØRT, port {PORT} svarer")
-        resultat["varslet"] = _varsl(
-            f"Runtime var {'nede' if handling == 'start' else 'hængt'} "
-            f"(systemd: {aktiv}). Jeg rejste den, og port {PORT} svarer igen. "
-            f"API'et kørte hele tiden, så du ville ikke have mærket det.",
-            "Jarvis runtime-vagt: rejst", state=state, noegle="rejst",
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> {handling} UDFØRT, port {PORT} svarer{oom_suffiks}")
+        resultat["varslet"] = bool(
+            resultat["varslet"]
+            or _varsl(
+                f"Runtime var {'nede' if handling == 'start' else 'hængt'} "
+                f"(systemd: {aktiv}). Jeg rejste den, og port {PORT} svarer igen. "
+                f"API'et kørte hele tiden, så du ville ikke have mærket det.",
+                "Jarvis runtime-vagt: rejst", state=state, noegle="rejst",
+            )
         )
     else:
         _log(
-            f"aktiv={aktiv} sund={sund} -> {handling} UDFØRT, men port {PORT} "
-            f"svarer IKKE efter {START_VENT_SEKUNDER}s"
+            f"aktiv={aktiv} sund={sund} {status_del} -> {handling} UDFØRT, men port {PORT} "
+            f"svarer IKKE efter {START_VENT_SEKUNDER}s{oom_suffiks}"
         )
-        resultat["varslet"] = _varsl(
-            f"Jeg rejste runtime, men port {PORT} svarer stadig ikke efter "
-            f"{START_VENT_SEKUNDER} sekunder. Processen kører, men hjertet slår ikke.",
-            "Jarvis runtime-vagt: rejst men død", state=state, noegle="dod",
+        resultat["varslet"] = bool(
+            resultat["varslet"]
+            or _varsl(
+                f"Jeg rejste runtime, men port {PORT} svarer stadig ikke efter "
+                f"{START_VENT_SEKUNDER} sekunder. Processen kører, men hjertet slår ikke.",
+                "Jarvis runtime-vagt: rejst men død", state=state, noegle="dod",
+            )
         )
     _skriv_state(state)
     return resultat

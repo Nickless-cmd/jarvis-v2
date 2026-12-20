@@ -60,24 +60,26 @@ from collections.abc import Mapping, MutableSequence
 #: Prisen er en engangs-invalidering af præfikset for alle sessioner. Derefter
 #: er den gratis: mode er stabilt pr. session, så den ændrer sig kun ved
 #: mode-skift — samme afvejning som `USER.md` (se modulets docstring).
-FORREST_SEKTIONER: tuple[str, ...] = (
-    # RÆKKEFØLGEN ER OMVENDT AF LÆSERÆKKEFØLGEN. `placer_sektioner` bruger
-    # `parts.insert(0, …)` for hvert navn i tur, så det SIDSTE navn ender
-    # forrest. Målt 22/10-2026: med `chat_tone` sidst indledtes live-prompten
-    # med «## Tone (chat)» og orienteringen kom bagefter — og warmer-prefikset
-    # matchede derfor ikke. Listen læses altså nedefra og op.
-    #
-    # TONEN i det rum. Bygges kun ved scope=chat (se
-    # `_visible_chat_tone_instruction`), så code mode og heartbeat er urørte.
-    "chat_tone",
-    # HVILKET rum jeg er i. Alt nedenfor — identitet, regler, kapabiliteter —
-    # giver kun mening oven på den orientering. Står sidst i listen fordi den
-    # skal læses FØRST.
-    "mode_orientation",
-)
+FORREST_SEKTIONER: tuple[str, ...] = ()
 
 #: Sektioner der bliver i det cachede præfiks.
+#:
+#: `mode_orientation` og `chat_tone` flyttet hertil 20/12-2026. De stod i
+#: FORREST_SEKTIONER, altså FØR de statiske filer (SOUL/IDENTITY/USER/
+#: QUICK_FACTS). Begrundelsen var at orienteringen skal læses først — men
+#: målingen viste at den antagelse koster: mode er IKKE stabilt pr. session.
+#: Session chat-4a444fb110ea432 vekslede chat ↔ code 14 gange mellem 20:50 og
+#: 21:19, og ved hvert skift divergerede prefixet ved POSITION 0 — hele det
+#: cachede prefix var koldt. Målt på første kald efter skiftet: 4,6 % hit
+#: (4.992 af 107.643 tokens) mod 83,2 % på den næste tur i samme scope.
+#:
+#: Nu ligger det fælles fundament (~68k tegn, identisk i begge modes) FØR
+#: mode-teksten. Et mode-skift divergerer så efter det fælles og koster kun
+#: resten. Læserækkefølgen er bevaret: orienteringen står stadig før
+#: capability_truth og output_discipline, som den orienterer om.
 PRAEFIKS_SEKTIONER: tuple[str, ...] = (
+    "mode_orientation",
+    "chat_tone",
     "capability_truth",
     "output_discipline",
     "cognitive_frame",

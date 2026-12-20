@@ -431,7 +431,7 @@ _Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket. | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
+| function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
 
 ## `core/services/prompt_sections/tool_discovery_nudge.py`
 _Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikke ved findes._

@@ -9,13 +9,22 @@ from __future__ import annotations
 
 
 def task_adoption_hint() -> str:
-    """Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket."""
+    """Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket
+    eller scopet ikke har agent-dispatch.
+
+    Chat-scope forbyder ``Task`` (``tool_scoping.CHAT_MODE_FORBIDDEN_TOOLS``), saa
+    en pegepind der peger paa den er en instruks om et vaerktoej der ikke findes.
+    """
     try:
         from core.services.agent_contract_service import capability_enabled
 
         if not capability_enabled():
             return ""
-    except Exception:  # Fail closed: en ukendt kontrakttilstand maa ikke annoncere Task.
+        from core.tools.tool_scoping import current_tool_scope
+
+        if str(current_tool_scope() or "").strip().lower() == "chat":
+            return ""
+    except Exception:  # Fail closed: en ukendt kontrakt- eller scope-tilstand maa ikke annoncere Task.
         return ""
     return (
         "Kraever svaret en afgraenset undersoegelse paa tvaers af flere filer, "

@@ -59,6 +59,23 @@ def _verified_render_scope(request: Request, session_id: str, run_id: str):
         raise HTTPException(status_code=404, detail='Render offer unavailable') from None
 
 
+_LATE_POSITIVE_OUTCOMES = frozenset({'rendered', 'interactive_ready'})
+
+
+def _late_positive_ack_for_terminal_run(location, scope, outcome: str) -> bool:
+    """En positiv kvittering for et run der allerede er terminalt.
+
+    Klienten kan ikke vide at run'et sluttede før kvitteringen nåede frem.
+    Locatoren skal bekræfte at run'et findes i den SAMME session og er
+    terminalt; ukendt eller fremmed run forbliver 404. Der registreres intet —
+    forbindelsen er afkoblet og offeret væk.
+    """
+    return (outcome in _LATE_POSITIVE_OUTCOMES
+            and getattr(location, 'lifecycle', '') == 'terminal'
+            and getattr(location, 'run_id', '') == scope.run
+            and getattr(location, 'session_id', '') == scope.session)
+
+
 @router.post('/render-ack', status_code=204)
 async def chat_render_ack(request: Request) -> Response:
     from core.services.flade_render_ack_state import Ticket, enabled
@@ -101,6 +118,11 @@ async def chat_render_ack(request: Request) -> Response:
         if forwarded == 'pending_terminal':
             return Response(status_code=425, headers={'Cache-Control': 'no-store'})
         if not forwarded:
+            if _late_positive_ack_for_terminal_run(location, scope, body.outcome):
+                import time
+                logger.info('render-ack: sen positiv kvittering ignoreret outcome=%s lifecycle=%s ts=%.3f',
+                            body.outcome, location.lifecycle, time.time())
+                return Response(status_code=204, headers={'Cache-Control': 'no-store'})
             raise HTTPException(status_code=404, detail='Render offer unavailable')
     return Response(status_code=204, headers={'Cache-Control': 'no-store'})
 

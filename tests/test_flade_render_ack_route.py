@@ -344,3 +344,60 @@ def test_ack_timeout_gennem_http_ruten_er_ukendt_og_sen_kvittering_afvises(monke
     assert state.status(scope, connection, ticket) == 'ack_timeout'
     assert broker.confirmed_render(scope, {'surf-t'}) is None
     assert broker.observed_failure(scope, {'surf-t'}) is None
+
+
+def test_late_positive_ack_for_terminal_run_is_acknowledged_without_recording(monkeypatch):
+    """Racet målt 20/12-2026: klientens `rendered`-kvittering nåede API'et ~0,4 s efter
+    at run'et var terminalt. Forbindelsen var afkoblet (offeret væk) og forward afviste
+    fordi lifecycle=terminal — routen svarede 404, og browseren loggede det som
+    konsolfejl. En positiv kvittering for et bekræftet terminalt run i SAMME session
+    kvitteres nu 204 uden at registrere noget; ukendt eller fremmed run forbliver 404."""
+    from types import SimpleNamespace
+    from core.identity import workspace_context
+    from core.services import flade_ack_authority
+    from core.services.run_stream_locator import RunStreamLocation
+    from core.services import run_stream_locator, flade_ack_proxy, flade_late_followup
+    from apps.api.jarvis_api.routes import chat_session_view
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(flade_ack_authority, 'record_scoped', lambda *a, **k: 'rejected')
+    monkeypatch.setattr(workspace_context, 'current_user_id', lambda: 'user')
+    monkeypatch.setattr(workspace_context, 'current_workspace_name', lambda: 'ws')
+    monkeypatch.setattr(chat_session_view, 'kraev_adgang', lambda _: None)
+    monkeypatch.setattr(flade_late_followup, 'deliver', lambda *a, **k: 'rejected')
+
+    async def _no_forward(*_a, **_k):
+        return False
+    monkeypatch.setattr(flade_ack_proxy, 'forward_to_owner', _no_forward)
+
+    def _location(**overrides):
+        base = dict(run_id='run', session_id='session', lifecycle='terminal',
+                    producer_process='api', local_available=False, journal_status='completed')
+        base.update(overrides)
+        return RunStreamLocation(**base)
+
+    app = FastAPI()
+    @app.middleware('http')
+    async def principal(request: Request, call_next):
+        request.state.jarvis_user_id = request.headers.get('x-test-user', '')
+        request.state.jarvis_token_metadata = {'status': 'verified', 'principal': request.state.jarvis_user_id}
+        return await call_next(request)
+    app.include_router(route.router)
+    client = TestClient(app)
+    body = {'session_id': 'session', 'run_id': 'run', 'connection_id': 'conn',
+            'surface_id': 'surf', 'revision': 1, 'nonce': 'synthetic-nonce'}
+    h = {'x-test-user': 'user'}
+
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location())
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 204
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'interactive_ready'}, headers=h).status_code == 204
+
+    # En fejl-kvittering er ikke en positiv kvittering — den forbliver 404.
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'render_failed'}, headers=h).status_code == 404
+
+    # Ukendt run (ack_timeout-tilfældet) og fremmed session er ikke den terminale race.
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location(lifecycle='unknown', session_id=''))
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location(session_id='other-session'))
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location(run_id='other-run'))
+    assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404

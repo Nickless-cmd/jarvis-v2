@@ -221,6 +221,8 @@ export interface StreamContextValue {
   error: Error | null
   /** Struktureret bruger-vendt fejl (unified fejl-system). Render i ErrorBanner. */
   streamError: StreamErrorInfo | null
+  /** Serverens katalog-handshake: 'text' = serveren leverer ren tekst (fallback), null = ukendt/endnu ikke set. */
+  catalogMode: 'cards' | 'text' | null
   /** Kanonisk fejl-log (Fase 2) — til SystemHealth + transparens-log. */
   canonicalErrors: CanonicalError[]
   /** Nyeste ukvitterede kanoniske fejl (Fase 2) — til ErrorCard. */
@@ -297,6 +299,7 @@ export function StreamProvider({
   const [state, dispatch] = useRammeReducer(streamReducer, initialStreamState)
   const [error, setError] = useState<Error | null>(null)
   const [streamError, setStreamError] = useState<StreamErrorInfo | null>(null)
+  const [catalogMode, setCatalogMode] = useState<'cards' | 'text' | null>(null)
   const canonical = useCanonicalError()  // Fase 2: canonical fejl-lag (parallelt m. streamError)
   const [selectedSurface, setSelectedSurface] = useState<{ sessionId: string; surface: SelectedSurface } | null>(null)
   const selectSurface = useCallback((sessionId: string, surface: SelectedSurface) => {
@@ -589,6 +592,7 @@ export function StreamProvider({
           }
           dispatch(e)
         },
+        onCatalogHandshake: ({ mode }) => { if (koerslenErAktuel()) setCatalogMode(mode) },
         onRunId: (id) => {
           connectionHealthyRef.current = true
           runIdRef.current = id
@@ -919,6 +923,7 @@ export function StreamProvider({
       recoveryNotice: state.recoveryNotice,
       error,
       streamError,
+      catalogMode,
       canonicalErrors: canonical.errors,
       canonicalError: canonical.current,
       clearError,
@@ -940,7 +945,7 @@ export function StreamProvider({
       rydGenoptagelsesVarsel,
       liveReaktioner: state.liveReaktioner,
     }),
-    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, catalogMode, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

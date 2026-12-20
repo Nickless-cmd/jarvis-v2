@@ -1,0 +1,20 @@
+{
+  "type": "box",
+  "title": "Synthetic offline fixture — hypothetical RAM capacity, GiB",
+  "retning": "grid",
+  "shared": {
+    "bindings": [{"bind": "ram", "owner": 0}],
+    "derived": [{"bind": "free", "expr": "ram - 24"}],
+    "projections": [
+      {"child": 0, "path": ["elements", 0, "w"], "expr": "free / ram * 100"},
+      {"child": 1, "path": ["items", 1, "value"], "expr": "free"},
+      {"child": 2, "path": ["series", 0, "values", 1], "expr": "ram"}
+    ]
+  },
+  "children": [
+    {"type": "scene", "title": "Hypothetical free RAM (% of selected capacity)", "fields": [{"kind": "slider", "bind": "ram", "label": "Hypothetical RAM capacity (GiB)", "min": 32, "max": 128, "step": 16, "value": 32}], "elements": [{"kind": "rect", "x": 0, "y": 20, "w": 25, "h": 30, "hue": 140, "opacity": 1}]},
+    {"type": "stats", "title": "Synthetic fixture values, not live measurements", "items": [{"label": "Fixed workload (GiB)", "value": "24", "detail": "Synthetic offline input"}, {"label": "Hypothetical headroom (GiB)", "value": "8", "detail": "Selected RAM minus fixed synthetic workload"}]},
+    {"type": "chart", "kind": "bar", "title": "Synthetic workload vs hypothetical capacity (GiB)", "labels": ["Synthetic workload", "Hypothetical capacity"], "series": [{"name": "GiB", "values": [24, 32]}]},
+    {"type": "chart", "kind": "line", "title": "Synthetic workload trend (GiB), offline fixture", "labels": ["T−3", "T−2", "T−1", "T"], "series": [{"name": "Synthetic used RAM, GiB", "values": [18, 20, 22, 24]}]}
+  ]
+}

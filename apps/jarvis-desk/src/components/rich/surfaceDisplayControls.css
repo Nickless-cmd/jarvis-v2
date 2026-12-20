@@ -1,0 +1,18 @@
+/* Controls belong to this surface, never to the message hover region. */
+.flade-ankomst { position: relative; }
+.flade-ankomst.flade-ankomst--pip, .flade-ankomst.flade-ankomst--fuldskaerm { position: fixed; }
+.surface-display-controls {
+  position: absolute; top: 4px; right: 4px; z-index: 6;
+  display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-1) 92%, transparent);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .flade-ankomst:hover > .surface-display-controls { opacity: 1; pointer-events: auto; }
+}
+.flade-ankomst:has(:focus-visible) > .surface-display-controls,
+.flade-ankomst[data-controls-visible="true"] > .surface-display-controls { opacity: 1; pointer-events: auto; }
+@media (pointer: coarse) {
+  .surface-display-controls > .msg-action-btn { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .surface-display-controls { transition: none; } }

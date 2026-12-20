@@ -6,7 +6,7 @@ import { inspectVisualSurface } from '../../lib/visualDiagnostics'
 import { BilledeFlade, GalleriFlade, YoutubeFlade, VendekortFlade, LottieFlade } from './NativeMedia'
 import '../../styles/native-composition.css'
 import { nativeBoxStyle } from './nativeBoxStyle'
-import { FladeVaerktoejer } from './FladeVaerktoejer'
+import { SurfaceDisplayControls, useSurfaceControlsReveal } from './SurfaceDisplayControls'
 import { FladeTale, FladeTaleTekst, useErTaleVaert } from './fladeTale'
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { RenderAckContext } from '../../lib/renderAckContext'
@@ -149,14 +149,11 @@ export function NativeRichBlock({
   // Kilden streamer så længe JSON'en ikke kan parses komplet (trunkeret eller helt ulæselig).
   const isSourceStreaming = hostMessageIsStreaming && (program === null || program.trunkeret)
   const [afvigelser, setAfvigelser] = useState<string[]>([])
-  // Brugerens redigerede form. Nulstilles når kilden skifter, så en ny flade
-  // ikke arver den forrige beskedens redigering.
-  const [redigeret, setRedigeret] = useState<NativeSpec | null>(null)
-  useEffect(() => { setRedigeret(null) }, [code])
   // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · pip · fuldskærm.
   // Klassen lægges på den SAMME wrapper, så fladens lokale state (control,
   // form, scene) overlever at den åbnes ud — en kopi i et overlay ville miste
   // slidernes værdier og tvinge brugeren til at starte forfra.
+  const { touchVisible, touchHandlers } = useSurfaceControlsReveal()
   const [visningstilstand, setVisningstilstand] = useState<'inline' | 'pip' | 'fuldskaerm'>('inline')
   useEffect(() => {
     if (visningstilstand === 'inline') return
@@ -169,7 +166,7 @@ export function NativeRichBlock({
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
   // historik.
   const ydrePraesentation = useContext(FladePraesentationContext)
-  const activeSpec = redigeret ?? visning.spec
+  const activeSpec = visning.spec
   const shared = useNativeShared(activeSpec?.type === 'box' ? activeSpec.shared : undefined,
     JSON.stringify([ydrePraesentation?.sessionId, ydrePraesentation?.beskedId, fladeInstans || ydrePraesentation?.instans]))
   // Én delt tale-region pr. dokument (række 71): se fladeTale.tsx for de målte tal.
@@ -230,7 +227,8 @@ export function NativeRichBlock({
   return (
     <>
       <div className={`flade-ankomst${visningstilstand === 'fuldskaerm' ? ' flade-ankomst--fuldskaerm' : visningstilstand === 'pip' ? ' flade-ankomst--pip' : ''}`} key={nøgle} ref={domRef}
-        data-flade-noder={JSON.stringify(toolNoegler(redigeret ?? visning.spec))}>
+        data-controls-visible={touchVisible || undefined} {...touchHandlers}
+        data-flade-noder={JSON.stringify(toolNoegler(visning.spec))}>
         <FladeRollbackContext.Provider value={rollbackHandtag}>
           <FladePraesentationContext.Provider
             value={
@@ -243,29 +241,11 @@ export function NativeRichBlock({
                 : undefined
             }
           >
-            <FladeNode spec={redigeret ?? visning.spec} shared={shared} />
-            {/* Værktøjslinjen står INDE i provideren: den skal se samme
-                instans som fladen, ellers deler to flader i samme besked
-                historik (målt 9/12-2026). Den får den VISTE form, så et gem
-                skriver det brugeren står med — ikke det fladen startede med. */}
-            {!isSourceStreaming ? (
-              <FladeVaerktoejer spec={redigeret ?? visning.spec} onRediger={setRedigeret} />
-            ) : null}
+            <FladeNode spec={visning.spec} shared={shared} />
           </FladePraesentationContext.Provider>
         </FladeRollbackContext.Provider>
         {!isSourceStreaming ? (
-          <div className="flade-visningstilstande" role="group" aria-label="Visningstilstand">
-            <button type="button" className="flade-visning-knap"
-              aria-pressed={visningstilstand === 'pip'}
-              onClick={() => setVisningstilstand((v) => (v === 'pip' ? 'inline' : 'pip'))}>
-              {visningstilstand === 'pip' ? 'Luk pip' : 'Pip'}
-            </button>
-            <button type="button" className="flade-visning-knap"
-              aria-pressed={visningstilstand === 'fuldskaerm'}
-              onClick={() => setVisningstilstand((v) => (v === 'fuldskaerm' ? 'inline' : 'fuldskaerm'))}>
-              {visningstilstand === 'fuldskaerm' ? 'Luk fuldskærm' : 'Fuldskærm'}
-            </button>
-          </div>
+          <SurfaceDisplayControls mode={visningstilstand} onChange={setVisningstilstand} />
         ) : null}
       </div>
       {status ? <div className="flade-status">{status}</div> : null}

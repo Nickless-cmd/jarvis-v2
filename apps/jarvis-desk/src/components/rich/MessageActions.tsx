@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, Pin, PinOff, Volume2, Check, RotateCw, History, ThumbsUp, ThumbsDown } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/formatTime'
 import { skrivTilUdklipsholder } from '../../lib/udklipsholder'
+import { MessageReaction } from './MessageReaction'
 import type { MessageVote } from '../../lib/feedbackApi'
 
 /** Action-række under en besked (opacity 0, fader ind ved hover): tid + kopiér +
@@ -14,9 +15,11 @@ import type { MessageVote } from '../../lib/feedbackApi'
  *
  *  `onResend`, `onTogglePin` og `onVote` vises kun når de gives. */
 export function MessageActions({
-  text, createdAt, onResend, pinned = false, onTogglePin, onRewind, vote = null, onVote,
+  text, createdAt, onResend, pinned = false, onTogglePin, onRewind, vote = null, onVote, reaction, onReaction,
 }: {
   text: string
+  reaction?: string
+  onReaction?: (reaction: string) => Promise<boolean> | boolean | void
   createdAt?: string
   onResend?: () => void
   /**
@@ -155,6 +158,7 @@ export function MessageActions({
           </button>
         </>
       )}
+      {onReaction && <MessageReaction placement="action" reaction={reaction} onChange={onReaction} />}
       {/* En handling der ikke lykkedes skal SIGE det. Rækken stod før og lod
           som ingenting, og så er en død knap ikke til at skelne fra en man
           ramte ved siden af. */}

@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
+import { useSurfaceControlsReveal } from './SurfaceDisplayControls'
 import { MessageActions } from './MessageActions'
 import { MessageReaction } from './MessageReaction'
 import { ArtifactAffordance } from './ArtifactAffordance'
@@ -17,7 +18,6 @@ import { EditedFilesCard } from './EditedFilesCard'
 import { maalteRedigeringer, redigeredeDiffPar, redigeredeFiler } from '../../lib/redigeredeFiler'
 import { visAendring } from '../../lib/aendringsFokus'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
-import { SurfaceIdentities } from './SurfaceIdentities'
 import type { StreamStatus } from '../../lib/streamReducer'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 import type { MessageVote } from '../../lib/feedbackApi'
@@ -139,6 +139,7 @@ function MessageRowImpl({
   // FOER det tidlige return for bruger-grenen. Et hook efter et betinget
   // return braekker hele visningen, og hverken tsc eller testene ser det
   // (maalt tidligere i dette repo).
+  const { touchVisible, touchHandlers } = useSurfaceControlsReveal()
   const blocks = denseBlocks(rawBlocks)
   // ── Ord-animationen følger pacerens tempo (23/11-2026) ──────────────────
   //
@@ -178,7 +179,7 @@ function MessageRowImpl({
     const text = blocks.map((b) => (b.type === 'text' ? b.text : '')).join('')
     const images = blocks.filter((b): b is Extract<ContentBlock, { type: 'image' }> => b.type === 'image')
     return (
-      <div className="msg-user-wrap">
+      <div className="msg-user-wrap" data-actions-visible={touchVisible || undefined} {...touchHandlers}>
         <div className="msg-user-content">
         {images.length > 0 && (
           <div className="msg-user-images">
@@ -233,7 +234,7 @@ function MessageRowImpl({
   // slutteksten til BlocksRenderer, så et kort dér missede alle redigeringer.
   const redigerede = !streaming ? redigeredeFiler(blocks) : []
   return (
-    <div className="msg-jarvis-wrap" ref={wrapRef}>
+    <div className="msg-jarvis-wrap" ref={wrapRef} data-actions-visible={touchVisible || undefined} {...touchHandlers}>
       <article className="msg-jarvis">
         <div className="jarvis-body">
           {/* Per-besked-hegn: en render-throw i ÉN besked (fx en degenereret
@@ -249,8 +250,6 @@ function MessageRowImpl({
               beskedId={beskedId} config={config} onWorkExpanded={onWorkExpanded} sessionId={sessionId}
               paceFinalAnswer={paceFinalAnswer ?? (presentation === 'code' && !!onAnswerPaced && !streaming)}
               flushFinalAnswer={flushFinalAnswer} onAnswerPaced={onAnswerPaced} rateRef={paceRef} />
-            {config && sessionId && runId && !streaming && blocks.some(block => block.type === 'text' && block.text.includes('jarvis-ui'))
-              ? <SurfaceIdentities key={`${sessionId}:${runId}`} config={config} sessionId={sessionId} runId={runId} /> : null}
             {/* 25/10-2026 (Bjørn): «Åbn visible_runs.py» stod under hvert svar i
                 chat mode. Detektionen er rigtig — artifacts.ts regel 3 bygger
                 file-artifacts af FAKTISKE tool_use-kald — men i en samtale står
@@ -262,8 +261,7 @@ function MessageRowImpl({
             ))}
           </InlineErrorBoundary>
         </div>
-        {!streaming && <MessageReaction reaction={reaction}
-          onChange={onReaction && beskedId ? (value) => onReaction(beskedId, value) : undefined} />}
+        <MessageReaction reaction={reaction} />
       </article>
       {/* 25/10-2026 (Bjørn), to ting med samme rod:
           1. «Redigerede N filer» hører til maskinrummet — i en samtale står
@@ -293,6 +291,8 @@ function MessageRowImpl({
           createdAt={createdAt}
           pinned={pinned}
           onTogglePin={onTogglePin}
+          reaction={reaction}
+          onReaction={onReaction && beskedId ? value => onReaction(beskedId, value) : undefined}
           vote={vote}
           onVote={onVote && beskedId ? (ny) => onVote(beskedId, ny) : undefined}
         />

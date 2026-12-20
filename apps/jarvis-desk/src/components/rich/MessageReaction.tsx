@@ -1,5 +1,7 @@
 import './messageReaction.css'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { Plus, X } from 'lucide-react'
 
 const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
   { name: 'Følelser', items: [
@@ -22,17 +24,52 @@ const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
   ]},
 ]
 
-export function MessageReaction({ reaction, onChange, variant = 'glass' }: {
+export function MessageReaction({ reaction, onChange, variant = 'glass', placement = 'badge' }: {
   reaction?: string
+  placement?: 'badge' | 'action'
   variant?: 'glass' | 'pastel'
   onChange?: (reaction: string) => Promise<boolean> | boolean | void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const [pickerStyle, setPickerStyle] = useState<CSSProperties>({})
+  const picker = useRef<HTMLElement>(null)
   const pendingRef = useRef(false)
   const [pending, setPending] = useState(false)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [fejl, setFejl] = useState('')
+  const close = () => { setOpen(false); trigger.current?.focus() }
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: globalThis.PointerEvent) => {
+      if (!picker.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
+  }, [open])
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = (event?: Event) => {
+      if (event?.target instanceof Node && picker.current?.contains(event.target)) return
+      const rect = trigger.current?.getBoundingClientRect()
+      if (!rect) return
+      const viewport = window.visualViewport
+      const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0
+      const vw = viewport?.width || window.innerWidth, vh = viewport?.height || window.innerHeight
+      if (rect.width > 0 && (rect.bottom <= top || rect.top >= top + vh || rect.right <= left || rect.left >= left + vw)) { setOpen(false); return }
+      const width = Math.min(320, vw - 16), maxHeight = Math.min(340, vh - 16)
+      const height = Math.min(picker.current?.offsetHeight || maxHeight, maxHeight)
+      setPickerStyle({ width, maxHeight,
+        left: Math.max(left + 8, Math.min(rect.left, left + vw - width - 8)),
+        top: Math.max(top + 8, Math.min(rect.top >= top + height + 8 ? rect.top - height - 6 : rect.bottom + 6, top + vh - height - 8)) })
+    }
+    place(); window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
+    window.visualViewport?.addEventListener('resize', place); window.visualViewport?.addEventListener('scroll', place)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true)
+      window.visualViewport?.removeEventListener('resize', place); window.visualViewport?.removeEventListener('scroll', place) }
+  }, [open, query])
   const visible = useMemo(() => CATEGORIES.map((category) => ({
     ...category,
     items: category.items.filter(([emoji, label]) => !query || `${emoji} ${label} ${category.name}`.toLowerCase().includes(query.toLowerCase())),
@@ -54,13 +91,15 @@ export function MessageReaction({ reaction, onChange, variant = 'glass' }: {
       setPending(false)
     }
   }
+  if (!reaction && !onChange) return null
   return (
-    <div className="msg-reaction-anchor" data-testid="message-reaction">
+    <div className={placement === 'action' ? 'msg-reaction-action' : 'msg-reaction-anchor'} data-testid={placement === 'action' ? 'message-reaction-action' : 'message-reaction-badge'}>
       {reaction && !onChange && <span data-variant={variant} className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
-      {onChange && <button type="button" data-variant={variant} ref={trigger} className={reaction ? "msg-reaction-cloud msg-reaction-open" : "msg-reaction-open"} title={reaction ? `Reaktion ${reaction}` : undefined} aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
-      {open && onChange && <section className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion" aria-busy={pending} onKeyDown={(event) => {
+      {onChange && <button type="button" data-variant={variant} ref={trigger} className={placement === 'action' ? "msg-action-btn" : reaction ? "msg-reaction-cloud msg-reaction-open" : "msg-reaction-open"} title={reaction ? `Reaktion ${reaction}` : undefined} aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{placement === 'action' ? <Plus size={13} /> : reaction || '＋'}</button>}
+      {open && onChange && createPortal(<section ref={picker} style={pickerStyle} className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion" aria-busy={pending} onKeyDown={(event) => {
         if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus() }
       }}>
+        <button type="button" className="msg-action-btn msg-reaction-close" aria-label="Luk reaktionsvælger" onClick={close}><X size={13} aria-hidden="true" /></button>
         <label className="msg-reaction-search">Søg emoji<input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <div className="msg-reaction-options">
           {visible.map((category) => <div key={category.name} className="msg-reaction-category">
@@ -70,7 +109,7 @@ export function MessageReaction({ reaction, onChange, variant = 'glass' }: {
         </div>
         {reaction && <button type="button" disabled={pending} className="msg-reaction-remove" onClick={() => void choose('')}>Fjern reaktion</button>}
         {fejl && <span role="alert">{fejl}</span>}
-      </section>}
+      </section>, document.body)}
     </div>
   )
 }

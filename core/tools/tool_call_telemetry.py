@@ -299,6 +299,10 @@ def byg_completed_payload(
         "mandate": _fra_args(args, "_runtime_mandate"),
         "round_key": _fra_args(args, "_runtime_round_key"),
     }
+    # The executor reserves the file ID before dispatch; chat persistence uses it.
+    result_id = _fra_args(args, "_runtime_result_id")
+    if result_id and status != "approval_needed":
+        payload["result_id"] = result_id
     if str(name) == "commit_staged_edits" and status == "ok" and isinstance(result, dict):
         rows = result.get("results")
         if isinstance(rows, list):

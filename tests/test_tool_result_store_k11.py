@@ -159,3 +159,21 @@ def test_reparationen_foelger_ikke_symlinks(tmp_path):
     ud = S.repair_permissions()
     assert ud["sprunget"] >= 1
     assert (udenfor.stat().st_mode & 0o777) == 0o644
+
+
+def test_reserved_result_id_matches_completion_and_cannot_overwrite():
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    reserved = S.new_tool_result_id()
+    args = {'_runtime_result_id': reserved, '_runtime_tool_use_id': 'call-1',
+            '_runtime_session_id': 's1', '_runtime_user_id': 'bjorn'}
+    completed = byg_completed_payload('bash', 'ok', args, {'status': 'ok'})
+    assert completed['result_id'] == S.save_tool_result('bash', args, 'original')
+    assert completed['tool_use_id'] == 'call-1'
+    file = S.TOOL_RESULTS_DIR / f'{completed["result_id"]}.json'
+    original = file.read_bytes()
+    assert json.loads(original)['result'] == 'original'
+    assert S.save_tool_result('bash', args, 'original') == reserved
+    with pytest.raises(FileExistsError):
+        S.save_tool_result('bash', args, 'different')
+    assert file.read_bytes() == original

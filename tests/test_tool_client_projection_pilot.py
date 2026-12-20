@@ -416,3 +416,47 @@ def test_opaque_history_scope_is_read_once_for_many_messages(isolated_runtime, m
         print(f'5000-row history projection: {elapsed:.3f}s')
     finally:
         workspace_context.reset_context(ctx)
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_completed_result_id_matches_persisted_tool_result(isolated_runtime, monkeypatch, tmp_path, force):
+    from core.eventbus.bus import event_bus
+    from core.services import chat_sessions, simple_tool_executor, tool_result_store
+    from core.tools import simple_tools
+
+    db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+    session_id = chat_sessions.create_chat_session()['id']
+    monkeypatch.setattr(tool_result_store, 'TOOL_RESULTS_DIR', tmp_path / 'tool_results')
+    monkeypatch.setattr('core.services.emotional_controls.apply_emotional_controls',
+                        lambda **kw: ('execute', ''))
+    events = []
+    monkeypatch.setattr(event_bus, 'publish', lambda kind, payload, **kw: events.append((kind, payload)))
+    monkeypatch.setattr('core.services.commit_gate_arbiter.evaluate_commit_gates',
+                        lambda **kw: type('CG', (), {'blocked': False, 'soft_warn': ''})())
+    monkeypatch.setattr('core.services.agentic_tool_cache.get_cached_result', lambda *a, **kw: None)
+    monkeypatch.setitem(simple_tools._TOOL_HANDLERS, 'read_file',
+                        lambda args: {'status': 'ok', 'text': 'SENTINEL_RAW_RESULT'})
+    monkeypatch.setitem(simple_tools._FORCE_HANDLERS, 'read_file',
+                        lambda args: {'status': 'ok', 'text': 'SENTINEL_RAW_RESULT'})
+    calls = [{'id': 'call-result-binding', 'function': {'name': 'read_file', 'arguments': {'path': 'demo'}}}]
+    result, = simple_tool_executor._execute_simple_tool_calls(
+        calls, force=force, session_id=session_id, run_id='visible-result-binding')
+    assert result['status'] == 'ok'
+    saved = chat_sessions.append_chat_message(session_id=session_id, role='tool',
+        content=result['result_text'], full_content=result['result_text_full'],
+        tool_name=result['tool_name'], tool_arguments=result['arguments'])
+    completed, = [payload for kind, payload in events if kind == 'tool.completed'
+                  and payload.get('tool_use_id') == 'call-result-binding']
+    result_id = completed['result_id']
+    record = json.loads((tool_result_store._default_root() / f'{result_id}.json').read_text())
+    assert record['result_id'] == result_id
+    assert tool_result_store.parse_tool_result_reference(saved['content'])['result_id'] == result_id
+    assert 'SENTINEL_RAW_RESULT' in record['result']
+    assert 'SENTINEL_RAW_RESULT' not in json.dumps(completed)
+
+    results = to_followup_results(calls, [result], {})
+    accumulator = TurnAccumulator(content_protocol=True)
+    accumulator.add_tools(calls, results)
+    block, = [b for b in accumulator.build_blocks('') if b['type'] == 'tool_result']
+    assert block['tool_use_id'] == completed['tool_use_id']
+    assert block['content'] == 'Værktøjsresultatet kan ikke vises sikkert.'

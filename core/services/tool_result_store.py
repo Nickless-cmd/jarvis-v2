@@ -30,6 +30,10 @@ def summarize_result(content: str, max_length: int = _DEFAULT_SUMMARY_LENGTH) ->
     return normalized[: max_length - 1].rstrip() + "…"
 
 
+def new_tool_result_id() -> str:
+    return f"tool-result-{uuid4().hex}"
+
+
 def save_tool_result(
     tool_name: str,
     arguments: dict[str, object] | None,
@@ -46,7 +50,10 @@ def save_tool_result(
     klipning under det loft kalderen selv håndhæver, og ekstra felter."""
     _sikr_privat_rod(root)
     loft = _MAX_STORED_CHARS if max_chars is None else max_chars
-    result_id = f"tool-result-{uuid4().hex}"
+    # Native chat calls reserve this ID before tool.completed is emitted.
+    result_id = str((arguments or {}).get("_runtime_result_id") or "") or new_tool_result_id()
+    if not re.fullmatch(r"tool-result-[0-9a-f]{32}", result_id):
+        raise UnsafeResultId("invalid reserved tool result ID")
     timestamp = created_at or datetime.now(UTC).isoformat()
     raa = str(result_content or "")
     stored = raa
@@ -98,7 +105,16 @@ def save_tool_result(
     except Exception:
         tmp_target.unlink(missing_ok=True)
         raise
-    tmp_target.replace(target)
+    # A reserved ID may be reused by a retry. Never replace another result.
+    try:
+        os.link(tmp_target, target)
+    except FileExistsError:
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        identity = ("result_id", "tool_name", "owner_user_id", "session_id", "arguments", "digest")
+        if any(existing.get(key) != payload[key] for key in identity):
+            raise
+    finally:
+        tmp_target.unlink(missing_ok=True)
     return result_id
 
 

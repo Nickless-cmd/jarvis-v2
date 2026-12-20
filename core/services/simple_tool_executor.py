@@ -308,6 +308,10 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     # Reserve the signature for within-round dedup (parallel: success unknown yet;
     # a same-round exact duplicate read is suppressed — benign for idempotent reads).
     round_seen.add(signature)
+    if session_id and _kald_id:
+        from core.services.tool_result_store import new_tool_result_id
+
+        arguments["_runtime_result_id"] = new_tool_result_id()
     return ("run", {"name": name, "arguments": arguments,
                     "signature": signature, "soft_warn": _cg.soft_warn,
                     # Kaldets identitet foelger token hele vejen til resultatet
@@ -460,6 +464,11 @@ def _finalize_call(token, raw_result, *, controller, exec_fmt):
     # den matchede POSITIONER, og en forskydning afregnede det forkerte kald.
     # `token` baerer id'et fra planen, saa det er den samme identitet
     # reservationen brugte.
+    if raw_result.get("status") == "approval_needed":
+        # The pending approval retains the reserved ID for the eventual execution.
+        # A persisted approval request must not claim that result file first.
+        arguments = {key: value for key, value in arguments.items()
+                     if key != "_runtime_result_id"}
     return {"tool_name": name, "arguments": arguments, "result": raw_result,
             "result_text": result_text, "result_text_full": result_text_full,
             "status": raw_result.get("status", "ok"),

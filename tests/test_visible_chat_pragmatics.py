@@ -431,7 +431,10 @@ def test_rig_profil_bevarer_let_form_og_vaelger_flade_efter_behov(monkeypatch) -
     # læseopgave må stadig få den mindste nyttige flade.
     assert "Tre pointer udløser ikke i sig selv Markdown" in tail
     assert "mindste native flade" in tail
-    assert "naturlig prosa" in tail
+    # Fladen er ikke længere valgfri når indholdet har formen, og prosa har
+    # ikke en undtagelse der kan overskrive den (20/12-2026).
+    assert "SKAL svaret bære" in tail
+    assert "naturlig prosa" not in tail
 
     # Det gamle loft må ikke snige sig ind igen.
     assert "en eller to" not in tail

@@ -114,9 +114,9 @@ def _chat_style_contract(message: str, session_id: str | None, *, workspace: str
             "Når indholdet reelt har brug for hierarki, må formen gerne være rig: brug "
             "en kort overskrift, korte afsnit og en liste når punkterne er parallelle. "
             "Tre pointer udløser ikke i sig selv Markdown. Rummer indholdet en egentlig "
-            "sammenligning, et forløb eller tal der skal aflæses, så vælg aktivt den "
+            "sammenligning, et forløb eller tal der skal aflæses, SKAL svaret bære den "
             "mindste native flade, tabel, graf eller diagram der gør læseopgaven "
-            "mærkbart lettere. Et svar der fungerer som naturlig prosa, skal beholde den."
+            "mærkbart lettere. Formen følger indholdet, ikke hvor meget der er at sige."
         ),
     }[visuals]
     questions_text = {

@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_scheduler.py`
+_Hjerteslagets dæmon — tråden der spørger «er det tid?» hvert 30. sekund._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_running` | `()` | Lever planlægger-tråden? | [src](../../../core/services/heartbeat_scheduler.py#L49) |
+| function | `iterations` | `()` | Antal gennemløb siden tråden startede. Står tallet stille, er løkken væk. | [src](../../../core/services/heartbeat_scheduler.py#L59) |
+| function | `stop_event` | `()` | — | [src](../../../core/services/heartbeat_scheduler.py#L64) |
+| function | `start` | `(*, name=…)` | Start dæmonen. Er den allerede i gang, sker der ingenting. | [src](../../../core/services/heartbeat_scheduler.py#L68) |
+| function | `stop` | `(*, name=…)` | — | [src](../../../core/services/heartbeat_scheduler.py#L113) |
+| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/heartbeat_scheduler.py#L133) |
+| function | `assess_liveness` | `(*, scheduler_active, scheduler_health, next_tick_at, last_tick_at=…, interval_minutes=…, thread_running, iterations_count, db_last_tick_started_at=…, now=…)` | Dom om dæmonen LEVER, ud fra målinger — ikke ud fra flaget alene. | [src](../../../core/services/heartbeat_scheduler.py#L150) |
+| function | `watchdog_is_running` | `()` | Lever den uafhængige vagttråd i denne proces? | [src](../../../core/services/heartbeat_scheduler.py#L236) |
+| function | `watchdog_check` | `(*, now=…)` | Én kontrol. Genstarter kun hvis STALLED OG iterations() ikke er steget | [src](../../../core/services/heartbeat_scheduler.py#L241) |
+| function | `_watchdog_loop` | `()` | — | [src](../../../core/services/heartbeat_scheduler.py#L285) |
+| function | `start_watchdog` | `()` | Idempotent. Stoppes ikke af stop() — et bevidst stop sætter | [src](../../../core/services/heartbeat_scheduler.py#L293) |
+| function | `stop_watchdog` | `()` | — | [src](../../../core/services/heartbeat_scheduler.py#L306) |
+| function | `_loop` | `(*, name, startup_recovery_requested)` | — | [src](../../../core/services/heartbeat_scheduler.py#L312) |
+
 ## `core/services/hentede_vaerktoejer.py`
 _Hvad der sker EFTER en `load_more_tools`-hentning — og hvorfor det kan slukkes._
 
@@ -714,19 +733,4 @@ _Durable authorization records for protected-ref agent integrations._
 | function | `consume_authorized_commits` | `(*, repo, target_ref_commits)` | Consume one authorizing row per commit — an approval record OR a recovery. | [src](../../../core/services/integration_authorization.py#L298) |
 | function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L349) |
 | function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L364) |
-
-## `core/services/integration_recovery.py`
-_Owner-authorized recovery of integrations that landed without a record._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `verify_owner_approval` | `(*, approval_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose, allow_consumed=…)` | Bind a recovery to an AUTHENTIC owner approval of THIS exact action. | [src](../../../core/services/integration_recovery.py#L109) |
-| function | `request_recovery_approval` | `(*, owner_user_id, origin_session_id, assignment_id, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256, purpose)` | Request a human decision for one exact protected-ref recovery mutation. | [src](../../../core/services/integration_recovery.py#L235) |
-| function | `ensure_recovery_table` | `(conn)` | — | [src](../../../core/services/integration_recovery.py#L274) |
-| function | `record_recovery` | `(*, recovery_id, approval_id, repo, target_ref, integrate_commit, target_commit, diff_sha256, measured_at, purpose, expected_oid, deviation=…)` | Persist one owner-authorized recovery for one exact commit. | [src](../../../core/services/integration_recovery.py#L305) |
-| function | `authorize_recovery_mutation` | `(*, repo, target_ref, expected_oid, base_commit, target_commit, diff_sha256)` | Verify and atomically claim the recovery mandate for this mutation. | [src](../../../core/services/integration_recovery.py#L389) |
-| function | `find_recovery` | `(*, repo, target_ref, integrate_commit)` | Return the matching UNCONSUMED recovery, if one exists. | [src](../../../core/services/integration_recovery.py#L430) |
-| function | `has_any_recovery_record` | `(*, repo, target_ref, integrate_commit)` | True if a recovery exists for the OID in ANY state (classification only). | [src](../../../core/services/integration_recovery.py#L447) |
-| function | `consume_recoveries` | `(*, repo, target_ref_commits)` | Consume many recovery rows ATOMICALLY: all or none. | [src](../../../core/services/integration_recovery.py#L461) |
-| function | `list_recoveries` | `(*, repo, target_ref=…)` | All recovery rows for a repo/ref, newest first — for audit and CLI output. | [src](../../../core/services/integration_recovery.py#L495) |
 

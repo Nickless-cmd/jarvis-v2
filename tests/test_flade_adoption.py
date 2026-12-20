@@ -103,3 +103,27 @@ def test_ingen_negative_valg_giver_nul_ikke_division(log):
     fa.noter_valg(opgave="x", valg="comparison", bygget=True, flade="comparison")
     m = fa.maal()
     assert (m["valg_negative"], m["unoedvendige_visuelle_pct"]) == (0, 0.0)
+
+
+def test_noter_svar_skriver_gyldigt_run_id_og_maal_taeller_uaendret(log):
+    vis_id = "visible-0123456789abcdef0123456789abcdef"
+    auto_id = "autonomous-fedcba9876543210fedcba9876543210"
+    fa.noter_svar(BLOK, run_id=vis_id)
+    fa.noter_svar("ren prosa", run_id=auto_id)
+    poster = [json.loads(l) for l in log.read_text().splitlines()]
+    assert len(poster) == 2
+    assert poster[0]["run_id"] == vis_id
+    assert poster[1]["run_id"] == auto_id
+    m = fa.maal()
+    assert (m["svar"], m["med_flade"], m["daekning_pct"]) == (2, 1, 50.0)
+    assert vis_id not in json.dumps(m)
+    assert auto_id not in json.dumps(m)
+
+
+def test_noter_svar_uden_run_id_udelader_feltet(log):
+    fa.noter_svar(BLOK)
+    fa.noter_svar("ren prosa", run_id="")
+    poster = [json.loads(l) for l in log.read_text().splitlines()]
+    assert len(poster) == 2
+    assert "run_id" not in poster[0]
+    assert "run_id" not in poster[1]

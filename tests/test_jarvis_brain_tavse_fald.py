@@ -182,6 +182,33 @@ def test_embed_pending_logger_naar_fil_ikke_kan_parses(monkeypatch, caplog, tmp_
     assert any("embedding" in m for m in _advarsler(caplog)), "ulaeselig fil efterlod intet spor"
 
 
+def test_embed_pending_bevarer_tom_fil_med_terminal_status(monkeypatch, caplog, tmp_path):
+    monkeypatch.setattr(jb, "_workspace_root", lambda: tmp_path)
+    monkeypatch.setattr(jb, "_state_root", lambda: tmp_path / "state")
+    (tmp_path / "tom.md").write_bytes(b"")
+    with jb.connect_index() as conn:
+        _indsæt(conn, "brn_TOM", path="tom.md")
+    conn.close()
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        assert jb.embed_pending_entries() == 0
+
+    with jb.connect_index() as conn:
+        assert conn.execute(
+            "SELECT id, path, status, embedding FROM brain_index"
+        ).fetchall() == [("brn_TOM", "tom.md", "unparseable", None)]
+        assert conn.execute(
+            "SELECT COUNT(*) FROM brain_index WHERE embedding IS NULL AND status='active'"
+        ).fetchone() == (0,)
+    conn.close()
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        assert jb.embed_pending_entries() == 0
+    warnings = _advarsler(caplog)
+    assert len(warnings) == 1
+    assert "brn_TOM" in warnings[0]
+    assert "frontmatter" in warnings[0]
+
+
 # ── 3. search_brain_scored: korrupt importance ───────────────────────────
 
 

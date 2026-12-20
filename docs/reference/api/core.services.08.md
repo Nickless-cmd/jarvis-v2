@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_state_surface.py`
+_Samlet flade for Centralens egne tilstands-lag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_producenter` | `()` | Alle producenter på tværs af grupper, i definitions-rækkefølge. | [src](../../../core/services/central_state_surface.py#L120) |
+| function | `_call` | `(name, mod_path, fn_attr)` | Kald én producent. En defekt må ikke skjule de øvrige. | [src](../../../core/services/central_state_surface.py#L125) |
+| function | `build_central_state_surface` | `()` | Kald alle 72 central-producenter og returnér deres tilstand. | [src](../../../core/services/central_state_surface.py#L139) |
+
 ## `core/services/central_surgery.py`
 _Self-Surgery Kit — så Jarvis kan operere på sig selv uden at skære i blinde._
 
@@ -598,11 +607,4 @@ _Aldrig-tør-bund for cheap lane (spec §5.5 Fund 4)._
 | function | `floor_result` | `(*, lane, reason, provider=…, model=…, text=…, status=…, extra=…)` | Typet resultat der matcher pool-outputtets form. status='degraded' = tom bund. | [src](../../../core/services/cheap_lane_floor.py#L60) |
 | function | `_execute_floor_target` | `(*, provider, model, message, lane)` | Kør ét bund-target gennem den eksisterende adapter. Kan rejse — indkapsles | [src](../../../core/services/cheap_lane_floor.py#L74) |
 | function | `attempt_floor` | `(*, message, lane, reason)` | Prøv bund-kæden i rækkefølge. Første ikke-tomme svar vinder. Hvis ALT | [src](../../../core/services/cheap_lane_floor.py#L94) |
-
-## `core/services/cheap_lane_health_reconcile.py`
-_Reconcile balancer cooldowns with successful calls from the shared cheap lane._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reconcile_successes` | `(states, now_epoch)` | A later successful invocation proves a profile's old failure has healed. | [src](../../../core/services/cheap_lane_health_reconcile.py#L12) |
 

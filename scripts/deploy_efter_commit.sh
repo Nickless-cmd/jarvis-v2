@@ -118,7 +118,7 @@ fi
 # Trin 4: MAAL kodeidentitet. /health.commit_full er læst af processen ved
 # DENS start (apps/api/jarvis_api/process_identity.py) — ikke ved forespørgsel.
 # Faerdig maa ikke paastaas; den skal maales. Tom/ulaeselig svar = ikke bevist.
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:80/health}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/health}"
 RUNNING=""
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
   RUNNING=$(curl -fsS --max-time 3 "$HEALTH_URL" 2>/dev/null \

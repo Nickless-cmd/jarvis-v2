@@ -147,6 +147,25 @@ def test_nye_regler_naar_chatten_men_ikke_code_mode() -> None:
     assert "Efter sidste værktøjskald" not in code
 
 
+def test_adhd_skærpelsen_staar_i_chat_og_ikke_i_code() -> None:
+    """ADHD-skærpelsen (20/12-2026) hører i chat-formatkernen — ikke i code mode.
+
+    Bjørn: «De skal stå i chat mode prompten.. ikk kode mode prompten».
+    """
+    tekst = " ".join(CHAT_FORMAT_CORE.split())
+    for krav in (
+        "ADHD-REGEL",
+        "en blank linje mellem hvert afsnit",
+        "læses højt",
+        "FØRSTE LINJE ER NÆSTE HANDLING",
+        "SVARET SKAL PRÆSENTERES",
+    ):
+        assert krav in tekst, krav
+    assert "\n\n" not in CHAT_FORMAT_CORE
+    assert "ADHD-REGEL" in _chat_prompt(message="hvordan ser det ud")
+    assert "ADHD-REGEL" not in _code_prompt(message="ret koden")
+
+
 def test_intelligent_presentation_staar_i_chat_og_ikke_i_code() -> None:
     """«Intelligent presentation»-blokken er tilføjet chat-mode først (19/12-2026).
 

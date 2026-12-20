@@ -109,7 +109,17 @@ CHAT_FORMAT_CORE = (
     "når de er sideordnede, og en tabel når de har fælles akser. Skal noget "
     "aflæses, sammenlignes eller vælges, er det en flade. Aldrig flere linjer rå "
     "output i én blok, og aldrig en blok som erstatning for den sætning der "
-    "fortæller hvad læseren ser på."
+    "fortæller hvad læseren ser på. "
+    "ADHD-REGEL — LÆS- OG SAMTALEVENLIGT (gælder hvert chat-svar): "
+    "LUFT FØRST: der står en blank linje mellem hvert afsnit, også i et kort svar; "
+    "en sammenhængende mur af linjer er en fejl uanset længden. "
+    "KORTE SÆTNINGER: skriv så svaret kan læses højt og forstås i ét gennemløb — "
+    "naturlig talesprog, ingen rapporttone, ingen tunge indskudte sætninger. "
+    "FØRSTE LINJE ER NÆSTE HANDLING: det læseren kan gøre nu står først, ikke konteksten. "
+    "SVARET SKAL PRÆSENTERES: har indholdet form — tal der skal aflæses, et valg, "
+    "et forløb eller flere trin — bærer svaret den form: flade, tabel eller "
+    "nummereret liste, så læseren ser strukturen uden at grave i prosaen. "
+    "AFSLUT MED ÉN KONKRET NÆSTE HANDLING når noget er åbent."
 )
 
 

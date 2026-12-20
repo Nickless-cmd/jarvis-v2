@@ -17,15 +17,17 @@ in Danish. The batching sentences below are deliberately unchanged.
 """
 from __future__ import annotations
 
-#: A work synthesis normally lands in this range (characters), and never exceeds the maximum.
-SYNTHESIS_TARGET_CHARS: tuple[int, int] = (90, 150)
-SYNTHESIS_MAX_CHARS: int = 180
+#: Model guidance and client preview budget; full text is always retained.
+SYNTHESIS_TARGET_CHARS: tuple[int, int] = (200, 300)
+SYNTHESIS_MAX_CHARS: int = 350
 
 
 def synthesis_limits() -> str:
-    """The numbers, worded once: ``90–150 characters, never more than 180``."""
+    """Shared approximate writing target and lossless display safeguard."""
     lo, hi = SYNTHESIS_TARGET_CHARS
-    return f"{lo}–{hi} characters, never more than {SYNTHESIS_MAX_CHARS}"
+    return (f"around {(lo + hi) // 2} characters (normally {lo}–{hi}); "
+            f"the work preview shows at most {SYNTHESIS_MAX_CHARS} characters, "
+            "with the full text available in the expanded turn")
 
 
 def workflow_narration_contract() -> str:

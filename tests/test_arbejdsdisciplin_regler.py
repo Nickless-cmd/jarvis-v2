@@ -37,8 +37,8 @@ def _code_section() -> str:
 
 def test_kontrakt_nudge_og_discipline_siger_det_samme_tal():
     lo, hi = SYNTHESIS_TARGET_CHARS
-    assert (lo, hi, SYNTHESIS_MAX_CHARS) == (90, 150, 180)
-    assert synthesis_limits() == "90–150 characters, never more than 180"
+    assert (lo, hi, SYNTHESIS_MAX_CHARS) == (200, 300, 350)
+    assert synthesis_limits() == "around 250 characters (normally 200–300); the work preview shows at most 350 characters, with the full text available in the expanded turn"
     assert synthesis_limits() in workflow_narration_contract()
     assert synthesis_limits() in _od("chat") and synthesis_limits() in _od("code")
     assert f"{lo}–{hi} characters" in _nudge()

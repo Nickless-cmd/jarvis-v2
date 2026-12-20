@@ -110,6 +110,139 @@ FORSOEG_VINDUE = timedelta(minutes=30)
 #: fejl ringe på Bjørns telefon hvert minut.
 VARSEL_COOLDOWN = timedelta(minutes=15)
 
+#: Anon-loft for den FOREBYGGENDE genstart af runtime.
+#:
+#: MÅLT 16.–20/12-2026: kernen dræbte runtime ni gange med `anon-rss ~5,05 GiB`
+#: (memory.max 7 GiB + 1 GiB swap; page cache er reclaimable og tælles ikke med).
+#: Normal drift er 0,8–3,1 GiB anon. 4 GiB giver ~1 GiB margin før det punkt hvor
+#: kernen vælger at SIGKILL'e den største proces i cgroup'en (uvicorn).
+MEM_ANON_TAERSKEL = 4 * 1024**3
+
+#: Genstarten må ikke selv blive en løkke: fejler den, prøver vi igen efter dette.
+MEM_GENSTART_COOLDOWN = timedelta(minutes=15)
+
+#: Rod for cgroup-fs. Egen konstant så parseren kan testes uden at røre hostens.
+_CGROUP_ROOT = Path("/sys/fs/cgroup")
+
+
+def laes_anon_bytes(service: str = SERVICE) -> int | None:
+    """Læs `anon` fra service-cgroup'ens memory.stat — None hvis den ikke kan læses.
+
+    `memory.current` tæller også page cache, og den frigiver kernen selv under
+    pres (samme fejl bed mem-guard på api'et 7/9-2026: den genstartede en rask
+    proces tre gange på et cache-tal). Det tal der vælter loftet er `anon`.
+    """
+    try:
+        svar = subprocess.run(
+            ["systemctl", "show", service, "-p", "ControlGroup", "--value"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("runtime_guard: kunne ikke laese ControlGroup: %s", exc)
+        return None
+    cg = (svar.stdout or "").strip()
+    if not cg:
+        return None
+    try:
+        with open(_CGROUP_ROOT / cg.lstrip("/") / "memory.stat", encoding="utf-8") as fh:
+            for linje in fh:
+                dele = linje.split()
+                if len(dele) == 2 and dele[0] == "anon":
+                    return int(dele[1])
+    except (OSError, ValueError) as exc:
+        logger.warning("runtime_guard: kunne ikke laese memory.stat: %s", exc)
+    return None
+
+
+def _registrér_memgenstart(*, anon_bytes: int, health_after: bool) -> None:
+    """Skriv den forebyggende genstart til Central, så den kan tælles over tid."""
+    try:
+        from core.runtime.db_central_incidents import record_central_incident
+
+        record_central_incident(
+            cluster="runtime", nerve="guard_restart", kind="memory_restart",
+            severity="warning",
+            message=(
+                f"Runtime brugte {anon_bytes / 1024**3:.2f} GiB anon af 7 GiB loftet; "
+                f"vagten genstartede den forebyggende. Sund efter: {health_after}."
+            ),
+        )
+    except Exception as exc:
+        logger.warning("runtime_guard: Central-incident fejlede: %s", exc)
+
+
+def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
+    """Forebyggende genstart når anon nærmer sig cgroup-loftet.
+
+    Kernen dræber den største proces i cgroup'en (uvicorn) når memory.max
+    rammes — et SIGKILL midt i arbejdet, og systemd nulstiller `Result` så
+    sporet forsvinder. En genstart ved 4 GiB anon koster ~5 s og efterlader
+    en linje i loggen.
+    """
+    anon = laes_anon_bytes()
+    udfald: dict[str, Any] = {
+        "anon_bytes": anon,
+        "taerskel_bytes": MEM_ANON_TAERSKEL,
+        "genstartet": False,
+    }
+    if anon is None or anon <= MEM_ANON_TAERSKEL:
+        return udfald
+
+    nu = _nu()
+    sidst_tekst = str(state.get("mem_genstart") or "")
+    if sidst_tekst:
+        try:
+            if nu - datetime.fromisoformat(sidst_tekst) < MEM_GENSTART_COOLDOWN:
+                udfald["cooldown"] = True
+                _log(
+                    f"anon={anon / 1024**3:.2f} GiB > taerskel "
+                    f"{MEM_ANON_TAERSKEL / 1024**3:.0f} GiB — inden for cooldown, genstarter ikke"
+                )
+                return udfald
+        except ValueError:
+            # Utæt stempel betyder «vi ved ikke hvornår» — genstart frem for at vente.
+            pass
+
+    gb = anon / 1024**3
+    _log(
+        f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.0f} GiB "
+        f"(loft 7 GiB) -> forebyggende genstart"
+    )
+    ok, detalje = _rejs("restart")
+    udfald["genstartet"] = ok
+    udfald["detalje"] = detalje
+
+    if not ok:
+        _log(f"forebyggende genstart MISLYKKEDES: {detalje}")
+        udfald["varslet"] = _varsl(
+            f"Runtime brugte {gb:.1f} GB anon og jeg kunne ikke genstarte den: {detalje}",
+            "Jarvis runtime-vagt: kunne ikke genstarte", state=state, noegle="memmislykket",
+        )
+        return udfald
+
+    state["mem_genstart"] = nu.isoformat()
+    import time
+
+    svarer = False
+    for _ in range(START_VENT_SEKUNDER):
+        time.sleep(1)
+        if probe_health():
+            svarer = True
+            break
+    udfald["sund_efter"] = svarer
+    _registrér_memgenstart(anon_bytes=anon, health_after=svarer)
+    _log(
+        f"forebyggende genstart UDFOERT, port {PORT} svarer "
+        f"{'igen' if svarer else 'IKKE'}"
+    )
+    udfald["varslet"] = _varsl(
+        f"Runtime brugte {gb:.1f} GB anon af 7 GB loftet — jeg genstartede den før "
+        f"kernen naaede at OOM-draebe den. Port {PORT} svarer "
+        f"{'igen' if svarer else 'IKKE'}.",
+        "Jarvis runtime-vagt: forebyggende genstart", state=state, noegle="memgenstart",
+    )
+    return udfald
+
 #: Loggen ligger under `~/.jarvis-v2/logs/` og ikke i `/var/log`, fordi vagten
 #: kører som `bs` — og det SKAL den: `ntfy_gateway._load_config()` og
 #: `Path.home()` peger på Bjørns config, så en root-proces ville lede efter
@@ -770,6 +903,8 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
         # hændelse straffen ind i en fremtidig, urelateret fejl.
         if state.get("forsøg"):
             state["forsøg"] = []
+        if tør_handle:
+            resultat["memtryk"] = _haandter_memtryk(state)
         if tør_handle and json.dumps(state, sort_keys=True) != state_foer:
             _skriv_state(state)
         return resultat

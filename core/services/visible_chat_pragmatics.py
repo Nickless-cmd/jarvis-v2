@@ -138,16 +138,13 @@ def _chat_style_contract(message: str, session_id: str | None, *, workspace: str
 def _general_preferences_contract(message: str, session_id: str | None, *, incoming_tail: str = "") -> str:
     """Fresh session-owned instructions, shared by Chat and Code; no compliance claim."""
     from core.context.output_style import hint_for_bruger, rum_for_tur
-    from core.runtime.db_users import get_user_row_by_workspace
+    from core.context.output_language import language_for_workspace
 
     room = rum_for_tur(session_id or "")
-    # Account language uses the existing workspace-linked user row. Missing rows
-    # retain the account API's Danish default; no new preference store is added.
     try:
-        row = get_user_row_by_workspace(room) if room else None
+        language = language_for_workspace(room)
     except Exception:  # fail-open: a language lookup must not prevent prompt assembly
-        row = None
-    language = str((row or {}).get("language") or "da")
+        language = "da"
     language_text = {
         "da": "Svar på Dansk.",
         "en": "Reply in English.",

@@ -279,6 +279,19 @@ def _tool_hint(tool_name: str, arguments: dict | None = None) -> str:
 
 def _tool_label(tool_name: str, arguments: dict | None = None) -> str:
     navn = str(tool_name or "")
+    grund = navn.removeprefix("operator_")
+    if grund == "run_code" and isinstance(arguments, dict):
+        description = arguments.get("description")
+        if isinstance(description, str) and not re.search(r"[\n\r]", description):
+            description = description.strip()
+            def norm(value: str) -> str:
+                return re.sub(r"\s+", " ", value).strip().lower()
+            identifier = re.sub(r"[\s-]+", "_", norm(description).rstrip(".…")).removeprefix("operator_")
+            code = arguments.get("code")
+            code_shaped = re.match(r"^(?:(?:await|const|let|var|return|throw|import|export)\b|[A-Za-z_$][\w.$]*\()", description)
+            if (description and not code_shaped and identifier != "run_code"
+                    and not (isinstance(code, str) and norm(description) == norm(code))):
+                return description[:60]
     base = _TOOL_LABELS.get(navn)
     if base is None:
         # `operator_read_file` og `read_file` er samme handling for læseren —

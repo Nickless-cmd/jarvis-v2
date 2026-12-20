@@ -14,7 +14,7 @@ import { roundLineKey } from '../../lib/roundPresentation'
 import { SKILL_VAERKTOEJER } from '../../lib/skillLinje'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { lookupTool } from '../../lib/toolRegistry'
-import { describeTool, erInterntVaerktoejsnavn, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
+import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsnavn, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
 import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
@@ -412,8 +412,12 @@ const aktivRunde = aktivSidste && !codeClosing
   // (Bjørn: «tænker ud af den aktive rundelinje … den må blive stående på det sidste step til næste step sker, selv om den tænker imellem»). Et nyt step
   // (eller et nyt kald i nutid) afløser den; ellers står det seneste. Først når linjen aldrig har haft en titel (turens første tænkning) falder den til «Tænker» (se `TitelCrossfade`).
   const internt = (value: string) => vaerktoejer.some(tool => erInterntVaerktoejsnavn(value, tool.name))
-  const kandidat = levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
-    : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : ''
+  // PTC already supplies a description; prefer its complete field over the
+  // generic server step while arguments arrive. Only the title source changes.
+  const batchDescription = koerer && seneste && ['run_code', 'operator_run_code'].includes(seneste.name)
+    ? toolDescription(seneste.name, seneste.input, seneste.partialJson) : ''
+  const kandidat = batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
+    : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
   // præsenterer: kaldets egen beskrivelse i nutid — ikke «Tænker». Et tidligere step står fast og vinder over denne reserve.

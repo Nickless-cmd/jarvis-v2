@@ -19,3 +19,12 @@
 
 .native-tabs { min-width: 0; overflow-wrap: anywhere; }
 .native-tabs .native-tab { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* Surface controls keep usable touch targets even with short labels. */
+@media (pointer: coarse) {
+  .native-tabs .native-tab,
+  .flade-visning-knap,
+  .native-map button,
+  .native-followup-pills button,
+  .native-popover-knap { min-width: 44px; min-height: 44px; }
+}

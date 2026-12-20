@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {safeImageSrc} from '../../lib/sanitize'
 import type {NativeSpec} from './parseNativeRich'
 import '../../styles/native-media.css'
@@ -38,4 +38,42 @@ export function VendekortFlade({spec}:{spec:Extract<NativeSpec,{type:'flashcard'
   {done?<><p role="status">Session færdig · {known} af {cards.length} kendt, {cards.length-known} til øvelse.</p><button type="button" onClick={()=>{setIndex(0);setKnown(0);setFlipped(false)}}>Start igen</button></>:<><button type="button" className="native-flashcard-kort" onClick={()=>setFlipped(v=>!v)} aria-pressed={flipped}><span className="native-flashcard-side">{flipped?card.back:card.front}</span><span className="native-flashcard-hjaelp">{flipped?'Klik for forsiden':'Klik for bagsiden'}</span></button>
   {spec.cards&&<><p aria-live="polite">{index} af {cards.length} gennemgået</p>{flipped&&<div><button type="button" onClick={()=>answer(true)}>Jeg vidste det</button><button type="button" onClick={()=>answer(false)}>Øv igen</button></div>}</>}</>}
  </section>
+}
+
+/** Preflight JSON: Lottie's malformed-JSON XHR fallback throws globally.
+ * Keep its path loader so relative images and segment filenames retain their base.
+ * This is a bounded extra source read (normally HTTP-cached), never a frame fetch. */
+export function LottieFlade({spec}:{spec:Extract<NativeSpec,{type:'lottie'}>}) {
+ const ref=useRef<HTMLDivElement|null>(null)
+ const [failed,setFailed]=useState(false)
+ useEffect(()=>{
+  const el=ref.current
+  if(!el)return
+  const abort=new AbortController()
+  let animation:import('lottie-web').AnimationItem|null=null
+  setFailed(false)
+  const load=async()=>{
+   try {
+    const response=await fetch(spec.src,{signal:abort.signal})
+    if(!response.ok)throw new Error('Animation unavailable')
+    const data:unknown=await response.json()
+    if(!data||typeof data!=='object'||!Array.isArray((data as {layers?:unknown}).layers))throw new Error('Invalid animation')
+    if(abort.signal.aborted)return
+    const {default:lottie}=await import('lottie-web')
+    if(abort.signal.aborted)return
+    animation=lottie.loadAnimation({container:el,renderer:'svg',loop:spec.loop,
+     autoplay:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,path:spec.src})
+    animation.addEventListener('data_failed',()=>{if(!abort.signal.aborted)setFailed(true)})
+   } catch {
+    if(!abort.signal.aborted)setFailed(true)
+   }
+  }
+  void load()
+  return ()=>{abort.abort();animation?.destroy()}
+ },[spec.src,spec.loop])
+ return <figure className="native-rich native-lottie" aria-label={spec.title||'Animation'}>
+  <Heading title={spec.title}/>
+  {failed&&<p className="native-image-afvist" role="status">Animationen kunne ikke indlæses</p>}
+  <div ref={ref} className="native-lottie-ramme" hidden={failed}/>
+ </figure>
 }

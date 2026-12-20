@@ -181,25 +181,29 @@ export function subjectFromPartial(raw: string | undefined): string {
  * tæller den først når feltet er LUKKET — ellers skiftede linjen pr. tegn.
  */
 export function egenBeskrivelse(tool: string, input: Record<string, unknown> | undefined, partialJson?: string): string {
-  if (grundnavn(tool) !== 'bash') return ''
+  const ptc = grundnavn(tool) === 'run_code'
+  if (!ptc && grundnavn(tool) !== 'bash') return ''
   let d: unknown = input?.['description']
-  let cmd: unknown = input?.['command']
+  let cmd: unknown = input?.[ptc ? 'code' : 'command']
   if (typeof d !== 'string' && partialJson) {
     const m = /"description"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(partialJson)
     if (m) {
       try { d = JSON.parse(`"${m[1]}"`) } catch { d = undefined }
     }
-    const c = /"command"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(partialJson)
+    const c = (ptc ? /"code"\s*:\s*"((?:[^"\\]|\\.)*)"/ : /"command"\s*:\s*"((?:[^"\\]|\\.)*)"/).exec(partialJson)
     if (c) {
       try { cmd = JSON.parse(`"${c[1]}"`) } catch { cmd = undefined }
     }
   }
   if (typeof d !== 'string') return ''
+  if (ptc && /[\n\r]/.test(d)) return ''
   const b = d.trim()
   if (!b || /[\n\r]/.test(b)) return ''
   const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
   if (typeof cmd === 'string' && norm(b) === norm(cmd)) return ''
-  return b
+  if (ptc && (erInterntVaerktoejsnavn(b, tool)
+    || /^(?:(?:await|const|let|var|return|throw|import|export)\b|[A-Za-z_$][\w.$]*\()/.test(b))) return ''
+  return ptc ? b.slice(0, 60) : b
 }
 
 /** `remember_this` returnerer et id ved succes. Et afsluttet kald uden resultat
@@ -269,7 +273,7 @@ const NO_SUBJECT: Record<string, [string, string]> = {
 }
 
 export function describeTool(name: string, input: Record<string, unknown> | undefined, running: boolean, partialJson?: string, result?: string, status?: ToolUse['status']): string {
-  const egen = egenBeskrivelse(name, input, partialJson)
+  const egen = running || grundnavn(name) !== 'run_code' ? egenBeskrivelse(name, input, partialJson) : ''
   if (egen && !erInterntVaerktoejsnavn(egen, name)) return egen
   const tool = grundnavn(name) || 'værktøj'
   if (tool === 'remember_this') return describeMemory(input, partialJson, status ?? (running ? 'running' : 'done'), result)

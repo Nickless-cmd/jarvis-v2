@@ -94,7 +94,7 @@ async def account_me() -> dict[str, Any]:
     identitets-rolle som kilder. Returnerer profil-dict."""
     snap = current_context_snapshot()
     user_id = snap.get("user_id") or ""
-    return await asyncio.to_thread(
+    profile = await asyncio.to_thread(
         build_account_profile,
         user_id,
         get_user=user_db.get_user,
@@ -103,6 +103,10 @@ async def account_me() -> dict[str, Any]:
         get_identity_role=_identity_role,
         get_identity_name=_identity_name,
     )
+    if workspace := snap.get("workspace"):
+        from core.context.output_language import language_for_workspace
+        profile["language"] = await asyncio.to_thread(language_for_workspace, workspace)
+    return profile
 
 
 _QUOTA_KINDS = ("chat", "code", "cowork", "agent")
@@ -134,15 +138,19 @@ _VALID_LANGUAGES = ("da", "en", "auto")
 
 @router.patch("/language")
 async def account_set_language(payload: dict = Body(default={})) -> dict[str, Any]:
-    """Self-scope sprogvalg. Owner (uid='') har ingen bruger-række → ingen DB-skrivning
-    (owner bruger default-sproget)."""
+    """Self-scope sprogvalg, også for legacy-konti uden en users-række."""
     lang = str((payload or {}).get("language") or "").strip().lower()
     if lang not in _VALID_LANGUAGES:
         return {"status": "error", "error": f"sprog skal være en af {_VALID_LANGUAGES}"}
     snap = current_context_snapshot()
     user_id = snap.get("user_id") or ""
-    if user_id:
-        await asyncio.to_thread(user_db.set_language, user_id, lang)
+    saved = await asyncio.to_thread(user_db.set_language, user_id, lang) if user_id else False
+    if not saved:
+        from core.context.output_language import set_workspace_language
+        workspace = snap.get("workspace") or ""
+        if not workspace:
+            raise HTTPException(status_code=409, detail="Account workspace unavailable")
+        await asyncio.to_thread(set_workspace_language, workspace, lang)
     return {"status": "ok", "language": lang}
 
 

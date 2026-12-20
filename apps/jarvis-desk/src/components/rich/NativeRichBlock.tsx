@@ -3,7 +3,7 @@ import { NativeChart } from './NativeChart'
 import { projectShared } from './nativeShared'
 import { useNativeShared } from './nativeSharedState'
 import { inspectVisualSurface } from '../../lib/visualDiagnostics'
-import { BilledeFlade, GalleriFlade, YoutubeFlade, VendekortFlade } from './NativeMedia'
+import { BilledeFlade, GalleriFlade, YoutubeFlade, VendekortFlade, LottieFlade } from './NativeMedia'
 import '../../styles/native-composition.css'
 import { nativeBoxStyle } from './nativeBoxStyle'
 import { FladeVaerktoejer } from './FladeVaerktoejer'
@@ -460,40 +460,6 @@ const IKONER: Record<string, typeof Info> = {
   heart: Heart, bolt: Zap, shield: Shield, book: Book, mail: Mail,
 }
 
-function LottieFlade({ spec }: { spec: Extract<NativeSpec, { type: 'lottie' }> }) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const [fejl, setFejl] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    let anim: import('lottie-web').AnimationItem | null = null
-    let afbrudt = false
-    // Dynamisk import: lottie-web rører canvas ved import, og jsdom (test)
-    // har intet canvas. Den statiske import væltede 94 testfiler.
-    void import('lottie-web').then(({ default: lottie }) => {
-      if (afbrudt) return
-      try {
-        anim = lottie.loadAnimation({
-          container: el,
-          renderer: 'svg',
-          loop: spec.loop,
-          autoplay: true,
-          path: spec.src,
-        })
-        anim.addEventListener('data_failed', () => setFejl(true))
-      } catch {
-        setFejl(true)
-      }
-    }).catch(() => setFejl(true))
-    return () => { afbrudt = true; anim?.destroy() }
-  }, [spec.src, spec.loop])
-  return <figure className="native-rich native-lottie" aria-label={spec.title || 'Animation'}>
-    <Heading title={spec.title} />
-    {fejl
-      ? <p className="native-image-afvist">Animationen kunne ikke indlæses</p>
-      : <div ref={ref} className="native-lottie-ramme" />}
-  </figure>
-}
 
 function IkonFlade({ spec }: { spec: Extract<NativeSpec, { type: 'icon' }> }) {
   const Ikon = IKONER[spec.name] ?? Info

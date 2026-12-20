@@ -119,6 +119,14 @@ _Cache-bevidst microcompact af gamle tool-resultater i det synlige transcript._
 | function | `_gem_graense` | `(session_id, cutoff_id)` | — | [src](../../../core/context/microcompact.py#L146) |
 | function | `apply_cache_aware_microcompact` | `(messages, *, session_id, now=…, gap_minutes=…, keep_recent_tools=…, persist=…)` | Stub gamle tool-resultater bag en klaebende, cache-bevidst graense. | [src](../../../core/context/microcompact.py#L162) |
 
+## `core/context/output_language.py`
+_Account language using existing user rows and workspace preferences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `language_for_workspace` | `(workspace)` | Resolve one workspace's account language without consulting another user. | [src](../../../core/context/output_language.py#L12) |
+| function | `set_workspace_language` | `(workspace, language)` | Persist language in the authenticated workspace's existing settings store. | [src](../../../core/context/output_language.py#L24) |
+
 ## `core/context/output_style.py`
 _Svarstil pr. bruger — og påmindelsen der følger med hver tur._
 

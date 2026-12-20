@@ -123,3 +123,31 @@ def test_et_bittesmaa_budget_falder_tilbage_til_hoved_kun():
     ud = _render(_LANGT, expand=False, max_chars=60)
     assert len(ud) <= 60
     assert ud.startswith("START")
+
+
+def test_isolated_runtime_rammer_ikke_read_only_prod_store(isolated_runtime, tmp_path, monkeypatch):
+    """Under `isolated_runtime` reloades `core.runtime.config` til tmp HOME.
+    Uden manuel monkeypatch af `TOOL_RESULTS_DIR` skal storen følge den reloadede
+    `config.TOOL_RESULTS_DIR` (så bwrap's `--ro-bind / /` ikke udløser Errno 30),
+    mens en eksplicit monkeypatch af `TOOL_RESULTS_DIR` stadig vinder."""
+    from core.runtime import config
+
+    # 1. Dynamisk opslag uden manuel patch: lander i isolated_runtime's tmp-rod.
+    rid = store.save_tool_result("bash", {"command": "echo hi"}, "isoleret output")
+    expected_file = config.TOOL_RESULTS_DIR / f"{rid}.json"
+    assert expected_file.exists()
+    assert store.get_tool_result(rid)["result"] == "isoleret output"
+    assert store.repair_permissions()["allerede"] >= 1
+    assert store.cleanup_old_results(max_age_days=7) == 0
+
+    # 2. Eksplicit monkeypatch af modul-attributten vinder fortsat.
+    custom = tmp_path / "custom-tool-results"
+    monkeypatch.setattr(store, "TOOL_RESULTS_DIR", custom)
+    rid_custom = store.save_tool_result("bash", {}, "custom output")
+    assert (custom / f"{rid_custom}.json").exists()
+    assert not (config.TOOL_RESULTS_DIR / f"{rid_custom}.json").exists()
+
+    # 3. Efter undo følger storen igen dynamisk `config.TOOL_RESULTS_DIR`.
+    monkeypatch.undo()
+    rid_after = store.save_tool_result("bash", {}, "efter undo")
+    assert (config.TOOL_RESULTS_DIR / f"{rid_after}.json").exists()

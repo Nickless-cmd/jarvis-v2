@@ -1,3 +1,5 @@
+import '../../styles/native-composition.css'
+import { nativeBoxStyle } from './nativeBoxStyle'
 import { FladeVaerktoejer } from './FladeVaerktoejer'
 import { FladeTale, FladeTaleTekst, useErTaleVaert } from './fladeTale'
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -796,9 +798,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   const [toolResultat, setToolResultat] = useState<unknown>(null)
   const [toolRevision, setToolRevision] = useState(0)
   const [toolKoerer, setToolKoerer] = useState(false)
-  if (spec.type === 'box') return <section className="native-rich native-box" aria-label={spec.title || 'Samling'}>
+  if (spec.type === 'box') return <section className={`native-rich native-box${spec.layout ? ' native-box--layout' : ''}`} aria-label={spec.title || 'Samling'}>
     <Heading title={spec.title} />
-    <div className={`native-box-boern${spec.retning === 'kolonne' ? '' : ` native-box-boern--${spec.retning}`}`}>{spec.children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} />)}</div>
+    <div data-columns={spec.layout?.columns} style={nativeBoxStyle(spec.layout)} className={`native-box-boern${spec.retning === 'kolonne' ? '' : ` native-box-boern--${spec.retning}`}`}>{spec.children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} />)}</div>
   </section>
   if (spec.type === 'callout') {
     const Icon = spec.tone === 'success' ? CheckCircle2 : spec.tone === 'warning' ? AlertTriangle : spec.tone === 'danger' ? CircleAlert : Info

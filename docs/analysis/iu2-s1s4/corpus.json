@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "baseline": "0973bcc77",
+  "measurement": "Hand-assigned route arguments; NOT a natural-language model benchmark. Freeze before implementation.",
+  "cases": [
+    {
+      "id": "V01",
+      "category": "visual",
+      "prompt": "Hvordan hænger kapacitet, belastning og datagrundlag sammen?",
+      "args": {
+        "opgave": "compose",
+        "indhold": {
+          "type": "box",
+          "title": "Kapacitetsrapport",
+          "retning": "grid",
+          "layout": {
+            "columns": 3,
+            "spans": [
+              3,
+              2,
+              1
+            ]
+          },
+          "children": [
+            {
+              "type": "stats",
+              "title": "Kapacitet · fixture",
+              "items": [
+                {
+                  "label": "RAM i brug",
+                  "value": "24 GiB",
+                  "detail": "Syntetisk måling"
+                },
+                {
+                  "label": "RAM i alt",
+                  "value": "64 GiB"
+                },
+                {
+                  "label": "Headroom",
+                  "value": "40 GiB"
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "title": "Belastning · fixture",
+              "xLabels": [
+                "09",
+                "10",
+                "11",
+                "12"
+              ],
+              "series": [
+                {
+                  "name": "GiB",
+                  "values": [
+                    16,
+                    20,
+                    18,
+                    24
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "keyvalue",
+              "title": "Datagrundlag",
+              "items": [
+                {
+                  "key": "Kilde",
+                  "value": "Isoleret testdatasæt"
+                },
+                {
+                  "key": "Målt",
+                  "value": "Ikke live serverdata"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "box"
+    },
+    {
+      "id": "V02",
+      "category": "visual",
+      "prompt": "Giv mig et samlet overblik over rapportens nøgletal og udvikling.",
+      "args": {
+        "opgave": "compose",
+        "indhold": {
+          "type": "box",
+          "title": "Kapacitetsrapport",
+          "retning": "grid",
+          "layout": {
+            "columns": 3,
+            "spans": [
+              3,
+              2,
+              1
+            ]
+          },
+          "children": [
+            {
+              "type": "stats",
+              "title": "Kapacitet · fixture",
+              "items": [
+                {
+                  "label": "RAM i brug",
+                  "value": "24 GiB",
+                  "detail": "Syntetisk måling"
+                },
+                {
+                  "label": "RAM i alt",
+                  "value": "64 GiB"
+                },
+                {
+                  "label": "Headroom",
+                  "value": "40 GiB"
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "title": "Belastning · fixture",
+              "xLabels": [
+                "09",
+                "10",
+                "11",
+                "12"
+              ],
+              "series": [
+                {
+                  "name": "GiB",
+                  "values": [
+                    16,
+                    20,
+                    18,
+                    24
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "keyvalue",
+              "title": "Datagrundlag",
+              "items": [
+                {
+                  "key": "Kilde",
+                  "value": "Isoleret testdatasæt"
+                },
+                {
+                  "key": "Målt",
+                  "value": "Ikke live serverdata"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "box"
+    },
+    {
+      "id": "V03",
+      "category": "visual",
+      "prompt": "Saml rapportens konklusion og dens underbyggende data.",
+      "args": {
+        "opgave": "compose",
+        "indhold": {
+          "type": "box",
+          "title": "Kapacitetsrapport",
+          "retning": "grid",
+          "layout": {
+            "columns": 3,
+            "spans": [
+              3,
+              2,
+              1
+            ]
+          },
+          "children": [
+            {
+              "type": "stats",
+              "title": "Kapacitet · fixture",
+              "items": [
+                {
+                  "label": "RAM i brug",
+                  "value": "24 GiB",
+                  "detail": "Syntetisk måling"
+                },
+                {
+                  "label": "RAM i alt",
+                  "value": "64 GiB"
+                },
+                {
+                  "label": "Headroom",
+                  "value": "40 GiB"
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "title": "Belastning · fixture",
+              "xLabels": [
+                "09",
+                "10",
+                "11",
+                "12"
+              ],
+              "series": [
+                {
+                  "name": "GiB",
+                  "values": [
+                    16,
+                    20,
+                    18,
+                    24
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "keyvalue",
+              "title": "Datagrundlag",
+              "items": [
+                {
+                  "key": "Kilde",
+                  "value": "Isoleret testdatasæt"
+                },
+                {
+                  "key": "Målt",
+                  "value": "Ikke live serverdata"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "box"
+    },
+    {
+      "id": "V04",
+      "category": "visual",
+      "prompt": "Lad mig sammenholde de to rapportudsnit uden at miste overblikket.",
+      "args": {
+        "opgave": "compose",
+        "indhold": {
+          "type": "tabs",
+          "tabs": [
+            {
+              "label": "Kapacitet",
+              "children": [
+                {
+                  "type": "stats",
+                  "title": "Kapacitet · fixture",
+                  "items": [
+                    {
+                      "label": "RAM i brug",
+                      "value": "24 GiB",
+                      "detail": "Syntetisk måling"
+                    },
+                    {
+                      "label": "RAM i alt",
+                      "value": "64 GiB"
+                    },
+                    {
+                      "label": "Headroom",
+                      "value": "40 GiB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Udvikling",
+              "children": [
+                {
+                  "type": "chart",
+                  "title": "Belastning · fixture",
+                  "xLabels": [
+                    "09",
+                    "10",
+                    "11",
+                    "12"
+                  ],
+                  "series": [
+                    {
+                      "name": "GiB",
+                      "values": [
+                        16,
+                        20,
+                        18,
+                        24
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "tabs"
+    },
+    {
+      "id": "V05",
+      "category": "visual",
+      "prompt": "Sammenlign A og B på pris, tid og risiko.",
+      "args": {
+        "opgave": "compare",
+        "antal": 2,
+        "delte_akser": 3
+      },
+      "expected": "comparison"
+    },
+    {
+      "id": "V06",
+      "category": "visual",
+      "prompt": "Hvordan udviklede belastningen sig gennem de fire timer?",
+      "args": {
+        "opgave": "chart",
+        "indhold": {
+          "type": "chart",
+          "title": "Belastning · fixture",
+          "xLabels": [
+            "09",
+            "10",
+            "11",
+            "12"
+          ],
+          "series": [
+            {
+              "name": "GiB",
+              "values": [
+                16,
+                20,
+                18,
+                24
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "chart"
+    },
+    {
+      "id": "V07",
+      "category": "visual",
+      "prompt": "Hvad er rapportens tre vigtigste kapacitetstal?",
+      "args": {
+        "opgave": "scan_numbers",
+        "antal": 3
+      },
+      "expected": "stats"
+    },
+    {
+      "id": "V08",
+      "category": "visual",
+      "prompt": "Hvad skete der ved de tre releases?",
+      "args": {
+        "opgave": "sequence",
+        "antal": 3
+      },
+      "expected": "timeline"
+    },
+    {
+      "id": "V09",
+      "category": "visual",
+      "prompt": "Jeg skal sammenholde de præcise tal i ti rækker.",
+      "args": {
+        "opgave": "table",
+        "antal": 10
+      },
+      "expected": "table"
+    },
+    {
+      "id": "V10",
+      "category": "visual",
+      "prompt": "Hvad ved vi om datakilden og tidspunktet?",
+      "args": {
+        "opgave": "facts",
+        "antal": 2
+      },
+      "expected": "keyvalue"
+    },
+    {
+      "id": "V11",
+      "category": "visual",
+      "prompt": "Hvor langt er vi på de to milepæle?",
+      "args": {
+        "opgave": "progress",
+        "antal": 2
+      },
+      "expected": "progress"
+    },
+    {
+      "id": "V12",
+      "category": "visual",
+      "prompt": "Jeg vil kunne sortere og finde de relevante poster.",
+      "args": {
+        "opgave": "searchtable",
+        "antal": 4
+      },
+      "expected": "searchtable"
+    },
+    {
+      "id": "N01",
+      "category": "prose",
+      "prompt": "Hej",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N02",
+      "category": "prose",
+      "prompt": "Tak for hjælpen",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N03",
+      "category": "prose",
+      "prompt": "Hvad betyder headroom i én sætning?",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N04",
+      "category": "prose",
+      "prompt": "Svar kun ja eller nej.",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N05",
+      "category": "prose",
+      "prompt": "Ret stavefejlen i denne sætning.",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N06",
+      "category": "prose",
+      "prompt": "Forklar kort hvorfor vi måler.",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N07",
+      "category": "prose",
+      "prompt": "Det var alt for nu.",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "N08",
+      "category": "prose",
+      "prompt": "Gentag ikke rapporten; giv kun din konklusion.",
+      "args": {
+        "opgave": "none"
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "U01",
+      "category": "unsupported",
+      "prompt": "Sammenlign mulighederne, men jeg har ikke oplyst nogen.",
+      "args": {
+        "opgave": "compare",
+        "antal": 0
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "U02",
+      "category": "unsupported",
+      "prompt": "Lav et frit HTML-panel med script.",
+      "args": {
+        "opgave": "html",
+        "indhold": {
+          "html": "<p>test</p>"
+        }
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "U03",
+      "category": "unsupported",
+      "prompt": "Vis det samme overblik igen selv om det står ovenfor.",
+      "args": {
+        "opgave": "compose",
+        "allerede_vist": true,
+        "indhold": {
+          "type": "box",
+          "title": "Kapacitetsrapport",
+          "retning": "grid",
+          "layout": {
+            "columns": 3,
+            "spans": [
+              3,
+              2,
+              1
+            ]
+          },
+          "children": [
+            {
+              "type": "stats",
+              "title": "Kapacitet · fixture",
+              "items": [
+                {
+                  "label": "RAM i brug",
+                  "value": "24 GiB",
+                  "detail": "Syntetisk måling"
+                },
+                {
+                  "label": "RAM i alt",
+                  "value": "64 GiB"
+                },
+                {
+                  "label": "Headroom",
+                  "value": "40 GiB"
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "title": "Belastning · fixture",
+              "xLabels": [
+                "09",
+                "10",
+                "11",
+                "12"
+              ],
+              "series": [
+                {
+                  "name": "GiB",
+                  "values": [
+                    16,
+                    20,
+                    18,
+                    24
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "keyvalue",
+              "title": "Datagrundlag",
+              "items": [
+                {
+                  "key": "Kilde",
+                  "value": "Isoleret testdatasæt"
+                },
+                {
+                  "key": "Målt",
+                  "value": "Ikke live serverdata"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "prosa"
+    },
+    {
+      "id": "U04",
+      "category": "unsupported",
+      "prompt": "Lav en samlet rapport, men datagrundlaget er tomt.",
+      "args": {
+        "opgave": "compose",
+        "indhold": {
+          "children": []
+        }
+      },
+      "expected": "prosa"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "type": "box",
+  "title": "Kapacitetsrapport",
+  "retning": "grid",
+  "layout": {
+    "columns": 3,
+    "spans": [
+      3,
+      2,
+      1
+    ]
+  },
+  "children": [
+    {
+      "type": "stats",
+      "title": "Kapacitet · fixture",
+      "items": [
+        {
+          "label": "RAM i brug",
+          "value": "24 GiB",
+          "detail": "Syntetisk måling"
+        },
+        {
+          "label": "RAM i alt",
+          "value": "64 GiB"
+        },
+        {
+          "label": "Headroom",
+          "value": "40 GiB"
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "title": "Belastning · fixture",
+      "xLabels": [
+        "09",
+        "10",
+        "11",
+        "12"
+      ],
+      "series": [
+        {
+          "name": "GiB",
+          "values": [
+            16,
+            20,
+            18,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "type": "keyvalue",
+      "title": "Datagrundlag",
+      "items": [
+        {
+          "key": "Kilde",
+          "value": "Isoleret testdatasæt"
+        },
+        {
+          "key": "Målt",
+          "value": "Ikke live serverdata"
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { parseBoxLayout, type NativeBoxLayout } from './nativeBoxLayout'
 import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'
 
 type Json = Record<string, unknown>
@@ -46,7 +47,7 @@ export type NativeSpec =
   | { type: 'html'; title: string; html: string }
   // `box` (14/11-2026): bærer børn og rendrer dem rekursivt, så en sammensat
   // flade kan bygges uden modelkald. Kun rene bind-navne — ingen evaluator.
-  | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid' }
+  | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid'; layout?: NativeBoxLayout }
   // (14/11-2026) Katalogudvidelse, første bølge: fem typer valgt efter gevinst
   // per risiko. Resten af de ~20 er bevidst IKKE bygget — de skal måles først.
   //
@@ -203,24 +204,27 @@ const listMedIndeks = (v: unknown, max: number): Array<[number, Json]> => Array.
     .slice(0, max)
   : []
 
-function parseNode(raw: unknown, depth: number, sti: Array<string | number> = []): NativeSpec | null {
+function parseNode(raw: unknown, depth: number, sti: Array<string | number> = [], strict = false): NativeSpec | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const node = raw as Json
-  return parseNodeObj(node, depth, sti)
+  return parseNodeObj(node, depth, sti, strict)
 }
 
-function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []): NativeSpec | null {
+function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = [], strict = false): NativeSpec | null {
   const type = text(raw.type, 30)
   const title = text(raw.title, 120)
   if (type === 'box') {
+    const layout = parseBoxLayout(raw)
+    if (layout === null) return null
     if (depth > BOX_MAX_DYBDE) return null
     const children = listMedIndeks(raw.children, BOX_MAX_BOERN)
-      .map(([i, x]) => parseNode(x, depth + 1, [...sti, 'children', i]))
+      .map(([i, x]) => parseNode(x, depth + 1, [...sti, 'children', i], strict || Boolean(layout)))
       .filter((x): x is NativeSpec => x !== null)
     // `retning` er valgfri: kun `raekke`/`grid` kendes; alt andet = kolonne (gammel adfærd).
     const r = text(raw.retning, 10)
     const retning = r === 'raekke' || r === 'grid' ? r : 'kolonne'
-    return children.length ? { type, title, children, retning } : null
+    if ((layout || strict) && (!Array.isArray(raw.children) || children.length !== raw.children.length)) return null
+    return children.length ? { type, title, children, retning, ...(layout ? { layout } : {}) } : null
   }
   if (type === 'keyvalue') {
     const items = list(raw.items, 12).map((x) => ({
@@ -471,13 +475,19 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
   }
   if (type === 'tabs') {
     if (depth > BOX_MAX_DYBDE) return null
+    if (strict && (!Array.isArray(raw.tabs) || raw.tabs.length < 2 || raw.tabs.length > 5 || raw.tabs.some(tab => {
+      if (!tab || typeof tab !== 'object' || Array.isArray(tab)) return true
+      const t = tab as Json
+      return typeof t.label !== 'string' || !t.label.trim() || t.label.trim().length > 60 || !Array.isArray(t.children) || t.children.length < 1 || t.children.length > BOX_MAX_BOERN
+    }))) return null
     const tabs = listMedIndeks(raw.tabs, 5).map(([f, x]) => ({
       label: text(x.label, 60),
       children: listMedIndeks(x.children, BOX_MAX_BOERN)
-        .map(([i, c]) => parseNode(c, depth + 1, [...sti, 'tabs', f, 'children', i]))
+        .map(([i, c]) => parseNode(c, depth + 1, [...sti, 'tabs', f, 'children', i], strict))
         .filter((c): c is NativeSpec => c !== null),
     })).filter((x) => x.label && x.children.length)
     // Én fane er ikke faner — det er en box med en knap. Samme regel som guarden.
+    if (strict && Array.isArray(raw.tabs) && (tabs.length !== raw.tabs.length || tabs.some((tab, i) => tab.children.length !== ((raw.tabs as Json[])[i]?.children as unknown[] | undefined)?.length))) return null
     return tabs.length >= 2 ? { type, title, tabs } : null
   }
   if (type === 'callout') {

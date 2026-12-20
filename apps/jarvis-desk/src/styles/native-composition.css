@@ -1,0 +1,21 @@
+/* Optional layout stays within the surface; transcript wrappers/pacing are untouched. */
+.native-box--layout { container: native-composition / inline-size; min-width: 0; }
+.native-box--layout > .native-box-boern { grid-template-columns: repeat(var(--native-columns), minmax(0, 1fr)); }
+.native-box--layout > .native-box-boern > :nth-child(1) { grid-column: span var(--native-span-0, 1); }
+.native-box--layout > .native-box-boern > :nth-child(2) { grid-column: span var(--native-span-1, 1); }
+.native-box--layout > .native-box-boern > :nth-child(3) { grid-column: span var(--native-span-2, 1); }
+.native-box--layout > .native-box-boern > :nth-child(4) { grid-column: span var(--native-span-3, 1); }
+.native-box--layout > .native-box-boern > :nth-child(5) { grid-column: span var(--native-span-4, 1); }
+.native-box--layout > .native-box-boern > :nth-child(6) { grid-column: span var(--native-span-5, 1); }
+.native-box--layout > .native-box-boern > :nth-child(7) { grid-column: span var(--native-span-6, 1); }
+.native-box--layout > .native-box-boern > :nth-child(8) { grid-column: span var(--native-span-7, 1); }
+:is(.native-box, .native-tabs) .native-rich { min-width: 0; overflow-wrap: anywhere; }
+:is(.native-box, .native-tabs) :is(input, select, button) { max-width: 100%; }
+.native-box--layout .native-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+@container native-composition (max-width: 600px) {
+  .native-box--layout > .native-box-boern { grid-template-columns: minmax(0, 1fr); }
+  .native-box--layout > .native-box-boern > :nth-child(n) { grid-column: 1 / -1; }
+}
+
+.native-tabs { min-width: 0; overflow-wrap: anywhere; }
+.native-tabs .native-tab { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

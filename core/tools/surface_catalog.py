@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 _LAYOUT = {
-    'box': 'box {title?, retning?: kolonne|raekke|grid, children: [typed surface], layout?: {columns: 1|2|3, spans?: [integer]}}. Compose requires 2-8 children; layout requires grid, spans match children and are 1..columns. Maximum container depth 3; 40 nodes; 20000 characters.',
+    'box': 'box {title?, retning?: kolonne|raekke|grid, children: [typed surface], layout?: {columns: 1|2|3, spans?: [integer]}}. Compose requires 2-8 children; layout requires grid, spans match children and are 1..columns. Optional shared:{bindings:[{bind,owner:directChildIndex}],derived:[{bind,expr}],projections:[{child,path,expr}]}; bindings own existing control/scene sliders; numeric expressions use prior bindings only. Projection paths: stats items/index/value, chart series/index/values/index, scene elements/index/x|y|w|h|r|rotation|scale|opacity. Max 8 bindings,16 derived,40 projections; local hypothetical values only, no actions or network. Maximum container depth 3; 40 nodes; 20000 characters.',
     'tabs': 'tabs {title?, tabs: [{label, children: [typed surface]}]}. Compose requires 2-5 tabs, each with a nonempty label of at most 60 characters and 1-8 children. Maximum container depth 3; 40 nodes; 20000 characters.',
 }
 

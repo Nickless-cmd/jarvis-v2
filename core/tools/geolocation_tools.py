@@ -3,7 +3,7 @@ nearby-søgning og bruger-lokations-opslag.
 
 Alle kilder er gratis og kræver INGEN API-nøgle eller brugeroprettelse:
 - Nominatim (OpenStreetMap): geocode + reverse-geocode. Kræver User-Agent.
-- OSRM (project-osrm.org): vejbeskrivelser (driving/cycling/walking).
+- OSRM (project-osrm.org): vejbeskrivelser (serverens driving-profil).
 - Overpass (OSM): steder i nærheden.
 - ip-api.com: IP-baseret by-niveau fallback.
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from typing import Any
 from urllib import error as urllib_error
@@ -25,6 +26,12 @@ logger = logging.getLogger(__name__)
 _USER_AGENT = "Jarvis-Mobile-Companion/1.0 (jarvis-v2; contact onkeladolf@gmail.com)"
 _NOMINATIM = "https://nominatim.openstreetmap.org"
 _OSRM = "https://router.project-osrm.org"
+# OSRM's profile is chosen when its road graph is built. Changing the URL
+# segment cannot turn this driving server into a cycling/walking service.
+_OSRM_PROFILE = "driving"
+_OSRM_MAX_GEOMETRY_POINTS = 2048
+_OSRM_MAX_RESPONSE_BYTES = 2_000_000
+_OSRM_ATTRIBUTION = "© OpenStreetMap contributors; routing: OSRM"
 _OVERPASS = "https://overpass-api.de/api/interpreter"
 _IP_API = "http://ip-api.com/json/?fields=status,city,regionName,lat,lon,query"
 
@@ -48,11 +55,17 @@ _GOOGLE_TRAVEL_MODE = {"driving": "DRIVE", "cycling": "BICYCLE", "walking": "WAL
                        "transit": "TRANSIT"}
 
 
-def _http_get_json(url: str, *, timeout: float = 12.0, data: bytes | None = None) -> Any:
+def _http_get_json(
+    url: str, *, timeout: float = 12.0, data: bytes | None = None,
+    max_bytes: int | None = None,
+) -> Any:
     """GET (eller POST hvis data) JSON med Jarvis User-Agent. Kaster ved fejl."""
     req = urllib_request.Request(url, data=data, headers={"User-Agent": _USER_AGENT})
     with urllib_request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+        raw = resp.read(max_bytes + 1) if max_bytes is not None else resp.read()
+        if max_bytes is not None and len(raw) > max_bytes:
+            raise ValueError("JSON response exceeds the permitted byte limit")
+        return json.loads(raw)
 
 
 def _http_post_json(
@@ -369,53 +382,121 @@ def _resolve_point(point: Any) -> tuple[float, float] | None:
     return None
 
 
+def _route_number(value: Any, limit: float) -> bool:
+    # Compare before converting large Python integers to float.
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and abs(value) <= limit and math.isfinite(value))
+
+
+def _osrm_geometry(raw: Any) -> dict[str, Any]:
+    """Keep exact provider geometry or explain why it cannot be drawn.
+
+    Never truncate a route or connect sparse endpoints and call it a road
+    route. The numeric result can still be used when geometry is unavailable.
+    """
+    state = "invalid"
+    if raw is None:
+        state = "missing"
+    elif isinstance(raw, dict) and raw.get("type") == "LineString":
+        coordinates = raw.get("coordinates")
+        if isinstance(coordinates, list):
+            if len(coordinates) > _OSRM_MAX_GEOMETRY_POINTS:
+                state = "too_large"
+            elif len(coordinates) >= 2 and all(
+                isinstance(p, list) and len(p) == 2
+                and _route_number(p[0], 180) and _route_number(p[1], 90)
+                for p in coordinates
+            ):
+                return {
+                    "geometry_status": "available",
+                    "geometry": {"type": "LineString", "coordinates": [p[:] for p in coordinates]},
+                }
+    notes = {
+        "missing": "OSRM leverede ingen rutegeometri; vis kun rutetal og trin.",
+        "invalid": "OSRM-rutegeometrien er ugyldig; ingen vejlinje kan vises.",
+        "too_large": f"Rutegeometrien overstiger {_OSRM_MAX_GEOMETRY_POINTS} punkter; den er ikke afkortet eller tegnet.",
+    }
+    return {"geometry_status": state, "geometry_note": notes[state]}
+
+
 def _osm_route(from_: Any, to: Any, profile: str = "driving") -> dict[str, Any]:
-    prof = _PROFILE_MAP.get((profile or "driving").strip().lower(), "driving")
-    if prof in _OSM_KAN_IKKE:
-        # OSRM ruter ad VEJE. Den har ingen tog- eller busplan, så et svar her
-        # ville være en bilrute med et andet navn. Sig det i stedet.
+    requested = (profile or "driving").strip().lower()
+    prof = _PROFILE_MAP.get(requested)
+    metadata = {
+        "source": "osm", "provider": "osrm", "requested_profile": requested,
+        "attribution": _OSRM_ATTRIBUTION,
+    }
+    if prof != _OSRM_PROFILE:
+        # Fail before geocoding: an unsupported mode must not transfer the
+        # user's addresses or escalate to a paid provider automatically.
+        explanation = (
+            "Brug source='google' for tog og bus." if prof in _OSM_KAN_IKKE
+            else "Ingen alternativ kilde er kaldt."
+        )
         return {
-            "status": "error",
-            "source": "osm",
-            "profile": prof,
-            "error": (
-                f"OSM/OSRM kan ikke rute '{prof}' — den kender kun veje. "
-                "Brug source='google' for tog og bus."
-            ),
+            **metadata, "status": "error", "profile": prof or requested,
+            "supported_profiles": [_OSRM_PROFILE],
+            "error": f"Denne OSM/OSRM-server understøtter kun '{_OSRM_PROFILE}', ikke '{requested}'. {explanation}",
         }
-    a = _resolve_point(from_)
-    b = _resolve_point(to)
+
+    def resolve(point: Any) -> tuple[float, float] | None:
+        raw_coords = (point.get("lat"), point.get("lon")) if isinstance(point, dict) else point
+        if isinstance(raw_coords, (list, tuple)) and any(isinstance(v, bool) for v in raw_coords):
+            return None
+        try:
+            value = _resolve_point(point)
+        except (TypeError, ValueError, OverflowError):  # Invalid input coordinates are reported by the caller before requesting a route.
+            return None
+        if value and _route_number(value[0], 90) and _route_number(value[1], 180):
+            return value
+        return None
+
+    a = resolve(from_)
     if not a:
-        return {"status": "error", "error": f"Kunne ikke finde startpunkt: {from_!r}"}
+        return {**metadata, "status": "error", "error": "Kunne ikke finde et gyldigt startpunkt."}
+    b = resolve(to)
     if not b:
-        return {"status": "error", "error": f"Kunne ikke finde slutpunkt: {to!r}"}
-    # OSRM forventer lon,lat;lon,lat
+        return {**metadata, "status": "error", "error": "Kunne ikke finde et gyldigt slutpunkt."}
+    # Input points are lat/lon, whereas GeoJSON and OSRM URLs use lon/lat.
     coords = f"{a[1]},{a[0]};{b[1]},{b[0]}"
-    url = f"{_OSRM}/route/v1/{prof}/{coords}?overview=false&steps=true"
+    url = f"{_OSRM}/route/v1/{_OSRM_PROFILE}/{coords}?overview=full&geometries=geojson&steps=true"
     try:
-        data = _http_get_json(url, timeout=15.0)
-    except (urllib_error.URLError, urllib_error.HTTPError, OSError, ValueError) as exc:  # netvaerksfejl = svar til kalderen, ikke en tom rute
-        return {"status": "error", "error": f"Ruteberegning fejlede: {exc}"}
-    routes = data.get("routes") or []
-    if not routes:
-        return {"status": "error", "error": "Ingen rute fundet."}
+        data = _http_get_json(url, timeout=15.0, max_bytes=_OSRM_MAX_RESPONSE_BYTES)
+    except (urllib_error.URLError, urllib_error.HTTPError, OSError, ValueError) as exc:  # Provider failure is returned explicitly; never replace it with invented geometry.
+        return {**metadata, "status": "error", "error": f"Ruteberegning fejlede: {exc}"}
+    if not isinstance(data, dict) or data.get("code", "Ok") != "Ok":
+        return {**metadata, "status": "error", "error": "OSRM returnerede ikke en gyldig rute."}
+    routes = data.get("routes")
+    if not isinstance(routes, list) or not routes or not isinstance(routes[0], dict):
+        return {**metadata, "status": "error", "error": "Ingen rute fundet."}
     route = routes[0]
+    dist_m, dur_s = route.get("distance"), route.get("duration")
+    if not _route_number(dist_m, 1e12) or not _route_number(dur_s, 1e12) or dist_m < 0 or dur_s < 0:
+        return {**metadata, "status": "error", "error": "OSRM mangler gyldig afstand eller varighed."}
     steps: list[str] = []
-    for leg in route.get("legs", []):
-        for s in leg.get("steps", []):
-            man = s.get("maneuver", {})
-            name = s.get("name", "")
-            instr = man.get("type", "")
-            if name or instr:
-                steps.append(f"{instr} {name}".strip())
-    dist_m = route.get("distance", 0)
-    dur_s = route.get("duration", 0)
+    legs = route.get("legs")
+    for leg in legs[:40] if isinstance(legs, list) else []:
+        if not isinstance(leg, dict):
+            continue
+        entries = leg.get("steps")
+        for step in entries[:100] if isinstance(entries, list) else []:
+            if not isinstance(step, dict):
+                continue
+            man = step.get("maneuver")
+            instr = man.get("type", "") if isinstance(man, dict) else ""
+            name = step.get("name", "")
+            text = " ".join(v[:240] for v in (instr, name) if isinstance(v, str) and v).strip()
+            if text:
+                steps.append(text[:240])
+            if len(steps) >= 40:
+                break
+        if len(steps) >= 40:
+            break
     return {
-        "status": "ok",
-        "profile": prof,
+        **metadata, "status": "ok", "profile": _OSRM_PROFILE,
         "distance_km": round(dist_m / 1000.0, 2),
-        "duration_min": round(dur_s / 60.0, 1),
-        "steps": steps[:40],
+        "duration_min": round(dur_s / 60.0, 1), "steps": steps,
+        **_osrm_geometry(route.get("geometry")),
     }
 
 

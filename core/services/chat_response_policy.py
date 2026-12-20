@@ -401,3 +401,12 @@ def _why_prose(task: str, item_count: int, shared_dimensions: int) -> str:
     return "læseopgaven udløser ingen flade"
 
 
+
+# Runtime-measurable subset of this same policy. Semantic judgments must never
+# be reported as passing from these counters alone; protected source is immutable.
+CHAT_CONSTRAINT_VERSION = 'chat-response-constraints-v1'
+CHAT_OBJECTIVE_LIMITS = {'emoji_rare': 1, 'horizontal_rules': 1, 'max_characters': 100000}
+CHAT_SEMANTIC_MEASURES = (
+    'tone', 'visual_appropriateness', 'questions', 'length', 'paragraph_coherence',
+    'expressive_suitability', 'profanity_context',
+)

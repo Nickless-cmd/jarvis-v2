@@ -36,6 +36,10 @@ import re
 from collections.abc import Mapping
 
 from core.services.flade_layout import layout_error, strict_descendants
+from core.services.flade_chart import validate_chart
+from core.services.flade_media import validate_flashcard, consent_gated_map_source
+from core.services.flade_map import route_data_error
+from core.services.flade_shared import shared_error
 from core.services.flade_guard_incidents import _registrér  # compatibility re-export
 
 logger = logging.getLogger(__name__)
@@ -283,6 +287,12 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
     """
     typ = _tekst(data.get("type"))
     fejl: list[str] = []
+    if typ == "carousel" and any(consent_gated_map_source(x.get("src")) for x in (data.get("items") if isinstance(data.get("items"), list) else []) if isinstance(x, dict)):
+        return "død", ["OSM-kortfliser kræver kortfladens eksplicitte samtykke"]
+    if "shared" in data and dybde != 1:
+        return "død", ["shared kræver en rodkomposition"]
+    if problem := shared_error(data):
+        return "død", [problem]
 
     if typ == "callout":
         if not (_tekst(data.get("title")) or _tekst(data.get("body"))):
@@ -566,7 +576,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
     if typ == "box":
         if problem := layout_error(data):
             return "død", [problem]
-        if "layout" in data and not strict_descendants(data, dybde, _diagnosticér):
+        if ("layout" in data or "shared" in data) and not strict_descendants(data, dybde, _diagnosticér):
             return "død", ["layout har ugyldige efterkommere"]
         # (14/11-2026) Nesting landede i renderer og prompt, men IKKE her.
         # Målt: `_diagnosticér` faldt til «ukendt flade-type» for hver box, så
@@ -586,7 +596,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                 fejl.append(f"box barn {i} er ikke et objekt")
                 continue
             _n, _f = _diagnosticér(x, dybde + 1)
-            if "layout" in data and _n != "ok":
+            if ("layout" in data or "shared" in data) and _n != "ok":
                 return "død", [f"layout barn {i} er ikke fuldt gyldigt"]
             if _n == "død":
                 fejl.append(f"box barn {i} er dødt: {'; '.join(_f)[:120]}")
@@ -1044,6 +1054,8 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "mapview":
+        if problem := route_data_error(data):
+            return "død", [problem]
         # Forskellen til `map`: her TEGNES punkterne (lat/lon normaliseret i et
         # SVG-koordinatsystem), så hvert punkt skal have gyldige koordinater —
         # en adresse alene kan ikke placeres.
@@ -1075,6 +1087,11 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             if _tekst(navn) not in navne:
                 fejl.append(f"mapview rute {i} peger på ukendt punkt")
         return ("delvis" if fejl else "ok"), fejl
+
+    if typ in {"image", "lottie"} and consent_gated_map_source(data.get("src")):
+        return "død", ["OSM-kortfliser kræver kortfladens eksplicitte samtykke"]
+
+
 
     if typ == "image":
         # `src` er en KILDE, ikke en sti: samme tilladte protokoller som
@@ -1158,11 +1175,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "flashcard":
-        if not _tekst(data.get("front")):
-            return "død", ["flashcard mangler front"]
-        if not _tekst(data.get("back")):
-            return "død", ["flashcard mangler back"]
-        return "ok", []
+        return validate_flashcard(data)
 
     if typ == "tooltip":
         if not _tekst(data.get("label")):
@@ -1203,36 +1216,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return "ok", []
 
     if typ == "chart":
-        # En graf UDEN værktøjskald. `vis_graf` tegner et billede og koster et
-        # run; denne type tegner inline fra data modellen allerede har. Det er
-        # ikke den samme ting, og derfor er den ikke dubleret arbejde.
-        # Ét kanonisk skema (1/12-2026): serien hedder `values`. `points`
-        # accepteres som alias, så en model der skriver det ene ikke straffes —
-        # samme alias som `maaling-over-tid` nedenfor.
-        serier = data.get("series") if isinstance(data.get("series"), list) else []
-        if not serier:
-            return "død", ["chart mangler series"]
-        brugbare = 0
-        for i, s in enumerate(serier):
-            if not isinstance(s, dict):
-                fejl.append(f"chart serie {i} er ikke et objekt")
-                continue
-            vaerdier = s.get("values") if isinstance(s.get("values"), list) else (
-                s.get("points") if isinstance(s.get("points"), list) else []
-            )
-            # Et punkt der ikke er et endeligt tal ville give en streg der
-            # knækker usynligt: SVG tegner intet for NaN uden at fejle.
-            if len(vaerdier) > _CHART_MAX_PUNKTER:
-                fejl.append(f"chart serie {i} har {len(vaerdier)} punkter, kun {_CHART_MAX_PUNKTER} vises")
-            if len([v for v in vaerdier if _endeligt_tal(v)]) < 2:
-                fejl.append(f"chart serie {i} har under 2 gyldige tal")
-            else:
-                brugbare += 1
-        if not brugbare:
-            return "død", fejl or ["chart har ingen brugbare serier"]
-        if len(serier) > _CHART_MAX_SERIER:
-            fejl.append(f"chart har {len(serier)} serier, kun {_CHART_MAX_SERIER} vises")
-        return ("delvis" if fejl else "ok"), fejl
+        return validate_chart(data)
 
     if typ == "form":
         # Bygger videre på `control`s state-lag — samme `bind`, men flere

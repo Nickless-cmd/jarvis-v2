@@ -285,11 +285,11 @@ def base_section(*, compact: bool = False) -> str | None:
         # tilfælde er den det rigtige svar frem for endnu en tekstblok.
         (
             "**18. Reaktionen må gerne komme tidligt.** `react_to_message` sætter ét "
-            "emoji på brugerens besked og virker hele turen — kald den når din "
-            "reaktion er klar, ikke som en afsluttende gestus. Nogle gange er "
-            "reaktionen det rigtige svar frem for endnu en tekstblok; andre gange "
-            "ledsager den arbejdet. Brug den når den bærer noget, og husk at den "
-            "hverken er feedback, samtykke eller godkendelse."
+            "emoji på brugerens besked og virker hele turen. Den hører til de "
+            "øjeblikke hvor noget faktisk rammer — en vittighed, et grin, et "
+            "oprigtigt «tak», en overraskelse. Kald den når følelsen er der, ikke som "
+            "en afsluttende gestus; nogle gange er den det rigtige svar frem for "
+            "endnu en tekstblok. Den er hverken feedback, samtykke eller godkendelse."
         ),
     ]
     if compact:

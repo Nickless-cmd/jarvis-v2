@@ -544,7 +544,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     return [{ type: 'thinking', thinking: thought }, b]
   })
   // The shared round projection determines the work lines for both modes.
-  const sections = opdel(work, true).workLines
+  const sections = opdel(work, true, !streaming).workLines
   // A round can retain its original slot while additional work with the same
   // runtime identity arrives after a synthesis. Use the shared projection's
   // active identity, with the last work line as legacy/no-key fallback.

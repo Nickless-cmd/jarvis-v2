@@ -358,6 +358,7 @@ function byggSegmenter(
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
+  const vaerktoejsGrupper = new Set(blokke.filter(b => b?.type === 'tool_use').map(gruppeNoegle))
   // Rollen er projektionens afgørelse (Unified Round) — ingen lokal grænse-, fold- eller leveringsregel.
   const { rolleAt, placeringAt, udskudt } = rolleFraProjektion(blokke, phase, finalAnswerStarted)
   for (let index = 0; index < blokke.length; index += 1) {
@@ -380,6 +381,11 @@ function byggSegmenter(
     // der bærer præcis samme nøgle. Besvarelser påvirkes ikke — svaret er
     // ikke en runde, og dets blokke bærer ingen `roundKey`.
     const sammeGruppe = rolle !== 'runde' || !rk || sidste?.gruppeId === rk
+      // Trailing thinking belongs inside the preceding visual work round.
+      // If its own tool arrives, retain that tool round's separate identity.
+      || (block.type === 'thinking' && !vaerktoejsGrupper.has(rk)
+        && plassering === 'efter' && sidste?.plassering === 'efter'
+        && sidste.blokke.some(b => b.type === 'tool_use'))
     if (sidste && sidste.slags === rolle && (rolle !== 'runde' || sidste.plassering === plassering) && sammeLoefte && sammeGruppe) {
       // Et segment der allerede har en id beholder den. `skillFlade` bliver
       // præpendet af `liveChatBlokke` og smelter sammen med det første

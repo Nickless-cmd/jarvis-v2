@@ -308,21 +308,21 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
   it('sene runder bevarer hver deres plads og kun den sidste er aktiv', () => {
     const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
     const { container } = render(<FoldScenarie blocks={b} runtimeBlokke={b} streaming />)
-    expect(sene(container)).toHaveLength(3)
+    expect(sene(container)).toHaveLength(2)
     expect(sene(container).filter(r => r.hasAttribute('data-aktiv-runde'))).toHaveLength(1)
-    const sidste = sene(container)[2]!
+    const sidste = sene(container)[1]!
     expect(sidste).toHaveAttribute('data-aktiv-runde')
   })
   it('når næste rundes kald kommer, bevares dens egen linje og titel', () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming />)
     const foerste = sene(container)[0]!
-    const naeste = sene(container)[1]!
+    expect(sene(container)).toHaveLength(1)
     const b = [...a, kald('c2', R(2), { status: 'running' })]
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
     expect(sene(container)).toHaveLength(2)
     expect(sene(container)[0]).toBe(foerste)
-    expect(sene(container)[1]).toBe(naeste)
+    const naeste = sene(container)[1]!
     expect(naeste).toHaveAttribute('data-aktiv-runde')
     expect(naeste.textContent).toContain('Læser side-opgaven')
   })

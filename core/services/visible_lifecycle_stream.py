@@ -5,7 +5,7 @@ import json
 from functools import wraps
 
 from core.services.visible_content_phases import ContentPhaseStream
-from core.services.visible_run_wire import _sse
+from core.services.visible_run_wire import _sse, explicit_answer_stream
 
 
 def work_content_stream(function):
@@ -19,7 +19,10 @@ def work_content_stream(function):
         scanner = ContentPhaseStream()
         committed = False
         run_id = str(getattr(args[0], 'run_id', '') if args else '')
-        source = function(*args, **kwargs)
+        # The existing declaration guard emits a partial-answer boundary before
+        # the classifier removes protocol markers. This boundary classifies
+        # visible content; it is not the terminal delivery commitment below.
+        source = explicit_answer_stream(function)(*args, **kwargs)
         def encode(parts, payload):
             for phase, text in parts:
                 yield _sse('delta', {**payload, 'phase': phase, 'delta': text})
@@ -57,6 +60,8 @@ def work_content_stream(function):
                 if committed and (event in ('tool_call', 'tool_result', 'round_complete') or
                                   (event == 'working_step' and payload.get('er_vaerktoej'))):
                     raise RuntimeError('tool work emitted after runtime delivery commitment')
+                if event == 'answer_start':
+                    scanner.phase = 'final_answer'
                 reset = event in ('delivery_committed', 'done', 'round_complete', 'round_start') or (
                     event == 'working_step' and (payload.get('er_vaerktoej') or
                         (payload.get('action') == 'thinking' and not payload.get('tool_id'))))

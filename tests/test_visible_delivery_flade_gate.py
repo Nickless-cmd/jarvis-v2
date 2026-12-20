@@ -29,7 +29,7 @@ def setup_delivery(monkeypatch, chunks, error=None):
     monkeypatch.setattr('core.runtime.process_lifecycle.lukker_ned', lambda: False)
     monkeypatch.setattr('core.services.unfinished_intent.detect_unfinished_intent', lambda _: None)
     monkeypatch.setattr('core.services.visible_runs._update_visible_execution_trace', lambda *args: None)
-    turn = SimpleNamespace(delivery_text='', delivery_status='', declared_closing_answer=lambda: '',
+    turn = SimpleNamespace(delivery_text='', delivery_status='', declared_closing_answer=lambda reject: '',
                            toolless_closing_answer=lambda reject: '', render_surface_ids=set(),
                            render_surface_fallbacks={})
     turn.add_delivery_text = lambda text, degradations=(): setattr(turn, 'delivery_text', turn.delivery_text + text)

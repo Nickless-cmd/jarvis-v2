@@ -78,6 +78,17 @@ def test_svaret_klippes_ikke_midt_i_ordet():
     assert str(foer_blokke[0].get('text') or '') == "Arbejde.\n"
 
 
+def test_foerste_svarmarkoer_bevares_som_autoritativ_graense_ved_persistens():
+    p = WorkContentProjection()
+    p.add_text('Arbejde.\n[[jarvis:answer]]Svar A')
+    p.start_round()
+    p.add_text('[[jarvis:answer]]Sen syntese')
+    texts = [b for b in p.snapshot() if b.get('type') == 'text']
+    first = next(b for b in texts if b['text'] == 'Svar A')
+    assert first.get('code_answer_start') is True
+    assert not any(b.get('code_answer_start') for b in texts if b is not first)
+
+
 def test_anden_markoer_bliver_syntese():
     """En SENERE markør åbner ikke en ny besvarelse — den teksten bliver commentary."""
     p = WorkContentProjection()

@@ -107,3 +107,30 @@ async def test_runtime_commit_is_required_and_terminal_whitespace_keeps_its_role
     frames = [parse(frame) async for frame in valid()]
     text = [data for kind, data in frames if kind == 'delta']
     assert text == [{'run_id': 'r', 'delta': 'Answer ', 'delivery': 'terminal', 'phase': 'final_answer'}]
+
+@pytest.mark.asyncio
+async def test_declared_partial_answer_reaches_relay_before_later_work():
+    from core.services.visible_lifecycle_stream import work_content_stream
+
+    @work_content_stream
+    async def source():
+        yield _sse('run', {'run_id': 'r'})
+        yield _sse('delta', {'run_id': 'r', 'delta': 'Syntese.\n[[jarvis:ans'})
+        yield _sse('delta', {'run_id': 'r', 'delta': 'wer]]Resultatet er 42.'})
+        yield _sse('working_step', {'run_id': 'r', 'tool_id': 'late', 'er_vaerktoej': True,
+                                    'action': 'bash', 'status': 'running'})
+        yield _sse('delta', {'run_id': 'r', 'delta': 'Senere arbejde.'})
+        yield _sse('done', {'run_id': 'r', 'status': 'completed'})
+
+    frames = [parse(frame) async for frame in translate_to_v2(source(), run_id='r', session_id='s', ping_interval_s=999)]
+    starts = [(i, data) for i, (kind, data) in enumerate(frames)
+              if kind == 'content_block_start' and data['content_block'].get('code_answer_start')]
+    assert len(starts) == 1
+    start, data = starts[0]
+    answer = ''.join(d['delta'].get('text', '') for kind, d in frames
+                     if kind == 'content_block_delta' and d['index'] == data['index'])
+    assert answer == 'Resultatet er 42.'
+    late = next(i for i, (kind, data) in enumerate(frames)
+                if kind == 'content_block_start' and data['content_block'].get('type') == 'tool_use')
+    assert start < late
+    assert not any(kind == 'system_event' and data.get('kind') == 'final_answer_start' for kind, data in frames)

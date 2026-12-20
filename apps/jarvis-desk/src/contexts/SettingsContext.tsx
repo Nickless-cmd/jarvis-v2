@@ -1,4 +1,4 @@
-import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
 import { whoami, type WhoAmI } from '../lib/api'
 import { purgeLocalPastes } from '../lib/pasteScope'
@@ -56,6 +56,7 @@ export function SettingsProvider({
     initialConfig ? { ...DEFAULTS, ...initialConfig } : null,
   )
   const [auth, setAuth] = useState<WhoAmI | null>(null)
+  const lastUserIdRef = useRef<string | null>(null)
   const browser = !initialConfig && !deskBridge()
   const [authStatus, setAuthStatus] = useState<'checking' | 'ready' | 'offline' | 'idle'>(
     browser ? 'checking' : 'ready',
@@ -80,6 +81,7 @@ export function SettingsProvider({
   useEffect(() => {
     if (!browser) return
     return onUnauthorized(() => {
+      lastUserIdRef.current = null
       stopAllLiveSubscriptions()
       clearBrowserConfig()
       setAuth(null)
@@ -97,6 +99,10 @@ export function SettingsProvider({
     whoami({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken })
       .then((identity) => {
         if (!alive) return
+        if (lastUserIdRef.current && identity.user_id && identity.user_id !== lastUserIdRef.current) {
+          stopAllLiveSubscriptions()
+        }
+        lastUserIdRef.current = identity.user_id || null
         if (browser && identity.role !== 'owner') clearPrivateComposerStorage()
         setAuth(identity)
         if (browser) setAuthStatus('ready')
@@ -104,6 +110,7 @@ export function SettingsProvider({
       .catch((err: unknown) => {
         if (!alive || !browser) return
         if (err instanceof StreamError && err.statusCode === 401) {
+          lastUserIdRef.current = null
           stopAllLiveSubscriptions()
           clearBrowserConfig()
           setSettings((s) => s ? { ...s, authToken: null } : s)
@@ -122,6 +129,7 @@ export function SettingsProvider({
     // (nyt token, samme bruger) beroeres ikke.
     if (settings && (('authToken' in partial && !partial.authToken && settings.authToken)
       || (partial.apiBaseUrl !== undefined && partial.apiBaseUrl !== settings.apiBaseUrl))) {
+      lastUserIdRef.current = null
       stopAllLiveSubscriptions()
     }
     setSettings(next)

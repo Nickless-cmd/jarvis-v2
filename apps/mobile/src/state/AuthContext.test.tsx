@@ -467,3 +467,20 @@ it('signOut aborts every active live subscription (acceptraekke 49)', async () =
   expect(activeLiveSubscriptionCount()).toBe(0)
   listener.mockRestore()
 })
+
+it('signInWithToken for a different user aborts active live subscriptions (acceptraekke 49)', async () => {
+  const listener = jest.spyOn(require('react-native').AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+  mockLoadAuthConfig
+    .mockResolvedValueOnce({ apiBaseUrl: 'https://api.srvlab.dk/', authToken: 'token-a', localUserId: 'user-a' })
+    .mockResolvedValueOnce({ apiBaseUrl: 'https://api.srvlab.dk/', authToken: 'token', localUserId: 'user-b' })
+  ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ user_id: 'user-b' }) })
+  mockSaveAuthConfig.mockResolvedValue(undefined)
+  const screen = await render(<AuthProvider><Probe /></AuthProvider>)
+  await waitFor(() => expect(screen.getByText('https://api.srvlab.dk/|token-a')).toBeTruthy())
+  const abort = jest.fn()
+  registerLiveSubscription(abort)
+  await act(async () => { await screen.getByText('sign-in').props.onPress() })
+  expect(abort).toHaveBeenCalledTimes(1)
+  expect(activeLiveSubscriptionCount()).toBe(0)
+  listener.mockRestore()
+})

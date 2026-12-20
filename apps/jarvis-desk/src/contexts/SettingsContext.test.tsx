@@ -48,6 +48,39 @@ describe('SettingsContext', () => {
     expect(activeLiveSubscriptionCount()).toBe(0)
   })
 
+  it('server-skift, bruger-skift og 401 aborterer alle live-abonnementer (acceptrække 49)', async () => {
+    const apiBaseUrl = new URL('/', window.location.origin).toString()
+    writeBrowserConfig({ apiBaseUrl, authToken: 'u1-token' }) // noqa: literal-credential
+    const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
+    const { result } = renderHook(() => useSettings(), { wrapper })
+    await waitFor(() => expect(result.current.auth?.user_id).toBe('u1'))
+    stopAllLiveSubscriptions()
+
+    // 1) Bruger-skift (ny user_id fra whoami) skal stoppe aktive live-abonnementer
+    const abortUserSwitch = vi.fn()
+    registerLiveSubscription(abortUserSwitch)
+    vi.mocked(whoami).mockResolvedValueOnce({ user_id: 'u2', display_name: 'Mikkel', role: 'member' })
+    await act(async () => { await result.current.update({ authToken: 'u2-token' }) }) // noqa: literal-credential
+    await waitFor(() => expect(result.current.auth?.user_id).toBe('u2'))
+    expect(abortUserSwitch).toHaveBeenCalledTimes(1)
+    expect(activeLiveSubscriptionCount()).toBe(0)
+
+    // 2) Server-skift skal straks stoppe aktive live-abonnementer
+    const abortServerSwitch = vi.fn()
+    registerLiveSubscription(abortServerSwitch)
+    await act(async () => { await result.current.update({ apiBaseUrl: 'https://server-b.test/' }) })
+    expect(abortServerSwitch).toHaveBeenCalledTimes(1)
+    expect(activeLiveSubscriptionCount()).toBe(0)
+
+    // 3) 401 unauthorized event skal stoppe aktive live-abonnementer
+    const abort401 = vi.fn()
+    registerLiveSubscription(abort401)
+    act(() => reportUnauthorized())
+    await waitFor(() => expect(result.current.isConfigured).toBe(false))
+    expect(abort401).toHaveBeenCalledTimes(1)
+    expect(activeLiveSubscriptionCount()).toBe(0)
+  })
+
   it('bliver ikke hængende i «checking» når fornyelsen giver samme token', async () => {
     // MÅLT 9/11-2026: `fornyOmNoedvendigt` kalder `update` med det token
     // serveren svarede. Er svaret det SAMME token, satte `update` alligevel

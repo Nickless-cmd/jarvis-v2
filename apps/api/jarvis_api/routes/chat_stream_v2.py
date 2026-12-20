@@ -309,16 +309,17 @@ async def chat_warm(body: _WarmBody) -> dict:
     except Exception:
         _role = "owner"
     from core.services.session_prewarm import warm_session_prefix_async
-    from core.services.session_tool_scope import prewarm_scope
-    warm_session_prefix_async(
-        sid,
-        provider=str(body.provider_choice or "deepseek"),
-        model=str(body.model or "deepseek-v4-flash"),
-        user_id=current_user_id() or "",
-        role=_role,
-        workspace_name=current_workspace_name() or "bjorn",
-        tool_scope=str(body.mode or "").strip().lower() or prewarm_scope(sid),
-    )
+    from core.services.session_tool_scope import prewarm_scopes
+    for _scope in prewarm_scopes(sid, str(body.mode or "").strip().lower()):
+        warm_session_prefix_async(
+            sid,
+            provider=str(body.provider_choice or "deepseek"),
+            model=str(body.model or "deepseek-v4-flash"),
+            user_id=current_user_id() or "",
+            role=_role,
+            workspace_name=current_workspace_name() or "bjorn",
+            tool_scope=_scope,
+        )
     return {"status": "warming", "session_id": sid}
 
 

@@ -60,14 +60,20 @@ def session_prewarm_enabled() -> bool:
         return True
 
 
-def _should_warm(session_id: str) -> bool:
-    """Throttle pr. session: skip hvis varmet < _COOLDOWN_S siden."""
+def _should_warm(session_id: str, tool_scope: str = "") -> bool:
+    """Throttle pr. session OG scope: skip hvis varmet < _COOLDOWN_S siden.
+
+    Scopet er med i nøglen: chat og code er to forskellige prompt-prefixer (målt
+    20/12-2026: de deler 1,4 %), så en warm af det ene må ikke spærre det andet
+    i 20 minutter — ellers ville «varm begge scopes» i praksis kun varme ét.
+    """
+    key = f"{session_id}:{tool_scope}"
     now = time.monotonic()
     with _last_warm_lock:
-        last = _last_warm.get(session_id)
+        last = _last_warm.get(key)
         if last is not None and (now - last) < _COOLDOWN_S:
             return False
-        _last_warm[session_id] = now
+        _last_warm[key] = now
         # bounded: undgå ubegrænset vækst
         if len(_last_warm) > 512:
             for _k in sorted(_last_warm, key=_last_warm.get)[:256]:
@@ -149,7 +155,7 @@ def warm_session_prefix(
         if not session_prewarm_enabled():
             out["reason"] = "disabled"
             return out
-        if not force and not _should_warm(sid):
+        if not force and not _should_warm(sid, str(tool_scope or "")):
             out["reason"] = "throttled"
             return out
 

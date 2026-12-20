@@ -120,6 +120,23 @@ def prewarm_scope(session_id: str) -> str:
     return "code" if (kind or "").strip().lower() == "code" else "chat"
 
 
+def prewarm_scopes(session_id: str, requested: str = "") -> tuple[str, ...]:
+    """Scopes en cache-prewarm skal varme: sessionens EGET først, så det andet.
+
+    Målt 20/12-2026 i drift: det første kald efter code→chat faldt til 10,5 % og
+    31,9 % hit, mens chat→code ramte 80,3 % og 77,3 %. Årsagen var at prewarm
+    kun varmede sessionens AKTUELLE scope, så den anden modes prefix aldrig blev
+    varmet — og de to scopes deler kun 1,4 % af prompten, så der er ingen fælles
+    base at falde tilbage på.
+
+    Rækkefølgen er ikke kosmetisk: det aktuelle scope varmes først, så den næste
+    besked i samme mode aldrig venter på den anden warm.
+    """
+    primary = str(requested or "").strip().lower() or prewarm_scope(session_id)
+    other = "code" if primary == "chat" else "chat"
+    return (primary, other)
+
+
 def clear(session_id: str) -> None:
     """Glem sessionens scope (tests og eksplicit nulstilling)."""
     sid = str(session_id or "").strip()

@@ -3,7 +3,7 @@
 .native-mapview .native-map-frame:active { cursor: grabbing; }
 .native-mapview .native-map-frame .native-mapview-svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; background: transparent; pointer-events: none; }
 .native-mapview .native-map-tiles { position: absolute; inset: 0; pointer-events: none; }
-.native-mapview .native-map-tiles img { position: absolute; width: 85.333333%; height: 85.333333%; max-width: none; user-select: none; }
+.native-mapview .native-map-tiles img { position: absolute; width: 85.333333%; height: 85.333333%; max-width: none; max-height: none; border-radius: 0; margin: 0; user-select: none; }
 .native-mapview .native-map-attribution { position: absolute; right: 0; bottom: 0; background: var(--bg-1); color: var(--fg-1); padding: 3px 6px; font-size: 11px; }
 .native-mapview .native-map-attribution a { color: inherit; text-decoration: underline; }
 .native-mapview .native-map-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }

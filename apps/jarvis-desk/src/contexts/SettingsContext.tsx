@@ -108,9 +108,13 @@ export function SettingsProvider({
         if (browser) setAuthStatus('ready')
       })
       .catch((err: unknown) => {
-        if (!alive || !browser) return
-        if (err instanceof StreamError && err.statusCode === 401) {
-          lastUserIdRef.current = null
+        if (!alive) return
+        const unauthorized = err instanceof StreamError && err.statusCode === 401
+        // 401 ugyldiggoer den sporede bruger i ALLE flader (ogsaa Electron), saa
+        // et senere login ikke fejlagtigt faar et bruger-skift ud af et gammelt id.
+        if (unauthorized) lastUserIdRef.current = null
+        if (!browser) return
+        if (unauthorized) {
           stopAllLiveSubscriptions()
           clearBrowserConfig()
           setSettings((s) => s ? { ...s, authToken: null } : s)

@@ -81,6 +81,31 @@ describe('SettingsContext', () => {
     expect(activeLiveSubscriptionCount()).toBe(0)
   })
 
+  it('401 fra whoami nulstiller sporet bruger også i ikke-browser-tilstand (Electron)', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <SettingsProvider initialConfig={{ apiBaseUrl: 'https://srv.test/', authToken: 'u1-token' }}>{children}</SettingsProvider> // noqa: literal-credential
+    )
+    const { result } = renderHook(() => useSettings(), { wrapper })
+    await waitFor(() => expect(result.current.auth?.user_id).toBe('u1'))
+    stopAllLiveSubscriptions()
+
+    // whoami afvises med 401 -> ref skal nulstilles selvom browser === false
+    const callsBefore = vi.mocked(whoami).mock.calls.length
+    vi.mocked(whoami).mockRejectedValueOnce(new StreamError('auth', 'HTTP 401', { statusCode: 401 }))
+    await act(async () => { await result.current.update({ authToken: 'expired-token' }) }) // noqa: literal-credential
+    await waitFor(() => expect(vi.mocked(whoami).mock.calls.length).toBe(callsBefore + 1))
+    await act(async () => { await Promise.resolve() })
+
+    // Nyt login som anden bruger maa IKKE tolkes som bruger-skift fra gammelt id
+    const abort = vi.fn()
+    registerLiveSubscription(abort)
+    vi.mocked(whoami).mockResolvedValueOnce({ user_id: 'u2', display_name: 'Mikkel', role: 'member' })
+    await act(async () => { await result.current.update({ authToken: 'u2-token' }) }) // noqa: literal-credential
+    await waitFor(() => expect(result.current.auth?.user_id).toBe('u2'))
+    expect(abort).not.toHaveBeenCalled()
+    stopAllLiveSubscriptions()
+  })
+
   it('bliver ikke hængende i «checking» når fornyelsen giver samme token', async () => {
     // MÅLT 9/11-2026: `fornyOmNoedvendigt` kalder `update` med det token
     // serveren svarede. Er svaret det SAMME token, satte `update` alligevel

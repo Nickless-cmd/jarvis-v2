@@ -249,3 +249,86 @@ def test_nproc_fallback_kraever_baade_maskering_og_overordnet_cgroup(monkeypatch
     assert ti.nproc_fallback_allowed() is False
     monkeypatch.setattr(ti, "scope_verified", lambda: True)
     assert ti.nproc_fallback_allowed() is True
+
+
+# --- run_in_own_scope: en subprocess ud af kaldeprocessens cgroup ---------
+
+
+def test_run_in_own_scope_laegger_systemd_run_foran(monkeypatch):
+    """MÅLT 20/12/2026: vitest blev bogført på runtime-cgroup'en og gav ni OOM-kills.
+    Kommandoen skal derfor startes gennem systemd-run --scope, i sin EGEN cgroup."""
+    fanget: dict = {}
+
+    class _Proc:
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            return ("ud", "fejl")
+
+        def kill(self):
+            pass
+
+    def _popen(argv, **kw):
+        fanget["argv"] = argv
+        fanget["kw"] = kw
+        return _Proc()
+
+    monkeypatch.setattr(
+        ti, "scope_prefix", lambda limit=0: ["/usr/bin/systemd-run", "--user", "--scope"]
+    )
+    monkeypatch.setattr(ti.subprocess, "Popen", _popen)
+    r = ti.run_in_own_scope(["npx", "vitest", "run"], timeout_s=5)
+
+    argv = fanget["argv"]
+    assert argv[:2] == ["/usr/bin/systemd-run", "--user"]
+    assert any(a.startswith("--unit=jarvis-maaling-") for a in argv)
+    assert argv[argv.index("--") + 1 :] == ["npx", "vitest", "run"]
+    assert r.returncode == 0
+
+
+def test_timeout_stopper_hele_scope_enheden(monkeypatch):
+    """subprocess.run(timeout=) dræber kun det direkte barn — MÅLT: dræbes systemd-run
+    med SIGKILL, lever kommandoen videre i scope'en. Timeout skal derfor stoppe enheden."""
+    stoppet: list[str] = []
+
+    class _Proc:
+        returncode = 0
+
+        def __init__(self):
+            self.kald = 0
+
+        def communicate(self, timeout=None):
+            self.kald += 1
+            if self.kald == 1:
+                raise ti.subprocess.TimeoutExpired(cmd="npx", timeout=1)
+            return ("", "")
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(
+        ti, "scope_prefix", lambda limit=0: ["/usr/bin/systemd-run", "--user", "--scope"]
+    )
+    monkeypatch.setattr(ti.subprocess, "Popen", lambda *a, **k: _Proc())
+    monkeypatch.setattr(ti, "stop_scope", lambda unit: stoppet.append(unit) or True)
+
+    with pytest.raises(ti.subprocess.TimeoutExpired):
+        ti.run_in_own_scope(["npx", "vitest", "run"], timeout_s=1)
+
+    assert len(stoppet) == 1 and stoppet[0].startswith("jarvis-maaling-")
+
+
+def test_uden_systemd_run_koeres_kommandoen_direkte(monkeypatch):
+    """CI uden systemd: så findes scope-prefixet ikke, og kommandoen kører som før."""
+    fanget: dict = {}
+
+    def _run(argv, **kw):
+        fanget["argv"] = argv
+        return ti.subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    monkeypatch.setattr(ti, "scope_prefix", lambda limit=0: [])
+    monkeypatch.setattr(ti.subprocess, "run", _run)
+    r = ti.run_in_own_scope(["npx", "vitest", "run"], timeout_s=5)
+
+    assert fanget["argv"] == ["npx", "vitest", "run"]
+    assert r.returncode == 0

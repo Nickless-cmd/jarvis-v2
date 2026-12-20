@@ -67,6 +67,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+from core.services import test_isolation
+
 logger = logging.getLogger(__name__)
 
 #: Underdomænerne og det fil-mønster der måler hver af dem.
@@ -120,7 +122,7 @@ def _json_runner(timeout_s: int) -> tuple[int, dict[str, Any] | None, str]:
     ) as fh:
         ud_sti = fh.name
     try:
-        proc = subprocess.run(  # noqa: S603 — fast argv, ingen shell
+        proc = test_isolation.run_in_own_scope(
             [
                 "npx", "vitest", "run", VITEST_FILTER,
                 "--reporter=default",
@@ -129,9 +131,7 @@ def _json_runner(timeout_s: int) -> tuple[int, dict[str, Any] | None, str]:
             ],
             cwd=str(DESK_DIR),
             env={**os.environ, "RUN_BROWSER_LAYOUT_MEASUREMENT": "1"},
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
+            timeout_s=timeout_s,
         )
         tekst = (proc.stdout or "") + (proc.stderr or "")
         data: dict[str, Any] | None = None

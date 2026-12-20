@@ -61,6 +61,28 @@ def compact_quick_facts_evidence(text: str) -> str:
     return "\n".join(kept)
 
 
+# Sektioner der kun beskriver code-lanens mekanik (kanaler, gates, værktøjsstier).
+# Chat-kataloget indeholder ingen af de værktøjer de nævner, så teksten er dødt
+# stof i en samtale. Kun Chat-projektionen skjuler dem; kilden og Code-stien er
+# uændrede, og kill-switchen gendanner den fulde blok byte-for-byte.
+_CHAT_CODE_ONLY_SECTIONS = frozenset((
+    "værktøjskanaler — hvad er hvad",
+))
+
+
+def drop_code_only_sections_for_chat(text: str) -> str:
+    """Drop whole QUICK_FACTS sections that only describe code-lane mechanics."""
+    sections = _quick_facts_sections(text)
+    if not sections:
+        return text
+    kept = [
+        text[start:start + length]
+        for title, start, length in sections
+        if title.strip().casefold() not in _CHAT_CODE_ONLY_SECTIONS
+    ]
+    return "".join(kept)
+
+
 def _report_quick_facts_pressure(msg: str, severity: str) -> None:
     """Record a capacity incident on state changes only; never notify the owner."""
     key = f"{severity}|{msg}"
@@ -151,6 +173,7 @@ def quick_facts_section(
     if mode is not None:
         from core.services.prompt_chat_slim import use_slim_block
         if use_slim_block("quick_facts", mode=mode):
+            text = drop_code_only_sections_for_chat(text)
             text = compact_quick_facts_evidence(text)
     body = (
         "Quick Facts (altid gældende — tjek her FØR du leder lokalt eller på nettet):\n"

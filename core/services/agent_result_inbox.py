@@ -81,7 +81,7 @@ def _render_approvals(rows: list[dict[str, Any]]) -> str:
 
 
 def _claim_for_model_step_parts(
-    *, owner_user_id: str, session_id: str, runde: int = 0
+    *, owner_user_id: str, session_id: str, runde: int = 0, run_id: str = ""
 ) -> tuple[str, str]:
     """Claim nye leverancer og returnér ``(varigt indhold, aktuel status)``."""
     owner = (owner_user_id or "").strip()
@@ -92,7 +92,9 @@ def _claim_for_model_step_parts(
         from core.runtime import db_agent_approvals as appr
         from core.runtime import db_agent_contract as c
 
-        claimed = c.claim_pending_results(owner_user_id=owner, origin_session_id=session)
+        c.renew_leases(claimed_by_run_id=run_id)
+        claimed = c.claim_pending_results(owner_user_id=owner, origin_session_id=session,
+                                          claiming_run_id=run_id)
         approvals = appr.claim_announcements(owner_user_id=owner, origin_session_id=session)
         if not claimed and not approvals:
             return "", ""
@@ -112,18 +114,44 @@ def _claim_for_model_step_parts(
         return "", ""
 
 
-def claim_for_model_step(*, owner_user_id: str, session_id: str, runde: int = 0) -> str:
+def claim_for_model_step(
+    *, owner_user_id: str, session_id: str, runde: int = 0, run_id: str = ""
+) -> str:
     """Claim alle ubehandlede resultater og render den bagudkompatible blok."""
     indhold, status = _claim_for_model_step_parts(
-        owner_user_id=owner_user_id, session_id=session_id, runde=runde,
+        owner_user_id=owner_user_id, session_id=session_id, runde=runde, run_id=run_id,
     )
     if not indhold:
         return ""
     return indhold + (f"\n{status}" if status else "")
 
 
+def settle_run_claims(*, run_id: str, run_status: str) -> None:
+    """Afregn et terminalt runs claims. Kaster aldrig.
+
+    Kun ``completed`` er et verificeret checkpoint: saa bliver resultaterne
+    ``processed``. Alt andet (cancelled, failed, interrupted ...) frigiver dem,
+    saa et senere run faar dem. Naar processen doer uden at naa hertil, tager
+    leasen over (``release_stale_claims``).
+    """
+    if not (run_id or "").strip():
+        return
+    try:
+        from core.runtime import db_agent_contract as c
+
+        for token, owner, session in c.claim_tokens_for_run(claimed_by_run_id=run_id):
+            if run_status == "completed":
+                c.commit_processed(claim_token=token, checkpoint_id=f"run-completed:{run_id}")
+            else:
+                c.requeue_claimed_results(owner_user_id=owner, origin_session_id=session,
+                                          claimed_by_run_id=run_id)
+    except Exception:
+        logger.warning("kunne ikke afregne agent-claims for run %s", run_id, exc_info=True)
+
+
 def add_to_turn_tail(
-    tur_hale: object, *, owner_user_id: str, session_id: str, runde: int = 0
+    tur_hale: object, *, owner_user_id: str, session_id: str, runde: int = 0,
+    run_id: str = "",
 ) -> bool:
     """Claim det der venter og haeft det VEDVARENDE paa turens hale (resten af turen).
 
@@ -136,7 +164,7 @@ def add_to_turn_tail(
     se at resultatet er behandlet — se ``_render``."""
     added = False
     indhold, status = _claim_for_model_step_parts(
-        owner_user_id=owner_user_id, session_id=session_id, runde=runde,
+        owner_user_id=owner_user_id, session_id=session_id, runde=runde, run_id=run_id,
     )
     if indhold:
         opdater = getattr(tur_hale, "opdater_vedvarende", None)

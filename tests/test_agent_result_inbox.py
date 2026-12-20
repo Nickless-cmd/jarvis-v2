@@ -128,6 +128,7 @@ def test_visible_run_loop_claims_results_every_round_before_the_request():
         "owner_user_id": "run.user_id",
         "session_id": "run.session_id or ''",
         "runde": "_agentic_round + 1",
+        "run_id": "run.run_id",                                    # claim ejes af runnet (recovery)
     }
 
 

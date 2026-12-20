@@ -37,7 +37,10 @@ ASSIGNMENT_OPEN = frozenset({"queued", "active", "waiting"})
 # med INVALID_TRANSITION, og den eneste vej tilbage er at lyve om udfaldet.
 ASSIGNMENT_TERMINAL = frozenset({"completed", "failed", "cancelled", "timed_out", "declined"})
 RESULT_TYPE = "agent_result"
-DELIVERY_STATES = ("accepted", "delivered", "claimed_by_model_step", "acknowledged")
+#: Levering: pending (accepted/delivered) -> in flight (claimed_by_model_step)
+#: -> processed. ``acknowledged`` er brugerens separate kvittering.
+DELIVERY_STATES = ("accepted", "delivered", "claimed_by_model_step", "processed", "acknowledged")
+CLAIM_LEASE_SECONDS = 1800
 
 
 class ContractError(Exception):
@@ -149,6 +152,9 @@ def ensure_agent_contract_tables(conn: sqlite3.Connection) -> None:
     )
     _add_columns(conn, "agent_result_outbox", [
         ("claimed_by_run_id", "TEXT NOT NULL DEFAULT ''"),
+        ("claim_token", "TEXT NOT NULL DEFAULT ''"),
+        ("lease_expires_at", "TEXT NOT NULL DEFAULT ''"),
+        ("processed_checkpoint_id", "TEXT NOT NULL DEFAULT ''"),
     ])
 
     # Worktree-base hoerer til OPGAVEN, ikke til en global noegle. Maalt
@@ -634,6 +640,10 @@ def _signal_feed(assignment_id: str) -> None:
                        assignment_id, exc_info=True)
 
 
+def _lease_until(seconds: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
+
+
 def advance_delivery(*, message_id: str, owner_user_id: str, to_status: str) -> dict[str, Any]:
     """Flyt en terminalbesked fremad i leveringskæden. Kun fremad, kun ejeren."""
     if to_status not in DELIVERY_STATES:
@@ -662,40 +672,75 @@ def advance_delivery(*, message_id: str, owner_user_id: str, to_status: str) -> 
         "SELECT * FROM agent_result_outbox WHERE message_id=?", (message_id,)).fetchone())
 
 
-def release_stale_claims(*, older_than_seconds: int = 1800) -> dict[str, Any]:
-    """Frigiv claims hvis ejende tur døde før den kvitterede.
+def release_stale_claims(*, older_than_seconds: int = CLAIM_LEASE_SECONDS) -> dict[str, Any]:
+    """Crash-recovery: frigiv claims hvis lease er udløbet (ejeren er væk).
 
-    ``claim_pending_results`` flytter atomisk til ``claimed_by_model_step``, men
-    der findes ingen vej tilbage: dør turen (bruger-cancel, genstart, timeout)
-    mellem claim og ``acknowledge``, ligger leverancen fast for evigt. Målt
-    30/11-2026: 59 rækker, 57 af dem over seks timer gamle, fordelt på tre
-    afsluttede chatsessioner — de er hverken leverede eller kvitterede, altså
-    tabte.
-
-    Tilstanden går tilbage til ``accepted`` (»ulæst, kan hentes igen«) — ALDRIG
-    til ``acknowledged``. En kvittering er en erklæring om at resultatet er
-    læst, og det er det ikke. ``advance_delivery`` kan ikke gå baglæns med
-    vilje, så denne funktion skriver sin egen UPDATE; det er den eneste vej.
-
-    Aldersgrænsen er den sikre del: en levende tur kvitterer inden for sekunder,
-    så en claim der har ligget i 30 minutter har ingen ejer tilbage.
+    Kun ``claimed_by_model_step`` (in flight) frigives, til ``accepted`` —
+    ALDRIG til ``acknowledged``. ``processed`` og ``acknowledged`` er terminale
+    for levering og røres ikke. Et levende run fornyer sin lease hver runde
+    (``renew_leases``). Rækker claimet før lease-kolonnen fandtes har tom
+    lease og bedømmes på ``updated_at``.
     """
-    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=older_than_seconds)).isoformat()
+    nu = datetime.now(timezone.utc)
+    cutoff = (nu - timedelta(seconds=older_than_seconds)).isoformat()
     conn = _conn()
     conn.execute("BEGIN IMMEDIATE")
     try:
         cur = conn.execute(
-            "UPDATE agent_result_outbox SET delivery_status='accepted', updated_at=? "
-            "WHERE delivery_status='claimed_by_model_step' AND updated_at < ?",
-            (_now_iso(), cutoff))
+            "UPDATE agent_result_outbox SET delivery_status='accepted', claimed_by_run_id='', "
+            "claim_token='', lease_expires_at='', updated_at=? "
+            "WHERE delivery_status='claimed_by_model_step' AND "
+            "((lease_expires_at != '' AND lease_expires_at < ?) OR "
+            "(lease_expires_at = '' AND updated_at < ?))",
+            (_now_iso(), nu.isoformat(), cutoff))
         released = cur.rowcount or 0
         conn.commit()
     except BaseException:
         conn.rollback()
         raise
     if released:
-        logger.info("frigav %d foraeldede claims (aaldre end %ds)", released, older_than_seconds)
+        logger.info("frigav %d claims med udloebet lease", released)
     return {"released": released, "cutoff": cutoff}
+
+
+def renew_leases(*, claimed_by_run_id: str, lease_seconds: int = CLAIM_LEASE_SECONDS) -> int:
+    """Et levende run holder sine in-flight claims i live."""
+    if not claimed_by_run_id:
+        return 0
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "UPDATE agent_result_outbox SET lease_expires_at=? WHERE claimed_by_run_id=? "
+            "AND delivery_status='claimed_by_model_step'",
+            (_lease_until(lease_seconds), claimed_by_run_id))
+        n = int(cur.rowcount)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return n
+
+
+def commit_processed(*, claim_token: str, checkpoint_id: str) -> int:
+    """``in_flight -> processed``. Kun den der stadig holder claimet (token) kan
+    kvittere; et frigivet eller overtaget claim matcher intet. Idempotent."""
+    if not claim_token or not checkpoint_id:
+        return 0
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "UPDATE agent_result_outbox SET delivery_status='processed', "
+            "processed_checkpoint_id=?, lease_expires_at='', updated_at=? "
+            "WHERE claim_token=? AND delivery_status='claimed_by_model_step'",
+            (checkpoint_id, _now_iso(), claim_token))
+        n = int(cur.rowcount)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return n
 
 
 def list_pending_results(*, owner_user_id: str, origin_session_id: str) -> list[dict[str, Any]]:
@@ -1534,6 +1579,17 @@ def claimed_result_run_ids(*, owner_user_id: str, origin_session_id: str) -> lis
     return [str(r["claimed_by_run_id"]) for r in rows]
 
 
+def claim_tokens_for_run(*, claimed_by_run_id: str) -> list[tuple[str, str, str]]:
+    """``(claim_token, owner_user_id, origin_session_id)`` for et runs in-flight claims."""
+    if not claimed_by_run_id:
+        return []
+    rows = _conn().execute(
+        "SELECT DISTINCT claim_token, owner_user_id, origin_session_id FROM agent_result_outbox "
+        "WHERE claimed_by_run_id=? AND delivery_status='claimed_by_model_step'",
+        (claimed_by_run_id,)).fetchall()
+    return [(str(r["claim_token"]), str(r["owner_user_id"]), str(r["origin_session_id"])) for r in rows]
+
+
 def requeue_claimed_results(*, owner_user_id: str, origin_session_id: str,
                             claimed_by_run_id: str) -> int:
     """Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload."""
@@ -1544,7 +1600,8 @@ def requeue_claimed_results(*, owner_user_id: str, origin_session_id: str,
     try:
         cur = conn.execute(
             "UPDATE agent_result_outbox SET delivery_status='accepted', "
-            "claimed_by_run_id='', updated_at=? WHERE owner_user_id=? "
+            "claimed_by_run_id='', claim_token='', lease_expires_at='', "
+            "updated_at=? WHERE owner_user_id=? "
             "AND origin_session_id=? AND delivery_status='claimed_by_model_step' "
             "AND claimed_by_run_id=?",
             (_now_iso(), owner_user_id, origin_session_id, claimed_by_run_id),
@@ -1558,7 +1615,8 @@ def requeue_claimed_results(*, owner_user_id: str, origin_session_id: str,
 
 
 def claim_pending_results(*, owner_user_id: str, origin_session_id: str,
-                          claiming_run_id: str = "") -> list[dict[str, Any]]:
+                          claiming_run_id: str = "",
+                          lease_seconds: int = CLAIM_LEASE_SECONDS) -> list[dict[str, Any]]:
     """Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for
     netop denne ejer og session flyttes til `claimed_by_model_step` i ÉN
     transaktion og returneres. To samtidige kaldere deler dem aldrig."""
@@ -1572,11 +1630,13 @@ def claim_pending_results(*, owner_user_id: str, origin_session_id: str,
             "origin_session_id=? AND delivery_status IN ('accepted','delivered') "
             "ORDER BY created_at, message_id", (owner, session)).fetchall()
         now = _now_iso()
+        token = f"clm-{uuid.uuid4().hex}"
+        lease = _lease_until(lease_seconds)
         for r in rows:
             conn.execute("UPDATE agent_result_outbox SET delivery_status="
-                         "'claimed_by_model_step', claimed_by_run_id=?, updated_at=? "
-                         "WHERE message_id=?",
-                         (claiming_run_id, now, r["message_id"]))
+                         "'claimed_by_model_step', claimed_by_run_id=?, claim_token=?, "
+                         "lease_expires_at=?, updated_at=? WHERE message_id=?",
+                         (claiming_run_id, token, lease, now, r["message_id"]))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -1586,6 +1646,8 @@ def claim_pending_results(*, owner_user_id: str, origin_session_id: str,
         d = _row(r)
         d["delivery_status"] = "claimed_by_model_step"
         d["claimed_by_run_id"] = claiming_run_id
+        d["claim_token"] = token
+        d["lease_expires_at"] = lease
         out.append(d)
     return out
 

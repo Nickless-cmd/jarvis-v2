@@ -2829,6 +2829,7 @@ async def _stream_visible_run(
                         owner_user_id=run.user_id,
                         session_id=run.session_id or "",
                         runde=_agentic_round + 1,
+                        run_id=run.run_id,
                     )
                     try:
                         if _agentic_round >= 1 and _vf.agentic_lean_prompt_enabled():
@@ -6817,6 +6818,9 @@ async def _stream_visible_run(
         # Nedgraderingen FØRST, så skyggen ser den ENDELIGE beslutning og ikke
         # den optimistiske standard.
         _blev_nedgraderet = _outcome_state.downgrade_if_abandoned(_abort_kind)
+        # Agent-resultater er først behandlet når runnet er terminalt completed.
+        from core.services.agent_result_inbox import settle_run_claims
+        settle_run_claims(run_id=run.run_id, run_status=_outcome_state.status)
 
         try:
             from core.services.settlement_shadow import observe as _obs_settle

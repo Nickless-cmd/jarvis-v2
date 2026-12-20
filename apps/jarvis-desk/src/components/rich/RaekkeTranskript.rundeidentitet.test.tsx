@@ -305,24 +305,24 @@ describe('rundeuret i den aktive linje', () => {
 describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje', () => {
   const svarStart = { ...tekst(R(0), 'Mellembesked'), code_answer_start: true, code_answer_protocol: 1 } as ContentBlock
   const sene = (c: HTMLElement) => Array.from(c.querySelectorAll('.chat-flow-runde[data-plassering=efter] .rv-arbejdsrunde'))
-  it('sene runder bevarer hver deres plads og kun den sidste er aktiv', () => {
+  it('sene tekstløse runder deler én aktiv arbejdsstrækning', () => {
     const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
     const { container } = render(<FoldScenarie blocks={b} runtimeBlokke={b} streaming />)
-    expect(sene(container)).toHaveLength(2)
+    expect(sene(container)).toHaveLength(1)
     expect(sene(container).filter(r => r.hasAttribute('data-aktiv-runde'))).toHaveLength(1)
-    const sidste = sene(container)[1]!
+    const sidste = sene(container)[0]!
     expect(sidste).toHaveAttribute('data-aktiv-runde')
   })
-  it('når næste rundes kald kommer, bevares dens egen linje og titel', () => {
+  it('når næste tekstløse rundes kald kommer, opdateres den eksisterende linje', () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming />)
     const foerste = sene(container)[0]!
     expect(sene(container)).toHaveLength(1)
     const b = [...a, kald('c2', R(2), { status: 'running' })]
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
-    expect(sene(container)).toHaveLength(2)
+    expect(sene(container)).toHaveLength(1)
     expect(sene(container)[0]).toBe(foerste)
-    const naeste = sene(container)[1]!
+    const naeste = sene(container)[0]!
     expect(naeste).toHaveAttribute('data-aktiv-runde')
     expect(naeste.textContent).toContain('Læser side-opgaven')
   })

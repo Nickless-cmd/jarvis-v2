@@ -341,7 +341,10 @@ function gruppeNoegle(block: ContentBlock): string | undefined {
  *
  * `gruppeId` er den SEMANTISKE gruppe: serverens `roundKey` når den findes,
  * ellers `id`. To segmenter med samme `gruppeId` er samme runde, og et
- * `roundKey`-skift er den eneste måde en ny runde opstår. Det gør «præcis én
+ * `roundKey`-skift er den eneste måde en ny intern runde opstår. Sent arbejde
+ * kan dele en container på tværs af runder: den fælles arbejdsprojektion
+ * grupperer de uændrede blokke i synlige strækninger mellem mellemtekster.
+ * Det gør «præcis én
  * destination for hvert kanonisk element» strukturelt sandt i stedet for en
  * kontrol nogen skal huske at kalde.
  *
@@ -358,7 +361,6 @@ function byggSegmenter(
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
-  const vaerktoejsGrupper = new Set(blokke.filter(b => b?.type === 'tool_use').map(gruppeNoegle))
   // Rollen er projektionens afgørelse (Unified Round) — ingen lokal grænse-, fold- eller leveringsregel.
   const { rolleAt, placeringAt, udskudt } = rolleFraProjektion(blokke, phase, finalAnswerStarted)
   for (let index = 0; index < blokke.length; index += 1) {
@@ -377,15 +379,15 @@ function byggSegmenter(
     const forrigeBlok = sidste?.blokke[sidste.blokke.length - 1]
     const sammeLoefte = forrigeBlok?.type !== 'text' || block.type !== 'text'
       || forrigeBlok.delivery === block.delivery
-    // Gruppegrænsen: en RUNDE med `roundKey` hører kun sammen med et segment
-    // der bærer præcis samme nøgle. Besvarelser påvirkes ikke — svaret er
-    // ikke en runde, og dets blokke bærer ingen `roundKey`.
+    // Tidligt arbejde beholder rundens segment. Sent arbejde deler container,
+    // så den fælles arbejdsprojektion kan gruppere hele strækningen.
+    // Besvarelser påvirkes ikke.
     const sammeGruppe = rolle !== 'runde' || !rk || sidste?.gruppeId === rk
-      // Trailing thinking belongs inside the preceding visual work round.
-      // If its own tool arrives, retain that tool round's separate identity.
-      || (block.type === 'thinking' && !vaerktoejsGrupper.has(rk)
-        && plassering === 'efter' && sidste?.plassering === 'efter'
-        && sidste.blokke.some(b => b.type === 'tool_use'))
+      // Sent arbejde skal nå den fælles arbejdsgruppering samlet. Splittes
+      // containeren ved hvert modelkald, kan Arbejdsforloeb ikke samle runder
+      // uden mellemtekst. Blokkenes roundKey bevares; synteser opdeler stadig
+      // strækningen i den eksisterende projektion, på deres oprindelige plads.
+      || (plassering === 'efter' && sidste?.plassering === 'efter' && sidste.slags === 'runde')
     if (sidste && sidste.slags === rolle && (rolle !== 'runde' || sidste.plassering === plassering) && sammeLoefte && sammeGruppe) {
       // Et segment der allerede har en id beholder den. `skillFlade` bliver
       // præpendet af `liveChatBlokke` og smelter sammen med det første

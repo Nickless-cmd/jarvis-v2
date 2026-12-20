@@ -148,6 +148,17 @@ def test_cli_is_owner_only_and_quota_refusal_falls_back(pol, monkeypatch):
     assert exhausted["rejected"][0]["reason"].startswith("quota:")
 
 
+def test_codex_unsupported_model_is_rejected_by_route_policy(pol):
+    pol.cands(PREMIUM)
+    requested = "codex-cli/gpt-5.4"
+    with pytest.raises(pol.P_.ModelUnavailable) as exc:
+        pol.route(BJORN, requested_model=requested, hard=True)
+    assert exc.value.reasons[0]["reason"] == "model:ikke_understoettet_af_chatgpt_konto"
+    soft = pol.route(BJORN, requested_model=requested)
+    assert soft["route_source"] == "agent_pool"
+    assert all(c["provider"] != "codex-cli" for c in soft["candidates"])
+
+
 @pytest.mark.parametrize("cli", ["claude-cli", "codex-cli", "agy-cli"])
 def test_every_cli_provider_can_be_chosen_explicitly_with_a_filled_pool(pol, monkeypatch, cli):
     """Målt 2/12-2026: `agy-cli` stod i OWNER_ONLY-grenen, som afviser med

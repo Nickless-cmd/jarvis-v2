@@ -122,6 +122,34 @@ def test_cli_non_quota_failure_stays_a_backend_failure():
     assert exc.provider_status == "failed"
 
 
+def test_codex_failure_prefers_terminal_error_over_stderr():
+    from core.services.agent_cli_backend import _cli_failure
+
+    stdout = json.dumps({"type": "turn.failed", "error": {
+        "message": "model_not_found: gpt-5.4 is not supported"}})
+    exc = _cli_failure("codex-cli", 1, stdout, "WARNING: unrelated startup warning")
+    assert "model_not_found" in str(exc)
+    assert exc.error_code == "CLI_BACKEND_FAILED"
+
+
+def test_codex_failure_preserves_stderr_when_no_terminal_error():
+    from core.services.agent_cli_backend import _cli_failure
+
+    exc = _cli_failure("codex-cli", 1, '{"type":"thread.started"}', "invalid option")
+    assert "invalid option" in str(exc)
+
+
+def test_codex_rejects_account_unsupported_model_before_quota(monkeypatch):
+    import core.services.agent_cli_backend as b
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/codex")
+    monkeypatch.setattr("core.services.dispatch_quota.quota_preflight",
+                        lambda backend, model: {"allow": True, "reason": ""})
+    assert b.admission_reason("codex-cli", "gpt-5.4") == "model:ikke_understoettet_af_chatgpt_konto"
+    assert b.admission_reason("codex-cli", "default") == ""
+    assert b.admission_reason("agy-cli", "gpt-5.4") == ""
+
+
 def test_spawn_env_baerer_det_levende_claude_token(monkeypatch):
     """Headless `claude -p` autentificerer via CLAUDE_CODE_OAUTH_TOKEN, ikke credentials-filen.
 

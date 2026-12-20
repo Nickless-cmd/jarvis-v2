@@ -109,22 +109,20 @@ def _invalidate_quota_cache(provider: str) -> None:
 
 
 def _cli_failure(provider: str, returncode: int, stdout: str, stderr: str) -> CliBackendError:
-    detail = (stderr or stdout or "ukendt CLI-fejl").strip()[-2000:]
-    if _is_quota_failure_text(detail):
-        return CliBackendError(
-            f"{provider} har opbrugt eller ramt sin kvote: {detail}",
-            error_code="CLI_QUOTA_EXHAUSTED",
-            error_phase="provider",
-            provider_status="quota_exhausted",
-        )
-    if stderr and stdout and _is_quota_failure_text(stdout[-2000:]):
-        stdout_detail = stdout.strip()[-2000:]
-        return CliBackendError(
-            f"{provider} har opbrugt eller ramt sin kvote: {stdout_detail}",
-            error_code="CLI_QUOTA_EXHAUSTED",
-            error_phase="provider",
-            provider_status="quota_exhausted",
-        )
+    terminal = (
+        _codex_terminal_failure(stdout, require_completion=False)
+        if provider == "codex-cli" else None
+    )
+    details = [terminal, stderr.strip()[-2000:], stdout.strip()[-2000:]]
+    for candidate in details:
+        if candidate and _is_quota_failure_text(candidate):
+            return CliBackendError(
+                f"{provider} har opbrugt eller ramt sin kvote: {candidate}",
+                error_code="CLI_QUOTA_EXHAUSTED",
+                error_phase="provider",
+                provider_status="quota_exhausted",
+            )
+    detail = next((candidate for candidate in details if candidate), "ukendt CLI-fejl")
     return CliBackendError(f"{provider} sluttede med {returncode}: {detail}")
 
 
@@ -611,6 +609,11 @@ def admission_reason(provider: str, model: str = "") -> str:
     uden modellen maalte preflighten Gemini-vinduerne ogsaa for en dispatch
     der kører en Claude-model — og afviste den paa et vindue den ikke rører.
     """
+    # ChatGPT-kontoen afviste denne model med model_not_found i
+    # run-284c5d99f16e4fff (20/12-2026). Afvis før dispatch og bevar det
+    # eksplicitte modelkrav, så policyen kan vælge fallback eller melde afslag.
+    if provider == "codex-cli" and model.strip().lower() == "gpt-5.4":
+        return "model:ikke_understoettet_af_chatgpt_konto"
     if not resolve_executable(provider):
         return "cli_ikke_installeret"
     from core.services.dispatch_quota import quota_preflight
@@ -1084,7 +1087,7 @@ def _codex_tool_items(
     return tool_uses, tool_results
 
 
-def _codex_terminal_failure(stdout: str) -> str | None:
+def _codex_terminal_failure(stdout: str, *, require_completion: bool = True) -> str | None:
     """Terminal fejl i ``codex exec --json``, eller ``None``.
 
     Exit-koden alene er ikke nok. Codex kan afslutte processen med 0 mens turen
@@ -1135,7 +1138,7 @@ def _codex_terminal_failure(stdout: str) -> str | None:
         fejl_på_vejen.append(tekst)
     if fejl_på_vejen and not så_vi_completed:
         return f"uafsluttet tur — {fejl_på_vejen[0]}"
-    if not så_vi_completed:
+    if require_completion and not så_vi_completed:
         return "uafsluttet tur — mangler turn.completed"
     return None
 

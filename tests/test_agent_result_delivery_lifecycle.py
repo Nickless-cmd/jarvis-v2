@@ -142,3 +142,39 @@ def test_the_visible_run_passes_its_run_id_and_settles_in_finally():
     finals = [s for t in ast.walk(tree) if isinstance(t, ast.Try) for s in t.finalbody]
     assert any(getattr(n.func, "id", "") == "settle_run_claims"
                for s in finals for n in ast.walk(s) if isinstance(n, ast.Call))
+
+
+def test_advance_delivery_rejects_processed_without_checkpoint(k):
+    k.settle("a1")
+    mid = _row(k)["message_id"]
+    with pytest.raises(k.ContractError, match="processed"):
+        k.advance_delivery(message_id=mid, owner_user_id=O, to_status="processed")
+    assert _row(k)["delivery_status"] == "accepted"
+    _claim("run-1")
+    with pytest.raises(k.ContractError, match="processed"):
+        k.advance_delivery(message_id=mid, owner_user_id=O, to_status="processed")
+    assert _row(k)["delivery_status"] == "claimed_by_model_step"
+    assert k.commit_processed(claim_token=_row(k)["claim_token"], checkpoint_id="cp") == 1
+    assert _row(k)["processed_checkpoint_id"] == "cp"
+
+
+def test_render_failure_releases_only_new_claims_before_settlement(k, monkeypatch):
+    from core.services import agent_result_inbox as inbox
+
+    k.settle("a1")
+    assert "agent_id=a1" in _claim("run-1")
+    k.settle("a2")
+
+    def fail_render(*args, **kwargs):
+        raise ValueError("render failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(inbox, "_render", fail_render)
+        assert _claim("run-1") == ""
+
+    _settle("run-1", "completed")
+    states = {m["sender_agent_id"]: m["delivery_status"] for m in
+              k._conn().execute("SELECT sender_agent_id, delivery_status FROM agent_result_outbox")}
+    assert states == {"a1": "processed", "a2": "accepted"}
+    assert "agent_id=a2" in _claim("run-2")
+    assert _claim("run-3") == ""

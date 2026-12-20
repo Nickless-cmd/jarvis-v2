@@ -88,6 +88,7 @@ def _claim_for_model_step_parts(
     session = (session_id or "").strip()
     if not owner or not session:
         return "", ""
+    claimed = []
     try:
         from core.runtime import db_agent_approvals as appr
         from core.runtime import db_agent_contract as c
@@ -111,6 +112,14 @@ def _claim_for_model_step_parts(
         return "\n\n".join(parts), state
     except Exception:
         logger.warning("kunne ikke claime agent-resultater for session %s", session, exc_info=True)
+        if claimed:
+            try:
+                # Alle beskeder fra dette claim-kald deler token. Tidligere
+                # runders leverede claims skal fortsat kunne afregnes.
+                c.release_claim(claim_token=claimed[0]["claim_token"])
+            except Exception:
+                logger.warning("kunne ikke frigive agent-claim for session %s", session, exc_info=True)
+                raise
         return "", ""
 
 

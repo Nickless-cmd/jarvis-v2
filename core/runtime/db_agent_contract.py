@@ -646,6 +646,8 @@ def _lease_until(seconds: int) -> str:
 
 def advance_delivery(*, message_id: str, owner_user_id: str, to_status: str) -> dict[str, Any]:
     """Flyt en terminalbesked fremad i leveringskæden. Kun fremad, kun ejeren."""
+    if to_status == "processed":
+        raise ContractError("INVALID_TRANSITION", "processed kræver commit_processed med claim-token og checkpoint")
     if to_status not in DELIVERY_STATES:
         raise ContractError("INVALID_TRANSITION", to_status)
     conn = _conn()
@@ -735,6 +737,27 @@ def commit_processed(*, claim_token: str, checkpoint_id: str) -> int:
             "processed_checkpoint_id=?, lease_expires_at='', updated_at=? "
             "WHERE claim_token=? AND delivery_status='claimed_by_model_step'",
             (checkpoint_id, _now_iso(), claim_token))
+        n = int(cur.rowcount)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return n
+
+
+def release_claim(*, claim_token: str) -> int:
+    """Frigiv præcis det claim, som ikke kunne leveres til modellen."""
+    if not claim_token:
+        return 0
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "UPDATE agent_result_outbox SET delivery_status='accepted', claimed_by_run_id='', "
+            "claim_token='', lease_expires_at='', updated_at=? "
+            "WHERE claim_token=? AND delivery_status='claimed_by_model_step'",
+            (_now_iso(), claim_token),
+        )
         n = int(cur.rowcount)
         conn.commit()
     except BaseException:

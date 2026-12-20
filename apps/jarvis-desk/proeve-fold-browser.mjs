@@ -117,7 +117,7 @@ async function koerMode(navn, sessionId, erKode) {
         stats.requests.push({ url, method: args[1]?.method || 'GET' })
         const reader = response.body.getReader(), decoder = new TextDecoder()
         let seen = '', failNext = false
-        return new Response(new ReadableStream({
+        return new Response(new window.ReadableStream({
           async pull(controller) {
             if (failNext) {
               void reader.cancel().catch(() => {})

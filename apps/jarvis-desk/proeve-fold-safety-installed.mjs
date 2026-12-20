@@ -60,9 +60,9 @@ try {
     const url = String(args[0])
     if (!/\/chat\/(stream\/v2|runs\/[^/]+\/subscribe)/.test(url) || !response.body || !response.ok) return response
     stats.requests.push({ url, method: args[1]?.method || 'GET' })
-    const reader = response.body.getReader(), decoder = new TextDecoder(), encoder = new TextEncoder()
+    const reader = response.body.getReader(), decoder = new TextDecoder(), encoder = new window.TextEncoder()
     let pending = '', failNext = false
-    return new Response(new ReadableStream({
+    return new Response(new window.ReadableStream({
      async pull(controller) {
       if (failNext) { void reader.cancel().catch(() => {}); controller.error(new TypeError('Acceptance transport interruption')); return }
       for (;;) {
@@ -111,7 +111,7 @@ try {
   await page.evaluate(initialize, {sid,mode})
   if (!await page.evaluate(()=>!!window.__safety)) throw new Error('Probe instrumentation unavailable')
   const dir = join(out, mode); mkdirSync(dir, { recursive: true }); frames = []; recording = true
-  captureLoop = (async () => { while (recording) { const t = performance.now(); try { const file = join(dir, `${String(frames.length).padStart(6,'0')}.png`); await page.screenshot({path:file}); frames.push({file,t}) } catch {} await new Promise(r=>setTimeout(r,150)) } })()
+  captureLoop = (async () => { while (recording) { const t = performance.now(); try { const file = join(dir, `${String(frames.length).padStart(6,'0')}.png`); await page.screenshot({path:file}); frames.push({file,t}) } catch { /* Window may navigate between capture frames. */ } await new Promise(r=>setTimeout(r,150)) } })()
   await page.locator('textarea').first().fill(prompt); await page.locator('textarea').first().press('Enter')
   await page.waitForFunction(() => document.querySelector('.chat-flow-answer')?.textContent?.includes('TEST-FAERDIG'), null, {timeout: 300000})
   await page.waitForFunction(() => [...document.querySelectorAll('.msg-block')].some(e => e.getAttribute('data-rail-id')?.startsWith('message-') && e.textContent?.includes('TEST-FAERDIG')), null, {timeout: 60000})
@@ -158,7 +158,7 @@ try {
   console.log(mode, 'completed', 'breaks='+data.breaks, 'suppressed='+data.suppressed)
  }
 } catch (error) {
- try { writeFileSync(join(out,'failure.json'), JSON.stringify({error:String(error), url:page.url(), text:await page.locator('body').innerText(), stats:await page.evaluate(()=>window.__safety)},null,2)); await page.screenshot({path:join(out,'failure.png')}) } catch {}
+ try { writeFileSync(join(out,'failure.json'), JSON.stringify({error:String(error), url:page.url(), text:await page.locator('body').innerText(), stats:await page.evaluate(()=>window.__safety)},null,2)); await page.screenshot({path:join(out,'failure.png')}) } catch { /* Preserve the original probe failure if diagnostics fail. */ }
  throw error
 } finally {
  recording = false; if (captureLoop) await captureLoop.catch(()=>{})

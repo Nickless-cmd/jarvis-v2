@@ -31,7 +31,7 @@ def test_intermediate_synthesis_has_a_tight_meaningful_budget() -> None:
     contract = workflow_narration_contract()
     lo, hi = SYNTHESIS_TARGET_CHARS
 
-    assert (lo, hi, SYNTHESIS_MAX_CHARS) == (90, 150, 180)
+    assert (lo, hi, SYNTHESIS_MAX_CHARS) == (200, 300, 350)
     assert synthesis_limits() in contract
     assert "2–3 rendered lines" not in contract, "det gamle linjetal er tilbage som konkurrerende regel"
     assert "materially new" in contract

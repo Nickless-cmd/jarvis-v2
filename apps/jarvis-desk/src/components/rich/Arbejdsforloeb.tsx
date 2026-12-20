@@ -25,6 +25,7 @@ import { MarkdownRenderer } from './MarkdownRenderer'
 import { useFoldPosition } from './useFoldPosition'
 import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeUr } from '../feedback/RullendeTal'
+import { synthesisPreview } from '../../lib/synthesisPreview'
 import { useCodeCollapsePresence } from './useCodeCollapsePresence'
 
 /** Første linje af en tanke — resten ligger i kroppen. */
@@ -92,13 +93,14 @@ function DiffStat({ add, del }: { add: number; del: number }) {
   )
 }
 
-const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn, streamIndex }: {
-  tekst: string; streaming: boolean; hale?: boolean
+const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn, streamIndex, visHeleSynteser }: {
+  tekst: string; streaming: boolean; hale?: boolean; visHeleSynteser?: boolean
   /** Sektionens eksisterende blok-identitet fra `raekkeModel.noegle` — se
    *  `MarkdownRenderer.blokId`. Uden den deler alle synteser nøglen «md». */
   blokId?: string; ackTurn?: string; streamIndex?: number
 }) {
-  return <div className="rv-mellem"><MarkdownRenderer text={tekst} streaming={streaming} hale={hale} bevarBlokke blokId={blokId} ackTurn={ackTurn} streamIndex={streamIndex} /></div>
+  const shown = visHeleSynteser ? tekst : synthesisPreview(tekst)
+  return <div className="rv-mellem" data-synthesis-truncated={shown !== tekst ? 'true' : undefined}><MarkdownRenderer text={shown} streaming={streaming} hale={hale} bevarBlokke blokId={blokId} ackTurn={ackTurn} streamIndex={streamIndex} /></div>
 })
 
 function Raekke({
@@ -508,8 +510,9 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false }: {
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
+  visHeleSynteser?: boolean
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
   /** Ejer denne visning den aktive rundelinje?
@@ -550,7 +553,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
       && !!e.blok.roundKey && e.blok.roundKey === aktivRundeKey))
   const sidsteRunde = sections.findLastIndex(section => section.slags === 'runde')
   return <>{sections.map((section, index) => {
-    if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} blokId={section.noegle} ackTurn={section.ackTurn} streamIndex={section.streamIndex} />
+    if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} visHeleSynteser={visHeleSynteser} streaming={streaming} hale={hale} blokId={section.noegle} ackTurn={section.ackTurn} streamIndex={section.streamIndex} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
       streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     const erAktiv = aktivLinje && index === (aktivSektion >= 0 ? aktivSektion : sidsteRunde)

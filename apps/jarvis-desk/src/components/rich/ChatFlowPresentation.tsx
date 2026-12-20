@@ -398,10 +398,10 @@ export function ChatFlowPresentation({
   // «Tænkte»/«Arbejdet» når den er færdig, «Afbrudt» og «Fejlede» som de to
   // terminale. Fire tilstande, ét element.
   //
-  // Persisteret historik uden runder får stadig intet hoved: dér ville der
-  // stå et resultat på en tur der ikke har noget at folde ud, og `harRunder`
-  // er den ærlige grænse mellem «denne tur har et forløb» og «den har ikke».
-  const visTurhoved = (turenKoerer && !synligProjektion.onlyThinking)
+  // Arbejdssynteser skal også kunne udfoldes i gemt historik uden værktøjskald.
+  // Et rent slutsvar uden arbejde får fortsat intet tomt turhoved.
+  const harTidligSyntese = foldWork.some(block => block.type === 'text' && block.text.trim().length > 0)
+  const visTurhoved = harTidligSyntese || (turenKoerer && !synligProjektion.onlyThinking)
     || harRunder
     || harUafsluttetArbejde
     || model.hovedTilstand === 'afbrudt'
@@ -410,7 +410,7 @@ export function ChatFlowPresentation({
   // lå den inde i hovedets fragment, forsvandt den sammen med det hoved den
   // skulle overlevere til (målt 14/11-2026: `.rv-tur` var barn af samme gren,
   // og hele fragmentet var betinget af `visTurhoved`).
-  const visArbejdsgruppe = turenKoerer || harRunder || harUafsluttetArbejde || synligProjektion.onlyThinking
+  const visArbejdsgruppe = harTidligSyntese || turenKoerer || harRunder || harUafsluttetArbejde || synligProjektion.onlyThinking
   // ÉN gate — samme form som code mode (`RaekkeTranskript.tsx:434/449/469`).
   //
   // Bjørn 22/10-2026, fjerde runde: «ja gør som i code mode.. det virker». Jeg
@@ -546,7 +546,7 @@ export function ChatFlowPresentation({
             knapRef={turHovedRef}
             skjult={!harFoldet}
             aaben={aaben}
-            foldbar={harArbejde || harUafsluttetArbejde}
+            foldbar={harTidligSyntese || harArbejde || harUafsluttetArbejde}
             koerer={arbejdeKoerer}
             /* Uret er ikke bundet til `streaming` (14/11-2026): hovedet er
                turens RESULTAT og findes først når turen er slut — netop dér
@@ -636,7 +636,7 @@ export function ChatFlowPresentation({
                 og maling af undertræet over. */}
             {foldWork.length > 0 && detailsMounted ? (
               <div className="chat-flow-work-details raekkevisning">
-                <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer}
+                <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
                   rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
                   aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder} />
               </div>

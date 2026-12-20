@@ -155,11 +155,11 @@ it.each(['chat', 'code'] as const)('bevarer en lang syntese mens den næste endn
   pacing.shown = [tool, synthesis]
   const { container, rerender } = render(<MessageRow {...props} blocks={[tool, synthesis]} />)
   const node = container.querySelector('.rv-mellem')!
-  expect(node).toHaveTextContent(synthesis.text.trim())
+  expect(node).toHaveTextContent(synthesis.text.slice(0, 350).trim())
   pacing.shown = [tool, synthesis, next, empty]
   rerender(<MessageRow {...props} blocks={[tool, synthesis, next, empty]} />)
   expect(container.querySelector('.rv-mellem')).toBe(node)
-  expect(node).toHaveTextContent(synthesis.text.trim())
+  expect(node).toHaveTextContent(synthesis.text.slice(0, 350).trim())
 })
 
 it.each(['chat', 'code'] as const)('tegner en syntese kun én gang når arbejdet foldes i %s', presentation => {

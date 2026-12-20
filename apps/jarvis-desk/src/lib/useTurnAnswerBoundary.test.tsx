@@ -22,3 +22,14 @@ it('does not pin an answer that the pacing frontier has not reached', () => {
   view.rerender({ source: changed, visible: changed })
   expect(answerBoundaryIndex(view.result.current.blocks)).toBe(-1)
 })
+it('never moves an observed boundary backwards when reconnect metadata stamps earlier work', () => {
+  const blocks = [text('early', { phase: 'commentary', code_answer_protocol: 1 }), text('locked', { code_answer_start: true })]
+  const view = renderHook(({ source }) => useTurnAnswerBoundary('backward-lock', source, source, 'saved-backward-lock'), { initialProps: { source: blocks } })
+  const conflict = [text('early', { phase: 'final_answer', code_answer_start: true, delivery: 'terminal' }), ...blocks.slice(1)]
+  view.rerender({ source: conflict })
+  expect(answerBoundaryIndex(view.result.current.blocks)).toBe(1)
+  expect(conflict[0]).toMatchObject({ code_answer_start: true, delivery: 'terminal' })
+  view.unmount()
+  const saved = renderHook(() => useTurnAnswerBoundary('saved-backward-lock', conflict, conflict))
+  expect(answerBoundaryIndex(saved.result.current.blocks)).toBe(1)
+})

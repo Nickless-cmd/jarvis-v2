@@ -171,7 +171,10 @@ def test_answer_start_is_declared_independently_of_text_length():
         text = _output_discipline_instruction(strength=strength)
         assert "[[jarvis:answer]]" in text
         assert "NOT turn end" in text
-        assert "at most 350 characters" not in text
+        assert "work preview shows at most 350 characters" in text
+        boundary_rule = text.split("- Immediately BEFORE")[1].split("- Your terminal")[0]
+        assert "350" not in boundary_rule
+        assert "regardless of answer length" in boundary_rule
 
 
 def test_markoeren_er_uigenkaldelig_og_kan_ikke_saettes_igen():

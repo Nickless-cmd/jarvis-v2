@@ -16,6 +16,9 @@ export function hasRuntimeAnswerContract(blocks: readonly ContentBlock[]): boole
     && (b.code_answer_protocol === 1 || b.code_answer_start || b.delivery === 'terminal' || !!b.roundKey))
 }
 
+/** Shared secondary fold rule: a block's authoritative answer/delivery stamp
+ * remains sufficient when the separate system fold signal is absent. Never
+ * infer this live boundary from prose length or a heuristic round phase. */
 export function answerBoundaryIndex(blocks: readonly ContentBlock[]): number {
   const runtime = hasRuntimeAnswerContract(blocks)
   return blocks.findIndex(b => b?.type === 'text'

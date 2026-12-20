@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/find_tidsbomber.py`
+_Find tests der går i stykker af sig selv når kalenderen skrider._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
+| function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
+
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
 
@@ -448,17 +456,4 @@ _A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
 | function | `armdata` | `(db, *, dage=…, procent=…, siden=…)` | {arm: {ud, raeson, runs, runder, pr_dag}} — kilden BAADE CLI og monitor laeser. | [src](../../../scripts/maal_raesonnering_ab.py#L55) |
 | function | `runder_pr_run_pr_dag` | `(arm, *, min_runs=…)` | Dagsserien for én arm. Dage med for faa runs udelades — én run paa en | [src](../../../scripts/maal_raesonnering_ab.py#L104) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_raesonnering_ab.py#L115) |
-
-## `scripts/maal_synteser.py`
-_Mål formen på mellemregningerne — referat eller beslutning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Maaling` | `` | — | [src](../../../scripts/maal_synteser.py#L74) |
-| method | `Maaling.som_dict` | `(self)` | — | [src](../../../scripts/maal_synteser.py#L82) |
-| function | `_foerste_saetning` | `(text)` | — | [src](../../../scripts/maal_synteser.py#L95) |
-| function | `klassificer` | `(text)` | `referat`, `beslutning` eller `ukendt` — heuristik på første sætning. | [src](../../../scripts/maal_synteser.py#L103) |
-| function | `_mellemregninger` | `(limit, siden)` | Tekstblokke der ligger FØR et værktøjskald — samme definition som Desk. | [src](../../../scripts/maal_synteser.py#L117) |
-| function | `maal` | `(tekster)` | — | [src](../../../scripts/maal_synteser.py#L148) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_synteser.py#L163) |
 

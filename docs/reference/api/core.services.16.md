@@ -2,6 +2,71 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_projektion.py`
+_Read-only operatør-/headless-projektion af flade-telemetrien._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sikkert` | `(navn, fn, *args)` | — | [src](../../../core/services/flade_projektion.py#L14) |
+| function | `projektion` | `(dage=…)` | — | [src](../../../core/services/flade_projektion.py#L21) |
+
+## `core/services/flade_render_ack_state.py`
+_Bounded, process-local state for the default-off client render pilot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_read_flag` | `()` | — | [src](../../../core/services/flade_render_ack_state.py#L22) |
+| function | `enabled` | `()` | The pilot is off unless explicitly enabled; read errors fail closed. | [src](../../../core/services/flade_render_ack_state.py#L31) |
+| function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L40) |
+| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L47) |
+| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L53) |
+| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L59) |
+| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L65) |
+| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L69) |
+| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L76) |
+| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L91) |
+| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L101) |
+| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L119) |
+| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L128) |
+| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L151) |
+| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L166) |
+| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L193) |
+| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L205) |
+| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L227) |
+| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L247) |
+| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L252) |
+| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L256) |
+
+## `core/services/flade_repair.py`
+_Bounded flade-repair for Chat Mode (side-41673c3b7e)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tabel_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L34) |
+| function | `_stats_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L60) |
+| function | `reparer_flade` | `(text, *, scope=…)` | Returnér ``text`` + højst én flade-blok, ellers ``text`` uændret. | [src](../../../core/services/flade_repair.py#L75) |
+
+## `core/services/flade_revision.py`
+_G5 lag 1: durable flade-revisioner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RevisionFejl` | `` | Ugyldig revision — afvises før den når disken. | [src](../../../core/services/flade_revision.py#L72) |
+| class | `RevisionKonflikt` | `` | Klientens forventede grundlag er ikke længere det nyeste. | [src](../../../core/services/flade_revision.py#L76) |
+| class | `RevisionUtilgaengelig` | `` | The authoritative history could not be safely read or written. | [src](../../../core/services/flade_revision.py#L85) |
+| class | `FladeRevision` | `` | Én nummereret tilstand af en flade, med sin oprindelse. | [src](../../../core/services/flade_revision.py#L90) |
+| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L107) |
+| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L122) |
+| function | `flade_identitet` | `(typ, binds, *, session_id, besked_id, instans=…)` | Stabil, host-genereret identitet for én konkret flade-instans. | [src](../../../core/services/flade_revision.py#L140) |
+| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L192) |
+| function | `_valider_spec` | `(spec)` | Et helt flade-snapshot, eller ``None`` når formen ikke er ændret. | [src](../../../core/services/flade_revision.py#L226) |
+| function | `_historik` | `(post)` | Reject damaged nested history rather than silently deleting or hiding it. | [src](../../../core/services/flade_revision.py#L265) |
+| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L287) |
+| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate, session_id, besked_id, instans=…, expected_base_revision=…, spec=…)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L309) |
+| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L410) |
+| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L418) |
+| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L428) |
+
 ## `core/services/flade_revision_authority.py`
 _Revision scope pilot: verify the current principal and assistant source._
 
@@ -59,6 +124,17 @@ _Server-side tæller for degraderede ``jarvis-ui``-flader._
 | function | `noter_fra_guard` | `(*, foer, efter, aendringer, run_id=…)` | Omsæt guardens ændringsliste til tællerlinjer. | [src](../../../core/services/flade_server_taeller.py#L149) |
 | function | `taelling` | `(dage=…)` | Aggregér de seneste ``dage`` dage: pr. dag og pr. udfald, plus top-fejl. | [src](../../../core/services/flade_server_taeller.py#L184) |
 | function | `daekning` | `(dage=…)` | Andelen af Jarvis' svar der bærer en ``jarvis-ui``-flade. | [src](../../../core/services/flade_server_taeller.py#L239) |
+
+## `core/services/flade_shared.py`
+_Optional composition bindings, validated by the authoritative UI guard._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_finite` | `(value)` | — | [src](../../../core/services/flade_shared.py#L11) |
+| function | `_name` | `(value)` | — | [src](../../../core/services/flade_shared.py#L15) |
+| function | `_number` | `(expr, values)` | — | [src](../../../core/services/flade_shared.py#L19) |
+| function | `shared_error` | `(data)` | — | [src](../../../core/services/flade_shared.py#L30) |
+| function | `_validate` | `(data)` | — | [src](../../../core/services/flade_shared.py#L40) |
 
 ## `core/services/flade_stream_gate.py`
 _Flade-frigivelsesgate — én autoritativ præsentationskontrakt på udgangen._
@@ -457,75 +533,4 @@ _Track 2 — SHADOW-kørsel af de sovende post_output-gates._
 | function | `_shadow_enabled` | `()` | True medmindre gate_kernel.shadow er EKSPLICIT slået fra. Fail-open til ON | [src](../../../core/services/gate_shadow.py#L104) |
 | function | `_resolve` | `(mod_path, fn_attr)` | — | [src](../../../core/services/gate_shadow.py#L114) |
 | function | `run_post_output_shadow` | `(ctx)` | Kør de 5 sovende gates i SKYGGE via central().decide. | [src](../../../core/services/gate_shadow.py#L119) |
-
-## `core/services/gate_skill.py`
-_Skill-Safety-cluster gate 🔒 — graderet SECURITY-gate for skill-indholds-scanning_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `skill_gate` | `(ctx)` | Scan skill-indhold via skill_scanner; returnér graderet Verdict. | [src](../../../core/services/gate_skill.py#L29) |
-| class | `SkillScanVerdict` | `` | ScanResult-lignende facade så call-sites er near-drop-in. | [src](../../../core/services/gate_skill.py#L48) |
-| method | `SkillScanVerdict.as_dict` | `(self)` | — | [src](../../../core/services/gate_skill.py#L55) |
-| function | `_decide` | `(ctx)` | Route gennem Centralen (SECURITY, fail-CLOSED). Central-katastrofe → kør gaten | [src](../../../core/services/gate_skill.py#L59) |
-| function | `check_skill_scan` | `(content)` | Scan skill-indhold gennem Centralen. Returnér ScanResult-lignende facade. | [src](../../../core/services/gate_skill.py#L74) |
-
-## `core/services/gate_truth.py`
-_Unified TruthGate (cluster B). Smelter Truth-klyngens tre homogene Verdict-gates_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `truth_gate` | `(ctx)` | Kør de tre Truth-checks på samme ctx og kombinér til ét Verdict. | [src](../../../core/services/gate_truth.py#L17) |
-| function | `register_truth_nerve` | `(central)` | Registrér den unified TruthGate som post_output-nerve i Centralen. | [src](../../../core/services/gate_truth.py#L33) |
-
-## `core/services/gate_verdict_ledger.py`
-_Gate-verdict-ledger — in-memory akkumulator + batchet flush til persistent tabel._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `record` | `(nerve, cluster, decision, reason=…)` | Akkumulér ét verdict in-memory. Billig, låst, kaster ALDRIG. | [src](../../../core/services/gate_verdict_ledger.py#L27) |
-| function | `_drain` | `()` | Snapshot + nulstil akkumulatoren under lås. Returnerer delta-liste til UPSERT. | [src](../../../core/services/gate_verdict_ledger.py#L53) |
-| function | `_requeue` | `(deltas)` | Læg ubekræftede deltas TILBAGE i akkumulatoren (merge-forward), så en fejlet flush | [src](../../../core/services/gate_verdict_ledger.py#L67) |
-| function | `flush` | `()` | Skriv akkumulerede deltas til den persistente tabel. Returnerer antal rækker rørt. | [src](../../../core/services/gate_verdict_ledger.py#L100) |
-| function | `summary` | `()` | Aggregeret verdict-fordeling pr. nerve fra den persistente tabel (survives restart). | [src](../../../core/services/gate_verdict_ledger.py#L125) |
-
-## `core/services/ghost_networks.py`
-_Ghost Networks — spor af mønstre der holdt op med at være aktive._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kernen` | `(navn)` | Skaer kildens praefiks fra: «Private inner note: X» -> «X». | [src](../../../core/services/ghost_networks.py#L70) |
-| function | `_load` | `()` | — | [src](../../../core/services/ghost_networks.py#L82) |
-| function | `_save` | `(spoegelser)` | — | [src](../../../core/services/ghost_networks.py#L92) |
-| function | `_henfald` | `(doede_ved)` | Alderen som henfald. Var 0.0 og blev aldrig opdateret. | [src](../../../core/services/ghost_networks.py#L96) |
-| function | `archive_dead_nodes` | `(node_ids, slags=…, doede_ved=…)` | Arkiver doede moenstre. Giver antallet der var nye. | [src](../../../core/services/ghost_networks.py#L106) |
-| function | `_med_henfald` | `()` | Spoegelserne med deres AKTUELLE henfald — beregnet, ikke gemt. | [src](../../../core/services/ghost_networks.py#L129) |
-| function | `tick` | `(_seconds=…)` | Hjerteslags-krog: saml de moenstre der er doet siden sidst. | [src](../../../core/services/ghost_networks.py#L135) |
-| function | `describe_ghost_network` | `()` | Det MINDST falmede spoegelse — ikke det aeldste. | [src](../../../core/services/ghost_networks.py#L162) |
-| function | `format_ghost_for_prompt` | `()` | — | [src](../../../core/services/ghost_networks.py#L175) |
-| function | `reset_ghost_networks` | `()` | — | [src](../../../core/services/ghost_networks.py#L180) |
-| function | `build_ghost_networks_surface` | `()` | — | [src](../../../core/services/ghost_networks.py#L184) |
-
-## `core/services/git_actions.py`
-_Rolle-aware git-eksekvering for code mode._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git_container` | `(repo, *a, timeout=…)` | — | [src](../../../core/services/git_actions.py#L38) |
-| function | `_human_attribution` | `()` | — | [src](../../../core/services/git_actions.py#L42) |
-| function | `_commit_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L53) |
-| function | `commit_all_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L61) |
-| function | `_agent_attribution` | `()` | Jarvis' egen attribution: actor=jarvis, origin=interactive. | [src](../../../core/services/git_actions.py#L77) |
-| function | `_uddrag` | `(blob, graense=…)` | Behold HALEN af en fejlbesked: aarsagen staar sidst, ikke foerst. | [src](../../../core/services/git_actions.py#L97) |
-| function | `_dirty_paths_preview` | `(root, limit=…)` | List up to ``limit`` currently dirty paths in ``root`` for error context. | [src](../../../core/services/git_actions.py#L117) |
-| function | `commit_paths_as_jarvis` | `(repo, message, paths=…, *, session_touched_paths=…)` | Commit uden shell — eksplicitte stier hele vejen, aldrig implicit ``git add -A``. | [src](../../../core/services/git_actions.py#L140) |
-| function | `_operator_exec` | `(name, args)` | — | [src](../../../core/services/git_actions.py#L290) |
-| function | `_ws_git` | `(root, uid, gitargs, timeout=…)` | Kør `git -C <root> <gitargs>` på brugerens bro. Returnér (rc, stdout, stderr). | [src](../../../core/services/git_actions.py#L295) |
-| function | `_ws_attributed_commit` | `(root, uid, message, *, timeout=…)` | — | [src](../../../core/services/git_actions.py#L305) |
-| function | `commit_all_workstation` | `(root, uid, message)` | — | [src](../../../core/services/git_actions.py#L335) |
-| function | `commit_all` | `(target, container_repo, uid, message)` | — | [src](../../../core/services/git_actions.py#L353) |
-| function | `parse_owner_repo` | `(remote_url)` | — | [src](../../../core/services/git_actions.py#L365) |
-| function | `_ws_git_raw` | `(root, uid, cmd, timeout=…)` | Kør vilkårlig kommando i `root` på brugerens bro (til gh). | [src](../../../core/services/git_actions.py#L376) |
-| function | `create_pr` | `(target, container_repo, uid, title, body)` | Commit → branch hvis på default → push → PR (API, ellers gh-fallback). | [src](../../../core/services/git_actions.py#L386) |
-| function | `_create_pr_gh` | `(ws, root, uid, base, branch, title, body)` | — | [src](../../../core/services/git_actions.py#L426) |
-| function | `_split_gh` | `(args)` | — | [src](../../../core/services/git_actions.py#L440) |
 

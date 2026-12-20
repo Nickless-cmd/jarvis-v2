@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_synteser.py`
+_Mål formen på mellemregningerne — referat eller beslutning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Maaling` | `` | — | [src](../../../scripts/maal_synteser.py#L74) |
+| method | `Maaling.som_dict` | `(self)` | — | [src](../../../scripts/maal_synteser.py#L82) |
+| function | `_foerste_saetning` | `(text)` | — | [src](../../../scripts/maal_synteser.py#L95) |
+| function | `klassificer` | `(text)` | `referat`, `beslutning` eller `ukendt` — heuristik på første sætning. | [src](../../../scripts/maal_synteser.py#L103) |
+| function | `_mellemregninger` | `(limit, siden)` | Tekstblokke der ligger FØR et værktøjskald — samme definition som Desk. | [src](../../../scripts/maal_synteser.py#L117) |
+| function | `maal` | `(tekster)` | — | [src](../../../scripts/maal_synteser.py#L148) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_synteser.py#L163) |
+
 ## `scripts/maal_vaerktoejer_pr_runde.py`
 _Vaerktoejer pr. agentisk runde — dagsserie._
 
@@ -409,33 +422,4 @@ _Read-only feasibility check for the limited SQLite chat rekey prototype._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/plan_chat_crypto_rekey.py#L15) |
-
-## `scripts/primary_cache_warmer.py`
-_Primary lane cache warmer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_konfigureret_model` | `()` | Den model den SYNLIGE lane bruger lige nu. | [src](../../../scripts/primary_cache_warmer.py#L65) |
-| function | `_discover_active_workspaces` | `()` | Find aktive bruger-workspaces der skal cache-warmes. | [src](../../../scripts/primary_cache_warmer.py#L123) |
-| function | `_fetch_system_prompt` | `(workspace_name=…, *, tool_scope=…)` | Hent primary lane system prompt. | [src](../../../scripts/primary_cache_warmer.py#L160) |
-| function | `_save_prompt_to_file` | `(content)` | Gem prompt til fil så standalone kald kan bruge det senere. | [src](../../../scripts/primary_cache_warmer.py#L250) |
-| function | `_check_dedup` | `(*, force=…)` | Tjek om et kald er for nyligt. | [src](../../../scripts/primary_cache_warmer.py#L263) |
-| function | `_touch_last_run` | `()` | — | [src](../../../scripts/primary_cache_warmer.py#L287) |
-| function | `_nyeste_session_id` | `(*, workspace_name, user_id, tool_scope)` | Select an active session belonging to this user/workspace and mode. | [src](../../../scripts/primary_cache_warmer.py#L297) |
-| function | `_fetch_warmer_tools` | `(session_id=…, *, tool_scope=…)` | Hent det tools-array som visible-chats FAKTISK sender. | [src](../../../scripts/primary_cache_warmer.py#L323) |
-| function | `_build_payload` | `(system_prompt, *, session_id=…, tool_scope=…)` | Byg request body til DeepSeek chat completions. | [src](../../../scripts/primary_cache_warmer.py#L380) |
-| function | `_build_headers` | `(api_key)` | — | [src](../../../scripts/primary_cache_warmer.py#L410) |
-| function | `_call_api` | `(api_key, base_url, payload, *, timeout_s=…)` | Kald DeepSeek chat completions API. | [src](../../../scripts/primary_cache_warmer.py#L417) |
-| function | `_insert_cost_row` | `(result)` | Indsæt warmer-kald i costs-tabellen. | [src](../../../scripts/primary_cache_warmer.py#L489) |
-| function | `_rotér` | `(sti)` | Flyt filen til `.1` naar den bliver for stor. Én generation, ikke fem. | [src](../../../scripts/primary_cache_warmer.py#L543) |
-| function | `_append_log` | `(entry)` | — | [src](../../../scripts/primary_cache_warmer.py#L562) |
-| function | `_read_key_from_runtime_json` | `()` | Læs deepseek_api_key fra ~/.jarvis-v2/config/runtime.json. | [src](../../../scripts/primary_cache_warmer.py#L578) |
-| function | `_resolve_api_key` | `(*, override=…)` | Resolve DeepSeek API key: override > env > runtime.json. | [src](../../../scripts/primary_cache_warmer.py#L588) |
-| function | `warm_primary_cache` | `(*, api_key=…, base_url=…, system_prompt=…, force=…, workspace_name=…)` | Udfør ét cache-warmer kald og returnér resultat. | [src](../../../scripts/primary_cache_warmer.py#L605) |
-| function | `_brugere_pr_workspace` | `()` | Map workspace-navn → bruger-id. `None` betyder «ved det ikke». | [src](../../../scripts/primary_cache_warmer.py#L685) |
-| function | `_bruger_id_for_workspace` | `(workspace_name)` | Slå brugerens id op ud fra workspace-navnet. | [src](../../../scripts/primary_cache_warmer.py#L710) |
-| function | `_sæt_warmer_kontekst` | `(workspace_name, *, user_id=…, session_id=…)` | Sæt BRUGERKONTEKSTEN for én workspace — ikke kun tool-scopet. | [src](../../../scripts/primary_cache_warmer.py#L730) |
-| function | `_nulstil_warmer_kontekst` | `(token)` | — | [src](../../../scripts/primary_cache_warmer.py#L766) |
-| function | `_warm_one_workspace` | `(workspace_name, *, api_key, base_url, dry_run, tool_scope=…, session_id=…)` | Cache-warm én bestemt workspace i ÉN mode. Logger separat per (workspace, mode). | [src](../../../scripts/primary_cache_warmer.py#L777) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/primary_cache_warmer.py#L858) |
 

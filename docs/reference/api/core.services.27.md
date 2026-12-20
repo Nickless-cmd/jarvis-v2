@@ -2,6 +2,125 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ptc_runtime.py`
+_PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_prelude` | `(fd_out, fd_in=…, tools=…)` | Koden der kører før programmet, så programmets linjenumre bevares. | [src](../../../core/services/ptc_runtime.py#L161) |
+| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L190) |
+| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L204) |
+| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L217) |
+| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L220) |
+| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L227) |
+| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L238) |
+| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L242) |
+| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L245) |
+| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L256) |
+| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L265) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L304) |
+| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L311) |
+| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L341) |
+| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L345) |
+| function | `execute` | `(code, *, limits=…, bindings=…, dispatch=…, er_afbrudt=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L365) |
+| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started, names, dispatch, er_afbrudt)` | — | [src](../../../core/services/ptc_runtime.py#L411) |
+| function | `_bridged_pump` | `(proc, sinks, in_fd, dispatch, deadline, er_afbrudt)` | Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt. | [src](../../../core/services/ptc_runtime.py#L496) |
+| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L518) |
+
+## `core/services/ptc_sdk.py`
+_Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ToolCallError` | `` | Deterministisk fejl fra et mislykket vaerktoejskald med eksplicit ``toolName``. | [src](../../../core/services/ptc_sdk.py#L95) |
+| method | `ToolCallError.__init__` | `(self, tool_name, message, *, code=…)` | — | [src](../../../core/services/ptc_sdk.py#L98) |
+| method | `ToolCallError.toolName` | `(self)` | JS/DSH-kompatibelt alias for ``tool_name``. | [src](../../../core/services/ptc_sdk.py#L107) |
+| function | `code_point_len` | `(text)` | Antal Unicode code points i ``text`` (maaler tegn, ikke raa bytes). | [src](../../../core/services/ptc_sdk.py#L112) |
+| function | `utf8_byte_len` | `(text)` | Antal UTF-8-bytes for ``text`` (erstatning ved enlige surrogater). | [src](../../../core/services/ptc_sdk.py#L117) |
+| function | `slice_code_points` | `(text, max_code_points, *, max_utf8_bytes=…)` | Klip ``text`` paa hele Unicode code points (og valgfrit UTF-8-byte-loft). | [src](../../../core/services/ptc_sdk.py#L122) |
+| class | `OutputSnapshot` | `` | Budgetteret model-projektion fra ``OutputLedger``. | [src](../../../core/services/ptc_sdk.py#L156) |
+| class | `OutputLedger` | `` | Code-point-sikkert output-regnskab med fejlprioritet foer logs. | [src](../../../core/services/ptc_sdk.py#L170) |
+| method | `OutputLedger.__init__` | `(self, *, max_code_points=…, max_utf8_bytes=…)` | — | [src](../../../core/services/ptc_sdk.py#L179) |
+| method | `OutputLedger.max_code_points` | `(self)` | Maksimalt antal Unicode code points tilladt i projektionen. | [src](../../../core/services/ptc_sdk.py#L196) |
+| method | `OutputLedger.max_utf8_bytes` | `(self)` | Valgfrit UTF-8-byte-loft haandhaevet paa hele code points. | [src](../../../core/services/ptc_sdk.py#L201) |
+| method | `OutputLedger.error` | `(self)` | Registreret fejlbesked, eller ``None``. | [src](../../../core/services/ptc_sdk.py#L206) |
+| method | `OutputLedger.record` | `(self, value)` | Tilfoej en inspiceret vaerdi eller log-post til regnskabet. | [src](../../../core/services/ptc_sdk.py#L210) |
+| method | `OutputLedger.set_error` | `(self, message)` | Registrer en fejlbesked — reserveres ALTID foer logs ved projektion. | [src](../../../core/services/ptc_sdk.py#L215) |
+| method | `OutputLedger.mark_truncated` | `(self)` | Markér at raa capture allerede blev afkortet opstroems. | [src](../../../core/services/ptc_sdk.py#L219) |
+| method | `OutputLedger.snapshot` | `(self, *, full_result=…)` | Byg en deterministisk, code-point-sikker projektion inden for budgettet. | [src](../../../core/services/ptc_sdk.py#L223) |
+| method | `OutputLedger.to_projection` | `(self, *, full_result=…)` | Returnér projektionen som et model-klart dict (bevarer 8K + ReferenceContract). | [src](../../../core/services/ptc_sdk.py#L296) |
+| class | `OmittedTool` | `` | — | [src](../../../core/services/ptc_sdk.py#L317) |
+| class | `PtcSdk` | `` | — | [src](../../../core/services/ptc_sdk.py#L323) |
+| class | `_Untypable` | `` | Skemaet kan ikke oversaettes; beskeden er den navngivne grund. | [src](../../../core/services/ptc_sdk.py#L329) |
+| function | `_literal` | `(value)` | — | [src](../../../core/services/ptc_sdk.py#L333) |
+| function | `_key` | `(name)` | — | [src](../../../core/services/ptc_sdk.py#L341) |
+| function | `_doc` | `(text, indent)` | JSDoc-blok, eller tom streng. `*/` i teksten maa ikke lukke blokken. | [src](../../../core/services/ptc_sdk.py#L345) |
+| function | `_join` | `(parts, operator)` | — | [src](../../../core/services/ptc_sdk.py#L357) |
+| function | `_ts_type` | `(schema, indent)` | Oversaet et JSON-skema til en TypeScript-type. | [src](../../../core/services/ptc_sdk.py#L364) |
+| function | `_ts_object` | `(schema, indent)` | — | [src](../../../core/services/ptc_sdk.py#L421) |
+| function | `_method` | `(function, name)` | — | [src](../../../core/services/ptc_sdk.py#L453) |
+| function | `_function_of` | `(definition)` | — | [src](../../../core/services/ptc_sdk.py#L471) |
+| function | `generate_sdk` | `(definitions)` | Ren funktion: tool-definitioner ind, `.d.ts` og udeladelser ud. | [src](../../../core/services/ptc_sdk.py#L478) |
+| function | `generate_sdk_from_registry` | `(role=…, scope=…)` | Generer fra det levende registry. | [src](../../../core/services/ptc_sdk.py#L520) |
+| function | `generate_sdk_for_toolbox` | `(names, *, role=…, scope=…)` | Generér SDK for praecis de bindinger programmet FAAR — ikke kataloget. | [src](../../../core/services/ptc_sdk.py#L534) |
+| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L555) |
+| function | `generate_sdk_preamble` | `(*, fd_out=…, fd_in=…, tools=…, emit_ready=…)` | Generer ESM-SDK-preamble med captured intrinsics, variadisk ``inspect`` og ``ToolCallError``. | [src](../../../core/services/ptc_sdk.py#L905) |
+
+## `core/services/published_files.py`
+_Filer Jarvis har udgivet i en tur — så de kan hæfte sig på svaret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/published_files.py#L46) |
+| function | `note` | `(run_id, *, filename, url=…, mime_type=…, size_bytes=…, attachment_id=…, tool_use_id=…, metadata=…)` | Registrér at turen udgav en fil eller et billede. Kaster aldrig. | [src](../../../core/services/published_files.py#L51) |
+| function | `take` | `(run_id)` | Hent og RYD turens udgivne filer. Tom liste hvis ingen. | [src](../../../core/services/published_files.py#L112) |
+| function | `peek` | `(run_id, *, tool_use_id=…)` | Se turens poster UDEN at rydde dem. Tom liste hvis ingen. | [src](../../../core/services/published_files.py#L121) |
+| function | `peek_efter_tool_use` | `(tool_use_id)` | Turens poster for ÉT værktøjskald — uden at vide hvilket run de ligger i. | [src](../../../core/services/published_files.py#L143) |
+| function | `_bloktype` | `(mime)` | Hvilken renderer skal klienten bruge? | [src](../../../core/services/published_files.py#L168) |
+| function | `as_blocks` | `(poster)` | Oversæt til content_json-blokke i samme form som vedhæftninger. | [src](../../../core/services/published_files.py#L184) |
+
+## `core/services/push_dispatcher.py`
+_Beslutter HVORNAAR og HVEM der skal pushes. Bygger paa run_event_log-suppression._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fcm_send` | `(token, data)` | — | [src](../../../core/services/push_dispatcher.py#L12) |
+| function | `_owner_of_run` | `(run_id)` | — | [src](../../../core/services/push_dispatcher.py#L17) |
+| function | `_push_to_user` | `(user_id, data)` | — | [src](../../../core/services/push_dispatcher.py#L24) |
+| function | `_endpoint_host` | `(endpoint)` | Bare vaerten af et push-endpoint (fx ``web.push.apple.com``). | [src](../../../core/services/push_dispatcher.py#L38) |
+| function | `_push_event` | `(kind, payload)` | Skriv ét push-udfald til events-tabellen (6/11-2026). | [src](../../../core/services/push_dispatcher.py#L52) |
+| function | `_push_to_web` | `(user_id, data)` | Web-push — fjerde udgang (side-67aea8c5b6). Additiv: FCM/routing røres ikke. | [src](../../../core/services/push_dispatcher.py#L74) |
+| function | `_route_or_blast` | `(user_id, data, kind)` | Flag ON → intelligent device-routing; OFF → gammel FCM-blast (bagudkompat). | [src](../../../core/services/push_dispatcher.py#L125) |
+| function | `_last_assistant_preview` | `(session_id, *, width=…)` | Sidste assistant-beskeds tekst (trunkeret) til notifikations-preview. "" hvis ingen. | [src](../../../core/services/push_dispatcher.py#L150) |
+| function | `_dispatch_run_done` | `(run_id)` | — | [src](../../../core/services/push_dispatcher.py#L168) |
+| function | `on_run_done` | `(run_id)` | Kaldes fra detached_run finally. Planlaegger suppression-tjek efter grace. | [src](../../../core/services/push_dispatcher.py#L228) |
+| function | `send_companion_push` | `(user_id, message, title=…)` | Proaktiv push til brugerens companion-enheder (mobil + desktop) via | [src](../../../core/services/push_dispatcher.py#L236) |
+| function | `on_initiative` | `(user_id, text)` | — | [src](../../../core/services/push_dispatcher.py#L249) |
+| function | `on_reminder` | `(user_id, text)` | — | [src](../../../core/services/push_dispatcher.py#L255) |
+| function | `on_approval_requested` | `(user_id, envelope)` | — | [src](../../../core/services/push_dispatcher.py#L261) |
+
+## `core/services/pushback.py`
+_Pushback — three prompt-level mechanisms that give Jarvis a real voice_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_emit_pushback_telemetry` | `(section, *, triggered, reason=…, **fields)` | Log pushback section generation to eventbus for observability. | [src](../../../core/services/pushback.py#L34) |
+| function | `_ambiguity_score` | `(message)` | Heuristic 0-1 ambiguity. Returns (score, reasons). | [src](../../../core/services/pushback.py#L67) |
+| function | `_er_handlings_target` | `(target)` | Er ``target`` en handling en beslutning kan forbyde — eller en frase? | [src](../../../core/services/pushback.py#L175) |
+| function | `_declared_signals` | `(directive_cue)` | Citerede signal-ord i beslutningens egen ``trigger_cue``. | [src](../../../core/services/pushback.py#L189) |
+| function | `_conflict_with_decisions` | `(message)` | Check if the request appears to contradict an active behavioral decision. | [src](../../../core/services/pushback.py#L194) |
+| function | `doubt_signal_section` | `(user_message)` | Render doubt as a prompt section. None when doubt is low. | [src](../../../core/services/pushback.py#L262) |
+| function | `disagreement_invite_section` | `()` | Always-on reminder that pushback is welcome. Static text. | [src](../../../core/services/pushback.py#L300) |
+| function | `_affective_pressure` | `(snapshot)` | Map the emotional snapshot to the feeling most likely to drive pushback. | [src](../../../core/services/pushback.py#L369) |
+| function | `_marker_re` | `(marker)` | Markøren som HELT ORD — og ikke som første led i et sammensat ord. | [src](../../../core/services/pushback.py#L442) |
+| function | `_staar_i_imperativ` | `(lower, marker)` | Står markøren som en ORDRE — i starten af beskeden eller efter et | [src](../../../core/services/pushback.py#L453) |
+| function | `_har_pres_cue` | `(lower, marker, kort)` | Står et pres-cue i nærheden af markøren — før ELLER efter den? | [src](../../../core/services/pushback.py#L473) |
+| function | `_marker_er_pres` | `(marker, lower, kort)` | Er markøren et pres eller et emne? Se kommentaren over `_PRESSURE_CUES`. | [src](../../../core/services/pushback.py#L498) |
+| function | `_request_risk_evidence` | `(user_message)` | — | [src](../../../core/services/pushback.py#L532) |
+| function | `affective_pushback_section` | `(user_message)` | Render feeling-driven pushback as bounded prompt guidance. | [src](../../../core/services/pushback.py#L557) |
+| function | `_is_high_stakes` | `(user_message, reasoning_tier)` | — | [src](../../../core/services/pushback.py#L634) |
+| function | `direction_confirm_section` | `(*, user_message, reasoning_tier)` | Inject a 'plan-first, confirm-before-tools' section for high-stakes | [src](../../../core/services/pushback.py#L641) |
+
 ## `core/services/query_language_bridge.py`
 _Bro fra Bjoerns dansk til de engelske vektorer — foer et embedding-opslag._
 
@@ -683,107 +802,4 @@ _Relation Dynamics — pattern-recognition on people, not just facts._
 | function | `build_relation_dynamics_surface` | `()` | — | [src](../../../core/services/relation_dynamics.py#L271) |
 | function | `_surface_summary` | `(r)` | — | [src](../../../core/services/relation_dynamics.py#L292) |
 | function | `build_relation_dynamics_prompt_section` | `()` | Surface only when trend is noteworthy (rising, cooling, dormant). | [src](../../../core/services/relation_dynamics.py#L313) |
-
-## `core/services/relation_map.py`
-_Relation map — multi-tenant user theory of mind._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get_relation_map` | `()` | Return full relation map. Auto-initializes primary user on first call. | [src](../../../core/services/relation_map.py#L59) |
-| function | `ensure_primary_user` | `(*, user_id=…, display_name=…)` | Ensure primary user entry exists in relation map. | [src](../../../core/services/relation_map.py#L69) |
-| function | `register_secondary_user` | `(*, user_id, display_name)` | Register a new secondary user in the relation map. | [src](../../../core/services/relation_map.py#L87) |
-| function | `update_secondary_user_tom` | `(*, user_id, tom_snapshot)` | Update theory-of-mind snapshot for a secondary user. | [src](../../../core/services/relation_map.py#L118) |
-| function | `get_user_theory_of_mind` | `(user_id)` | Return theory-of-mind for a user. | [src](../../../core/services/relation_map.py#L140) |
-| function | `list_users` | `()` | Return all users in the relation map. Auto-initializes primary user. | [src](../../../core/services/relation_map.py#L164) |
-| function | `build_relation_map_surface` | `()` | MC observability surface. | [src](../../../core/services/relation_map.py#L182) |
-| function | `tick_relation_map_refresh` | `(*, trigger=…, last_visible_at=…)` | Periodisk opdatering af relation map. | [src](../../../core/services/relation_map.py#L197) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/relation_map.py#L280) |
-| function | `_save_state` | `(state)` | — | [src](../../../core/services/relation_map.py#L285) |
-| function | `_users` | `(state)` | — | [src](../../../core/services/relation_map.py#L289) |
-
-## `core/services/relation_state_signal_tracking.py`
-_Relation-state signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_relation_state_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L38) |
-| function | `refresh_runtime_relation_state_signal_statuses` | `()` | — | [src](../../../core/services/relation_state_signal_tracking.py#L72) |
-| function | `build_runtime_relation_state_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L76) |
-| function | `_extract_candidate_for_run` | `(*, run_id)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L80) |
-| function | `_latest_user_understanding_signal` | `(*, run_id)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L200) |
-| function | `_latest_private_state_snapshot` | `(*, run_id)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L210) |
-| function | `_latest_regulation_homeostasis_signal` | `(*, run_id)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L220) |
-| function | `_latest_executive_contradiction_signal` | `(*, run_id, focus_key)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L230) |
-| function | `_latest_inner_visible_support_signal` | `(*, run_id, focus_key)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L242) |
-| function | `_derive_relation_alignment` | `(*, user_confidence, user_signal_type, regulation_state, contradiction_status)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L254) |
-| function | `_derive_relation_watchfulness` | `(*, regulation_watchfulness, contradiction_pressure, visible_watchfulness)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L268) |
-| function | `_derive_relation_pressure` | `(*, regulation_pressure, contradiction_pressure)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L281) |
-| function | `_derive_relation_state` | `(*, alignment, watchfulness, pressure)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L291) |
-| function | `_relation_summary` | `(*, focus, relation_state, relation_alignment, relation_watchfulness, relation_pressure)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L306) |
-| function | `_grounding_mode` | `(*, has_private_state, has_regulation, has_executive_contradiction, has_inner_visible_support)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L321) |
-| function | `_with_runtime_view` | `(record, signal)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L341) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L367) |
-| function | `_relation_state_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L390) |
-| function | `_focus_key` | `(*items)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L411) |
-| function | `_support_anchor` | `(item)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L419) |
-| function | `_canonical_segment` | `(value, *, index)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L429) |
-| function | `_merge_fragments` | `(*values)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L441) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L453) |
-| function | `_value` | `(*values, default)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L465) |
-| function | `_grounding_mode_from_support_summary` | `(value)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L473) |
-| function | `_source_anchor_from_support_summary` | `(value)` | — | [src](../../../core/services/relation_state_signal_tracking.py#L481) |
-
-## `core/services/relational_warmth.py`
-_Relational Warmth — felt quality of who I'm talking to._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/relational_warmth.py#L55) |
-| function | `_load` | `()` | — | [src](../../../core/services/relational_warmth.py#L60) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/relational_warmth.py#L106) |
-| function | `_has_cue` | `(text, cues)` | — | [src](../../../core/services/relational_warmth.py#L118) |
-| function | `observe_incoming_text` | `(text, *, relation_id=…)` | Register an incoming text from the user. Returns signal breakdown. | [src](../../../core/services/relational_warmth.py#L123) |
-| function | `observe_outgoing_text` | `(text, *, relation_id=…)` | Register an outgoing text from Jarvis. Detects care signals. | [src](../../../core/services/relational_warmth.py#L155) |
-| function | `_decay_over_time` | `(rel)` | Slowly decay playfulness and trust if no recent interaction. | [src](../../../core/services/relational_warmth.py#L176) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/relational_warmth.py#L194) |
-| function | `get_relation` | `(relation_id=…)` | — | [src](../../../core/services/relational_warmth.py#L209) |
-| function | `build_relational_warmth_surface` | `()` | — | [src](../../../core/services/relational_warmth.py#L214) |
-| function | `_surface_summary` | `(rel)` | — | [src](../../../core/services/relational_warmth.py#L229) |
-| function | `build_relational_warmth_prompt_section` | `()` | Surface register-shaping hint only when it should change tone. | [src](../../../core/services/relational_warmth.py#L237) |
-
-## `core/services/relationship_texture.py`
-_Relationship Texture — tracks the quality of the relationship over time._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `update_relationship_from_run` | `(*, fence=…, run_id, user_message, assistant_response, outcome_status, turn_count=…)` | Analyze a run and update relationship texture. | [src](../../../core/services/relationship_texture.py#L45) |
-| function | `update_relationship_async` | `(**kwargs)` | Start opdateringen i en tråd og returnér tråden. | [src](../../../core/services/relationship_texture.py#L165) |
-| function | `track_pushback_outcome` | `(*, jarvis_disagreed, user_was_right, topic=…)` | Track when Jarvis disagrees — and who was right. | [src](../../../core/services/relationship_texture.py#L180) |
-| function | `derive_appropriate_autonomy_level` | `()` | Derive autonomy level from trust trajectory. | [src](../../../core/services/relationship_texture.py#L204) |
-| function | `build_relationship_texture_surface` | `()` | — | [src](../../../core/services/relationship_texture.py#L223) |
-| function | `_safe` | `(fn, **kwargs)` | — | [src](../../../core/services/relationship_texture.py#L240) |
-| function | `_safe_json_list` | `(value)` | — | [src](../../../core/services/relationship_texture.py#L251) |
-| function | `_safe_json_dict` | `(value)` | — | [src](../../../core/services/relationship_texture.py#L264) |
-
-## `core/services/release_marker_signal_tracking.py`
-_Release-marker signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_release_marker_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L38) |
-| function | `refresh_runtime_release_marker_signal_statuses` | `()` | — | [src](../../../core/services/release_marker_signal_tracking.py#L48) |
-| function | `build_runtime_release_marker_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L52) |
-| function | `_extract_release_marker_candidates` | `(*, run_id)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L56) |
-| function | `_build_candidate` | `(*, domain_key, metabolism, witness, meaning, temperament, self_narrative, chronicle, relation_continuity)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L153) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L262) |
-| function | `_release_marker_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L289) |
-| function | `_derive_release_state` | `(*, metabolism_state, witness_status, fading_count, softening_count, stale_count)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L313) |
-| function | `_derive_release_direction` | `(*, release_state, witness_status, stale_count)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L328) |
-| function | `_derive_release_weight` | `(*, fading_count, softening_count, stale_count)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L345) |
-| function | `_release_summary` | `(*, focus, release_state, release_direction, release_weight)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L359) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L379) |
-| function | `_anchor` | `(item)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L386) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L393) |
-| function | `_find_support_value` | `(support_summary, key, default)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L405) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/release_marker_signal_tracking.py#L416) |
 

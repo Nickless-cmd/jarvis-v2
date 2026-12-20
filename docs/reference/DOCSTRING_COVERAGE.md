@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12380/22265 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12385/22284 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8457 | 15281 | 55% |
+| `core.services` | 8461 | 15294 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -36,18 +36,18 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 734 | 1387 | 52% |
+| `core.tools` | 735 | 1389 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 450 | 904 | 49% |
+| `scripts` | 450 | 908 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3079)
+## Undocumented public functions (3087)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1445,6 +1445,9 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
+- `core/services/flade_map.py` :: `route_data_error` (L5)
+- `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
+- `core/services/flade_media.py` :: `validate_flashcard` (L17)
 - `core/services/flade_projektion.py` :: `projektion` (L21)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L252)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L91)
@@ -1456,6 +1459,7 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 - `core/services/flade_revision_authority.py` :: `enabled` (L12)
 - `core/services/flade_revision_db.py` :: `read` (L162)
 - `core/services/flade_revision_db.py` :: `save` (L172)
+- `core/services/flade_shared.py` :: `shared_error` (L30)
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.bind` (L58)
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.remember` (L39)
 - `core/services/flade_surface_provenance.py` :: `SurfaceProvenance.verify` (L97)
@@ -2784,13 +2788,13 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 - `core/tools/custom_tool_factory.py` :: `list_tools` (L312)
 - `core/tools/custom_tool_factory.py` :: `show_source` (L318)
 - `core/tools/custom_tool_factory.py` :: `tools_dir` (L114)
-- `core/tools/geolocation_tools.py` :: `exec_geocode` (L940)
-- `core/tools/geolocation_tools.py` :: `exec_geolocation_lookup` (L929)
-- `core/tools/geolocation_tools.py` :: `exec_google_air_quality` (L968)
-- `core/tools/geolocation_tools.py` :: `exec_google_weather` (L964)
-- `core/tools/geolocation_tools.py` :: `exec_nearby_search` (L958)
-- `core/tools/geolocation_tools.py` :: `exec_reverse_geocode` (L944)
-- `core/tools/geolocation_tools.py` :: `exec_route_directions` (L950)
+- `core/tools/geolocation_tools.py` :: `exec_geocode` (L1021)
+- `core/tools/geolocation_tools.py` :: `exec_geolocation_lookup` (L1010)
+- `core/tools/geolocation_tools.py` :: `exec_google_air_quality` (L1049)
+- `core/tools/geolocation_tools.py` :: `exec_google_weather` (L1045)
+- `core/tools/geolocation_tools.py` :: `exec_nearby_search` (L1039)
+- `core/tools/geolocation_tools.py` :: `exec_reverse_geocode` (L1025)
+- `core/tools/geolocation_tools.py` :: `exec_route_directions` (L1031)
 - `core/tools/github_pr_tools.py` :: `execute_github_ci_status` (L39)
 - `core/tools/github_pr_tools.py` :: `execute_github_create_pr` (L15)
 - `core/tools/identity_pin_tools.py` :: `IdentityPinsState.to_dict` (L58)
@@ -2856,6 +2860,10 @@ Generated from source. 12380/22265 functions/methods documented (55%). The list 
 - `scripts/bench_ollama_concurrency.py` :: `main` (L93)
 - `scripts/bench_ptc_five_tasks.py` :: `maal` (L237)
 - `scripts/bench_ptc_five_tasks.py` :: `main` (L290)
+- `scripts/benchmark_chat_settings.py` :: `build_messages` (L34)
+- `scripts/benchmark_chat_settings.py` :: `main` (L88)
+- `scripts/benchmark_chat_settings.py` :: `post` (L48)
+- `scripts/benchmark_chat_settings.py` :: `run_case` (L54)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
 - `scripts/block_unattributed_ref_rewrite.py` :: `main` (L412)

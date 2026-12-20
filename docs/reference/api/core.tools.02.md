@@ -146,40 +146,42 @@ _Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_http_get_json` | `(url, *, timeout=…, data=…)` | GET (eller POST hvis data) JSON med Jarvis User-Agent. Kaster ved fejl. | [src](../../../core/tools/geolocation_tools.py#L51) |
-| function | `_http_post_json` | `(url, payload, headers=…, *, timeout=…)` | POST JSON med ekstra headers (Google kræver X-Goog-Api-Key + field mask). | [src](../../../core/tools/geolocation_tools.py#L58) |
-| function | `_google_maps_key` | `()` | Nøglen, eller None når den ikke er sat. | [src](../../../core/tools/geolocation_tools.py#L73) |
-| function | `_google_seconds` | `(value)` | Google sender varighed som '144s' (protobuf-duration), ikke som tal. | [src](../../../core/tools/geolocation_tools.py#L89) |
-| function | `_throttle_nominatim` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L106) |
-| function | `_google_geocode_kald` | `(params, kilde_navn)` | Fælles Google-geocode-kald. Normaliserer svaret til OSM-formen. | [src](../../../core/tools/geolocation_tools.py#L123) |
-| function | `_google_komponent` | `(raa, *typer)` | Træk ét felt ud af Googles address_components efter type. | [src](../../../core/tools/geolocation_tools.py#L169) |
-| function | `_google_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L185) |
-| function | `_google_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L200) |
-| function | `_osm_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L217) |
-| function | `_osm_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L236) |
-| function | `_kilde_valg` | `(source)` | Normalisér kilde-navnet. Ukendt input falder til osm, ikke til google. | [src](../../../core/tools/geolocation_tools.py#L259) |
-| function | `geocode` | `(address, source=…)` | Adresse → koordinater. ``source``: 'osm' (standard), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L269) |
-| function | `reverse_geocode` | `(lat, lon, source=…)` | Koordinater → adresse. Samme kildevalg som :func:`geocode`. | [src](../../../core/tools/geolocation_tools.py#L304) |
-| function | `_resolve_point` | `(point)` | Accepter enten 'adresse'-streng eller [lat, lon] / {lat,lon}. | [src](../../../core/tools/geolocation_tools.py#L353) |
-| function | `_osm_route` | `(from_, to, profile=…)` | — | [src](../../../core/tools/geolocation_tools.py#L372) |
-| function | `google_route` | `(from_, to, profile=…)` | Rute via Google Routes API v2. Svarer ærligt hvis nøglen mangler. | [src](../../../core/tools/geolocation_tools.py#L423) |
-| function | `compare_routes` | `(from_, to, profile=…)` | Kør samme rute gennem begge kilder og vis hvor de er uenige. | [src](../../../core/tools/geolocation_tools.py#L481) |
-| function | `route_directions` | `(from_, to, profile=…, source=…)` | Rute A → B. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L528) |
-| function | `_haversine_m` | `(lat1, lon1, lat2, lon2)` | — | [src](../../../core/tools/geolocation_tools.py#L565) |
-| function | `_osm_nearby` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Overpass (OSM). Gratis, ingen nøgle. | [src](../../../core/tools/geolocation_tools.py#L574) |
-| function | `_google_places` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Places API (New). Kræver nøgle; fejler højt uden. | [src](../../../core/tools/geolocation_tools.py#L642) |
-| function | `nearby_search` | `(lat, lon, query, radius=…, source=…)` | Steder i nærheden. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L710) |
-| function | `google_weather` | `(lat, lon)` | Aktuelt vejr fra Google Weather API. Normaliseret til geo-familiens form. | [src](../../../core/tools/geolocation_tools.py#L756) |
-| function | `google_air_quality` | `(lat, lon)` | Aktuel luftkvalitet fra Google Air Quality API. | [src](../../../core/tools/geolocation_tools.py#L827) |
-| function | `_ip_location` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L880) |
-| function | `geolocation_lookup` | `(user_id=…)` | Find en brugers nuværende lokation. Læser delt presence-lokation først; | [src](../../../core/tools/geolocation_tools.py#L893) |
-| function | `exec_geolocation_lookup` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L929) |
-| function | `exec_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L940) |
-| function | `exec_reverse_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L944) |
-| function | `exec_route_directions` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L950) |
-| function | `exec_nearby_search` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L958) |
-| function | `exec_google_weather` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L964) |
-| function | `exec_google_air_quality` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L968) |
+| function | `_http_get_json` | `(url, *, timeout=…, data=…, max_bytes=…)` | GET (eller POST hvis data) JSON med Jarvis User-Agent. Kaster ved fejl. | [src](../../../core/tools/geolocation_tools.py#L58) |
+| function | `_http_post_json` | `(url, payload, headers=…, *, timeout=…)` | POST JSON med ekstra headers (Google kræver X-Goog-Api-Key + field mask). | [src](../../../core/tools/geolocation_tools.py#L71) |
+| function | `_google_maps_key` | `()` | Nøglen, eller None når den ikke er sat. | [src](../../../core/tools/geolocation_tools.py#L86) |
+| function | `_google_seconds` | `(value)` | Google sender varighed som '144s' (protobuf-duration), ikke som tal. | [src](../../../core/tools/geolocation_tools.py#L102) |
+| function | `_throttle_nominatim` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L119) |
+| function | `_google_geocode_kald` | `(params, kilde_navn)` | Fælles Google-geocode-kald. Normaliserer svaret til OSM-formen. | [src](../../../core/tools/geolocation_tools.py#L136) |
+| function | `_google_komponent` | `(raa, *typer)` | Træk ét felt ud af Googles address_components efter type. | [src](../../../core/tools/geolocation_tools.py#L182) |
+| function | `_google_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L198) |
+| function | `_google_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L213) |
+| function | `_osm_geocode` | `(addr)` | — | [src](../../../core/tools/geolocation_tools.py#L230) |
+| function | `_osm_reverse_geocode` | `(lat_f, lon_f)` | — | [src](../../../core/tools/geolocation_tools.py#L249) |
+| function | `_kilde_valg` | `(source)` | Normalisér kilde-navnet. Ukendt input falder til osm, ikke til google. | [src](../../../core/tools/geolocation_tools.py#L272) |
+| function | `geocode` | `(address, source=…)` | Adresse → koordinater. ``source``: 'osm' (standard), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L282) |
+| function | `reverse_geocode` | `(lat, lon, source=…)` | Koordinater → adresse. Samme kildevalg som :func:`geocode`. | [src](../../../core/tools/geolocation_tools.py#L317) |
+| function | `_resolve_point` | `(point)` | Accepter enten 'adresse'-streng eller [lat, lon] / {lat,lon}. | [src](../../../core/tools/geolocation_tools.py#L366) |
+| function | `_route_number` | `(value, limit)` | — | [src](../../../core/tools/geolocation_tools.py#L385) |
+| function | `_osrm_geometry` | `(raw)` | Keep exact provider geometry or explain why it cannot be drawn. | [src](../../../core/tools/geolocation_tools.py#L391) |
+| function | `_osm_route` | `(from_, to, profile=…)` | — | [src](../../../core/tools/geolocation_tools.py#L422) |
+| function | `google_route` | `(from_, to, profile=…)` | Rute via Google Routes API v2. Svarer ærligt hvis nøglen mangler. | [src](../../../core/tools/geolocation_tools.py#L504) |
+| function | `compare_routes` | `(from_, to, profile=…)` | Kør samme rute gennem begge kilder og vis hvor de er uenige. | [src](../../../core/tools/geolocation_tools.py#L562) |
+| function | `route_directions` | `(from_, to, profile=…, source=…)` | Rute A → B. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L609) |
+| function | `_haversine_m` | `(lat1, lon1, lat2, lon2)` | — | [src](../../../core/tools/geolocation_tools.py#L646) |
+| function | `_osm_nearby` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Overpass (OSM). Gratis, ingen nøgle. | [src](../../../core/tools/geolocation_tools.py#L655) |
+| function | `_google_places` | `(lat_f, lon_f, query, radius=…)` | Steder i nærheden via Places API (New). Kræver nøgle; fejler højt uden. | [src](../../../core/tools/geolocation_tools.py#L723) |
+| function | `nearby_search` | `(lat, lon, query, radius=…, source=…)` | Steder i nærheden. ``source``: 'osm' (standard, gratis), 'google' eller 'compare'. | [src](../../../core/tools/geolocation_tools.py#L791) |
+| function | `google_weather` | `(lat, lon)` | Aktuelt vejr fra Google Weather API. Normaliseret til geo-familiens form. | [src](../../../core/tools/geolocation_tools.py#L837) |
+| function | `google_air_quality` | `(lat, lon)` | Aktuel luftkvalitet fra Google Air Quality API. | [src](../../../core/tools/geolocation_tools.py#L908) |
+| function | `_ip_location` | `()` | — | [src](../../../core/tools/geolocation_tools.py#L961) |
+| function | `geolocation_lookup` | `(user_id=…)` | Find en brugers nuværende lokation. Læser delt presence-lokation først; | [src](../../../core/tools/geolocation_tools.py#L974) |
+| function | `exec_geolocation_lookup` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1010) |
+| function | `exec_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1021) |
+| function | `exec_reverse_geocode` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1025) |
+| function | `exec_route_directions` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1031) |
+| function | `exec_nearby_search` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1039) |
+| function | `exec_google_weather` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1045) |
+| function | `exec_google_air_quality` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L1049) |
 
 ## `core/tools/git_command_classification.py`
 _Argument-aware classification of read-only Git commands._

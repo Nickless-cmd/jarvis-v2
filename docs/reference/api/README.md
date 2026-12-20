@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22265 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22284 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -42,37 +42,37 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22265 functions/
 - [`core.services.05`](core.services.05.md) — `cache_maintenance_daemon` … `central_coverage_action`
 - [`core.services.06`](core.services.06.md) — `central_dark_products_digest` … `central_model_meta`
 - [`core.services.07`](core.services.07.md) — `central_moltbook` … `central_stance`
-- [`core.services.08`](core.services.08.md) — `central_state_surface` … `cheap_lane_floor`
-- [`core.services.09`](core.services.09.md) — `cheap_lane_health_reconcile` … `collective_pulse_daemon`
-- [`core.services.10`](core.services.10.md) — `commit_attribution` … `council_runtime`
-- [`core.services.11`](core.services.11.md) — `council_settlement` … `decision_adherence_gate`
-- [`core.services.12`](core.services.12.md) — `decision_breach_reader` … `discord_direct_message`
-- [`core.services.13`](core.services.13.md) — `discord_dm_attachments` … `egress_guard`
-- [`core.services.14`](core.services.14.md) — `egress_routing` … `experience_episodes`
-- [`core.services.15`](core.services.15.md) — `experience_substrate` … `flade_revision`
-- [`core.services.16`](core.services.16.md) — `flade_revision_authority` … `git_actions`
-- [`core.services.17`](core.services.17.md) — `git_workspace_actions` … `heartbeat_runtime_influence`
-- [`core.services.18`](core.services.18.md) — `heartbeat_runtime_providers` … `inner_voice_shadow`
-- [`core.services.19`](core.services.19.md) — `integration_authorization` … `lessons`
-- [`core.services.20`](core.services.20.md) — `life_milestones` … `memory_graph`
-- [`core.services.21`](core.services.21.md) — `memory_hierarchy` … `my_projects`
-- [`core.services.22`](core.services.22.md) — `narrative_identity` … `nexus_response_gate`
-- [`core.services.23`](core.services.23.md) — `nexus_review_store` … `override_command`
-- [`core.services.24`](core.services.24.md) — `override_store` … `proactive_candidates`
-- [`core.services.25`](core.services.25.md) — `proactive_context_governor` … `prompt_memory_recall`
-- [`core.services.26`](core.services.26.md) — `prompt_meta_learning` … `pushback`
-- [`core.services.27`](core.services.27.md) — `query_language_bridge` … `release_marker_signal_tracking`
-- [`core.services.28`](core.services.28.md) — `remembered_fact_signal_tracking` … `routine_diagnostics`
-- [`core.services.29`](core.services.29.md) — `routine_dispatch` … `runtime_hooks`
-- [`core.services.30`](core.services.30.md) — `runtime_learning_signals` … `self_model_history`
-- [`core.services.31`](core.services.31.md) — `self_model_predictive` … `session_spawn`
-- [`core.services.32`](core.services.32.md) — `session_titling` … `skill_relevance_surface`
-- [`core.services.33`](core.services.33.md) — `skill_scanner` … `temporal_body`
-- [`core.services.34`](core.services.34.md) — `temporal_context` … `tool_presentation_registry`
-- [`core.services.35`](core.services.35.md) — `tool_result_aging` … `verification_gate`
-- [`core.services.36`](core.services.36.md) — `verification_gate_denominators` … `visible_preview_crypto`
-- [`core.services.37`](core.services.37.md) — `visible_prompt_manifest` … `visible_text_scrub`
-- [`core.services.38`](core.services.38.md) — `visible_thinking_trace` … `world_model_signal_tracking`
+- [`core.services.08`](core.services.08.md) — `central_state_surface` … `cheap_lane_failure_policy`
+- [`core.services.09`](core.services.09.md) — `cheap_lane_floor` … `cognitive_state_narrativizer`
+- [`core.services.10`](core.services.10.md) — `collective_pulse_daemon` … `council_memory_service`
+- [`core.services.11`](core.services.11.md) — `council_runtime` … `decision_action_gate`
+- [`core.services.12`](core.services.12.md) — `decision_adherence_gate` … `discord_config`
+- [`core.services.13`](core.services.13.md) — `discord_direct_message` … `efterladt_run_vagt`
+- [`core.services.14`](core.services.14.md) — `egress_guard` … `experience_correction_listener`
+- [`core.services.15`](core.services.15.md) — `experience_episodes` … `flade_negativ_kontrol`
+- [`core.services.16`](core.services.16.md) — `flade_projektion` … `gate_shadow`
+- [`core.services.17`](core.services.17.md) — `gate_skill` … `heartbeat_phases`
+- [`core.services.18`](core.services.18.md) — `heartbeat_provider_fallback` … `inner_dialectic_engine`
+- [`core.services.19`](core.services.19.md) — `inner_state_surface` … `ledger_canary`
+- [`core.services.20`](core.services.20.md) — `ledger_recovery` … `memory_breathing`
+- [`core.services.21`](core.services.21.md) — `memory_consolidation_nudge` … `mood_dialer`
+- [`core.services.22`](core.services.22.md) — `mood_oscillator` … `nexus_ops_task_shared`
+- [`core.services.23`](core.services.23.md) — `nexus_ops_tests` … `outbound_nudges`
+- [`core.services.24`](core.services.24.md) — `outcome_learning` … `private_inner_interplay_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `private_inner_note_signal_tracking` … `prompt_evolution`
+- [`core.services.26`](core.services.26.md) — `prompt_evolution_runtime` … `ptc_run_code`
+- [`core.services.27`](core.services.27.md) — `ptc_runtime` … `relation_dynamics`
+- [`core.services.28`](core.services.28.md) — `relation_map` … `routine_classified_producer`
+- [`core.services.29`](core.services.29.md) — `routine_classified_provider_scope` … `runtime_cognitive_conductor`
+- [`core.services.30`](core.services.30.md) — `runtime_decision_engine` … `self_dream_state_surface`
+- [`core.services.31`](core.services.31.md) — `self_experiments` … `session_model_pin`
+- [`core.services.32`](core.services.32.md) — `session_permission` … `simple_tool_executor`
+- [`core.services.33`](core.services.33.md) — `skill_autosurface` … `task_worker`
+- [`core.services.34`](core.services.34.md) — `taste_profile` … `tool_lexical_match`
+- [`core.services.35`](core.services.35.md) — `tool_lifecycle_hooks` … `user_theory_of_mind`
+- [`core.services.36`](core.services.36.md) — `user_understanding_signal_tracking` … `visible_model_types`
+- [`core.services.37`](core.services.37.md) — `visible_outcome_blocks` … `visible_stream_gate_wrapper`
+- [`core.services.38`](core.services.38.md) — `visible_surface_gate` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -92,11 +92,11 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22265 functions/
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
-- [`scripts.01`](scripts.01.md) — `__init__` … `find_tidsbomber`
-- [`scripts.02`](scripts.02.md) — `flade_degradering` … `maal_synteser`
-- [`scripts.03`](scripts.03.md) — `maal_vaerktoejer_pr_runde` … `primary_cache_warmer`
-- [`scripts.04`](scripts.04.md) — `prompt_dump_readable` … `verify_vaert_evner`
-- [`scripts.05`](scripts.05.md) — `verify_vagt_graenser` … `verify_vagt_graenser`
+- [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
+- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_raesonnering_ab`
+- [`scripts.03`](scripts.03.md) — `maal_synteser` … `plan_chat_crypto_rekey`
+- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_sqlite_schema`
+- [`scripts.05`](scripts.05.md) — `verify_vaert_evner` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

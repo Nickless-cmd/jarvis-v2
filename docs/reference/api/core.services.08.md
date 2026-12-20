@@ -374,6 +374,16 @@ _Chat Mode B+: ÉT spørgeregelsæt._
 | function | `approval_waiting` | `()` | Venter en godkendelse faktisk? (approval_claims.state == 'pending', ikke udløbet.) | [src](../../../core/services/chat_question_policy.py#L25) |
 | function | `filter_cognitive_frame` | `(section)` | Chat: fjern «Question gate»-rammen når ingen godkendelse venter. | [src](../../../core/services/chat_question_policy.py#L47) |
 
+## `core/services/chat_response_constraints.py`
+_Bounded local response checks. No history, model calls, logging or authority changes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ConstraintResult` | `` | — | [src](../../../core/services/chat_response_constraints.py#L25) |
+| function | `_spans` | `(line)` | Split inline code; preserve uncertain source/quote/math lines wholesale. | [src](../../../core/services/chat_response_constraints.py#L30) |
+| function | `constrain_response` | `(text, profile)` | Stateless; settings are explicit and no conversation-history length affects rules. | [src](../../../core/services/chat_response_constraints.py#L55) |
+| function | `constrain_current_response` | `(text, *, session_id=…)` | Resolve existing session-owned workspace preferences afresh on each invocation. | [src](../../../core/services/chat_response_constraints.py#L151) |
+
 ## `core/services/chat_response_policy.py`
 _One chat-only decision vocabulary for closure and presentation._
 
@@ -597,14 +607,4 @@ _Hvor længe skal et cheap-lane-slot i karantæne? Afhænger af HVORFOR det fejl
 | function | `classify` | `(error_kind, message=…)` | ``'permanent'`` | ``'depleted'`` | ``'transient'``. | [src](../../../core/services/cheap_lane_failure_policy.py#L95) |
 | function | `model_retired` | `(error_kind, message=…)` | Er selve MODELLEN væk — for alle konti? (Til den pr.-model-tilstand.) | [src](../../../core/services/cheap_lane_failure_policy.py#L129) |
 | function | `quarantine_seconds` | `(error_kind, *, retry_after_s=…, message=…)` | Karantæne-længde, eller ``0`` når slottet skal følge den normale breaker-trappe. | [src](../../../core/services/cheap_lane_failure_policy.py#L147) |
-
-## `core/services/cheap_lane_floor.py`
-_Aldrig-tør-bund for cheap lane (spec §5.5 Fund 4)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `floor_targets` | `()` | Bund-kæden, config-overstyrbar. Self-safe → default ved fejl. | [src](../../../core/services/cheap_lane_floor.py#L46) |
-| function | `floor_result` | `(*, lane, reason, provider=…, model=…, text=…, status=…, extra=…)` | Typet resultat der matcher pool-outputtets form. status='degraded' = tom bund. | [src](../../../core/services/cheap_lane_floor.py#L60) |
-| function | `_execute_floor_target` | `(*, provider, model, message, lane)` | Kør ét bund-target gennem den eksisterende adapter. Kan rejse — indkapsles | [src](../../../core/services/cheap_lane_floor.py#L74) |
-| function | `attempt_floor` | `(*, message, lane, reason)` | Prøv bund-kæden i rækkefølge. Første ikke-tomme svar vinder. Hvis ALT | [src](../../../core/services/cheap_lane_floor.py#L94) |
 

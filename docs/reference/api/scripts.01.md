@@ -114,6 +114,16 @@ _Femdelt benchmark: native værktøjsvej vs. PTC run_code._
 | function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L290) |
 | function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L321) |
 
+## `scripts/benchmark_chat_settings.py`
+_Bounded local-only style probe; synthetic context, never production preferences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_messages` | `(case, long_history)` | — | [src](../../../scripts/benchmark_chat_settings.py#L34) |
+| function | `post` | `(payload)` | — | [src](../../../scripts/benchmark_chat_settings.py#L48) |
+| function | `run_case` | `(model, case, long_history, send=…)` | — | [src](../../../scripts/benchmark_chat_settings.py#L54) |
+| function | `main` | `()` | — | [src](../../../scripts/benchmark_chat_settings.py#L88) |
+
 ## `scripts/block_literal_credentials.py`
 _Blokér credential-lignende NAVNE der får en literal streng-VÆRDI._
 
@@ -502,12 +512,4 @@ _Offline deterministic smoke evaluation for research routing and gates._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
-
-## `scripts/find_tidsbomber.py`
-_Find tests der går i stykker af sig selv når kalenderen skrider._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
-| function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
 

@@ -40,12 +40,20 @@ export function safeLinkHref(raw: string): string | null {
  *  kan bære script, og den vej holdes blokeret. */
 const ALLOWED_DATA_IMG = /^data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/]+=*$/i
 
+/** Public map tiles are reserved for NativeMap's explicit, nonpersistent consent. */
+export function isConsentGatedMapSource(raw: string): boolean {
+  try {
+    const host = new URL(raw, 'https://local.invalid').hostname.toLowerCase().replace(/\.$/, '')
+    return host === 'tile.openstreetmap.org' || host.endsWith('.tile.openstreetmap.org')
+  } catch { return false }
+}
+
 /** Returnér img-src hvis tilladt kilde, ellers null.
  *  Tilladt: relative backend-stier (/...), https:, og raster-billeder som
  *  data-URL — main læser lokale filer og giver dem videre sådan (se
  *  electron/billede.ts). Blokeret: file:, blob:, http, og SVG-data-URLs. */
 export function safeImageSrc(raw: string): string | null {
-  if (!raw) return null
+  if (!raw || isConsentGatedMapSource(raw)) return null
   if (raw.startsWith('/')) return raw // backend-attachment relativ sti
   if (ALLOWED_DATA_IMG.test(raw)) return raw
   let url: URL

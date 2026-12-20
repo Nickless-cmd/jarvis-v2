@@ -1,0 +1,44 @@
+.native-media-frame { position:relative; aspect-ratio:16 / 9; min-height:180px; width:100%; min-width:0; display:grid; place-items:center; background:var(--bg-secondary, #191919); overflow:hidden; }
+.native-media-frame img { width:100%; height:100%; max-height:100%; object-fit:contain; }
+.native-media-frame [role=status] { padding:12px; overflow-wrap:anywhere; }
+.native-media-loading { position:absolute; inset:auto 0 0; text-align:center; }
+.native-youtube-ramme > button { position:absolute; inset:25% 10%; max-width:80%; }
+.native-flashcard button { max-width:100%; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion: reduce) { .native-media-frame *, .native-flashcard * { animation:none; transition:none; } }
+
+.native-image button, .native-carousel button, .native-youtube button, .native-flashcard button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-0);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.native-image button:focus-visible, .native-carousel button:focus-visible, .native-youtube button:focus-visible, .native-flashcard button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.native-media-frame > div[role=status] {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.native-media-frame > div[role=status] p {
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+.native-media-frame > div[role=status] button {
+  flex-shrink: 0;
+  align-self: flex-start;
+}

@@ -1,3 +1,4 @@
+import {isConsentGatedMapSource} from '../../lib/sanitize'
 import { createContext, isValidElement, memo, useContext, useEffect, useMemo, useState } from 'react'
 import { Globe, ListTodo, Bot, GitBranch, AlarmClock, Activity, FileCode } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -293,6 +294,9 @@ function StreamingWord({ node: _node, ...props }: StreamingWordProps) {
 }
 
 const KOMPONENTER = {
+  img: ({node: _node, src, alt, ...props}) => isConsentGatedMapSource(src || '')
+    ? <span>{alt || 'Kort'} — brug kortfladens samtykkeknap</span>
+    : <img {...props} src={src} alt={alt} />,
   // Navnet SKAL starte med stort: `useContext` kaldes indeni, og React's
   // rules-of-hooks afviser en hook i en funktion der ikke ligner en komponent.
   // Målt 30/10-2026 — lint fejlede på `pre` med 1 error, og CI kører lint.

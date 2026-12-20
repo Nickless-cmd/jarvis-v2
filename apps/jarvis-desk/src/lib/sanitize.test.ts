@@ -59,3 +59,6 @@ describe('safeImageSrc', () => {
     expect(safeImageSrc('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull()
   })
 })
+it('reserves OSM tile hosts for the explicit map consent path', () => {
+  for (const url of ['https://tile.openstreetmap.org/0/0/0.png','//tile.openstreetmap.org/0/0/0.png','https://a.tile.openstreetmap.org/0/0/0.png','https://TILE.OPENSTREETMAP.ORG./0/0/0.png']) expect(safeImageSrc(url)).toBeNull()
+})

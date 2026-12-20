@@ -1,3 +1,9 @@
+import {NativeMap} from './NativeMap'
+import { NativeChart } from './NativeChart'
+import { projectShared } from './nativeShared'
+import { useNativeShared } from './nativeSharedState'
+import { inspectVisualSurface } from '../../lib/visualDiagnostics'
+import { BilledeFlade, GalleriFlade, YoutubeFlade, VendekortFlade } from './NativeMedia'
 import '../../styles/native-composition.css'
 import { nativeBoxStyle } from './nativeBoxStyle'
 import { FladeVaerktoejer } from './FladeVaerktoejer'
@@ -6,7 +12,6 @@ import { createContext, useContext, useEffect, useId, useRef, useState, useSyncE
 import { RenderAckContext } from '../../lib/renderAckContext'
 import { AlertTriangle, Book, CheckCircle2, CircleAlert, Clock, File, Flag, Folder, Heart, Info, Link, Mail, MapPin, Shield, Star, User, Zap } from 'lucide-react'
 import { openExternalUrl } from '../../lib/host'
-import { safeImageSrc } from '../../lib/sanitize'
 import { interpolérUdtryk } from '../../lib/udtryk'
 import { validerFelt } from '../../lib/formValidering'
 import { parseNativeRichProgram, type NativeSpec } from './parseNativeRich'
@@ -164,6 +169,9 @@ export function NativeRichBlock({
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
   // historik.
   const ydrePraesentation = useContext(FladePraesentationContext)
+  const activeSpec = redigeret ?? visning.spec
+  const shared = useNativeShared(activeSpec?.type === 'box' ? activeSpec.shared : undefined,
+    JSON.stringify([ydrePraesentation?.sessionId, ydrePraesentation?.beskedId, fladeInstans || ydrePraesentation?.instans]))
   // Én delt tale-region pr. dokument (række 71): se fladeTale.tsx for de målte tal.
   const taleVaert = useErTaleVaert()
   const domRef = useRef<HTMLDivElement | null>(null)
@@ -185,7 +193,10 @@ export function NativeRichBlock({
       ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
       return
     }
-    ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    const diagnostics = inspectVisualSurface(domRef.current, { data: 'valid' })
+    // Unknown geometry does not change the existing mount ACK contract or claim paint success.
+    if (diagnostics.outcome === 'render_failed') ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    else ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
   }, [ack, ackVersion, renderSource?.turn, renderSource?.blockIndex, renderSource?.start, renderSource?.end, code, ny, program, visning.fallback])
   // Ét handtag pr. flade-instans: FladeNode skriver sin «anvend revision»
   // her, og værktøjslinjen kalder det efter en accepteret rollback.
@@ -232,7 +243,7 @@ export function NativeRichBlock({
                 : undefined
             }
           >
-            <FladeNode spec={redigeret ?? visning.spec} />
+            <FladeNode spec={redigeret ?? visning.spec} shared={shared} />
             {/* Værktøjslinjen står INDE i provideren: den skal se samme
                 instans som fladen, ellers deler to flader i samme besked
                 historik (målt 9/12-2026). Den får den VISTE form, så et gem
@@ -449,17 +460,6 @@ const IKONER: Record<string, typeof Info> = {
   heart: Heart, bolt: Zap, shield: Shield, book: Book, mail: Mail,
 }
 
-function BilledeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'image' }> }) {
-  const sikker = safeImageSrc(spec.src)
-  return <figure className="native-rich native-image" aria-label={spec.title || spec.alt || 'Billede'}>
-    <Heading title={spec.title} />
-    {sikker
-      ? <img src={sikker} alt={spec.alt} loading="lazy" />
-      : <p className="native-image-afvist">Billedkilden er ikke tilladt</p>}
-    {spec.caption && <figcaption>{spec.caption}</figcaption>}
-  </figure>
-}
-
 function LottieFlade({ spec }: { spec: Extract<NativeSpec, { type: 'lottie' }> }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [fejl, setFejl] = useState(false)
@@ -495,47 +495,6 @@ function LottieFlade({ spec }: { spec: Extract<NativeSpec, { type: 'lottie' }> }
   </figure>
 }
 
-function YoutubeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'youtube' }> }) {
-  // STRAM ALLOWLIST: id'et er allerede valideret til 11 tegn i parseren, og
-  // origin'en er låst til youtube-nocookie.com. Ingen fri URL når herind.
-  const src = `https://www.youtube-nocookie.com/embed/${spec.videoId}?rel=0`
-  return <figure className="native-rich native-youtube" aria-label={spec.title || 'Video'}>
-    <Heading title={spec.title} />
-    <div className="native-youtube-ramme">
-      <iframe
-        src={src}
-        title={spec.title || 'YouTube-video'}
-        sandbox="allow-scripts allow-same-origin allow-presentation"
-        referrerPolicy="no-referrer"
-        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-        loading="lazy"
-      />
-    </div>
-    {spec.caption && <figcaption>{spec.caption}</figcaption>}
-  </figure>
-}
-
-function GalleriFlade({ spec }: { spec: Extract<NativeSpec, { type: 'carousel' }> }) {
-  const [aktiv, setAktiv] = useState(0)
-  const i = Math.min(aktiv, spec.items.length - 1)
-  const x = spec.items[i] ?? spec.items[0]!
-  const billede = x.src ? safeImageSrc(x.src) : null
-  return <section className="native-rich native-carousel" aria-label={spec.title || 'Galleri'}>
-    <Heading title={spec.title} />
-    <div className="native-carousel-kort">
-      {billede && <img src={billede} alt={x.label} loading="lazy" />}
-      <strong>{x.label}</strong>
-      {x.detail && <p>{x.detail}</p>}
-    </div>
-    <div className="native-carousel-styring">
-      <button type="button" aria-label="Forrige" onClick={() => setAktiv((n) => (n - 1 + spec.items.length) % spec.items.length)}>‹</button>
-      <span aria-live="polite">{i + 1} / {spec.items.length}</span>
-      <button type="button" aria-label="Næste" onClick={() => setAktiv((n) => (n + 1) % spec.items.length)}>›</button>
-    </div>
-  </section>
-}
-
 function IkonFlade({ spec }: { spec: Extract<NativeSpec, { type: 'icon' }> }) {
   const Ikon = IKONER[spec.name] ?? Info
   return <section className="native-rich native-icon" aria-label={spec.title || spec.label || spec.name}>
@@ -558,17 +517,6 @@ function ListeFlade({ spec }: { spec: Extract<NativeSpec, { type: 'list' }> }) {
     <Liste className="native-list-punkter">{spec.items.map((x, i) => <li key={`${x.label}-${i}`}>
       <strong>{x.label}</strong>{x.detail && <p>{x.detail}</p>}
     </li>)}</Liste>
-  </section>
-}
-
-function VendekortFlade({ spec }: { spec: Extract<NativeSpec, { type: 'flashcard' }> }) {
-  const [vendt, setVendt] = useState(false)
-  return <section className="native-rich native-flashcard" aria-label={spec.title || 'Vendekort'}>
-    <Heading title={spec.title} />
-    <button type="button" className="native-flashcard-kort" onClick={() => setVendt((v) => !v)} aria-pressed={vendt}>
-      <span className="native-flashcard-side">{vendt ? spec.back : spec.front}</span>
-      <span className="native-flashcard-hjaelp">{vendt ? 'Klik for forsiden' : 'Klik for bagsiden'}</span>
-    </button>
   </section>
 }
 
@@ -602,43 +550,8 @@ function DagsordenFlade({ spec }: { spec: Extract<NativeSpec, { type: 'agenda' }
   </section>
 }
 
-function KortvisningFlade({ spec }: { spec: Extract<NativeSpec, { type: 'mapview' }> }) {
-  const minLat = Math.min(...spec.points.map((p) => p.latitude))
-  const maxLat = Math.max(...spec.points.map((p) => p.latitude))
-  const minLon = Math.min(...spec.points.map((p) => p.longitude))
-  const maxLon = Math.max(...spec.points.map((p) => p.longitude))
-  // Ét punkt har intet spænd: klemt op på 1 så delingen aldrig bliver NaN.
-  const spaendLat = maxLat - minLat || 1
-  const spaendLon = maxLon - minLon || 1
-  const pos = (p: { latitude: number; longitude: number }) => ({
-    x: 8 + ((p.longitude - minLon) / spaendLon) * 84,
-    y: 92 - ((p.latitude - minLat) / spaendLat) * 84,
-  })
-  const vedNavn = new Map(spec.points.map((p) => [p.label, pos(p)]))
-  const rute = spec.route.map((n) => vedNavn.get(n)).filter((p): p is { x: number; y: number } => Boolean(p))
-  return <section className="native-rich native-mapview" aria-label={spec.title || 'Kortvisning'}>
-    <Heading title={spec.title} />
-    <svg viewBox="0 0 100 100" className="native-mapview-svg" role="img" aria-label={spec.points.map((p) => p.label).join(', ')}>
-      {rute.length > 1 && <polyline points={rute.map((p) => `${p.x},${p.y}`).join(' ')} className="native-mapview-rute" />}
-      {spec.points.map((p, i) => {
-        const { x, y } = pos(p)
-        return <g key={`${p.label}-${i}`}>
-          <circle cx={x} cy={y} r={3.2} className="native-mapview-pin" />
-          <text x={x} y={y - 5} textAnchor="middle" className="native-mapview-label">{p.label}</text>
-        </g>
-      })}
-    </svg>
-    <ul className="native-mapview-liste">{spec.points.map((p, i) => <li key={`${p.label}-${i}`}>
-      <MapPin size={16} aria-hidden="true" />
-      <div><strong>{p.label}</strong>{p.address && <p>{p.address}</p>}</div>
-    </li>)}</ul>
-  </section>
-}
-
-// Én node i fladetræet. Hver node er sin EGEN komponent med sine egne hooks,
-// så `control` i et barn har sin egen state, og hook-rækkefølgen i hver
-// instans er konstant uanset fladetype.
-function FladeNode({ spec }: { spec: NativeSpec }) {
+function FladeNode({ spec, shared, owner = -1 }: { spec: NativeSpec; shared?: ReturnType<typeof useNativeShared>; owner?: number }) {
+  const sharedValue = (bind: string) => shared?.owns(owner, bind) ? shared.values[bind] : undefined
   const send = useContext(WidgetPrompt)
   const kontrolTilladt = useContext(FladeKontrolContext)
   const deferred = useContext(FladeDeferredTurnContext)
@@ -685,7 +598,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // eller historik.
   const revisionsBinds = (() => {
     if (spec.type === 'control' || spec.type === 'form' || spec.type === 'scene') {
-      const navne = spec.fields.filter((f) => 'bind' in f && f.bind).map((f) => String((f as { bind: string }).bind))
+      const navne = spec.fields.filter((f) => 'bind' in f && f.bind && !shared?.owns(owner, f.bind)).map((f) => String((f as { bind: string }).bind))
       return navne.length ? navne.sort().join(',') : null
     }
     return null
@@ -798,10 +711,14 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   const [toolResultat, setToolResultat] = useState<unknown>(null)
   const [toolRevision, setToolRevision] = useState(0)
   const [toolKoerer, setToolKoerer] = useState(false)
-  if (spec.type === 'box') return <section className={`native-rich native-box${spec.layout ? ' native-box--layout' : ''}`} aria-label={spec.title || 'Samling'}>
-    <Heading title={spec.title} />
-    <div data-columns={spec.layout?.columns} style={nativeBoxStyle(spec.layout)} className={`native-box-boern${spec.retning === 'kolonne' ? '' : ` native-box-boern--${spec.retning}`}`}>{spec.children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} />)}</div>
-  </section>
+  if (spec.type === 'box') {
+    const children = spec.shared && shared ? projectShared(spec.shared, spec.children, shared.values) : spec.children
+    if (!children) return <p role="status">Den lokale beregning kan ikke vises ved denne værdi.</p>
+    return <section className={`native-rich native-box${spec.layout ? ' native-box--layout' : ''}`} aria-label={spec.title || 'Samling'}>
+      <Heading title={spec.title} />
+      <div data-columns={spec.layout?.columns} style={nativeBoxStyle(spec.layout)} className={`native-box-boern${spec.retning === 'kolonne' ? '' : ` native-box-boern--${spec.retning}`}`}>{children.map((c, i) => <FladeNode key={`${c.type}-${i}`} spec={c} shared={spec.shared ? shared : undefined} owner={i} />)}</div>
+    </section>
+  }
   if (spec.type === 'callout') {
     const Icon = spec.tone === 'success' ? CheckCircle2 : spec.tone === 'warning' ? AlertTriangle : spec.tone === 'danger' ? CircleAlert : Info
     return <aside className={`native-rich native-card native-callout tone-${spec.tone}`} aria-label={spec.title || 'Bemærkning'}>
@@ -897,7 +814,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     const aktuel = (bind: string, fallback: number): number => {
       // `kontrolVaerdier` bærer nu også tekst og bool (for `form`). Uden
       // typetjekket ville en `select`-værdi kunne lande i en slider.
-      const v = kontrolVaerdier[bind]
+      const v = sharedValue(bind) ?? kontrolVaerdier[bind]
       return typeof v === 'number' ? v : fallback
     }
     // `{bind}` og `{udtryk}` i et tekstfelt interpoleres fra felterne. Det er
@@ -923,6 +840,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                 // Samme værn som i parseren: `Number('')` er 0, og en NaN ville
                 // gøre håndtaget usynligt uden en fejl nogen steder.
                 if (Number.isFinite(n)) {
+                  if (shared?.owns(owner, f.bind)) { shared.change(f.bind, n); return }
                   setKontrolVaerdi((forrige) => {
                     const naeste = { ...forrige, [f.bind]: n }
                     gemState(naeste)
@@ -971,7 +889,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     // et state-lag for formen og et andet for teksten.
     const kontekst: Record<string, unknown> = { ...kontrolVaerdier }
     for (const f of spec.fields) {
-      const v = kontrolVaerdier[f.bind]
+      const v = sharedValue(f.bind) ?? kontrolVaerdier[f.bind]
       kontekst[f.bind] = typeof v === 'number' ? v : f.value
     }
     // DYNAMISK POLITIK (2/12-2026) — én regel, ordret den samme i mobilen:
@@ -1088,7 +1006,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           også i code mode. */}
       <div className="native-control-felter">
         {spec.fields.map((f, i) => {
-          const v = kontrolVaerdier[f.bind]
+          const v = sharedValue(f.bind) ?? kontrolVaerdier[f.bind]
           const aktuelVaerdi = typeof v === 'number' ? v : f.value
           return (
             <label className="native-control-slider" key={`${f.bind}-${i}`}>
@@ -1098,6 +1016,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                 onChange={(e) => {
                   const n = Number(e.currentTarget.value)
                   if (Number.isFinite(n)) {
+                  if (shared?.owns(owner, f.bind)) { shared.change(f.bind, n); return }
                     setKontrolVaerdi((forrige) => {
                       const naeste = { ...forrige, [f.bind]: n }
                       gemState(naeste)
@@ -1208,7 +1127,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   if (spec.type === 'emptystate') return <TomTilstandFlade spec={spec} />
   if (spec.type === 'citation') return <KildeFlade spec={spec} />
   if (spec.type === 'agenda') return <DagsordenFlade spec={spec} />
-  if (spec.type === 'mapview') return <KortvisningFlade spec={spec} />
+  if (spec.type === 'mapview') return <NativeMap spec={spec} />
   if (spec.type === 'image') return <BilledeFlade spec={spec} />
   if (spec.type === 'lottie') return <LottieFlade spec={spec} />
   if (spec.type === 'youtube') return <YoutubeFlade spec={spec} />
@@ -1333,77 +1252,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       </div>
     </section>
   }
-  if (spec.type === 'chart') {
-    // Inline SVG, ingen værktøjskald. Aksen og etiketterne regnes fra SAMME
-    // geometri som søjlerne (9/12-2026): før lå kategorierne i en separat
-    // flex-række med `space-between`, så de aldrig kunne flugte med
-    // søjlepositionerne. Nu tegnes de inde i SVG'en på kategoriens centrum.
-    const alle = spec.series.flatMap((s) => s.values)
-    const dataMin = Math.min(...alle)
-    const dataMaks = Math.max(...alle)
-    // Søjler skal måles fra nul, ellers lyver højden om forholdet. Linjer
-    // må gerne bruge data-spændet, så små udsving stadig er synlige.
-    const nul = spec.kind === 'bar' ? Math.min(0, dataMin) : dataMin
-    const top = spec.kind === 'bar' ? Math.max(0, dataMaks) : dataMaks
-    const spaend = top - nul || 1
-    const B = 360, H = 176, L = 40, R = 10, T = 12, Bm = 24
-    const plotW = B - L - R
-    const plotH = H - T - Bm
-    const antal = Math.max(...spec.series.map((s) => s.values.length))
-    const kategoriB = plotW / Math.max(1, antal)
-    const perSerie = kategoriB / spec.series.length
-    const px = (i: number) => antal <= 1 ? L + plotW / 2 : L + (i / (antal - 1)) * plotW
-    const py = (v: number) => T + plotH - ((v - nul) / spaend) * plotH
-    const xCenter = (i: number) => L + (i + 0.5) * kategoriB
-    const fmt = (v: number): string => {
-      if (Math.abs(v) >= 1000) return `${Math.round(v / 100) / 10}k`
-      if (Number.isInteger(v)) return String(v)
-      return String(Math.round(v * 10) / 10)
-    }
-    // Fire hjælpelinjer inkl. bund — nok til at aflæse, ikke så mange at de
-    // konkurrerer med data.
-    const gitter = [0, 0.25, 0.5, 0.75, 1].map((f) => nul + f * spaend)
-    return <section className="native-rich native-chart" aria-label={spec.title || 'Graf'}>
-      <Heading title={spec.title} />
-      <svg viewBox={`0 0 ${B} ${H}`} className="native-chart-svg" role="img"
-        aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s, si) => `${s.name || `Serie ${si + 1}`} ${s.values.slice(0, 12).map((v, i) => `${spec.labels[i] ? `${spec.labels[i]} ` : ''}${v}`).join(', ')}`).join('; ')}`}>
-        {gitter.map((v, gi) => {
-          const y = py(v)
-          return <g key={`g${gi}`}>
-            <line x1={L} y1={y} x2={B - R} y2={y} className="native-chart-gitter" />
-            <text x={L - 6} y={y + 3.5} className="native-chart-akse-tekst" textAnchor="end">{fmt(v)}</text>
-          </g>
-        })}
-        <line x1={L} y1={H - Bm} x2={B - R} y2={H - Bm} className="native-chart-akse" />
-        {spec.series.map((s, si) => s.values.length < 2 ? null : spec.kind === 'bar'
-          ? s.values.map((v, i) => <rect key={`${si}-${i}`} className={`native-chart-soejle native-chart-serie-${si}`}
-              x={xCenter(i) - (perSerie * spec.series.length) / 2 + si * perSerie + perSerie * 0.1}
-              y={py(Math.max(nul, v))} width={Math.max(1, perSerie * 0.8)}
-              height={Math.max(0, Math.abs(py(v) - py(nul)))}>
-              <title>{`${s.name || `Serie ${si + 1}`}: ${v}${spec.labels[i] ? ` (${spec.labels[i]})` : ''}`}</title>
-            </rect>
-          )
-          : <g key={si}>
-              <polyline className={`native-chart-linje native-chart-serie-${si}`} fill="none"
-                points={s.values.map((v, i) => `${px(i)},${py(v)}`).join(' ')} />
-              {s.values.map((v, i) => <circle key={i} cx={px(i)} cy={py(v)} r={2.4}
-                className={`native-chart-punkt native-chart-serie-${si}`}>
-                <title>{`${s.name || `Serie ${si + 1}`}: ${v}${spec.labels[i] ? ` (${spec.labels[i]})` : ''}`}</title>
-              </circle>)}
-            </g>
-        )}
-        {spec.labels.slice(0, 8).map((l, i) => antal <= 8 || i % Math.ceil(antal / 8) === 0
-          ? <text key={`x${i}`} x={spec.kind === 'bar' ? xCenter(i) : px(i)} y={H - 7}
-              className="native-chart-akse-tekst" textAnchor="middle">{l}</text>
-          : null)}
-      </svg>
-      <div className="native-chart-forklaring">
-        {spec.series.map((s, i) => <span key={`${s.name}-${i}`} className={`native-chart-noegle native-chart-serie-${i}`}>
-          {s.name || `Serie ${i + 1}`}
-        </span>)}
-      </div>
-    </section>
-  }
+  if (spec.type === 'chart') return <NativeChart spec={spec} />
   if (spec.type === 'form') {
     // Samme eksplicitte adgang som `control`.
     if (!kontrolTilladt) return null

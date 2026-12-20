@@ -1,3 +1,7 @@
+import {isConsentGatedMapSource} from '../../lib/sanitize'
+import {parseRouteData, type RouteData} from './nativeMap'
+import { parseChart, type ChartSpec } from './nativeChart'
+import { parseShared, type NativeShared } from './nativeShared'
 import { parseBoxLayout, type NativeBoxLayout } from './nativeBoxLayout'
 import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'
 
@@ -47,7 +51,7 @@ export type NativeSpec =
   | { type: 'html'; title: string; html: string }
   // `box` (14/11-2026): bærer børn og rendrer dem rekursivt, så en sammensat
   // flade kan bygges uden modelkald. Kun rene bind-navne — ingen evaluator.
-  | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid'; layout?: NativeBoxLayout }
+  | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid'; layout?: NativeBoxLayout; shared?: NativeShared }
   // (14/11-2026) Katalogudvidelse, første bølge: fem typer valgt efter gevinst
   // per risiko. Resten af de ~20 er bevidst IKKE bygget — de skal måles først.
   //
@@ -69,7 +73,7 @@ export type NativeSpec =
   | { type: 'table'; title: string; columns: string[]; rows: string[][] }
   // `chart` er ikke `vis_graf`. Værktøjet tegner et billede og koster et run;
   // denne tegner inline fra data der allerede står i svaret.
-  | { type: 'chart'; title: string; kind: 'line' | 'bar'; labels: string[]; series: Array<{ name: string; values: number[] }> }
+  | ChartSpec
   // `form` bygger videre på `control`s state-lag: samme `bind`, flere felt-typer.
   | { type: 'form'; title: string; fields: Array<
       | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
@@ -112,7 +116,7 @@ export type NativeSpec =
   | { type: 'citation'; title: string; items: Array<{ source: string; id: string; quote: string; href: string }> }
   | { type: 'followup'; title: string; items: Array<{ label: string; prompt: string }> }
   | { type: 'agenda'; title: string; items: Array<{ time: string; title: string; detail: string }> }
-  | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[] }
+  | { type: 'mapview'; title: string; points: Array<{ label: string; latitude: number; longitude: number; address: string }>; route: string[]; routeData?: RouteData }
   // Sjette bølge (19/12-2026): DIL's medie- og interaktions-widgets.
   | { type: 'image'; title: string; src: string; alt: string; caption: string }
   | { type: 'lottie'; title: string; src: string; loop: boolean }
@@ -121,7 +125,7 @@ export type NativeSpec =
   | { type: 'icon'; title: string; name: string; label: string }
   | { type: 'badge'; title: string; items: Array<{ label: string; tone: 'info' | 'success' | 'warning' | 'danger' }> }
   | { type: 'list'; title: string; ordered: boolean; items: Array<{ label: string; detail: string }> }
-  | { type: 'flashcard'; title: string; front: string; back: string }
+  | { type: 'flashcard'; title: string; front: string; back: string; cards?: Array<{front:string;back:string}> }
   | { type: 'tooltip'; title: string; label: string; text: string }
   | { type: 'popover'; title: string; label: string; body: string }
   // Navngivne skabeloner (14/11-2026): `fil-diff`, `maaling-over-tid` og
@@ -141,7 +145,6 @@ const BOX_MAX_BOERN = 8
 // som parseren derefter kasserer, og så er der ingen der kan se hvorfor.
 const TABLE_MAX_KOLONNER = 12
 const TABLE_MAX_RAEKKER = 100
-const CHART_MAX_SERIER = 4
 const CHART_MAX_PUNKTER = 40
 const TREE_MAX_DYBDE = 8
 // Tredje bølge (19/12-2026). Skal matche `_GAUGE_MAX_ITEMS` m.fl. i guarden.
@@ -213,18 +216,22 @@ function parseNode(raw: unknown, depth: number, sti: Array<string | number> = []
 function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = [], strict = false): NativeSpec | null {
   const type = text(raw.type, 30)
   const title = text(raw.title, 120)
+  if (raw.shared !== undefined && (type !== 'box' || depth !== 1)) return null
   if (type === 'box') {
+    if (raw.shared !== undefined && (!Array.isArray(raw.children) || !parseShared(raw.shared, raw.children))) return null
     const layout = parseBoxLayout(raw)
     if (layout === null) return null
     if (depth > BOX_MAX_DYBDE) return null
     const children = listMedIndeks(raw.children, BOX_MAX_BOERN)
-      .map(([i, x]) => parseNode(x, depth + 1, [...sti, 'children', i], strict || Boolean(layout)))
+      .map(([i, x]) => parseNode(x, depth + 1, [...sti, 'children', i], strict || Boolean(layout) || raw.shared !== undefined))
       .filter((x): x is NativeSpec => x !== null)
     // `retning` er valgfri: kun `raekke`/`grid` kendes; alt andet = kolonne (gammel adfærd).
     const r = text(raw.retning, 10)
     const retning = r === 'raekke' || r === 'grid' ? r : 'kolonne'
-    if ((layout || strict) && (!Array.isArray(raw.children) || children.length !== raw.children.length)) return null
-    return children.length ? { type, title, children, retning, ...(layout ? { layout } : {}) } : null
+    if ((layout || strict || raw.shared !== undefined) && (!Array.isArray(raw.children) || children.length !== raw.children.length)) return null
+    const shared = raw.shared === undefined ? undefined : parseShared(raw.shared, children)
+    if (shared === null) return null
+    return children.length ? { type, title, children, retning, ...(layout ? { layout } : {}), ...(shared ? { shared } : {}) } : null
   }
   if (type === 'keyvalue') {
     const items = list(raw.items, 12).map((x) => ({
@@ -397,7 +404,9 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     const kendte = new Set(points.map((p) => p.label))
     const route = (Array.isArray(raw.route) ? raw.route : []).map((r) => text(r, 120))
       .filter((r) => kendte.has(r)).slice(0, MAPVIEW_MAX_RUTE)
-    return { type, title, points, route }
+    const routeData = raw.routeData === undefined ? undefined : parseRouteData(raw.routeData)
+    if (routeData === null) return null
+    return { type, title, points, route, ...(routeData ? {routeData} : {}) }
   }
   if (type === 'image') {
     const src = text(raw.src, IMAGE_MAX_SRC)
@@ -408,7 +417,7 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
   }
   if (type === 'lottie') {
     const src = text(raw.src, IMAGE_MAX_SRC)
-    if (!src) return null
+    if (!src || isConsentGatedMapSource(src)) return null
     const lav = src.toLowerCase()
     if (lav.startsWith('http://') || lav.startsWith('file:') || lav.startsWith('blob:') || lav.startsWith('javascript:') || lav.startsWith('data:image/svg')) return null
     return { type, title, src, loop: raw.loop !== false }
@@ -446,6 +455,13 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
     return items.length ? { type, title, ordered: raw.ordered === true, items } : null
   }
   if (type === 'flashcard') {
+    if (raw.cards !== undefined) {
+      if (!Array.isArray(raw.cards) || !raw.cards.length || raw.cards.length > 20) return null
+      const cards = raw.cards.map(c => c && typeof c === 'object' && !Array.isArray(c) ? {front:text(c.front, 1200),back:text(c.back, 2400)} : null)
+      if (cards.some(c => !c?.front || !c.back)) return null
+      const valid = cards as Array<{front:string;back:string}>
+      return {type,title,front:valid[0]!.front,back:valid[0]!.back,cards:valid}
+    }
     const front = text(raw.front, 600)
     const back = text(raw.back, 1200)
     return front && back ? { type, title, front, back } : null
@@ -638,24 +654,7 @@ function parseNodeObj(raw: Json, depth: number, sti: Array<string | number> = []
       .slice(0, TABLE_MAX_RAEKKER)
     return rows.length ? { type, title, columns, rows } : null
   }
-  if (type === 'chart') {
-    // Ét kanonisk skema (1/12-2026): serien hedder `values`, x-aksen hedder
-    // `xLabels`. `points` og `labels` accepteres som aliaser, så flader skrevet
-    // før ensretningen ikke dør — og så prompt, guard og renderer aldrig igen
-    // kan modsige hinanden om det samme felt.
-    const labels = (Array.isArray(raw.xLabels) ? raw.xLabels : Array.isArray(raw.labels) ? raw.labels : [])
-      .map((l) => text(l, 40)).slice(0, CHART_MAX_PUNKTER)
-    const series = list(raw.series, CHART_MAX_SERIER).map((s) => ({
-      name: text(s.name, 60),
-      // `tal()` kasserer NaN/Infinity. Uden det ville SVG'en tegne en streg der
-      // knækkede usynligt: den springer ugyldige punkter over uden at fejle.
-      values: (Array.isArray(s.values) ? s.values : Array.isArray(s.points) ? s.points : [])
-        .map((v) => tal(v)).filter((v): v is number => v !== null).slice(0, CHART_MAX_PUNKTER),
-    })).filter((s) => s.values.length >= 2)
-    if (!series.length) return null
-    const kind = text(raw.kind, 10) === 'bar' ? 'bar' as const : 'line' as const
-    return { type, title, kind, labels, series }
-  }
+  if (type === 'chart') return parseChart(raw)
   if (type === 'form') {
     const fields = list(raw.fields, 10).map((x) => {
       const art = text(x.kind, 20)

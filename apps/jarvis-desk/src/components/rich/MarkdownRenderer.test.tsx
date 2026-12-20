@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
 import { MarkdownRenderer } from './MarkdownRenderer'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 
 describe('MarkdownRenderer', () => {
   it('opens a safe link from the browser UI', () => {
@@ -50,4 +52,24 @@ describe('MarkdownRenderer', () => {
     expect(container.querySelectorAll('li')).toHaveLength(2)
     expect(container.querySelector('li')?.textContent).toContain('Den er stadig rød.')
   })
+})
+it('reserves OSM images for map consent in both Markdown rendering paths', () => {
+  for (const bevarBlokke of [false,true]) for(const src of ['https://tile.openstreetmap.org/0/0/0.png','//tile.openstreetmap.org/0/0/0.png']) {
+    const {container,unmount}=render(<MarkdownRenderer text={`![Kort](${src})`} streaming={false} bevarBlokke={bevarBlokke}/>)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).toContain('Kort')
+    unmount()
+  }
+})
+
+it('uses math overlay markup supported by the shipped KaTeX stylesheet', () => {
+  const {container} = render(<MarkdownRenderer text={'$x\\ne0$ and $\\frac{1}{2}$'} streaming={false}/>)
+  const overlay = container.querySelector('.katex .katex-inner, .katex .inner')
+  expect(overlay).not.toBeNull()
+  // Mismatched 0.16 markup with 0.19 CSS made x≠0 appear as x=0.
+  expect(overlay?.className).toBe('katex-inner')
+  const katexStyles = readFileSync(createRequire(import.meta.url).resolve('katex/dist/katex.css'), 'utf8')
+  expect(katexStyles).toContain('.katex .rlap > .katex-inner')
+  expect(container.querySelector('.katex .mfrac')).not.toBeNull()
+  expect(container.querySelector('.katex-error')).toBeNull()
 })

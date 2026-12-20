@@ -1,0 +1,25 @@
+/* Native chart controls retain the shared Jarvis palette and SVG layout. */
+.native-chart button, .native-chart select {
+  min-height: 44px;
+  padding: 6px 10px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-0);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.native-chart button[aria-pressed="false"] { text-decoration: line-through; }
+.native-chart button:focus-visible, .native-chart select:focus-visible, .native-chart input:focus-visible, .native-chart summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.native-chart input[type="range"] { min-height: 44px; max-width: 100%; vertical-align: middle; }
+.native-chart table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.native-chart th, .native-chart td { padding: 6px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.native-chart .native-chart-linje.native-chart-serie-1 { stroke-dasharray: 6 3; }
+.native-chart .native-chart-linje.native-chart-serie-2 { stroke-dasharray: 2 3; }
+.native-chart .native-chart-linje.native-chart-serie-3 { stroke-dasharray: 8 3 2 3; }
+.native-chart .native-chart-noegle { opacity: 1; }
+.native-chart h4, .native-chart p { overflow-wrap: anywhere; }

@@ -22,7 +22,7 @@ export function rendererCsp({ development, connectOrigins, widgetNonce }: {
     "default-src 'self' http://localhost:5174 ws://localhost:5174",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5174",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
     "font-src 'self' data:",
     // 27/10-2026: FilPreview viser PDF som blob:-iframe og video som
     // blob:-<video>. Uden frame-src/media-src falder begge tilbage til
@@ -46,7 +46,7 @@ export function rendererCsp({ development, connectOrigins, widgetNonce }: {
     "default-src 'self'",
     `script-src ${scriptSrc.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
     "font-src 'self' data:",
     // 27/10-2026: FilPreview viser PDF som blob:-iframe og video som
     // blob:-<video>. Uden frame-src/media-src falder begge tilbage til

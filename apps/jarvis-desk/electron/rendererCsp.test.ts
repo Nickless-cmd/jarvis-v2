@@ -67,3 +67,11 @@ describe('renderer CSP', () => {
     }
   })
 })
+
+it('permits only the explicitly approved OSM tile origin for external map images', () => {
+  for (const development of [false,true]) {
+    const policy=rendererCsp({development,connectOrigins:[]})
+    expect(policy.find(d=>d.startsWith('img-src'))).toBe("img-src 'self' data: blob: https://tile.openstreetmap.org")
+    for (const directive of policy.filter(d=>!d.startsWith('img-src'))) expect(directive).not.toContain('tile.openstreetmap.org')
+  }
+})

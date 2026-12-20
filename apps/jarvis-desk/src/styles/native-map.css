@@ -1,0 +1,35 @@
+.native-mapview .native-map-frame { position: relative; width: 100%; max-width: 380px; aspect-ratio: 1; overflow: hidden; background: var(--bg-2); border-radius: var(--radius-md); touch-action: none; cursor: grab; }
+.native-mapview .native-map-frame:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.native-mapview .native-map-frame:active { cursor: grabbing; }
+.native-mapview .native-map-frame .native-mapview-svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; background: transparent; pointer-events: none; }
+.native-mapview .native-map-tiles { position: absolute; inset: 0; pointer-events: none; }
+.native-mapview .native-map-tiles img { position: absolute; width: 85.333333%; height: 85.333333%; max-width: none; user-select: none; }
+.native-mapview .native-map-attribution { position: absolute; right: 0; bottom: 0; background: var(--bg-1); color: var(--fg-1); padding: 3px 6px; font-size: 11px; }
+.native-mapview .native-map-attribution a { color: inherit; text-decoration: underline; }
+.native-mapview .native-map-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.native-mapview .native-mapview-liste li { flex-wrap: wrap; overflow-wrap: anywhere; }
+.native-mapview .native-mapview-label { font-size: 10px; paint-order: stroke; stroke: var(--bg-1); stroke-width: 2px; }
+/* Match the native chart controls; touch targets remain usable on narrow maps. */
+.native-mapview button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-0);
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.native-mapview button:hover:not(:disabled) { background: var(--bg-3); }
+.native-mapview button:disabled { opacity: .5; cursor: default; }
+.native-mapview button[aria-pressed="true"] { border-color: var(--accent); }
+.native-mapview button:focus-visible, .native-mapview a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.native-mapview .native-map-consent, .native-mapview .native-map-controls { min-width: 0; }
+.native-mapview p, .native-mapview h4 { overflow-wrap: anywhere; }

@@ -254,3 +254,44 @@ def test_samme_koersel_baerer_flade_og_underdomaener():
     assert flade["measured"] is True and flade["passed"] == 9
     assert under["domaener"]["chat mode ord-rytme pacing"]["measured"] is True
     assert under["domaener"]["chat mode ord-rytme pacing"]["confidence"] == 0.85
+
+
+# --- 7. kørslen skal ud af runtime-cgroup'en ---------------------------
+#
+# MÅLT 20/12-2026: `npx vitest run` blev startet med `subprocess.run` inde i
+# runtime-processen, så vitest' hukommelse blev bogført på
+# `jarvis-runtime.service`s cgroup (MemoryMax=7 GiB). Ni OOM-kills fra 16. til
+# 20. december fulgte — fire med aktive Vitest-underprocesser i cgroup'en.
+# Kørslen skal derfor gennem `test_isolation.run_in_own_scope`, som lægger den
+# i sin egen systemd-scope.
+
+
+def test_standard_runner_gaar_gennem_scope(monkeypatch):
+    fanget: dict = {}
+
+    def _fake(argv, **kw):
+        fanget["argv"] = argv
+        fanget["kw"] = kw
+        return drc.subprocess.CompletedProcess(argv, 0, GROEN, "")
+
+    monkeypatch.setattr(drc.test_isolation, "run_in_own_scope", _fake)
+    code, tekst = drc._standard_runner(5)
+
+    assert fanget["argv"] == ["npx", "vitest", "run"]
+    assert fanget["kw"]["env"]["RUN_BROWSER_LAYOUT_MEASUREMENT"] == "1"
+    assert fanget["kw"]["timeout_s"] == 5
+    assert code == 0 and "9 passed" in tekst
+
+
+def test_koer_suiten_gaar_gennem_scope(monkeypatch):
+    fanget: dict = {}
+
+    def _fake(argv, **kw):
+        fanget["argv"] = argv
+        return drc.subprocess.CompletedProcess(argv, 0, GROEN, "")
+
+    monkeypatch.setattr(drc.test_isolation, "run_in_own_scope", _fake)
+    code, tekst, data = drc.koer_suiten(timeout_s=5)
+
+    assert fanget["argv"][:3] == ["npx", "vitest", "run"]
+    assert code == 0

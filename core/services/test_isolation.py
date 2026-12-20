@@ -32,8 +32,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 #: Sat af bwrap-argv'en; markerer at processen allerede er i namespace'et.
@@ -160,6 +162,82 @@ def scope_prefix(limit: int = TEST_PIDS_MAX) -> list[str]:
     if not exe:
         return []
     return [exe, "--user", "--scope", "--quiet", "--collect", "-p", f"TasksMax={int(limit)}"]
+
+
+def stop_scope(unit: str) -> bool:
+    """Stop en transient scope-unit (``<unit>.scope``). Returnerer om kaldet lykkedes.
+
+    MÅLT 20/12-2026: ``systemctl --user stop <unit>`` uden ``.scope``-suffiks giver
+    exit 5 («Unit … .service not loaded»), og en dræbt ``systemd-run``-wrapper
+    efterlader kommandoen kørende i scope'en. Kun stop af selve scope-enheden
+    dræber hele cgroup'en.
+    """
+    exe = shutil.which("systemctl")
+    if not exe:
+        return False
+    try:
+        svar = subprocess.run(
+            [exe, "--user", "stop", f"{unit}.scope"],
+            env=_scope_env(),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):  # systemctl svarer ikke → intet stop muligt
+        return False
+    return svar.returncode == 0
+
+
+def run_in_own_scope(
+    argv: list[str],
+    *,
+    timeout_s: float,
+    cwd: str | None = None,
+    env: dict[str, str] | None = None,
+    tasks_max: int = TEST_PIDS_MAX,
+    unit_prefix: str = "jarvis-maaling",
+) -> subprocess.CompletedProcess:
+    """Kør ``argv`` i sin EGEN cgroup-scope, uden for kaldeprocessens cgroup.
+
+    MÅLT 20/12-2026: ``desk_render_capability`` og ``desk_pacing_capability`` startede
+    ``npx vitest run`` med ``subprocess.run`` inde i runtime-processen, så vitest'
+    hukommelse blev bogført på ``jarvis-runtime.service``s cgroup (``MemoryMax=7 GiB``).
+    Ni OOM-kills fra 16. til 20. december fulgte; fire havde aktive Vitest-underprocesser
+    i cgroup'en.
+
+    To ting skal begge på plads, og den anden er let at overse:
+
+    1. Processen skal i en ANDEN cgroup — ``systemd-run --user --scope``.
+    2. Ved timeout skal hele scope'en stoppes. ``subprocess.run(timeout=)`` dræber kun
+       det direkte barn, og MÅLT: dræbes ``systemd-run`` med SIGKILL, lever kommandoen
+       videre i scope'en. Derfor ``stop_scope()``, som stopper enheden.
+
+    Findes ``systemd-run`` ikke (CI uden systemd), kører kommandoen direkte — som før.
+    Kaster ``subprocess.TimeoutExpired`` efter at scope'en er stoppet.
+    """
+    prefix = scope_prefix(tasks_max)
+    if not prefix:
+        return subprocess.run(
+            argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout_s
+        )
+    unit = f"{unit_prefix}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    fuld = [*prefix, f"--unit={unit}", "--", *argv]
+    proc = subprocess.Popen(
+        fuld,
+        cwd=cwd,
+        env=_scope_env(env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        ud, fejl = proc.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        stop_scope(unit)
+        proc.kill()
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(fuld, proc.returncode, ud, fejl)
 
 
 def current_pids_max() -> int | None:

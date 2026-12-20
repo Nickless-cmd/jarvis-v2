@@ -213,3 +213,19 @@ def test_koersel_bruges_uden_at_koere_vitest():
     assert r["ok"] is True
     assert r["domaener"]["chat mode ord-rytme pacing"]["measured"] is True
     assert kaldt == [], "koerslen blev ignoreret og vitest kørt igen"
+
+
+def test_json_runner_gaar_gennem_scope(monkeypatch):
+    """MÅLT 20/12-2026: vitest blev bogført på runtime-cgroup'en og gav ni OOM-kills.
+    Kørslen skal derfor gennem `test_isolation.run_in_own_scope`, i sin egen cgroup."""
+    fanget: dict = {}
+
+    def _fake(argv, **kw):
+        fanget["argv"] = argv
+        return dpc.subprocess.CompletedProcess(argv, 0, "noget output", "")
+
+    monkeypatch.setattr(dpc.test_isolation, "run_in_own_scope", _fake)
+    code, data, tail = dpc._json_runner(5)
+
+    assert fanget["argv"][:4] == ["npx", "vitest", "run", dpc.VITEST_FILTER]
+    assert code == 0

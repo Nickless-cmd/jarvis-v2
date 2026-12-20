@@ -47,6 +47,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+from core.services import test_isolation
+
 logger = logging.getLogger(__name__)
 
 #: Domænenøglen i `confidence_by_domain`. Skal matche curriculum-planens navn,
@@ -79,14 +81,11 @@ _NO_TESTS_RE = re.compile(r"Tests\s+no tests", re.IGNORECASE)
 
 def _standard_runner(timeout_s: int) -> tuple[int, str]:
     """Kør browser-målingerne. Returnerer (exit-kode, samlet output)."""
-    env = {"RUN_BROWSER_LAYOUT_MEASUREMENT": "1"}
-    proc = subprocess.run(  # noqa: S603 — fast argv, ingen shell
+    proc = test_isolation.run_in_own_scope(
         ["npx", "vitest", "run"],
         cwd=str(DESK_DIR),
-        env={**os.environ, **env},
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
+        env={**os.environ, "RUN_BROWSER_LAYOUT_MEASUREMENT": "1"},
+        timeout_s=timeout_s,
     )
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
@@ -119,7 +118,7 @@ def koer_suiten(
     ) as fh:
         ud_sti = fh.name
     try:
-        proc = subprocess.run(  # noqa: S603 — fast argv, ingen shell
+        proc = test_isolation.run_in_own_scope(
             [
                 "npx", "vitest", "run",
                 "--reporter=default",
@@ -128,9 +127,7 @@ def koer_suiten(
             ],
             cwd=str(DESK_DIR),
             env={**os.environ, "RUN_BROWSER_LAYOUT_MEASUREMENT": "1"},
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
+            timeout_s=timeout_s,
         )
         tekst = (proc.stdout or "") + (proc.stderr or "")
         data: dict[str, Any] | None = None

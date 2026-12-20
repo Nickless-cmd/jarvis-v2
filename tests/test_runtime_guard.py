@@ -30,6 +30,7 @@ _real_laes_systemd_status = rg.laes_systemd_status
 _real_laes_systemd_oom_journal = rg.laes_systemd_oom_journal
 _real_laes_kernel_oom_journal = rg.laes_kernel_oom_journal
 _real_publicer_oom_event = rg._publicer_oom_event
+_real_laes_anon_bytes = rg.laes_anon_bytes
 
 
 def test_guard_incident_records_measured_interval(tmp_path, monkeypatch):
@@ -55,6 +56,8 @@ def _isolér(tmp_path, monkeypatch):
     monkeypatch.setattr(rg, "_LOG_STI", tmp_path / "guard.log")
     monkeypatch.setattr(rg, "_STATE_STI", tmp_path / "state.json")
     monkeypatch.setattr(rg, "_rapportér_hængt_restart", lambda **kwargs: None)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: None)
+    monkeypatch.setattr(rg, "_registrér_memgenstart", lambda **kwargs: None)
     monkeypatch.setattr(
         rg,
         "laes_systemd_status",
@@ -730,3 +733,101 @@ def test_publicer_oom_event_skriver_til_eventbus_og_flusher(monkeypatch):
     assert publiceret[0][1]["n_restarts"] == 2
     assert publiceret[0][1]["exec_main_status"] == 9
     assert flushed == [5.0]
+
+
+# --------------------------------------------------------------------------
+# Forebyggende genstart: anon nærmer sig cgroup-loftet
+# --------------------------------------------------------------------------
+
+
+def _sund_runtime(monkeypatch):
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+
+
+def test_memtryk_under_taerskel_genstarter_ikke(monkeypatch, varsler):
+    """Normal drift (0,8-3,1 GiB anon) må ikke udløse en genstart."""
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: 3 * 1024**3)
+    monkeypatch.setattr(
+        rg, "_rejs", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ramt"))
+    )
+
+    resultat = rg.tjek_og_rejs()
+
+    assert resultat["memtryk"]["genstartet"] is False
+    assert resultat["memtryk"]["anon_bytes"] == 3 * 1024**3
+    assert varsler == []
+
+
+def test_memtryk_over_taerskel_genstarter_forebyggende(monkeypatch, varsler):
+    """4,5 GiB anon er under kærnens drabspunkt (~5,05) men over loftet."""
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.5 * 1024**3))
+    kaldt: list = []
+    monkeypatch.setattr(
+        rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "systemctl restart ok"))[1]
+    )
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    resultat = rg.tjek_og_rejs()
+
+    assert kaldt == [("restart",)]
+    assert resultat["memtryk"]["genstartet"] is True
+    assert resultat["memtryk"]["sund_efter"] is True
+    assert "forebyggende" in varsler[0]["titel"].lower()
+    assert "4.5 GB" in varsler[0]["besked"]
+
+
+def test_memtryk_cooldown_hindrer_genstart_loop(monkeypatch, varsler):
+    """Fejler genstarten, må vagten ikke genstarte hvert minut i ring."""
+    _sund_runtime(monkeypatch)
+    nu = datetime.now(UTC)
+    rg._skriv_state({"mem_genstart": (nu - timedelta(minutes=2)).isoformat()})
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: 5 * 1024**3)
+    monkeypatch.setattr(
+        rg, "_rejs", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ramt"))
+    )
+
+    resultat = rg.tjek_og_rejs()
+
+    assert resultat["memtryk"]["genstartet"] is False
+    assert resultat["memtryk"]["cooldown"] is True
+    assert varsler == []
+
+
+def test_memtryk_mislykket_genstart_varsler(monkeypatch, varsler):
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: 5 * 1024**3)
+    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (False, "Interactive authentication required"))
+
+    resultat = rg.tjek_og_rejs()
+
+    assert resultat["memtryk"]["genstartet"] is False
+    assert "kunne ikke genstarte" in varsler[0]["besked"]
+
+
+def test_laes_anon_bytes_laeser_memory_stat(monkeypatch, tmp_path):
+    """Parseren skal læse `anon` — ikke `file`, som er page cache."""
+    cg = tmp_path / "system.slice" / "jarvis-runtime.service"
+    cg.mkdir(parents=True)
+    (cg / "memory.stat").write_text(
+        "anon 4294967296\nfile 9999999999\n", encoding="utf-8"
+    )
+
+    class _Svar:
+        stdout = "/system.slice/jarvis-runtime.service\n"
+
+    monkeypatch.setattr(rg, "_CGROUP_ROOT", tmp_path)
+    monkeypatch.setattr(rg.subprocess, "run", lambda *a, **k: _Svar())
+    monkeypatch.setattr(rg, "laes_anon_bytes", _real_laes_anon_bytes)
+    assert rg.laes_anon_bytes() == 4294967296
+
+
+def test_laes_anon_bytes_none_naar_cgroup_mangler(monkeypatch):
+    class _Tom:
+        stdout = ""
+
+    monkeypatch.setattr(rg.subprocess, "run", lambda *a, **k: _Tom())
+    monkeypatch.setattr(rg, "laes_anon_bytes", _real_laes_anon_bytes)
+    assert rg.laes_anon_bytes() is None

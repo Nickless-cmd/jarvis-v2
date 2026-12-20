@@ -305,6 +305,12 @@ def consume_authorized_commits(
     ``agent_integration_authorizations``. Both provenances are consumed in ONE
     transaction, so a refused update can never burn a recovery row and leave the
     ref where it was. A commit with neither row is a hard failure, not a pass.
+
+    Measured 20/12-2026: the recovery branch matched the recovery row to the
+    NEW tip instead of the commit entering, so a multi-commit fast-forward could
+    not consume recoveries for the commits in between. Each recovery row is
+    bound to its own OID, so it matches the commit entering on the same terms
+    as the tip.
     """
     from core.runtime.db_agent_contract import _conn, _now_iso
     from core.services.integration_recovery import RECOVERY_TABLE
@@ -328,13 +334,13 @@ def consume_authorized_commits(
             if len(mutation) != 4:
                 conn.rollback()
                 return False
-            expected_oid, target_oid = mutation[2:]
+            expected_oid, _new = mutation[2:]
             cur = conn.execute(
                 f"UPDATE {RECOVERY_TABLE} SET consumed_at=? "
                 "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
                 "AND expected_oid=? AND purpose='integration-recovery' "
                 "AND consumed_at IS NULL",
-                (_now_iso(), repo_path, target_ref, target_oid, expected_oid),
+                (_now_iso(), repo_path, target_ref, commit, expected_oid),
             )
             if cur.rowcount != 1:
                 conn.rollback()

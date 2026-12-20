@@ -243,3 +243,40 @@ def test_the_commit_that_moves_the_ref_must_sit_on_the_approved_base(monkeypatch
 
     assert hook._integration_is_authorized(tip, old, tip, "refs/heads/main") is False
     assert "request integration again" in capsys.readouterr().err
+
+
+def test_a_recovery_authorizes_a_commit_that_is_not_the_ref_tip(monkeypatch):
+    """Measured 20/12-2026: the gate refused every commit except the tip, so a
+    fast-forward of main over many commits could not be authorized even when
+    every integration commit in the range had its own recovery row.
+    """
+    from types import SimpleNamespace
+
+    import scripts.block_unattributed_ref_rewrite as hook
+    from core.services import integration_recovery as recovery
+
+    tip, commit, old, base = "c" * 40, "a" * 40, "b" * 40, "d" * 40
+    monkeypatch.setattr(
+        recovery,
+        "verify_recovery_mutation",
+        lambda **kw: {
+            "recovery_id": "rec-1",
+            "approval_id": "appr-1",
+            "measured_at": "2026-12-20T12:00:00Z",
+        },
+    )
+    monkeypatch.setattr(
+        hook,
+        "_git",
+        lambda args, timeout=20: SimpleNamespace(
+            stdout=f"{commit} {base}", returncode=0
+        ),
+    )
+    monkeypatch.setattr(hook, "_repo_path", lambda: "/repo")
+    monkeypatch.setattr(
+        hook.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=0, stdout=b"diff"),
+    )
+
+    assert hook._recovery_is_authorized(commit, old, tip, "refs/heads/main") is True

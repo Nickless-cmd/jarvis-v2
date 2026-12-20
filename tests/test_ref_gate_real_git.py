@@ -621,3 +621,117 @@ def test_agent_work_on_top_of_main_tip_is_still_an_integration(world, env):
     assert r.returncode != 0, "hook allowed agent work in through a main-tip merge"
     assert "no approval record" in r.stderr, r.stderr
     assert main_oid(b, env) == j
+
+
+def _record_recovery_row(b, env, integ, base, *, index, expected_oid):
+    """Register ONE recovery row for one exact commit, with distinct ids."""
+    diff_sha256 = hashlib.sha256(
+        subprocess.run(
+            ["git", "diff", "--binary", base, integ],
+            cwd=b,
+            env=env,
+            check=True,
+            capture_output=True,
+        ).stdout
+    ).hexdigest()
+    code = """
+import json, sys
+from datetime import UTC, datetime, timedelta
+from core.runtime.db_agent_contract import _conn
+from core.runtime.db_agent_approvals import ensure_approval_tables
+from core.services.integration_recovery import RECOVERY_PURPOSE, record_recovery
+repo, base, target, expected_oid, diff_sha256, idx = sys.argv[1:]
+conn = _conn()
+ensure_approval_tables(conn)
+now = datetime.now(UTC)
+payload = {
+    'purpose': RECOVERY_PURPOSE, 'repo': repo, 'target_ref': 'refs/heads/main',
+    'expected_oid': expected_oid, 'base_commit': base,
+    'target_commit': target, 'diff_sha256': diff_sha256,
+}
+approval_id = f'appr-recovery-{idx}'
+conn.execute(
+    "INSERT INTO agent_approvals (approval_id, kind, owner_user_id, "
+    "origin_session_id, agent_id, assignment_id, tool_name, arguments_json, "
+    "args_digest, status, created_at, expires_at, decided_at, decided_by) "
+    "VALUES (?,?,?,?,?,?,?,?,?,'approved',?,?,?,?)",
+    (approval_id, 'integration_recovery', 'bjorn', 's1', 'a1', 'asg-1',
+     'record_integration_recovery', json.dumps(payload), f'digest-recovery-{idx}',
+     now.isoformat(), (now + timedelta(hours=1)).isoformat(), now.isoformat(), 'bjorn'),
+)
+conn.commit()
+record_recovery(
+    recovery_id=f'rec-{idx}', approval_id=approval_id, repo=repo,
+    target_ref='refs/heads/main', integrate_commit=target, target_commit=base,
+    diff_sha256=diff_sha256, measured_at=now.isoformat(),
+    purpose=RECOVERY_PURPOSE, expected_oid=expected_oid,
+)
+"""
+    subprocess.run(
+        [
+            sys.executable, "-c", code, str(b), base, integ,
+            expected_oid, diff_sha256, str(index),
+        ],
+        cwd=REPO_ROOT,
+        env={**env, "PYTHONPATH": str(REPO_ROOT)},
+        check=True,
+    )
+
+
+def test_a_fast_forward_over_recovered_commits_is_allowed(world, env):
+    """Measured 20/12-2026: the gate demanded ``commit == new``, so a
+    fast-forward of main over a chain of recovered integration commits was
+    refused even though each commit in the range had its own recovery row.
+    """
+    b, base, _bad, _good, integ = world
+    git(b, env, "checkout", "-B", "work", integ)
+    git(
+        b, env, "commit", "--allow-empty",
+        "-m", "Integrate agent work asg-second" + ATTRIBUTION,
+    )
+    tip = git(b, env, "rev-parse", "HEAD").stdout.strip()
+
+    _record_recovery_row(b, env, integ, base, index=1, expected_oid=base)
+    _record_recovery_row(b, env, tip, integ, index=2, expected_oid=base)
+
+    moved = git(b, env, "branch", "-f", "main", tip, check=False)
+    assert moved.returncode == 0, moved.stderr
+    assert main_oid(b, env) == tip
+
+
+def test_a_fast_forward_missing_one_recovery_is_refused_atomically(world, env):
+    """One commit in the range without a recovery refuses the whole update and
+    leaves the other recovery rows unconsumed."""
+    b, base, _bad, _good, integ = world
+    git(b, env, "checkout", "-B", "work", integ)
+    git(
+        b, env, "commit", "--allow-empty",
+        "-m", "Integrate agent work asg-second" + ATTRIBUTION,
+    )
+    tip = git(b, env, "rev-parse", "HEAD").stdout.strip()
+
+    _record_recovery_row(b, env, integ, base, index=1, expected_oid=base)
+    # The second commit gets NO recovery row.
+
+    refused = git(b, env, "branch", "-f", "main", tip, check=False)
+    assert refused.returncode != 0, refused.stderr
+    assert main_oid(b, env) == base
+
+    # The first commit's recovery row must still be unconsumed so a corrected
+    # retry can use it.
+    check = """
+import sys
+from core.services.integration_recovery import find_recovery
+rec = find_recovery(repo=sys.argv[1], target_ref='refs/heads/main',
+                    integrate_commit=sys.argv[2])
+print('unconsumed' if rec is not None else 'consumed')
+"""
+    out = subprocess.run(
+        [sys.executable, "-c", check, str(b), integ],
+        cwd=REPO_ROOT,
+        env={**env, "PYTHONPATH": str(REPO_ROOT)},
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert out == "unconsumed", out

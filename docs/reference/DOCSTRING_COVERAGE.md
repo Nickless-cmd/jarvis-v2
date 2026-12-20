@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12393/22292 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12394/22293 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12393/22292 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8467 | 15300 | 55% |
+| `core.services` | 8468 | 15301 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1559,7 +1559,7 @@ Generated from source. 12393/22292 functions/methods documented (55%). The list 
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
 - `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L164)
-- `core/services/integration_authorization.py` :: `is_authorized` (L364)
+- `core/services/integration_authorization.py` :: `is_authorized` (L370)
 - `core/services/integration_recovery.py` :: `ensure_recovery_table` (L274)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
@@ -2866,7 +2866,7 @@ Generated from source. 12393/22292 functions/methods documented (55%). The list 
 - `scripts/benchmark_chat_settings.py` :: `run_case` (L54)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L412)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L410)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)

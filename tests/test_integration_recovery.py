@@ -722,3 +722,59 @@ def test_a_commit_with_neither_row_burns_nothing(rec) -> None:
         target_ref=rec["target_ref"],
         integrate_commit=rec["integrate_commit"],
     ) is not None
+
+
+def test_a_recovery_row_authorizes_a_commit_that_is_not_the_ref_tip(rec) -> None:
+    """Measured 20/12-2026: consumption matched the recovery row to ``new`` (the
+    tip), so a multi-commit fast-forward could not consume recoveries for the
+    commits in between. Each row is bound to its own OID, so it matches the
+    commit entering on the same terms as the tip."""
+    record_recovery(**rec)
+    tip = "9" * 40  # the ref tip is a DIFFERENT commit than the recovered one
+
+    assert consume_authorized_commits(
+        repo=rec["repo"],
+        target_ref_commits=[
+            (rec["target_ref"], rec["integrate_commit"], rec["expected_oid"], tip)
+        ],
+    ) is True
+    assert find_recovery(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        integrate_commit=rec["integrate_commit"],
+    ) is None
+
+
+def test_a_missing_recovery_in_a_range_burns_nothing(rec) -> None:
+    """The whole fast-forward is refused and no recovery row is consumed."""
+    record_recovery(**rec)
+    tip = "9" * 40
+    pairs = [
+        (rec["target_ref"], rec["integrate_commit"], rec["expected_oid"], tip),
+        (rec["target_ref"], "7" * 40, rec["expected_oid"], tip),
+    ]
+
+    assert consume_authorized_commits(repo=rec["repo"], target_ref_commits=pairs) is False
+    assert find_recovery(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        integrate_commit=rec["integrate_commit"],
+    ) is not None
+
+
+def test_a_recovery_expected_oid_must_match_the_ref_old_value_in_a_range(rec) -> None:
+    """expected_oid is the ref's old value and is still enforced per commit."""
+    record_recovery(**rec)
+    tip = "9" * 40
+
+    assert consume_authorized_commits(
+        repo=rec["repo"],
+        target_ref_commits=[
+            (rec["target_ref"], rec["integrate_commit"], "f" * 40, tip)
+        ],
+    ) is False
+    assert find_recovery(
+        repo=rec["repo"],
+        target_ref=rec["target_ref"],
+        integrate_commit=rec["integrate_commit"],
+    ) is not None

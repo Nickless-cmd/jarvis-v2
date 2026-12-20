@@ -386,7 +386,7 @@ def record_recovery(
     ) or {}
 
 
-def authorize_recovery_mutation(
+def verify_recovery_mutation(
     *,
     repo: str,
     target_ref: str,
@@ -395,7 +395,12 @@ def authorize_recovery_mutation(
     target_commit: str,
     diff_sha256: str,
 ) -> dict[str, Any] | None:
-    """Verify and atomically claim the recovery mandate for this mutation."""
+    """Verify that an UNCONSUMED recovery mandates exactly this mutation.
+
+    Split from ``authorize_recovery_mutation`` so the reference gate can verify
+    every recovery entering a multi-commit fast-forward before any is consumed;
+    consumption then happens atomically in ``consume_authorized_commits``.
+    """
     record = find_recovery(
         repo=repo, target_ref=target_ref, integrate_commit=target_commit
     )
@@ -420,6 +425,29 @@ def authorize_recovery_mutation(
         purpose=RECOVERY_PURPOSE,
         allow_consumed=True,
     )
+    return record
+
+
+def authorize_recovery_mutation(
+    *,
+    repo: str,
+    target_ref: str,
+    expected_oid: str,
+    base_commit: str,
+    target_commit: str,
+    diff_sha256: str,
+) -> dict[str, Any] | None:
+    """Verify and atomically claim the recovery mandate for this mutation."""
+    record = verify_recovery_mutation(
+        repo=repo,
+        target_ref=target_ref,
+        expected_oid=expected_oid,
+        base_commit=base_commit,
+        target_commit=target_commit,
+        diff_sha256=diff_sha256,
+    )
+    if record is None:
+        return None
     if not consume_recoveries(
         repo=repo, target_ref_commits=[(target_ref, target_commit)]
     ):

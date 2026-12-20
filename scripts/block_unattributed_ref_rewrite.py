@@ -195,10 +195,8 @@ def _recovery_is_authorized(
     """
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
-    from core.services.integration_recovery import authorize_recovery_mutation
+    from core.services.integration_recovery import verify_recovery_mutation
 
-    if commit != new:
-        return False
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if not parents:
         return False
@@ -210,7 +208,7 @@ def _recovery_is_authorized(
     )
     if diff.returncode != 0:
         return False
-    record = authorize_recovery_mutation(
+    record = verify_recovery_mutation(
         repo=_repo_path(),
         target_ref=ref,
         expected_oid=old,
@@ -358,7 +356,7 @@ def _authorize_protected_update(
                         file=sys.stderr,
                     )
                     return False
-                if used is not None and (ref, commit) not in claimed_recoveries:
+                if used is not None:
                     used.append((commit, ref, old, new))
             elif not has_integration and (
                 _agent_branches_containing(commit) or _any_registered_agent_commit([commit])

@@ -105,6 +105,36 @@ def test_only_task_requests_and_findings_pass_the_gate(g, mtype, cls):
 
 # 2/3/4 ── decisions bound to the owner session ──────────────────────────────────────────────────────────
 
+def test_acknowledging_a_finding_closes_assessment_without_task_or_reply(g):
+    mid = post("finding")["message_id"]
+    before = nexus_inbox._load()
+    assert gate.report_outcome(mid, "completed", summary="read", evidence="finding", now=NOW)["code"] == "no_obligation"
+    result = gate.decide(mid, "acknowledge", reason="information only", now=NOW,
+                         task_creator=g["creator"], notifier=g["notifier"])
+    assert result["status"] == "ok"
+    r = rec(mid)
+    assert r["decision"] == "acknowledge" and r["gate_state"] == "decided"
+    assert r["communicatively_closed"] and not r["obligation_open"]
+    assert not r["task_id"] and not r["reply_ids"] and r["reply_status"] == "none"
+    assert g["tasks"] == 0 and not g["notices"] and nexus_inbox._load() == before
+    assert gate.open_assessments(now=NOW)["count"] == 0
+    assert gate.mission_control_surface()["counts"]["communicatively_closed"] == 1
+    assert gate.decide(mid, "acknowledge", reason="retry", now=NOW + 1)["duplicate"]
+    assert accept(g, mid)["code"] == "already_decided"
+    assert gate.decide(mid, "defer", reason="retry", now=NOW)["code"] == "already_decided"
+    assert gate.report_outcome(mid, "completed", summary="read", evidence="finding", now=NOW)["code"] == "no_obligation"
+    assert rec(mid) == r and nexus_inbox._load() == before
+
+
+def test_acknowledge_cannot_close_a_task_request_or_accepted_finding(g):
+    request = post("task_request")["message_id"]
+    assert gate.decide(request, "acknowledge", reason="read", now=NOW)["code"] == "not_a_finding"
+    finding = post("finding", key="finding")["message_id"]
+    assert accept(g, finding)["status"] == "ok"
+    assert gate.decide(finding, "acknowledge", reason="read", now=NOW)["code"] == "already_decided"
+    assert rec(finding)["obligation_open"] and not rec(finding)["communicatively_closed"]
+
+
 def test_accept_in_the_owner_session_creates_a_persistent_obligation_and_orients_the_owner(g):
     mid = accepted(g)
     r = rec(mid)

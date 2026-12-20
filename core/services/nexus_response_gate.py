@@ -13,7 +13,8 @@ THE EIGHT RULES, WHERE THEY LIVE
 1. ``classify_inbound``: questions/answers/comments/observations are ``ordinary`` — read at the next natural
    turn, never a task, never a wakeup of their own. Only ``task_request`` (proposal/task_request) and a
    ``finding`` pass the gate. An external peer has no authority to instruct: ``authority`` is always ``none``.
-2. ``decide``: Jarvis accepts/rejects/defers/reprioritises/delegates on his own mandate. There is no approval
+2. ``decide``: Jarvis accepts/rejects/defers/reprioritises/delegates on his own mandate.
+   ``acknowledge`` closes an assessed finding requiring no action, without a task or reply. There is no approval
    request. Accept/reject ORIENT the owner (``owner_notice``: sender, task, decision, reason, consequences).
    Existing security/approval requirements are untouched: nothing here grants a tool or a permission.
 3. ``resolve_owner_session``: accept/reject/activation only in the session where the OWNER LAST SPOKE HIMSELF.
@@ -50,8 +51,8 @@ STORE = "nexus_response_gate"
 TASK_TYPES = frozenset({"proposal", "task_request"})
 FINDING_TYPES = frozenset({"finding"})
 
-DECISIONS = ("accept", "reject", "defer", "reprioritize", "delegate")
-#: Only these need the verified owner session. defer/reprioritize/delegate are within Jarvis' own authority.
+DECISIONS = ("accept", "reject", "defer", "reprioritize", "delegate", "acknowledge")
+#: Only these need the verified owner session. defer/reprioritize/delegate/acknowledge are within Jarvis' own authority.
 OWNER_SESSION_DECISIONS = frozenset({"accept", "reject"})
 
 OUTCOMES = ("completed", "failed", "paused", "blocked", "cancelled", "rejected")
@@ -298,7 +299,9 @@ def decide(message_id: str, decision: str, *, reason: str, consequences: str = "
            activity: Callable[[], list[dict[str, Any]]] | None = None,
            task_creator: Callable | None = None, notifier: Callable | None = None,
            sender: Callable | None = None) -> dict[str, Any]:
-    """Jarvis' own decision on a gated request. No approval is requested for any of them."""
+    """Jarvis' own decision on a gated request. Acknowledge a finding requiring no action
+    with ``decision="acknowledge"`` and a reason; this closes assessment without a task or reply.
+    No approval is requested for any decision."""
     mid = str(message_id or "").strip()
     if decision not in DECISIONS:
         return {"status": "error", "code": "invalid_decision", "error": f"decision must be one of {list(DECISIONS)}"}
@@ -310,6 +313,15 @@ def decide(message_id: str, decision: str, *, reason: str, consequences: str = "
         rec = data.get(mid)
         if not rec:
             return {"status": "error", "code": "not_found", "error": "no such gate item"}
+        if rec["decision"] == "acknowledge":
+            if decision == "acknowledge":
+                return {"status": "ok", "duplicate": True, "decision": decision, "task_id": ""}
+            return {"status": "error", "code": "already_decided", "error": "finding already acknowledged"}
+        if decision == "acknowledge":
+            if rec["classification"] != "relevant_finding":
+                return {"status": "error", "code": "not_a_finding", "error": "only findings can be acknowledged"}
+            if rec["decision"] in OWNER_SESSION_DECISIONS or rec["obligation_open"] or rec["communicatively_closed"]:
+                return {"status": "error", "code": "already_decided", "error": "finding already has a final decision"}
         if decision in OWNER_SESSION_DECISIONS:
             if rec["decision"] in OWNER_SESSION_DECISIONS:
                 if rec["decision"] == decision:
@@ -347,6 +359,10 @@ def decide(message_id: str, decision: str, *, reason: str, consequences: str = "
             _notify_owner(rec, "rejected", ts, notifier)
             _queue_reply(rec, "rejected", ts, reason=rec["decision_reason"], summary="Request rejected")
             _send_pending(rec, ts, sender)
+        elif decision == "acknowledge":
+            rec.update(decision="acknowledge", gate_state="decided", communicatively_closed=True)
+            _audit(rec, "acknowledged", ts, reason=rec["decision_reason"])
+            _audit(rec, "communicatively_closed", ts, reason="finding_requires_no_reply")
         elif decision == "defer":
             rec.update(decision="defer", gate_state="awaiting_assessment")
             _audit(rec, "deferred", ts, reason=rec["decision_reason"])
@@ -442,7 +458,8 @@ def report_outcome(message_id: str, outcome: str, *, summary: str = "", evidence
     with state_store.med_laas(STORE):
         data = _load()
         rec = data.get(mid)
-        if not rec or not rec.get("obligation_open") and not rec.get("communicatively_closed"):
+        if not rec or rec.get("decision") == "acknowledge" or (
+                not rec.get("obligation_open") and not rec.get("communicatively_closed")):
             return {"status": "error", "code": "no_obligation", "error": "no accepted request with a response obligation"}
         if rec["work_status"] in TERMINAL_OUTCOMES:
             if rec["work_status"] != outcome:
@@ -727,4 +744,4 @@ def mission_control_surface() -> dict[str, Any]:
         })
     return {"status": "ok", "counts": counts, "items": items,
             "open_assessments": {k: v for k, v in open_assessments().items() if k != "items"},
-            "note": "communicatively_closed = terminal reply stored; delivery_confirmed = recipient read it (separate axes)"}
+            "note": "communicatively_closed = terminal reply stored or finding acknowledged; delivery_confirmed = recipient read it (separate axes)"}

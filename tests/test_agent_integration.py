@@ -45,7 +45,7 @@ def ig(isolated_runtime, monkeypatch, tmp_path):
         appr_, c_, svc_, I_, W_ = appr, c, svc, I, W
         repo_ = str(repo)
 
-        def finished(self, name="a1", edit=True):
+        def finished(self, name="a1", edit=True, verdict="solved"):
             """Et afsluttet kodeassignment med et bevaret worktree og agentens aendringer."""
             create_agent_registry_entry(agent_id=name, role="executor", goal="g")
             c.bind_agent_owner(agent_id=name, owner_user_id=O, owner_session_id=S)
@@ -55,6 +55,11 @@ def ig(isolated_runtime, monkeypatch, tmp_path):
             if edit:
                 open(os.path.join(wt["path"], "a.txt"), "w").write("linje 1\nAGENTENS linje 2\nlinje 3\n")
                 open(os.path.join(wt["path"], "ny.py"), "w").write("print('ny')\n")
+            if verdict:       # integrationen kraever en positiv leverance-dom, ikke kun ``completed``
+                conn = c._conn()
+                conn.execute("UPDATE agent_runs SET output_payload_json=? WHERE assignment_id=?",
+                             (json.dumps({"delivery_verdict": verdict}), acc["assignment_id"]))
+                conn.commit()
             c.commit_terminal_outcome(assignment_id=acc["assignment_id"], status="completed")
             W.snapshot_for_assignment(assignment_id=acc["assignment_id"])
             return acc, W.get(worktree_id=wt["worktree_id"])

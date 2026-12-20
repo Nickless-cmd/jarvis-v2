@@ -343,6 +343,10 @@ def test_jarvis_still_cannot_decide_integration_as_parent_and_foreign_parent_ref
                                   parent_agent_id="some-other-agent", parent_run_id="pr")
     wt = pe.W_.provision(owner_user_id=O, assignment_id=kid["assignment_id"], repo_path=pe.repo_)
     open(os.path.join(wt["path"], "k.txt"), "w").write("k\n")
+    conn = pe.c_._conn()
+    conn.execute("UPDATE agent_runs SET output_payload_json=? WHERE assignment_id=?",
+                 ('{"delivery_verdict": "solved"}', kid["assignment_id"]))
+    conn.commit()
     pe.c_.commit_terminal_outcome(assignment_id=kid["assignment_id"], status="completed")
     pe.W_.snapshot_for_assignment(assignment_id=kid["assignment_id"])
     rk = pe.ask(kid); pe.review(kid)

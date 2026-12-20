@@ -130,6 +130,10 @@ def approved(isolated_runtime, monkeypatch, tmp_path):
     wt = W.provision(owner_user_id=O, assignment_id=acc["assignment_id"], repo_path=str(repo))
     with open(os.path.join(wt["path"], "a.txt"), "w") as fh:
         fh.write("linje 1\nAGENTENS linje 2\nlinje 3\n")
+    conn = c._conn()      # integrationen kraever en positiv leverance-dom
+    conn.execute("UPDATE agent_runs SET output_payload_json=? WHERE assignment_id=?",
+                 (json.dumps({"delivery_verdict": "solved"}), acc["assignment_id"]))
+    conn.commit()
     c.commit_terminal_outcome(assignment_id=acc["assignment_id"], status="completed")
     W.snapshot_for_assignment(assignment_id=acc["assignment_id"])
     request = I.request_integration(

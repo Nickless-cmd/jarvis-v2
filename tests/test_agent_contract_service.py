@@ -258,6 +258,7 @@ def test_followup_provisionerer_worktree_til_det_nye_assignment(sv, monkeypatch)
     agent["tool_policy"] = "worktree-write"
     monkeypatch.setattr(sv.svc_, "_owned_agent", lambda aid, owner: agent)
     monkeypatch.setattr(aw, "repo_path_for_agent", lambda **kw: "/media/projects/jarvis-v2")
+    monkeypatch.setattr(aw, "base_for_agent", lambda **kw: "a" * 40)
     kaldt: list = []
     monkeypatch.setattr(aw, "provision", lambda **kw: kaldt.append(kw))
 
@@ -267,6 +268,7 @@ def test_followup_provisionerer_worktree_til_det_nye_assignment(sv, monkeypatch)
     assert len(kaldt) == 1, kaldt
     assert kaldt[0]["assignment_id"] == fu["assignment_id"]
     assert kaldt[0]["repo_path"] == "/media/projects/jarvis-v2"
+    assert kaldt[0]["base_ref"] == "a" * 40          # den aftalte SHA, ikke en ny resolve af HEAD
 
 
 def test_followup_uden_arvet_repo_afvises_tydeligt(sv, monkeypatch):

@@ -100,7 +100,7 @@ def test_a_legitimate_commit_succeeds_and_shows_up_in_the_snapshot(env):
     assert n == "2"                                           # init + agentens commit
     summary = env.settle(acc)
     assert summary["errors"] == [] and summary["commits"] == 1 and summary["files"] == 1
-    assert set(summary["artifacts"]) == {"diff.patch", "changes.json"}
+    assert set(summary["artifacts"]) == {"diff.patch", "changes.json", "worktree.bundle", "handoff.json"}
     from core.runtime import db_agent_artifacts as art
     run_id = env.c_._conn().execute("SELECT run_id FROM agent_runs").fetchone()["run_id"]
     changes = json.loads(art.read_artifact(owner_user_id="bjorn", ref=f"{run_id}/changes.json")["content"])

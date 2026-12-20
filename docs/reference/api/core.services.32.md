@@ -100,7 +100,8 @@ _Ét værktøjs-scope pr. SESSION — ikke ét pr. tur._
 | function | `_read` | `(session_id)` | Det gemte scope, eller ``None`` når sessionen ikke har en post. | [src](../../../core/services/session_tool_scope.py#L48) |
 | function | `_write` | `(session_id, scope)` | — | [src](../../../core/services/session_tool_scope.py#L66) |
 | function | `resolve_scope` | `(session_id, requested)` | Det scope turen skal køre med — og den værdi sessionen husker. | [src](../../../core/services/session_tool_scope.py#L74) |
-| function | `clear` | `(session_id)` | Glem sessionens scope (tests og eksplicit nulstilling). | [src](../../../core/services/session_tool_scope.py#L99) |
+| function | `prewarm_scope` | `(session_id)` | Scopet en cache-prewarm skal bygge med — sessionens FAKTISKE, ikke «chat» pr. default. | [src](../../../core/services/session_tool_scope.py#L99) |
+| function | `clear` | `(session_id)` | Glem sessionens scope (tests og eksplicit nulstilling). | [src](../../../core/services/session_tool_scope.py#L123) |
 
 ## `core/services/session_topic_tracker.py`
 _Session topic tracker — real-time topic extraction and accumulation._

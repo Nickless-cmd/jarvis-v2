@@ -69,7 +69,6 @@ _CHAT_CODE_ONLY_SECTIONS = frozenset((
     "værktøjskanaler — hvad er hvad",
     "værktøjer — hvor de bor",
     "cache-hit — hvor tallene faktisk står",
-    "opfølgning — book den, gæt den ikke",
     "pfsense rest api",
     "hosts & endpoints (kort)",
 ))

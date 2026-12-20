@@ -96,6 +96,30 @@ def resolve_scope(session_id: str, requested: str) -> str:
     return stored
 
 
+def prewarm_scope(session_id: str) -> str:
+    """Scopet en cache-prewarm skal bygge med — sessionens FAKTISKE, ikke «chat» pr. default.
+
+    Målt 20/12-2026: prewarm byggede altid chat-scope (både ved session-åbning og
+    composer-fokus). 256 af 352 visible-runs det døgn var code-scope, så deres
+    prewarm varmede et andet system-prompt end turen bruger — og den første
+    besked efter en pause ramte stadig en kold prefix.
+    """
+    stored = _read(session_id)
+    if stored is not None:
+        return stored
+    try:
+        from core.services.chat_sessions import session_kind
+    except Exception as exc:  # chat er den sikre default hvis modulet ikke kan importeres
+        logger.warning("session_tool_scope: prewarm_scope kunne ikke importere session_kind: %s", exc)
+        return "chat"
+    try:
+        kind = session_kind(session_id)
+    except Exception as exc:
+        logger.warning("session_tool_scope: prewarm_scope kunne ikke læse art for %s: %s", session_id, exc)
+        return "chat"
+    return "code" if (kind or "").strip().lower() == "code" else "chat"
+
+
 def clear(session_id: str) -> None:
     """Glem sessionens scope (tests og eksplicit nulstilling)."""
     sid = str(session_id or "").strip()

@@ -197,12 +197,12 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `chat_tool_results` | `(body)` | Client submits locally-executed tool results; resolve the paused visible run. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L261) |
 | class | `_WarmBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L284) |
 | function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L292) |
-| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L324) |
-| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L344) |
-| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L376) |
-| function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L423) |
-| function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L429) |
-| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L436) |
+| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L325) |
+| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L345) |
+| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L377) |
+| function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L424) |
+| function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L430) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L437) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._

@@ -94,10 +94,12 @@ def test_chat_projection_drops_second_batch_of_code_only_sections(tmp_path, monk
     chat = qf.quick_facts_section(workspace_dir=tmp_path, mode="chat")
     code = qf.quick_facts_section(workspace_dir=tmp_path, mode="code")
 
-    for gone in ("Cache-hit", "Opfølgning", "pfsense REST API", "Hosts & endpoints"):
+    for gone in ("Cache-hit", "pfsense REST API", "Hosts & endpoints"):
         assert gone in legacy
         assert gone in code
         assert gone not in chat
+    # Adfærdskravet «book opfølgningen» gælder også i chat: sektionen bliver.
+    assert "Opfølgning" in chat
     assert "Netværk" in chat
     assert "Host: example.internal" in chat
     assert len(chat) < len(legacy)
@@ -105,7 +107,10 @@ def test_chat_projection_drops_second_batch_of_code_only_sections(tmp_path, monk
 
 def test_prefix_match_handles_truncated_title():
     """Titlen trunkeres til 60 tegn i `_quick_facts_sections` — matchet skal holde."""
-    long_title = "## Opfølgning — book den, gæt den ikke (verificeret mod koden 14/12-2026)\n- x\n"
+    long_title = (
+        "## Værktøjskanaler — hvad er hvad (verificeret mod koden 14/12-2026, "
+        "længere end 60 tegn)\n- x\n"
+    )
     out = qf.drop_code_only_sections_for_chat("# Fakta\n" + long_title + "## Netværk\n- y\n")
-    assert "Opfølgning" not in out
+    assert "Værktøjskanaler" not in out
     assert "Netværk" in out

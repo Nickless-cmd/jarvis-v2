@@ -199,6 +199,16 @@ def vurder(maaling: dict[str, Any], kald: int) -> list[tuple[bool, str, str]]:
     ud: list[tuple[bool, str, str]] = []
     for navn in ("chat", "kode"):
         fase = maaling.get(navn) or {}
+        transport = fase.get('transport') or {}
+        if transport.get('enabled'):
+            requests = transport.get('requests') or []
+            ud.append((len(transport.get('breaks') or []) == 2,
+                       f'fold[{navn}]: transport afbrudt før og efter svargrænsen', str(transport.get('breaks'))))
+            ud.append((sum(r.get('method') == 'POST' for r in requests) == 1,
+                       f'fold[{navn}]: genforbindelse opretter ikke en ny tur', str(requests)))
+            resume = [r.get('url', '') for r in requests if r.get('method') == 'GET']
+            ud.append((len(resume) >= 2 and len({u.split('/subscribe')[0] for u in resume}) == 1,
+                       f'fold[{navn}]: begge genforbindelser følger samme run', str(resume)))
         if fase.get("byggetPwa"):
             sw = fase.get("serviceWorker") or {}
             ud.append((bool(sw.get("aktiv") and sw.get("kontrollerer")),

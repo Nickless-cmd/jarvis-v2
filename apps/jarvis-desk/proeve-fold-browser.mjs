@@ -84,8 +84,9 @@ async function koerMode(navn, sessionId, erKode) {
     }
   })
 
-  await page.addInitScript(([token, model, sid, code, provider]) => {
+  await page.addInitScript(([token, model, sid, code, provider, breakTransport]) => {
     window.__foldWire = []
+    window.__foldTransport = { enabled: !!breakTransport, breaks: [], requests: [] }
     const originalFetch = window.fetch
     window.fetch = async (...args) => {
       const response = await originalFetch(...args)
@@ -109,6 +110,33 @@ async function koerMode(navn, sessionId, erKode) {
             }
           }
         })().catch(() => {})
+      }
+      const url = String(args[0])
+      if (breakTransport && /\/chat\/(stream\/v2|runs\/[^/]+\/subscribe)/.test(url) && response.body) {
+        const stats = window.__foldTransport
+        stats.requests.push({ url, method: args[1]?.method || 'GET' })
+        const reader = response.body.getReader(), decoder = new TextDecoder()
+        let seen = '', failNext = false
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            if (failNext) {
+              void reader.cancel().catch(() => {})
+              controller.error(new TypeError('Injected stream transport failure'))
+              return
+            }
+            const chunk = await reader.read()
+            if (chunk.done) { controller.close(); return }
+            seen = (seen + decoder.decode(chunk.value, { stream: true })).slice(-16384)
+            const trigger = stats.breaks.length === 0 ? /"kind"\s*:\s*"round_start"/
+              : stats.breaks.length === 1 ? /"code_answer_start"\s*:\s*true/ : null
+            if (trigger?.test(seen)) {
+              stats.breaks.push({ url, at: performance.now() })
+              failNext = true
+            }
+            controller.enqueue(chunk.value)
+          },
+          cancel(reason) { return reader.cancel(reason) },
+        }, { highWaterMark: 0 }), { status: response.status, headers: response.headers })
       }
       return response
     }
@@ -162,7 +190,7 @@ async function koerMode(navn, sessionId, erKode) {
         }),
       }
     }
-  }, [PROBE_TOKEN, PROBE_MODEL, sessionId, erKode, PROBE_PROVIDER])
+  }, [PROBE_TOKEN, PROBE_MODEL, sessionId, erKode, PROBE_PROVIDER, process.env.PROBE_TRANSPORT_BREAKS === '1'])
 
   const aabn = async () => {
     const url = PROBE_ELECTRON ? pathToFileURL(resolve('dist/index.html')).href : PROBE_URL
@@ -277,6 +305,7 @@ async function koerMode(navn, sessionId, erKode) {
       modeUd.udfold = { aabenEfter: false, note: 'ingen foldet gruppe at klikke på' }
     }
 
+    modeUd.transport = await page.evaluate(() => window.__foldTransport)
     // Genindlæsning: al klient-tilstand er væk.
     await aabn()
     await ventTekst('FOLDPROBE-sen-svar:')

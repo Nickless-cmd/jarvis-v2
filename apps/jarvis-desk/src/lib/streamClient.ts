@@ -252,9 +252,8 @@ export interface StreamControl {
  *
  * Returnerer et StreamControl-håndtag (abort + getRunId).
  */
-/** Genoptagelser UDEN fremgang foer vi giver op. Nulstilles af hver frame,
- *  saa et langt run maa genoptage mange gange — bare ikke i tomgang. */
-const MAX_GENOPTAG = 5
+/** Et kendt run beholdes under udfald. Ventetiden er begrænset, ikke runnets levetid. */
+const MAX_RESUME_DELAY_MS = 30_000
 
 /**
  * Vandmaerket efter en modtaget ramme.
@@ -430,7 +429,18 @@ export function startStream(
 
     try {
       while (true) {
-        const { value, done } = await reader.read()
+        // A body read can fail after fetch() already succeeded. It is still
+        // a transport failure, not a fatal unknown error or proof of completion.
+        let next: ReadableStreamReadResult<Uint8Array>
+        try {
+          next = await reader.read()
+        } catch (cause) {
+          if (abortController.signal.aborted) throw cause
+          throw new StreamError('network', 'Forbindelsen til streamen blev afbrudt', {
+            retryable: true, cause: cause instanceof Error ? cause : undefined,
+          })
+        }
+        const { value, done } = next
         if (done) break
         buffer += decoder.decode(value, { stream: true })
 
@@ -556,7 +566,7 @@ export function startStream(
       })
     } catch (e) {
       // fetch() afviste — typisk netværk eller abort.
-      if ((e as Error).name === 'AbortError') {
+      if (abortController.signal.aborted) {
         throw new StreamError('cancelled', 'Stream aborted by client', {
           retryable: false,
         })
@@ -620,7 +630,7 @@ export function startStream(
       // onInterrupted — på en frisk POST findes intet run_id at genoptage på —
       // og brugeren fik «Forbindelse afbrudt» for en besked der lå lige for.
       const forklaring = await laesDetail(response)
-      if (forklaring) {
+      if (forklaring && !genoptager) {
         throw new StreamError('refused', forklaring, {
           retryable: false,
           statusCode: response.status,
@@ -663,7 +673,7 @@ export function startStream(
         return
       } catch (e) {
         stopPingWatchdog()
-        if (userAborted || (e instanceof Error && e.name === 'AbortError')) {
+        if (userAborted || abortController.signal.aborted) {
           // Bruger aborted midt i strømmen (reader.read() kaster AbortError i Chromium) — exit clean.
           handlers.onComplete?.()
           return
@@ -697,11 +707,11 @@ export function startStream(
         // den vej hele tiden; desk kendte den bare ikke.
         //
         // Uden run_id er der intet at genoptage — da gaelder den gamle regel.
-        if (activeRunId && genoptagForsoeg < MAX_GENOPTAG) {
+        if (activeRunId) {
           genoptagForsoeg += 1
           resumeRunId = activeRunId
           handlers.onReconnecting?.(genoptagForsoeg)
-          const ventMs = 500 * 2 ** (genoptagForsoeg - 1)
+          const ventMs = Math.min(MAX_RESUME_DELAY_MS, 500 * 2 ** Math.min(genoptagForsoeg - 1, 6))
           await new Promise((r) => setTimeout(r, ventMs))
           continue
         }

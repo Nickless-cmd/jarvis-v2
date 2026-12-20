@@ -855,6 +855,8 @@ def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: 
     runtime_sti = k.home / '.jarvis-v2' / 'config' / 'runtime.json'
     runtime = json.loads(runtime_sti.read_text(encoding='utf-8'))
     runtime['public_base_url'] = (k.api if desk else url).rstrip('/')
+    # Resume must replay the authoritative server run, as in production.
+    runtime['server_authoritative_runs'] = True
     runtime_sti.write_text(json.dumps(runtime, indent=2), encoding='utf-8')
     vite = _start(
         [str(_DESK / "node_modules" / ".bin" / "vite"), *(["preview"] if pwa else []), "--config", "vite.degradering.config.ts",
@@ -918,6 +920,8 @@ def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: 
             for name in ("DISPLAY", "XAUTHORITY"):
                 if name in os.environ:
                     env[name] = os.environ[name]
+        if os.environ.get('FOLD_TRANSPORT_BREAKS') == '1':
+            env['PROBE_TRANSPORT_BREAKS'] = '1'
         if pwa:
             env["PROBE_BUILT_PWA"] = "1"
         try:

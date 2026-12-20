@@ -68,7 +68,17 @@ def compact_quick_facts_evidence(text: str) -> str:
 _CHAT_CODE_ONLY_SECTIONS = frozenset((
     "værktøjskanaler — hvad er hvad",
     "værktøjer — hvor de bor",
+    "cache-hit — hvor tallene faktisk står",
+    "opfølgning — book den, gæt den ikke",
+    "pfsense rest api",
+    "hosts & endpoints (kort)",
 ))
+
+
+def _is_chat_code_only(title: str) -> bool:
+    """Match på præfiks — `_quick_facts_sections` trunkerer titler til 60 tegn."""
+    folded = title.strip().casefold()
+    return any(folded.startswith(key) for key in _CHAT_CODE_ONLY_SECTIONS)
 
 
 def drop_code_only_sections_for_chat(text: str) -> str:
@@ -79,7 +89,7 @@ def drop_code_only_sections_for_chat(text: str) -> str:
     kept = [
         text[start:start + length]
         for title, start, length in sections
-        if title.strip().casefold() not in _CHAT_CODE_ONLY_SECTIONS
+        if not _is_chat_code_only(title)
     ]
     return "".join(kept)
 

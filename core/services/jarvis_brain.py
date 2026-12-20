@@ -27,6 +27,12 @@ import numpy as np
 import yaml
 
 from core.services import brain_vector_cache
+from core.services.brain_embeddings import (
+    _embed_text,
+    _embed_texts,
+    _embedding_from_blob,
+    _embedding_to_blob,
+)
 from core.services.brain_file_io import MissingFrontmatterError
 from core.services.brain_file_io import atomic_write as _atomic_write
 from core.services.brain_file_io import parse_frontmatter
@@ -846,68 +852,40 @@ def compute_effective_salience(entry: BrainEntry, now: datetime) -> float:
 # ---------------------------------------------------------------------------
 
 
-def _embed_text(text: str) -> np.ndarray:
-    """Wrapper around eksisterende embedder. Override in tests via monkeypatch.
-
-    Uses semantic_memory's nomic-embed-text via Ollama (768-dim float32).
-    """
-    from core.services.semantic_memory import _embed_ollama
-    v = _embed_ollama(text)
-    if v is None:
-        # Fallback: zero vector (will sort to end of any cosine ranking)
-        return np.zeros(768, dtype=np.float32)
-    if not isinstance(v, np.ndarray):
-        v = np.asarray(v, dtype=np.float32)
-    return v.astype(np.float32, copy=False)
-
-
-def _embed_texts(texts: list[str]) -> list[np.ndarray]:
-    """Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via
-    semantic_memory._embed_ollama_batch) i stedet for N serielle kald. Samme
-    768-dim float32-kontrakt og zero-vektor-fallback pr. tekst som _embed_text,
-    rækkefølge bevaret → resultater er identiske med [_embed_text(t) for t in texts]."""
-    from core.services.semantic_memory import _embed_ollama_batch
-    out: list[np.ndarray] = []
-    for v in _embed_ollama_batch(list(texts)):
-        if v is None:
-            out.append(np.zeros(768, dtype=np.float32))
-        elif not isinstance(v, np.ndarray):
-            out.append(np.asarray(v, dtype=np.float32))
-        else:
-            out.append(v.astype(np.float32, copy=False))
-    return out
-
-
-def _embedding_to_blob(v: np.ndarray) -> bytes:
-    return v.astype(np.float32, copy=False).tobytes()
-
-
-def _embedding_from_blob(blob: bytes, dim: int) -> np.ndarray:
-    return np.frombuffer(blob, dtype=np.float32).reshape(dim)
-
-
 def embed_pending_entries() -> int:
     """Embed alle entries i index'et der mangler embedding. Returnerer antal."""
     conn = connect_index()
     count = 0
     try:
         rows = conn.execute(
-            "SELECT id, title, path FROM brain_index "
+            "SELECT id, title, path, file_hash FROM brain_index "
             "WHERE embedding IS NULL AND status = 'active'"
         ).fetchall()
-        for entry_id, title, rel_path in rows:
+        for entry_id, title, rel_path, file_hash in rows:
             full = _workspace_root() / rel_path
             try:
                 _, body = parse_frontmatter(full)
+            except MissingFrontmatterError as exc:
+                # Terminal indeksstatus: bevar rækken og dens proveniens.
+                # En ændret fil kan stadig genindekseres fra frontmatter.
+                updated = conn.execute(
+                    "UPDATE brain_index SET status = 'unparseable' "
+                    "WHERE id = ? AND path = ? AND file_hash = ? "
+                    "AND status = 'active' AND embedding IS NULL",
+                    (entry_id, rel_path, file_hash),
+                )
+                conn.commit()
+                if updated.rowcount:
+                    logger.warning(
+                        "brain: %s (%s) markeret unparseable for embedding: %s",
+                        entry_id, rel_path, exc,
+                    )
+                continue
             except Exception:
-                # Posten bliver IKKE embeddet og bliver derfor liggende i
-                # pending-saettet for evigt — den er usynlig for vektor-soegning
-                # uden at nogen kan se hvorfor. Det er praecis samme form som
-                # `verify_brain_entry` blev bygget til at afdaekke: «findes» og
-                # «ulaeselig» maa ikke se ens ud.
+                # Andre læsefejl kan være midlertidige og kan prøves igen.
                 logger.warning(
                     "brain: kunne ikke laese %s for embedding — posten forbliver "
-                    "upaaagtet i pending-saettet", rel_path, exc_info=True,
+                    "i pending-saettet", rel_path, exc_info=True,
                 )
                 continue
             text = f"{title}\n\n{body}"

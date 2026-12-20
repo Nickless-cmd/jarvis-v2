@@ -786,8 +786,30 @@ def _cli_tools_for_policy(policy: str) -> str:
     return "Read,Glob,Grep,Bash"
 
 
+def _codex_reviewer_options(scratch: str) -> list[str]:
+    """Read-only reviewer with one writable scratch directory, including on resume.
+
+    ``workspace-write`` would also permit edits to the reviewed worktree. A named
+    profile keeps the root read-only, and shell overrides survive inherit=core.
+    """
+    profile = "jarvis_reviewer"
+    filesystem = f'{{ "/" = "read", {json.dumps(scratch)} = "write" }}'
+    options = [
+        "-c", f'default_permissions="{profile}"',
+        "-c", f"permissions.{profile}.filesystem={filesystem}",
+        "-c", f"permissions.{profile}.network.enabled=false",
+        "-c", 'approval_policy="never"',
+    ]
+    env = {"TMPDIR": scratch, "TMP": scratch, "TEMP": scratch,
+           "PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": "-p no:cacheprovider"}
+    for key, value in env.items():
+        options += ["-c", f"shell_environment_policy.set.{key}={json.dumps(value)}"]
+    return options
+
+
 def _command(provider: str, executable: str, model: str, root: str, prompt: str,
-             *, policy: str, output_path: str, resume_id: str = "") -> list[str]:
+             *, policy: str, output_path: str, resume_id: str = "",
+             reviewer_temp: str = "") -> list[str]:
     writes = str(policy or "") == "worktree-write"
     selected = str(model or "").strip()
     resumed = str(resume_id or "").strip()
@@ -801,6 +823,7 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
             raise CliBackendError(str(exc), error_code="CLI_SANDBOX_UNAVAILABLE",
                                   error_phase="preflight", provider_status="rejected") from exc
     if provider == "codex-cli":
+        reviewer_options = _codex_reviewer_options(reviewer_temp) if reviewer_temp and not writes else []
         if resumed:
             # (6/12-2026) Native genoptag: `codex exec resume <id> <prompt>`.
             # Målt mod codex-cli 0.166.0 findes `--json`, `-o/--output-last-message`,
@@ -819,8 +842,8 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
             # Flag-kontrakten validerede kun `exec`-niveauet, så den var grøn
             # mens ruten var ubrugelig; den validerer nu begge niveauer.
             cmd = [executable, "exec", "resume", resumed,
-                   "-c", f'sandbox_mode="{("workspace-write" if writes else "read-only")}"',
                    "--json", "--output-last-message", output_path]
+            cmd += reviewer_options or ["-c", f'sandbox_mode="{("workspace-write" if writes else "read-only")}"']
             if writes:
                 git_env = _codex_git_env(provider, root, writes=True)
                 if git_env:
@@ -839,8 +862,8 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
         # Prisen er at codex nu persisterer sessioner i brugerens hjemmemappe.
         # Det er betingelsen for at kunne genoptage, og den er bevidst.
         cmd = [executable, "exec", "--color", "never", "-C", root,
-               "--sandbox", "workspace-write" if writes else "read-only",
                "--json", "--output-last-message", output_path]
+        cmd += reviewer_options or ["--sandbox", "workspace-write" if writes else "read-only"]
         if writes:
             git_env = _codex_git_env(provider, root, writes=True)
             if git_env:
@@ -1444,22 +1467,36 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     _validate_cli_lease(assignment_id)
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
-    cmd = _command(provider, executable, model, root, prompt_tekst,
-                   policy=policy, output_path=output_path, resume_id=resume_id)
-    # (24/11-2026) `stdin=DEVNULL` er ikke kosmetik. Uden den arver CLI'en
-    # runtime-processens stdin, som ikke er en TTY. `codex exec` læser da
-    # videre fra stdin og hænger til tidsloftet — målt: 25 s hæng og
-    # «Reading additional input from stdin...» på stderr, mens den samme
-    # kommando med `< /dev/null` svarede med det samme. Prompten gives som
-    # argv, så CLI'en har intet at læse på stdin.
-    proc = subprocess.Popen(
-        cmd, cwd=root, stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, start_new_session=True,
-        env={**_claude_spawn_env(provider),
-             **_codex_git_env(provider, root, writes=writes),
-             **_identitet_til_barn()},
-    )
+    reviewer_scratch = None
+    try:
+        if provider == "codex-cli" and not writes and agent.get("role") == "reviewer":
+            reviewer_scratch = tempfile.TemporaryDirectory(prefix="jarvis-review-", ignore_cleanup_errors=True)
+            prompt_tekst += "\nDu må køre tests og skrive midlertidige filer i TMPDIR; repository'et er read-only."
+        cmd = _command(provider, executable, model, root, prompt_tekst,
+                       policy=policy, output_path=output_path, resume_id=resume_id,
+                       reviewer_temp=reviewer_scratch.name if reviewer_scratch else "")
+        # (24/11-2026) `stdin=DEVNULL` er ikke kosmetik. Uden den arver CLI'en
+        # runtime-processens stdin, som ikke er en TTY. `codex exec` læser da
+        # videre fra stdin og hænger til tidsloftet — målt: 25 s hæng og
+        # «Reading additional input from stdin...» på stderr, mens den samme
+        # kommando med `< /dev/null` svarede med det samme. Prompten gives som
+        # argv, så CLI'en har intet at læse på stdin.
+        proc = subprocess.Popen(
+            cmd, cwd=root, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=True,
+            env={**_claude_spawn_env(provider),
+                 **_codex_git_env(provider, root, writes=writes),
+                 **_identitet_til_barn()},
+        )
+    except BaseException:
+        if reviewer_scratch:
+            reviewer_scratch.cleanup()
+        try:
+            os.unlink(output_path)
+        except OSError:  # temp-filen kan allerede vaere fjernet - oprydning er bedst-effort
+            pass
+        raise
     stdout = stderr = ""
     try:
         # (6/12-2026) Her stod en ``communicate()``-løkke. Den frigør først
@@ -1801,6 +1838,8 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 result["delivery_action"] = "investigate"
         return result
     finally:
+        if reviewer_scratch:
+            reviewer_scratch.cleanup()
         try:
             os.unlink(output_path)
         except OSError:  # temp-filen kan vaere ryddet — ikke en fejl der skal kaste

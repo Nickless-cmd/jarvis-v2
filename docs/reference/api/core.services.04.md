@@ -505,6 +505,16 @@ _Kant-udledningen for en ny hjerne-post flyttes ud af værktøjets ventetid._
 | function | `koesaet` | `(entry_id, now=…)` | Læg en post i kø til kant-udledning. `False` = køen er fuld. | [src](../../../core/services/brain_edge_worker.py#L74) |
 | function | `venter` | `()` | Hvor mange poster der står i kø. Til test og til at se hvor langt bagud. | [src](../../../core/services/brain_edge_worker.py#L100) |
 
+## `core/services/brain_embeddings.py`
+_Embedding generation and float32 serialization for Jarvis Brain._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L8) |
+| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L23) |
+| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L40) |
+| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L44) |
+
 ## `core/services/brain_file_io.py`
 _Low-level file helpers for Jarvis Brain markdown files._
 
@@ -572,14 +582,4 @@ _Cache-boundary drift observer (harness Part B, Mechanism A)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `observe_static_prefix` | `(*, provider, model, section_shape, static_prefix_sha)` | Record the static-prefix hash for (provider, model, shape); on a same-shape | [src](../../../core/services/cache_boundary_observer.py#L17) |
-
-## `core/services/cache_maintenance_daemon.py`
-_Cache maintenance daemon — periodic cleanup of expired web cache entries._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_cache_maintenance_daemon` | `()` | Run cache cleanup if cadence elapsed. Returns stats dict. | [src](../../../core/services/cache_maintenance_daemon.py#L36) |
-| function | `checkpoint_wal` | `()` | Checkpoint and record the actual SQLite result, including busy frames. | [src](../../../core/services/cache_maintenance_daemon.py#L245) |
-| function | `get_cache_maintenance_stats` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L265) |
-| function | `build_cache_maintenance_surface` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L272) |
 

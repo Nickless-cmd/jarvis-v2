@@ -35,6 +35,9 @@ _MAKS_FIL_BYTES = 8 * 1024 * 1024
 _dag_cache: tuple[str, int] | None = None
 
 _FENCE = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
+# Kun kendte, runtime-udstedte run-id-formater (visible-<uuid4> / autonomous-<uuid4>)
+# må skrives i telemetriloggen — aldrig fri/ukontrolleret tekst (privacy-kontrakt).
+_GYLDIGT_RUN_ID = re.compile(r"^(?:visible|autonomous)-[0-9a-f]{32}$")
 
 # Kun faste skemanavne må bruges som måledimensioner. Selv et JSON-feltnavn
 # kan være model- eller brugerindhold; whitelist gælder også gamle logposter.
@@ -165,12 +168,16 @@ def noter_svar(tekst: str, *, run_id: str = "") -> None:
     try:
         flader = udtraek_flader(tekst)
         sikre_flader = _sikre_flader(flader)
-        _skriv({
+        post: dict[str, Any] = {
             "haendelse": "svar",
             "har_flade": "```jarvis-ui" in str(tekst or ""),
             "flader": sikre_flader,
             "uklassificeret": sikre_flader != flader,
-        })
+        }
+        rid = str(run_id or "").strip()
+        if _GYLDIGT_RUN_ID.fullmatch(rid):
+            post["run_id"] = rid
+        _skriv(post)
     except (TypeError, ValueError):
         logger.debug("flade-adoption: noter_svar fejlede")
 

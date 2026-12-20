@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import uuid
 from typing import Any
 
@@ -38,7 +39,35 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "integrate_worktree"
 PREVIEW_FILES = 30
-TARGET_REF = "refs/heads/main"
+DEFAULT_TARGET_REF = "refs/heads/main"
+TARGET_REF_KEY = "integration_target_ref"
+TARGET_REF_ENV = "JARVIS_INTEGRATION_TARGET_REF"
+
+
+def target_ref() -> str:
+    """Grenen integrationen flettes ovenpaa. ``integration_target_ref`` i runtime.json (eller
+    ``JARVIS_INTEGRATION_TARGET_REF``) styrer den; uden noeglen er det hovedgrenen.
+
+    Laeses ved hvert kald, ikke ved import: en aendret target skal gaelde uden genstart.
+    En ugyldig runtime.json propagerer som fejl — et tavst fald til hovedgrenen ville sende
+    arbejdet det forkerte sted hen.
+    """
+    env = os.environ.get(TARGET_REF_ENV, "").strip()
+    if env:
+        return env
+    from core.runtime.config import SETTINGS_FILE
+
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:  # ingen runtime.json endnu — standardmålet (hovedgrenen) gælder
+        return DEFAULT_TARGET_REF
+    value = str(data.get(TARGET_REF_KEY) or "").strip()
+    return value or DEFAULT_TARGET_REF
+
+
+# request_integration har en parameter der ogsaa hedder target_ref; den skygger for
+# funktionen ovenfor, saa opslaget i runtime.json naas gennem dette alias.
+_configured_target_ref = target_ref
 
 # Genererede reference-dokumenter er build-artefakter: deres indhold er en funktion af kilden
 # (scripts/api_docs_gen.py, api_reference_gen.py, capabilities_gen.py, docs_drift_check.py), ikke
@@ -72,6 +101,15 @@ def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]
     return wt
 
 
+def _checked_out_branch(wt: dict[str, Any], gitdir: str) -> str:
+    """Laes HEAD fra det betroede gitdir, og undgaa agentens skrivbare .git-fil."""
+    ref = g.run_git(["symbolic-ref", "HEAD"], cwd=wt["path"],
+                    env={"GIT_DIR": gitdir, "GIT_WORK_TREE": wt["path"]}).stdout.decode().strip()
+    if not ref.startswith("refs/heads/"):
+        raise g.GitError("worktree'ets HEAD peger ikke paa en lokal gren")
+    return ref.removeprefix("refs/heads/")
+
+
 def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
     """Hvad der staar i worktree'et NU: diff-hash + filer. Samme beregning ved anmodning og ved udfoerelse.
 
@@ -81,10 +119,10 @@ def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
     samme leverance. Da reviewet nu fryses paa overdragelsens hash, ville
     ``record_review`` ellers afvise hver eneste dom som STALE_REVIEW.
     """
-    from core.services.agent_council import review_transfer
+    from core.services.agent_council import review_transfer, _delivery_candidates
     transfer = review_transfer(worktree=wt, requirements="")
     if transfer.get("status") == "ok":
-        return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": transfer["base_sha"],
+        return {"worktree_id": wt["worktree_id"], "branch": _checked_out_branch(wt, transfer["gitdir"]), "base_commit": transfer["base_sha"],
                 "repo": wt["repo_path"], "diff_sha256": transfer["diff_sha256"],
                 "files": len(transfer["files"]),
                 "files_preview": [f"{f['status']} {f['path']}" for f in
@@ -92,9 +130,13 @@ def _snapshot(wt: dict[str, Any]) -> dict[str, Any]:
                 "file_status": transfer.get("file_status") or [],
                 "source_sha": transfer["source_sha"], "tree_sha": transfer["tree_sha"],
                 "evidence": "commit-range"}
+    # En commit-leverance med uverificerbar baseline maa ikke falde tilbage til
+    # en disk-diff mod en muligvis forkert registreret base.
+    if any(c["head"] != wt["base_commit"] for c in _delivery_candidates(wt)):
+        raise g.GitError(str(transfer.get("reason") or "leverancens commit-range kunne ikke verificeres"))
     diff = g.diff_against(wt["gitdir"], wt["path"], wt["base_commit"])
     files = g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
-    return {"worktree_id": wt["worktree_id"], "branch": wt["branch"], "base_commit": wt["base_commit"],
+    return {"worktree_id": wt["worktree_id"], "branch": _checked_out_branch(wt, wt["gitdir"]), "base_commit": wt["base_commit"],
             "repo": wt["repo_path"], "diff_sha256": hashlib.sha256(diff).hexdigest(), "files": len(files),
             "files_preview": [f"{f['status']} {f['path']}" for f in files[:PREVIEW_FILES]],
             "evidence": "worktree-diff"}
@@ -110,9 +152,12 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     (pilot: node-binding ligger oven paa UI-grenen 4133c67ae, ikke paa main).
     """
     wt = _retained_worktree(owner_user_id, assignment_id)
-    ref = str(target_ref or "").strip() or TARGET_REF
+    ref = str(target_ref or "").strip() or _configured_target_ref()
     try:
         snap = _snapshot(wt)
+        branch = snap["branch"]
+        if branch != wt["branch"] and not branch.startswith(wt["branch"] + "-"):
+            raise ContractError("INVALID_SCOPE", "leverancens gren tilhoerer ikke assignmentet")
         head = g.resolve_commit(wt["repo_path"], ref)
         base = str(snap.get("base_commit") or "")
         if snap.get("evidence") == "commit-range" and base and not g.is_ancestor(wt["repo_path"], base, head):
@@ -162,7 +207,10 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
         wt = _retained_worktree(approval["owner_user_id"], approval["assignment_id"])
         now = _snapshot(wt)
         head = g.resolve_commit(wt["repo_path"], args["target_ref"])
-        if now["diff_sha256"] != args["diff_sha256"]:
+        if now["branch"] != args["branch"] or (
+                now["branch"] != wt["branch"] and not now["branch"].startswith(wt["branch"] + "-")):
+            outcome.update(error_code="BRANCH_CHANGED", summary="leverancens gren er aendret - anmod igen")
+        elif now["diff_sha256"] != args["diff_sha256"]:
             outcome.update(error_code="DIFF_CHANGED", summary="arbejdet er aendret siden godkendelsen - anmod igen")
         elif not g.is_ancestor(wt["repo_path"], args["target_commit"], head):
             # Fremad-bevaegelse er ikke en konflikt (typisk en soesterintegration). Kun naar den godkendte
@@ -172,7 +220,7 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
                 summary="target-ref er omskrevet siden godkendelsen - anmod igen",
             )
         else:
-            outcome = _merge(wt, approval, args, head)
+            outcome = _merge({**wt, "branch": now["branch"]}, approval, args, head)
     except Exception as exc:
         logger.warning("integration %s fejlede", aid, exc_info=True)
         outcome.update(summary=f"{type(exc).__name__}: {exc}"[:300])
@@ -307,6 +355,7 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
     repo, assignment = wt["repo_path"], approval["assignment_id"]
     transfer = review_transfer(worktree=wt, requirements="")
     if (transfer.get("status") != "ok"
+            or _checked_out_branch(wt, transfer["gitdir"]) != args["branch"]
             or transfer.get("source_sha") != args.get("source_sha")
             or transfer.get("tree_sha") != args.get("tree_sha")
             or transfer.get("diff_sha256") != args.get("diff_sha256")):
@@ -340,8 +389,15 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
         return {"status": "failed", "error_code": "INTEGRATION_TREE_MISMATCH",
                 "summary": "integrationstraeet matcher ikke den reviewede leverance: " + "; ".join(problems[:10])}
     # Foerst nu ref-mutationerne.
-    frem = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
-    g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
+    agent_ref = f"refs/heads/{wt['branch']}"
+    if g.ref_exists(repo, agent_ref):
+        old = g.resolve_commit(repo, agent_ref)
+        if old not in (transfer["source_sha"], wt["base_commit"], transfer["base_sha"]):
+            return {"status": "failed", "error_code": "BRANCH_CHANGED",
+                    "summary": "agentens gren matcher ikke den verificerede leverance"}
+        g.set_ref(repo, agent_ref, agent_commit, old)
+    else:
+        g.create_ref(repo, agent_ref, agent_commit)
     merged = g.commit_tree(repo, tree, [head, agent_commit],
                            _attributed_message(f"Integrate agent work {assignment}", approval))
     for commit, base in ((merged, head), (agent_commit, transfer["base_sha"])):

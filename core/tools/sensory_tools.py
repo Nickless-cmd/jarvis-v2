@@ -8,6 +8,7 @@ Thin wrappers over core.services.sensory_archive.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from core.services import sensory_archive
@@ -121,6 +122,14 @@ def _exec_recall_sensory_memories(args: dict[str, Any]) -> dict[str, Any]:
         items = sensory_archive.search(query, modality=modality, limit=limit)
     else:
         items = sensory_archive.list_recent(modality=modality, limit=limit)
+    # Legacy metadata may contain NaN/Infinity. The reference contract requires
+    # strict JSON, so replace those values with null before delivering the result.
+    try:
+        json.dumps(items, ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        items = json.loads(
+            json.dumps(items, ensure_ascii=False), parse_constant=lambda _: None,
+        )
     return {
         "status": "ok",
         "count": len(items),

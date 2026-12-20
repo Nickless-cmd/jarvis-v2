@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/discord_dm_attachments.py`
+_Owner-stamped journal and fenced file storage for private Discord DMs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_root` | `()` | — | [src](../../../core/services/discord_dm_attachments.py#L22) |
+| function | `_locked` | `()` | — | [src](../../../core/services/discord_dm_attachments.py#L28) |
+| function | `_download_slot` | `()` | At most four concurrent buffered downloads across local processes. | [src](../../../core/services/discord_dm_attachments.py#L41) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/discord_dm_attachments.py#L61) |
+| function | `_flags_enabled` | `(conn)` | — | [src](../../../core/services/discord_dm_attachments.py#L71) |
+| function | `_path` | `(root, attachment_id)` | — | [src](../../../core/services/discord_dm_attachments.py#L80) |
+| function | `_sync_dir` | `(root)` | — | [src](../../../core/services/discord_dm_attachments.py#L86) |
+| function | `_remove_pending` | `(conn, root, *, session_id, owner)` | — | [src](../../../core/services/discord_dm_attachments.py#L94) |
+| function | `ingest` | `(dm, *, url, filename, mime_type, size_bytes, session_id, channel_type, headers=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L111) |
+| function | `_store_downloaded` | `(dm, aid, data, safe_name, safe_mime, *, connect)` | — | [src](../../../core/services/discord_dm_attachments.py#L151) |
+| function | `delete_session` | `(session_id, owner, *, expected_generation=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L191) |
+| function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L218) |
+| function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L242) |
+
 ## `core/services/discord_dm_authority.py`
 _Server-owned identity and random-generation session binding for private DMs._
 
@@ -679,16 +698,4 @@ _SSRF-vaern for udgaaende hentninger — porteret fra jarvis-code._
 | function | `classify_egress` | `(command)` | {"egress": bool, "tool": str, "reason": str} for en bash-kommando. Ren. | [src](../../../core/services/egress_guard.py#L119) |
 | function | `urls_in_command` | `(command)` | URL'er i en kommando, saa de kan klassificeres hver for sig. Ren. | [src](../../../core/services/egress_guard.py#L141) |
 | function | `internal_targets_in_command` | `(command)` | De URL'er i kommandoen der peger INDAD. Ren. | [src](../../../core/services/egress_guard.py#L149) |
-
-## `core/services/egress_routing.py`
-_Egress routing — which network egress a (provider, auth_profile) slot uses._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `resolve_egress` | `(provider, auth_profile)` | Which egress a slot uses. default profile -> 'home'; other profiles -> | [src](../../../core/services/egress_routing.py#L84) |
-| function | `resolve_v6bind_source` | `(provider, auth_profile)` | Native-IPv6 account2 egress: bind the outbound socket to a distinct v6 | [src](../../../core/services/egress_routing.py#L97) |
-| function | `_source_addr_usable` | `(addr)` | True if ``addr`` can be bound as an IPv6 source on this host (cheap check). | [src](../../../core/services/egress_routing.py#L132) |
-| function | `resolve_nat64` | `(provider, auth_profile)` | True if this (provider, auth_profile) slot should egress via NAT64 instead | [src](../../../core/services/egress_routing.py#L157) |
-| function | `nat64_synthesize` | `(host)` | Resolve ``host`` to a NAT64 synthetic IPv6 address via a DNS64 server. | [src](../../../core/services/egress_routing.py#L182) |
-| function | `proxy_endpoints` | `()` | Return {egress: url|None}. Reads runtime config override if present, else | [src](../../../core/services/egress_routing.py#L223) |
 

@@ -103,6 +103,44 @@ class TestExecRecordSensoryMemory:
         assert result["status"] == "ok"
         assert isinstance(result["items"], list)
 
+    def test_recall_nonfinite_metadata_can_be_referenced(self, tmp_path):
+        from core.runtime.db_sensory import insert_sensory_memory
+        from core.services.reference_contract import (
+            create_reference_contract,
+            principal_from_runtime,
+            reference_from_tool_result,
+        )
+        from core.tools.sensory_tools import _exec_recall_sensory_memories
+
+        record = insert_sensory_memory(
+            modality="mixed",
+            content="Lyd og lys i stuen.",
+            metadata={
+                "desire": float("nan"),
+                "amplitudes": [float("inf"), {"low": float("-inf")}],
+                "finite": 0.25,
+                "label": "NaN",
+            },
+        )
+        result = _exec_recall_sensory_memories({"limit": 10})
+        assert result["status"] == "ok"
+        assert result["count"] == result["total"] == 1
+
+        store = create_reference_contract(tmp_path)
+        caller = principal_from_runtime("client")
+        ref = reference_from_tool_result(
+            tool_name="recall_sensory_memories", result=result, contract=store, caller=caller,
+        )
+        assert ref is not None
+        resolved = store.resolve(ref.id, caller=caller)
+        assert resolved.status == "ok"
+        item = resolved.payload["items"][0]
+        assert item["id"] == record["id"]
+        assert item["metadata"]["desire"] is None
+        assert item["metadata"]["amplitudes"] == [None, {"low": None}]
+        assert item["metadata"]["finite"] == 0.25
+        assert item["metadata"]["label"] == "NaN"
+
     def test_recall_filter_modality(self):
         from core.tools.sensory_tools import _exec_recall_sensory_memories
 

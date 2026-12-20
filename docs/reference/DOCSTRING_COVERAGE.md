@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12365/22243 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12378/22260 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12365/22243 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1021 | 1797 | 56% |
-| `core.services` | 8443 | 15262 | 55% |
+| `core.services` | 8456 | 15279 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1440,7 +1440,7 @@ Generated from source. 12365/22243 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L212)
-- `core/services/flade_adoption.py` :: `noter_widget` (L187)
+- `core/services/flade_adoption.py` :: `noter_widget` (L194)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L8)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
@@ -1563,8 +1563,8 @@ Generated from source. 12365/22243 functions/methods documented (55%). The list 
 - `core/services/irony_daemon.py` :: `build_irony_surface` (L56)
 - `core/services/irony_daemon.py` :: `get_latest_irony_observation` (L52)
 - `core/services/irony_daemon.py` :: `tick_irony_daemon` (L20)
-- `core/services/jarvis_brain.py` :: `connect_index` (L393)
-- `core/services/jarvis_brain.py` :: `index_db_path` (L323)
+- `core/services/jarvis_brain.py` :: `connect_index` (L399)
+- `core/services/jarvis_brain.py` :: `index_db_path` (L329)
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L291)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L278)
@@ -1604,8 +1604,8 @@ Generated from source. 12365/22243 functions/methods documented (55%). The list 
 - `core/services/living_executive.py` :: `choose_impulse` (L108)
 - `core/services/living_executive.py` :: `execute_impulse` (L137)
 - `core/services/living_executive.py` :: `process_event` (L120)
-- `core/services/living_executive.py` :: `start_listener` (L1029)
-- `core/services/living_executive.py` :: `stop_listener` (L1050)
+- `core/services/living_executive.py` :: `start_listener` (L1077)
+- `core/services/living_executive.py` :: `stop_listener` (L1098)
 - `core/services/long_arc_synthesizer.py` :: `list_arcs` (L208)
 - `core/services/long_horizon_goals.py` :: `create_goal` (L34)
 - `core/services/long_horizon_goals.py` :: `delete_goal` (L129)
@@ -2595,11 +2595,11 @@ Generated from source. 12365/22243 functions/methods documented (55%). The list 
 - `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L156)
 - `core/services/tool_result_binding_store.py` :: `hent` (L31)
 - `core/services/tool_result_binding_store.py` :: `registrer` (L19)
-- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L215)
-- `core/services/tool_result_store.py` :: `cleanup_old_results` (L188)
-- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L227)
-- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L284)
-- `core/services/tool_result_store.py` :: `summarize_result` (L26)
+- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L232)
+- `core/services/tool_result_store.py` :: `cleanup_old_results` (L203)
+- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L244)
+- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L301)
+- `core/services/tool_result_store.py` :: `summarize_result` (L41)
 - `core/services/tool_router_runtime.py` :: `start_tool_router_runtime` (L46)
 - `core/services/tool_router_runtime.py` :: `stop_tool_router_runtime` (L58)
 - `core/services/tool_shell_hooks.py` :: `ShellHook.after_tool` (L204)

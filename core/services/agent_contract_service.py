@@ -1353,7 +1353,8 @@ def decide_approval(*, approval_id: str, decision: str, actor_user_id: str, acto
     out = {"status": "ok", "approval": approval_view(r), "contract_version": CONTRACT_VERSION}
     if integration is not None:
         out["integration"] = {k: integration.get(k) for k in ("status", "integrate_branch", "commit", "summary",
-                                                              "error_code", "conflicts")}
+                                                              "error_code", "conflicts", "agent_branch",
+                                                              "agent_commit", "merged_into")}
     if baseline is not None:
         out["baseline_authorization"] = {k: baseline.get(k) for k in ("status", "base_sha", "source_sha",
                                                                        "reason")}

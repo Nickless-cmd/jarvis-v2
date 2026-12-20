@@ -64,6 +64,10 @@ from __future__ import annotations
 import pytest
 
 from core.services import living_executive as lex
+from core.services import visible_runs_outcomes as _vro
+
+_RIGTIG_VISIBLE_RUN_FINDES = _vro.visible_run_findes
+_RIGTIG_RUN_ER_TERMINAL = _vro.run_er_terminal
 
 
 @pytest.fixture(autouse=True)
@@ -104,9 +108,13 @@ def vaekninger(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _koersel_ikke_terminal(monkeypatch):
-    """Denne fil har ingen base. Standarden er «ikke terminal», saa de oevrige
-    proever maaler nedkoelingen — ikke en tilfaeldig raekke i hans rigtige
-    `visible_runs`. Den enkelte proev overskriver selv naar den vil."""
+    """Denne fil har ingen base. Standarden er «findes og ikke terminal», saa
+    de oevrige proever maaler nedkoelingen — ikke en tilfaeldig raekke i hans
+    rigtige `visible_runs`. Den enkelte proev overskriver selv naar den vil."""
+    monkeypatch.setattr(
+        "core.services.visible_runs_outcomes.visible_run_findes",
+        lambda rid: bool(str(rid or "").strip()),
+    )
     monkeypatch.setattr(
         "core.services.visible_runs_outcomes.run_er_terminal", lambda rid: False)
 
@@ -138,14 +146,14 @@ def test_SAMME_koersel_to_gange_giver_kun_ÉN(vaekninger):
     assert len(vaekninger) == 1, vaekninger
 
 
-def test_uden_run_id_deles_den_gamle_faelles_noegle(vaekninger):
-    """Fejlretningen: kan vi ikke bevise at de er forskellige, så lad være med
-    at gange genoptagelserne op. Tavshed er ikke belæg."""
+def test_uden_run_id_booker_IKKE_genoptagelse(vaekninger):
+    """Guard (side-01a48ee1a4): uden run_id kan hændelsen ikke resolves til en
+    reel visible_runs-række og må aldrig booke en vækning."""
     u = {"id": 1, "kind": "runtime.visible_run_interrupted",
          "payload": {"summary": "ukendt"}}
-    lex.process_event(u)
-    lex.process_event(dict(u, id=2))
-    assert len(vaekninger) == 1, vaekninger
+    assert lex.process_event(u) is None
+    assert lex.process_event(dict(u, id=2)) is None
+    assert vaekninger == []
 
 
 def test_genoptagelsen_naevner_HVILKEN_koersel(vaekninger):
@@ -496,3 +504,79 @@ def test_indhentningen_springer_de_besvarede_over(monkeypatch, vaekninger):
     assert ud["sprunget"] == 1
     assert len(vaekninger) == 1, vaekninger
     assert "visible-frisk" in str(vaekninger[0].get("prompt") or "")
+
+
+# ────────── booking-guard mod falske run-id'er (side-01a48ee1a4) ──────────
+
+def test_booking_afviser_falske_run_ids_mod_rigtig_visible_runs(
+    tmp_path, monkeypatch, vaekninger, caplog,
+):
+    """Booking-test mod rigtig SQLite visible_runs: kun et run_id der resolves
+    til en reel række må booke vækning. Falske id'er («r1»/«zombie-1») afvises."""
+    import contextlib
+    import sqlite3
+
+    sti = str(tmp_path / "runs.db")
+    con = sqlite3.connect(sti)
+    con.execute(
+        "CREATE TABLE visible_runs ("
+        "run_id TEXT PRIMARY KEY, status TEXT, started_at TEXT, finished_at TEXT)"
+    )
+    con.execute(
+        "INSERT INTO visible_runs VALUES (?,?,?,?)",
+        ("visible-aegte-1", "running", "2026-12-16T17:50:00+00:00", ""),
+    )
+    con.commit()
+    con.close()
+
+    @contextlib.contextmanager
+    def _c():
+        c = sqlite3.connect(sti)
+        c.row_factory = sqlite3.Row
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+
+    monkeypatch.setattr(_vro, "connect", _c)
+    monkeypatch.setattr(_vro, "visible_run_findes", _RIGTIG_VISIBLE_RUN_FINDES)
+    monkeypatch.setattr(_vro, "run_er_terminal", _RIGTIG_RUN_ER_TERMINAL)
+    monkeypatch.setattr("core.services.in_flight_runs.get_record", lambda rid: None)
+
+    with caplog.at_level("WARNING", logger=lex.logger.name):
+        assert lex.process_event(_afbrudt("r1", event_id=101)) is None
+        assert lex.process_event(_afbrudt("zombie-1", event_id=102)) is None
+
+    assert vaekninger == [], f"falske run-id'er maa ikke booke vaekning: {vaekninger}"
+    advarsler = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any("r1" in m and "visible_runs" in m for m in advarsler), advarsler
+    assert any("zombie-1" in m and "visible_runs" in m for m in advarsler), advarsler
+
+    # Positiv kontrol: en reel visible_runs-raekke booker fortsat vaekning.
+    spor = lex.process_event(_afbrudt("visible-aegte-1", event_id=103))
+    assert spor is not None and spor["status"] == "executed"
+    assert len(vaekninger) == 1
+    assert "visible-aegte-1" in str(vaekninger[0].get("prompt") or "")
+
+
+def test_booking_afviser_ved_db_fejl_og_direkte_action_kald(monkeypatch, vaekninger):
+    """Fail-closed: kan visible_runs ikke læses (None), eller kaldes
+    _action_schedule_self_wakeup direkte med falsk run_id, bookes intet."""
+    monkeypatch.setattr(_vro, "visible_run_findes", lambda rid: None)
+    assert lex.process_event(_afbrudt("r1", event_id=201)) is None
+    assert vaekninger == []
+
+    monkeypatch.setattr(_vro, "visible_run_findes", lambda rid: False)
+    ud = lex._action_schedule_self_wakeup({
+        "impulse_id": "imp-1",
+        "source_kind": lex._GENOPTAG_ART,
+        "payload": {
+            "delay_seconds": 30,
+            "prompt": "Resume interrupted visible run r1: api-nedlukning",
+            "reason": f"living-executive:{lex._GENOPTAG_NOEGLE}",
+            "run_id": "r1",
+        },
+    })
+    assert ud["status"] == "skipped"
+    assert vaekninger == []

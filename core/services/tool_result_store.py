@@ -9,7 +9,22 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from core.runtime.config import TOOL_RESULTS_DIR
+from core.runtime import config as _runtime_config
+
+# Bevar modul-attributten `TOOL_RESULTS_DIR` for kaldere/tests der patcher den
+# direkte (`monkeypatch.setattr(tool_result_store, "TOOL_RESULTS_DIR", ...)`).
+# Uden eksplicit override slår `_default_root()` op dynamisk i
+# `core.runtime.config.TOOL_RESULTS_DIR`, så en reload af `config` under skiftet
+# HOME (fx `isolated_runtime`) aldrig lækker til den rigtige runtime (som i
+# pytest's bwrap-namespace er monteret read-only → EROFS / Errno 30).
+_IMPORT_TOOL_RESULTS_DIR = _runtime_config.TOOL_RESULTS_DIR
+TOOL_RESULTS_DIR = _IMPORT_TOOL_RESULTS_DIR
+
+
+def _default_root() -> Path:
+    if TOOL_RESULTS_DIR is not _IMPORT_TOOL_RESULTS_DIR:
+        return Path(TOOL_RESULTS_DIR)
+    return Path(_runtime_config.TOOL_RESULTS_DIR)
 
 TOOL_RESULT_REFERENCE_RE = re.compile(r"^\[tool_result:(?P<result_id>[A-Za-z0-9_-]+)\]")
 _DEFAULT_SUMMARY_LENGTH = 500
@@ -189,7 +204,9 @@ def cleanup_old_results(max_age_days: int = 7) -> int:
     _sikr_privat_rod()
     cutoff = datetime.now(UTC) - timedelta(days=max(max_age_days, 0))
     removed = 0
-    for path in TOOL_RESULTS_DIR.glob("*.json"):
+    rod = _default_root()
+    rod_resolved = rod.resolve()
+    for path in rod.glob("*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
@@ -201,7 +218,7 @@ def cleanup_old_results(max_age_days: int = 7) -> int:
         # oprydningen slette noget UDENFOR den — en sletning man ikke bad om,
         # udført af en rutine der kører af sig selv.
         try:
-            if path.is_symlink() or path.resolve().parent != TOOL_RESULTS_DIR.resolve():
+            if path.is_symlink() or path.resolve().parent != rod_resolved:
                 logger.warning("tool_result_store: springer %s over — peger ud "
                                "af storen", path.name)
                 continue
@@ -371,7 +388,7 @@ def _digest(text: str) -> str:
 def _sikr_privat_rod(root: Path | None = None) -> None:
     """Roden er 0700 — kun ejeren. Værktøjsresultater indeholder alt hvad et
     værktøj så: filindhold, kommando-output, argumenter."""
-    rod = TOOL_RESULTS_DIR if root is None else Path(root)
+    rod = _default_root() if root is None else Path(root)
     rod.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         if rod.stat().st_mode & 0o077:
@@ -405,7 +422,7 @@ def _result_path(result_id: str, root: Path | None = None) -> Path:
     rid = str(result_id or "").strip()
     if not _ID_MOENSTER.match(rid):
         raise UnsafeResultId(f"ugyldigt result_id: {rid[:60]!r}")
-    rod = (TOOL_RESULTS_DIR if root is None else Path(root)).resolve()
+    rod = (_default_root() if root is None else Path(root)).resolve()
     sti = (rod / f"{rid}.json").resolve()
     if sti.parent != rod:
         raise UnsafeResultId(f"result_id peger uden for storen: {rid[:60]!r}")
@@ -448,8 +465,9 @@ def repair_permissions() -> dict[str, int]:
     """
     _sikr_privat_rod()
     ud = {"set": 0, "allerede": 0, "sprunget": 0, "fejl": 0}
-    rod = TOOL_RESULTS_DIR.resolve()
-    for sti in TOOL_RESULTS_DIR.glob("*.json"):
+    rod_base = _default_root()
+    rod = rod_base.resolve()
+    for sti in rod_base.glob("*.json"):
         try:
             if sti.is_symlink() or sti.resolve().parent != rod:
                 ud["sprunget"] += 1

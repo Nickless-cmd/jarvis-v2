@@ -26,6 +26,10 @@ import pytest
 from core.services import runtime_guard as rg
 
 _real_report = rg._rapportér_hængt_restart
+_real_laes_systemd_status = rg.laes_systemd_status
+_real_laes_systemd_oom_journal = rg.laes_systemd_oom_journal
+_real_laes_kernel_oom_journal = rg.laes_kernel_oom_journal
+_real_publicer_oom_event = rg._publicer_oom_event
 
 
 def test_guard_incident_records_measured_interval(tmp_path, monkeypatch):
@@ -47,10 +51,35 @@ def test_guard_incident_records_measured_interval(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolér(tmp_path, monkeypatch):
-    """Ingen test må skrive i den ægte log eller state-fil."""
+    """Ingen test må skrive i den ægte log/state-fil eller ramme hostens systemd/DB."""
     monkeypatch.setattr(rg, "_LOG_STI", tmp_path / "guard.log")
     monkeypatch.setattr(rg, "_STATE_STI", tmp_path / "state.json")
     monkeypatch.setattr(rg, "_rapportér_hængt_restart", lambda **kwargs: None)
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_status",
+        lambda *a, **k: {
+            "result": "success",
+            "n_restarts": 0,
+            "exec_main_status": 0,
+            "invocation_id": "test-inv-0",
+        },
+    )
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_oom_journal",
+        lambda *a, **k: {
+            "oom_fundet": False,
+            "oom_linjer": [],
+            "seneste_unit_result": "",
+            "oom_invocation_id": "",
+            "oom_tid": "",
+            "memory_peak_linje": "",
+            "cursor": k.get("siden_cursor", ""),
+        },
+    )
+    monkeypatch.setattr(rg, "laes_kernel_oom_journal", lambda *a, **k: [])
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda *a, **k: True)
     return tmp_path
 
 
@@ -315,3 +344,389 @@ def test_probe_health_fejl_betyder_ikke_sund(monkeypatch):
 
     monkeypatch.setattr(rg.urllib.request, "urlopen", _kast)
     assert rg.probe_health() is False
+
+
+# --------------------------------------------------------------------------
+# OOM-detektor: skeln oom-kill fra success/signal, fang skjult restart, varsl + event
+# --------------------------------------------------------------------------
+
+
+def test_result_oom_kill_giver_anden_loglinje_end_success_og_signal(monkeypatch, varsler, tmp_path):
+    """Kernekrav: Result=oom-kill skal give en anden loglinje end Result=success og Result=signal."""
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+
+    events: list[dict] = []
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda oom, **k: events.append(oom) or True)
+
+    def _koer_med(result_vaerdi: str, exec_status: int) -> tuple[str, dict]:
+        log_sti = tmp_path / f"guard_{result_vaerdi}.log"
+        state_sti = tmp_path / f"state_{result_vaerdi}.json"
+        monkeypatch.setattr(rg, "_LOG_STI", log_sti)
+        monkeypatch.setattr(rg, "_STATE_STI", state_sti)
+        monkeypatch.setattr(
+            rg,
+            "laes_systemd_status",
+            lambda *a, **k: {
+                "result": result_vaerdi,
+                "n_restarts": 1 if result_vaerdi != "success" else 0,
+                "exec_main_status": exec_status,
+                "invocation_id": f"inv-{result_vaerdi}",
+            },
+        )
+        res = rg.tjek_og_rejs()
+        return log_sti.read_text(encoding="utf-8"), res
+
+    log_success, res_success = _koer_med("success", 0)
+    log_signal, res_signal = _koer_med("signal", 15)
+    log_oom, res_oom = _koer_med("oom-kill", 9)
+
+    # Strip tidsstempel-præfiks (YYYY-MM-DD HH:MM:SS ) før sammenligning.
+    def _uden_tid(tekst: str) -> list[str]:
+        return [linje[20:] for linje in tekst.strip().splitlines()]
+
+    linjer_success = _uden_tid(log_success)
+    linjer_signal = _uden_tid(log_signal)
+    linjer_oom = _uden_tid(log_oom)
+
+    assert linjer_oom != linjer_success
+    assert linjer_oom != linjer_signal
+    assert linjer_signal != linjer_success
+
+    assert any("result=success" in l for l in linjer_success)
+    assert not any("OOM-KILL" in l for l in linjer_success)
+    assert res_success["oom_detekteret"] is False
+
+    assert any("result=signal" in l for l in linjer_signal)
+    assert not any("OOM-KILL" in l for l in linjer_signal)
+    assert res_signal["oom_detekteret"] is False
+
+    assert any("OOM-KILL DETEKTERET" in l and "result=oom-kill" in l for l in linjer_oom)
+    assert any("result=oom-kill" in l and "(OOM-KILL DETEKTERET)" in l for l in linjer_oom)
+    assert res_oom["oom_detekteret"] is True
+    assert res_oom["systemd_result"] == "oom-kill"
+    assert res_oom["oom_event_skrevet"] is True
+    assert res_oom["oom_varslet"] is True
+    assert len(events) == 1
+    assert events[0]["effektiv_result"] == "oom-kill"
+    assert len(varsler) == 1
+    assert "OOM-kill" in varsler[0]["titel"]
+
+
+def test_oom_detekteres_selvom_systemd_nulstillede_result_efter_genstart(monkeypatch, varsler, tmp_path):
+    """Det virkelige 19/12-scenarie: systemd nåede at genstarte (Result=success), men NRestarts+journal viser OOM."""
+    rg._skriv_state({"sidste_n_restarts": 1, "journal_cursor": "cursor-1"})
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_status",
+        lambda *a, **k: {
+            "result": "success",
+            "n_restarts": 2,
+            "exec_main_status": 0,
+            "invocation_id": "ny-inv-efter-restart",
+        },
+    )
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_oom_journal",
+        lambda *a, **k: {
+            "oom_fundet": True,
+            "oom_linjer": [
+                "jarvis-runtime.service: The kernel OOM killer killed some processes in this unit.",
+                "jarvis-runtime.service: Failed with result 'oom-kill'.",
+            ],
+            "seneste_unit_result": "oom-kill",
+            "oom_invocation_id": "cb8b823362594fa296976a97e46522c1",
+            "oom_tid": "2026-12-19T02:01:43.893449+00:00",
+            "memory_peak_linje": "jarvis-runtime.service: Consumed 1h 36min CPU, 7G memory peak, 1G memory swap peak.",
+            "cursor": "cursor-2",
+        },
+    )
+    events: list[dict] = []
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda oom, **k: events.append(oom) or True)
+
+    res = rg.tjek_og_rejs()
+
+    assert res["handling"] == "ok"
+    assert res["oom_detekteret"] is True
+    assert res["systemd_result"] == "oom-kill"
+    assert res["oom"]["raw_result"] == "success"
+    assert res["oom"]["kilde"] == "nrestarts_delta+systemd_journal"
+    assert res["oom"]["n_restarts_delta"] == 1
+    assert res["oom_event_skrevet"] is True
+    assert res["varslet"] is True
+    assert len(events) == 1
+    assert len(varsler) == 1
+    assert "7G memory peak" in varsler[0]["besked"]
+
+    log = (tmp_path / "guard.log").read_text(encoding="utf-8")
+    assert "OOM-KILL DETEKTERET" in log
+    assert "result=oom-kill" in log
+    assert "systemctl_result=success" in log
+    assert "n_restarts=2(+1)" in log
+    assert "7G memory peak" in log
+
+    state = rg._laes_state()
+    assert state["sidste_n_restarts"] == 2
+    assert state["journal_cursor"] == "cursor-2"
+    assert state["oom_kills_observeret"] == 1
+
+
+def test_oom_detekteres_via_nrestarts_delta_og_kernel_journal(monkeypatch, varsler):
+    """Selv hvis systemd-journalen intet har, fanger NRestarts-delta + journalctl -k OOM-killet."""
+    rg._skriv_state({"sidste_n_restarts": 0})
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_status",
+        lambda *a, **k: {
+            "result": "success",
+            "n_restarts": 1,
+            "exec_main_status": 0,
+            "invocation_id": "inv-efter-kernel-oom",
+        },
+    )
+    monkeypatch.setattr(
+        rg,
+        "laes_kernel_oom_journal",
+        lambda *a, **k: [
+            "2026-12-19T03:01:43+0100 host kernel: oom-kill:constraint=CONSTRAINT_MEMCG,task=uvicorn,pid=91726"
+        ],
+    )
+    events: list[dict] = []
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda oom, **k: events.append(oom) or True)
+
+    res = rg.tjek_og_rejs()
+
+    assert res["oom_detekteret"] is True
+    assert res["oom"]["kilde"] == "nrestarts_delta+kernel_journal"
+    assert len(events) == 1
+    assert len(varsler) == 1
+    assert "CONSTRAINT_MEMCG" in varsler[0]["besked"]
+
+
+def test_oom_varsel_cooldown_og_event_dedup(monkeypatch, varsler):
+    """Samme OOM-hændelse må ikke dobbelttælles; ny OOM-hændelse tælles men respekterer ntfy-cooldown."""
+    nu = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(rg, "_nu", lambda: nu)
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+
+    status = {
+        "result": "oom-kill",
+        "n_restarts": 1,
+        "exec_main_status": 9,
+        "invocation_id": "inv-oom-1",
+    }
+    monkeypatch.setattr(rg, "laes_systemd_status", lambda *a, **k: dict(status))
+    events: list[dict] = []
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda oom, **k: events.append(oom) or True)
+
+    # 1. kørsel: ny OOM -> event + varsel.
+    r1 = rg.tjek_og_rejs()
+    assert r1["oom_event_skrevet"] is True
+    assert r1["oom_varslet"] is True
+    assert len(events) == 1
+    assert len(varsler) == 1
+
+    # 2. kørsel (1 min senere, samme OOM-tilstand): dedup på event + cooldown på varsel.
+    nu = nu + timedelta(minutes=1)
+    r2 = rg.tjek_og_rejs()
+    assert r2["oom_detekteret"] is True
+    assert r2["oom_event_skrevet"] is False
+    assert r2["oom_varslet"] is False
+    assert len(events) == 1
+    assert len(varsler) == 1
+
+    # 3. kørsel (2 min senere, NY OOM-hændelse): nyt event tælles, men cooldown beskytter telefonen.
+    nu = nu + timedelta(minutes=2)
+    status["n_restarts"] = 2
+    status["invocation_id"] = "inv-oom-2"
+    r3 = rg.tjek_og_rejs()
+    assert r3["oom_event_skrevet"] is True
+    assert r3["oom_varslet"] is False
+    assert len(events) == 2
+    assert len(varsler) == 1
+
+    # 4. kørsel (efter 15 min cooldown, endnu en OOM): både event og nyt varsel.
+    nu = nu + timedelta(minutes=20)
+    status["n_restarts"] = 3
+    status["invocation_id"] = "inv-oom-3"
+    r4 = rg.tjek_og_rejs()
+    assert r4["oom_event_skrevet"] is True
+    assert r4["oom_varslet"] is True
+    assert len(events) == 3
+    assert len(varsler) == 2
+
+
+def test_signal_restart_giver_ikke_falsk_oom(monkeypatch, varsler, tmp_path):
+    """En restart efter SIGTERM/signal må ikke udløse OOM-alarm, men skal skelnes fra success."""
+    rg._skriv_state({"sidste_n_restarts": 0})
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_status",
+        lambda *a, **k: {
+            "result": "success",
+            "n_restarts": 1,
+            "exec_main_status": 0,
+            "invocation_id": "inv-efter-signal",
+        },
+    )
+    monkeypatch.setattr(
+        rg,
+        "laes_systemd_oom_journal",
+        lambda *a, **k: {
+            "oom_fundet": False,
+            "oom_linjer": [],
+            "seneste_unit_result": "signal",
+            "oom_invocation_id": "",
+            "oom_tid": "",
+            "memory_peak_linje": "",
+            "cursor": "c-sig",
+        },
+    )
+    events: list[dict] = []
+    monkeypatch.setattr(rg, "_publicer_oom_event", lambda oom, **k: events.append(oom) or True)
+
+    res = rg.tjek_og_rejs()
+
+    assert res["oom_detekteret"] is False
+    assert res["systemd_result"] == "signal"
+    assert events == []
+    assert varsler == []
+    log = (tmp_path / "guard.log").read_text(encoding="utf-8")
+    assert "result=signal" in log
+    assert "OOM-KILL" not in log
+
+
+def test_laes_systemd_status_parser_systemctl_show(monkeypatch):
+    import subprocess
+
+    kaldt: list[list[str]] = []
+
+    def _fake_run(cmd, **kwargs):
+        kaldt.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout="InvocationID=abc123\nResult=oom-kill\nNRestarts=2\nExecMainStatus=9\n",  # pragma: allowlist secret
+            stderr="",
+        )
+
+    monkeypatch.setattr(rg.subprocess, "run", _fake_run)
+    st = _real_laes_systemd_status("jarvis-runtime")
+
+    assert kaldt[0][:3] == ["systemctl", "show", "jarvis-runtime"]
+    assert "Result" in kaldt[0]
+    assert "NRestarts" in kaldt[0]
+    assert "ExecMainStatus" in kaldt[0]
+    assert st == {
+        "result": "oom-kill",
+        "n_restarts": 2,
+        "exec_main_status": 9,
+        "invocation_id": "abc123",
+    }
+
+
+def test_laes_systemd_oom_journal_parser_rigtig_json_og_cursor_fallback(monkeypatch):
+    import subprocess
+
+    kaldt: list[list[str]] = []
+    entries = [
+        {
+            "__REALTIME_TIMESTAMP": "1797645703428096",
+            "MESSAGE": "jarvis-runtime.service: The kernel OOM killer killed some processes in this unit.",
+            "MESSAGE_ID": "fe6faa94e7774663a0da52717891d8ef",
+            "INVOCATION_ID": "cb8b823362594fa296976a97e46522c1",
+            "__CURSOR": "cur-a",
+        },
+        {
+            "__REALTIME_TIMESTAMP": "1797645703893449",
+            "MESSAGE": "jarvis-runtime.service: Failed with result 'oom-kill'.",
+            "UNIT_RESULT": "oom-kill",
+            "INVOCATION_ID": "cb8b823362594fa296976a97e46522c1",
+            "__CURSOR": "cur-b",
+        },
+        {
+            "__REALTIME_TIMESTAMP": "1797645703893716",
+            "MESSAGE": "jarvis-runtime.service: Consumed 1h CPU, 7G memory peak, 1G memory swap peak.",
+            "INVOCATION_ID": "cb8b823362594fa296976a97e46522c1",
+            "__CURSOR": "cur-c",
+        },
+    ]
+
+    def _fake_run(cmd, **kwargs):
+        kaldt.append(cmd)
+        if any(a.startswith("--after-cursor=") for a in cmd):
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="cursor not found")
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="\n".join(json.dumps(e) for e in entries) + "\n", stderr=""
+        )
+
+    monkeypatch.setattr(rg.subprocess, "run", _fake_run)
+    fund = _real_laes_systemd_oom_journal("jarvis-runtime", siden_cursor="foraeldet-cursor")
+
+    assert len(kaldt) == 2, "forældet cursor skal falde tilbage til --since"
+    assert fund["oom_fundet"] is True
+    assert fund["seneste_unit_result"] == "oom-kill"
+    assert fund["oom_invocation_id"] == "cb8b823362594fa296976a97e46522c1"
+    assert fund["cursor"] == "cur-c"
+    assert "7G memory peak" in fund["memory_peak_linje"]
+    assert len(fund["oom_linjer"]) == 2
+
+
+def test_laes_kernel_oom_journal_filtrerer_oom_linjer(monkeypatch):
+    import subprocess
+
+    stdout = "\n".join([
+        "2026-12-19T03:01:40+0100 host kernel: eth0: link up",
+        "2026-12-19T03:01:43+0100 host kernel: oom-kill:constraint=CONSTRAINT_MEMCG,task=uvicorn,pid=91726",
+        "2026-12-19T03:01:43+0100 host kernel: Out of memory: Killed process 91726 (uvicorn) anon-rss:5300932kB",
+    ])
+    monkeypatch.setattr(
+        rg.subprocess,
+        "run",
+        lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr=""),
+    )
+    linjer = _real_laes_kernel_oom_journal()
+    assert len(linjer) == 2
+    assert "CONSTRAINT_MEMCG" in linjer[0]
+    assert "anon-rss:5300932kB" in linjer[1]
+
+
+def test_publicer_oom_event_skriver_til_eventbus_og_flusher(monkeypatch):
+    from core.eventbus.events import Event
+
+    publiceret: list[tuple[str, dict]] = []
+    flushed: list[float] = []
+
+    class _FakeBus:
+        def publish(self, kind: str, payload: dict):
+            # Validerer også at event-kind accepteres af ALLOWED_EVENT_FAMILIES.
+            Event.create(kind=kind, payload=payload)
+            publiceret.append((kind, payload))
+            return 42
+
+        def flush(self, timeout: float = 10.0):
+            flushed.append(timeout)
+
+    import core.eventbus.bus as bus_mod
+
+    monkeypatch.setattr(bus_mod, "event_bus", _FakeBus())
+    oom = rg.vurder_oom(
+        {"result": "oom-kill", "n_restarts": 2, "exec_main_status": 9, "invocation_id": "inv-9"}
+    )
+    ok = _real_publicer_oom_event(oom)
+
+    assert ok is True
+    assert len(publiceret) == 1
+    assert publiceret[0][0] == "runtime.oom_kill_detected"
+    assert publiceret[0][1]["result"] == "oom-kill"
+    assert publiceret[0][1]["n_restarts"] == 2
+    assert publiceret[0][1]["exec_main_status"] == 9
+    assert flushed == [5.0]

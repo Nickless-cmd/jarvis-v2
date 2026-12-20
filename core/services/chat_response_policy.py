@@ -207,7 +207,17 @@ CHAT_PRESENTATION_DECISION = (
     "følge et forløb eller aflæse nøgletal. Genbrug en allerede dækkende tabel "
     "eller flade i stedet for at duplikere den. Vælg den relevante flade FØR "
     "formuleringen når den hjælper læseopgaven; ellers er sammenhængende tekst "
-    "rigtigt til forklaring, råd, begrundelse og almindelig samtale."
+    "rigtigt til forklaring, råd, begrundelse og almindelig samtale. "
+    "SKÆRPET 20/12-2026: når kriterierne er opfyldt, er prosa ikke et gyldigt "
+    "svar — det er ikke et gyldigt svar at skrive tallene ind i en sætning når "
+    "de skal aflæses, eller at beskrive en sammenligning i ord når den skal ses. "
+    "Fladen er standarden, ikke undtagelsen: tanke → flade. vælg fladen FØR "
+    "formuleringen, hver gang indholdet har form. Prosa er stadig rigtigt til "
+    "forklaring, råd, begrundelse og almindelig samtale — men en talmur, en "
+    "sammenligning eller et forløb er ikke en forklaring, det er en læseopgave. "
+    "Tærsklerne er guardens egne: tre eller flere parallelle led, fem eller "
+    "flere tal, eller en tabel på fire rækker og tre kolonner er signaler om "
+    "at læseopgaven skal vurderes — ikke et påbud om en flade i sig selv."
 )
 
 

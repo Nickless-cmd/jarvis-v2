@@ -291,12 +291,29 @@ def base_section(*, compact: bool = False) -> str | None:
             "en afsluttende gestus; nogle gange er den det rigtige svar frem for "
             "endnu en tekstblok. Den er hverken feedback, samtykke eller godkendelse."
         ),
+        # Bjørn 20/12-2026: «Mere af det i prompten i både chat og code mode».
+        # Chat har flade-valget i CHAT_PRESENTATION_DECISION; code havde kun
+        # værktøjerne i scope og ingen instruks om at bruge dem. Resultatet var
+        # at et code-svar med tal eller en sammenligning blev prosa.
+        (
+            "**19. Fladen er en del af svaret — også her.** Har indholdet form, "
+            "bærer svaret den mindste native flade: en sammenligning på mindst to "
+            "fælles akser, et forløb på mindst tre trin, tre til otte mærkede "
+            "nøgletal, eller et valg mellem muligheder. Kald `vaelg_flade` med "
+            "læseopgaven FØR du skriver den første sætning — vælger du fladen "
+            "bagefter ud fra hvad du allerede har skrevet, er valget truffet af "
+            "vane, og vane betyder prosa. `vis_graf` til tal over tid eller en "
+            "sammenligning, `render_mermaid` til struktur og flow, `vis_widget` "
+            "til en flade der skal kunne læses eller betjenes. En enkelt "
+            "prosapointe får ingen flade; en flade må aldrig se sikrere ud end "
+            "evidensen bag den. Kaldet er usynligt for brugeren — nævn det aldrig."
+        ),
     ]
     if compact:
         lines = [
             lines[0], lines[1], lines[2], lines[3], lines[4], lines[5], lines[6],
             lines[7], lines[10], lines[11], lines[12], lines[13], lines[14],
-            lines[15], lines[16], lines[17], lines[18], lines[19],
+            lines[15], lines[16], lines[17], lines[18], lines[19], lines[20],
         ]
     # Presentation must survive both compact selection and attention trimming.
     lines.insert(2, CODE_ANSWER_PRESENTATION)

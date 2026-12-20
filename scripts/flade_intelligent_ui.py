@@ -335,11 +335,12 @@ def seneste_run(db: Path, session_id: str) -> dict[str, Any] | None:
 
 def vurder(maaling: dict[str, Any], db_tekst: dict[str, str],
            udbyder: FalskIntelligentUdbyder,
-           run_info: dict[str, dict[str, Any] | None] | None = None
+           run_info: dict[str, dict[str, Any] | None] | None = None,
+           modes: tuple[str, ...] = ("chat", "kode"),
            ) -> list[tuple[bool, str, str]]:
-    """Ren dom over de fire forløb i begge modes: (ok, navn, detalje)."""
+    """Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje)."""
     ud: list[tuple[bool, str, str]] = []
-    for mode in ("chat", "kode"):
+    for mode in modes:
         f = maaling.get(mode) or {}
         live = f.get("live") or {}
         efter_valg = f.get("efterValg") or {}
@@ -424,7 +425,7 @@ def vurder(maaling: dict[str, Any], db_tekst: dict[str, str],
                    for k in udbyder.hjaelper_kald),
                "ui: lokale hjælperkald fik ét JSON-objekt med JA/NEJ-svar",
                f"{udbyder.antal_hjaelper()} hjælperkald"))
-    for mode in ("chat", "kode"):
+    for mode in modes:
         ud.append((db_tekst.get(mode) is not None and TOTAL in str(db_tekst.get(mode) or ""),
                    f"ui[{mode}]: fladen er gemt i databasen",
                    str(db_tekst.get(mode) or "")[-160:]))

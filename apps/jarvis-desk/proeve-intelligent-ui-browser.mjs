@@ -252,9 +252,11 @@ async function koerFejl(navn, sessionId, erKode) {
   ud[`${navn}-fejl`] = out
 }
 
-await koerFlade('chat', PROBE_CHAT_SESSION, false)
-await koerFlade('kode', PROBE_CODE_SESSION, true)
-await koerFejl('chat', PROBE_CHAT_FEJL, false)
-await koerFejl('kode', PROBE_CODE_FEJL, true)
+// Samme harness, valgfri mode-afgrænsning (code_mode-scenariet sender «kode»).
+const MODES = (process.env.PROBE_MODES ?? 'chat,kode').split(',')
+if (MODES.includes('chat')) await koerFlade('chat', PROBE_CHAT_SESSION, false)
+if (MODES.includes('kode')) await koerFlade('kode', PROBE_CODE_SESSION, true)
+if (MODES.includes('chat')) await koerFejl('chat', PROBE_CHAT_FEJL, false)
+if (MODES.includes('kode')) await koerFejl('kode', PROBE_CODE_FEJL, true)
 await browser.close()
 console.log(`MAALING ${JSON.stringify(ud)}`)

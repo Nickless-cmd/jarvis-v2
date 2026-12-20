@@ -78,7 +78,7 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
 | function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
 | function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
-| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…)` | Ren dom over de fire forløb i begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._

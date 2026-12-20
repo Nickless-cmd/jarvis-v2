@@ -272,3 +272,67 @@ def test_real_deepseek_probe_copies_only_required_provider_key(tmp_path, monkeyp
     assert credential.stat().st_mode & 0o777 == 0o600
     router = json.loads((config / 'provider_router.json').read_text())
     assert [p['provider'] for p in router['providers']] == ['deepseek']
+
+
+# ── code_mode: samme fundament, kun kode-sessionerne ────────────────────
+
+
+def test_code_mode_er_et_registreret_scenarie_og_opt_in() -> None:
+    from scripts.run_flade_acceptance import _STANDARD_SCENARIER, SCENARIER
+
+    assert "code_mode" in SCENARIER
+    assert "code_mode" not in _STANDARD_SCENARIER  # tungt: starter vite + falsk udbyder
+
+
+def test_code_mode_kan_ikke_blandes_med_ægte_model() -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--runder", "1", "--scenarie", "fold-real-pwa,code_mode"])
+    assert exc.value.code != 0
+
+
+def _maaling_kode() -> dict:
+    flade = {"live": {"tekst": "UIPROBE-total", "flader": 1, "knap": 1, "noder": "n1"},
+             "efterValg": {"tekst": "valgt"}, "reload": {"tekst": "UIPROBE-total valgt", "noder": "n1"},
+             "reconnect": {"tekst": "UIPROBE-total valgt"}, "nytTryk": {"tekst": "valgt"}}
+    return {"kode": flade, "kode-fejl": {"ack": [], "live": {}, "reload": {}}}
+
+
+def test_vurder_med_modes_kode_dommer_kun_kode() -> None:
+    import flade_intelligent_ui as iui
+
+    class U:
+        kald: list = []
+
+        def antal(self, *_a):
+            return 0
+
+        def antal_hjaelper(self):
+            return 0
+
+        hjaelper_kald: list = []
+
+    navne = [n for _ok, n, _d in iui.vurder(_maaling_kode(), {}, U(), None, modes=("kode",))]
+    assert any(n.startswith("ui[kode]") for n in navne)
+    assert not any(n.startswith("ui[chat]") for n in navne)
+    # standard er uændret: begge modes
+    alle = [n for _ok, n, _d in iui.vurder(_maaling_kode(), {}, U(), None)]
+    assert any(n.startswith("ui[chat]") for n in alle) and any(n.startswith("ui[kode]") for n in alle)
+
+
+def test_vurder_kode_kan_blive_roed_uden_kvittering() -> None:
+    """Negativ kontrol: uden render-kvittering må code_mode ikke være grøn."""
+    import flade_intelligent_ui as iui
+
+    class U:
+        kald: list = []
+        hjaelper_kald: list = []
+
+        def antal(self, *_a):
+            return 0
+
+        def antal_hjaelper(self):
+            return 0
+
+    dom = {n: ok for ok, n, _d in iui.vurder(_maaling_kode(), {}, U(), None, modes=("kode",))}
+    assert dom["ui[kode] renderfejl: den positive render-kvittering blev accepteret (204)"] is False
+    assert dom["ui[kode] renderfejl: render_failed-kvitteringen blev accepteret (204)"] is False

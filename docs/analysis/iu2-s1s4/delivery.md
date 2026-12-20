@@ -35,3 +35,8 @@ Værktøjets faste JSON-schema: 9.979 → 5.838 tegn (-41,5%). Det er tegn, ikke
 Fra repo: `python -m pytest tests/test_surface_tools.py tests/test_jarvis_ui_guard.py tests/test_flade_negativ_kontrol.py tests/test_flade_adoption.py tests/test_surface_composition.py tests/test_surface_catalog.py tests/test_flade_layout.py -q`.
 Fra apps/jarvis-desk: `npm test`; `npm run build`; `npm run build:web`; `npx vite build --config vite.iu2.config.ts`.
 Frosset corpus og begge rapporter ligger ved siden af denne fil. Baseline- og kandidatscreenshots, målescripts, JSON-resultater og logs leveres i chat-outputarkivet.
+
+## Installeret klientprøve
+Kodekandidat `d80ef40a7` blev bygget som separat preview-entry og vist i installeret Desk 0.6.591 (AppImage main/preload), separat profil. Chat og Code: ingen pageerrors; resize bevarede fokus/checkbox; tastaturskift af faner bestod. To optagelser og screenshots ligger i leverancearkivet. Preview er efterladt åbent; normal klientinstallation er urørt. Et plus i buildmærket skyldes lokale, utracked målefiler, ikke ucommittet produktkode.
+
+Read-only Centralen-snapshot viser faktiske cache/DB-værdier og den accepterede git-baseline. Grafens eksisterende brøkdelstiks for antal er ikke rettet i S1/S4; A08/S2 er fortsat uafsluttet. Snapshot-data er ikke en friskhedsgaranti.

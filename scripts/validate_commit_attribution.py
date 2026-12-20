@@ -85,6 +85,15 @@ def validate_range(
     return failures
 
 
+AGENT_HINT = (
+    "Hint: trailerne (Actor, Actor-Type, Run-ID, Session-ID, Origin, Approved-By) "
+    "skal staa i selve beskeden; hooken laeser ingen env-variabler.\n"
+    "  Agent i worktree: brug vaerktoejet `commit_attributed` (runtime tilfoejer "
+    "trailerne), eller lad arbejdet ligge staged og meld det i din rapport.\n"
+    "  Skriv ALDRIG trailerne selv med opfundet Run-ID og brug ikke --no-verify."
+)
+
+
 def _print_failures(failures: dict[str, tuple[str, ...]]) -> None:
     for commit, errors in failures.items():
         print(f"commit attribution failed for {commit}:", file=sys.stderr)
@@ -130,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         errors = validate_message_file(args.message_file)
         if errors:
             _print_failures({"COMMIT_EDITMSG": errors})
+            print(AGENT_HINT, file=sys.stderr)
             return 1
         return 0
     return _pre_push(args.repo.resolve())

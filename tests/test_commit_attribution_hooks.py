@@ -216,3 +216,15 @@ def test_installation_check_rejects_missing_reference_implementation(
 
     assert len(errors) == 1
     assert "implementation is missing" in errors[0]
+
+
+def test_message_file_failure_tells_agent_what_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.validate_commit_attribution import main
+
+    path = tmp_path / "COMMIT_EDITMSG"
+    path.write_text("fix: missing trailers\n")
+
+    assert main(["--message-file", str(path)]) == 1
+    assert "commit_attributed" in capsys.readouterr().err

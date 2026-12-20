@@ -319,9 +319,9 @@ _Validate commit attribution for commit-msg and pre-push hooks._
 | function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L39) |
 | function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L47) |
 | function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L68) |
-| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L88) |
-| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L95) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L122) |
+| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L97) |
+| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L104) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L131) |
 
 ## `scripts/verify_capability_reconciliation.py`
 _commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._

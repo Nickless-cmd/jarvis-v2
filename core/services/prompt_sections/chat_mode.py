@@ -137,7 +137,7 @@ def _chat_tone_content(*, compact: bool) -> str:
         # nævnt NUL steder i prompten — og blev derfor først brugt som en afsluttende
         # gestus, når turen allerede var ved at lukke. Den er et udtryk, ikke en
         # afrunding: den må sættes når følelsen er der, og nogle gange ER den svaret.
-        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked, og du kan kalde den når som helst i turen — helst tidligt, når din reaktion på beskeden er tydelig, ikke som en afsluttende gestus. Nogle gange ER reaktionen svaret: en vittighed, en konstatering eller et «tak» kræver ikke en tekstblok. Brug den når den bærer noget; spring over når den ville være staffage.",
+        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked og virker hele turen. Den hører til de øjeblikke hvor noget faktisk rammer: en vittighed, et grin, et oprigtigt «tak», en overraskelse eller et «av». Kald den når følelsen er der — gerne tidligt, ikke som afrunding på turen. Nogle gange ER den svaret, og en tekstblok ville bare være flere ord.",
     ]
     if compact:
         lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6], lines[7]]

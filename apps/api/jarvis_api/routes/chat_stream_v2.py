@@ -1019,11 +1019,12 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
                     pass
 
         from core.services.projected_sse_output import project_sse_stream
+        from core.services.stream_progress import with_progress
         from core.services.flade_terminal_provenance import detached_origin
         terminal_origin = detached_origin(run_id, session_id)
         terminal_subscriber = object() if terminal_origin is not None else None
         return StreamingResponse(
-            _render_offer_stream(project_sse_stream(_subscribe(), trusted_run_id=run_id,
+            _render_offer_stream(project_sse_stream(with_progress(_subscribe(), run_id), trusted_run_id=run_id,
                                                    trusted_session_id=session_id,
                                                    terminal_origin=terminal_origin,
                                                    terminal_subscriber=terminal_subscriber,

@@ -101,6 +101,16 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
                 elif payload.get('phase') in {'commentary', 'final_answer'}:
                     data['phase'] = payload['phase']
                     safe = {'type': event, 'kind': kind, 'payload': data}
+    elif event == 'system_event' and value.get('kind') == 'working_step':
+        # KUN serverens egen fremdriftsramme (fast tekst, rigtigt run). Alle andre
+        # working_step-former udelades som foer: deres detaljer er interne. Felterne
+        # bygges forfra, saa intet ekstra kan følge med.
+        from core.services.stream_progress import is_progress_payload
+        payload = value.get('payload')
+        if is_progress_payload(payload, trusted_run_id):
+            safe = {'type': event, 'kind': 'working_step', 'payload': {
+                'run_id': trusted_run_id, 'action': payload['action'], 'status': 'running',
+                'detail': payload['detail'], 'elapsed_s': payload['elapsed_s']}}
     elif event == 'system_event' and value.get('kind') == 'flade_surface_release':
         # A replay frame cannot establish its own provenance.  Only a release
         # bound locally by the producer and translator to this authorised run

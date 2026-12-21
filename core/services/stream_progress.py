@@ -1,0 +1,120 @@
+"""Fremdriftsramme til stream v2: klienten skal se at noget sker FOER foerste token.
+
+MAALT 21/12-2026 paa CT105: en prompt-opbygning tog 31,3 s (``frame_ms=18917``) og foerste
+token kom efter 33,5 s. Intet naaede klienten i mellemtiden — ping (5 s keepalive) viser
+intet — saa brugeren sendte "forsaet" to gange til.
+
+Rammen er et ``system_event`` med ``kind: working_step``. Desk-klienten laeser allerede
+``detail`` ind i ``workingStep`` (``streamReducer.ts``), saa der skal ingen ny klient til.
+Men ``project_sse_stream`` udelader ALLE ``working_step`` som ``projection_omitted``
+(verificeret paa en mini-stream); derfor har projektionen en snaever undtagelse for
+praecis den form der bygges her (``is_progress_payload``) og ingen anden.
+
+Teksten er en fast liste, aldrig fri tekst: serverens egne thinking-detaljer er interne
+og maa ikke lække til klienten (se kommentaren i ``streamReducer.ts``).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import AsyncIterator, Callable
+from typing import Any
+
+#: De eneste tekster en fremdriftsramme maa bære. Projektionen afviser alt andet.
+PROGRESS_DETAILS: tuple[str, ...] = ("Samler kontekst…",)
+PROGRESS_ACTION = "forbereder"
+
+#: Hvor længe der ventes paa foerste indhold, foer den foerste ramme sendes, og hvor tit den
+#: gentages (saa tallet taeller og klienten kan se at forbindelsen lever).
+AFTER_S = 1.5
+EVERY_S = 5.0
+_MAX_ELAPSED_S = 3600
+
+
+def progress_frame(run_id: str, elapsed_s: float) -> str:
+    """SSE-ramme med fast tekst og antal sekunder siden turen startede."""
+    payload = {
+        "run_id": run_id,
+        "action": PROGRESS_ACTION,
+        "status": "running",
+        "detail": PROGRESS_DETAILS[0],
+        "elapsed_s": max(0, min(int(elapsed_s), _MAX_ELAPSED_S)),
+    }
+    data = {"type": "system_event", "kind": "working_step", "payload": payload}
+    return f"event: system_event\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def is_progress_payload(payload: Any, trusted_run_id: str) -> bool:
+    """Er ``payload`` PRAECIS en fremdriftsramme for det betroede run?
+
+    Fast tekst, rigtigt run-id, og et heltal (ikke bool) for sekunderne. Alt andet — andre
+    ``working_step``-former, andre run, fri tekst — er ikke en fremdriftsramme."""
+    if not trusted_run_id or not isinstance(payload, dict):
+        return False
+    elapsed = payload.get("elapsed_s")
+    return (
+        payload.get("run_id") == trusted_run_id
+        and payload.get("action") == PROGRESS_ACTION
+        and payload.get("status") == "running"
+        and payload.get("detail") in PROGRESS_DETAILS
+        and payload.get("tool_id") is None
+        and isinstance(elapsed, int)
+        and not isinstance(elapsed, bool)
+        and 0 <= elapsed <= _MAX_ELAPSED_S
+    )
+
+
+def _is_content(frame: str) -> bool:
+    """Er det en ramme der viser at turen ER i gang? message_start, ping og heartbeat er det ikke."""
+    head = frame[:200]
+    if "event: message_start" in head or "event: ping" in head or "event: heartbeat" in head:
+        return False
+    return True
+
+
+async def with_progress(
+    source: AsyncIterator[str],
+    run_id: str,
+    *,
+    after_s: float = AFTER_S,
+    every_s: float = EVERY_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> AsyncIterator[str]:
+    """Send ``source`` videre uaendret, og indsaet en fremdriftsramme mens der ventes paa
+    foerste indhold. Efter foerste indholds-ramme gør wrapperen intet mere.
+
+    ``source.__anext__()`` genbruges mellem ventetiderne i stedet for at blive aflyst af en
+    timeout: en aflyst ``__anext__`` ville lukke kilde-generatoren midt i en tur."""
+    it = source.__aiter__()
+    started = clock()
+    next_progress = after_s
+    has_content = False
+    pending: asyncio.Future | None = None
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.ensure_future(it.__anext__())
+            timeout = None if has_content else max(0.0, next_progress - (clock() - started))
+            done, _ = await asyncio.wait({pending}, timeout=timeout)
+            if not done:
+                yield progress_frame(run_id, clock() - started)
+                next_progress += every_s
+                continue
+            task, pending = pending, None
+            try:
+                frame = task.result()
+            except StopAsyncIteration:  # kilden er slut — normal afslutning, ikke en fejl
+                return
+            if not has_content and _is_content(frame):
+                has_content = True
+            yield frame
+    finally:
+        if pending is not None:
+            # Den aflyste __anext__ skal naa at rulle tilbage FOER kilden lukkes; ellers
+            # fejler aclose() med «asynchronous generator is already running».
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        aclose = getattr(source, "aclose", None)
+        if aclose is not None:
+            await aclose()

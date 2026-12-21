@@ -687,7 +687,18 @@ def _working_root(agent: dict[str, Any], assignment: dict[str, Any]) -> tuple[st
     return path, True
 
 
-def _prompt(prompt: str, *, writes: bool) -> str:
+#: CLI-rute → (actor, origin) til commit-attributionen.
+#: Hver rute har sin egen post i ``ACTOR_REGISTRY`` med origin ``delegated``
+#: (``commit_attribution.py``). Ukendt rute falder tilbage til ``jarvis`` med
+#: ``interactive`` — den eneste origin ``jarvis`` må bruge ud over ``autonomous``.
+_CLI_COMMIT_ACTORS: dict[str, tuple[str, str]] = {
+    "claude-cli": ("claude", "delegated"),
+    "codex-cli": ("codex", "delegated"),
+    "agy-cli": ("agy", "delegated"),
+}
+
+
+def _prompt(prompt: str, *, writes: bool, provider: str = "") -> str:
     # Taskens normale worker ser worktree'et som /work. CLI-backenden koerer
     # med samme worktree som cwd og maa ikke sendes paa jagt efter en sti der
     # kun findes inde i workerens bubblewrap-namespace.
@@ -695,12 +706,27 @@ def _prompt(prompt: str, *, writes: bool) -> str:
         "your workspace root is /work. Use absolute paths inside that root",
         "your workspace root is the current working directory. Use paths inside that root",
     )
-    boundary = (
-        "Du arbejder i Task-assignmentets isolerede git-worktree. Udfør ændringer og relevante "
-        "verifikationer her; integrer eller push aldrig til main."
-        if writes else
-        "Opgaven er read-only. Undersøg repository'et, men ændr ingen filer."
-    )
+    if writes:
+        # CLI-ruten har CLI'ens egne vaerktoejer (Read/Glob/Grep/Edit/Write/Bash),
+        # ikke Jarvis' `commit_attributed` — den findes kun i Jarvis' egen
+        # tool-loop (`worktree-write` i agent_runtime_base.py). Uden denne vej
+        # ender agentens arbejde staged i worktree'et: commit-msg-hooken afviser
+        # `git commit` fordi de seks attribution-trailere mangler.
+        # Maalt 21/12-2026: 261 worktrees med ucommittede aendringer efter
+        # boelge 1-10, hvor agenterne meldte «hooken kraever trailere, og jeg
+        # har ikke commit_attributed».
+        actor, origin = _CLI_COMMIT_ACTORS.get(provider, ("jarvis", "interactive"))
+        boundary = (
+            "Du arbejder i Task-assignmentets isolerede git-worktree. Udfør ændringer og relevante "
+            "verifikationer her; integrer eller push aldrig til main. "
+            "For at committe: skriv beskeden til en fil og kør "
+            f"`python3 scripts/commit_with_attribution.py --repo . --actor {actor} --origin {origin} "
+            "--approved-by bjorn --message-file <fil> --path <sti>` (én --path pr. fil). "
+            "Almindelig `git commit` afvises af commit-msg-hooken fordi de seks attribution-trailere "
+            "mangler. Kan du ikke committe, så lad arbejdet ligge staged og skriv det i din rapport."
+        )
+    else:
+        boundary = "Opgaven er read-only. Undersøg repository'et, men ændr ingen filer."
     return f"{prompt}\n\nCLI backend boundary: {boundary}\nAfslut med en kompakt, konkret leverance."
 
 
@@ -1458,7 +1484,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             )
         recovery_section = str(recovery.get("prompt_section") or "")
         recovery_fra = str(recovery.get("checkpoint_run_id") or "")
-    prompt_tekst = _prompt(prompt, writes=writes)
+    prompt_tekst = _prompt(prompt, writes=writes, provider=provider)
     if recovery_section:
         # Recovery er en fortsættelse UDEN en native session: den durable
         # tilstand lægges foran opgaven, så CLI'en ved hvad der allerede skete.

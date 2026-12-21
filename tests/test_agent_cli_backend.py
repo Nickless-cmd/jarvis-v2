@@ -94,6 +94,36 @@ def test_cli_prompt_translates_the_workers_virtual_work_path():
     assert "current working directory" in result
 
 
+def test_cli_write_prompt_giver_attribution_vej_uden_commit_attributed():
+    """CLI-ruten har CLI'ens vaerktoejer, ikke Jarvis' `commit_attributed`.
+
+    Uden denne vej ender agentens arbejde staged i worktree'et fordi
+    commit-msg-hooken afviser `git commit` uden de seks trailere.
+    """
+    from core.services.agent_cli_backend import _prompt
+
+    result = _prompt("opgave", writes=True, provider="claude-cli")
+    assert "scripts/commit_with_attribution.py" in result
+    assert "--actor claude" in result
+    assert "--origin delegated" in result
+
+
+def test_cli_write_prompt_bruger_rutens_egen_aktoer():
+    from core.services.agent_cli_backend import _prompt
+
+    codex = _prompt("opgave", writes=True, provider="codex-cli")
+    agy = _prompt("opgave", writes=True, provider="agy-cli")
+    assert "--actor codex" in codex and "--origin delegated" in codex
+    assert "--actor agy" in agy and "--origin delegated" in agy
+
+
+def test_cli_read_only_prompt_naevner_ikke_commit():
+    from core.services.agent_cli_backend import _prompt
+
+    result = _prompt("opgave", writes=False, provider="claude-cli")
+    assert "commit_with_attribution.py" not in result
+
+
 def test_claude_json_result_is_mapped_to_runtime_shape():
     from core.services.agent_cli_backend import _claude_text
 

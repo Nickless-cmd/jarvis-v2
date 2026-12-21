@@ -126,7 +126,7 @@ _Code-mode-only working contract for the visible engineering lane._
 |---|---|---|---|---|
 | function | `_limit_sentence` | `()` | — | [src](../../../core/services/prompt_sections/code_mode.py#L47) |
 | function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L52) |
-| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L306) |
+| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L323) |
 
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
@@ -404,7 +404,7 @@ _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L110) |
+| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
 
 ## `core/services/prompt_sections/support_signals_section.py`
 _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._

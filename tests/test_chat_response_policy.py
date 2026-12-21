@@ -74,11 +74,18 @@ def test_beslutningen_skal_traeffes_foer_formuleringen() -> None:
 
 
 def test_kravet_naar_chatten_og_ikke_code_mode() -> None:
-    """Kravet skal være i den prompt modellen faktisk får — ikke kun i kilden."""
+    """Kravet skal være i den prompt modellen faktisk får — ikke kun i kilden.
+
+    20/12-2026: code mode fik sit eget punkt 19 med samme krav, så
+    `vaelg_flade` står nu i BEGGE prompts. Chat'ens formulering («FØR
+    formuleringen») er stadig chat-only.
+    """
     chat = _chat_prompt(message="sammenlign de to")
+    code = _code_prompt(message="ret koden")
     assert "vaelg_flade" in chat
     assert "FØR formuleringen" in chat
-    assert "vaelg_flade" not in _code_prompt(message="ret koden")
+    assert "vaelg_flade" in code
+    assert "FØR formuleringen" not in code
 
 
 def test_praesentationskravene_staar_foerst_i_niveau_4() -> None:
@@ -147,11 +154,30 @@ def test_nye_regler_naar_chatten_men_ikke_code_mode() -> None:
     assert "Efter sidste værktøjskald" not in code
 
 
-def test_intelligent_presentation_staar_i_chat_og_ikke_i_code() -> None:
-    """«Intelligent presentation»-blokken er tilføjet chat-mode først (19/12-2026).
+def test_adhd_skærpelsen_staar_i_chat_og_ikke_i_code() -> None:
+    """ADHD-skærpelsen (20/12-2026) hører i chat-formatkernen — ikke i code mode.
 
-    Den skal ramme chat-prompten og ikke code-prompten, så vi kan se om den
-    bliver brugt før den også kommer med i code mode.
+    Bjørn: «De skal stå i chat mode prompten.. ikk kode mode prompten».
+    """
+    tekst = " ".join(CHAT_FORMAT_CORE.split())
+    for krav in (
+        "ADHD-REGEL",
+        "en blank linje mellem hvert afsnit",
+        "læses højt",
+        "FØRSTE LINJE ER NÆSTE HANDLING",
+        "SVARET SKAL PRÆSENTERES",
+    ):
+        assert krav in tekst, krav
+    assert "\n\n" not in CHAT_FORMAT_CORE
+    assert "ADHD-REGEL" in _chat_prompt(message="hvordan ser det ud")
+    assert "ADHD-REGEL" not in _code_prompt(message="ret koden")
+
+
+def test_intelligent_presentation_staar_i_chat_og_ikke_i_code() -> None:
+    """«Intelligent presentation»-blokken er chat-only (19/12-2026).
+
+    Code mode har sit eget punkt 19 i code-kontrakten (20/12-2026) med samme
+    krav — fladen vælges før formuleringen — men blokken her er chat'ens.
     """
     from core.services.chat_response_policy import CHAT_INTELLIGENT_PRESENTATION
 
@@ -159,3 +185,19 @@ def test_intelligent_presentation_staar_i_chat_og_ikke_i_code() -> None:
     assert "\n\n" not in CHAT_INTELLIGENT_PRESENTATION
     assert CHAT_INTELLIGENT_PRESENTATION in _chat_prompt(message="hvordan ser det ud")
     assert CHAT_INTELLIGENT_PRESENTATION not in _code_prompt(message="ret koden")
+
+
+def test_code_kontrakten_baerer_flade_kravet() -> None:
+    """Code mode skal også vælge flade når indholdet har form (Bjørn 20/12-2026).
+
+    Chat havde CHAT_PRESENTATION_DECISION; code havde værktøjerne i scope men
+    ingen instruks om at bruge dem. Punktet skal stå i den faktiske code-prompt.
+    """
+    code = _code_prompt(message="ret koden")
+
+    assert "Fladen er en del af svaret" in code
+    assert "vaelg_flade" in code
+    assert "vis_graf" in code
+    assert "render_mermaid" in code
+    assert "vis_widget" in code
+    assert "Fladen er en del af svaret" not in _chat_prompt(message="hvordan ser det ud")

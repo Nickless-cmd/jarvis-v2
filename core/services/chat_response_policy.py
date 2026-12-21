@@ -109,7 +109,17 @@ CHAT_FORMAT_CORE = (
     "når de er sideordnede, og en tabel når de har fælles akser. Skal noget "
     "aflæses, sammenlignes eller vælges, er det en flade. Aldrig flere linjer rå "
     "output i én blok, og aldrig en blok som erstatning for den sætning der "
-    "fortæller hvad læseren ser på."
+    "fortæller hvad læseren ser på. "
+    "ADHD-REGEL — LÆS- OG SAMTALEVENLIGT (gælder hvert chat-svar): "
+    "LUFT FØRST: der står en blank linje mellem hvert afsnit, også i et kort svar; "
+    "en sammenhængende mur af linjer er en fejl uanset længden. "
+    "KORTE SÆTNINGER: skriv så svaret kan læses højt og forstås i ét gennemløb — "
+    "naturlig talesprog, ingen rapporttone, ingen tunge indskudte sætninger. "
+    "FØRSTE LINJE ER NÆSTE HANDLING: det læseren kan gøre nu står først, ikke konteksten. "
+    "SVARET SKAL PRÆSENTERES: har indholdet form — tal der skal aflæses, et valg, "
+    "et forløb eller flere trin — bærer svaret den form: flade, tabel eller "
+    "nummereret liste, så læseren ser strukturen uden at grave i prosaen. "
+    "AFSLUT MED ÉN KONKRET NÆSTE HANDLING når noget er åbent."
 )
 
 
@@ -197,7 +207,17 @@ CHAT_PRESENTATION_DECISION = (
     "følge et forløb eller aflæse nøgletal. Genbrug en allerede dækkende tabel "
     "eller flade i stedet for at duplikere den. Vælg den relevante flade FØR "
     "formuleringen når den hjælper læseopgaven; ellers er sammenhængende tekst "
-    "rigtigt til forklaring, råd, begrundelse og almindelig samtale."
+    "rigtigt til forklaring, råd, begrundelse og almindelig samtale. "
+    "SKÆRPET 20/12-2026: når kriterierne er opfyldt, er prosa ikke et gyldigt "
+    "svar — det er ikke et gyldigt svar at skrive tallene ind i en sætning når "
+    "de skal aflæses, eller at beskrive en sammenligning i ord når den skal ses. "
+    "Fladen er standarden, ikke undtagelsen: tanke → flade. vælg fladen FØR "
+    "formuleringen, hver gang indholdet har form. Prosa er stadig rigtigt til "
+    "forklaring, råd, begrundelse og almindelig samtale — men en talmur, en "
+    "sammenligning eller et forløb er ikke en forklaring, det er en læseopgave. "
+    "Tærsklerne er guardens egne: tre eller flere parallelle led, fem eller "
+    "flere tal, eller en tabel på fire rækker og tre kolonner er signaler om "
+    "at læseopgaven skal vurderes — ikke et påbud om en flade i sig selv."
 )
 
 

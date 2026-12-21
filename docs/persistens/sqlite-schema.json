@@ -1119,7 +1119,7 @@
       ]
     },
     "agent_assignments": {
-      "digest": "6a:85:f7:ed:34:54:d2:56:6a:49:85:df:c2:5b:80:6d:87:06:0a:e7:bd:59:94:8a:27:59:60:62:2c:78:2d:d0",
+      "digest": "20:41:40:2a:4e:cb:59:c9:10:9f:a9:22:ac:52:b4:af:fc:88:c6:fc:82:ef:7b:56:5c:58:03:de:17:cf:28:65",
       "schema": {
         "columns": [
           {
@@ -1308,6 +1308,14 @@
           },
           {
             "name": "request_digest",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source_binding_json",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -11444,7 +11452,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "cheap_lane_admission_state": {
@@ -24541,9 +24549,33 @@
       "created_at_formats": []
     },
     "inbox_items": {
-      "digest": "19:78:6f:c0:49:73:ea:36:0c:ce:61:bc:09:f1:30:78:4e:07:d7:cf:3e:a5:15:54:cc:9f:df:db:a3:68:18:36",
+      "digest": "ad:94:15:37:c2:dc:ee:19:4f:70:8f:c8:ba:31:5c:8a:36:30:ab:c9:4d:d1:43:e3:aa:43:cb:d7:e7:60:bc:e2",
       "schema": {
         "columns": [
+          {
+            "name": "admission_reason",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'legacy_unbound'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "admission_state",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'unassigned'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "admitted_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "afgjort_at",
             "type": "TEXT",
@@ -24569,6 +24601,30 @@
             "hidden": 0
           },
           {
+            "name": "binding_history",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "binding_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'{}'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "binding_version",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "bloker",
             "type": "INTEGER",
             "nullable": false,
@@ -24581,6 +24637,30 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claim_epoch",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claim_expires_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claim_token",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -24713,6 +24793,14 @@
             "hidden": 0
           },
           {
+            "name": "payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "permission_session",
             "type": "TEXT",
             "nullable": false,
@@ -24757,6 +24845,30 @@
             "type": "TEXT",
             "nullable": false,
             "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source_accepted_ack",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source_callback_error",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source_terminal_ack",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
             "pk": 0,
             "hidden": 0
           },
@@ -33411,7 +33523,7 @@
       ]
     },
     "routine_runs": {
-      "digest": "80:6b:34:15:4f:bd:38:24:45:be:96:38:a1:56:1c:58:f1:b5:18:17:8c:c9:94:90:b3:cf:54:ae:80:11:ff:1d",
+      "digest": "8c:98:33:08:b3:99:b3:6e:b1:79:b1:6a:3e:54:00:8b:9f:0d:d6:c4:42:ed:53:b6:19:4e:b1:5b:2e:78:77:9f",
       "schema": {
         "columns": [
           {
@@ -33639,6 +33751,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_routine_runs_claim ON routine_runs(status, created_at)"
+          },
+          {
+            "name": "idx_routine_runs_visible",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "visible_run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_routine_runs_visible ON routine_runs(visible_run_id)"
           },
           {
             "name": "sqlite_autoindex_routine_runs_1",
@@ -33936,7 +34067,7 @@
       ]
     },
     "routines": {
-      "digest": "da:71:84:4c:f4:8b:fe:f3:e0:da:b8:33:fd:5d:92:69:45:9e:4e:49:1c:1b:9f:10:2b:94:6e:37:ba:63:eb:41",
+      "digest": "a8:67:c8:2e:61:2d:98:3f:e4:8a:fb:a5:b0:d0:cf:25:94:c4:b9:5d:d2:f1:c3:fc:58:d1:3f:aa:99:6f:58:eb",
       "schema": {
         "columns": [
           {
@@ -33952,6 +34083,30 @@
             "type": "TEXT",
             "nullable": true,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "booking_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "booking_payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "booking_projection_pending",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
             "pk": 0,
             "hidden": 0
           },
@@ -34133,6 +34288,30 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_routines_booking_identity",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "owner_user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "booking_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_routines_booking_identity ON routines(owner_user_id, booking_key) WHERE booking_key != ''"
+          },
           {
             "name": "idx_routines_owner_status",
             "unique": false,
@@ -49643,9 +49822,57 @@
       ]
     },
     "scheduled_tasks": {
-      "digest": "17:9b:c9:9d:b7:20:c5:f4:90:61:91:0c:27:b2:e8:eb:e7:99:4b:f4:7b:0c:ba:67:13:71:98:12:fa:87:25:ac",
+      "digest": "80:ab:c4:79:87:97:56:ec:2f:a5:d1:86:45:18:6b:c8:64:73:26:4d:1d:42:9a:f2:cd:61:aa:9f:34:09:e8:30",
       "schema": {
         "columns": [
+          {
+            "name": "accepted_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "accepted_binding_version",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "accepted_claim_epoch",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "accepted_claim_token",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "accepted_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "authority_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "cancelled_at",
             "type": "TEXT",
@@ -49659,6 +49886,46 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delivery_mode",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "dispatch_state",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "domain",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "due_timezone",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "expires_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -49687,10 +49954,106 @@
             "hidden": 0
           },
           {
+            "name": "inbox_kilde_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "inbox_receipts",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "initiated_by",
             "type": "TEXT",
             "nullable": true,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "last_error",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "lineage",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "mirror_opt_in",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "mirror_status",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'disabled'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "notified_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "occurrence_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "owner_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "registered_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revision",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "role",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -49743,15 +50106,99 @@
             "hidden": 0
           },
           {
+            "name": "terminal_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "terminal_outcome",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "updated_at",
             "type": "TEXT",
             "nullable": false,
             "default": null,
             "pk": 0,
             "hidden": 0
+          },
+          {
+            "name": "workspace",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "workspace_kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "workspace_root",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
           }
         ],
         "indexes": [
+          {
+            "name": "idx_scheduled_tasks_scope_status_run_at",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "owner_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "domain",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "workspace",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "status",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "run_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_scheduled_tasks_scope_status_run_at ON scheduled_tasks(owner_id, domain, session_id, workspace, status, run_at)"
+          },
           {
             "name": "idx_scheduled_tasks_status_run_at",
             "unique": false,
@@ -52381,7 +52828,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "svar_tempo_maalinger": {

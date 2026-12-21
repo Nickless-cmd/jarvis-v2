@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12597/22717 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12602/22722 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12597/22717 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1077 | 1892 | 56% |
-| `core.services` | 8602 | 15592 | 55% |
+| `core.services` | 8607 | 15597 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1977,13 +1977,13 @@ Generated from source. 12597/22717 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3739)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3610)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3876)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3759)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3630)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3896)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4800)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4820)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2761,14 +2761,14 @@ Generated from source. 12597/22717 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7585)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7610)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7648)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7644)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7581)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7543)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7665)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7596)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7619)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7644)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7682)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7678)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7615)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7577)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7699)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7630)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L911)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

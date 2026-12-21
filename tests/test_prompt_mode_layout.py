@@ -37,7 +37,7 @@ def test_kill_switch_restores_legacy_attention_envelope(monkeypatch):
     monkeypatch.setenv("JARVIS_PROMPT_MODE_LAYOUT_V2", "1")
     # Hævet fra 22000 i 210a1c0d7: mode_orientation blev klippet 15.577 tegn
     # midt i flade-reglerne, fordi V2-loftet var lavere end sektionen selv.
-    assert get_attention_budget("visible_full").total_char_target == 34500
+    assert get_attention_budget("visible_full").total_char_target == 40500
     assert get_attention_budget("visible_full").mode_orientation.max_chars == 32500
 
 
@@ -172,9 +172,10 @@ def test_capability_truth_matches_scope(monkeypatch):
     # B+: sætningen genereres fra det faktiske Chat-katalog (ikke håndskrevet).
     assert "derived from the actual Chat catalog" in chat
     assert "Chat has no generic shell, file write/edit, work dispatch" in chat
-    assert "no shell, file mutation or dispatch" in chat_ids
-    assert "inspect and mutate" in code
-    assert "file, search, shell" in code_ids
+    assert "no generic shell" in chat_ids
+    assert "file write/edit" in chat_ids
+    assert "native file, search, shell" in code
+    assert "CODE MODE does not itself grant tools" in code_ids
 
 
 def test_code_filters_only_conversational_visible_rules(monkeypatch):

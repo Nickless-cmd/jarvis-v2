@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12602/22722 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12612/22734 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12602/22722 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1077 | 1892 | 56% |
-| `core.services` | 8607 | 15597 | 55% |
+| `core.runtime` | 1081 | 1896 | 57% |
+| `core.services` | 8613 | 15605 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -551,11 +551,11 @@ Generated from source. 12602/22722 functions/methods documented (55%). The list 
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L82)
 - `core/runtime/db_core.py` :: `get_runtime_state_value` (L755)
 - `core/runtime/db_core.py` :: `set_runtime_state_value` (L735)
-- `core/runtime/db_decisions.py` :: `count_decisions` (L475)
+- `core/runtime/db_decisions.py` :: `count_decisions` (L597)
 - `core/runtime/db_decisions.py` :: `create_decision` (L140)
-- `core/runtime/db_decisions.py` :: `delete_decision` (L460)
-- `core/runtime/db_decisions.py` :: `get_decision` (L406)
-- `core/runtime/db_decisions.py` :: `list_reviews` (L449)
+- `core/runtime/db_decisions.py` :: `delete_decision` (L582)
+- `core/runtime/db_decisions.py` :: `get_decision` (L528)
+- `core/runtime/db_decisions.py` :: `list_reviews` (L571)
 - `core/runtime/db_delegated_grants.py` :: `count_direct_children_in_tx` (L140)
 - `core/runtime/db_delegated_grants.py` :: `decode_grant` (L105)
 - `core/runtime/db_delegated_grants.py` :: `ensure_delegated_grant_tables` (L19)
@@ -718,9 +718,9 @@ Generated from source. 12602/22722 functions/methods documented (55%). The list 
 - `core/runtime/db_runtime_open_loop_threads.py` :: `list_runtime_threads` (L192)
 - `core/runtime/db_runtime_signals.py` :: `ensure_runtime_signals_tables` (L17)
 - `core/runtime/db_runtime_signals.py` :: `recent_runtime_action_outcomes` (L164)
-- `core/runtime/db_runtime_signals.py` :: `recent_runtime_learning_signals` (L221)
-- `core/runtime/db_runtime_signals.py` :: `record_runtime_action_outcome` (L246)
-- `core/runtime/db_runtime_signals.py` :: `record_runtime_learning_signal` (L322)
+- `core/runtime/db_runtime_signals.py` :: `recent_runtime_learning_signals` (L250)
+- `core/runtime/db_runtime_signals.py` :: `record_runtime_action_outcome` (L275)
+- `core/runtime/db_runtime_signals.py` :: `record_runtime_learning_signal` (L351)
 - `core/runtime/db_runtime_tasks.py` :: `create_runtime_task` (L146)
 - `core/runtime/db_runtime_tasks.py` :: `ensure_runtime_tasks_tables` (L80)
 - `core/runtime/db_runtime_tasks.py` :: `get_runtime_task` (L220)
@@ -2288,15 +2288,15 @@ Generated from source. 12602/22722 functions/methods documented (55%). The list 
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L272)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L268)
-- `core/services/runtime_action_executor.py` :: `execute_bounded_self_check` (L481)
-- `core/services/runtime_action_executor.py` :: `execute_follow_open_loop` (L323)
-- `core/services/runtime_action_executor.py` :: `execute_inspect_repo_context` (L371)
-- `core/services/runtime_action_executor.py` :: `execute_promote_initiative_to_visible_lane` (L517)
-- `core/services/runtime_action_executor.py` :: `execute_propose_next_user_step` (L499)
-- `core/services/runtime_action_executor.py` :: `execute_refresh_memory_context` (L307)
-- `core/services/runtime_action_executor.py` :: `execute_review_recent_conversations` (L432)
-- `core/services/runtime_action_executor.py` :: `execute_runtime_action` (L162)
-- `core/services/runtime_action_executor.py` :: `execute_write_internal_work_note` (L444)
+- `core/services/runtime_action_executor.py` :: `execute_bounded_self_check` (L770)
+- `core/services/runtime_action_executor.py` :: `execute_follow_open_loop` (L612)
+- `core/services/runtime_action_executor.py` :: `execute_inspect_repo_context` (L660)
+- `core/services/runtime_action_executor.py` :: `execute_promote_initiative_to_visible_lane` (L806)
+- `core/services/runtime_action_executor.py` :: `execute_propose_next_user_step` (L788)
+- `core/services/runtime_action_executor.py` :: `execute_refresh_memory_context` (L596)
+- `core/services/runtime_action_executor.py` :: `execute_review_recent_conversations` (L721)
+- `core/services/runtime_action_executor.py` :: `execute_runtime_action` (L418)
+- `core/services/runtime_action_executor.py` :: `execute_write_internal_work_note` (L733)
 - `core/services/runtime_action_outcome_tracking.py` :: `build_runtime_action_outcome_surface` (L58)
 - `core/services/runtime_action_outcome_tracking.py` :: `recent_runtime_action_outcomes` (L82)
 - `core/services/runtime_action_outcome_tracking.py` :: `record_runtime_action_outcome` (L13)

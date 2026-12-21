@@ -56,3 +56,32 @@ def test_ordren_naar_ikke_prompten_naar_scoren_er_lav(monkeypatch):
     # flaget sættes inde i summary; her verificerer vi formen på den tekst
     # koden kan sætte, ikke en grep i filen.
     assert "under 60%" in "under 60% tærskel"
+
+
+def test_blokken_viser_unknown_udvanding_frem_for_aldrig_reviewet(monkeypatch):
+    """Uscorede beslutninger pga. unknown-udvanding må ikke kaldes «aldrig reviewet»."""
+    from core.services import self_model_predictive as smp
+
+    adherence = {
+        "adherence_rate": "83.3%",
+        "total": 148,
+        "reviewed": 70,
+        "unreviewed": 78,
+        "excluded_unknown": 60,
+        "insufficient_verdicts": 18,
+        "never_reviewed": 0,
+        "flag": None,
+    }
+    monkeypatch.setattr(
+        smp,
+        "build_predictive_self_model",
+        lambda **kw: {"adherence": adherence},
+    )
+    tekst = smp.predictive_self_model_section()
+    assert "målt på 70 af 148" in tekst, tekst
+    assert "60 udeladt pga. unknown-udvanding" in tekst, tekst
+    assert "aldrig reviewet" not in tekst, tekst
+
+    compact = smp.predictive_self_model_section(compact=True)
+    assert "målt på 70/148" in compact, compact
+    assert "60 udeladt pga. unknown-udvanding" in compact, compact

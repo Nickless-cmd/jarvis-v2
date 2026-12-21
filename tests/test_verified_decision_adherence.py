@@ -139,3 +139,78 @@ def test_irrelevante_fortraenger_ikke_unknown(monkeypatch, tmp_path):
         score, _, unmeasured = db_decisions._verified_adherence(conn, did)
     assert score is None
     assert unmeasured == 17
+
+
+def test_unknown_indgaar_i_daekningsgraden_i_decision_adherence_summary(monkeypatch, tmp_path):
+    """Beviser at unknown indgår i både per-beslutning og aggregeret dækningsgrad (side-5fa5cc1ad0)."""
+    from core.services import agent_self_evaluation as ase
+
+    _database(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        "core.services.decision_action_gate.opportunity_summary",
+        lambda days=7: {},
+    )
+
+    # 1) Præcis på tærsklen _MIN_COVERAGE = 0.5 (3 kept / (3 + 3 unknown)) -> målt
+    d_scored = db_decisions.create_decision(directive="On threshold")["decision_id"]
+    for verdict in ["kept"] * 3 + ["unknown"] * 3:
+        db_decisions.append_review(decision_id=d_scored, verdict=verdict, note="Obs")
+
+    # 2) Lige under tærsklen (3 broken / (3 + 4 unknown) = 0.4286 < 0.5) -> udeladt pga. unknown-udvanding
+    d_diluted = db_decisions.create_decision(directive="Diluted by unknown")["decision_id"]
+    for verdict in ["broken"] * 3 + ["unknown"] * 4:
+        db_decisions.append_review(decision_id=d_diluted, verdict=verdict, note="Obs")
+
+    # 3) Under _MIN_VERDICTS (2 kept + 1 unknown) -> for få tællende domme, unknown tæller stadig i review_coverage
+    d_insufficient = db_decisions.create_decision(directive="Too few verdicts")["decision_id"]
+    for verdict in ["kept"] * 2 + ["unknown"]:
+        db_decisions.append_review(decision_id=d_insufficient, verdict=verdict, note="Obs")
+
+    # 4) Kun irrelevant reviews -> aldrig reelt målt, og irrelevant må IKKE tælle som unknown
+    d_never = db_decisions.create_decision(directive="Only irrelevant")["decision_id"]
+    for _ in range(5):
+        db_decisions.append_review(decision_id=d_never, verdict="irrelevant", note="Obs")
+
+    cov = db_decisions.decision_adherence_coverage(
+        [d_scored, d_diluted, d_insufficient, d_never]
+    )
+    assert cov["total"] == 4
+    assert cov["scored"] == 1
+    assert cov["excluded_unknown"] == 1
+    assert cov["insufficient_verdicts"] == 1
+    assert cov["never_reviewed"] == 1
+    assert cov["counted_reviews"] == 8
+    assert cov["unknown_reviews"] == 8
+    assert cov["window_reviews"] == 16
+    assert cov["review_coverage"] == 0.5
+    assert cov["decision_coverage"] == 0.25
+    assert cov["min_coverage"] == 0.5
+
+    summary = ase.decision_adherence_summary()
+    assert summary["score"] == 100.0
+    assert summary["total"] == 4
+    assert summary["reviewed"] == 1
+    assert summary["unreviewed"] == 3
+    assert summary["excluded_unknown"] == 1
+    assert summary["insufficient_verdicts"] == 1
+    assert summary["never_reviewed"] == 1
+    assert summary["coverage"]["unknown_reviews"] == 8
+    assert summary["coverage"]["review_coverage"] == 0.5
+    assert summary["coverage"]["decision_coverage"] == 0.25
+    assert (
+        summary["coverage_summary"]
+        == "score 100.0% — målt på 1 af 4, 1 udeladt pga. unknown-udvanding, "
+        "1 med for få tællende domme, 1 aldrig reviewet"
+    )
+
+    # Én ekstra unknown skubber d_scored fra 3/6=0.50 til 3/7=0.4286 < 0.50 -> ingen score tilbage
+    db_decisions.append_review(decision_id=d_scored, verdict="unknown", note="Obs")
+    summary_after = ase.decision_adherence_summary()
+    assert summary_after["score"] is None
+    assert summary_after["reviewed"] == 0
+    assert summary_after["excluded_unknown"] == 2
+    assert summary_after["coverage"]["unknown_reviews"] == 9
+    assert summary_after["coverage"]["review_coverage"] == round(8 / 17, 4)
+    assert summary_after["coverage"]["decision_coverage"] == 0.0
+    assert "2 udeladt pga. unknown-udvanding" in summary_after["coverage_summary"]
+    assert "unknown dilution" in summary_after["note"]

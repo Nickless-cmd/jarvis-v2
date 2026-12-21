@@ -388,14 +388,15 @@ _Agent self-evaluation — track quality, adherence, goal progress (READ-ONLY)._
 | function | `_active_with_last_progress` | `()` | Self-safe indpakning: en ulæselig mål-kilde må ikke vælte heartbeat'et. | [src](../../../core/services/agent_self_evaluation.py#L677) |
 | function | `detect_stale_goals` | `(*, stale_days=…)` | Find aktive mål hvis sidste REELLE fremskridt er ældre end ``stale_days``. | [src](../../../core/services/agent_self_evaluation.py#L688) |
 | function | `stale_goals_section` | `()` | — | [src](../../../core/services/agent_self_evaluation.py#L744) |
-| function | `decision_adherence_summary` | `()` | Compute adherence over ACTIVE behavioral decisions (the curated kind). | [src](../../../core/services/agent_self_evaluation.py#L760) |
-| function | `_normalize_decision_directive` | `(value)` | — | [src](../../../core/services/agent_self_evaluation.py#L861) |
-| function | `_duplicate_decision_groups` | `(decisions)` | — | [src](../../../core/services/agent_self_evaluation.py#L865) |
-| function | `_adherence_recovery_plan` | `(*, score, low_decisions, duplicate_groups, unreviewed)` | — | [src](../../../core/services/agent_self_evaluation.py#L895) |
-| function | `self_evaluation_section` | `()` | Compact awareness section combining all trackers. | [src](../../../core/services/agent_self_evaluation.py#L923) |
-| function | `_exec_tick_quality_summary` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1000) |
-| function | `_exec_detect_stale_goals` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1004) |
-| function | `_exec_decision_adherence` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1009) |
+| function | `_collect_adherence_coverage` | `(*, all_ids, unscored_ids, reviewed, total, unreviewed)` | Read unknown-dilution and coverage counts from db_decisions. | [src](../../../core/services/agent_self_evaluation.py#L760) |
+| function | `decision_adherence_summary` | `()` | Compute adherence over ACTIVE behavioral decisions (the curated kind). | [src](../../../core/services/agent_self_evaluation.py#L817) |
+| function | `_normalize_decision_directive` | `(value)` | — | [src](../../../core/services/agent_self_evaluation.py#L980) |
+| function | `_duplicate_decision_groups` | `(decisions)` | — | [src](../../../core/services/agent_self_evaluation.py#L984) |
+| function | `_adherence_recovery_plan` | `(*, score, low_decisions, duplicate_groups, unreviewed, excluded_unknown=…)` | — | [src](../../../core/services/agent_self_evaluation.py#L1014) |
+| function | `self_evaluation_section` | `()` | Compact awareness section combining all trackers. | [src](../../../core/services/agent_self_evaluation.py#L1050) |
+| function | `_exec_tick_quality_summary` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1136) |
+| function | `_exec_detect_stale_goals` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1140) |
+| function | `_exec_decision_adherence` | `(args)` | — | [src](../../../core/services/agent_self_evaluation.py#L1145) |
 
 ## `core/services/agent_skill_distiller.py`
 _Agent skill distillation — turns observed outcomes into principles._

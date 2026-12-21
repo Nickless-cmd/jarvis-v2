@@ -211,9 +211,20 @@ def _compact_adherence(adherence: dict[str, Any]) -> str:
     if not total:
         return ""
     reviewed = int(adherence.get("reviewed") or 0)
+    excluded_unknown = int(adherence.get("excluded_unknown") or 0)
     rate = adherence.get("adherence_rate")
     if not reviewed or rate is None:
+        if excluded_unknown:
+            return (
+                f"Decision adherence: ukendt (målt på 0/{total}, "
+                f"{excluded_unknown} udeladt pga. unknown-udvanding)."
+            )
         return f"Decision adherence: ukendt (ingen reviewede målinger; {total} beslutninger)."
+    if excluded_unknown:
+        return (
+            f"Decision adherence: {rate} (målt på {reviewed}/{total}, "
+            f"{excluded_unknown} udeladt pga. unknown-udvanding)."
+        )
     return f"Decision adherence: {rate} (reviewet {reviewed}/{total})."
 
 
@@ -263,7 +274,22 @@ def predictive_self_model_section(*, compact: bool = False) -> str:
         _reviewed = int(adh.get("reviewed") or 0)
         _unreviewed = int(adh.get("unreviewed") or 0)
         _total = int(adh.get("total") or 0)
-        if _unreviewed:
+        _excluded_unknown = int(adh.get("excluded_unknown") or 0)
+        _insufficient = int(adh.get("insufficient_verdicts") or 0)
+        _never = int(adh.get("never_reviewed") or 0)
+        if _excluded_unknown or _insufficient:
+            reasons: list[str] = []
+            if _excluded_unknown:
+                reasons.append(f"{_excluded_unknown} udeladt pga. unknown-udvanding")
+            if _insufficient:
+                reasons.append(f"{_insufficient} med for få tællende domme")
+            if _never:
+                reasons.append(f"{_never} aldrig reviewet")
+            bit = (
+                f"- Decision adherence: {rate} — målt på {_reviewed} af {_total} "
+                f"({', '.join(reasons)})"
+            )
+        elif _unreviewed:
             bit = (
                 f"- Decision adherence: {rate} — målt på {_reviewed} af {_total} "
                 f"({_unreviewed} aldrig reviewet)"

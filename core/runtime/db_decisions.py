@@ -231,12 +231,17 @@ def append_review(
 #: Hvor mange TAELLENDE domme der kraeves, foer en adherence-score maa dannes.
 #: Under graensen er svaret «ikke maalt» (None) — ikke «brudt».
 _MIN_VERDICTS: int = 3
+#: Beslutning 21/12-2026 (side-5fa5cc1ad0, valg a): behold taersklen paa 0.5
+#: frem for at saenke den eller skifte til rent antal, og eksponér daekning og
+#: unknown-udvanding eksplicit i `decision_adherence_summary`, saa naevneren
+#: aldrig kan laeses som hele flaaden.
 _MIN_COVERAGE: float = 0.5
 
 
-def _verified_adherence(
+def _window_adherence_stats(
     conn: sqlite3.Connection, decision_id: str,
-) -> tuple[float | None, str | None, int]:
+) -> dict[str, Any]:
+    """Compute rolling 20-review adherence score, coverage, and exclusion reason."""
     # Legacy tolerance for old automatic suspicions, not a current producer.
     # Irrelevante og ugyldige verdicts filtreres i SQL FOER LIMIT, saa de ikke
     # fortraenger taellende/unknown domme ud af 20-vinduet.
@@ -269,10 +274,127 @@ def _verified_adherence(
     # som «aldrig reviewet» og springer beslutningen over, og indbakken
     # registrerer den ikke. Dommene slettes ikke — de ligger append-only, saa
     # grundlaget vokser videre og en score danner sig selv naar der er nok.
-    coverage = len(scored) / (len(scored) + unmeasured) if scored or unmeasured else 0.0
-    score = (sum(scored) / len(scored)
-             if len(scored) >= _MIN_VERDICTS and coverage >= _MIN_COVERAGE else None)
-    return score, str(rows[0]["created_at"]) if rows else None, unmeasured
+    window_total = len(scored) + unmeasured
+    coverage = len(scored) / window_total if window_total else 0.0
+    has_min_verdicts = len(scored) >= _MIN_VERDICTS
+    has_min_coverage = coverage >= _MIN_COVERAGE
+    score = sum(scored) / len(scored) if has_min_verdicts and has_min_coverage else None
+    if score is not None:
+        status = "scored"
+    elif has_min_verdicts and not has_min_coverage:
+        status = "unknown_diluted"
+    elif window_total == 0:
+        status = "unreviewed"
+    else:
+        status = "insufficient_verdicts"
+    return {
+        "score": score,
+        "last_reviewed_at": str(rows[0]["created_at"]) if rows else None,
+        "counted": len(scored),
+        "unknown": unmeasured,
+        "window_total": window_total,
+        "coverage": coverage,
+        "status": status,
+    }
+
+
+def _verified_adherence(
+    conn: sqlite3.Connection, decision_id: str,
+) -> tuple[float | None, str | None, int]:
+    stats = _window_adherence_stats(conn, decision_id)
+    return stats["score"], stats["last_reviewed_at"], stats["unknown"]
+
+
+def decision_adherence_coverage(decision_ids: list[str]) -> dict[str, Any]:
+    """Compute adherence coverage and unknown-dilution breakdown for decisions.
+
+    Uses the exact same 20-review window and thresholds (`_MIN_VERDICTS`,
+    `_MIN_COVERAGE`) as `_verified_adherence`. `unknown` reviews are included
+    in the denominator (`counted / (counted + unknown)`), whereas `irrelevant`
+    and legacy auto-breach rows are excluded before windowing.
+    """
+    ids = [str(did) for did in decision_ids if did]
+    if not ids:
+        return {
+            "total": 0,
+            "scored": 0,
+            "excluded_unknown": 0,
+            "insufficient_verdicts": 0,
+            "never_reviewed": 0,
+            "counted_reviews": 0,
+            "unknown_reviews": 0,
+            "window_reviews": 0,
+            "review_coverage": None,
+            "decision_coverage": None,
+            "min_coverage": _MIN_COVERAGE,
+            "min_verdicts": _MIN_VERDICTS,
+        }
+    scored = 0
+    excluded_unknown = 0
+    insufficient_verdicts = 0
+    never_reviewed = 0
+    counted_reviews = 0
+    unknown_reviews = 0
+    with connect() as conn:
+        _ensure_tables(conn)
+        for did in ids:
+            stats = _window_adherence_stats(conn, did)
+            counted_reviews += stats["counted"]
+            unknown_reviews += stats["unknown"]
+            status = stats["status"]
+            if status == "scored":
+                scored += 1
+            elif status == "unknown_diluted":
+                excluded_unknown += 1
+            elif status == "insufficient_verdicts":
+                insufficient_verdicts += 1
+            else:
+                never_reviewed += 1
+    total = len(ids)
+    window_reviews = counted_reviews + unknown_reviews
+    review_coverage = (
+        round(counted_reviews / window_reviews, 4) if window_reviews else None
+    )
+    decision_coverage = round(scored / total, 4) if total else None
+    return {
+        "total": total,
+        "scored": scored,
+        "excluded_unknown": excluded_unknown,
+        "insufficient_verdicts": insufficient_verdicts,
+        "never_reviewed": never_reviewed,
+        "counted_reviews": counted_reviews,
+        "unknown_reviews": unknown_reviews,
+        "window_reviews": window_reviews,
+        "review_coverage": review_coverage,
+        "decision_coverage": decision_coverage,
+        "min_coverage": _MIN_COVERAGE,
+        "min_verdicts": _MIN_VERDICTS,
+    }
+
+
+def format_adherence_coverage_summary(
+    *,
+    score: float | None,
+    reviewed: int,
+    total: int,
+    excluded_unknown: int,
+    insufficient_verdicts: int = 0,
+    never_reviewed: int = 0,
+) -> str:
+    """Render an explicit coverage line so the denominator cannot be read as the fleet."""
+    head = (
+        f"score {score}% — målt på {reviewed} af {total}"
+        if score is not None
+        else f"ingen score — målt på 0 af {total}"
+    )
+    reasons: list[str] = []
+    if excluded_unknown:
+        reasons.append(f"{excluded_unknown} udeladt pga. unknown-udvanding")
+    if insufficient_verdicts:
+        reasons.append(f"{insufficient_verdicts} med for få tællende domme")
+    if never_reviewed:
+        reasons.append(f"{never_reviewed} aldrig reviewet")
+    return f"{head}, {', '.join(reasons)}" if reasons else head
 
 
 def repair_legacy_auto_adherence() -> int:

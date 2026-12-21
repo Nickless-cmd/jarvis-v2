@@ -110,6 +110,8 @@ _lock = threading.Lock()
 
 def _norm_target(target: str) -> str:
     target = str(target or "").strip()
+    if target == "~" or target.startswith("~/"):
+        target = os.path.expanduser(target)
     return os.path.normpath(target) if target.startswith("/") else target
 
 
@@ -126,7 +128,19 @@ def _is_recordable_target(target: str) -> bool:
     gælder samme regel som i gaten, så ingen kalder kan skrive dem igen.
     """
     t = str(target or "").strip()
-    return bool(t) and ("/" in t or "." in t) and not t.startswith("-")
+    if not (bool(t) and ("/" in t or "." in t) and not t.startswith("-")):
+        return False
+    n = _norm_target(t)
+    if n.startswith("/"):
+        # Scratch-stier læses aldrig igen af et verify-kald (målt 21/12-2026:
+        # 58 af 82 målbare advarsler havde kun /tmp-mål, 0 heeded) — umålbare.
+        if n == "/tmp" or n.startswith(("/tmp/", "/var/tmp/")):
+            return False
+        # Shell-parse-junk: ét-segment absolutte tokens uden filendelse
+        # (/de, /d, /dev).
+        if n.count("/") == 1 and "." not in n:
+            return False
+    return True
 
 
 def _target_at_or_under(target: str, warned_target: str) -> bool:

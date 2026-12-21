@@ -38,10 +38,15 @@ def test_registered_action_reaches_matching_executor(monkeypatch, action_id):
                 executor, name, _stub_handler(name.removeprefix("execute_"))
             )
 
-    # The emotional gate and event publication are outside the dispatch contract.
+    # The emotional gate, registry policy gate, and event publication are outside the dispatch contract.
     monkeypatch.setattr(executor, "read_emotional_snapshot", lambda: None)
     monkeypatch.setattr(
         executor, "apply_emotional_controls", lambda **kwargs: ("execute", None)
+    )
+    monkeypatch.setattr(
+        executor,
+        "evaluate_runtime_action_policy_gate",
+        lambda action_spec, **kwargs: executor.RegistryPolicyGateDecision(allowed=True),
     )
     monkeypatch.setattr(executor, "_publish_action_event", lambda result: None)
 

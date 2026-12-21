@@ -61,7 +61,8 @@ _T = "/repo/a.py"
 
 @pytest.mark.parametrize(("command", "measurable"), [
     ("echo value > =", 0),
-    ("echo value > /tmp/result.txt", 1),
+    ("echo value > /tmp/result.txt", 0),
+    ("echo value > /repo/result.txt", 1),
 ])
 def test_shell_targets_only_make_real_paths_measurable(command, measurable):
     from core.services.verification_gate import _shell_targets
@@ -72,6 +73,23 @@ def test_shell_targets_only_make_real_paths_measurable(command, measurable):
     assert summary["surfaced_total"] == 1
     assert summary["measurable_total"] == measurable
     assert summary["unmeasurable_total"] == 1 - measurable
+
+
+@pytest.mark.parametrize("target", [
+    "/tmp/kand-merge", "/tmp/ui7.log", "/var/tmp/x.py", "/tmp", "/de", "/dev", "/d",
+])
+def test_scratch_and_junk_targets_are_not_recorded(target):
+    record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
+                   verify_count=0, targets=[target, _T])
+    assert vgt._load()["surfaces"][-1]["targets"] == [_T]
+
+
+def test_tilde_target_is_normalised(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/x")
+    assert vgt._norm_target("~/a/b.py") == "/home/x/a/b.py"
+    record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
+                   verify_count=0, targets=["~/a/b.py"])
+    assert vgt._load()["surfaces"][-1]["targets"] == ["/home/x/a/b.py"]
 
 
 def _surface(overrides: dict | None = None) -> dict:

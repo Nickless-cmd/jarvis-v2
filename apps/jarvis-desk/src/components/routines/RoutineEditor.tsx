@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import type { ApiConfig } from '../../lib/api'
 import {
-  createRoutine, updateRoutine, type Routine, type RoutineCapabilityScope,
-  type RoutineDraft, type RoutineTriggerKind,
+  createRoutine, updateRoutine, type Routine, type RoutineBooking, type RoutineBookingCreate,
+  type RoutineBookingMode, type RoutineCapabilityScope, type RoutineHomeChoice,
+  type RoutinePatch, type RoutineTriggerKind,
 } from '../../lib/routinesApi'
 
 const inboxEvents = [
@@ -90,22 +91,70 @@ function buildTriggerConfig(
   return { config: {} }
 }
 
-export function RoutineEditor({ config, routine, onSaved, onClose }: {
+function bookingSignature(payload: Omit<RoutineBookingCreate, 'booking_key' | 'execution_mode'>): string {
+  const sortedInbox = Object.fromEntries(
+    Object.entries(payload.inbox_policy ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  )
+  return JSON.stringify({
+    name: payload.name,
+    instruction: payload.instruction,
+    capability_scope: payload.capability_scope,
+    trigger_kind: payload.trigger_kind,
+    trigger_config: payload.trigger_config ?? {},
+    inbox_policy: sortedInbox,
+    home_choice: payload.home_choice,
+    origin_session_id: payload.origin_session_id,
+    wake_allowed: payload.wake_allowed,
+  })
+}
+
+export function RoutineEditor({ config, routine, originSessionId, originMode, onSaved, onClose }: {
   config: ApiConfig
   routine?: Routine | null
+  originSessionId?: string | null
+  originMode?: string | null
   onSaved: (routine: Routine) => void
   onClose: () => void
 }) {
+  const [frozenOrigin] = useState<{ sessionId: string; mode: RoutineBookingMode | null }>(() => {
+    const sid = typeof originSessionId === 'string' ? originSessionId.trim() : ''
+    const validSid = sid && !sid.startsWith('auto-') ? sid : ''
+    const validMode = originMode === 'chat' || originMode === 'code' ? originMode : null
+    return { sessionId: validSid, mode: validMode }
+  })
+  const persistedBooking = (routine?.delivery_policy?.booking ?? null) as RoutineBooking | null
+  const boundScope = persistedBooking?.scope ?? (routine?.home?.session_id ? routine.home : null)
+  const isBound = Boolean(routine && (persistedBooking || boundScope?.session_id))
+  const boundMode = boundScope?.domain ?? (routine?.capability_scope === 'code' ? 'code' : routine?.capability_scope === 'chat' ? 'chat' : null)
+
   const [name, setName] = useState(routine?.name ?? '')
   const [instruction, setInstruction] = useState(routine?.instruction ?? '')
   const [capability, setCapability] = useState<RoutineCapabilityScope>(routine?.capability_scope ?? 'chat')
   const [trigger, setTrigger] = useState<RoutineTriggerKind>(routine?.trigger_kind ?? 'manual')
   const [triggerValue, setTriggerValue] = useState(() => initialTriggerValue(routine))
+  const [homeChoice, setHomeChoice] = useState<RoutineHomeChoice | null>(null)
+  const [wakeAllowed, setWakeAllowed] = useState<boolean | null>(null)
+  const [bookingKey, setBookingKey] = useState('')
+  const [uncertainAttempt, setUncertainAttempt] = useState<{ key: string; signature: string } | null>(null)
   const [inboxPolicy, setInboxPolicy] = useState<Record<string, boolean>>(() => Object.fromEntries(
     inboxEvents.map(([key]) => [key, routine ? routine.inbox_policy[key] !== false : true]),
   ))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  const currentSignature = (() => {
+    if (routine || !uncertainAttempt || !frozenOrigin.sessionId || !frozenOrigin.mode || !homeChoice || wakeAllowed === null || trigger === 'system') {
+      return null
+    }
+    const built = buildTriggerConfig(trigger, triggerValue)
+    if (built.error) return null
+    return bookingSignature({
+      name: name.trim(), instruction: instruction.trim(), capability_scope: frozenOrigin.mode,
+      trigger_kind: trigger, trigger_config: built.config, inbox_policy: { ...inboxPolicy },
+      home_choice: homeChoice, origin_session_id: frozenOrigin.sessionId, wake_allowed: wakeAllowed,
+    })
+  })()
+  const changedAfterUncertain = Boolean(uncertainAttempt && currentSignature !== uncertainAttempt.signature)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -115,23 +164,65 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
       setError(built.error)
       return
     }
-    setBusy(true); setError('')
-    const draft: RoutineDraft = {
-      name: name.trim(), instruction: instruction.trim(), capability_scope: capability,
-      trigger_kind: trigger, trigger_config: built.config, inbox_policy: { ...(routine?.inbox_policy ?? {}), ...inboxPolicy },
+    if (routine) {
+      setBusy(true); setError('')
+      const patch: RoutinePatch = {
+        name: name.trim(), instruction: instruction.trim(),
+        trigger_kind: trigger, trigger_config: built.config,
+        inbox_policy: { ...(routine.inbox_policy ?? {}), ...inboxPolicy },
+      }
+      if (!isBound) patch.capability_scope = capability
+      try {
+        const saved = await updateRoutine(config, routine.routine_id, routine.version, patch)
+        onSaved(saved)
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Rutinen kunne ikke gemmes')
+      } finally { setBusy(false) }
+      return
     }
+    if (!frozenOrigin.sessionId || !frozenOrigin.mode) {
+      setError('Kan ikke oprette rutine uden en aktiv Chat- eller Code-samtale.')
+      return
+    }
+    if (trigger === 'system') {
+      setError('System-udløser kan ikke bruges til en ny rutine.')
+      return
+    }
+    if (homeChoice !== 'CURRENT_SESSION' && homeChoice !== 'NEW_DEDICATED_SESSION') {
+      setError('Vælg om rutinen skal bo i denne samtale eller i en ny dedikeret samtale.')
+      return
+    }
+    if (wakeAllowed === null) {
+      setError('Vælg om rutinen kun må give besked eller må starte arbejde.')
+      return
+    }
+    const basePayload = {
+      name: name.trim(), instruction: instruction.trim(), capability_scope: frozenOrigin.mode,
+      trigger_kind: trigger, trigger_config: built.config, inbox_policy: { ...inboxPolicy },
+      home_choice: homeChoice, origin_session_id: frozenOrigin.sessionId, wake_allowed: wakeAllowed,
+    }
+    const signature = bookingSignature(basePayload)
+    if (uncertainAttempt && uncertainAttempt.signature !== signature) {
+      setError('Felterne er ændret efter et usikkert svar. Den tidligere booking kan allerede være oprettet — kontrollér rutinelisten, gendan felterne for at prøve samme booking igen, eller start en ny booking eksplicit.')
+      return
+    }
+    const activeKey = uncertainAttempt?.key || bookingKey || crypto.randomUUID()
+    if (activeKey !== bookingKey) setBookingKey(activeKey)
+    setBusy(true); setError('')
     try {
-      const saved = routine
-        ? await updateRoutine(config, routine.routine_id, routine.version, draft)
-        : await createRoutine(config, draft)
+      const saved = await createRoutine(config, { ...basePayload, execution_mode: 'session', booking_key: activeKey })
+      setUncertainAttempt(null)
       onSaved(saved)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Rutinen kunne ikke gemmes')
+      setUncertainAttempt({ key: activeKey, signature })
+      const detail = reason instanceof Error && reason.message ? ` (${reason.message})` : ''
+      setError(`Svaret på bookingen var usikkert${detail} — rutinen kan allerede være oprettet. Prøv igen med uændrede felter for at genoptage samme booking, eller kontrollér rutinelisten.`)
     } finally { setBusy(false) }
   }
 
   const preserved = routine?.status === 'paused' ? 'Rutinen forbliver pauset efter redigering.'
     : routine?.status === 'stopped' ? 'Rutinen forbliver stoppet efter redigering.' : ''
+  const modeLabel = (m: string | null | undefined) => m === 'code' ? 'Code' : m === 'chat' ? 'Chat' : m === 'system' ? 'System' : 'Ingen valgt samtale'
 
   return (
     <section className="routine-editor" aria-label={routine ? 'Redigér rutine' : 'Opret rutine'}>
@@ -151,9 +242,19 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
         <label>Navn<input aria-label="Navn" value={name} onChange={(e) => setName(e.target.value)} required /></label>
         <label>Instruktion<textarea aria-label="Instruktion" value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={8} required /></label>
         <div className="routine-form-grid">
-          <label>Arbejdsområde<select aria-label="Arbejdsområde" value={capability} onChange={(e) => setCapability(e.target.value as RoutineCapabilityScope)}>
-            <option value="chat">Chat</option><option value="code">Code</option>
-          </select></label>
+          {!routine || isBound || routine.capability_scope === 'system' ? (
+            <label>Arbejdsområde
+              <input
+                aria-label="Arbejdsområde"
+                value={modeLabel(routine ? (boundMode ?? routine.capability_scope) : frozenOrigin.mode)}
+                readOnly
+              />
+            </label>
+          ) : (
+            <label>Arbejdsområde<select aria-label="Arbejdsområde" value={capability} onChange={(e) => setCapability(e.target.value as RoutineCapabilityScope)}>
+              <option value="chat">Chat</option><option value="code">Code</option>
+            </select></label>
+          )}
           <label>Udløser<select aria-label="Udløser" value={trigger} onChange={(e) => setTrigger(e.target.value as RoutineTriggerKind)}>
             <option value="manual">Manuel</option><option value="schedule">Tidsplan</option>
             <option value="interval">Interval</option><option value="event">Hændelse</option>
@@ -167,6 +268,43 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
             onChange={(e) => setTriggerValue(e.target.value)}
           />
         </label>}
+        {!routine && (
+          <>
+            <fieldset className="routine-inbox-options">
+              <legend>Hvor skal rutinen bo?</legend>
+              <p>{frozenOrigin.sessionId && frozenOrigin.mode
+                ? `Fastlåst fra din aktuelle ${modeLabel(frozenOrigin.mode)}-samtale ved åbning.`
+                : 'Åbn rutineoprettelse fra en aktiv Chat- eller Code-samtale.'}</p>
+              <div>
+                <label className="routine-check">
+                  <input type="radio" name="routine-home-choice" value="CURRENT_SESSION"
+                    checked={homeChoice === 'CURRENT_SESSION'} onChange={() => setHomeChoice('CURRENT_SESSION')} /> Denne samtale
+                </label>
+                <label className="routine-check">
+                  <input type="radio" name="routine-home-choice" value="NEW_DEDICATED_SESSION"
+                    checked={homeChoice === 'NEW_DEDICATED_SESSION'} onChange={() => setHomeChoice('NEW_DEDICATED_SESSION')} /> Ny dedikeret samtale
+                </label>
+              </div>
+            </fieldset>
+            <fieldset className="routine-inbox-options">
+              <legend>Når rutinen udløses</legend>
+              <p>Vælg eksplicit om rutinen kun må give besked, eller om den må starte arbejde.</p>
+              <div>
+                <label className="routine-check">
+                  <input type="radio" name="routine-wake-allowed" value="notify-only"
+                    checked={wakeAllowed === false} onChange={() => setWakeAllowed(false)} /> Kun besked (start ikke arbejde)
+                </label>
+                <label className="routine-check">
+                  <input type="radio" name="routine-wake-allowed" value="start-work"
+                    checked={wakeAllowed === true} onChange={() => setWakeAllowed(true)} /> Må starte arbejde
+                </label>
+              </div>
+            </fieldset>
+          </>
+        )}
+        {isBound && (
+          <p className="routine-state-note">Rutinen er bundet til sin {modeLabel(boundMode)}-samtale. Arbejdsområde og hjem ændres ikke ved redigering.</p>
+        )}
         <fieldset className="routine-inbox-options">
           <legend>Din inbox</legend>
           <p>Vælg selv hvilke hændelser der skal give en besked. Indholdet leveres aldrig til en anden samtale.</p>
@@ -181,6 +319,13 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
         {error && <p className="routine-error" role="alert">{error}</p>}
         <div className="routine-form-actions">
           <button type="button" className="routine-button secondary" onClick={onClose}>Annullér</button>
+          {!routine && changedAfterUncertain && (
+            <button type="button" className="routine-button secondary" onClick={() => {
+              setBookingKey(crypto.randomUUID())
+              setUncertainAttempt(null)
+              setError('')
+            }}>Start ny booking</button>
+          )}
           <button type="submit" className="routine-button primary" disabled={busy}>
             {routine ? 'Gem ændringer' : 'Gem og aktivér'}
           </button>

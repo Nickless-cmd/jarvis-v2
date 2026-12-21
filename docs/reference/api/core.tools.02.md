@@ -311,12 +311,13 @@ _De tre indbakke-værktøjer: `inbox`, `inbox_done`, `inbox_drop`._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_bruger` | `()` | Den autentificerede bruger. Tom streng når ingen er bundet. | [src](../../../core/tools/inbox_tools.py#L114) |
-| function | `_tekst` | `(v)` | Visningen som ÉN tekst. Tomme sektioner udelades helt. | [src](../../../core/tools/inbox_tools.py#L162) |
-| function | `_exec_inbox` | `(arguments=…, **_kw)` | Hele visningen. Læser; skriver intet. | [src](../../../core/tools/inbox_tools.py#L187) |
-| function | `_exec_inbox_done` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L210) |
-| function | `_blokeret_for_autonom` | `(post_id, bruger)` | Grund til at NÆGTE en autonom afvisning — ellers tom streng. | [src](../../../core/tools/inbox_tools.py#L230) |
-| function | `_exec_inbox_drop` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L269) |
+| function | `_bruger` | `()` | Den autentificerede bruger. Tom streng når ingen er bundet. | [src](../../../core/tools/inbox_tools.py#L175) |
+| function | `_tekst` | `(v)` | Visningen som ÉN tekst. Tomme sektioner udelades helt. | [src](../../../core/tools/inbox_tools.py#L223) |
+| function | `_exec_inbox` | `(arguments=…, **_kw)` | Scope-afgraenset indbakke-laesning (overview/items/detail). Skriver intet. | [src](../../../core/tools/inbox_tools.py#L256) |
+| function | `_exec_inbox_done` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L266) |
+| function | `_blokeret_for_autonom` | `(post_id, bruger)` | Grund til at NÆGTE en autonom afvisning — ellers tom streng. | [src](../../../core/tools/inbox_tools.py#L287) |
+| function | `_exec_inbox_drop` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L326) |
+| function | `_exec_inbox_ack` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L352) |
 
 ## `core/tools/jarvis_brain_tools.py`
 _Visible Jarvis' værktøjer til hjernen._

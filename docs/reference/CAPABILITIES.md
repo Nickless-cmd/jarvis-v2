@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-19 — 566 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-21 — 567 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -189,6 +189,7 @@
 | `home_assistant` | native | no |
 | `identity_mutation_status` | native | no |
 | `inbox` | native | no |
+| `inbox_ack` | native | no |
 | `inbox_done` | native | no |
 | `inbox_drop` | native | no |
 | `integrate_agent_work` | native | no |

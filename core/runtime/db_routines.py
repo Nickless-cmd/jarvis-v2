@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Mapping
@@ -88,64 +89,9 @@ def _routine_values(row: sqlite3.Row, decrypt_for: str | None = None) -> dict[st
     return result
 
 
-def create_routine(
-    *, owner_user_id: str, access_scope: str, name: str, instruction: bytes,
-    capability_scope: str, trigger_kind: str, trigger_config: Mapping[str, object],
-    permission_policy: Mapping[str, object], delivery_policy: Mapping[str, object],
-    inbox_policy: Mapping[str, object], retention_policy: Mapping[str, object],
-    failure_policy: Mapping[str, object], created_by: str = "user",
-    status: str = "active", workspace_name: str = "", workspace_kind: str = "",
-    workspace_root: str = "", jarvis_restart_allowed: bool = False,
-    routine_id: str | None = None,
-) -> dict[str, Any]:
-    owner = str(owner_user_id or "").strip()
-    if not owner:
-        raise ValueError("owner_user_id is required")
-    AccessScope(access_scope)
-    RoutineStatus(status)
-    rid = routine_id or _id("routine")
-    now = _now()
-    values = {
-        "name": name,
-        "instruction": instruction,
-        "capability_scope": capability_scope,
-        "workspace": {"name": workspace_name, "kind": workspace_kind, "root": workspace_root},
-        "trigger_kind": trigger_kind,
-        "trigger_config": trigger_config,
-        "permission_policy": permission_policy,
-        "delivery_policy": delivery_policy,
-        "inbox_policy": inbox_policy,
-        "retention_policy": retention_policy,
-        "failure_policy": failure_policy,
-        "jarvis_restart_allowed": jarvis_restart_allowed,
-    }
-    snapshot = seal(owner, _json_bytes(_definition_snapshot(values)))
-    with connect() as conn:
-        _ensure_tables(conn)
-        conn.execute(
-            "INSERT INTO routines (routine_id,owner_user_id,access_scope,created_by,name_enc,"
-            "instruction_enc,capability_scope,workspace_enc,trigger_kind,trigger_config_enc,"
-            "permission_policy_enc,delivery_policy_enc,inbox_policy_enc,retention_policy_enc,"
-            "failure_policy_enc,jarvis_restart_allowed,status,version,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
-            (rid, owner, access_scope, created_by, seal(owner, name.encode("utf-8")),
-             seal(owner, instruction), capability_scope, seal(owner, _json_bytes(values["workspace"])),
-             trigger_kind, seal(owner, _json_bytes(trigger_config)),
-             seal(owner, _json_bytes(permission_policy)), seal(owner, _json_bytes(delivery_policy)),
-             seal(owner, _json_bytes(inbox_policy)), seal(owner, _json_bytes(retention_policy)),
-             seal(owner, _json_bytes(failure_policy)), int(jarvis_restart_allowed), status, now, now),
-        )
-        conn.execute(
-            "INSERT INTO routine_versions (routine_id,version,definition_snapshot_enc,created_at) "
-            "VALUES (?,1,?,?)", (rid, snapshot, now),
-        )
-        conn.execute(
-            "INSERT INTO routine_inbox_preferences "
-            "(owner_user_id,routine_id,policy_enc,created_at,updated_at) VALUES (?,?,?,?,?)",
-            (owner, rid, seal(owner, _json_bytes(inbox_policy)), now, now),
-        )
-        row = conn.execute("SELECT * FROM routines WHERE routine_id=?", (rid,)).fetchone()
-    return _routine_values(row, decrypt_for=owner)
+from core.runtime.db_routine_booking import (
+    create_routine, create_booked_routine, mark_booking_projected, BookingConflict,
+)
 
 
 def get_routine(routine_id: str, *, decrypt_for: str | None = None) -> dict[str, Any] | None:
@@ -224,12 +170,24 @@ def list_schedulable_routines() -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _dedicated_connect() -> sqlite3.Connection:
+    from core.runtime import db_core
+    return db_core._make_connection(db_core.ClosingConnection)
+
+
 def transition_routine(
     routine_id: str, *, to_status: str, expected_version: int | None = None,
+    expected_status: str | None = None,
+    mutation_guard: Any = None,
 ) -> dict[str, Any]:
     RoutineStatus(to_status)
+    guard = None
+    if mutation_guard is not None:
+        from core.services.routine_scoped_mutation import require_guard_token, verify_in_transaction
+        guard = require_guard_token(mutation_guard)
     now = _now()
-    with connect() as conn:
+    conn_cm = closing(_dedicated_connect()) if guard is not None else connect()
+    with conn_cm as conn:
         _ensure_tables(conn)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
@@ -237,17 +195,22 @@ def transition_routine(
             row = conn.execute("SELECT * FROM routines WHERE routine_id=?", (routine_id,)).fetchone()
             if row is None:
                 raise KeyError(routine_id)
+            if guard is not None:
+                verify_in_transaction(conn, row, guard)
             current_version = int(row["version"])
             if expected_version is not None and current_version != int(expected_version):
                 raise ValueError("stale routine version")
+            current_status = str(row["status"])
+            if expected_status is not None and current_status != str(expected_status):
+                raise ValueError("stale routine status")
             stopped_at = now if to_status == "stopped" else row["stopped_at"]
             archived_at = now if to_status == "archived" else row["archived_at"]
             deleted_at = now if to_status == "deleted" else row["deleted_at"]
             changed = conn.execute(
                 "UPDATE routines SET status=?,updated_at=?,stopped_at=?,archived_at=?,"
-                "deleted_at=? WHERE routine_id=? AND version=?",
+                "deleted_at=? WHERE routine_id=? AND version=? AND status=?",
                 (to_status, now, stopped_at, archived_at, deleted_at,
-                 routine_id, current_version),
+                 routine_id, current_version, current_status),
             )
             if changed.rowcount != 1:
                 raise ValueError("stale routine version")
@@ -262,6 +225,8 @@ def transition_routine(
 def update_routine_definition(
     routine_id: str, *, expected_version: int, changes: Mapping[str, object],
     reactivate: bool = False,
+    expected_status: str | None = None,
+    mutation_guard: Any = None,
 ) -> dict[str, Any]:
     """Atomically write a new immutable definition version."""
     allowed = {
@@ -273,7 +238,17 @@ def update_routine_definition(
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"unknown routine fields: {sorted(unknown)}")
-    with connect() as conn:
+    guard = None
+    if mutation_guard is not None:
+        from core.services.routine_scoped_mutation import (
+            require_guard_token,
+            verify_in_transaction,
+            verify_update_changes,
+        )
+        guard = require_guard_token(mutation_guard)
+        verify_update_changes(guard, changes)
+    conn_cm = closing(_dedicated_connect()) if guard is not None else connect()
+    with conn_cm as conn:
         _ensure_tables(conn)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
@@ -281,8 +256,13 @@ def update_routine_definition(
             row = conn.execute("SELECT * FROM routines WHERE routine_id=?", (routine_id,)).fetchone()
             if row is None:
                 raise KeyError(routine_id)
+            if guard is not None:
+                verify_in_transaction(conn, row, guard)
             if int(row["version"]) != int(expected_version):
                 raise ValueError("stale routine version")
+            current_status = str(row["status"])
+            if expected_status is not None and current_status != str(expected_status):
+                raise ValueError("stale routine status")
             owner = str(row["owner_user_id"])
             current = _routine_values(row, decrypt_for=owner)
             workspace = dict(current["workspace"])
@@ -310,14 +290,14 @@ def update_routine_definition(
                 ),
             }
             version = int(row["version"]) + 1
-            status = "active" if reactivate else str(row["status"])
+            status = "active" if reactivate else current_status
             now = _now()
             changed = conn.execute(
                 "UPDATE routines SET name_enc=?,instruction_enc=?,capability_scope=?,workspace_enc=?,"
                 "trigger_kind=?,trigger_config_enc=?,permission_policy_enc=?,delivery_policy_enc=?,"
                 "inbox_policy_enc=?,retention_policy_enc=?,failure_policy_enc=?,"
                 "jarvis_restart_allowed=?,status=?,version=?,updated_at=? "
-                "WHERE routine_id=? AND version=?",
+                "WHERE routine_id=? AND version=? AND status=?",
                 (seal(owner, str(values["name"]).encode("utf-8")), seal(owner, instruction),
                  values["capability_scope"], seal(owner, _json_bytes(workspace)),
                  values["trigger_kind"], seal(owner, _json_bytes(values["trigger_config"])),
@@ -327,7 +307,7 @@ def update_routine_definition(
                  seal(owner, _json_bytes(values["retention_policy"])),
                  seal(owner, _json_bytes(values["failure_policy"])),
                  int(bool(values["jarvis_restart_allowed"])), status, version, now,
-                 routine_id, expected_version),
+                 routine_id, expected_version, current_status),
             )
             if changed.rowcount != 1:
                 raise ValueError("stale routine version")
@@ -1015,6 +995,23 @@ _SESSION_LEASE_SECONDS = 900
 
 from core.runtime.db_routine_reconciliation import (
     _visible_run_status, _settle_from_visible, bind_session, bind_visible_run, reconcile_expired_runs,
+)
+from core.runtime.db_routine_inbox import (
+    accept_inbox_run,
+    bind_notify_inbox_item,
+    find_inbox_post_by_visible_run_id_readonly,
+    find_inbox_post_readonly,
+    has_failed_delivery_readonly,
+    has_run_event_readonly,
+    read_routine_and_run_readonly,
+    read_routine_readonly,
+    read_run_by_visible_run_id_readonly,
+    read_run_for_routine_readonly,
+    read_run_readonly,
+    record_fenced_tool_effect_started,
+    run_exists_for_routine_readonly,
+    settle_fenced_tool_effect,
+    settle_inbox_run,
 )
 
 

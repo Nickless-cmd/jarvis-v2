@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_media.py`
+_Bounded learning media validation on the existing native surface path._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `consent_gated_map_source` | `(src)` | — | [src](../../../core/services/flade_media.py#L5) |
+| function | `validate_flashcard` | `(data)` | — | [src](../../../core/services/flade_media.py#L17) |
+
+## `core/services/flade_negativ_kontrol.py`
+_Negativ kontrol og holdout for flade-valget (acceptscenarie 82, 18/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Prompt` | `` | — | [src](../../../core/services/flade_negativ_kontrol.py#L27) |
+| function | `_p` | `(id_, klasse, tekst, opgave, antal, akser, ja)` | — | [src](../../../core/services/flade_negativ_kontrol.py#L37) |
+| function | `produktions_valg` | `(p)` | Samme beslutningsvej som ``vaelg_flade``: kommer der en flade/et værktøj? | [src](../../../core/services/flade_negativ_kontrol.py#L117) |
+| function | `evaluer` | `(valg=…, holdout=…)` | Mål selektionspræcision og unødvendige visuelle svar. Ingen adoptionstal. | [src](../../../core/services/flade_negativ_kontrol.py#L131) |
+
 ## `core/services/flade_projektion.py`
 _Read-only operatør-/headless-projektion af flade-telemetrien._
 
@@ -514,23 +532,4 @@ _Proactivity-cluster gate — verifikations-disciplin, GRADERET (R2 blød / R2.5
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `proactivity_gate` | `(ctx)` | ctx: {reasoning_tier}. Returnér ét GRADERET Verdict for verifikations-disciplin. | [src](../../../core/services/gate_proactivity.py#L26) |
-
-## `core/services/gate_review.py`
-_Review-cluster gate — selv-review-vurdering, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `review_gate` | `(ctx)` | ctx: {review} hvor review har risk_level (low/med/high) + score. | [src](../../../core/services/gate_review.py#L23) |
-
-## `core/services/gate_shadow.py`
-_Track 2 — SHADOW-kørsel af de sovende post_output-gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_enforced` | `(nerve)` | True hvis gaten er graduated til enforce (i _ENFORCED) OG ikke kill-switchet fra. | [src](../../../core/services/gate_shadow.py#L61) |
-| function | `_enforce_verdict` | `(nerve, cluster, klass, verdict)` | Håndhæv en enforced gates ikke-grønne verdict = gør det SYNLIGT som central-incident. | [src](../../../core/services/gate_shadow.py#L72) |
-| function | `POST_OUTPUT_GATES_CLUSTERS` | `()` | (nerve, cluster) i kald-rækkefølge — til test/introspektion. | [src](../../../core/services/gate_shadow.py#L99) |
-| function | `_shadow_enabled` | `()` | True medmindre gate_kernel.shadow er EKSPLICIT slået fra. Fail-open til ON | [src](../../../core/services/gate_shadow.py#L104) |
-| function | `_resolve` | `(mod_path, fn_attr)` | — | [src](../../../core/services/gate_shadow.py#L114) |
-| function | `run_post_output_shadow` | `(ctx)` | Kør de 5 sovende gates i SKYGGE via central().decide. | [src](../../../core/services/gate_shadow.py#L119) |
 

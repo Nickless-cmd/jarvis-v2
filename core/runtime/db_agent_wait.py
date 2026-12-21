@@ -159,28 +159,29 @@ def get_contract(contract_id: str) -> dict[str, Any] | None:
 
 
 def materialize_pending_wakes() -> list[str]:
-    """Skriv vaekke-intentionen for hver `fired` kontrakt uden en. Idempotent og
-    crash-sikker: DB-commitet sker foer filen, og en forsvundet skrivning tages
-    op her ved naeste kald (dispatcherens tick)."""
-    from core.services.agent_wake_intentions import stage_wake, wake_message
+    """Stage verified wait wakes with immutable M1 binding and register via
+    canonical `wake_gateway` (never starting runs directly; unbound parks)."""
+    from core.services.agent_wake_inbox_adapter import stage_and_register_wait_contract
 
     done = []
     conn = _conn()
-    for c in conn.execute("SELECT * FROM agent_wait_contracts WHERE status='fired' "
-                          "AND wake_task_id=''").fetchall():
-        task = f"agentwake-{c['contract_id']}"
+    pending = [dict(r) for r in conn.execute(
+        "SELECT * FROM agent_wait_contracts WHERE status='fired' AND wake_task_id=''"
+    ).fetchall()]
+    if conn.in_transaction:
+        conn.commit()
+    for c in pending:
         try:
-            out = stage_wake(
-                task_id=task, session_id=c["origin_session_id"], owner_user_id=c["owner_user_id"],
-                parent_run_id=c["parent_run_id"],
-                message=wake_message(condition=c["condition"],
-                                     assignment_ids=json.loads(c["assignment_ids_json"])))
+            out = stage_and_register_wait_contract(c)
         except Exception:
             logger.warning("kunne ikke skrive vaekning for %s", c["contract_id"], exc_info=True)
             continue
+        task_id = str((out or {}).get("task_id") or "")
+        if not task_id:
+            continue
         conn.execute("UPDATE agent_wait_contracts SET wake_task_id=?, updated_at=? "
                      "WHERE contract_id=? AND wake_task_id=''",
-                     (out["task_id"], _now_iso(), c["contract_id"]))
+                     (task_id, _now_iso(), c["contract_id"]))
         conn.commit()
         done.append(c["contract_id"])
     return done

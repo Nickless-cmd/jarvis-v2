@@ -30,7 +30,7 @@ tur igen, præcis som før.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -126,9 +126,11 @@ def _med_garanterede(navne: list[str]) -> list[str]:
 
     `REQUIRED_LAZY_TOOL_NAMES` er listen hvis formaal er «maa altid overleve
     kappen»; `SAFETY_FLOOR` er de vaerktoejer hvis fravaer er en
-    adfaerdsregression. Begge er KONSTANTE, saa arrayet er stadig byte-stabilt
-    fra tur til tur — og sorteringen er ikke kosmetik: raekkefoelgen ER
-    cache-noeglen, saa samme saet i to raekkefoelger er to praefikser.
+    adfaerdsregression; `OPERATIONAL_CORE_TOOL_NAMES` er den operationelle
+    indbakke-/planlaegningskerne. Alle er KONSTANTE, saa arrayet er stadig
+    byte-stabilt fra tur til tur — og sorteringen er ikke kosmetik:
+    raekkefoelgen ER cache-noeglen, saa samme saet i to raekkefoelger er to
+    praefikser.
 
     Garantien gaelder INDEN FOR scopets katalog — ikke ud over det. Det her er
     navne, ikke definitioner; arrayet materialiseres af `turens_vaerktoejer`,
@@ -143,6 +145,12 @@ def _med_garanterede(navne: list[str]) -> list[str]:
     Self-sikker: kan listerne ikke importeres, returneres navnene uaendret.
     En forening der kaster ville braekke hvert vaerktoejskald.
     """
+    op_core: set[str] = set()
+    try:
+        from core.tools.operational_core_tools import OPERATIONAL_CORE_TOOL_NAMES
+        op_core = set(OPERATIONAL_CORE_TOOL_NAMES)
+    except Exception as exc:  # en forening maa ikke braekke tool-stien
+        logger.debug("session_tool_pin: kunne ikke hente operational core: %s", exc)
     try:
         from core.tools.copilot_tool_pruning import (
             REQUIRED_LAZY_TOOL_NAMES,
@@ -150,14 +158,20 @@ def _med_garanterede(navne: list[str]) -> list[str]:
         )
     except Exception as exc:  # en forening maa ikke braekke tool-stien
         logger.debug("session_tool_pin: kunne ikke hente de garanterede: %s", exc)
-        return sorted(set(navne))
+        return sorted(set(navne) | op_core)
     try:
         from core.tools.copilot_tool_pruning import agent_contract_pinned
         agent = set(agent_contract_pinned())
     except Exception as exc:  # samme regel: en forening maa ikke braekke tool-stien
         logger.debug("session_tool_pin: kunne ikke hente agent-vaerktoejerne: %s", exc)
         agent = set()
-    return sorted(set(navne) | set(REQUIRED_LAZY_TOOL_NAMES) | set(SAFETY_FLOOR) | agent)
+    return sorted(
+        set(navne)
+        | set(REQUIRED_LAZY_TOOL_NAMES)
+        | set(SAFETY_FLOOR)
+        | op_core
+        | agent
+    )
 
 
 def uleverbare_garanterede(leverbare: set[str]) -> list[str]:
@@ -169,10 +183,18 @@ def uleverbare_garanterede(leverbare: set[str]) -> list[str]:
     return sorted(set(_med_garanterede([])) - set(leverbare))
 
 
+def _intersect_allowed(names: list[str], allowed_set: set[str] | None) -> list[str]:
+    if allowed_set is None:
+        return names
+    return sorted({n for n in names if n in allowed_set})
+
+
 def resolve(
     session_id: str,
     selected_names: list[str],
     extra_required: tuple[str, ...] = (),
+    *,
+    allowed_names: Iterable[str] | None = None,
 ) -> tuple[list[str], str]:
     """Hvilke værktøjer skal denne tur sende?
 
@@ -185,12 +207,44 @@ def resolve(
     De flettes ind i LÅSEN, ikke kun i svaret, så arrayet står stille fra næste
     tur af. Uden det nåede den betingede pin kun første pas, og de agentiske
     runder — hvor arbejdet sker — havde intet skill-værktøj overhovedet.
+
+    ``allowed_names`` (valgfrit) er den faktiske autoriserede katalog-mængde.
+    Når angivet, skæres både returværdien og forældede låse strengt mod denne
+    mængde, så et rettighedsskift aldrig fastholder forbudte gamle navne.
     """
     sid = str(session_id or "").strip()
-    picked = [str(n) for n in (selected_names or []) if str(n).strip()]
+    allowed_set = (
+        {str(n).strip() for n in allowed_names if str(n).strip()}
+        if allowed_names is not None
+        else None
+    )
+    picked = [str(n).strip() for n in (selected_names or []) if str(n).strip()]
     ekstra = [str(n).strip() for n in (extra_required or []) if str(n).strip()]
-    if not sid or not picked or not pin_enabled():
-        return picked, "router"
+    if allowed_set is not None:
+        picked = [n for n in picked if n in allowed_set]
+        ekstra = [n for n in ekstra if n in allowed_set]
+
+    if not sid or not pin_enabled():
+        if allowed_set is None:
+            return picked, "router"
+        return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "router"
+
+    if not picked and not ekstra:
+        if allowed_set is None:
+            return [], "router"
+        try:
+            existing = get_pinned(sid)
+            if existing:
+                valid_existing = [n for n in existing if n in allowed_set]
+                if valid_existing:
+                    if len(valid_existing) != len(existing):
+                        pin(sid, valid_existing)
+                    return _intersect_allowed(_med_garanterede(valid_existing), allowed_set), "pinned"
+                clear(sid)
+        except Exception as exc:
+            logger.debug("session_tool_pin: resolve(tom) faldt tilbage: %s", exc)
+        return _intersect_allowed(_med_garanterede([]), allowed_set), "router"
+
     try:
         existing = get_pinned(sid)
         if existing:
@@ -199,27 +253,20 @@ def resolve(
             # `existing` blev sat én gang og returneres derefter i stedet for
             # routerens valg. Alt der bliver noedvendigt SENERE naaede derfor
             # aldrig frem — laasen nulstilles foerst ved compaction.
-            #
-            # Maalt samme dag: en session havde 97 laaste vaerktoejer, og
-            # `call_loaded_tool` var IKKE blandt dem, fordi den blev bygget
-            # efter laasen blev sat. Modellen kunne dermed ikke kalde den
-            # overhovedet — adoptionen var nul af den grund, ikke fordi den
-            # blev fravalgt. `notify_user` manglede paa samme vis og blev
-            # hentet 20 gange paa 30 dage.
-            #
-            # Foreningen er med de EKSPLICIT kraevede — ikke med hele kernen.
-            # `REQUIRED_LAZY_TOOL_NAMES` er den liste hvis hele formaal er «maa
-            # altid overleve kappen», og den er konstant, saa arrayet er stadig
-            # byte-stabilt fra tur til tur. Sorteret af samme grund.
-            #
-            # Prisen er ét cache-brud i de sessioner der mangler noget: arrayet
-            # aendrer sig én gang, og derefter staar det stille igen. Et
-            # vaerktoej der ikke kan kaldes er dyrere end det brud.
+            if allowed_set is not None:
+                valid_existing = [n for n in existing if n in allowed_set]
+                dropped_forbidden = len(valid_existing) != len(existing)
+                if not valid_existing:
+                    pin(sid, [*picked, *ekstra])
+                    return (
+                        _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set),
+                        "pinned-new",
+                    )
+                if dropped_forbidden or (ekstra and not set(ekstra) <= set(valid_existing)):
+                    updated = pin(sid, [*valid_existing, *ekstra])
+                    return _intersect_allowed(_med_garanterede(updated), allowed_set), "pinned"
+                return _intersect_allowed(_med_garanterede(valid_existing), allowed_set), "pinned"
             if ekstra and not set(ekstra) <= set(existing):
-                # Et betinget krævet værktøj nåede ikke låsen. Foreningen sker
-                # ÉN gang — derefter står arrayet stille igen, så præfikset
-                # holder. Samme afvejning som `_med_garanterede`: et værktøj
-                # der ikke kan kaldes er dyrere end ét cache-brud.
                 return _med_garanterede(pin(sid, [*existing, *ekstra])), "pinned"
             return _med_garanterede(existing), "pinned"
         # FOERSTE tur i sessionen. Foreningen skal ogsaa gaelde HER: uden den
@@ -227,9 +274,11 @@ def resolve(
         # laaser saettet — og saa manglede de i hele sessionens levetid.
         # Det er samtidig aabneren, som baerer ~35 % af al cache-miss.
         pin(sid, [*picked, *ekstra])
-        return _med_garanterede([*picked, *ekstra]), "pinned-new"
+        return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "pinned-new"
     except Exception as exc:
         logger.debug("session_tool_pin: resolve faldt tilbage til routeren: %s", exc)
+        if allowed_set is not None:
+            return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "router"
         return picked, "router"
 
 

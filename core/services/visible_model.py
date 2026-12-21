@@ -270,6 +270,8 @@ def execute_visible_model(
     *, message: str, provider: str, model: str, session_id: str | None = None,
     thinking_mode: str | None = None,
 ) -> VisibleModelResult:
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed(session_id=session_id)
     from core.services.deepseek_modelnavne import kanoniser_model
     model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the execution seam (fail-safe → flash).
@@ -319,6 +321,8 @@ def execute_visible_model(
                 extra_body=_extra,
             )
             return result
+    except RoutineFenceDenied:
+        raise
     except Exception as exc:
         raise ValueError(
             f"Visible model dispatch failed for {provider}/{model}: {exc}"
@@ -336,6 +340,8 @@ def stream_visible_model(
     controller=None,
     thinking_mode: str = "think",
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
+    from core.services.routine_visible_fence import assert_model_round_allowed
+    assert_model_round_allowed(session_id=session_id)
     from core.services.deepseek_modelnavne import kanoniser_model
     model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the streaming seam (fail-safe → flash).

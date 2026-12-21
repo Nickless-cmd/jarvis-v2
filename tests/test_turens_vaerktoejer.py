@@ -228,7 +228,7 @@ def test_garanterede_uden_for_scopets_katalog_tabes_ikke_lydloest(monkeypatch, c
         try:
             with caplog.at_level(logging.WARNING, logger=tv.__name__):
                 ud = _navne(vaerktoejer_for_turen(
-                    get_tool_definitions(scope=scope),
+                    get_tool_definitions(role="owner", scope=scope),
                     user_message="hej", session_id=sid))
             meldt: set[str] = set()
             for r in caplog.records:

@@ -24,6 +24,17 @@ from collections import deque
 from typing import Iterable
 import logging
 
+from core.tools.operational_core_tools import (
+    MissingRequiredToolDefinitionError,
+    OPERATIONAL_CORE_TOOL_NAMES,
+    OPERATIONAL_CORE_TOOL_SET,
+    OperationalCoreCapacityError,
+    OperationalCoreError,
+    assert_required_within_cap,
+    index_catalog_definitions,
+    resolve_required_in_catalog,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -258,9 +269,29 @@ REQUIRED_LAZY_TOOL_NAMES: tuple[str, ...] = (
 #   TIER_1_PRIORITY   forrang til de ledige pladser. INGEN garanti: den skaeres
 #                     i katalog-raekkefoelge naar kataloget er stort.
 #
-# Skal et vaerktoej ALTID med, saa laeg det i `REQUIRED_LAZY_TOOL_NAMES` eller
-# `SAFETY_FLOOR` — og goer plads under loftet.
-TIER_1_ALWAYS_ON: frozenset[str] = frozenset(REQUIRED_LAZY_TOOL_NAMES) | frozenset(SAFETY_FLOOR)
+# Skal et vaerktoej ALTID med, saa laeg det i `REQUIRED_LAZY_TOOL_NAMES`,
+# `SAFETY_FLOOR` eller `OPERATIONAL_CORE_TOOL_NAMES` — og goer plads under loftet.
+TIER_1_ALWAYS_ON: frozenset[str] = (
+    frozenset(REQUIRED_LAZY_TOOL_NAMES)
+    | frozenset(SAFETY_FLOOR)
+    | OPERATIONAL_CORE_TOOL_SET
+)
+
+
+def required_native_tool_names() -> tuple[str, ...]:
+    """Ordered, deduplicated union of guaranteed native tool names.
+
+    Includes existing lazy, safety, and advertised agent-contract tools plus the
+    bounded operational core. Callers must always intersect with the supplied
+    authorized catalog; this never grants role or scope permissions.
+    """
+    combined = (
+        tuple(REQUIRED_LAZY_TOOL_NAMES)
+        + tuple(SAFETY_FLOOR)
+        + tuple(OPERATIONAL_CORE_TOOL_NAMES)
+        + tuple(agent_contract_pinned())
+    )
+    return tuple(dict.fromkeys(combined))
 
 
 # Tier 1 priority — preferred over Tier 2 for free slots. Goal: cover Jarvis'
@@ -311,7 +342,7 @@ TIER_1_PRIORITY: frozenset[str] = frozenset({
     # cache-hit, fordi tools staar FOER beskederne. En blokering man kun
     # kan komme ud af ved at buste sin egen cache er en blokering man
     # ikke kan komme ud af.
-    "inbox", "inbox_done", "inbox_drop",
+    "inbox", "inbox_ack", "inbox_done", "inbox_drop",
     # Nexus-posten skal kunne læses uden en hentning midt i turen — samme
     # cache-begrundelse som indbakken ovenfor (Bjørn 6/12-2026).
     "nexus_post",
@@ -481,10 +512,19 @@ def select_tools_for_copilot(
     session_id: str | None = None,
     max_tools: int = MAX_TOOLS,
     stable_only: bool = False,
+    authorized_names: Iterable[str] | None = None,
+    registered_names: Iterable[str] | None = None,
 ) -> list[dict]:
     """Return at most ``max_tools`` tool definitions, prioritised for this call.
 
-    - ``TIER_1_ALWAYS_ON`` is always included (if it fits ``max_tools``).
+    - Guaranteed native tools (lazy + safety + operational core + agent contract)
+      intersected with the supplied authorized catalog are always included; if
+      that required union exceeds ``max_tools``, raises
+      ``OperationalCoreCapacityError`` instead of silently truncating mandatory
+      tools or raising the cap.
+    - If ``authorized_names`` or ``registered_names`` reveals a missing,
+      malformed, or unregistered required definition, raises
+      ``MissingRequiredToolDefinitionError`` fail-closed.
     - ``TIER_1_PRIORITY`` gets the free slots first and may be cut.
     - Comfort defaults fill first from Tier 2.
     - Remaining slots go to Tier 2 tools scored by user-message keywords
@@ -500,14 +540,21 @@ def select_tools_for_copilot(
     on-demand) men brød cachen på keyword-tunge ture (hit 92%→~30%). Brugt af den
     cache-følsomme visible-lane.
     """
-    if len(tools) <= max_tools:
-        return list(tools)
+    by_name, malformed_names, unregistered_names = index_catalog_definitions(
+        tools, registered_names=registered_names,
+    )
+    required_in_catalog = resolve_required_in_catalog(
+        required_native_tool_names(),
+        by_name,
+        authorized_names=authorized_names,
+        registered_names=registered_names,
+        malformed_names=malformed_names,
+        unregistered_names=unregistered_names,
+    )
+    assert_required_within_cap(required_in_catalog, max_tools)
 
-    by_name: dict[str, dict] = {}
-    for tdef in tools:
-        name = tdef.get("function", {}).get("name")
-        if isinstance(name, str):
-            by_name[name] = tdef
+    if len(by_name) <= max_tools:
+        return list(by_name.values())
 
     selected_names: list[str] = []
     seen: set[str] = set()
@@ -521,16 +568,22 @@ def select_tools_for_copilot(
     remaining = max_tools - len(selected_names)
     if remaining <= 0:
         selected_names = _faestn_kraevede(
-            selected_names, seen, by_name, max_tools, user_message)
+            selected_names,
+            seen,
+            by_name,
+            max_tools,
+            user_message,
+            required_in_catalog=required_in_catalog,
+        )
         # Katalog-raekkefoelge ogsaa her (6/9-2026). Den anden udgang nedenfor
         # har altid genoprettet den; DENNE returnerede i udvaelgelsesraekkefoelge,
         # saa de pinnede navne endte til sidst i arrayet. Det er den udgang der
         # tages naar Tier 1 alene spraenger kappen — altsaa cowork, hans rige
         # bane. Se test_visible_tool_pool_keeps_catalog_order_for_deepseek_cache.
-        _meld_afskaarne(by_name, selected_names[:max_tools], max_tools)
+        _meld_afskaarne(by_name, selected_names, max_tools)
         _kat = {n: i for i, n in enumerate(by_name)}
-        selected_names.sort(key=lambda n: _kat.get(n, 1 << 30))
-        return [by_name[n] for n in selected_names[:max_tools]]
+        selected_names.sort(key=lambda n: (_kat.get(n, 1 << 30), n))
+        return [by_name[n] for n in selected_names if n in by_name]
 
     # Tier 2 scoring. In stable_only mode the two per-call-variable inputs
     # (keyword match on user_message + recent usage) are zeroed → the fill
@@ -555,20 +608,21 @@ def select_tools_for_copilot(
         selected_names.append(name)
         seen.add(name)
 
-    # Ensure the lazy schema loader survives aggressive caps. If Tier 1 alone
-    # exceeds the cap, the old slice could drop load_more_tools and strand every
-    # omitted tool until the next user turn.
+    # Ensure the lazy schema loader and guaranteed cores survive aggressive caps.
     selected_names = _faestn_kraevede(
-        selected_names, seen, by_name, max_tools, user_message)
+        selected_names,
+        seen,
+        by_name,
+        max_tools,
+        user_message,
+        required_in_catalog=required_in_catalog,
+    )
 
     _meld_afskaarne(by_name, selected_names, max_tools)
 
     # Preserve original catalog order for consistent caching/debug.
-    original_order: dict[str, int] = {
-        (t.get("function", {}).get("name") or ""): i
-        for i, t in enumerate(tools)
-    }
-    selected_names.sort(key=lambda n: original_order.get(n, 10_000))
+    original_order: dict[str, int] = {n: i for i, n in enumerate(by_name)}
+    selected_names.sort(key=lambda n: (original_order.get(n, 1 << 30), n))
 
     return [by_name[n] for n in selected_names if n in by_name]
 
@@ -628,6 +682,8 @@ def flag_gated_pilot_names() -> frozenset[str]:
 def _faestn_kraevede(
     selected_names: list[str], seen: set[str], by_name: dict[str, dict],
     max_tools: int, user_message: str,
+    *,
+    required_in_catalog: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Saet de vaerktoejer ind der SKAL overleve kappen, og skaer resten.
 
@@ -639,11 +695,12 @@ def _faestn_kraevede(
 
     To kopier af den samme beslutning er dobbelt sandhed. Nu er der én.
     """
-    # Sikkerhedsgulvet faestnes SAMMEN med de kraevede (30/9-2026). Det stod
-    # skrevet som «must always be available regardless of past usage» og var
-    # ikke haandhaevet nogen steder — se kommentaren over `SAFETY_FLOOR`.
-    kraevede = (tuple(REQUIRED_LAZY_TOOL_NAMES) + tuple(SAFETY_FLOOR)
-                + agent_contract_pinned())
+    # Sikkerhedsgulvet og operational core faestnes SAMMEN med de kraevede.
+    kraevede = (
+        required_in_catalog
+        if required_in_catalog is not None
+        else tuple(n for n in required_native_tool_names() if n in by_name)
+    )
     # Intet pinnes BETINGET laengere (3/10-2026): et besked-afhaengigt array
     # koster hele praefikset, og `skill_invoke` staar nu fast ovenfor. Kaldet
     # her er KUN sporet matched -> surfaced -> tilgaengelig -> invoked; det
@@ -653,13 +710,13 @@ def _faestn_kraevede(
         if navn in by_name and navn not in seen:
             selected_names.append(navn)
             seen.add(navn)
+    paakraevet = set(kraevede)
+    beholdt = [n for n in selected_names if n in paakraevet]
+    if len(beholdt) > max_tools:
+        logger.error("[tool-loft] %d garanterede vaerktoejer mod et loft paa %d "
+                     "— returnerer lukket kapacitetsfejl", len(beholdt), max_tools)
+        assert_required_within_cap(beholdt, max_tools)
     if len(selected_names) > max_tools:
-        paakraevet = set(kraevede)
-        antal = sum(1 for n in selected_names if n in paakraevet)
-        if antal > max_tools:  # brudt garanti — kalderens slice smider pinnede ud
-            logger.error("[tool-loft] %d garanterede vaerktoejer mod et loft paa %d "
-                         "— garantien er brudt", antal, max_tools)
-        beholdt = [n for n in selected_names if n in paakraevet]
         oevrige = [n for n in selected_names if n not in paakraevet]
         selected_names = oevrige[: max(0, max_tools - len(beholdt))] + beholdt
     return selected_names
@@ -747,6 +804,8 @@ def select_tools_for_visible(
     user_message: str = "",
     session_id: str | None = None,
     max_tools: int = VISIBLE_MAX_TOOLS,
+    authorized_names: Iterable[str] | None = None,
+    registered_names: Iterable[str] | None = None,
 ) -> list[dict]:
     """Provider-neutral pruning wrapper for the visible lane.
 
@@ -772,11 +831,25 @@ def select_tools_for_visible(
     # PINNED vaerktoej. Begge blev fanget af husets egne vagter.
     from core.tools.kaldt_vaerktoej import DEFINITION as _KALD_DEF, KALD_NAVN as _KALD_NAVN
     _ind = list(tools or [])
-    if not any((d.get("function") or d).get("name") == _KALD_NAVN for d in _ind):
+    reg_set = (
+        {str(n).strip() for n in registered_names if str(n).strip()}
+        if registered_names is not None
+        else None
+    )
+    kald_allowed = reg_set is None or _KALD_NAVN in reg_set
+    if kald_allowed and not any(
+        isinstance(d, dict) and ((d.get("function") or d).get("name") == _KALD_NAVN)
+        for d in _ind
+    ):
         _ind.append(_KALD_DEF)
     valgt = select_tools_for_copilot(
-        _ind, user_message=user_message, session_id=session_id, max_tools=max_tools,
+        _ind,
+        user_message=user_message,
+        session_id=session_id,
+        max_tools=max_tools,
         stable_only=True,
+        authorized_names=authorized_names,
+        registered_names=registered_names,
     )
     # `call_loaded_tool` staar ALTID med, og den er KONSTANT — det er hele
     # pointen. Et hentet vaerktoej kaldes gennem den i stedet for at blive

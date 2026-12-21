@@ -65,7 +65,7 @@ _JarvisX process-supervisor + trading + operator-wakeup route group._
 | function | `spawn_managed_process` | `(payload)` | Spawn a managed background process. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L420) |
 | function | `trading_state` | `()` | Read the current trading-bot state. Read-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L479) |
 | function | `_trading_inactive_default` | `(reason)` | Synthetic 'inactive' state so UI always has something to render. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L512) |
-| function | `operator_wakeup_fired` | `(payload)` | Hit af jarvis-desk når en operator_wakeup-timer fyrer. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L545) |
+| function | `operator_wakeup_fired` | `(payload, claims=…)` | Authenticated notification of an existing booking; canonical admission owns execution. | [src](../../../apps/api/jarvis_api/routes/jarvisx_processes.py#L538) |
 
 ## `apps/api/jarvis_api/routes/jarvisx_project.py`
 _JarvisX project-anchor + file-watch route group._
@@ -651,12 +651,12 @@ _Device-presence + proaktive desktop-notifikationer. Scoper til auth'et bruger._
 | function | `presence_ping` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L57) |
 | function | `notifications_pending` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L103) |
 | function | `notifications_ack` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L111) |
-| function | `notification_preferences_get` | `()` | Notif-routing §6: app-UI læser brugerens kanal-præferencer. | [src](../../../apps/api/jarvis_api/routes/presence.py#L118) |
-| function | `notification_preferences_set` | `(body)` | app-UI sætter kanal-præferencer (global + per-type + quiet hours). | [src](../../../apps/api/jarvis_api/routes/presence.py#L128) |
-| function | `presence_debug` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L144) |
-| function | `presence_state` | `()` | Spec E / E0 — TILSTANDS-KONTRAKTEN: Centralens ægte valens + selv-tilstand → jarvis-desk kan | [src](../../../apps/api/jarvis_api/routes/presence.py#L174) |
-| class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L204) |
-| function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L210) |
+| function | `notification_preferences_get` | `()` | Notif-routing §6: app-UI læser brugerens kanal-præferencer. | [src](../../../apps/api/jarvis_api/routes/presence.py#L120) |
+| function | `notification_preferences_set` | `(body)` | app-UI sætter kanal-præferencer (global + per-type + quiet hours). | [src](../../../apps/api/jarvis_api/routes/presence.py#L130) |
+| function | `presence_debug` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L146) |
+| function | `presence_state` | `()` | Spec E / E0 — TILSTANDS-KONTRAKTEN: Centralens ægte valens + selv-tilstand → jarvis-desk kan | [src](../../../apps/api/jarvis_api/routes/presence.py#L176) |
+| class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L206) |
+| function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L212) |
 
 ## `apps/api/jarvis_api/routes/protected_attachment_stream.py`
 _Opt-in attachment delivery with bounded, repeated authority checks._

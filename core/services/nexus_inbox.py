@@ -345,6 +345,8 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             # Afsender-bevis: signaturen daekker principal, id, tid og
             # indholds-hash — de felter der ikke aendrer sig efter skrivning.
             nexus_sender_proof.sign_record(record)
+            from core.services.nexus_inbox_adapter import stamp_routing
+            stamp_routing(record)
             duplicate = False
             data[message_id] = record
             _save(data)
@@ -454,10 +456,13 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
                       "processing_status": "pending", "response_refs": [], "idem": key,
                       "content_hash": content, "idempotency_key": fields["idempotency_key"],
                       "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+            from core.services.nexus_inbox_adapter import capture_outbound_origin, stamp_routing
+            record['inbox_origin'] = capture_outbound_origin(fields)
             # Afsender-bevis på SVAR-vejen, ikke kun på indbakke-vejen. Uden dette
             # blev hvert svar herfra lagret `unverified`, så en modtager ikke kunne
             # skelne et ægte svar fra Jarvis fra en indskudt post.
             nexus_sender_proof.sign_record(record)
+            stamp_routing(record)
             data[message_id] = record
             _save(data)
     if existing is not None:

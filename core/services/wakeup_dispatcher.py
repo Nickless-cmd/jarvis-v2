@@ -245,61 +245,40 @@ def pick_wakeup_run_target(
     app_resolver,
     owner_resolver,
     is_external,
-    allow_guess: bool = True,
+    allow_guess: bool = False,
 ) -> str | None:
-    """Beslut hvilken session et wakeup-run skal lande i — med Discord-guard.
+    """Resolve exact bound Chat/Code home only; never guess or wake externally.
 
-    App/operator-wakeups (default, channel != "discord") må ALDRIG ende i en
-    ekstern kanal (Discord/Telegram), heller ikke selv om en eksplicit
-    session_id peger derhen, eller owner-resolveren ville vælge den. Kun
-    eksplicit channel=="discord" tillader ekstern levering (Bjørn 2026-06-13).
-
-    `allow_guess` (17/11-2026) skelner en ADRESSE fra et GÆT. Uden en
-    `record_session` findes der ingen adresse — kun en formodning om at ejerens
-    senest aktive samtale er den rigtige modtager. Den formodning er rigtig når
-    kalderen selv skal BRUGE svaret med det samme (fx en scheduled opgave der
-    skal køre nu), men skadelig når svaret bliver postens adresse: så får en
-    post uden hjem et hjem den ikke har, og vækkeren kan ikke længere se at den
-    skulle have ventet. Bjørn 17/11-2026: «lad self-wakeups kræve en samtale
-    som vækkeren — posten venter i stedet».
-
-    Ren funktion (injicerbare resolvers) → kan testes uden DB.
-    Returnerer en session-id, eller None → kalderen opretter en frisk
-    app-session, eller (med `allow_guess=False`) lader posten vente.
+    Explicit external channels (e.g. Discord/Telegram) are delivery-only opt-in
+    and never produce an autonomous wake target or alternative user turn.
+    `app_resolver` and `owner_resolver` fallbacks are forbidden under M2.
     """
+    del app_resolver, owner_resolver, allow_guess
     ch = (channel or "app").strip().lower()
-    if ch == "discord":
-        return (record_session or "").strip() or owner_resolver() or None
-    # app/webchat: guard mod eksterne kanaler
-    cand = (record_session or "").strip()
-    if cand:
-        if is_external(cand):
-            logger.info(
-                "wakeup guard: eksplicit session %s er ekstern kanal — "
-                "afvist uden omdirigering for app-wakeup",
-                cand,
-            )
-            return None
-        if cand.startswith("auto-"):
-            # EN AUTO-SILO ER EN LOGBOG, IKKE EN MODTAGER (17/11-2026).
-            # Målt: 7 self-wakeup-poster landte i `auto-heartbeat-*` mellem
-            # 12. og 17. november, alle med siloen som EKSPLICIT adresse —
-            # vækningen var booket inde fra siloen og arvede dens session.
-            # Det er ikke et gæt, men det er heller ikke en modtager: ingen
-            # læser siloen, og runnet skriver sit svar i en log. Posten venter
-            # i stedet, hvor den kan ses.
-            logger.info(
-                "wakeup guard: adresse %s er en autonom silo, ikke en samtale "
-                "— posten venter",
-                cand,
-            )
-            return None
-        return cand
-    if not allow_guess:
-        # Ingen adresse og ingen tilladelse til at gætte ⇒ posten har intet
-        # hjem. Kalderen skal lade den vente, ikke oprette et run.
+    if ch not in {"", "app", "webchat", "desk"}:
+        logger.info(
+            "wakeup guard: eksplicit kanal %s er kun leverings-opt-in — ingen autonom vækning",
+            ch,
+        )
         return None
-    return (app_resolver() or "").strip() or None  # springer allerede eksterne over
+    cand = (record_session or "").strip()
+    if not cand:
+        return None
+    if is_external(cand):
+        logger.info(
+            "wakeup guard: eksplicit session %s er ekstern kanal — "
+            "afvist uden omdirigering for app-wakeup",
+            cand,
+        )
+        return None
+    if cand.startswith("auto-"):
+        logger.info(
+            "wakeup guard: adresse %s er en autonom silo, ikke en samtale "
+            "— posten venter",
+            cand,
+        )
+        return None
+    return cand
 
 
 #: Baggrundstråden der kører heartbeat-tick'et efter en vækning. Single-flight:
@@ -334,194 +313,332 @@ def _udloes_heartbeat_tick() -> None:
         _tick_traad.start()
 
 
+def _resolve_bound_discord_recipient(owner_id: str) -> str:
+    """Resolve a Discord recipient strictly for `owner_id`; never global owner."""
+    if not owner_id:
+        return ""
+    try:
+        from core.services import discord_identity
+    except Exception:
+        return ""
+    for attr in ("get_user_discord_id", "discord_id_for_user"):
+        fn = getattr(discord_identity, attr, None)
+        if callable(fn):
+            try:
+                val = str(fn(owner_id) or "").strip()
+                if val:
+                    return val
+            except Exception:
+                return ""
+    return ""
+
+
+def _deliver_due_notification(
+    *,
+    wid: str,
+    prompt: str,
+    reason: str,
+    wakeup_channel: str,
+    delivery_only: bool,
+    scope: Any,
+    booking_role: str,
+) -> dict[str, Any]:
+    """Deliver due notification strictly to the bound principal/home or verified external target.
+
+    Never falls back to global owner Discord ID, never crosses chat/code homes,
+    never falls through explicit external channels (Discord/Telegram) to Desk,
+    and never returns `delivered` unless the scoped transport succeeded.
+    """
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services.inbox_binding import validate_scope
+
+    if scope is None or not validate_scope(scope):
+        return {"status": "failed", "reason": "invalid_scope"}
+
+    ch = (wakeup_channel or "app").strip().lower()
+    if delivery_only:
+        if ch == "telegram":
+            return {
+                "status": "unsupported",
+                "reason": "unsupported_external_channel:telegram",
+            }
+        if ch == "discord":
+            recipient = _resolve_bound_discord_recipient(scope.owner_id)
+            if not recipient:
+                return {
+                    "status": "unsupported",
+                    "reason": "unverified_external_recipient:discord",
+                }
+            try:
+                from core.services.discord_gateway import (
+                    is_gateway_connected,
+                    send_dm_to_user,
+                )
+                if not is_gateway_connected():
+                    return {"status": "failed", "reason": "discord_gateway_disconnected"}
+                sent = send_dm_to_user(
+                    recipient,
+                    f"⏰ Self-wakeup: {prompt}\n_(wakeup_id: {wid})_",
+                )
+                if sent is False:
+                    return {"status": "failed", "reason": "discord_send_failed"}
+                return {
+                    "status": "delivered",
+                    "target": {
+                        "channel": "discord",
+                        "recipient": recipient,
+                        "owner_id": scope.owner_id,
+                    },
+                }
+            except Exception as exc:
+                logger.warning("wakeup discord due notification failed: %s", exc)
+                return {"status": "failed", "reason": f"discord_error:{type(exc).__name__}"}
+        return {
+            "status": "unsupported",
+            "reason": f"unsupported_external_channel:{ch}",
+        }
+
+    if scope.domain not in {"chat", "code"} or not scope.session_id:
+        return {"status": "failed", "reason": "invalid_scope"}
+
+    nudge_message = (
+        f"Self-wakeup fyrede ({reason or 'no reason'}): {prompt} "
+        f"[wakeup_id={wid}, channel={scope.domain}]"
+    )
+    try:
+        from core.runtime.settings import load_settings as _ls_w
+        if not _ls_w().nudge_system_enabled:
+            return {"status": "unsupported", "reason": "scoped_in_app_nudge_disabled"}
+        from core.services.outbound_nudges import push_nudge
+        tok = set_context(
+            workspace_name=scope.workspace,
+            user_id=scope.owner_id,
+            role=booking_role,
+            session_id=scope.session_id,
+        )
+        try:
+            res = push_nudge(
+                source="wakeup_dispatcher",
+                kind="other",
+                message=nudge_message,
+                importance="normal",
+                parent_session_id=scope.session_id,
+            )
+        finally:
+            reset_context(tok)
+        if res is False:
+            return {"status": "failed", "reason": "nudge_returned_false"}
+        if isinstance(res, dict) and (
+            res.get("ok") is False
+            or str(res.get("status") or "").lower() in {"error", "failed", "rejected", "skipped"}
+        ):
+            return {
+                "status": "failed",
+                "reason": str(res.get("error") or res.get("reason") or "nudge_rejected")[:160],
+            }
+        return {
+            "status": "delivered",
+            "target": {
+                "channel": scope.domain,
+                "session_id": scope.session_id,
+                "owner_id": scope.owner_id,
+                "workspace": scope.workspace,
+            },
+        }
+    except Exception as exc:
+        logger.warning("wakeup due notification failed: %s", exc)
+        return {"status": "failed", "reason": f"nudge_error:{type(exc).__name__}"}
+
+
 def dispatch_due_wakeups() -> dict[str, Any]:
-    """Find newly-fired wakeups, push them out via webchat + heartbeat tick."""
-    from core.services.self_wakeup import due_wakeups, er_stadig_fyret, marker_dispatch
+    """Gateway-only handoff of due wakeups; never marks accepted/dispatched/consumed.
+
+    User wakeups never initiate system heartbeat/cadence ticks; canonical
+    `wake_gateway` + `inbox_idle_waker` own wake admission exclusively.
+    """
+    from core.services.inbox_binding import evaluate_authority
+    from core.services.self_wakeup import (
+        due_wakeups,
+        er_stadig_fyret,
+        marker_gateway_handoff,
+        record_due_notify_result,
+    )
+    from core.services.self_wakeup_inbox_adapter import (
+        SOURCE_KIND,
+        register_self_wakeup_occurrence,
+    )
 
     with _dispatch_lock:
         fired = due_wakeups(include_fired_unconsumed=True)
         if not fired:
-            return {"status": "ok", "dispatched": 0}
+            return {
+                "status": "ok",
+                "queued": 0,
+                "queued_ids": [],
+                "dispatched": 0,
+                "dispatched_ids": [],
+                "parked": 0,
+                "parked_ids": [],
+                "skipped": 0,
+                "skipped_ids": [],
+                "consumed_during": [],
+            }
 
-        # 17/10-2026: her laa et snapshot af HELE lageret (`_load()`), som blev
-        # muteret gennem hele loekken og gemt tilbage til sidst. Loekken starter
-        # autonome runs, saa vinduet var sekunder til minutter — og alt den
-        # anden proces skrev imens blev overskrevet af den faelles gemning.
-        # `due_wakeups` giver recordene selv, og hver markering skrives for sig
-        # via `marker_dispatch` under laas.
-        dispatched: list[str] = []
+        queued: list[str] = []
+        parked: list[str] = []
         skipped: list[str] = []
         consumed_during: list[str] = []
         for record in fired:
-            wid = record.get("wakeup_id")
-            if record.get("dispatched"):
+            wid = str(record.get("wakeup_id") or "")
+            if not wid:
                 continue
-            # En allerede sprunget vækning tilhører nu den durable indbakkevej
-            # (`self_wakeup.ventende_efter_skip`) og må ikke dispatches igen her.
-            # Før blev kun den gamle årsag ``user_active`` filtreret. De nyere
-            # vagter skriver bl.a. ``session_har_levende_run`` og
-            # ``bruger_skrev_for_nylig``; derfor udløste samme vækning nudge +
-            # heartbeat igen ved hvert 60-sekunders poll. Selve flaget er den
-            # stabile kontrakt — årsagsteksterne er diagnostik.
-            if record.get("dispatch_skipped"):
+            if (
+                record.get("dispatched")
+                or record.get("dispatch_skipped")
+                or record.get("m1_accepted")
+                or record.get("m1_terminal")
+                or record.get("gateway_parked")
+            ):
                 continue
-            prompt = str(record.get("prompt", ""))
-            reason = str(record.get("reason", ""))
+            if record.get("gateway_registered") and (
+                record.get("due_notified_at")
+                or str(record.get("due_notify_status") or "")
+                in {"delivered", "attempting", "failed", "unsupported", "unknown"}
+            ):
+                continue
 
-            # A: route through outbound_nudges
-            # Default "app" (jarvis-desk) — wakeups må ALDRIG default'e til
-            # Discord. "webchat" behandles som app (samme in-app destination).
-            wakeup_channel = str(record.get("channel") or "app").strip().lower()
-            wakeup_session = record.get("session_id", "")
-            nudge_message = (
-                f"Self-wakeup fyrede ({reason or 'no reason'}): {prompt} "
-                f"[wakeup_id={wid}, channel={wakeup_channel}]"
-            )
-            try:
-                from core.runtime.settings import load_settings as _ls_w
-                if _ls_w().nudge_system_enabled:
-                    from core.services.outbound_nudges import push_nudge
-                    push_nudge(
-                        source="wakeup_dispatcher",
-                        kind="other",
-                        message=nudge_message,
-                        importance="normal",
-                        parent_session_id=wakeup_session,
-                    )
-                else:
-                    if wakeup_channel == "discord":
-                        from core.services.discord_gateway import send_dm_to_user, is_gateway_connected
-                        from core.services.discord_identity import get_owner_discord_id
-                        if is_gateway_connected():
-                            owner_id = get_owner_discord_id()
-                            if owner_id:
-                                send_dm_to_user(owner_id, f"⏰ Self-wakeup: {prompt}\n_(wakeup_id: {wid})_")
-                    else:
-                        from core.services.notification_bridge import send_session_notification
-                        send_session_notification(nudge_message, source="self-wakeup")
-            except Exception as exc:
-                logger.warning("wakeup nudge push failed: %s", exc)
-
-            # RE-LÆS FØR AFLEVERINGEN (12/11-2026). `fired` er et snapshot fra
-            # løkkens start, og trin B (heartbeat-tick) kan tage minutter. Blev
-            # vækningen kvitteret imens, ville afleveringen nedenfor vække Jarvis
-            # til en opgave han allerede havde løst: wake-bd36c1b2ea fyrede 18:04:29,
-            # blev kvitteret 18:05:50 og afleveret alligevel 18:07:22. `marker_dispatch`
-            # er race-bevidst men sker EFTER afleveringen.
-            if not er_stadig_fyret(str(wid)):
+            if not er_stadig_fyret(wid):
                 logger.info(
                     "wakeup %s blev kvitteret/annulleret under dispatchen — afleveres ikke",
                     wid,
                 )
-                consumed_during.append(str(wid))
+                consumed_during.append(wid)
                 continue
 
-            # C: actually EXECUTE the wakeup prompt as a self-directive run
-            run_started = False
-            skip_reason = ""
+            occ = str(record.get("occurrence_id") or wid)
+            prompt = str(record.get("prompt", ""))
+            reason = str(record.get("reason", ""))
             if not prompt.strip():
-                skip_reason = "empty_prompt"
-            else:
-                try:
-                    from core.identity.owner_resolver import (
-                        resolve_owner_app_session,
-                        resolve_owner_target_session,
-                        session_is_external_channel,
-                    )
-                    # GUARD: app/operator-wakeups må ALDRIG re-engagere i en
-                    # ekstern kanal (Discord/Telegram). Kun eksplicit
-                    # channel=="discord" tillader det.
-                    target_session = pick_wakeup_run_target(
-                        channel=wakeup_channel,
-                        record_session=str(wakeup_session or ""),
-                        app_resolver=resolve_owner_app_session,
-                        owner_resolver=resolve_owner_target_session,
-                        is_external=session_is_external_channel,
-                        # INGEN GÆT HER (17/11-2026). Svaret bliver postens
-                        # ADRESSE, ikke bare et run vi starter nu. Gættede vi,
-                        # fik en vækning uden hjem et hjem den ikke har — og
-                        # `inbox_idle_waker` kunne ikke længere se at den
-                        # skulle have ventet. Målt: posten blev «adresseret» til
-                        # ejerens senest aktive samtale og vækkede midt i en
-                        # tråd der handlede om noget andet (blæser-målingen
-                        # 16/11). Tom ⇒ posten venter med en synlig grund.
-                        allow_guess=False,
-                    )
-                    # 11/11-2026: aktiv-guarden bor IKKE laengere her. Dispatcheren
-                    # afleverer kun signalet til indbakken (wake_gateway); det er
-                    # `inbox_idle_waker` der vurderer og vaekker, og den bruger
-                    # `_active_turn_blocks` (defineret ovenfor) foer den starter.
-                    from core.services.self_wakeup import direktiv_for
-                    from core.services.wake_gateway import anmod_om_vaekning
-
-                    # 13/10-2026: teksten bor i `self_wakeup.direktiv_for`.
-                    self_directive = direktiv_for(record)
-                    kv = anmod_om_vaekning(
-                        kilde="wakeup_dispatcher",
-                        sag=f"wakeup:{wid}",
-                        tekst=self_directive,
-                        # Bookerens id, så posten ikke havner i en forkert
-                        # indbakke (tom -> gatewayen resolver selv).
-                        bruger_id=str(record.get("user_id") or ""),
-                        session_id=str(target_session or ""),
-                        # OPGAVENS ID (14/10-2026) og PERMISSIONS-KILDEN
-                        # (9/11-2026): den samtale vaekningen blev BOOKET i.
-                        task_id=str(record.get("task_id") or ""),
-                        permission_session=str(wakeup_session or ""),
-                        importance="normal",
-                    )
-                    status = str((kv or {}).get("status") or "")
-                    if status in {"queued", "deduped"}:
-                        # Kontrakt: dispatched=True = afleveret til indbakken,
-                        # IKKE «et run startede nu».
-                        run_started = True
-                    elif status == "rejected":
-                        skip_reason = f"gateway_rejected: {(kv or {}).get('grund', '')}"
-                    else:
-                        skip_reason = f"gateway_ukendt_status: {status[:60]}"
-                except Exception as exc:
-                    logger.warning("wakeup gateway hand-off failed: %s", exc)
-                    skip_reason = f"run_start_failed: {str(exc)[:160]}"
-
-            if not run_started:
-                # 12/9-2026: efterlad spor. Uden dette står recorden som 'fired'
-                # uden forklaring, og awareness-vejen kan ikke skelne «kørte
-                # planlagt» fra «faldt tilbage fordi du var aktiv». Målt på
-                # wake-d07eaea13d (intet flag) vs wake-bc9c4ebdbc (flag sat,
-                # +0,76 s efter fired_at, med autonomt run).
-                #
-                # 17/10-2026: sporet skrives for SIG SELV, under laas, i stedet
-                # for at vente paa den faelles gemning til sidst.
-                marker_dispatch(str(wid), dispatched=False,
-                                skip_reason=skip_reason or "unknown")
-                skipped.append(str(wid))
-                _udloes_heartbeat_tick()
+                marker_gateway_handoff(
+                    wid,
+                    registered=False,
+                    parked=True,
+                    status="rejected",
+                    reason="empty_prompt",
+                )
+                parked.append(wid)
+                skipped.append(wid)
                 continue
 
-            marker_dispatch(str(wid), dispatched=True)
-            dispatched.append(str(wid))
-            # B: heartbeat-tick — EFTER afleveringen (se `_udloes_heartbeat_tick`).
-            _udloes_heartbeat_tick()
-
-            # Eventbus
-            try:
-                from core.eventbus.bus import event_bus
-                # `queued`, ikke `dispatched` (12/11-2026): her er signalet kun
-                # afleveret til indbakken. Målt: eventet hed `dispatched`
-                # 18:15:39 mens runnet først startede 18:22:20, og både Jarvis og
-                # Bjørn læste det som «kørt». `dispatched` udgives nu af
-                # `inbox_idle_waker` når runnet FAKTISK er startet.
-                event_bus.publish(
-                    "self_wakeup.queued",
-                    {"wakeup_id": wid, "reason": reason[:80]},
+            decision = evaluate_authority(SOURCE_KIND, wid, occ, action="register")
+            if not decision.allowed or decision.authority is None:
+                gw_status = "parked"
+                try:
+                    kv = register_self_wakeup_occurrence(record)
+                    gw_status = str((kv or {}).get("status") or "parked")
+                except Exception as exc:
+                    logger.warning("wakeup legacy/denied park handoff failed: %s", exc)
+                    if decision.reason == "authority_unavailable":
+                        skipped.append(wid)
+                        continue
+                if decision.reason == "authority_unavailable":
+                    skipped.append(wid)
+                    continue
+                marker_gateway_handoff(
+                    wid,
+                    registered=False,
+                    parked=True,
+                    status=gw_status,
+                    reason=decision.reason,
                 )
-            except Exception:
-                pass
+                parked.append(wid)
+                skipped.append(wid)
+                continue
+
+            auth = decision.authority
+            try:
+                kv = register_self_wakeup_occurrence(record)
+            except Exception as exc:
+                logger.warning("wakeup gateway hand-off failed: %s", exc)
+                skipped.append(wid)
+                continue
+
+            gw_status = str((kv or {}).get("status") or "")
+            gw_reason = str((kv or {}).get("grund") or (kv or {}).get("reason") or "")
+            if gw_status in {"queued", "deduped"}:
+                handoff = marker_gateway_handoff(
+                    wid,
+                    registered=True,
+                    status=gw_status,
+                    reason=gw_reason,
+                    begin_due_notify=True,
+                )
+                h_status = str(handoff.get("status") or "")
+                if h_status == "no-op":
+                    consumed_during.append(wid)
+                    continue
+                if h_status == "denied":
+                    parked.append(wid)
+                    skipped.append(wid)
+                    continue
+                if h_status != "ok":
+                    skipped.append(wid)
+                    continue
+                delivery_only = bool(record.get("delivery_only"))
+                if handoff.get("should_notify"):
+                    wakeup_channel = str(record.get("channel") or "app").strip().lower()
+                    notify_res = _deliver_due_notification(
+                        wid=wid,
+                        prompt=prompt,
+                        reason=reason,
+                        wakeup_channel=wakeup_channel,
+                        delivery_only=delivery_only,
+                        scope=auth.scope,
+                        booking_role=str(record.get("booking_role") or ""),
+                    )
+                    n_status = str(notify_res.get("status") or "unknown")
+                    record_due_notify_result(
+                        wid,
+                        status=n_status,
+                        reason=str(notify_res.get("reason") or ""),
+                        target=notify_res.get("target"),
+                        park_unsupported=delivery_only,
+                    )
+                    if n_status == "unsupported" and delivery_only:
+                        parked.append(wid)
+                        skipped.append(wid)
+                        continue
+                    if n_status == "delivered":
+                        try:
+                            from core.eventbus.bus import event_bus
+                            event_bus.publish(
+                                "self_wakeup.queued",
+                                {"wakeup_id": wid, "reason": reason[:80]},
+                            )
+                        except Exception:
+                            pass
+                queued.append(wid)
+                continue
+
+            if gw_status == "parked" or (gw_status == "rejected" and gw_reason != "authority_unavailable"):
+                marker_gateway_handoff(
+                    wid,
+                    registered=False,
+                    parked=True,
+                    status=gw_status or "parked",
+                    reason=gw_reason or "gateway_rejected",
+                )
+                parked.append(wid)
+            skipped.append(wid)
 
         return {
             "status": "ok",
-            "dispatched": len(dispatched),
-            "dispatched_ids": dispatched,
+            "queued": len(queued),
+            "queued_ids": queued,
+            "dispatched": 0,
+            "dispatched_ids": [],
+            "parked": len(parked),
+            "parked_ids": parked,
             "skipped": len(skipped),
             "skipped_ids": skipped,
             "consumed_during": consumed_during,

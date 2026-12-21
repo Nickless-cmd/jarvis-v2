@@ -285,33 +285,35 @@ def _rutine_max_rounds(context: RoutineExecutionContext) -> int:
 
 
 @contextmanager
-def _ejer_kontekst(owner_user_id: str, *, run_id: str = ""):
-    """Kør blokken som rutinens ejer: workspace, oprindelse og autonomi.
-
-    Workspacet slås op på det KANONISKE id via ``get_user``. ``workspace_dir``
-    kan ikke bruges her — den kræver et Discord-id og nægter ellers (målt
-    25/10-2026), så et rutine-run ville fejle på kontekst frem for på arbejde.
-    """
+def _ejer_kontekst(
+    owner_user_id: str, *, run_id: str = "", workspace_name: str = "", session_id: str = "",
+):
+    """Run with explicit owner/workspace/session; never inherit ambient session."""
     from core.services import run_autonomy_context as autonomy
-    from core.identity.workspace_context import current_session_id, reset_context, set_context
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services.routine_authorization import RoutineForbidden
 
-    workspace = ""
-    try:
-        from core.identity.user_db import get_user
+    workspace = str(workspace_name or "").strip()
+    if not workspace:
+        try:
+            from core.identity.user_db import get_user
 
-        bruger = get_user(owner_user_id) or {}
-        workspace = str(bruger.get("workspace") or "").strip()
-    except Exception:  # noqa: BLE001 — kontekst er et gode, ikke en forudsætning
-        _log.warning("rutine: kunne ikke slå workspace op for ejeren", exc_info=True)
+            bruger = get_user(owner_user_id) or {}
+            workspace = str(bruger.get("workspace") or "").strip()
+        except Exception:  # noqa: BLE001
+            _log.warning("rutine: kunne ikke slå workspace op for ejeren", exc_info=True)
+    if not workspace:
+        raise RoutineForbidden("routine execution workspace unavailable")
 
-    ws_token = None
-    if workspace:
-        ws_token = set_context(workspace_name=workspace, user_id=owner_user_id,
-                               session_id=current_session_id())
+    ws_token = set_context(
+        workspace_name=workspace, user_id=owner_user_id, session_id=str(session_id or ""),
+    )
     aut_token = autonomy.set_autonomous(True)
     presence_token = autonomy.set_user_present(False)
+    from core.services.routine_visible_fence import system_runner_scope
+
     try:
-        with autonomy.run_identity_scope(run_id or "routine", origin="routine"):
+        with system_runner_scope(), autonomy.run_identity_scope(run_id or "routine", origin="routine"):
             yield
     finally:
         try:
@@ -322,27 +324,24 @@ def _ejer_kontekst(owner_user_id: str, *, run_id: str = ""):
             autonomy.reset_autonomous(aut_token)
         except Exception:  # noqa: BLE001
             pass
-        if ws_token is not None:
-            try:
-                reset_context(ws_token)
-            except Exception:  # noqa: BLE001
-                pass
+        try:
+            reset_context(ws_token)
+        except Exception:  # noqa: BLE001
+            pass
 
 
-def build_tool_executor(owner_user_id: str, *, run_id: str = "") -> Callable[[ToolCall], object]:
-    """Executor for ét rutine-run, scopet til rutinens ejer.
-
-    ``execute_tool_force`` bruges fordi et rutine-run er forhåndsgodkendt af
-    sin ejer: der findes ingen dialog at parkere i. Politikken håndhæves
-    stadig — ``is_allowed`` siger nej til alt uden for rutinens sæt, og et
-    destruktivt kald rammer fortsat sin egen gate.
-    """
+def build_tool_executor(
+    owner_user_id: str, *, run_id: str = "", workspace_name: str = "", session_id: str = "",
+) -> Callable[[ToolCall], object]:
+    """Executor for one authorized system-runner run with exact context."""
 
     def _executér(call: ToolCall) -> object:
         from core.tools.simple_tools import execute_tool_force
         from core.tools.tool_result_format import format_tool_result_for_model
 
-        with _ejer_kontekst(owner_user_id, run_id=run_id):
+        with _ejer_kontekst(
+            owner_user_id, run_id=run_id, workspace_name=workspace_name, session_id=session_id,
+        ):
             from core.tools.autonomous_tool_policy import is_allowed
 
             if not is_allowed(call.name):
@@ -601,7 +600,7 @@ class _LeaseKeeper:
                     self.run_id, generation=self._generation, holder=self.holder,
                 )
                 self._generation = claim.lease_generation
-            except ValueError:
+            except (ValueError, StaleRoutineLease):
                 # Leasen er reelt tabt (en anden worker har overtaget). At
                 # forny videre ville være at lyve om ejerskabet — stop.
                 _log.debug("rutine: leasen er overtaget — fornyelse stopper", exc_info=True)
@@ -686,9 +685,9 @@ class RoutineRunner:
             instruction_ref=f"routine:{row['routine_id']}:v{row['routine_version']}",
             instruction_hash=hashlib.sha256(instruction).hexdigest(),
             trigger_inputs=execution,
-            workspace_name=str(workspace.get("name") or ""),
-            workspace_kind=str(workspace.get("kind") or ""),
-            workspace_root=str(workspace.get("root") or ""),
+            workspace_name=str(workspace.get("name") or definition.get("workspace_name") or ""),
+            workspace_kind=str(workspace.get("kind") or definition.get("workspace_kind") or ""),
+            workspace_root=str(workspace.get("root") or definition.get("workspace_root") or ""),
             capability_scope=str(definition["capability_scope"]),
             permission_policy=dict(definition.get("permission_policy") or {}),
             approval_policy=dict(execution.get("approval_policy") or {}),
@@ -698,6 +697,20 @@ class RoutineRunner:
         )
 
     def run_once(self, run_id: str) -> ExecutionResult:
+        from core.services.routine_authorization import RoutineForbidden
+
+        meta = db_routines.get_run(run_id)
+        if meta is None:
+            raise KeyError(run_id)
+        routine_meta = db_routines.get_routine(str(meta.get("routine_id") or ""))
+        if (
+            str(meta.get("access_scope") or "") != AccessScope.SYSTEM_OWNER.value
+            or not routine_meta
+            or str(routine_meta.get("access_scope") or "") != AccessScope.SYSTEM_OWNER.value
+            or str(routine_meta.get("status") or "") != "active"
+            or str(routine_meta.get("owner_user_id") or "") != str(meta.get("owner_user_id") or "")
+        ):
+            raise RoutineForbidden("user routines must execute via canonical inbox admission")
         claim = self.repository.claim(run_id, holder=self.holder)
         if claim is None:
             raise StaleRoutineLease("routine run is not claimable")
@@ -705,12 +718,12 @@ class RoutineRunner:
         context = self._context(row, claim.lease_generation)
         instruction = bytes(row["definition_snapshot"]["instruction"])
         tools_payload = _rutine_tools_payload(context)
-        # Den RÅ executor (ejer-scopet) leveres ind til ``dispatch_tool``, som
-        # stadig ejer lease-tjekket og værktøjs-events. Uden den omvej ville et
-        # værktøjskald kunne køre efter at leasen var udløbet.
         raw_executor = self.tool_executor
         if raw_executor is None and tools_payload:
-            raw_executor = build_tool_executor(claim.owner_user_id, run_id=run_id)
+            raw_executor = build_tool_executor(
+                claim.owner_user_id, run_id=run_id,
+                workspace_name=context.workspace_name, session_id="",
+            )
         adapter = RoutineExecutionAdapter(
             context,
             instruction=instruction,
@@ -743,36 +756,17 @@ class RoutineRunner:
         #
         # Konteksten er en bekvemmelighed, ikke et krav: fejler den, kører
         # rutinen som før.
-        _rutine_sid = ""
-        _session_token = None
-        _attachment_token = None
-        _attachment_scope = True
-        try:
-            from core.identity.workspace_context import set_session_id
-            from core.services import routine_session as _rs_foer
+        from core.identity.workspace_context import set_session_id
 
-            _title = str((row.get("definition_snapshot") or {}).get("name") or claim.routine_id)
-            from core.services.attachment_authorization import pilot_enabled
+        _attachment_token = None
+        _session_token = set_session_id("")
+        try:
             from core.services import routine_attachment_authority as _raa
-            _rutine_sid = _rs_foer.routine_session_id(claim.routine_id)
-            # Mask any inherited HTTP credential even if the pilot changes mid-run.
-            _attachment_token = _raa.bind(run_id, self.holder, claim.lease_generation, _rutine_sid)
-            _attachment_scope = pilot_enabled()
-            if _attachment_scope:
-                _raa.ensure_claimed_session(run_id, self.holder, claim.lease_generation, _title)
-            else:
-                _rutine_sid = _rs_foer.ensure_routine_session(
-                    claim.routine_id, title=_title, owner_user_id=claim.owner_user_id,
-                )
-            _session_token = set_session_id(_rutine_sid)
+
+            _attachment_token = _raa.bind(run_id, self.holder, claim.lease_generation, "")
         except Exception as _exc:
-            _rutine_sid = ""
-            if _attachment_scope:
-                # Never inherit a caller's session after a rejected routine binding.
-                from core.identity.workspace_context import set_session_id
-                _session_token = set_session_id("")
             logging.getLogger(__name__).warning(
-                "routine session context failed for %s: %s", run_id, type(_exc).__name__
+                "routine attachment mask failed for %s: %s", run_id, type(_exc).__name__
             )
 
         try:
@@ -799,39 +793,12 @@ class RoutineRunner:
         if result.status == "succeeded":
             delivery_policy = dict(row["definition_snapshot"].get("delivery_policy") or {})
             channel = str(delivery_policy.get("channel") or "desk").strip().lower()
-            from core.services.attachment_authorization import pilot_enabled
-            _transcript = None
-            _use_fenced = _attachment_scope or pilot_enabled()
-            if _use_fenced and _rutine_sid:
-                try:
-                    from core.services.routine_transcript_write import prepare
-                    _transcript = prepare(run_id, self.holder, claim.lease_generation, _rutine_sid,
-                                          instruction.decode("utf-8", "replace"), result.text)
-                except Exception as _exc:
-                    logging.getLogger(__name__).warning(
-                        "routine transcript preparation failed for %s: %s", run_id, type(_exc).__name__
-                    )
-            try:
-                _kwargs = dict(generation=claim.lease_generation, result=result.text.encode("utf-8"),
-                               delivery_channel=channel)
-                if _transcript is not None:
-                    _kwargs["transcript"] = _transcript
-                self.repository.complete_success(run_id, **_kwargs)
-                if _transcript is not None:
-                    try:
-                        _transcript.finish()
-                    except Exception as _exc:
-                        logging.getLogger(__name__).warning(
-                            "routine transcript projection failed: %s", type(_exc).__name__
-                        )
-            finally:
-                if _transcript is not None:
-                    try:
-                        _transcript.close()
-                    except Exception as _exc:
-                        logging.getLogger(__name__).warning(
-                            "routine transcript lease release failed: %s", type(_exc).__name__
-                        )
+            self.repository.complete_success(
+                run_id,
+                generation=claim.lease_generation,
+                result=result.text.encode("utf-8"),
+                delivery_channel=channel,
+            )
             from core.services.routine_inbox import project_event_to_inbox
 
             project_event_to_inbox({
@@ -842,37 +809,6 @@ class RoutineRunner:
                 "event_type": "succeeded",
             })
             self.record_execution_success(claim.routine_id)
-            # Skriv kørslen ind i rutinens EGEN samtale, så den kan læses og
-            # besvares fra rutinefladen. Uden dette ligger svaret kun i
-            # `routine_runs.result` og er usynligt fra enhver samtale
-            # (målt 15/11-2026: 190 kørsler, nul med session).
-            try:
-                from core.services import routine_session as _rs
-
-                # The legacy writer does not atomically fence the owner stamp.
-                # Do not publish even a previously verified run into a session
-                # that could have changed hands between validation and append.
-                from core.services.attachment_authorization import pilot_enabled
-                if _use_fenced:
-                    return result
-
-                _sid = _rutine_sid or _rs.ensure_routine_session(
-                    claim.routine_id,
-                    title=str(
-                        (row.get("definition_snapshot") or {}).get("name") or claim.routine_id
-                    ),
-                    owner_user_id=claim.owner_user_id,
-                )
-                _rs.append_run(
-                    _sid,
-                    run_id=run_id,
-                    instruction=instruction.decode("utf-8", "replace"),
-                    result=result.text,
-                )
-            except Exception as _exc:  # transcript må ikke vælte en kørsel der lykkedes
-                logging.getLogger(__name__).warning(
-                    "routine session write failed for %s: %s", run_id, type(_exc).__name__
-                )
         elif result.status == "waiting_approval":
             self.repository.transition(
                 run_id, status="failed", generation=claim.lease_generation,

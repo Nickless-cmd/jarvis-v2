@@ -142,6 +142,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   // linjens tekst findes i desk OG mobil, og mobilen stod to dage bagud
   // sidst de blev rørt hver for sig.
   inbox: { label: 'Indbakke', Icon: Inbox, summarize: () => '' },
+  inbox_ack: { label: 'Kvittér agentresultat', Icon: Inbox, summarize: (a) => firstStr(a, ['id']) },
   inbox_done: { label: 'Kvittér post', Icon: Inbox, summarize: (a) => firstStr(a, ['id']) },
   inbox_drop: { label: 'Afvis post', Icon: Inbox, summarize: (a) => firstStr(a, ['id', 'reason']) },
   nexus_post: { label: 'Nexus-post', Icon: Inbox, summarize: (a) => [String(a.handling ?? 'nye'), String(a.message_id ?? '')].filter(Boolean).join(' ') },

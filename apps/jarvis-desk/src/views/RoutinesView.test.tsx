@@ -48,7 +48,7 @@ describe('RoutinesView', () => {
     routineAction.mockReset()
     deleteRoutine.mockReset()
     getRoutineChatSession.mockReset().mockResolvedValue({
-      session_id: 'routine-r-own', title: 'Rutine · Min rutine', kind: 'routine',
+      session_id: 'routine-r-own', title: 'Rutine · Min rutine', kind: 'routine', mode: 'chat',
     })
     getSession.mockReset().mockResolvedValue({ session: {}, messages: [], etag: null })
   })
@@ -103,7 +103,8 @@ describe('RoutinesView', () => {
    *  derfor ingen egen samtaleflade: det peger paa rutinens session, og
    *  ChatView (scroll, pacing, kontekst-maaler, kompaktering, tilbagespoling)
    *  er den flade man lander i. */
-  it('har ingen indlejret samtale — den aabner rutinens session i chatvisningen', async () => {
+  it.each(['chat', 'code'] as const)('aabner den verificerede rutinesession i %s mode', async (mode) => {
+    getRoutineChatSession.mockResolvedValue({ session_id: 'routine-r-own', kind: 'routine', mode })
     const onOpenSession = vi.fn()
     render(<PermissionProvider><RoutinesView config={config} currentUserId="bjorn" role="owner" onClose={() => {}} onEdit={() => {}} onOpenSession={onOpenSession} /></PermissionProvider>)
     fireEvent.click(await screen.findByRole('listitem', { name: /Min rutine/i }))
@@ -113,8 +114,18 @@ describe('RoutinesView', () => {
     expect(screen.getByRole('tab', { name: 'Kørsler' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Rutineindstillinger' })).not.toBeInTheDocument()
     // Knappen peger paa praecis den session panelet hentede.
-    fireEvent.click(await screen.findByRole('button', { name: /bn i chatvisningen/i }))
-    expect(onOpenSession).toHaveBeenCalledWith('routine-r-own')
+    fireEvent.click(await screen.findByRole('button', { name: /Åbn samtalen/i }))
+    expect(onOpenSession).toHaveBeenCalledWith('routine-r-own', mode)
+  })
+
+  it('gætter ikke mode når sessionsbindingen ikke indeholder den', async () => {
+    getRoutineChatSession.mockResolvedValue({ session_id: 'routine-r-own', kind: 'routine' })
+    const onOpenSession = vi.fn()
+    render(<PermissionProvider><RoutinesView config={config} currentUserId="bjorn" role="owner" onClose={() => {}} onEdit={() => {}} onOpenSession={onOpenSession} /></PermissionProvider>)
+    await screen.findByRole('listitem', { name: /Min rutine/i })
+    await waitFor(() => expect(getRoutineChatSession).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: /Åbn samtalen/i })).not.toBeInTheDocument()
+    expect(onOpenSession).not.toHaveBeenCalled()
   })
 
   /** Bjørn 15/11-2026: «i pwa mobil view kan man ikk se rutine listen når man

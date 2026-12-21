@@ -270,24 +270,22 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
         _ib = evaluer_inbox_mutation(current_user_id(), name, arguments,
                                      tur=run_id or "")
     except Exception as _ib_exc:  # noqa: BLE001
-        # Fail-open, synligt. En gate der naegter fordi den selv braekkede kan
-        # ikke slaas fri — og en tavs slugning her ville goere hele gaten
-        # usynligt virkningsloes.
-        logger.warning("inbox_gate: forudsaetningen fejlede, mutationen slipper "
-                       "igennem: %s", _ib_exc)
-        _ib = {"blokeret": False, "varsel": ""}
+        from core.services.inbox_gate import haandter_inbox_gate_fejl
+        _ib = haandter_inbox_gate_fejl(name, arguments, _ib_exc, tur=run_id or "")
     if _ib.get("blokeret"):
         _besked = str(_ib.get("varsel") or "")
+        _ib_status = str(_ib.get("status") or "blocked")
         try:
             event_bus.publish("inbox_gate.blocked", {
                 "tool_name": name, "poster": list(_ib.get("poster") or []),
-                "run_id": run_id})
+                "status": _ib_status, "run_id": run_id})
         except Exception as _pub_exc:  # noqa: BLE001
             # Telemetrien er en tilfoejelse; naegtelsen staar uanset.
             logger.debug("inbox_gate: kunne ikke publicere blokeringen: %s", _pub_exc)
         return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "inbox_gate",
+                       "gate_status": _ib_status,
                        "message": _besked, "poster": list(_ib.get("poster") or [])},
             "result_text": f"[inbox_gate] {_besked}", "status": "gate_blocked"})
     # Cache-opslaget hoerer HER: alle forudsaetninger er proevet, og et svar

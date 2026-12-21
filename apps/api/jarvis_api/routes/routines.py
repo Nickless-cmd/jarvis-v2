@@ -31,10 +31,14 @@ class RoutineCreateBody(BaseModel):
     #: ``background`` = isoleret run, rapportér til indbakken.
     #: ``session`` = udfør hvor brugeren sidst var aktiv, med cool-down.
     #: ``adaptive`` kan ikke længere oprettes: den valgte context ved runtime.
-    execution_mode: Literal["background", "session"] = "background"
+    execution_mode: Literal["background", "session"] | None = None
     #: Hvor vigtigt resultatet er. ``high``/``critical`` fremhæves i indbakken;
     #: kun ``critical`` må blokere en mutation.
     importance: Literal["low", "normal", "high", "critical"] = "normal"
+    home_choice: Literal['CURRENT_SESSION', 'NEW_DEDICATED_SESSION'] | None = None
+    booking_key: str = Field(default='', max_length=128)
+    origin_session_id: str = Field(default='', max_length=200)
+    wake_allowed: bool | None = None
     trigger_config: dict[str, object] = {}
     permission_policy: dict[str, object] = {}
     delivery_policy: dict[str, object] = {}
@@ -118,6 +122,7 @@ def _routine(value) -> dict[str, Any]:
     data = asdict(value)
     data["instruction"] = value.instruction.decode("utf-8", errors="replace")
     data["canonical_owner_user_id"] = data["owner_user_id"]
+    data["home"] = dict(value.delivery_policy.get("booking", {}).get("scope", {}))
     if data["access_scope"] == "user_private":
         # Ældre desktop-builds sammenligner med login-tokenet (fx Discord-id),
         # mens Routine-laget gemmer et kanonisk database-id. Listen er allerede
@@ -149,7 +154,13 @@ def list_routines() -> list[dict[str, Any]]:
 def create_routine(body: RoutineCreateBody) -> dict[str, Any]:
     values = body.model_dump()
     values["instruction"] = body.instruction.encode("utf-8")
-    return _routine(_service().create_and_activate(RoutineCreate(**values)))
+    try:
+        return _routine(_service().create_and_activate(RoutineCreate(**values)))
+    except RoutineForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        from core.runtime.db_routines import BookingConflict
+        raise HTTPException(status_code=409 if isinstance(exc, BookingConflict) else 422, detail=str(exc)) from exc
 
 
 @router.get("/inbox-defaults")
@@ -209,15 +220,10 @@ def origin_sessions(routine_id: str) -> list[dict[str, Any]]:
 
 @router.get("/{routine_id}/chat-session")
 def chat_session(routine_id: str) -> dict[str, Any]:
-    """Rutinens samtale — hvor man SER hvad den gjorde, og kan svare den.
+    """Return the verified existing home; never create a display-only copy.
 
-    Defineres FØR ``/{routine_id}``, ligesom ``active-runs``.
-
-    Personlige rutiner får deres egen session (``routine-{id}``) og får deres
-    hidtidige kørsler skrevet ind i den, så fladen ikke er tom for en rutine der
-    har kørt i ugevis. System-rutiner peger på den NYESTE autonome session, fordi
-    det er dér deres arbejde faktisk ligger (målt 15/11-2026: nul ``routine_runs``
-    for dream/heartbeat/wakeup, 672 beskeder i ``auto-heartbeat-…``).
+    Legacy unbound definitions require explicit repair. Internal system-origin
+    history remains a read-only link to its existing execution log.
     """
     from core.services import routine_session as rs
 
@@ -229,6 +235,15 @@ def chat_session(routine_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="routine not found")
     data = asdict(item)
     navn = str(data.get("name") or routine_id)
+    from core.services.routine_booking import booked_scope
+    from core.services.inbox_binding import validate_scope
+    scope = booked_scope(data)
+    if scope is not None:
+        if not validate_scope(scope):
+            raise HTTPException(status_code=409, detail='routine home unavailable; explicit repair required')
+        return {'session_id': scope.session_id, 'title': navn, 'kind': 'routine', 'mode': scope.domain}
+    if data.get('delivery_policy', {}).get('booking'):
+        raise HTTPException(status_code=409, detail='invalid routine booking; explicit repair required')
     origin = rs.origin_for_routine(routine_id, data.get("trigger_config"))
     if origin:
         from core.runtime import db_routines
@@ -241,25 +256,7 @@ def chat_session(routine_id: str) -> dict[str, Any]:
                 "title": str(newest.get("title") or navn),
                 "kind": "origin",
             }
-    principal = _principal()
-    sid = rs.ensure_routine_session(
-        routine_id,
-        title=navn,
-        owner_user_id=str(
-            getattr(principal, "canonical_user_id", "") or getattr(principal, "user_id", "") or ""
-        ),
-    )
-    # Instruktionen ligger som bytes i rutinens snapshot. ``str(bytes)`` giver
-    # ``b'...'`` — det stod bogstaveligt i transcriptet (målt 15/11-2026).
-    raa_instruks = data.get("instruction")
-    if isinstance(raa_instruks, (bytes, bytearray)):
-        raa_instruks = bytes(raa_instruks).decode("utf-8", "replace")
-    rs.backfill(
-        sid,
-        _service().list_runs(routine_id),
-        instruction=str(raa_instruks or "").strip(),
-    )
-    return {"session_id": sid, "title": navn, "kind": "routine"}
+    raise HTTPException(status_code=409, detail='routine has no verified home; explicit binding repair required')
 
 
 @router.get("/{routine_id}")

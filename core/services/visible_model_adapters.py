@@ -372,7 +372,9 @@ def _stream_openai_compatible_model(
     # Samme-provider retry er kun sikkert før første event. Politikken nedenfor
     # dækker både tavshed og korte DeepSeek-503-overbelastninger.
     from core.services import visible_run_firstpass as _vf
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     for _forsoeg in range(_vf.MAKS_FOERSTE_KALD_GENFORSOEG + 1):
+        assert_request_allowed(session_id=session_id)
         _har_streamet_event = False
         try:
             for ev in _iter_openai_compatible_chat_events(
@@ -477,6 +479,7 @@ def _stream_openai_compatible_model(
                         and full_text
                         and not collected_tool_calls
                     ):
+                        assert_request_allowed(session_id=session_id)
                         try:
                             from core.services.visible_followup import synthesize_continuation
                             _continued = synthesize_continuation(
@@ -550,7 +553,7 @@ def _stream_openai_compatible_model(
                     except Exception:
                         pass
                     return
-        except VisibleModelStreamCancelled:
+        except (VisibleModelStreamCancelled, RoutineFenceDenied):
             raise
         except Exception as _prov_exc:
             if controller is not None and controller.is_cancelled():
@@ -676,6 +679,8 @@ def _run_openai_compatible_visible(
         _tt.dump(f"prompt_leaves {provider}/{model} (execute)")
     except Exception:
         pass
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed(session_id=session_id)
     raw = _execute_openai_compatible_chat(
         provider=provider,
         model=model,
@@ -887,11 +892,14 @@ def _execute_phase1_model(
 def _execute_openai_model(
     *, message: str, model: str, session_id: str | None = None
 ) -> VisibleModelResult:
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed(session_id=session_id)
     api_key = _load_openai_api_key()
     payload = {
         "model": model,
         "input": _build_visible_input(message, session_id=session_id),
     }
+    assert_request_allowed(session_id=session_id)
     data = _post_openai_responses(payload=payload, api_key=api_key)
     text = _extract_output_text(data)
     usage = data.get("usage", {})
@@ -945,8 +953,10 @@ def _stream_openai_codex_model(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )
 
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     collected_tool_calls: list[dict] = []
 
+    assert_request_allowed(session_id=session_id)
     try:
         for ev in _iter_openai_codex_chat_events(
             model=model,
@@ -997,7 +1007,7 @@ def _stream_openai_codex_model(
             # consumer doesn't need a separate "started" signal because
             # working_step is emitted later by visible_runs once the
             # full tool_call lands.
-    except VisibleModelStreamCancelled:
+    except (VisibleModelStreamCancelled, RoutineFenceDenied):
         raise
     except Exception as _codex_exc:
         if controller is not None and controller.is_cancelled():
@@ -1016,18 +1026,21 @@ def _execute_openai_codex_model(
     *, message: str, model: str, session_id: str | None = None
 ) -> VisibleModelResult:
     from core.services.cheap_provider_runtime import _execute_openai_codex_chat
+    from core.services.visible_model_fence_seam import assert_request_allowed
 
     provider_config = _provider_router_config(provider="openai-codex")
     profile = str(provider_config.get("auth_profile") or "").strip() or "codex"
+    prompt = _vm()._build_openai_codex_visible_prompt(
+        message=message,
+        model=model,
+        session_id=session_id,
+    )
+    assert_request_allowed(session_id=session_id)
     raw = _execute_openai_codex_chat(
         model=model,
         auth_profile=profile,
         base_url=str(provider_config.get("base_url") or "").strip(),
-        message=_vm()._build_openai_codex_visible_prompt(
-            message=message,
-            model=model,
-            session_id=session_id,
-        ),
+        message=prompt,
     )
     text = str(raw.get("text") or "")
     return VisibleModelResult(
@@ -1036,6 +1049,9 @@ def _execute_openai_codex_model(
         output_tokens=int(raw.get("output_tokens") or _estimate_tokens(text)),
         cost_usd=0.0,
     )
+
+
+
 
 
 def _build_openai_codex_visible_prompt(
@@ -1081,11 +1097,15 @@ def _execute_github_copilot_visible_model(
         session_id=session_id,
     )
 
+    from core.services.visible_model_fence_seam import assert_request_allowed, filter_returned_tools
     from core.tools.simple_tools import get_tool_definitions
     from core.tools.copilot_tool_pruning import select_tools_for_copilot
-    tools = select_tools_for_copilot(
-        get_tool_definitions(),
-        user_message=message,
+    tools = filter_returned_tools(
+        select_tools_for_copilot(
+            get_tool_definitions(),
+            user_message=message,
+            session_id=session_id,
+        ),
         session_id=session_id,
     )
 
@@ -1096,6 +1116,7 @@ def _execute_github_copilot_visible_model(
     }
     if tools:
         payload["tools"] = tools
+    assert_request_allowed(session_id=session_id)
     try:
         data = _facade._post_github_copilot_chat_completion(
             payload=payload,
@@ -1158,9 +1179,11 @@ def _stream_openai_model(
         method="POST",
     )
 
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     parts: list[str] = []
     usage: dict = {}
 
+    assert_request_allowed(session_id=session_id)
     try:
         with _facade.urllib_request.urlopen(req, timeout=60) as response:
             if controller is not None:
@@ -1179,6 +1202,8 @@ def _stream_openai_model(
                     raise RuntimeError(
                         f"OpenAI visible streaming failed: {event.get('message', 'unknown-error')}"
                     )
+    except RoutineFenceDenied:
+        raise
     except Exception as _resp_exc:
         if controller is not None and controller.is_cancelled():
             raise VisibleModelStreamCancelled("visible-run-cancelled")
@@ -1232,11 +1257,19 @@ def _stream_github_copilot_model(
     normalized_model = _normalize_github_models_model_id(model)
     _ensure_github_copilot_model_available(profile=profile, model=normalized_model)
 
+    from core.services.visible_model_fence_seam import (
+        RoutineFenceDenied,
+        assert_request_allowed,
+        filter_returned_tools,
+    )
     from core.tools.simple_tools import get_tool_definitions
     from core.tools.copilot_tool_pruning import select_tools_for_copilot
-    tools = select_tools_for_copilot(
-        get_tool_definitions(),
-        user_message=message,
+    tools = filter_returned_tools(
+        select_tools_for_copilot(
+            get_tool_definitions(),
+            user_message=message,
+            session_id=session_id,
+        ),
         session_id=session_id,
     )
 
@@ -1260,6 +1293,7 @@ def _stream_github_copilot_model(
     parts: list[str] = []
     tool_call_accumulator: dict[int, dict] = {}
 
+    assert_request_allowed(session_id=session_id)
     try:
         with _facade.urllib_request.urlopen(req, timeout=180) as response:
             if controller is not None:
@@ -1283,6 +1317,8 @@ def _stream_github_copilot_model(
         if exc.code in (401, 403):
             invalidate_copilot_session_cache(profile=profile)
         raise RuntimeError(error_msg)
+    except RoutineFenceDenied:
+        raise
     except Exception:
         if controller is not None and controller.is_cancelled():
             raise VisibleModelStreamCancelled("visible-run-cancelled")

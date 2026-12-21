@@ -175,6 +175,9 @@ def _iter_openai_compatible_chat_events(
     from core.services.prompt_dump import capture_request, capture_result
     _capture = capture_request(payload, provider=provider, phase="first-pass", encoding="httpx-json")
 
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed()
+
     try:
         with httpx.stream(
             "POST", f"{root}/chat/completions",
@@ -293,6 +296,8 @@ def _iter_openai_compatible_chat_events(
                     args_frag = fn.get("arguments")
                     if args_frag:
                         slot["arguments"] += str(args_frag)
+    except RoutineFenceDenied:
+        raise
     except CheapProviderError:
         raise
     except httpx.TimeoutException as exc:
@@ -461,6 +466,8 @@ def _execute_openai_codex_chat(
     auto-reimports from ~/.codex/auth.json when the refresh token is stale).
     The endpoint is chatgpt.com/backend-api/codex/responses with SSE streaming.
     """
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed()
     from core.auth.openai_oauth import get_openai_bearer_token
 
     root = str(base_url or "https://chatgpt.com/backend-api").rstrip("/")
@@ -489,6 +496,7 @@ def _execute_openai_codex_chat(
     # endpoint accepts ChatGPT Plus OAuth bearer tokens (same path the
     # official Codex CLI uses). See OpenClaw issue #64133.
     url = f"{root}/codex/responses"
+    assert_request_allowed()
 
     try:
         response = httpx.post(
@@ -659,6 +667,8 @@ def _iter_openai_codex_chat_events(
     Caller is responsible for handling CheapProviderError; we raise
     the same shape as the sync version.
     """
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed()
     from core.auth.openai_oauth import get_openai_bearer_token
 
     root = str(base_url or "https://chatgpt.com/backend-api").rstrip("/")
@@ -708,6 +718,7 @@ def _iter_openai_codex_chat_events(
     # (reasoning models routinely answer a turn purely with a function_call and
     # NO output_text) is valid — we must surface it, not raise "no text content".
     tool_calls_emitted = False
+    assert_request_allowed()
 
     try:
         with httpx.stream(

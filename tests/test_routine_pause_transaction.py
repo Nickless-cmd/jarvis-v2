@@ -20,7 +20,7 @@ def test_approved_pause_is_atomic_scoped_and_replay_safe(isolated_runtime, monke
     try:
         sid = chat_sessions.create_chat_session()['id']
         def create(name):
-            return db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name=name,
+            return _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name=name,
                 instruction=b'PRIVATE_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
                 permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
                 workspace_name=user['workspace'])['routine_id']
@@ -334,7 +334,7 @@ def test_100_real_pause_mutations_and_replays(isolated_runtime, monkeypatch):
     credential = attachment_authorization.bind_verified_principal(issue_token(user_id=user['user_id'], role=user['role'])['token'])
     try:
         sid = chat_sessions.create_chat_session()['id']
-        rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='A',
+        rid = _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name='A',
             instruction=b'private', capability_scope='chat', trigger_kind='manual', trigger_config={},
             permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
             workspace_name=user['workspace'])['routine_id']
@@ -373,7 +373,7 @@ def test_cold_headless_key_is_read_without_creating_or_opening_another_connectio
     credential = attachment_authorization.bind_verified_principal(issue_token(user_id=user['user_id'], role=user['role'])['token'])
     try:
         sid = chat_sessions.create_chat_session()['id']
-        rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='A',
+        rid = _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name='A',
             instruction=b'private', capability_scope='chat', trigger_kind='manual', trigger_config={},
             permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
             workspace_name=user['workspace'])['routine_id']
@@ -428,7 +428,7 @@ def test_real_http_pause_surface_and_decision_are_scoped(isolated_runtime, monke
     credential = attachment_authorization.bind_verified_principal(own_token)
     try:
         sid = chat_sessions.create_chat_session()['id']
-        rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='Daglig plan',
+        rid = _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name='Daglig plan',
             instruction=b'PRIVATE_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
             permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
             workspace_name=user['workspace'])['routine_id']
@@ -505,7 +505,7 @@ def test_real_http_pause_surface_and_decision_are_scoped(isolated_runtime, monke
         deny_ctx = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role=user['role'])
         deny_credential = attachment_authorization.bind_verified_principal(own_token)
         try:
-            denied_rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='Afvis',
+            denied_rid = _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name='Afvis',
                 instruction=b'PRIVATE_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
                 permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
                 workspace_name=user['workspace'])['routine_id']
@@ -582,7 +582,7 @@ def test_system_recovery_uses_committed_bound_provenance_without_user_bearer(iso
     cred = attachment_authorization.bind_verified_principal(issue_token(user_id=user['user_id'], role='owner')['token'])
     try:
         sid = chat_sessions.create_chat_session()['id']
-        rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='A',
+        rid = _create_bound_routine(session_id=sid, owner_user_id=user['user_id'], access_scope='user_private', name='A',
             instruction=b'PRIVATE_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
             permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
             workspace_name=user['workspace'])['routine_id']
@@ -700,3 +700,23 @@ def _canonical_test_token(*, user_id, **kwargs):
     if not row:
         raise ValueError('test account unavailable')
     return issue_token(user_id=user_id, canonical_generation=int(row[0]), **kwargs)
+
+
+def _create_bound_routine(*, session_id, owner_user_id, **values):
+    """Use production booking authority/store; these tests exercise pause publication separately."""
+    from uuid import uuid4
+    from core.runtime import db_routines
+    from core.services.routine_booking import capture_booking, prepare_booking_home
+    from core.services.routine_service import _apply_classification
+    from core.services.routine_identity import resolve_principal
+    values.update(home_choice='CURRENT_SESSION', booking_key=uuid4().hex,
+                  origin_session_id=session_id, wake_allowed=True)
+    actor, origin, choice, key, wake, digest = capture_booking(
+        resolve_principal(owner_user_id), values)
+    values = _apply_classification(values)
+    return db_routines.create_booked_routine(
+        owner_user_id=owner_user_id, booking_key=key, booking_payload_hash=digest,
+        values=values,
+        prepare_home=lambda conn, rid: prepare_booking_home(
+            conn, rid, origin_scope=origin, choice=choice, title=values['name'],
+            role=actor.role, wake_allowed=wake, delivery_policy=values['delivery_policy']))

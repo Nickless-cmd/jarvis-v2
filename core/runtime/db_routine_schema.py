@@ -76,6 +76,8 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_routine_runs_claim
             ON routine_runs(status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_routine_runs_visible
+            ON routine_runs(visible_run_id);
 
         CREATE TABLE IF NOT EXISTS routine_run_activations (
             run_id TEXT PRIMARY KEY REFERENCES routine_runs(run_id),
@@ -174,6 +176,23 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
         """
     )
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(routine_runs)")}
+    booking_columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(routines)")}
+    for name, definition in {
+        'booking_key': "TEXT NOT NULL DEFAULT ''",
+        'booking_payload_hash': "TEXT NOT NULL DEFAULT ''",
+        'booking_projection_pending': 'INTEGER NOT NULL DEFAULT 0 CHECK(booking_projection_pending IN (0,1))',
+    }.items():
+        if name not in booking_columns:
+            try:
+                conn.execute(f'ALTER TABLE routines ADD COLUMN {name} {definition}')
+            except sqlite3.OperationalError as exc:
+                # Another API/runtime process may have added the same column
+                # after our snapshot. Accept only that confirmed schema race.
+                present = {str(row[1]) for row in conn.execute('PRAGMA table_info(routines)')}
+                if 'duplicate column name' not in str(exc).lower() or name not in present:
+                    raise
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_routines_booking_identity "
+                 "ON routines(owner_user_id, booking_key) WHERE booking_key != ''")
     if "lease_expires_at" not in columns:
         conn.execute("ALTER TABLE routine_runs ADD COLUMN lease_expires_at TEXT")
     # BINDINGEN TIL DET RUN DER FAKTISK UDFOERER (11/11-2026). En rutine der

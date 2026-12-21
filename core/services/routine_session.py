@@ -66,10 +66,58 @@ def ensure_routine_session(routine_id: str, *, title: str, owner_user_id: str = 
     if not navn.lower().startswith("rutine"):
         navn = f"Rutine · {navn}"
     try:
-        return get_or_create_named_session(sid, navn[:200])
-    except Exception as exc:  # pragma: no cover — self-safe, som helperen selv
+        actual = get_or_create_named_session(sid, navn[:200])
+        from core.runtime.db_core import connect
+        with connect() as conn:
+            exists = conn.execute('SELECT 1 FROM chat_sessions WHERE session_id=?', (actual,)).fetchone()
+        if actual != sid or not exists:
+            raise RuntimeError('routine session was not persisted')
+        return actual
+    except Exception as exc:
         logger.warning("routine session create failed for %s: %s", routine_id, type(exc).__name__)
-        return sid
+        raise RuntimeError('routine session creation failed') from exc
+
+
+def create_routine_home(conn, *, routine_id: str, title: str, origin_scope,
+                        home_choice: str, actor_role: str):
+    """Create/verify the actual home inside the definition booking transaction.
+
+    Never commits or guesses. The transaction owner rolls back both home and
+    definition on any failure. A deterministic identity is returned only after
+    reading the genuinely inserted row.
+    """
+    from dataclasses import replace
+    from core.services.inbox_binding import canonical_owner
+    from core.services.routine_authorization import RoutineForbidden
+    from core.services.chat_session_private_metadata import encrypt_session_text
+    user = conn.execute('SELECT role,workspace,deleted_at FROM users WHERE user_id=?', (origin_scope.owner_id,)).fetchone()
+    origin = conn.execute('SELECT owner_user_id,kind,archived,workspace_kind,workspace_root FROM chat_sessions WHERE session_id=?', (origin_scope.session_id,)).fetchone()
+    if (not user or user['deleted_at'] or user['role'] != actor_role
+            or actor_role not in {'owner','member','admin'} or user['workspace'] != origin_scope.workspace
+            or not origin or origin['archived']
+            or canonical_owner(str(origin['owner_user_id'] or '')) != origin_scope.owner_id
+            or origin['kind'] != origin_scope.domain
+            or str(origin['workspace_kind'] or '') != origin_scope.workspace_kind
+            or str(origin['workspace_root'] or '') != origin_scope.workspace_root):
+        raise RoutineForbidden('routine booking origin changed')
+    if home_choice == 'CURRENT_SESSION':
+        return origin_scope
+    if home_choice != 'NEW_DEDICATED_SESSION':
+        raise ValueError('explicit routine home choice required')
+    sid = routine_session_id(routine_id)
+    now = datetime.now(UTC).isoformat()
+    label = encrypt_session_text(('Rutine · '+str(title))[:200], sid,
+                                 user_id=origin_scope.owner_id, workspace_name=origin_scope.workspace)
+    conn.execute('INSERT INTO chat_sessions (session_id,title,created_at,updated_at,kind,owner_user_id,workspace_kind,workspace_root,title_origin) VALUES (?,?,?,?,?,?,?,?,?)',
+                 (sid,label,now,now,origin_scope.domain,origin_scope.owner_id,
+                  origin_scope.workspace_kind or None,origin_scope.workspace_root or None,'explicit'))
+    home = conn.execute('SELECT owner_user_id,kind,archived,workspace_kind,workspace_root FROM chat_sessions WHERE session_id=?', (sid,)).fetchone()
+    if (not home or home['archived'] or home['owner_user_id'] != origin_scope.owner_id
+            or home['kind'] != origin_scope.domain
+            or str(home['workspace_kind'] or '') != origin_scope.workspace_kind
+            or str(home['workspace_root'] or '') != origin_scope.workspace_root):
+        raise RoutineForbidden('dedicated routine home was not persisted')
+    return replace(origin_scope, session_id=sid)
 
 
 def _felt(obj: Any, key: str) -> Any:

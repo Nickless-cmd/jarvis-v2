@@ -41,7 +41,7 @@ def test_concurrent_starter_cannot_enter_same_check_start_window(monkeypatch, tm
             assert second.reason == "start-reserved"
 
 
-def test_inbox_start_holds_reservation_through_registration(monkeypatch):
+def test_inbox_start_without_binding_never_enters_reservation(monkeypatch):
     from core.services import inbox_idle_waker
 
     events = []
@@ -60,7 +60,7 @@ def test_inbox_start_holds_reservation_through_registration(monkeypatch):
 
     assert inbox_idle_waker._start_run(
         "do it", session_id="chat-1", user_id="owner-1"
-    ) is True
-    assert events == [
-        ("reserve", "chat-1"), ("start", "chat-1"), ("release", "chat-1"),
-    ]
+    ) is False
+    # Rev3: the old test granted authority from two strings. Positive durable
+    # claim + held-reservation coverage lives in test_inbox_binding_admission.
+    assert events == []

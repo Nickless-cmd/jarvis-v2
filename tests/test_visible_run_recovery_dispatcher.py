@@ -826,39 +826,49 @@ def test_fornyelsen_fejler_naar_originalens_status_er_skiftet(monkeypatch):
 
 @pytest.mark.parametrize("samtalens_niveau", ["trust", "ask"])
 def test_en_agent_vaekning_arver_samtalens_niveau_ikke_et_haardkodet_ask(
-        spawn, monkeypatch, samtalens_niveau):
-    """Målt 12/11-2026 på CT105: 20 godkendelses-kort i ÉN genoptagelse
-    (`agentwake-wait-…`) i en samtale der stod på `trust`. `stage_wake` skrev
-    `approval_mode="ask"` på opgaven, og dispatcheren læser opgavens værdi FØR
-    samtalens — så fallbacken til samtalen blev aldrig nået."""
+        isolated_runtime, spawn, monkeypatch, samtalens_niveau):
+    """`stage_wake` must keep `approval_mode=""` so legitimate wakes inherit
+    the recorded home's permission level (never hardcoded `ask`). Same-run
+    technical recovery preserves its recorded approval mode; unbound wakes park and
+    never start via the legacy direct recovery dispatcher."""
     from core.services import agent_wake_intentions as aw
 
     monkeypatch.setattr("core.services.session_permission.hent_permission",
                         lambda sid: samtalens_niveau)
     aw.stage_wake(task_id="agentwake-wait-1", session_id="chat-1",
                   owner_user_id="owner-1", message="[SYSTEM — agentvækning]")
+    assert ifr._load()["agentwake-wait-1"]["approval_mode"] == ""
 
+    # Unbound wake parks via legacy dispatcher (registration/park only, started == 0).
+    parked = D.recover_due_once()
+    assert parked["started"] == 0 and parked.get("parked") == 1
+    assert ifr._load()["agentwake-wait-1"]["status"] == "parked"
+    assert spawn == []
+
+    # True same-run technical recovery preserves the approval level recorded at start.
+    ifr.mark_started(run_id="task-inherit", session_id="chat-1",
+                     user_message="ret koden", approval_mode=samtalens_niveau)
+    ifr.settle_recovering("task-inherit", reason="shutdown")
     assert D.recover_due_once()["started"] == 1
     assert spawn[0]["approval_mode"] == samtalens_niveau
 
 
 def test_en_agent_vaekning_meldes_som_selvstaendig_tur_almindelig_genoptagelse_ikke(
-        spawn, monkeypatch):
-    """Klientens reducer fletter en tur med TOM origin ind i den forrige besked
-    som «en runde» (streamReducer, `run`-frame). En agent-vækning er en
-    selvstændig tur og skal derfor bære origin; en genoptagelse af brugerens
-    EGEN tur skal blive ved med at være tom."""
+        isolated_runtime, spawn, monkeypatch):
+    """Unbound wake rows must park without starving legitimate same-run
+    technical recoveries (`origin == ''`), while canonical bound wakes register
+    in `inbox_items` with `origin == 'agent-wake'` (separate turn)."""
     from core.services import agent_wake_intentions as aw
 
     monkeypatch.setattr("core.services.session_permission.hent_permission", lambda sid: "ask")
     aw.stage_wake(task_id="agentwake-wait-2", session_id="chat-1",
                   owner_user_id="owner-1", message="[SYSTEM — agentvækning]")
     _forladt_opgave("task-bruger", besked="ret koden")
-    # Den anden session, så de to ikke samles til én fortsættelse.
     ifr.mark_started(run_id="task-bruger-2", session_id="chat-2", user_message="ret mere")
     ifr.settle_recovering("task-bruger-2", reason="shutdown")
 
     while D.recover_due_once()["started"]:
         pass
     af_opgave = {k["recovery_task_id"]: k.get("origin", "") for k in spawn}
-    assert af_opgave == {"agentwake-wait-2": "agent-wake", "task-bruger": "", "task-bruger-2": ""}
+    assert af_opgave == {"task-bruger": "", "task-bruger-2": ""}
+    assert ifr._load()["agentwake-wait-2"]["status"] == "parked"

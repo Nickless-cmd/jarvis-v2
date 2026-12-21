@@ -21,14 +21,50 @@ describe('routines API', () => {
     expect(apiFetch).toHaveBeenCalledWith(config, '/api/routines')
   })
 
-  it('creates an active routine without accepting an owner from the client', async () => {
+  it('creates a booked routine with required booking fields and no client authority', async () => {
     await createRoutine(config, {
       name: 'Morgenblik', instruction: 'Saml dagens aftaler', capability_scope: 'chat',
       trigger_kind: 'schedule', trigger_config: { cron: '0 8 * * *' },
+      home_choice: 'CURRENT_SESSION', booking_key: '11111111-1111-4111-8111-111111111111',
+      origin_session_id: 'chat-sess-1', wake_allowed: false,
+      ...({ owner_user_id: 'spoof', workspace_root: '/evil', delivery_policy: { booking: {} } } as Record<string, unknown>),
     })
     const body = apiFetch.mock.calls[0]![2].body
+    expect(body).toMatchObject({
+      capability_scope: 'chat', execution_mode: 'session', home_choice: 'CURRENT_SESSION',
+      booking_key: '11111111-1111-4111-8111-111111111111', origin_session_id: 'chat-sess-1', wake_allowed: false,
+    })
     expect(body).not.toHaveProperty('owner_user_id')
+    expect(body).not.toHaveProperty('workspace_root')
+    expect(body).not.toHaveProperty('delivery_policy')
     expect(apiFetch).toHaveBeenCalledWith(config, '/api/routines', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('rejects create without mandatory booking fields before making a request', async () => {
+    await expect(createRoutine(config, {
+      name: 'Mangler', instruction: 'Test', capability_scope: 'chat', trigger_kind: 'manual',
+      home_choice: '' as 'CURRENT_SESSION', booking_key: '11111111-1111-4111-8111-111111111111',
+      origin_session_id: 'chat-1', wake_allowed: true,
+    })).rejects.toThrow()
+    await expect(createRoutine(config, {
+      name: 'Mangler', instruction: 'Test', capability_scope: 'chat', trigger_kind: 'manual',
+      home_choice: 'CURRENT_SESSION', booking_key: '11111111-1111-4111-8111-111111111111',
+      origin_session_id: 'chat-1', wake_allowed: undefined as unknown as boolean,
+    })).rejects.toThrow()
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('strips booking commands and client authority from PATCH updates', async () => {
+    await updateRoutine(config, 'routine-1', 7, {
+      name: 'Nyt navn',
+      ...({
+        home_choice: 'CURRENT_SESSION', booking_key: 'k-1', origin_session_id: 's-1',
+        wake_allowed: true, execution_mode: 'session', owner_user_id: 'spoof', workspace_root: '/x',
+      } as Record<string, unknown>),
+    })
+    expect(apiFetch).toHaveBeenCalledWith(config, '/api/routines/routine-1', {
+      method: 'PATCH', body: { expected_version: 7, name: 'Nyt navn' },
+    })
   })
 
   it('sends the observed version on edits and does not reactivate paused or stopped routines', async () => {

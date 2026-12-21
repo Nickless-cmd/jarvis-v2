@@ -33,15 +33,16 @@ def get_tool_definitions(
             from core.identity.workspace_context import effective_role as _eff_role
             effective_role = _eff_role()
         except Exception:
-            # Fail-OPEN: "" giver owner-adgang i filteret. Et kast her udvider
-            # altsaa værktøjslisten i stedet for at indsnævre den.
+            # Unknown authority must not expand the advertised catalog to owner.
             logger.warning(
-                "simple_tools: rolle-opslag kastede i get_tool_definitions — behandler som owner (fail-open)",
+                "simple_tools: rolle-opslag kastede i get_tool_definitions — behandler som guest (fail-closed)",
                 exc_info=True,
             )
-            effective_role = ""
+            effective_role = "guest"
 
     effective_scope = scope if scope is not None else current_tool_scope()
+    if effective_scope in {"chat", "code"} and not effective_role:
+        effective_role = "guest"
 
     from core.tools.simple_tools import TOOL_DEFINITIONS
     from core.tools.routine_readonly_tool import DEFINITION, enabled as routine_pilot_enabled
@@ -51,7 +52,7 @@ def get_tool_definitions(
         from core.tools.routine_pause_producer import DEFINITION as PAUSE_DEFINITION
         if pause_enabled():
             definitions = [*definitions, PAUSE_DEFINITION]
-    if effective_role == 'owner' and effective_scope == 'chat' and routine_pilot_enabled():
+    if effective_role == 'owner' and effective_scope in {'chat', 'code'}:
         from core.tools.routine_rename_tool import DEFINITION as RENAME_DEFINITION
         definitions = [*definitions, RENAME_DEFINITION]
     if effective_role == 'owner' and routine_pilot_enabled():
@@ -79,8 +80,11 @@ def get_tool_definitions(
                 beholdt.append(d)
             else:
                 logger.warning("K4: %s annonceres ikke — %s", navn, grund)
-        return beholdt
+        ud = beholdt
     except Exception:
         logger.warning("K4: udrulnings-gaten kunne ikke koere — alt annonceres",
                        exc_info=True)
-        return ud
+    from core.tools.operational_core_tools import validate_operational_definitions
+    return validate_operational_definitions(
+        ud, role=effective_role or "", scope=effective_scope or "",
+    )

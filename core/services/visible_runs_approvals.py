@@ -385,10 +385,28 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
             }
 
     try:
+        from core.services.routine_visible_fence import ApprovalIdentityDenied, approval_retry_scope
         from core.services.visible_runs_sections.approval_wait import execute_approved_tool
-        result = execute_approved_tool(
-            approval_id, pending["tool_name"], pending["arguments"], execute_tool_force,
-        )
+        with approval_retry_scope(pending, approval_id=approval_id):
+            result = execute_approved_tool(
+                approval_id, pending["tool_name"], pending["arguments"], execute_tool_force,
+            )
+    except ApprovalIdentityDenied as exc:
+        # Raised only on scope entry: nothing was dispatched.
+        try:
+            from core.services.approval_bridge_shadow import note_settled
+            note_settled(approval_id, ok=False)
+        except Exception:
+            pass
+        return {
+            "status": "error",
+            "tool": pending["tool_name"],
+            "outcome": "rejected_before_execution",
+            "error": f"Godkendelsen mangler bevist run/kald-identitet ({exc}).",
+            "result_text": f"[afvist foer udfoerelse: {exc}]",
+            "chat_persisted": False,
+            "approval_id": approval_id,
+        }
     except Exception:
         # Skyggen aabnede posten foer kaldet; den skal lukkes ogsaa naar det
         # gik galt, ellers staar den som «udfald ukendt» for evigt.

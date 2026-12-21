@@ -20,7 +20,7 @@ from core.runtime import db_inbox
 from core.tools import inbox_tools
 
 BJORN = "bjorn"
-NAVNE = ("inbox", "inbox_done", "inbox_drop")
+NAVNE = ("inbox", "inbox_ack", "inbox_done", "inbox_drop")
 
 
 @pytest.fixture

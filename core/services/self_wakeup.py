@@ -173,72 +173,158 @@ def schedule_self_wakeup(
     context_channel: str | None = None,
     task_id: str = "",
 ) -> dict[str, Any]:
-    """Queue a self-wakeup. Returns the wakeup record."""
+    """Queue a self-wakeup bound to the current authenticated Chat/Code home."""
+    from core.identity.workspace_context import (
+        current_channel,
+        current_user_display_name,
+    )
+    from core.services.inbox_binding import authority_dict
+    from core.services.self_wakeup_inbox_adapter import (
+        SOURCE_KIND,
+        STALE_FIRED_EXPIRY_HOURS,
+        build_immutable_authority,
+        canonical_registration_text,
+        capture_booking_context,
+        normalize_wakeup_channel,
+        record_matches_scope,
+        register_self_wakeup_occurrence,
+    )
+
     prompt = (prompt or "").strip()
     reason = (reason or "").strip()
     extra = (extra or "").strip()
     if not prompt:
         return {"status": "error", "error": "prompt is required"}
-    delay = int(max(_MIN_DELAY_SECONDS, min(_MAX_DELAY_SECONDS, delay_seconds)))
 
-    # Loftene proeves INDE i laasen (se nedenfor): baade `_MAX_PENDING` og
-    # doegn-kvoten er laes-og-sammenlign, saa en prove uden for laasen kunne
-    # slippe to bookinger igennem det samme led.
-    sid = (session_id or "").strip()
+    norm_channel = normalize_wakeup_channel(channel)
+    if norm_channel is None:
+        return {
+            "status": "error",
+            "error": f"unsupported wakeup channel: {channel!r}",
+            "reason": "invalid_channel",
+        }
+    normalized_channel, delivery_only = norm_channel
+
+    # Pre-validate authenticated context outside med_laas so cost measurement
+    # runs outside the statefile lock; fresh role/scope are re-verified inside.
+    pre_scope, _pre_role, pre_err = capture_booking_context(
+        session_id=session_id,
+        user_id=user_id,
+        workspace_name=workspace_name,
+        role=role,
+    )
+    if pre_scope is None:
+        return {
+            "status": "error",
+            "error": f"self-wakeup booking denied ({pre_err})",
+            "reason": pre_err,
+        }
+
+    delay = int(max(_MIN_DELAY_SECONDS, min(_MAX_DELAY_SECONDS, delay_seconds)))
     i_doegnet = 0
     # Måles UDEN for lager-laasen: en DB-læsning må ikke holde laasen på
     # state-filen mens den venter på disk. Værdien bruges først længere nede.
-    forbrug = _vaeknings_forbrug_sidste_doegn(str(user_id or ""))
+    forbrug = _vaeknings_forbrug_sidste_doegn(pre_scope.owner_id)
 
-    fire_at = datetime.now(UTC) + timedelta(seconds=delay)
     wakeup_id = f"wake-{uuid4().hex[:10]}"
-    record = {
-        "wakeup_id": wakeup_id,
-        "scheduled_at": datetime.now(UTC).isoformat(),
-        "fire_at": fire_at.isoformat(),
-        "delay_seconds": delay,
-        "prompt": prompt[:1000],
-        "reason": reason[:200],
-        # Bjørns tilføjelse: han skriver ofte en ekstra besked lige efter en tur.
-        # Den hører til wakeup'en, ikke kun turen — så den følger med i
-        # awareness-noten og i dispatcherens self_directive (12/9-2026).
-        "extra": extra[:1000] or None,
-        "status": "pending",
-        "fired_at": None,
-        "consumed_at": None,
-        # Leverings-destination. Default "app" (jarvis-desk) — wakeups må ALDRIG
-        # default'e til Discord (Bjørn 2026-06-13). Dispatcheren guarder mod det.
-        "channel": (channel or "app").strip().lower(),
-        "session_id": (session_id or "").strip() or None,
-        # Persist the originating identity context. The dispatcher runs outside
-        # the request, so it must restore this before starting the background run.
-        "user_id": (user_id or "").strip() or None,
-        "workspace_name": (workspace_name or "").strip() or None,
-        "user_display_name": (user_display_name or "").strip() or None,
-        "role": (role or "").strip().lower() or None,
-        "context_channel": (context_channel or "").strip().lower() or None,
-        # OPGAVENS ID (14/10-2026). Er vækningen en FORTSÆTTELSE af en
-        # forpligtelse der allerede findes, følger dens id med her — så
-        # starteren kan stemple kæden eksplicit i stedet for at gætte ud fra
-        # samtalen og oprindelsen. Tomt = nyt arbejde.
-        "task_id": (task_id or "").strip() or None,
-    }
+    display_name = (user_display_name or current_user_display_name() or "").strip() or None
+    ctx_channel = (context_channel or current_channel() or "").strip().lower() or None
+    clean_task_id = (task_id or "").strip() or None
+
+    record: dict[str, Any] = {}
     try:
         with med_laas(_STATE_KEY):
             _sikker_skrivning()
+            # Atomic fresh role/scope verification under med_laas.
+            scope, auth_role, lock_err = capture_booking_context(
+                session_id=session_id,
+                user_id=user_id,
+                workspace_name=workspace_name,
+                role=role,
+            )
+            if scope is None:
+                return {
+                    "status": "error",
+                    "error": f"self-wakeup booking denied ({lock_err})",
+                    "reason": lock_err,
+                }
+
+            now = datetime.now(UTC)
+            fire_at = now + timedelta(seconds=delay)
+            expires_at = fire_at + timedelta(hours=STALE_FIRED_EXPIRY_HOURS)
+            now_iso = now.isoformat()
+            fire_at_iso = fire_at.isoformat()
+            expires_at_iso = expires_at.isoformat()
+            authority = build_immutable_authority(
+                scope=scope,
+                wakeup_id=wakeup_id,
+                fire_at_iso=fire_at_iso,
+                expires_at_iso=expires_at_iso,
+                wake_allowed=not delivery_only,
+                task_id=clean_task_id or "",
+            )
+            record = {
+                "wakeup_id": wakeup_id,
+                "occurrence_id": wakeup_id,
+                "scheduled_at": now_iso,
+                "fire_at": fire_at_iso,
+                "expires_at": expires_at_iso,
+                "delay_seconds": delay,
+                "prompt": prompt[:1000],
+                "reason": reason[:200],
+                "extra": extra[:1000] or None,
+                "status": "pending",
+                "fired_at": None,
+                "consumed_at": None,
+                "channel": normalized_channel,
+                "delivery_only": delivery_only,
+                "session_id": scope.session_id,
+                "user_id": scope.owner_id,
+                "workspace_name": scope.workspace,
+                "workspace_kind": scope.workspace_kind,
+                "workspace_root": scope.workspace_root,
+                "domain": scope.domain,
+                "user_display_name": display_name,
+                "role": auth_role,
+                "booking_role": auth_role,
+                "context_channel": ctx_channel,
+                "task_id": clean_task_id,
+                "source_kind": SOURCE_KIND,
+                "authority_ref": authority.authority_ref,
+                "revision": authority.revision,
+                "lineage": authority.lineage,
+                "wake_allowed": authority.wake_allowed,
+                "m1_binding": authority_dict(authority),
+                "canonical_tekst": canonical_registration_text(
+                    {
+                        "wakeup_id": wakeup_id,
+                        "prompt": prompt[:1000],
+                        "reason": reason[:200],
+                    }
+                ),
+                "gateway_registered": False,
+                "gateway_registered_at": None,
+                "gateway_status": None,
+                "gateway_reason": None,
+                "due_notify_status": None,
+                "due_notify_attempt_at": None,
+                "due_notify_error": "",
+                "due_notify_target": None,
+                "due_notified_at": None,
+                "m1_accepted": None,
+                "m1_terminal": None,
+            }
+
             records = _load()
             pending = [r for r in records if r.get("status") == "pending"]
+            scoped_records = [r for r in records if record_matches_scope(r, scope)]
+            scoped_pending = [r for r in scoped_records if r.get("status") == "pending"]
 
             # ── 1. DUBLET (8/11-2026) ───────────────────────────────────────
-            # Bjørn: «læser de eksisterende først så du ikk ender med dobbelt
-            # bookninger». Ligger den samme vækning allerede i køen til
-            # nogenlunde samme tid, er der intet at booke — vi svarer med den
-            # eksisterende. Uden dette kunne samme forpligtelse ligge to gange,
-            # og BEGGE ville fyre.
             from core.services.booking_dedup import find_dublet
             dublet = find_dublet(
-                tekst=prompt, tid=fire_at.isoformat(), eksisterende=pending,
-                tekst_felt="prompt", tid_felt="fire_at", session=sid,
+                tekst=prompt, tid=fire_at_iso, eksisterende=scoped_pending,
+                tekst_felt="prompt", tid_felt="fire_at", session=scope.session_id,
             )
             if dublet is not None:
                 from core.util.timezone import dk_label
@@ -252,8 +338,8 @@ def schedule_self_wakeup(
                 }
 
             # ── 2. DAGSKVOTEN (uændret, 5/10-2026) ─────────────────────────
-            i_doegnet = bookinger_seneste_doegn(records, sid)
-            if sid and i_doegnet >= _MAX_PR_SAMTALE_PR_DOEGN:
+            i_doegnet = bookinger_seneste_doegn(scoped_records, scope.session_id)
+            if i_doegnet >= _MAX_PR_SAMTALE_PR_DOEGN:
                 return {
                     "status": "error",
                     "error": (
@@ -267,11 +353,6 @@ def schedule_self_wakeup(
                 }
 
             # ── 2b. KRONE-LOFTET (12/11-2026) ─────────────────────────────
-            # Bookinger er ikke kroner. Loftet her er målt (se
-            # `_VARSEL_USD_PR_DOEGN`), og det er det ENESTE sted udgiften til
-            # en vækning bliver set: `paid_lane_guard` frikender alt med et
-            # `visible-`-run-id som «Bjørns egen tur», og vækningens run har
-            # netop det præfiks.
             brugt = float(forbrug.get("usd") or 0.0)
             if forbrug.get("usd_kendt") and brugt >= _BLOK_USD_PR_DOEGN:
                 return {
@@ -294,21 +375,6 @@ def schedule_self_wakeup(
                 )
 
             # ── 3. LOFTET (8/11-2026) ──────────────────────────────────────
-            # Bjørn: «max 20 men rullende inden for de 20, sådan den kører i
-            # ring» — og derefter, som rettelse til min første version:
-            # «De må kun falde ud hvis de er markeret færdige».
-            #
-            # Ringen drives derfor af FÆRDIGGØRELSE, ikke af alder: en post
-            # forlader køen når den er consumed eller cancelled, og den plads
-            # går til den næste. En VENTENDE forpligtelse fjernes ALDRIG
-            # automatisk — heller ikke når loftet er nået. Min første version
-            # evakuerede den ældste ventende, og det smed levende arbejde væk
-            # for at gøre plads: en påmindelse der forsvinder i stilhed er
-            # værre end en booking der bliver afvist med en besked.
-            #
-            # Er alle 20 stadig ventende, afvises bookingen. Kun jeg kan afgøre
-            # hvilken forpligtelse der må opgives, og et loft der selv valgte,
-            # ville skjule den beslutning.
             if len(pending) >= _MAX_PENDING:
                 return {
                     "status": "error",
@@ -335,61 +401,36 @@ def schedule_self_wakeup(
     except Exception:
         pass
 
-    # ── Indbakken (Opgave 1, 3/10-2026) ─────────────────────────────────────
-    #
-    # DETTE er oprettelsespunktet spec'en mener med «verificeret ejer bestemmes
-    # ved integrationens oprettelsespunkt». Her — og kun her — er alle tre dele
-    # til stede samtidig: et tool-kald, et levende run, og en autentificeret
-    # bruger. Et minut senere findes ingen af dem, og så kan proveniensen ikke
-    # bevises af nogen.
-    #
-    # Uden dette kald ville indbakken være korrekt og tom: `inbox_items` havde
-    # ingen skriver, og hele kæden — visning, gate, værktøjer — ville virke
-    # upåklageligt på nul rækker. Det er husets hyppigste fejl, og den er
-    # sværest at se netop når koden er rigtig.
+    # Canonical M1/M2 projection via wake_gateway (outside med_laas): ONE
+    # first-class inbox projection per occurrence; no legacy inbox_state writes.
+    gateway_result: dict[str, Any] = {}
     try:
-        from core.services.inbox_state import registrer_kilde
-        from core.services.session_context_resolve import aktivt_run_id
-        from core.services.inbox_state import bruger_for_workspace
-        _ib = registrer_kilde(
-            # Vaekningen hoerer til den bruger den blev booket FOR. Er
-            # `user_id` tom (ejerens egen, ubundne vej), OVERSAETTES workspacet
-            # til et bruger-id — det skrives aldrig raat.
-            #
-            # RETTET 4/10-2026: her stod `record.get("workspace_name")`
-            # direkte i `bruger_id`, og det blandede to navnerum i én kolonne.
-            # Maalt samme dag stod der to indbakker til samme person, 36
-            # raekker under navnet «bjorn» og 70 under hans rigtige id
-            # 1246415163603816499 — og de 36 blev aldrig arbejdet i, fordi
-            # hans sessioner oploeste til id'et. 34 kilde_id'er stod ordret
-            # under BEGGE.
-            bruger_id=(str(record.get("user_id") or "").strip()
-                       or bruger_for_workspace(record.get("workspace_name") or "")),
-            kildetype="wakeup",
-            kilde_id=wakeup_id,
-            oprettende_run_id=aktivt_run_id(""),
-            # Brug den samme, validerede tekst som wakeup-recordet. En lokal
-            # 200-tegns præsentationsgrænse gjorde indbakke-rækken til en
-            # anden (og afkortet) sandhed end kilden; UI'et må selv forkorte
-            # ved visning. Den dynamiske staleness-mærkning dannes først ved
-            # fyring af `direktiv_for(record)` og kan derfor ikke materialiseres
-            # her ved bookingen.
-            beskrivelse=str(record.get("prompt") or record.get("reason") or ""),
-        )
-        if _ib.get("status") != "ok":
-            logger.warning("self_wakeup: %s blev IKKE registreret i indbakken: %s",
-                           wakeup_id, _ib.get("error"))
+        gateway_result = register_self_wakeup_occurrence(record)
+        gw_status = str((gateway_result or {}).get("status") or "")
+        gw_reason = str((gateway_result or {}).get("grund") or (gateway_result or {}).get("reason") or "")
+        if gw_status in {"queued", "deduped"}:
+            marker_gateway_handoff(
+                wakeup_id,
+                registered=True,
+                status=gw_status,
+                reason=gw_reason,
+            )
+            record["gateway_registered"] = True
+            record["gateway_status"] = gw_status
+            record["gateway_reason"] = gw_reason
+        else:
+            logger.warning(
+                "self_wakeup: %s blev IKKE registreret i kanonisk indbakke (%s: %s)",
+                wakeup_id, gw_status, gw_reason,
+            )
     except Exception as exc:  # noqa: BLE001
-        # Vaekningen er GEMT. En fejl i indbakke-registreringen maa ikke
-        # rulle den tilbage — men den maa heller ikke vaere tavs, for saa
-        # staar en forpligtelse uden sin post, og det er usynligt.
-        logger.warning("self_wakeup: kunne ikke registrere %s i indbakken: %s",
+        # Vækningen er gemt i statefilen; dispatcheren kan gensynkronisere den
+        # til samme kanoniske indbakke-nøgle uden dobbeltpost.
+        logger.warning("self_wakeup: kunne ikke registrere %s i wake_gateway: %s",
                        wakeup_id, exc)
 
-    # Tallet med i SVARET, ikke kun i afvisningen. Han ser det altsaa hver
-    # gang han booker — og det er der beslutningen om et led mere tages.
-    # `i_doegnet` blev talt FOER denne blev tilfoejet, derfor +1.
     return {"status": "ok", "wakeup": record,
+            "gateway": gateway_result,
             "bookinger_seneste_doegn": i_doegnet + 1,
             "loft_pr_samtale_pr_doegn": _MAX_PR_SAMTALE_PR_DOEGN}
 
@@ -439,24 +480,28 @@ def bookinger_seneste_doegn(
     return n
 
 
-def due_wakeups(*, include_fired_unconsumed: bool = True) -> list[dict[str, Any]]:
+def due_wakeups(
+    *,
+    include_fired_unconsumed: bool = True,
+    scope: Any = None,
+) -> list[dict[str, Any]]:
     """Return wakeups whose fire_at has passed and not yet consumed.
 
-    Laas (17/10-2026): funktionen MUTERER — den flytter forfaldne fra 'pending'
-    til 'fired' — saa den er en skrive-sti, ikke en laesesti. Den kaldes
-    samtidig fra `self_wakeup_section` (hver prompt-bygning) og fra
-    dispatcheren, i to processer, saa uden laasen kunne den ene skrive sin
-    gamle liste tilbage over den andens.
-
-    Den laasefri vej er derfor kun for det normale tilfaelde: intet er
-    forfaldent, intet skal skrives, og et laes er harmloest. Er der noget der
-    SKAL flyttes, tages laasen, og baade laesning og skrivning sker indeni.
+    When `scope` is provided, only records bound to that exact `InboxScope` are
+    advanced or returned so one tab's prompt build never mutates or reads
+    another scope's records.
     """
     now_iso = datetime.now(UTC).isoformat()
+    if scope is not None:
+        from core.services.self_wakeup_inbox_adapter import record_matches_scope
+        _in_scope = lambda rec: record_matches_scope(rec, scope)
+    else:
+        _in_scope = lambda _rec: True
 
     def _forfaldent(records: list[dict[str, Any]]) -> bool:
         return any(
-            str(r.get("status") or "") == "pending"
+            _in_scope(r)
+            and str(r.get("status") or "") == "pending"
             and str(r.get("fire_at", "")) <= now_iso
             for r in records
         )
@@ -464,7 +509,10 @@ def due_wakeups(*, include_fired_unconsumed: bool = True) -> list[dict[str, Any]
     def _fyrede(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not include_fired_unconsumed:
             return []
-        return [r for r in records if str(r.get("status") or "") == "fired"]
+        return [
+            r for r in records
+            if _in_scope(r) and str(r.get("status") or "") == "fired"
+        ]
 
     peek = _load()
     if not _forfaldent(peek):
@@ -478,15 +526,13 @@ def due_wakeups(*, include_fired_unconsumed: bool = True) -> list[dict[str, Any]
             records = _load()
             changed = False
             for r in records:
+                if not _in_scope(r):
+                    continue
                 status = str(r.get("status") or "")
                 if status == "pending" and str(r.get("fire_at", "")) <= now_iso:
                     r["status"] = "fired"
                     r["fired_at"] = now_iso
                     changed = True
-                    # Begivenheden SAMLES, ikke udgivet her: en udgivelse inde i
-                    # laasen holder en cross-process flock mens eventbus-arbejde
-                    # koerer, og en langsom abonnent ville blokere den anden
-                    # proces' skrivning.
                     begivenheder.append(
                         {"wakeup_id": r.get("wakeup_id"),
                          "reason": str(r.get("reason", ""))[:80]}
@@ -497,9 +543,6 @@ def due_wakeups(*, include_fired_unconsumed: bool = True) -> list[dict[str, Any]
             if changed:
                 _save(records)
     except _StateUnreadable:
-        # En LAESER maa ikke do af et korrupt lager — den faar det den kan se.
-        # Skrive-stierne naegter (se `_sikker_skrivning`); her er der intet at
-        # skrive, saa vi falder tilbage til det vi laeste uden laas.
         return _fyrede(peek)
 
     for ev in begivenheder:
@@ -507,40 +550,23 @@ def due_wakeups(*, include_fired_unconsumed: bool = True) -> list[dict[str, Any]
             from core.eventbus.bus import event_bus
             event_bus.publish("self_wakeup.fired", ev)
         except Exception:  # noqa: BLE001
-            # Eventbus er telemetri. En fejl der maa ikke vaelte fyringen —
-            # vaekningen er allerede gemt som 'fired' paa dette tidspunkt.
             pass
     return out
 
 
 def ventende_efter_skip() -> list[dict[str, Any]]:
-    """Fyrede vækninger som dispatcheren sprang over — klar til indbakken.
-
-    Bjørn 13/10-2026: «Så kør wakeup dispatch skip i indbak».
-
-    Dispatcheren springer en fyret vækning over når en tur kører i dens
-    session (`_active_turn_blocks`). For ét af afvisnings-årsagerne prøver den
-    den ALDRIG igen: `dispatch_skipped_reason` der starter med `user_active`
-    (karantænen efter Bjørns seneste besked, 600 s) får `continue` i
-    `wakeup_dispatcher.dispatch_due_wakeups`. Uden dette led stod en sådan
-    vækning derfor kun i awareness — og en vækning der venter på en tur der
-    aldrig kommer, forsvinder uden et varigt hjem.
-
-    Indbakken er det hjem. Posten findes ALLEREDE fra bookingen
-    (`schedule_self_wakeup` registrerer den), den gater ikke i praksis, og
-    `inbox_idle_waker` kan løfte den når intet kører.
-
-    `dispatched` holdes ude med vilje: en vækning der BLEV dispatchet i et
-    senere tick (fordi afvisningen ikke var `user_active`) har stadig sit
-    `dispatch_skipped`-flag stående. Uden dette led ville vækkeren starte et
-    run oveni det dispatcheren allerede havde startet — præcis den dublet vi
-    fjerner.
-    """
+    """Fyrede vækninger som dispatcheren sprang over — klar til indbakken."""
     out: list[dict[str, Any]] = []
     for r in _load():
         if str(r.get("status") or "") != "fired":
             continue
-        if not r.get("dispatch_skipped") or r.get("dispatched"):
+        if (
+            not r.get("dispatch_skipped")
+            or r.get("dispatched")
+            or r.get("m1_accepted")
+            or r.get("m1_terminal")
+            or r.get("gateway_parked")
+        ):
             continue
         out.append(r)
     return out
@@ -601,30 +627,41 @@ def direktiv_for(record: dict[str, Any]) -> str:
 
 
 def mark_wakeup_consumed(wakeup_id: str) -> dict[str, Any]:
-    """Clear a fired wakeup once Jarvis has acted on it."""
+    """Clear a fired wakeup in the caller's exact authenticated scope."""
+    from core.services.self_wakeup_inbox_adapter import (
+        active_canonical_claim_reason,
+        capture_current_scope_strict,
+        record_matches_scope,
+    )
     try:
         with med_laas(_STATE_KEY):
             _sikker_skrivning()
+            scope = capture_current_scope_strict()
+            if scope is None:
+                return {
+                    "status": "error",
+                    "error": "authenticated session scope required",
+                    "reason": "invalid_scope",
+                }
             records = _load()
             record = next((r for r in records if r.get("wakeup_id") == wakeup_id), None)
             if record is None:
                 return {"status": "error", "error": "wakeup not found"}
+            if not record_matches_scope(record, scope):
+                return {
+                    "status": "error",
+                    "error": "wakeup not found in current scope",
+                    "reason": "scope_mismatch",
+                }
+            active_claim = active_canonical_claim_reason(record)
+            if active_claim is not None:
+                claim_reason, claim_detail = active_claim
+                return {
+                    "status": "error",
+                    "reason": claim_reason,
+                    "error": f"cannot manually consume wakeup ({claim_detail})",
+                }
             status = str(record.get("status") or "")
-            # Kilden kan være ALLEREDE terminal. At kvittere den igen er en no-op,
-            # ikke en fejl — og forskellen er hele sagen.
-            #
-            # `_luk_kilden` i `inbox_state` accepterer «already» som succes og lader
-            # den durable afgørelse lukke rækken. Et «error» gør det modsatte: rækken
-            # bliver stående `aaben` med `kraever_handling=1`, og så gater posten
-            # permanent — og vejen ud går gennem det værktøj gaten blokerer.
-            #
-            # Målt live 4/10-2026: `inbox_done(wake-558ac30db3)` → «status=consumed,
-            # can't consume», mens rækken stod åben og gatede alt `bash`. Samme form
-            # efter `cancel_wakeup` på `wake-99ac19041a`: annulleringen lukkede
-            # vækningen, ikke dens durable række.
-            #
-            # `drop` rammes ikke — den kalder ikke kilden, den afgør rækken direkte.
-            # Det er derfor `inbox_drop` virkede hvor `inbox_done` nægtede.
             if status in ("consumed", "cancelled"):
                 return {"status": "already", "wakeup_id": wakeup_id, "tilstand": status}
             if status not in ("pending", "fired"):
@@ -632,39 +669,28 @@ def mark_wakeup_consumed(wakeup_id: str) -> dict[str, Any]:
             was_fired = status == "fired"
             record["status"] = "consumed"
             record["consumed_at"] = datetime.now(UTC).isoformat()
-            # 12/9-2026: luk den sidste stille kant. Dispatcheren filtrerer på
-            # status=='fired', så en FYRET wakeup der kvitteres før næste tick (60 s)
-            # er usynlig for den: hverken `dispatched` eller `dispatch_skipped` nåede
-            # at blive sat, og recorden stod tavs. Instruktionerne overlevede
-            # (awareness bar dem), men sporet manglede. Vi skriver det HER, hvor vi
-            # ved at den fyrede ubehandlet — så `list_self_wakeups` kan skelne
-            # «kørte» / «afvist» / «nåede aldrig frem».
             if (was_fired and not record.get("dispatched")
                     and not record.get("dispatch_skipped")):
                 record["consumed_without_dispatch"] = True
                 record["consumed_without_dispatch_reason"] = "consumed_before_dispatch_tick"
             _save(records)
-    except _StateUnreadable as exc:  # bliver et SYNLIGT fejlsvar til kalderen
+    except _StateUnreadable as exc:
         return {"status": "error", "error": str(exc)}
     try:
         from core.eventbus.bus import event_bus
         event_bus.publish("self_wakeup.consumed", {"wakeup_id": wakeup_id})
     except Exception:  # noqa: BLE001
-        # Eventbus er telemetri — kvitteringen er allerede gemt paa dette punkt.
         pass
     return {"status": "ok", "wakeup_id": wakeup_id}
 
 
 def add_wakeup_extra(wakeup_id: str, extra: str) -> dict[str, Any]:
-    """Læg en tilføjelse på en booket wakeup — så den følger med i noten.
-
-    Bjørns vane (12/9-2026): han skriver ofte en ekstra besked lige efter en
-    tur. Den hører til wakeup'en, ikke kun turen. Vi APPENDER frem for at
-    overskrive, så flere tilføjelser samler sig i rækkefølge.
-
-    Virker på både 'pending' og 'fired' — en tilføjelse kan komme efter
-    fyre-tidspunktet, men før wakeup'en er kvitteret.
-    """
+    """Append an extra note to a wakeup in the caller's exact authenticated scope."""
+    from core.services.self_wakeup_inbox_adapter import (
+        capture_current_scope_strict,
+        record_matches_scope,
+        verify_record_fresh_authority,
+    )
     extra = (extra or "").strip()
     if not extra:
         return {"status": "error", "error": "extra is required"}
@@ -672,10 +698,34 @@ def add_wakeup_extra(wakeup_id: str, extra: str) -> dict[str, Any]:
     try:
         with med_laas(_STATE_KEY):
             _sikker_skrivning()
+            scope = capture_current_scope_strict()
+            if scope is None:
+                return {
+                    "status": "error",
+                    "error": "authenticated session scope required",
+                    "reason": "invalid_scope",
+                }
             records = _load()
             record = next((r for r in records if r.get("wakeup_id") == wakeup_id), None)
             if record is None:
                 return {"status": "error", "error": "wakeup not found"}
+            if not record_matches_scope(record, scope):
+                return {
+                    "status": "error",
+                    "error": "wakeup not found in current scope",
+                    "reason": "scope_mismatch",
+                }
+            ok_auth, auth_reason = verify_record_fresh_authority(
+                record,
+                require_due=False,
+                require_wake_allowed=False,
+            )
+            if not ok_auth:
+                return {
+                    "status": "error",
+                    "reason": auth_reason,
+                    "error": f"cannot add extra to wakeup ({auth_reason})",
+                }
             if record.get("status") not in ("pending", "fired"):
                 return {
                     "status": "error",
@@ -687,36 +737,196 @@ def add_wakeup_extra(wakeup_id: str, extra: str) -> dict[str, Any]:
             record["extra_updated_at"] = datetime.now(UTC).isoformat()
             gemt_extra = record["extra"]
             _save(records)
-    except _StateUnreadable as exc:  # bliver et SYNLIGT fejlsvar til kalderen
+    except _StateUnreadable as exc:
         return {"status": "error", "error": str(exc)}
     return {"status": "ok", "wakeup_id": wakeup_id, "extra": gemt_extra}
 
 
 def cancel_wakeup(wakeup_id: str) -> dict[str, Any]:
-    """Cancel a pending wakeup before it fires."""
+    """Cancel a pending wakeup in the caller's exact authenticated scope."""
+    from core.services.self_wakeup_inbox_adapter import (
+        active_canonical_claim_reason,
+        capture_current_scope_strict,
+        record_matches_scope,
+    )
     try:
         with med_laas(_STATE_KEY):
             _sikker_skrivning()
+            scope = capture_current_scope_strict()
+            if scope is None:
+                return {
+                    "status": "error",
+                    "error": "authenticated session scope required",
+                    "reason": "invalid_scope",
+                }
             records = _load()
             record = next((r for r in records if r.get("wakeup_id") == wakeup_id), None)
             if record is None:
                 return {"status": "error", "error": "wakeup not found"}
-            if record.get("status") != "pending":
+            if not record_matches_scope(record, scope):
+                return {
+                    "status": "error",
+                    "error": "wakeup not found in current scope",
+                    "reason": "scope_mismatch",
+                }
+            active_claim = active_canonical_claim_reason(record)
+            if active_claim is not None:
+                _claim_reason, claim_detail = active_claim
+                return {
+                    "status": "error",
+                    "reason": "active_run_cancel_unsupported",
+                    "error": (
+                        f"cannot cancel wakeup ({claim_detail}); "
+                        "active run stop is unsupported"
+                    ),
+                }
+            if record.get("status") != "pending" or record.get("m1_accepted"):
                 return {
                     "status": "error",
                     "error": f"can't cancel wakeup with status={record.get('status')}",
                 }
             record["status"] = "cancelled"
+            record["cancelled_at"] = datetime.now(UTC).isoformat()
             _save(records)
-    except _StateUnreadable as exc:  # bliver et SYNLIGT fejlsvar til kalderen
+    except _StateUnreadable as exc:
         return {"status": "error", "error": str(exc)}
     try:
         from core.eventbus.bus import event_bus
         event_bus.publish("self_wakeup.cancelled", {"wakeup_id": wakeup_id})
     except Exception:  # noqa: BLE001
-        # Eventbus er telemetri — annulleringen er allerede gemt paa dette punkt.
         pass
     return {"status": "ok", "wakeup_id": wakeup_id}
+
+
+def marker_gateway_handoff(
+    wakeup_id: str,
+    *,
+    registered: bool,
+    status: str = "",
+    reason: str = "",
+    parked: bool = False,
+    begin_due_notify: bool = False,
+) -> dict[str, Any]:
+    """Record canonical gateway registration/parking state under med_laas.
+
+    Gateway registration is distinct from M1 acceptance/dispatch/terminal
+    settlement: this helper never sets `dispatched=True`, `m1_accepted`, or
+    `status='consumed'`. When `begin_due_notify=True`, it atomically verifies
+    fresh fired status + fresh role/scope under `med_laas` and marks
+    `due_notify_status='attempting'` WITHOUT setting `due_notified_at` until
+    actual delivery succeeds via `record_due_notify_result`.
+    """
+    from core.services.self_wakeup_inbox_adapter import verify_record_fresh_authority
+
+    should_notify = False
+    try:
+        with med_laas(_STATE_KEY):
+            _sikker_skrivning()
+            records = _load()
+            record = next(
+                (r for r in records if r.get("wakeup_id") == wakeup_id), None
+            )
+            if record is None:
+                return {"status": "error", "error": "wakeup not found"}
+            rec_status = str(record.get("status") or "")
+            if begin_due_notify and rec_status != "fired":
+                return {"status": "no-op", "wakeup_id": wakeup_id, "tilstand": rec_status}
+            if rec_status not in ("pending", "fired") or record.get("m1_terminal"):
+                return {"status": "no-op", "wakeup_id": wakeup_id, "tilstand": rec_status}
+            now_iso = datetime.now(UTC).isoformat()
+            if parked:
+                record["gateway_parked"] = True
+                record["gateway_parked_at"] = now_iso
+                record["gateway_status"] = status or "parked"
+                record["gateway_reason"] = reason or "parked"
+                _save(records)
+                return {
+                    "status": "ok",
+                    "wakeup_id": wakeup_id,
+                    "parked": True,
+                    "should_notify": False,
+                }
+            if begin_due_notify:
+                ok_auth, auth_reason = verify_record_fresh_authority(record)
+                if not ok_auth:
+                    record["gateway_parked"] = True
+                    record["gateway_parked_at"] = now_iso
+                    record["gateway_status"] = "parked"
+                    record["gateway_reason"] = auth_reason
+                    _save(records)
+                    return {
+                        "status": "denied",
+                        "wakeup_id": wakeup_id,
+                        "reason": auth_reason,
+                        "should_notify": False,
+                    }
+            if registered:
+                if not record.get("gateway_registered"):
+                    record["gateway_registered"] = True
+                    record["gateway_registered_at"] = now_iso
+                record["gateway_status"] = status or "queued"
+                record["gateway_reason"] = reason
+            if begin_due_notify:
+                prev_notify = str(record.get("due_notify_status") or "")
+                if not prev_notify and not record.get("due_notified_at"):
+                    record["due_notify_status"] = "attempting"
+                    record["due_notify_attempt_at"] = now_iso
+                    record["due_notify_error"] = ""
+                    should_notify = True
+            _save(records)
+    except _StateUnreadable as exc:
+        return {"status": "error", "error": str(exc)}
+    return {
+        "status": "ok",
+        "wakeup_id": wakeup_id,
+        "should_notify": should_notify,
+    }
+
+
+def record_due_notify_result(
+    wakeup_id: str,
+    *,
+    status: str,
+    reason: str = "",
+    target: dict[str, Any] | None = None,
+    park_unsupported: bool = False,
+) -> dict[str, Any]:
+    """Persist truthful post-effect due-notification outcome under med_laas.
+
+    Only `status='delivered'` sets `due_notified_at`. Failed or unsupported
+    attempts record truthful `due_notify_status` and leave `due_notified_at`
+    as `None` so failed deliveries are never reported as delivered.
+    """
+    norm = str(status or "").strip().lower()
+    if norm not in {"delivered", "failed", "unsupported", "unknown"}:
+        norm = "unknown"
+    try:
+        with med_laas(_STATE_KEY):
+            _sikker_skrivning()
+            records = _load()
+            record = next(
+                (r for r in records if r.get("wakeup_id") == wakeup_id), None
+            )
+            if record is None:
+                return {"status": "error", "error": "wakeup not found"}
+            now_iso = datetime.now(UTC).isoformat()
+            record["due_notify_status"] = norm
+            if norm == "delivered":
+                record["due_notified_at"] = now_iso
+                record["due_notify_error"] = ""
+                record["due_notify_target"] = dict(target or {})
+            else:
+                record["due_notified_at"] = None
+                record["due_notify_error"] = str(reason or norm)[:200]
+                if norm == "unsupported" and park_unsupported:
+                    record["gateway_parked"] = True
+                    record["gateway_parked_at"] = now_iso
+                    record["gateway_status"] = "parked"
+                    record["gateway_reason"] = str(reason or "unsupported_external_delivery")[:200]
+            _save(records)
+    except _StateUnreadable as exc:
+        return {"status": "error", "error": str(exc)}
+    return {"status": "ok", "wakeup_id": wakeup_id, "due_notify_status": norm}
 
 
 def marker_dispatch(
@@ -725,20 +935,18 @@ def marker_dispatch(
     dispatched: bool,
     skip_reason: str = "",
 ) -> dict[str, Any]:
-    """Skriv dispatch-markøren på ÉN vækning — under lås, med det samme.
+    """Legacy compatibility wrapper for skip markers; never marks M1 accepted.
 
-    Hvorfor den findes (17/10-2026): dispatcheren læste HELE filen ind i et
-    snapshot, startede autonome runs inde i løkken (sekunder til minutter) og
-    skrev hele snapshotet tilbage til sidst. Alt den anden proces skrev i det
-    vindue blev overskrevet — hele filen, hver gang. Målt: `wake-cf45dfee74`
-    fandtes 11 gange i `events` og nul gange i lageret.
-
-    Vinduet er nu ét opslag pr. vækning i stedet for hele løkken.
-
-    Skriver KUN hvis vækningen stadig er 'fired'. Er den kvitteret eller
-    annulleret imens, ville et dispatch-flag modsige `consumed_without_dispatch`
-    — som netop findes for at kunne sige «nåede aldrig frem».
+    M1 acceptance (`dispatched=True` + `m1_accepted`) is exclusively committed
+    by `self_wakeup_inbox_adapter.source_event(post, 'accepted')` with a fresh
+    durable M1 claim.
     """
+    if dispatched:
+        return {
+            "status": "error",
+            "error": "dispatched state requires verified M1 accepted lifecycle callback",
+            "reason": "m1_claim_required",
+        }
     try:
         with med_laas(_STATE_KEY):
             _sikker_skrivning()
@@ -751,37 +959,21 @@ def marker_dispatch(
             status = str(record.get("status") or "")
             if status != "fired":
                 return {"status": "no-op", "wakeup_id": wakeup_id, "tilstand": status}
-            if dispatched:
-                if record.get("dispatched"):
-                    return {
-                        "status": "no-op",
-                        "wakeup_id": wakeup_id,
-                        "tilstand": "allerede_dispatchet",
-                    }
-                record["dispatched"] = True
-                record["dispatched_at"] = datetime.now(UTC).isoformat()
-            else:
-                record["dispatch_skipped"] = True
-                record["dispatch_skipped_at"] = datetime.now(UTC).isoformat()
-                record["dispatch_skipped_reason"] = skip_reason or "unknown"
+            record["dispatch_skipped"] = True
+            record["dispatch_skipped_at"] = datetime.now(UTC).isoformat()
+            record["dispatch_skipped_reason"] = skip_reason or "unknown"
             _save(records)
-    except _StateUnreadable as exc:  # bliver et SYNLIGT fejlsvar til kalderen
+    except _StateUnreadable as exc:
         return {"status": "error", "error": str(exc)}
     return {"status": "ok", "wakeup_id": wakeup_id}
 
 
 def forfaldne_ider() -> set[str]:
-    """Id'erne dispatcheren skal tage nu: forfaldne `pending` og `fired` uden afleveringsspor.
-
-    Billigt opslag til vækker-tråden (`wakeup_ticker`): et enkelt JSON-læs, ingen skrivning
-    og ingen lås. Sprungne vækninger (`dispatch_skipped`) hører til den durable indbakkevej
-    og tæller ikke — dem må tråden ikke blive ved med at samle op. Kan lageret ikke læses,
-    er der «intet forfaldent»: tråden skal overleve en læsefejl og prøve igen næste tik.
-    """
+    """Id'erne dispatcheren skal tage nu: forfaldne `pending` og `fired` uden handoff."""
     now_iso = datetime.now(UTC).isoformat()
     try:
         records = _load()
-    except Exception:  # noqa: BLE001 — se docstringen
+    except Exception:  # noqa: BLE001
         return set()
     ud: set[str] = set()
     for r in records:
@@ -791,32 +983,49 @@ def forfaldne_ider() -> set[str]:
             continue
         if status == "pending" and str(r.get("fire_at", "")) <= now_iso:
             ud.add(wid)
-        elif status == "fired" and not r.get("dispatched") and not r.get("dispatch_skipped"):
+        elif (
+            status == "fired"
+            and not r.get("dispatched")
+            and not r.get("dispatch_skipped")
+            and not r.get("gateway_parked")
+            and not r.get("m1_accepted")
+            and not r.get("m1_terminal")
+            and not (
+                r.get("gateway_registered")
+                and (
+                    r.get("due_notified_at")
+                    or str(r.get("due_notify_status") or "")
+                    in {"delivered", "attempting", "failed", "unsupported", "unknown"}
+                )
+            )
+        ):
             ud.add(wid)
     return ud
 
 
 def er_stadig_fyret(wakeup_id: str) -> bool:
-    """Står vækningen STADIG som `fired` i lageret — altså hverken kvitteret eller annulleret?
-
-    Dispatcheren arbejder på et snapshot, og et heartbeat-tick midt i løkken kan tage
-    minutter (målt 2 min 37 s, 12/11-2026). Kvitteres vækningen imens, må den ikke
-    afleveres bagefter: det vækker Jarvis til en opgave han allerede har løst.
-
-    Fail-open: kan lageret ikke læses, svarer vi `True`. En vækning må ikke forsvinde
-    på en læsefejl — samme retning som resten af dispatcheren.
-    """
+    """Står vækningen STADIG som `fired` (uden terminal afgørelse) i lageret?"""
     try:
         for r in _load():
             if r.get("wakeup_id") == wakeup_id:
-                return str(r.get("status") or "") == "fired"
-    except Exception:  # noqa: BLE001 — se docstringen
-        return True
-    return True   # ukendt id: ikke vores sag at afvise her
+                return (
+                    str(r.get("status") or "") == "fired"
+                    and not r.get("m1_terminal")
+                )
+    except Exception:  # noqa: BLE001
+        return False
+    return False
 
 
 def list_wakeups(*, status: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
-    records = _load()
+    from core.services.self_wakeup_inbox_adapter import (
+        capture_current_scope_strict,
+        record_matches_scope,
+    )
+    scope = capture_current_scope_strict()
+    if scope is None:
+        return []
+    records = [r for r in _load() if record_matches_scope(r, scope)]
     if status:
         records = [r for r in records if r.get("status") == status]
     records.sort(key=lambda r: str(r.get("scheduled_at", "")), reverse=True)
@@ -870,6 +1079,21 @@ def cleanup_old_wakeups(
                                 continue
                         except (ValueError, TypeError):
                             pass
+                elif status in ("failed", "interrupted", "parked"):
+                    term_ref = (
+                        r.get("failed_at")
+                        or r.get("held_at")
+                        or r.get("scheduled_at")
+                        or ""
+                    )
+                    if term_ref:
+                        try:
+                            age = (now - datetime.fromisoformat(term_ref)).total_seconds() / 3600
+                            if age >= cancelled_age_hours:
+                                removed += 1
+                                continue
+                        except (ValueError, TypeError):
+                            pass
                 elif status == "fired" and not r.get("consumed_at"):
                     fired_at = r.get("fired_at") or ""
                     if fired_at:
@@ -901,52 +1125,47 @@ def tick_wakeup_cleanup() -> dict[str, int]:
 
 
 def _kun_denne_samtale(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """De fyrede vækninger der hører til den AKTUELLE samtale — eller til ingen.
+    """Filter wakeups strictly to the current authenticated Chat/Code InboxScope.
 
-    Målt 16/10-2026: en vækning booket fra samtale X (`wake-0352149b73`,
-    `session_id=chat-f6b595cd…`) dukkede op i awareness i samtale Y, fordi
-    Bjørn skrev sin næste besked dér. Svaret landede i Y — ikke i den samtale
-    vækningen pegede på, og som stod stille fra 16:55 til 17:18. Fra hans side
-    så det ud som om jeg ikke kom tilbage, mens arbejdet var gjort et andet
-    sted. Awareness-sektionen filtrerede ikke: den viste ALLE fyrede vækninger,
-    uanset hjem.
-
-    Dispatcheren (`wakeup_dispatcher.pick_wakeup_run_target`) leverer allerede
-    til vækningens eget hjem. Awareness i en FREMMED samtale stjal svaret fra
-    den. Reglen her spejler dispatcherens: hjemmet bestemmer.
-
-      * `session_id` sat og lig den aktuelle → vises.
-      * `session_id` sat og en ANDEN samtale → SKJULES. Dens eget hjem får
-        den; at vise den her ville flytte svaret væk fra det sted nogen venter.
-      * `session_id` tom (booket uden samtale-kontekst) → vises overalt. Den
-        har intet sted at vente, og at skjule den ville gøre den usynlig for
-        alle — værre end den støj den skulle undgå.
-      * Aktuel samtale ukendt (`""`, fx heartbeat) → ALT vises. Vi kan ikke
-        afgøre hjemmet, og en filtrering på et gæt er værre end ingen.
+    Legacy unbound records, foreign sessions, other tabs, expired records, and
+    unauthenticated contexts never surface.
     """
-    from core.identity.workspace_context import current_session_id
+    from core.services.self_wakeup_inbox_adapter import (
+        capture_current_scope_strict,
+        is_record_expired,
+        record_matches_scope,
+    )
 
-    sid = str(current_session_id() or "").strip()
-    if not sid:
-        return records
-    ud: list[dict[str, Any]] = []
-    for r in records:
-        rsid = str(r.get("session_id") or "").strip()
-        if not rsid or rsid == sid:
-            ud.append(r)
-    return ud
+    scope = capture_current_scope_strict()
+    if scope is None:
+        return []
+    return [
+        r for r in records
+        if record_matches_scope(r, scope)
+        and not is_record_expired(r)
+        and not r.get("m1_terminal")
+    ]
 
 
 def self_wakeup_section() -> str | None:
-    """Awareness section showing fired-but-not-consumed wakeups.
+    """Awareness section showing fired-but-not-consumed wakeups for current scope."""
+    from core.services.self_wakeup_inbox_adapter import (
+        capture_current_scope_strict,
+        is_record_expired,
+        record_matches_scope,
+    )
 
-    KUN dem der hører til DENNE samtale — se `_kun_denne_samtale`. En vækning
-    der peger på en anden samtale vises ikke her; dens svar hører der, og
-    dispatcheren leverer det dertil.
-    """
-    fired = due_wakeups(include_fired_unconsumed=True)
-    fired = [r for r in fired if str(r.get("status") or "") == "fired"]
-    fired = _kun_denne_samtale(fired)
+    scope = capture_current_scope_strict()
+    if scope is None:
+        return None
+    fired = due_wakeups(include_fired_unconsumed=True, scope=scope)
+    fired = [
+        r for r in fired
+        if str(r.get("status") or "") == "fired"
+        and record_matches_scope(r, scope)
+        and not is_record_expired(r)
+        and not r.get("m1_terminal")
+    ]
     if not fired:
         return None
     lines = [f"⏰ Du planlagde {len(fired)} self-wakeup(s) der nu er klar:"]
@@ -955,10 +1174,6 @@ def self_wakeup_section() -> str | None:
         prompt = str(r.get("prompt", ""))[:200]
         reason = str(r.get("reason", ""))
         reason_part = f" ({reason})" if reason else ""
-        # 12/9-2026: skeln «dispatchet af sig selv» fra «faldt tilbage til
-        # awareness fordi du var aktiv». Uden dette står begge som 'fired',
-        # og Jarvis kan ikke se om mekanismen kørte (målt: wake-d07eaea13d
-        # fyrede midt i en aktiv tur, uden dispatched-flag, uden forklaring).
         skip_part = ""
         if r.get("dispatch_skipped"):
             skip_part = (
@@ -973,18 +1188,8 @@ def self_wakeup_section() -> str | None:
         "Når du har handlet på en af dem, brug `mark_wakeup_consumed(wakeup_id)` "
         "så den ikke gentager sig i din awareness."
     )
-    # Kaeden skal vaere synlig HER — det er her du beslutter om du booker en ny.
-    # Et loft der rammer uden varsel er ikke en hjaelp. Taelles kun op naar den
-    # er halvvejs, saa den ikke stoejer i det normale tilfaelde (p90 er 4/time,
-    # og normalen topper ved 12 pr. doegn).
-    # Ingen try her, med vilje. `current_session_id()` giver "" naar
-    # ContextVar'en er vaek, og `_load()` falder tilbage til [] paa en
-    # oedelagt fil — begge faldene er paa plads NEDENFOR. En except her kunne
-    # aldrig fyre af den grund jeg foerst skrev, og saa var fejlen blevet en
-    # vaerdi jeg ikke kunne skelne fra et lovligt svar.
-    from core.identity.workspace_context import current_session_id
-    _sid = str(current_session_id() or "")
-    _n = bookinger_seneste_doegn(_load(), _sid) if _sid else 0
+    scoped_all = [r for r in _load() if record_matches_scope(r, scope)]
+    _n = bookinger_seneste_doegn(scoped_all, scope.session_id)
     if _n >= _MAX_PR_SAMTALE_PR_DOEGN // 2:
         lines.append(
             f"⚠️ Du har booket {_n} wakeups i DENNE samtale det seneste døgn "
@@ -1028,17 +1233,22 @@ def _exec_schedule_self_wakeup(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _exec_list_self_wakeups(args: dict[str, Any]) -> dict[str, Any]:
+    from core.services.self_wakeup_inbox_adapter import capture_current_scope_strict
     from core.util.timezone import dk_label
-    wakeups = list_wakeups(
-        status=args.get("status"),
-        limit=int(args.get("limit") or 30),
-    )
-    # `fire_at_dk` er en VISNINGS-kolonne, ikke en ændring af posten: den
-    # rå `fire_at` bliver stående, fordi det er den værdi fyringen sammenligner
-    # med. Uden den danske label skulle jeg regne UTC om i hovedet hver gang —
-    # det var hele anledningen (Bjørn 8/11-2026).
-    for w in wakeups:
-        w["fire_at_dk"] = dk_label(str(w.get("fire_at") or ""))
+    if capture_current_scope_strict() is None:
+        return {
+            "status": "error",
+            "error": "authenticated session scope required",
+            "reason": "invalid_scope",
+            "wakeups": [],
+        }
+    wakeups = [
+        {**w, "fire_at_dk": dk_label(str(w.get("fire_at") or ""))}
+        for w in list_wakeups(
+            status=args.get("status"),
+            limit=int(args.get("limit") or 30),
+        )
+    ]
     return {
         "status": "ok",
         "wakeups": wakeups,

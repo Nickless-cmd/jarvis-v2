@@ -555,23 +555,24 @@ def _acknowledge_results(owner: str, assignment_id: str) -> int:
 
 
 def acknowledge(owner_user_id: str, assignment_id: str) -> dict[str, Any]:
-    """Kvitter en TERMINAL assignment. En aaben (inkl. ``outcome_unknown``) kan ikke kvitteres vaek - den skal
-    afgoeres; ellers kunne en kvittering skjule en uafklaret skrivning."""
+    """Kvitter en TERMINAL assignment i det aktuelt autentificerede code-scope.
+
+    Videresender til den dedikerede atomiske M4-kvitteringsvej, saa direkte
+    engine/UI-kald haandhaever samme scope-, kilde- og outbox-kontrakt som
+    `inbox_ack(id)`."""
+    from core.services import inbox_binding
+    from core.services.agent_result_inbox_adapter import acknowledge_agent_result
+
     owner = _clean_owner(owner_user_id)
-    row = _conn().execute("SELECT status FROM agent_assignments WHERE assignment_id=? AND owner_user_id=?",
-                          (assignment_id, owner or "\0")).fetchone() if owner else None
-    if row is None:
-        return {"status": "error", "code": "INVALID_SCOPE", "error": "ukendt assignment",
+    scope = inbox_binding.capture_authenticated_scope()
+    if not owner or scope is None or inbox_binding.canonical_owner(owner) != scope.owner_id:
+        return {"status": "error", "code": "INVALID_SCOPE",
+                "error": "autentificeret scope matcher ikke ejer",
                 "contract_version": CONTRACT_VERSION}
-    if row["status"] not in ASSIGNMENT_TERMINAL:
-        return {"status": "error", "code": "INVALID_TRANSITION", "error": "kun et afsluttet assignment kan kvitteres",
-                "contract_version": CONTRACT_VERSION}
-    ok = feed_db.acknowledge(owner_user_id=owner, ref_kind="agent", ref_id=assignment_id)
-    # To kvitteringer, ikke én: feed-referencen styrer kortet, outboxen styrer ``unprocessed``.
-    _acknowledge_results(owner, assignment_id)
-    invalidate_feed_cache(owner)
-    return {"status": "ok" if ok else "error", "acknowledged": ok, "assignment_id": assignment_id,
-            "contract_version": CONTRACT_VERSION}
+    res = acknowledge_agent_result(assignment_id)
+    if res.get("status") == "ok":
+        invalidate_feed_cache(scope.owner_id)
+    return res
 
 
 # --- handlinger (genbruger de eksisterende service-funktioner) ------------------------------------------

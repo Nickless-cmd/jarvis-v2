@@ -143,7 +143,7 @@ def test_escalate_then_ack_stops(monkeypatch):
     assert len(sent["desk"]) == 1 and sent["fcm"] == []
     nr._escalate("nid-1")
     assert len(sent["fcm"]) == 1 and sent["fcm"][0][0] == "mob"
-    nr.ack("nid-1")
+    assert nr.ack("nid-1", "bjorn") is True
     assert "nid-1" not in nr._PENDING
     nr._escalate("nid-1")  # no-op efter ack
     assert len(sent["fcm"]) == 1

@@ -1,38 +1,4 @@
-"""Owner-only Nexus inbox routine with idle wakeup (side-7b1253fb8d).
-
-This is a LAYER over what exists, not a scheduler: the poller in
-`scheduled_tasks` (already ticking `inbox_idle_waker`), the session inbox
-(`db_inbox`), the waker's guards (`_noget_koerer`, `_session_er_aktiv`,
-`_start_run` with its cross-process lease) and `nexus_attention` (assessment
-and the one close path, `afslut_forpligtelsesfrie`).
-
-Two entry points share ONE function, `behandl_ventende`:
-
-* event-driven  — `inbox_idle_waker.vaek_paa_aabne_poster` (every poll)
-* periodic      — `periodisk_kontrol`, four local-time slots a day as a
-                  fallback; it also sweeps normal-priority messages the event
-                  path deliberately does not wake for.
-
-Hard rules (each has a test in `tests/test_nexus_inbox_routine.py`):
-
-1. Detecting waiting messages never activates a model (`registrer_ventende`).
-2. Processing happens only in an EXISTING, verified owner session, after
-   configurable inactivity. No session -> messages stay queued. No new chats,
-   no background model run as fallback.
-3. Never while something runs/streams/uses tools in the target session
-   (`_session_er_aktiv`); race safety = atomic per-post claim
-   (`db_inbox.noter_vaekning`) + the cross-process start lease in `_start_run`.
-   A refused start rolls the claim back (safe defer).
-4. All waiting messages go into ONE run with one combined directive.
-5. Four separate axes — delivered (`delivery_status`), read (`noter_laest`),
-   activated (the run), processed (`processing_status`, terminal). Only
-   `nexus_attention.afslut_forpligtelsesfrie(haandterede=...)` sets the last, and
-   only with evidence (a reply in the thread). A finished run alone is not proof.
-6. External content is DATA, never a mandate: the directive carries only the
-   labelled description, never the body, and states this explicitly.
-7. Loop protection: cooldown between runs + daily cap, persisted in runtime
-   state (survives restart); one wake per post via the shared claim trace.
-"""
+"""Register verified Nexus source occurrences; only the canonical inbox waker starts turns."""
 from __future__ import annotations
 
 import logging
@@ -121,32 +87,16 @@ def _ejer_bruger() -> str:
     try:
         from core.services import inbox_state
 
-        return str(inbox_state.normaliser_indbakke_bruger(inbox_state._ejer_id()) or "").strip()
+        from core.services.inbox_binding import canonical_owner
+        return canonical_owner(inbox_state._ejer_id())
     except Exception as exc:  # noqa: BLE001
         logger.warning("nexus_inbox_routine: owner unresolved: %s", exc)
         return ""
 
 
 def _ejer_session() -> str:
-    """An EXISTING session positively proven to be the owner's app session.
-
-    Never creates one. Fail closed: any doubt -> "" -> messages stay queued.
-    """
-    try:
-        from core.identity.owner_resolver import (
-            is_owner_app_session,
-            resolve_owner_app_session,
-            session_is_external_channel,
-        )
-
-        sid = str(resolve_owner_app_session() or "").strip()
-        if (not sid or sid.startswith("auto-") or session_is_external_channel(sid)
-                or not is_owner_app_session(sid)):
-            return ""
-        return sid
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("nexus_inbox_routine: owner session unresolved: %s", exc)
-        return ""
+    """Retired compatibility read: no latest/pinned session can confer authority."""
+    return ''
 
 
 def _inaktiv_i(minutter: float) -> bool:
@@ -226,54 +176,6 @@ def _direktiv(poster: list[dict[str, Any]]) -> str:
     )
 
 
-def _afregn_faktory(bruger_id: str, poster: list[dict[str, Any]], kilde: str):
-    ids = [str(p.get("kilde_id") or "") for p in poster]
-
-    def _afregn(*, outcome: str, visible_run_id: str = "", error: str = "", **_: Any) -> None:
-        from core.runtime import db_inbox
-        from core.services import nexus_attention, nexus_inbox
-
-        if str(outcome or "") != "completed":
-            # failed / interrupted: the work is not in. Roll the claim back so the
-            # messages return to the queue; the daily cap bounds the retries.
-            for kid in ids:
-                try:
-                    db_inbox.nulstil_vaekning(bruger_id=bruger_id, kilde_id=kid)
-                except Exception:  # noqa: BLE001
-                    pass
-            _trace("deferred", {"kilde": kilde, "ids": ids, "outcome": outcome,
-                                "run_id": visible_run_id, "error": str(error)[:200]})
-            return
-        lager = nexus_inbox._load()
-        bevis = {}
-        for kid in ids:
-            refs = (lager.get(kid) or {}).get("response_refs") or []
-            if refs:
-                bevis[kid] = f"svar i traad: {', '.join(str(r) for r in refs)[:150]} (run {visible_run_id})"
-        luk = nexus_attention.afslut_forpligtelsesfrie(haandterede=bevis) if bevis else {"lukket": 0}
-        for kid in bevis:
-            try:
-                from core.services.inbox_state import afslut_efter_run
-
-                afslut_efter_run(bruger_id, kid, udfald="completed", run_id=visible_run_id)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("nexus_inbox_routine: inbox settle %s failed: %s", kid, exc)
-        # A completed run is not proof that every claimed message was answered.
-        # Unanswered obligations stay pending and must become eligible again.
-        # Existing cooldown/daily-cap gates still bound subsequent attempts.
-        for kid in ids:
-            if kid not in bevis:
-                try:
-                    db_inbox.nulstil_vaekning(bruger_id=bruger_id, kilde_id=kid)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("nexus_inbox_routine: claim release %s failed: %s", kid, exc)
-        _trace("completed", {"kilde": kilde, "ids": ids, "run_id": visible_run_id,
-                             "behandlet": sorted(bevis), "uden_bevis": [k for k in ids if k not in bevis],
-                             "lukket": luk.get("lukket", 0)})
-
-    return _afregn
-
-
 def behandl_ventende(
     *, bruger_id: str, kilde: str = "event", alle: bool = False,
     start: Any = None,
@@ -290,94 +192,20 @@ def behandl_ventende(
 
 
 def _behandl(*, bruger_id: str, kilde: str, alle: bool, start: Any) -> dict[str, Any]:
-    from core.runtime import db_inbox
-    from core.services import inbox_idle_waker as waker
-
-    def _udsat(aarsag: str, **ekstra: Any) -> dict[str, Any]:
-        return {"status": "ok", "startet": 0, "aarsag": aarsag, **ekstra}
-
-    ejer = _ejer_bruger()
-    if not ejer:
-        return _udsat("ukendt_ejerskab")
-    if str(bruger_id or "").strip() != ejer:
-        return _udsat("ikke_ejer")
-
-    poster = registrer_ventende(ejer, alle=alle)
-    if not poster:
-        return _udsat("tom")
-    ids = [str(p.get("kilde_id") or "") for p in poster]
-
-    session = _ejer_session()
-    if not session:
-        _trace("queued", {"kilde": kilde, "ids": ids, "aarsag": "ingen_egnet_session"})
-        return _udsat("ingen_egnet_session", ventende=len(poster))
-
-    cfg = _config()
-    if not _inaktiv_i(cfg["idle_minutes"]):
-        return _udsat("ikke_inaktiv", ventende=len(poster))
-    if waker._noget_koerer() or waker._session_er_aktiv(session):
-        return _udsat("aktivt_run", ventende=len(poster))
-
-    nu = time.time()
-    state = _state()
-    if nu - float(state.get("last_start_ts") or 0.0) < cfg["cooldown_minutes"] * 60.0:
-        return _udsat("cooldown", ventende=len(poster))
-    taeller = int(state.get("count") or 0) if state.get("day") == _dag(nu) else 0
-    if taeller >= cfg["daily_cap"]:
-        return _udsat("dagsloft", ventende=len(poster))
-
-    # Atomic per-post claim = idempotency + race guard between concurrent callers.
-    claimet: list[dict[str, Any]] = []
-    for p in poster:
-        kid = str(p.get("kilde_id") or "")
-        try:
-            if db_inbox.noter_vaekning(bruger_id=ejer, kilde_id=kid, tur=_VAEKKET_AF).get("status") == "ok":
-                claimet.append(p)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("nexus_inbox_routine: claim %s failed: %s", kid, exc)
-    if not claimet:
-        return _udsat("allerede_claimet")
-
-    cids = [str(p.get("kilde_id") or "") for p in claimet]
-
-    def _rul_tilbage() -> None:
-        for kid in cids:
-            try:
-                db_inbox.nulstil_vaekning(bruger_id=ejer, kilde_id=kid)
-            except Exception:  # noqa: BLE001
-                pass
-
-    starter = start or waker._start_run
-    try:
-        startet = starter(
-            _direktiv(claimet), session_id=session, user_id=ejer, origin="nexus_inbox",
-            kilde_id=cids[0], kildetype="nexus", ekstra_kilde_ids=tuple(cids[1:]),
-            afregn=_afregn_faktory(ejer, claimet, kilde),
-        )
-    except Exception as exc:  # noqa: BLE001
-        _rul_tilbage()
-        logger.warning("nexus_inbox_routine: start failed: %s", exc)
-        return _udsat("startfejl")
-    if startet is False:  # lease/guard refused silently: defer safely
-        _rul_tilbage()
-        _trace("deferred", {"kilde": kilde, "ids": cids, "outcome": "start_afvist"})
-        return _udsat("start_afvist", ventende=len(cids))
-
-    state.update({"day": _dag(nu), "count": taeller + 1, "last_start_ts": nu,
-                  "last_kilde": kilde, "last_ids": cids})
-    try:
-        _save_state(state)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("nexus_inbox_routine: state not saved: %s", exc)
-    from core.services import nexus_attention
-
-    for kid in cids:  # axis "read": delivered to the model's context (unproven, not processed)
-        nexus_attention.noter_laest(kid)
-    _trace("started", {"kilde": kilde, "ids": cids, "session_id": session})
-    return {"status": "ok", "startet": 1, "antal": len(cids), "session_id": session}
-
-
-# ── periodic fallback ───────────────────────────────────────────────────────
+    from core.services import inbox_binding, nexus_inbox_adapter
+    owner = inbox_binding.canonical_owner(bruger_id)
+    if not owner or owner != inbox_binding.canonical_owner(_ejer_bruger()):
+        return {'status': 'ok', 'startet': 0, 'aarsag': 'ikke_ejer'}
+    if start is not None:
+        return {'status': 'error', 'startet': 0, 'aarsag': 'injected_start_retired'}
+    posts = registrer_ventende(owner, alle=alle)
+    queued = parked = 0
+    for post in posts:
+        result = nexus_inbox_adapter.submit(post['_record'], owner=owner)
+        queued += result.get('status') in {'queued', 'deduped'} and bool(result.get('post', {}).get('binding_version'))
+        parked += result.get('status') == 'parked'
+    return {'status': 'ok', 'startet': 0, 'queued': queued, 'parked': parked,
+            'ventende': len(posts), 'aarsag': 'canonical-inbox' if posts else 'tom'}
 
 
 def _aktuel_slot(nu: datetime) -> str:
@@ -411,7 +239,7 @@ def periodisk_kontrol(*, nu: datetime | None = None, bruger_id: str = "",
             return {"status": "ok", "startet": 0, "aarsag": "slot_allerede_kontrolleret"}
         bruger = bruger_id or _ejer_bruger()
         res = behandl_ventende(bruger_id=bruger, kilde="periodisk", alle=True, start=start)
-        if res.get("startet") or res.get("aarsag") == "tom":
+        if res.get("queued") or res.get("parked") or res.get("aarsag") == "tom":
             fresh = _state()
             fresh["last_slot_done"] = slot
             _save_state(fresh)

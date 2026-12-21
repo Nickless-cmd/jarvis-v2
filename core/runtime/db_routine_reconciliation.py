@@ -54,134 +54,195 @@ def _settle_from_visible(row: Any, *, visible: str, now: datetime) -> None:
         return
 
 
-def bind_session(run_id: str, *, session_id: str) -> bool:
-    """Gem hvilken SAMTALE rutine-runnet blev sendt til.
-
-    Sessionen kendes kun i dispatch-øjeblikket, hvor det visible run endnu
-    ikke findes. Uden den på rækken kan reconcileren ikke skrive det samme
-    evidence-JSON som den gamle closure skrev (``execution_path``,
-    ``visible_run_id``, ``session_id``, ``outcome``) — og et afregnet run
-    ville være fattigere end et closure-afregnet.
-    """
-    if not str(run_id or "").strip() or not str(session_id or "").strip():
+def bind_session(
+    run_id: str, *, session_id: str, holder: str | None = None,
+    expected_generation: int | None = None,
+) -> bool:
+    """Write-once session bind; inbox-leased runs require atomic accept_inbox_run."""
+    sid = str(session_id or "").strip()
+    if not str(run_id or "").strip() or not sid:
         return False
+    sql = (
+        "UPDATE routine_runs SET session_id=?,updated_at=? "
+        "WHERE run_id=? AND status='running' AND (session_id='' OR session_id=?)"
+    )
+    params: list[Any] = [sid, _facade._now(), str(run_id), sid]
+    if holder is not None and expected_generation is not None:
+        sql += " AND lease_holder=? AND lease_generation=?"
+        params.extend([str(holder), int(expected_generation)])
+    else:
+        sql += " AND (lease_holder IS NULL OR lease_holder NOT LIKE 'inbox:%')"
     with _facade.connect() as conn:
         _facade._ensure_tables(conn)
-        changed = conn.execute(
-            "UPDATE routine_runs SET session_id=?,updated_at=? "
-            "WHERE run_id=? AND status='running'",
-            (str(session_id), _facade._now(), str(run_id)),
-        )
-        return changed.rowcount == 1
+        return conn.execute(sql, params).rowcount == 1
 
 
 def bind_visible_run(
     run_id: str, *, visible_run_id: str, session_id: str = "",
+    holder: str | None = None, expected_generation: int | None = None,
 ) -> bool:
-    """Bind et rutine-run til det visible run der FAKTISK udfoerer det.
-
-    En rutine der dispatches til en samtale udfoeres ikke af ``routine_runner``
-    men af et visible run i en anden traad. Uden bindingen kan reconcileren
-    kun se «leasen er udloebet» — og requeuer derfor et run der maaske netop
-    lykkedes, saa rutinen koerer en gang til.
-
-    Returnerer ``True`` hvis en KOERENDE raekke blev bundet. Er runnet ikke
-    laengere koerende (fx allerede afregnet), er svaret ``False`` og intet
-    skrives — bindingen maa ikke genaabne en afsluttet sag.
-    """
-    if not str(run_id or "").strip() or not str(visible_run_id or "").strip():
+    """Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run."""
+    vrun = str(visible_run_id or "").strip()
+    if not str(run_id or "").strip() or not vrun:
         return False
+    sid = str(session_id or "").strip()
+    sql = (
+        "UPDATE routine_runs SET visible_run_id=?,"
+        "session_id=CASE WHEN ?!='' THEN ? ELSE session_id END,updated_at=? "
+        "WHERE run_id=? AND status='running' "
+        "AND (visible_run_id='' OR visible_run_id=?) "
+        "AND (?='' OR session_id='' OR session_id=?)"
+    )
+    params: list[Any] = [vrun, sid, sid, _facade._now(), str(run_id), vrun, sid, sid]
+    if holder is not None and expected_generation is not None:
+        sql += " AND lease_holder=? AND lease_generation=?"
+        params.extend([str(holder), int(expected_generation)])
+    else:
+        sql += " AND (lease_holder IS NULL OR lease_holder NOT LIKE 'inbox:%')"
     with _facade.connect() as conn:
         _facade._ensure_tables(conn)
-        changed = conn.execute(
-            "UPDATE routine_runs SET visible_run_id=?,session_id=?,updated_at=? "
-            "WHERE run_id=? AND status='running'",
-            (str(visible_run_id), str(session_id or ""), _facade._now(), str(run_id)),
-        )
-        return changed.rowcount == 1
+        return conn.execute(sql, params).rowcount == 1
+
+
+def _writer_connection():
+    """Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE."""
+    from core.runtime.db_core import ClosingConnection, _make_connection
+
+    return _make_connection(ClosingConnection)
 
 
 def reconcile_expired_runs(*, now: datetime) -> list[dict[str, Any]]:
+    from core.runtime.db_routine_park import is_parked_diagnostic, park_uncertain_effects
+
     outcomes: list[dict[str, Any]] = []
-    with _facade.connect() as conn:
+    deferred_inbox: list[tuple[dict[str, Any], str]] = []
+    deferred_legacy_visible: list[tuple[dict[str, Any], str]] = []
+    now_str = now.isoformat()
+    renewed_until = (now + timedelta(seconds=_facade._SESSION_LEASE_SECONDS)).isoformat()
+    with _writer_connection() as conn:
         _facade._ensure_tables(conn)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
         try:
-            rows = conn.execute(
+            rows = [dict(r) for r in conn.execute(
                 "SELECT * FROM routine_runs WHERE status='running' AND lease_expires_at<=?",
-                (now.isoformat(),),
-            ).fetchall()
+                (now_str,),
+            ).fetchall()]
             for row in rows:
-                # BINDINGEN AFGOER DOMMEN (11/11-2026). Et rutine-run der blev
-                # dispatchet til en samtale udfoeres af et visible run i en
-                # ANDEN traad — og dets closure kan ikke foelge med gennem
-                # indbakken. Uden dette opslag kunne reconcileren kun se
-                # «leasen er udloebet» og requeuede derfor et run der maaske
-                # netop lykkedes: rutinen koerte en gang til. Bindingen goer
-                # afregningen til en TILSTAND nogen kan laese.
-                visible = _facade._visible_run_status(row["visible_run_id"])
-                if visible == "running":
-                    # Runnet lever stadig — forny leasen i stedet for at
-                    # requeue. Et langt run maa ikke dobbelt-koeres.
+                run_id = str(row["run_id"])
+                holder = str(row.get("lease_holder") or "")
+                vrun_id = str(row.get("visible_run_id") or "").strip()
+                session_id = str(row.get("session_id") or "").strip()
+                diag = str(row.get("diagnostic_code") or "").strip()
+                gen = int(row["lease_generation"])
+                is_inbox = holder.startswith("inbox:")
+                is_visible_bound = is_inbox or bool(vrun_id)
+                if is_visible_bound:
+                    inbox_parked = False
+                    if is_inbox and vrun_id:
+                        inbox_post = _facade.find_inbox_post_by_visible_run_id_readonly(vrun_id)
+                        inbox_parked = bool(
+                            inbox_post and str(inbox_post.get("admission_state") or "") == "needs_reconcile"
+                        )
+                    # Parked prestart/fence/needs_reconcile occurrences never auto-renew forever.
+                    if inbox_parked or is_parked_diagnostic(diag):
+                        if park_uncertain_effects(conn, run_id, now=now_str):
+                            outcomes.append({"run_id": run_id, "status": "running",
+                                             "diagnostic_code": "tool_outcome_unknown"})
+                        else:
+                            outcomes.append({"run_id": run_id, "status": "running",
+                                             "diagnostic_code": diag or "reconcile_pending"})
+                        continue
+                    visible = _facade._visible_run_status(vrun_id) if vrun_id else ""
+                    if visible == "running":
+                        changed = conn.execute(
+                            "UPDATE routine_runs SET lease_expires_at=?,updated_at=? "
+                            "WHERE run_id=? AND status='running' AND lease_holder IS ? "
+                            "AND lease_generation=?",
+                            (renewed_until, now_str, run_id, row["lease_holder"], gen),
+                        )
+                        if changed.rowcount == 1:
+                            outcomes.append({"run_id": run_id, "status": "running",
+                                             "diagnostic_code": "lease_renewed"})
+                        continue
+                    if visible in _facade._VISIBLE_TERMINAL:
+                        if park_uncertain_effects(conn, run_id, now=now_str):
+                            outcomes.append({"run_id": run_id, "status": "running",
+                                             "diagnostic_code": "tool_outcome_unknown"})
+                            continue
+                        if is_inbox:
+                            if visible in {"completed", "failed", "cancelled"}:
+                                deferred_inbox.append((row, visible))
+                                continue
+                        elif visible in {"completed", "failed", "cancelled"}:
+                            deferred_legacy_visible.append((row, visible))
+                            continue
+                    # Never requeue inbox-admitted or visible-bound ambiguous work;
+                    # park with original lease_holder and lease_generation fences intact.
+                    if park_uncertain_effects(conn, run_id, now=now_str):
+                        outcomes.append({"run_id": run_id, "status": "running",
+                                         "diagnostic_code": "tool_outcome_unknown"})
+                        continue
                     conn.execute(
-                        "UPDATE routine_runs SET lease_expires_at=?,updated_at=? WHERE run_id=?",
-                        ((now + timedelta(seconds=_facade._SESSION_LEASE_SECONDS)).isoformat(),
-                         now.isoformat(), row["run_id"]),
+                        "UPDATE routine_runs SET diagnostic_code='ambiguous_visible_run',updated_at=? "
+                        "WHERE run_id=? AND status='running' AND lease_holder IS ? "
+                        "AND lease_generation=?",
+                        (now_str, run_id, row["lease_holder"], gen),
                     )
-                    outcomes.append({"run_id": row["run_id"], "status": "running",
-                                     "diagnostic_code": "lease_renewed"})
+                    outcomes.append({"run_id": run_id, "status": "running",
+                                     "diagnostic_code": "ambiguous_visible_run"})
                     continue
-                if visible in _facade._VISIBLE_TERMINAL:
-                    # Afregningen skal gaa gennem de SAMME funktioner som
-                    # closuren brugte: `complete_run_success` skriver
-                    # resultat, terminal haendelse og delivery i én
-                    # transaktion, og `transition_run` skriver den terminale
-                    # haendelse for fejl. En raa UPDATE ville efterlade et run
-                    # der SER afsluttet ud men mangler sin terminale raekke.
-                    conn.commit()
-                    _facade._settle_from_visible(row, visible=visible, now=now)
-                    outcomes.append({
-                        "run_id": row["run_id"],
-                        "status": "succeeded" if visible == "completed" else "failed",
-                        "diagnostic_code": "" if visible == "completed" else f"session_{visible}",
-                    })
+                if str(row.get("access_scope") or "") != "system_owner" and session_id:
+                    conn.execute(
+                        "UPDATE routine_runs SET diagnostic_code='ambiguous_visible_run',updated_at=? "
+                        "WHERE run_id=? AND status='running' AND lease_holder IS ? "
+                        "AND lease_generation=?",
+                        (now_str, run_id, row["lease_holder"], gen),
+                    )
+                    outcomes.append({"run_id": run_id, "status": "running",
+                                     "diagnostic_code": "ambiguous_visible_run"})
                     continue
-                open_effect = conn.execute(
-                    "SELECT 1 FROM routine_tool_effects WHERE run_id=? AND status='dispatching' LIMIT 1",
-                    (row["run_id"],),
-                ).fetchone()
-                if open_effect:
-                    conn.execute(
-                        "UPDATE routine_tool_effects SET status='outcome_unknown',finished_at=? "
-                        "WHERE run_id=? AND status='dispatching'",
-                        (now.isoformat(), row["run_id"]),
-                    )
-                    conn.execute(
-                        "UPDATE routine_runs SET status='failed',diagnostic_code='tool_outcome_unknown',"
-                        "lease_holder=NULL,lease_expires_at=NULL,finished_at=?,updated_at=? WHERE run_id=?",
-                        (now.isoformat(), now.isoformat(), row["run_id"]),
-                    )
-                    outcomes.append({"run_id": row["run_id"], "status": "failed",
+                # Preserve explicit system-native authority: open/uncertain tool effects park
+                # with original lease fences and diagnostic_code='tool_outcome_unknown' (never
+                # falsely failed or automatically requeued); clean runs requeue on expiry.
+                if park_uncertain_effects(conn, run_id, now=now_str):
+                    outcomes.append({"run_id": run_id, "status": "running",
                                      "diagnostic_code": "tool_outcome_unknown"})
                 else:
-                    conn.execute(
+                    changed = conn.execute(
                         "UPDATE routine_runs SET status='queued',diagnostic_code='lease_expired',"
                         "lease_holder=NULL,lease_expires_at=NULL,lease_generation=lease_generation+1,"
-                        "updated_at=? WHERE run_id=?",
-                        (now.isoformat(), row["run_id"]),
+                        "updated_at=? WHERE run_id=? AND status='running' AND lease_generation=?",
+                        (now_str, run_id, gen),
                     )
-                    outcomes.append({"run_id": row["run_id"], "status": "queued",
-                                     "diagnostic_code": "lease_expired"})
+                    if changed.rowcount == 1:
+                        outcomes.append({"run_id": run_id, "status": "queued",
+                                         "diagnostic_code": "lease_expired"})
             conn.commit()
         except Exception:
             conn.rollback()
             raise
-    for outcome in outcomes:
-        if outcome["status"] == "failed":
-            _facade.append_run_event(
-                run_id=str(outcome["run_id"]), kind="failed",
-                payload={"diagnostic_code": "tool_outcome_unknown"}, terminal=True,
-            )
+    for row, visible in deferred_inbox:
+        from core.services.routine_inbox_adapter import reconcile_visible_terminal
+
+        res = reconcile_visible_terminal(row, visible_status=visible)
+        if res.get("ok"):
+            st = str(res.get("status") or ("succeeded" if visible == "completed" else "failed"))
+            outcomes.append({
+                "run_id": row["run_id"], "status": st,
+                "diagnostic_code": "" if st == "succeeded" else visible,
+            })
+        else:
+            outcomes.append({
+                "run_id": row["run_id"], "status": "running",
+                "diagnostic_code": str(res.get("reason") or "reconcile_pending"),
+            })
+    for row, visible in deferred_legacy_visible:
+        _facade._settle_from_visible(row, visible=visible, now=now)
+        outcomes.append({
+            "run_id": row["run_id"],
+            "status": "succeeded" if visible == "completed" else "failed",
+            "diagnostic_code": "" if visible == "completed" else f"session_{visible}",
+        })
     return outcomes
 

@@ -1351,6 +1351,8 @@ def _github_copilot_request_headers(session_token: str, *, accept: str = "applic
 
 
 def _post_github_copilot_chat_completion(*, payload: dict, profile: str) -> dict:
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed()
     session_token = get_copilot_session_token(profile=profile)
     req = urllib_request.Request(
         f"{_COPILOT_API_ROOT}/chat/completions",
@@ -1358,6 +1360,7 @@ def _post_github_copilot_chat_completion(*, payload: dict, profile: str) -> dict
         headers=_github_copilot_request_headers(session_token),
         method="POST",
     )
+    assert_request_allowed()
     try:
         with urllib_request.urlopen(req, timeout=60) as response:
             return json.loads(response.read().decode("utf-8"))

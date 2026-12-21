@@ -143,6 +143,7 @@ OWNER_ONLY_TOOLS: frozenset[str] = frozenset({
     "mark_wakeup_consumed",
     "add_wakeup_extra",
     "schedule_recurring",
+    "routine_change",
     "schedule_self_wakeup",
     # Selv-startede sessioner (4/10-2026). Owner-only med vilje: et
     # selv-startet run er den dyreste handling jeg kan tage på egen hånd —
@@ -198,7 +199,7 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # `inbox` er en LAESNING og skal altid slippe igennem gaten; uden den
     # kunne han ikke se hvad der blokerer. `inbox_done`/`inbox_drop` er de
     # eneste to veje en blokerende post frigives.
-    "inbox", "inbox_done", "inbox_drop",
+    "inbox", "inbox_ack", "inbox_done", "inbox_drop",
     # Chat Mode B+ (4/12-2026): Task/agenter, integrate/review_agent_work og
     # `operator_channel` (shell paa Bjoerns maskine) er IKKE i Chat-kataloget.
     # Arbejdsdispatch og shell hoerer til code mode; Bjoerns egen noedudgang
@@ -470,7 +471,7 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # `inbox` er en LAESNING og skal altid slippe igennem gaten; uden den
     # kunne han ikke se hvad der blokerer. `inbox_done`/`inbox_drop` er de
     # eneste to veje en blokerende post frigives.
-    "inbox", "inbox_done", "inbox_drop",
+    "inbox", "inbox_ack", "inbox_done", "inbox_drop",
     # Et skaermbillede af en fejl er ofte den korteste vej til at forstaa den.
     "read_attachment",
     # …og det materiale han SELV producerer under arbejdet (30/11-2026):
@@ -996,6 +997,14 @@ def allowed_tool_names(
         mode = scope if scope in ("chat", "code", "cowork") else "cowork"
         perm = _perm_allowed(role=role, mode=mode)
         result = set(perm) & names
+
+    # Revision 3: native personal scheduling is an owner capability in both
+    # user modes. This does not grant shell, agent dispatch, or system scheduling.
+    if role == "owner" and scope in {"chat", "code"}:
+        result |= {
+            "schedule_recurring", "routine_change", "schedule_self_wakeup",
+            "cancel_self_wakeup", "schedule_task", "cancel_task",
+        } & names
 
     if scope == "chat":
         # B+: samme skaering for member/guest (permission_engine kan ikke give

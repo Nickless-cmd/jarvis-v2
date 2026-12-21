@@ -28,6 +28,9 @@ def track_dispatch() -> Iterator[list[str]]:
 
 def mark_dispatched(name: str) -> None:
     """Kaldes umiddelbart før en handler startes."""
+    from core.services.routine_visible_fence import on_handler_dispatched
+
+    on_handler_dispatched(name)
     startede = _DISPATCH_PROBE.get()
     if startede is not None:
         startede.append(name)
@@ -94,11 +97,23 @@ def execute_tool_call(
     internal: bool,
 ) -> dict[str, Any]:
     """Run the pre-dispatch contract and the post-dispatch observation once."""
+    from core.services.routine_visible_fence import fenced_execute_tool, precheck_tool
+
     denied = _dm_denial(name)
     if denied is not None:
         if not internal:
             _publish_undispatched(name, arguments, denied)
         return denied
+    routine_fence, routine_denied = precheck_tool(name, arguments)
+    if routine_denied is not None:
+        if not internal:
+            _publish_undispatched(name, arguments, routine_denied)
+        return routine_denied
+    wrapped_execute = (
+        (lambda: fenced_execute_tool(routine_fence, name, arguments, execute, internal=internal))
+        if routine_fence is not None
+        else execute
+    )
     try:
         from core.services import tool_contract_shadow as contract_shadow
 
@@ -122,7 +137,7 @@ def execute_tool_call(
         denied = _dm_denial(name)
         if denied is not None:
             return denied
-        return execute()
+        return wrapped_execute()
 
     # Chat Mode B+: direkte executor-kald i Chat-scope naar heller ikke shell/
     # mutation/dispatch. No-op uden for scope "chat".
@@ -155,7 +170,7 @@ def execute_tool_call(
     except Exception:  # en defekt config må ikke gøre tools ubrugelige
         logger.warning("kunne ikke indlæse tool-hooks", exc_info=True)
 
-    result = _with_hooks(name, arguments, execute)
+    result = _with_hooks(name, arguments, wrapped_execute)
     from core.tools.tool_call_observation import observe_tool_call
 
     observe_tool_call(name, arguments, result)
@@ -170,16 +185,28 @@ def execute_force_tool_call(
     internal: bool,
 ) -> dict[str, Any]:
     """Lifecycle and observation gateway for the autonomous/approved path."""
+    from core.services.routine_visible_fence import fenced_execute_tool, precheck_tool
+
     denied = _dm_denial(name)
     if denied is not None:
         if not internal:
             _publish_undispatched(name, arguments, denied)
         return denied
+    routine_fence, routine_denied = precheck_tool(name, arguments)
+    if routine_denied is not None:
+        if not internal:
+            _publish_undispatched(name, arguments, routine_denied)
+        return routine_denied
+    wrapped_execute = (
+        (lambda: fenced_execute_tool(routine_fence, name, arguments, execute, internal=internal))
+        if routine_fence is not None
+        else execute
+    )
     if internal:
         denied = _dm_denial(name)
         if denied is not None:
             return denied
-        return execute()
+        return wrapped_execute()
 
     blokeret = _genstart_afvisning(name, arguments)
     if blokeret is not None:
@@ -198,7 +225,7 @@ def execute_force_tool_call(
     except Exception:  # en defekt config må ikke gøre tools ubrugelige
         logger.warning("kunne ikke indlæse tool-hooks", exc_info=True)
 
-    result = _with_hooks(name, arguments, execute)
+    result = _with_hooks(name, arguments, wrapped_execute)
     from core.tools.tool_call_observation import observe_tool_call
 
     try:

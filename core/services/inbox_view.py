@@ -55,72 +55,11 @@ logger = logging.getLogger(__name__)
 #: men under et minut kan en pid-læsning ramme et hul mellem fork og registrering.
 _FORAELDRELOES_EFTER_S: Final[float] = 300.0
 
-EJER_MAERKE: Final[dict[str, str]] = {
-    db_inbox.EJER_JARVIS: "[dig]",
-    db_inbox.EJER_HUSET: "[huset]",
-    db_inbox.EJER_UKENDT: "[ukendt]",
-    # `[bjørn]` (4/10-2026): et menneske har flagget den. Eget maerke, fordi de
-    # to betyder noget forskelligt paa linjen — `[dig]` er noget Jarvis selv
-    # har lovet, `[bjørn]` er noget nogen har bedt om. Og kun den sidste kan
-    # baere et `bloker`.
-    db_inbox.EJER_BRUGER: "[bjørn]",
-}
-
-#: Linjen er ÉN linje. Spec'ens egen test: `len(linje) < 200`. Loftet findes
-#: fordi en post med et jobs output på 112 kB ville trække hele filen med ind i
-#: promptens hale, hvis beskrivelsen ikke blev afkortet.
-_LINJE_LOFT: Final[int] = 200
-_BESKRIVELSE_LOFT: Final[int] = 70
-
-
-def _kort(tekst: str, loft: int) -> str:
-    """Afkort på et ordskel. Den GEMTE post afkortes aldrig — kun linjen."""
-    t = " ".join(str(tekst or "").split())
-    if len(t) <= loft:
-        return t
-    skaaret = t[:loft].rsplit(" ", 1)[0]
-    return (skaaret or t[:loft]) + "…"
-
-
-def _bytes_tekst(b: int | None) -> str:
-    """`None` ⇒ «stoerrelse ukendt», aldrig «0 B».
-
-    De to kan ikke mappes sammen: `0 B` er en ægte tom fil og et gyldigt svar,
-    mens `None` er «filen er væk siden posten blev skrevet». Stod der `0 B` for
-    en forsvundet fil, ville man åbne en fil der ikke findes — og tro at jobbet
-    ikke skrev noget.
-    """
-    if b is None:
-        return "stoerrelse ukendt"
-    b = int(b)
-    if b < 1024:
-        return f"{b} B"
-    if b < 1024 * 1024:
-        return f"{b // 1024} kB"
-    return f"{b // (1024 * 1024)} MB"
-
-
-def _alder_dage(fra_iso: str, nu_ts: float) -> int | None:
-    """Hele dage siden `fra_iso`. `None` når tidsstemplet ikke kan læses.
-
-    Fald mod `None`, ikke mod 0: et uparsabelt tidsstempel der blev 0 dage ville
-    se ud som «lige nu», og en forfalden post ville forsvinde i støjen. Det er
-    samme retning som `fejlretningen_skal_standse` — fald mod det der kan ses.
-    """
-    s = str(fra_iso or "").strip()
-    if not s:
-        return None
-    try:
-        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except ValueError:
-        # Uparsabelt skal SES. Sker det systematisk, mangler hver post sit
-        # forfald, og uden linjen ville det aldrig stå nogen steder.
-        logger.warning("inbox_view: kunne ikke laese tidsstempel %r", s[:40])
-        return None
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=UTC)
-    return max(0, int((nu_ts - d.timestamp()) // 86400))
-
+from core.services.inbox_view_format import (
+    EJER_MAERKE, _LINJE_LOFT, _BESKRIVELSE_LOFT,
+    _kort, _bytes_tekst, _alder_dage, _post,
+    _meta_source_id, _tilfoej_kilde_meta,
+)
 
 # ── Kilderne ────────────────────────────────────────────────────────────────
 
@@ -373,139 +312,97 @@ def _aegte_proces_lever(pid: int | None) -> bool | None:
     return True
 
 
+def _std_poster(b: str) -> list[dict[str, Any]]:
+    return _aegte_poster(b)
+
+
+def _std_side_opgaver(b: str) -> list[dict[str, Any]]:
+    return _aegte_side_opgaver(b)
+
+
+def _std_vaekninger(b: str) -> list[dict[str, Any]]:
+    return _aegte_vaekninger(b)
+
+
+def _std_jobs(b: str) -> list[dict[str, Any]]:
+    return _aegte_jobs(b)
+
+
+def _std_godkendelser(b: str) -> list[dict[str, Any]]:
+    return _aegte_godkendelser(b)
+
+
+def _std_proces_lever(p: int | None) -> bool | None:
+    return _aegte_proces_lever(p)
+
+
+def _std_turens_wakeup_id() -> str:
+    return ""
+
+
+def _std_backlog_tal() -> int:
+    return _aegte_backlog_tal()
+
+
+def _std_backlog_handling_tal() -> int:
+    return _aegte_backlog_handling_tal()
+
+
+def _std_planlagte(_b: str) -> list[dict[str, Any]]:
+    return []
+
+
+def _std_gentagende(_b: str) -> list[dict[str, Any]]:
+    return []
+
+
 @dataclass(slots=True)
 class Kilder:
     """Rene, bruger-afgrænsede læsninger. Ingen af dem muterer.
 
-    Standardværdierne er SENT bundne — `lambda b: _aegte_jobs(b)`, ikke
-    `_aegte_jobs`. Forskellen er ikke kosmetisk: en dataclass-default er en
-    KOPI af funktionsobjektet, fanget da klassen blev defineret, så en patch af
-    `inbox_view._aegte_jobs` følger IKKE med. Mine egne værktøjstests nåede
-    derfor de ægte vækninger og jobs fra udviklingsmaskinen — fire poster hvor
-    testen forventede nul — og `slots=True` gjorde at klasse-attributten heller
-    ikke kunne patches.
-
-    Med den sene binding er modulet den ene kilde, og en test (eller en
-    fremtidig anden adapter) kan bytte ÉN læsning uden at kende klassen.
+    Standardværdierne er SENT bundne gennem modul-wrappers (`_std_*`), så en
+    patch af `inbox_view._aegte_*` stadig slår igennem i den rene renderer, og
+    scope-laget kan skelne urørte standardkilder fra eksplicit injicerede
+    server-læsere.
     """
     poster: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda b: _aegte_poster(b))
+        default=_std_poster)
     side_opgaver: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda b: _aegte_side_opgaver(b))
+        default=_std_side_opgaver)
     vaekninger: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda b: _aegte_vaekninger(b))
+        default=_std_vaekninger)
     jobs: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda b: _aegte_jobs(b))
+        default=_std_jobs)
     godkendelser: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda b: _aegte_godkendelser(b))
+        default=_std_godkendelser)
     proces_lever: Callable[[int | None], bool | None] = field(
-        default=lambda p: _aegte_proces_lever(p))
+        default=_std_proces_lever)
     #: Vækningen der startede DENNE tur. Skal komme fra dispatcherens
     #: registrerede årsag — ikke gættes fra den seneste fyrede vækning, for så
     #: ville en tur han selv startede arve en tilfældig vækning som sin grund.
-    turens_wakeup_id: Callable[[], str] = lambda: ""
+    turens_wakeup_id: Callable[[], str] = field(
+        default=_std_turens_wakeup_id)
     backlog_tal: Callable[[], int] = field(
-        default=lambda: _aegte_backlog_tal())
+        default=_std_backlog_tal)
     #: Hvor mange af backloggen der kraever handling (score over taersklen).
     #: `backlog_tal` er hvor mange der FINDES — to tal, fordi et enkelt tal
     #: ikke kan sige begge ting uden at lyve om den ene.
     backlog_handling_tal: Callable[[], int] = field(
-        default=lambda: _aegte_backlog_handling_tal())
+        default=_std_backlog_handling_tal)
     planlagte: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda _b: [])
+        default=_std_planlagte)
     gentagende: Callable[[str], list[dict[str, Any]]] = field(
-        default=lambda _b: [])
+        default=_std_gentagende)
 
 
 # ── Postens seks felter ─────────────────────────────────────────────────────
 
-def _post(
+def _indenfor_workspace(
+    sti: str,
+    bruger_id: str,
     *,
-    post_id: str,
-    status: str,
-    beskrivelse: str,
-    ejer: str,
-    nu_ts: float,
-    kildetype: str = "",
-    udfald: str = "",
-    output_sti: str = "",
-    output_bytes: int | None = None,
-    har_artefakt: bool = False,
-    forfalden_dage: int | None = None,
-    alder_dage: int | None = None,
-    tid_tekst: str = "",
-    bloker: bool = False,
-    udloebet: bool = False,
-    importance: str = "normal",
-    vist_at: str = "",
-    created_at: str = "",
-) -> dict[str, Any]:
-    """Byg én post med de seks felter — og ÉN linje, uden payload.
-
-    Felt 5 er «henvisning og størrelse, NÅR der findes et artefakt». Uden fil
-    bruges det typede kilde-id, og der opdigtes ingen sti: skemaet må ikke kræve
-    en outputfil der ikke findes.
-    """
-    maerke = EJER_MAERKE.get(ejer, EJER_MAERKE[db_inbox.EJER_UKENDT])
-    from core.services.inbox_importance import normalize_importance
-    importance_n = normalize_importance(importance)
-    dele = [post_id, status]
-    if importance_n in {"high", "critical"}:
-        dele.append(importance_n.upper())
-    if tid_tekst:
-        dele.append(tid_tekst)
-    if forfalden_dage is not None and forfalden_dage > 0:
-        dele.append(f"{forfalden_dage}d forfalden")
-    if udfald:
-        dele.append(udfald)
-    dele.append(f"«{_kort(beskrivelse, _BESKRIVELSE_LOFT)}»")
-    if har_artefakt:
-        dele.append(f"→ {output_sti} ({_bytes_tekst(output_bytes)})")
-    dele.append(maerke)
-    linje = _kort("  ".join(d for d in dele if d), _LINJE_LOFT)
-    return {
-        "id": post_id,
-        "kildetype": kildetype,
-        "status": status,
-        "beskrivelse": str(beskrivelse or ""),   # den GEMTE afkortes ikke
-        "udfald": udfald,
-        "output_sti": output_sti if har_artefakt else "",
-        "output_bytes": output_bytes if har_artefakt else None,
-        "ejer": ejer,
-        "ejer_maerke": maerke,
-        "forfalden_dage": forfalden_dage,
-        "alder_dage": alder_dage,
-        "importance": importance_n,
-        "vist_at": str(vist_at or ""),
-        "created_at": str(created_at or ""),
-        # Bruger-poster gater kun naar `bloker` er sat. Uden `bloker`-leddet
-        # ville visningen sige «kraever handling: nej» om en post gaten
-        # faktisk naegter paa — to svar om samme post.
-        #
-        # Og kildetypen taeller med (4/10-2026). Feltet blev udledt af EJEREN
-        # alene, mens skriveren (`inbox_state.registrer_kilde`) ogsaa kraever at
-        # kildetypen ikke staar i `IKKE_GATENDE_KILDETYPER`. De to var derfor
-        # uenige om praecis de poster hvor uenigheden kan ses: beslutnings-poster
-        # baerer nu `[dig]`, og uden dette led ville visningen paastaa at de
-        # kraever handling, mens gaten — der laeser raekkens EGET flag — aldrig
-        # kunne naegte paa dem. ÉN definition, hentet fra skriveren.
-        # En UDLØBET post må ikke gate (5/10-2026). Uden dette led ville
-        # visningen sige «kraever handling: ja» om en post hvis frist er
-        # passeret — og da gaten læser den SAMME beregnede tilstand i
-        # `db_inbox._post_fra_raekke`, ville de to flader igen være uenige om
-        # præcis den post hvor uenigheden kan ses. Det var fejlen 4/10, ét
-        # felt til.
-        "kraever_handling": (not udloebet and (
-            (ejer == db_inbox.EJER_JARVIS
-             and kildetype not in IKKE_GATENDE_KILDETYPER)
-            or (ejer == db_inbox.EJER_BRUGER and bloker))),
-        "dubletter": 1,
-        "kilde_ider": [post_id],
-        "linje": linje,
-    }
-
-
-def _indenfor_workspace(sti: str, bruger_id: str) -> bool:
+    workspace_navn: str | None = None,
+) -> bool:
     """Må stien vises? Uden for brugerens autoriserede workspace: nej.
 
     Global Constraint: «En sti må ikke læses uden for brugerens autoriserede
@@ -520,15 +417,19 @@ def _indenfor_workspace(sti: str, bruger_id: str) -> bool:
         return False
     if not s.startswith("/"):
         return True            # relativ sti = inde i arbejdsområdet
-    try:
-        from core.identity.workspace_context import current_workspace_name
-        navn = str(current_workspace_name() or "").strip()
-    except Exception:  # noqa: BLE001 — kan vi ikke afgøre det, viser vi ikke stien
-        return False
+    if workspace_navn is not None:
+        navn = str(workspace_navn or "").strip()
+    else:
+        try:
+            from core.identity.workspace_context import current_workspace_name
+            navn = str(current_workspace_name() or "").strip()
+        except Exception:  # noqa: BLE001 — kan vi ikke afgøre det, viser vi ikke stien
+            return False
     if not navn:
         return False
     normaliseret = os.path.normpath(s)
-    if normaliseret.startswith(f"/home/bs/.jarvis-v2/workspaces/{navn}"):
+    base = f"/home/bs/.jarvis-v2/workspaces/{navn}"
+    if normaliseret == base or normaliseret.startswith(base + "/"):
         return True
     # 27/10-2026: AGENT-ARTEFAKTER er systemets EGNE filer, ikke en anden
     # brugers workspace. Uden denne gren blev hver agent-leverance skjult i
@@ -681,41 +582,56 @@ def _ordn(poster: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _med_loft(navn: str, poster: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     """(viste, skjulte). Et loft der ikke siger hvad det skjuler er selv en tavshed."""
+    vist, skjult, _blok, _ordnet = _med_loft_detaljer(navn, poster)
+    return vist, skjult
+
+
+def _med_loft_detaljer(
+    navn: str,
+    poster: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int, int, list[dict[str, Any]]]:
+    """(viste, skjulte, blokerende_skjulte, ordnet)."""
     ordnet = _ordn(poster)
     if navn in _UDEN_LOFT or len(ordnet) <= _SEKTION_LOFT:
-        return ordnet, 0
-    return ordnet[:_SEKTION_LOFT], len(ordnet) - _SEKTION_LOFT
+        return ordnet, 0, 0, ordnet
+    skjulte_poster = ordnet[_SEKTION_LOFT:]
+    blokerende_skjult = sum(
+        1 for p in skjulte_poster if bool(p.get("kraever_handling"))
+    )
+    return ordnet[:_SEKTION_LOFT], len(skjulte_poster), blokerende_skjult, ordnet
 
 
 # ── Visningen ───────────────────────────────────────────────────────────────
 
-def byg_indbakke(
+def _render_indbakke(
     bruger_id: str,
     *,
-    nu_ts: float | None = None,
-    kilder: Kilder | None = None,
+    nu_ts: float,
+    alle_poster: list[dict[str, Any]],
+    side_opgaver_raekker: list[dict[str, Any]],
+    vaekning_raekker: list[dict[str, Any]],
+    job_raekker: list[dict[str, Any]],
+    godkendelse_raekker: list[dict[str, Any]],
+    planlagte_raekker: list[dict[str, Any]],
+    gentagende_raekker: list[dict[str, Any]],
+    proces_lever: Callable[[int | None], bool | None],
+    turens_wake: str = "",
+    planlagte_vaek_ids: set[str] | None = None,
+    afgjorte_vaek_ids: set[str] | None = None,
+    ekstra_afgjorte: set[str] | None = None,
+    inkluder_sideopgaver: bool = True,
+    filter_min_post: bool = False,
+    backlog_tal: int | None = None,
+    backlog_handling_tal: int | None = None,
+    workspace_navn: str | None = None,
+    kilde_meta: dict[int, dict[str, Any]] | None = None,
+    group_similar_titles: bool = True,
+    apply_caps: bool = True,
 ) -> dict[str, Any]:
-    """Otte sektioner for ÉN bruger. Uden bruger-id: en typet fejl.
-
-    Aldrig en liste over alle brugere. Husstanden har flere brugere, og de
-    andres workspaces er krypterede — en indbakke der blander dem er et
-    databrud, ikke en fejl i visningen.
-    """
-    bruger_id = str(bruger_id or "").strip()
-    if not bruger_id:
-        return {"status": "fejl", "error": "bruger_id kraeves"}
-    k = kilder or Kilder()
-    nu = float(nu_ts if nu_ts is not None else time.time())
-    # ÉN laesning. Kilden kan vaere dyr, og to laesninger kunne give to
-    # forskellige svar midt i en afgoerelse.
-    alle_poster = list(k.poster(bruger_id))
-    # Vækningernes EGEN tilstand, slået op ÉN gang. En `pending` vækning er
-    # PLANLAGT, ikke ventende — se `planlagte_vaekning_ids`.
-    planlagte_vaek_ids = planlagte_vaekning_ids(bruger_id, k)
-    # Samme slaering, modsat fortegn: de vækninger kilden selv har afgjort.
-    # En afgjort vækning hvis durable række aldrig blev lukket maa ikke staa
-    # som aaben — se `afgjorte_vaekning_ids`.
-    afgjorte_vaek_ids = afgjorte_vaekning_ids(bruger_id, k)
+    """Delt ren renderer til indbakke-sektioner. Kaldes efter scope-filter."""
+    nu = float(nu_ts)
+    planlagte_vaek_ids = set(planlagte_vaek_ids or ())
+    afgjorte_vaek_ids = set(afgjorte_vaek_ids or ())
 
     vakte: list[dict[str, Any]] = []
     venter_paa_dig: list[dict[str, Any]] = []
@@ -758,7 +674,7 @@ def byg_indbakke(
     # overskriften løj. Orientering er ikke en opgave.
     orientering: list[dict[str, Any]] = []
 
-    turens_wake = str(k.turens_wakeup_id() or "").strip()
+    turens_wake = str(turens_wake or "").strip()
 
     # ── Afgjorte poster, ÉT sted ──────────────────────────────────────────
     #
@@ -778,7 +694,7 @@ def byg_indbakke(
     afgjorte: set[str] = {
         str(p.get("id") or "") for p in alle_poster
         if str(p.get("status") or "") != db_inbox.STATUS_AABEN
-    }
+    } | {str(x) for x in (ekstra_afgjorte or ()) if str(x)}
 
     def _er_afgjort(kilde_id: str) -> bool:
         """Har nogen truffet en afgørelse om denne post?
@@ -789,18 +705,42 @@ def byg_indbakke(
         """
         return kilde_id in afgjorte
 
+    seen_occurrences: set[tuple[str, str, str]] = set()
+
+    def _occurrence_key(raekke: dict[str, Any]) -> tuple[str, str, str] | None:
+        if not kilde_meta:
+            return None
+        meta = kilde_meta.get(id(raekke))
+        if not meta:
+            return None
+        sk = str(meta.get("source_kind") or "").strip()
+        sid = str(meta.get("source_id") or "").strip()
+        oid = str(meta.get("occurrence_id") or "").strip()
+        return (sk, sid, oid) if (sk and sid and oid) else None
+
+    def _claim_occurrence(raekke: dict[str, Any]) -> bool:
+        if group_similar_titles:
+            return True
+        key = _occurrence_key(raekke)
+        if key is None:
+            return True
+        if key in seen_occurrences:
+            return False
+        seen_occurrences.add(key)
+        return True
+
     # Sideopgaver er en projektion af deres eget lager. Der skrives ingen
     # inbox_items-række, og hverken læsning eller statusmapping muterer kilden.
-    if bruger_id == _ejer_id():
+    if inkluder_sideopgaver:
         navne = {
             "pending": "venter", "queued": "kø", "activated": "starter",
             "running": "i gang", "paused": "pauset", "blocked": "blokeret",
             "failed": "fejlet",
         }
-        for t in k.side_opgaver(bruger_id):
+        for t in side_opgaver_raekker:
             status = navne.get(str(t.get("status") or ""))
-            sid = str(t.get("side_task_id") or "")
-            if not status or not sid:
+            sid = str(t.get("side_task_id") or _meta_source_id(t, kilde_meta) or "").strip()
+            if not status or not sid or not _claim_occurrence(t):
                 continue
             from core.services.side_tasks import sove_tekst
             # (2/12-2026) En opgave der blev sat på pause fordi en AGENT
@@ -832,6 +772,7 @@ def byg_indbakke(
             p["kraever_handling"] = False  # udsat arbejde må ikke gate aktuelle tools
             p["session_id"] = str(t.get("arbejds_session") or "")
             p["run_id"] = str(t.get("arbejds_run_id") or "")
+            _tilfoej_kilde_meta(p, t, kilde_meta, kilde_id=sid)
             sideopgaver.append(p)
 
     # 1. De durable poster. DE er sandheden om hvad der kræver handling —
@@ -845,8 +786,11 @@ def byg_indbakke(
         if (str(p.get("kildetype") or "") == "wakeup"
                 and str(p.get("kilde_id") or "") in afgjorte_vaek_ids):
             continue
+        if not _claim_occurrence(p):
+            continue
         sti = str(p.get("output_sti") or "")
-        vis_sti = _indenfor_workspace(sti, bruger_id)
+        vis_sti = _indenfor_workspace(
+            sti, bruger_id, workspace_navn=workspace_navn)
         post = _post(
             post_id=str(p["id"]), status=str(p.get("status") or ""),
             beskrivelse=str(p.get("beskrivelse") or ""),
@@ -877,6 +821,8 @@ def byg_indbakke(
         post["kraever_handling"] = (
             bool(p.get("kraever_handling"))
             and not (bool(p.get("udloebet")) or db_inbox.er_udloebet(p)))
+        _tilfoej_kilde_meta(
+            post, p, kilde_meta, kilde_id=str(p.get("kilde_id") or ""))
         if post["id"] == turens_wake:
             vakte.append(post)
         # En vækning der stadig er PLANLAGT venter ikke på nogen. Dens række
@@ -935,19 +881,19 @@ def byg_indbakke(
             orientering.append(post)
 
     # 2. Vækninger. `pending` → PÅ VEJ; `fired` uden kvittering → VENTER PÅ DIG.
-    for r in k.vaekninger(bruger_id):
-        # DOBBELT bruger-filter, med vilje. Den ægte adapter filtrerer også —
-        # men filteret lå ALENE der, og min egen test afslørede hvad det betød:
-        # en kilde der glemmer filteret lækker en anden brugers vækning direkte
-        # ind i visningen. Det er et databrud, ikke en visningsfejl, og det er
-        # for dyrt at lade hænge på én vagt i et lag der kan udskiftes.
-        if not _min_post(r, bruger_id):
+    for r in vaekning_raekker:
+        # DOBBELT bruger-filter, med vilje i den rene renderer; i den offentlige
+        # scoped vej er hver række allerede verificeret gennem M1-autoritet.
+        if filter_min_post and not _min_post(r, bruger_id):
             continue
-        wid = str(r.get("wakeup_id") or "").strip()
+        wid = str(r.get("wakeup_id") or _meta_source_id(r, kilde_meta) or "").strip()
         if not wid or _er_afgjort(wid):
             continue                      # afgjort — uanset hvad kilden siger
-        if any(wid in p["kilde_ider"]
-               for p in venter_paa_dig + paa_vej + venter_paa_bjorn):
+        if not group_similar_titles and _occurrence_key(r) is not None:
+            if not _claim_occurrence(r):
+                continue
+        elif any(wid in p["kilde_ider"] or p.get("kilde_id") == wid
+                 for p in venter_paa_dig + paa_vej + venter_paa_bjorn + orientering):
             continue                      # den durable post bærer den allerede
         st = str(r.get("status") or "")
         if st not in ("pending", "fired"):
@@ -962,29 +908,39 @@ def byg_indbakke(
             alder_dage=_alder_dage(str(r.get("scheduled_at") or ""), nu),
             tid_tekst=("fyrede " + str(r.get("fired_at") or "")[11:16]) if st == "fired" else "",
             nu_ts=nu)
+        _tilfoej_kilde_meta(post, r, kilde_meta, kilde_id=wid)
         (venter_paa_dig if st == "fired" else paa_vej).append(post)
         if wid == turens_wake:
             vakte.append(post)
 
     # 3. Jobs. Et dødt job må IKKE stå som «kører» — men «kan ikke afgøres» er
     #    sin egen klasse, ikke et bevis på død.
-    for j in k.jobs(bruger_id):
-        if not _min_post(j, bruger_id):
+    for j in job_raekker:
+        if filter_min_post and not _min_post(j, bruger_id):
             continue
-        jid = str(j.get("id") or "").strip()
+        jid = str(j.get("id") or _meta_source_id(j, kilde_meta) or "").strip()
         if not jid or _er_afgjort(jid):
             # DEN fejl Jarvis fandt. Uden denne linje stod et droppet job som
             # `fejlet` for evigt, fordi grenen kun saa jobbets egen status.
             continue
-        if any(jid in p["kilde_ider"] for p in venter_paa_dig):
+        if not group_similar_titles and _occurrence_key(j) is not None:
+            if _occurrence_key(j) in seen_occurrences:
+                continue
+        elif any(jid in p["kilde_ider"] or p.get("kilde_id") == jid
+                 for p in venter_paa_dig):
             continue
         st = str(j.get("status") or "")
         sek = int(j.get("sekunder") or 0)
-        lever = k.proces_lever(j.get("pid"))
+        try:
+            lever = proces_lever(j.get("pid"))
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("inbox_view: proces_lever fejlede for %r: %s", jid, exc)
+            lever = None
         exit_kode = j.get("exit_code")
         udfald = "" if exit_kode in (None, "") else f"exit {exit_kode}"
         sti = str(j.get("output_sti") or j.get("output") or "")
-        vis_sti = _indenfor_workspace(sti, bruger_id)
+        vis_sti = _indenfor_workspace(
+            sti, bruger_id, workspace_navn=workspace_navn)
         faelles = {
             "post_id": jid, "kildetype": "job",
             "beskrivelse": str(j.get("navn") or j.get("beskrivelse") or ""),
@@ -1009,64 +965,131 @@ def byg_indbakke(
         # [('bash#1791092371','status_ukendt')]`, `i_gang: []` — og `== "tool"`
         # slap `tool_operator` forbi, som er netop den vej desk-broen bruger.
         er_kald = not j.get("pid")
+        job_post: dict[str, Any] | None = None
+        job_sektion: list[dict[str, Any]] | None = None
         if st in ("kører", "running") and er_kald:
-            i_gang.append(_post(status="koerer", **faelles))
+            job_post = _post(status="koerer", **faelles)
+            job_sektion = i_gang
         elif st in ("kører", "running") and lever is False and sek >= _FORAELDRELOES_EFTER_S:
-            venter_paa_dig.append(_post(status="foraeldreloes", **faelles))
+            job_post = _post(status="foraeldreloes", **faelles)
+            job_sektion = venter_paa_dig
         elif st in ("kører", "running") and lever is None:
-            venter_paa_dig.append(_post(status="status_ukendt", **faelles))
+            job_post = _post(status="status_ukendt", **faelles)
+            job_sektion = venter_paa_dig
         elif st in ("kører", "running"):
-            i_gang.append(_post(status="koerer",
-                                tid_tekst=f"{sek // 60}m" if sek else "", **faelles))
+            job_post = _post(status="koerer",
+                             tid_tekst=f"{sek // 60}m" if sek else "", **faelles)
+            job_sektion = i_gang
         elif udfald and str(exit_kode) not in ("0",):
-            venter_paa_dig.append(_post(status="fejlet", **faelles))
+            job_post = _post(status="fejlet", **faelles)
+            job_sektion = venter_paa_dig
+        if job_post is not None and job_sektion is not None:
+            if not _claim_occurrence(j):
+                continue
+            _tilfoej_kilde_meta(job_post, j, kilde_meta, kilde_id=jid)
+            job_sektion.append(job_post)
 
     # 4. Planlagte engangsopgaver → PÅ VEJ. Gentagende → PLANLAGTE.
     #    De er adskilt fordi `scheduled_tasks` fyrer ÉN gang mens
     #    `recurring_tasks` har interval og næste affyring. Blandedes de, ville
     #    indbakken overdrive hvor meget der venter — og så bliver den noget man
     #    lukker i stedet for at læse.
-    for t in k.planlagte(bruger_id):
-        if _er_afgjort(str(t.get("id") or "")):
+    for t in planlagte_raekker:
+        tid = str(t.get("id") or _meta_source_id(t, kilde_meta) or "").strip()
+        if _er_afgjort(tid) or not _claim_occurrence(t):
             continue
-        paa_vej.append(_post(
-            post_id=str(t.get("id") or ""), status="planlagt", kildetype="scheduled",
+        post = _post(
+            post_id=tid, status=str(t.get("status") or "planlagt"), kildetype="scheduled",
             beskrivelse=str(t.get("beskrivelse") or t.get("prompt") or ""),
-            ejer=db_inbox.EJER_UKENDT, nu_ts=nu))
-    for t in k.gentagende(bruger_id):
-        if _er_afgjort(str(t.get("id") or "")):
+            ejer=db_inbox.EJER_UKENDT, nu_ts=nu)
+        _tilfoej_kilde_meta(post, t, kilde_meta, kilde_id=tid)
+        if t.get("status") in {"needs_reconcile", "notify_inflight"}:
+            venter_paa_bjorn.append(post)
+        elif t.get("status") == "accepted":
+            i_gang.append(post)
+        else:
+            paa_vej.append(post)
+    for t in gentagende_raekker:
+        gid = str(t.get("id") or _meta_source_id(t, kilde_meta) or "").strip()
+        if _er_afgjort(gid) or not _claim_occurrence(t):
             continue
-        planlagte.append(_post(
-            post_id=str(t.get("id") or ""), status="gentagende", kildetype="recurring",
+        post = _post(
+            post_id=gid, status=str(t.get("status") or "gentagende"), kildetype="recurring",
             beskrivelse=str(t.get("beskrivelse") or t.get("prompt") or ""),
             ejer=db_inbox.EJER_HUSET, nu_ts=nu,
-            tid_tekst=f"hver {t.get('interval_minutes')}m" if t.get("interval_minutes") else ""))
+            tid_tekst=f"hver {t.get('interval_minutes')}m" if t.get("interval_minutes") else "")
+        _tilfoej_kilde_meta(post, t, kilde_meta, kilde_id=gid)
+        if post.get("source_kind") == "routine" and str(post.get("occurrence_id", "")).startswith("definition:"):
+            post["action"] = str(t.get("action") or "")
+            post["next_occurrence"] = t.get("next_occurrence", "unknown")
+        planlagte.append(post)
 
     # 5. Godkendelser: synlige, gater ALDRIG. Hans svartid må ikke blive
     #    Jarvis' blokering.
-    for a in k.godkendelser(bruger_id):
-        if _er_afgjort(str(a.get("request_id") or a.get("id") or "")):
+    for a in godkendelse_raekker:
+        aid = str(
+            a.get("request_id") or a.get("id") or _meta_source_id(a, kilde_meta) or ""
+        ).strip()
+        if _er_afgjort(aid) or not _claim_occurrence(a):
             continue
-        venter_paa_bjorn.append(_post(
-            post_id=str(a.get("request_id") or a.get("id") or ""),
+        post = _post(
+            post_id=aid,
             status=str(a.get("effective_approval_state") or a.get("approval_state") or ""),
             kildetype="approval", beskrivelse=str(a.get("summary") or a.get("tool") or ""),
             ejer=db_inbox.EJER_HUSET, nu_ts=nu,
-            alder_dage=_alder_dage(str(a.get("created_at") or ""), nu)))
+            alder_dage=_alder_dage(str(a.get("created_at") or ""), nu))
+        _tilfoej_kilde_meta(post, a, kilde_meta, kilde_id=aid)
+        venter_paa_bjorn.append(post)
 
     ud: dict[str, Any] = {
         "status": "ok",
         "bruger_id": bruger_id,
         # «VAKTE» har pr. definition nul eller én linje og behoever intet loft.
         "vakte": vakte,
-        "backlog_tal": int(k.backlog_tal() or 0),
-        "backlog_handling_tal": int(k.backlog_handling_tal() or 0),
     }
+    if backlog_tal is not None:
+        ud["backlog_tal"] = int(backlog_tal)
+    if backlog_handling_tal is not None:
+        ud["backlog_handling_tal"] = int(backlog_handling_tal)
+    vakte_blok = sum(1 for p in vakte if bool(p.get("kraever_handling")))
+    section_counts: dict[str, dict[str, int]] = {
+        "vakte": {
+            "shown": len(vakte),
+            "hidden": 0,
+            "total": len(vakte),
+            "item_count": sum(int(p.get("dubletter") or 1) for p in vakte),
+            "blockers_shown": vakte_blok,
+            "blockers_hidden": 0,
+            "blockers_total": vakte_blok,
+        }
+    }
+    def _afslut_sektion(
+        navn: str, poster: list[dict[str, Any]], *, grupper: bool
+    ) -> tuple[list[dict[str, Any]], int, int, list[dict[str, Any]]]:
+        kilde = _dubletter_sammen(poster) if grupper else poster
+        if apply_caps:
+            return _med_loft_detaljer(navn, kilde)
+        ordnet = _ordn(kilde)
+        return ordnet, 0, 0, ordnet
+
     # Faktiske opgaver grupperes ikke på titel: to ens titler kan have hver
     # sin kilde og afgørelse. Dedupe sker ved finding_key ved oprettelsen.
-    ud["sideopgaver"], skjulte_sideopgaver = _med_loft("sideopgaver", sideopgaver)
+    vist_side, skjulte_sideopgaver, blok_skjult_side, ordnet_side = _afslut_sektion(
+        "sideopgaver", sideopgaver, grupper=False)
+    ud["sideopgaver"] = vist_side
     if skjulte_sideopgaver:
         ud["sideopgaver_skjult"] = skjulte_sideopgaver
+        ud["sideopgaver_blokerende_skjult"] = blok_skjult_side
+    blok_vist_side = sum(1 for p in vist_side if bool(p.get("kraever_handling")))
+    section_counts["sideopgaver"] = {
+        "shown": len(vist_side),
+        "hidden": skjulte_sideopgaver,
+        "total": len(vist_side) + skjulte_sideopgaver,
+        "item_count": sum(int(p.get("dubletter") or 1) for p in ordnet_side),
+        "blockers_shown": blok_vist_side,
+        "blockers_hidden": blok_skjult_side,
+        "blockers_total": blok_vist_side + blok_skjult_side,
+    }
     for navn, poster in (("venter_paa_dig", venter_paa_dig), ("i_gang", i_gang),
                          ("paa_vej", paa_vej), ("planlagte", planlagte),
                          ("beslutninger", beslutninger),
@@ -1077,12 +1100,96 @@ def byg_indbakke(
         # Dubletter FOERST, saa loftet taeller grupper og ikke raa poster —
         # ellers kunne tre bookinger af samme vaekning spise tre af de otte
         # pladser og skubbe noget andet ud.
-        vist, skjult = _med_loft(navn, _dubletter_sammen(poster))
+        vist, skjult, blok_skjult, ordnet = _afslut_sektion(
+            navn, poster, grupper=group_similar_titles)
         ud[navn] = vist
         # Kun naar der ER noget skjult. «+0 mere» er en loegn i formen af et tal.
         if skjult:
             ud[f"{navn}_skjult"] = skjult
+            ud[f"{navn}_blokerende_skjult"] = blok_skjult
+        blok_vist = sum(1 for p in vist if bool(p.get("kraever_handling")))
+        section_counts[navn] = {
+            "shown": len(vist),
+            "hidden": skjult,
+            "total": len(vist) + skjult,
+            "item_count": sum(int(p.get("dubletter") or 1) for p in ordnet),
+            "blockers_shown": blok_vist,
+            "blockers_hidden": blok_skjult,
+            "blockers_total": blok_vist + blok_skjult,
+        }
+    ud["section_counts"] = section_counts
     return ud
+
+
+def _byg_indbakke_ren(
+    bruger_id: str,
+    *,
+    nu_ts: float | None = None,
+    kilder: Kilder | None = None,
+) -> dict[str, Any]:
+    """Privat ren renderer-indgang til legacy/pure-renderer unit tests.
+
+    Offentlige kald SKAL gaa gennem `byg_indbakke`, som haandhaever M1-scope og
+    frisk kildetilladelse. Eksisterende rene renderer-tests kan opdateres til at
+    importere denne funktion uden at svaekke den offentlige graense.
+    """
+    bruger_id = str(bruger_id or "").strip()
+    if not bruger_id:
+        return {"status": "fejl", "error": "bruger_id kraeves"}
+    k = kilder or Kilder()
+    nu = float(nu_ts if nu_ts is not None else time.time())
+    alle_poster = list(k.poster(bruger_id))
+    vaekning_raekker = list(k.vaekninger(bruger_id))
+    planlagte_vaek_ids = {
+        str(r.get("wakeup_id") or "").strip()
+        for r in vaekning_raekker
+        if str(r.get("status") or "") == "pending"
+        and str(r.get("wakeup_id") or "").strip()
+    }
+    afgjorte_vaek_ids = {
+        str(r.get("wakeup_id") or "").strip()
+        for r in vaekning_raekker
+        if str(r.get("status") or "") in _TERMINALE_VAEKNING_STATUSSER
+        and str(r.get("wakeup_id") or "").strip()
+    }
+    inkluder_side = bruger_id == _ejer_id()
+    side_raekker = list(k.side_opgaver(bruger_id)) if inkluder_side else []
+    return _render_indbakke(
+        bruger_id,
+        nu_ts=nu,
+        alle_poster=alle_poster,
+        side_opgaver_raekker=side_raekker,
+        vaekning_raekker=vaekning_raekker,
+        job_raekker=list(k.jobs(bruger_id)),
+        godkendelse_raekker=list(k.godkendelser(bruger_id)),
+        planlagte_raekker=list(k.planlagte(bruger_id)),
+        gentagende_raekker=list(k.gentagende(bruger_id)),
+        proces_lever=k.proces_lever,
+        turens_wake=str(k.turens_wakeup_id() or "").strip(),
+        planlagte_vaek_ids=planlagte_vaek_ids,
+        afgjorte_vaek_ids=afgjorte_vaek_ids,
+        inkluder_sideopgaver=inkluder_side,
+        filter_min_post=True,
+        backlog_tal=int(k.backlog_tal() or 0),
+        backlog_handling_tal=int(k.backlog_handling_tal() or 0),
+    )
+
+
+def byg_indbakke(
+    bruger_id: str,
+    *,
+    nu_ts: float | None = None,
+    kilder: Kilder | None = None,
+) -> dict[str, Any]:
+    """Scope-autoriseret session-indbakke via M1 `current_inbox_scope`.
+
+    Returnerer typet `unknown` uden kildelaesninger ved manglende/ugyldigt scope
+    eller ejer-mismatch. Filtrerer hver kilde gennem frisk M1-autoritet foer
+    sortering, dubletgruppering, sektionsloft og taelling, og udelader global
+    Central-backlog fra denne session-visning.
+    """
+    from core.services.inbox_view_scope import byg_scoped_indbakke
+    return byg_scoped_indbakke(bruger_id, nu_ts=nu_ts, kilder=kilder)
 
 
 __all__ = ["Kilder", "byg_indbakke"]

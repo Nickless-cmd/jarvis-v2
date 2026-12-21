@@ -98,6 +98,15 @@ class CodexFollowupAdapter:
         input_items = self._build_input(
             _base_adapted.messages, exchanges, trailing_messages=trailing_messages)
         collected_tool_calls: list[dict] = []
+        from core.services.visible_model_fence_seam import (
+            RoutineFenceDenied,
+            assert_request_allowed,
+            filter_returned_tools,
+        )
+        if tool_definitions:
+            tool_definitions = filter_returned_tools(list(tool_definitions))
+        else:
+            assert_request_allowed()
         try:
             for ev in _iter_openai_codex_chat_events(
                 model=model, auth_profile=profile, base_url=base_url,
@@ -125,6 +134,8 @@ class CodexFollowupAdapter:
                         reasoning_content="",
                         finish_reason=str(ev.get("finish_reason") or "").strip(),
                     )
+        except RoutineFenceDenied:
+            raise
         except CheapProviderError as exc:
             _kind, _ = classify_failure(http_status=None, error_text=str(exc))
             yield FollowupFailed(

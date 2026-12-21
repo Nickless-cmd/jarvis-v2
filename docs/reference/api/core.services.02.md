@@ -198,6 +198,25 @@ _Leverer agenters terminale resultater ind i parentens modelrequest (A/B, §6)._
 | function | `claim_for_model_step` | `(*, owner_user_id, session_id, runde=…)` | Claim alle ubehandlede resultater og render den bagudkompatible blok. | [src](../../../core/services/agent_result_inbox.py#L115) |
 | function | `add_to_turn_tail` | `(tur_hale, *, owner_user_id, session_id, runde=…)` | Claim det der venter og haeft det VEDVARENDE paa turens hale (resten af turen). | [src](../../../core/services/agent_result_inbox.py#L125) |
 
+## `core/services/agent_result_inbox_adapter.py`
+_Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_read_conn` | `()` | Pure read-only checkout; never runs DDL under a dedicated writer lock. | [src](../../../core/services/agent_result_inbox_adapter.py#L25) |
+| function | `_ensure_tables_ready` | `()` | Ensure contract + feed tables BEFORE entering a dedicated writer TX. | [src](../../../core/services/agent_result_inbox_adapter.py#L31) |
+| function | `_assignment_lineage` | `(*, assignment_id, agent_id, owner_id, session_id, parent_agent_id, parent_run_id, operation, created_at)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L39) |
+| function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L66) |
+| function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L83) |
+| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L109) |
+| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L169) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L217) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L293) |
+| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L300) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L309) |
+| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L317) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L371) |
+
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._
 
@@ -491,14 +510,39 @@ _Per-agent JSONL transcript persistence._
 | function | `read_events` | `(agent_id)` | Alle events for én agent. Tom liste hvis intet transkript. | [src](../../../core/services/agent_transcript.py#L345) |
 | function | `summarize` | `(agent_id, *, max_arg_chars=…, max_result_chars=…)` | Hvad gjorde agenten, og hvad kom der ud af det? | [src](../../../core/services/agent_transcript.py#L362) |
 
+## `core/services/agent_wake_inbox_adapter.py`
+_M2 wake-contract (`agent_result` wait: prefix) adapter & shared canonical wake lifecycle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `durable_user_role` | `(owner_id)` | Pure read-only durable `(role, workspace)` check from SQLite `users`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L41) |
+| function | `_wait_lineage` | `(*, contract_id, owner_id, session_id, parent_run_id, condition, assignment_ids, asg_lineages, created_at)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L60) |
+| function | `_parse_wait_source_id` | `(source_id, occurrence_id)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L75) |
+| function | `_resolve_wait_proof` | `(contract_id)` | Pure SELECT proof correlating wait contract, assignments, bindings, stops, and outbox. | [src](../../../core/services/agent_wake_inbox_adapter.py#L86) |
+| function | `resolve_wait_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `agent_result` wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L194) |
+| function | `wait_wake_gate` | `(auth)` | Pure read-only wake gate for wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L219) |
+| function | `build_wait_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L240) |
+| function | `register_wake_with_gateway` | `(rec, *, auth)` | Register a wake with exact `wake_gateway.anmod_om_vaekning` contract (no guessing). | [src](../../../core/services/agent_wake_inbox_adapter.py#L261) |
+| function | `mark_journal_queued` | `(task_id, *, kilde_id, gateway_status, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L303) |
+| function | `mark_journal_parked` | `(task_id, *, reason, kilde_id=…, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L329) |
+| function | `stage_and_register_wait_contract` | `(contract)` | Stage a fired wait contract with immutable proof and register with canonical gateway. | [src](../../../core/services/agent_wake_inbox_adapter.py#L357) |
+| function | `dispatch_claimed_wake_registration_only` | `(krav, *, generation, owner, retry_after_s)` | Legacy recovery dispatcher wake branch: registration-only, always `started: 0`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L407) |
+| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L473) |
+| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L491) |
+| function | `_read_fresh_m1_claim` | `(post, event)` | Pure SELECT verification of canonical `inbox_items` row (no DDL, closed conn). | [src](../../../core/services/agent_wake_inbox_adapter.py#L495) |
+| function | `_verified_terminal_outcome` | `(fresh_post, run_id)` | Require canonical terminal settlement AND exact persisted `visible_runs` outcome. | [src](../../../core/services/agent_wake_inbox_adapter.py#L528) |
+| function | `handle_wake_source_event` | `(post, event, *, expected_source_kind, verify_fresh_source, on_newly_accepted=…)` | Canonical M1 `source_event` handler under existing `in_flight_runs` FileLock. | [src](../../../core/services/agent_wake_inbox_adapter.py#L568) |
+| function | `wait_source_event` | `(post, event)` | Canonical M1 callback for wait-contract wakes (`agent_result` `wait:` prefix). | [src](../../../core/services/agent_wake_inbox_adapter.py#L672) |
+
 ## `core/services/agent_wake_intentions.py`
 _Varig fortsaettelsesintention for en parent der venter paa agenter (B2, §6)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `wake_message` | `(*, condition, assignment_ids)` | Teksten der starter det vaagnede run. Maerket som fra systemet (staaende | [src](../../../core/services/agent_wake_intentions.py#L33) |
-| function | `stage_wake` | `(*, task_id, session_id, owner_user_id, message, parent_run_id=…, wake_kind=…, max_chain=…, attempt=…, limit=…)` | Skriv intentionen. Idempotent paa `task_id`. Findes der allerede en anden | [src](../../../core/services/agent_wake_intentions.py#L46) |
-| function | `cancel_pending_wake` | `(task_id, *, reason)` | Aflys en vaekning der endnu IKKE er startet. En allerede claimet (`running`) | [src](../../../core/services/agent_wake_intentions.py#L119) |
+| function | `stage_wake` | `(*, task_id, session_id, owner_user_id, message, parent_run_id=…, wake_kind=…, max_chain=…, attempt=…, limit=…, m1_binding=…, booking_role=…, source_kind=…, source_id=…, occurrence_id=…, authority_ref=…, revision=…, lineage=…, signal_dispatcher=…)` | Stage an immutable wake intention idempotently on exact `task_id`. | [src](../../../core/services/agent_wake_intentions.py#L46) |
+| function | `stage_parked_wake` | `(*, task_id, owner_user_id=…, message=…, parent_run_id=…, wake_kind=…, source_kind=…, source_id=…, occurrence_id=…, reason=…)` | Durably park an unbound/unverified wake without guessing home/mode. | [src](../../../core/services/agent_wake_intentions.py#L119) |
+| function | `cancel_pending_wake` | `(task_id, *, reason)` | Cancel an unaccepted wake (`recovering` or `queued_inbox`). Already | [src](../../../core/services/agent_wake_intentions.py#L156) |
 
 ## `core/services/agent_worker_main.py`
 _Entry for en sandboxet agent-worker (agent-contract-v1 C6b)._
@@ -718,28 +762,4 @@ _Durable working conclusions for interrupted agentic runs._
 | function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L73) |
 | function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L80) |
 | function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L97) |
-
-## `core/services/agents.py`
-_Agents-cluster — gør multi-agent-systemerne synlige i Den Intelligente Central: agent-pool_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_observe` | `(nerve, data)` | — | [src](../../../core/services/agents.py#L15) |
-| function | `note_agent_spawn` | `(agent_id, role, *, parent=…, council_id=…, mode=…)` | En agent blev spawnet (pool/swarm). Metadata-only. | [src](../../../core/services/agents.py#L23) |
-| function | `note_agent_error` | `(agent_id, error, **data)` | En agent fejlede → observe (synlig). | [src](../../../core/services/agents.py#L33) |
-| function | `note_agent_result` | `(agent_id, status, *, tokens_in=…, tokens_out=…, cost_usd=…, duration_ms=…, tool_calls=…, role=…, provider=…, model=…, **data)` | En agent-dispatch afsluttede (succes ELLER fejl) → observe robusthedskonvolut | [src](../../../core/services/agents.py#L39) |
-| function | `note_agent_blocked` | `(agent_id, status=…, *, reason=…, role=…, **data)` | En agent blev BLOKERET / mangler kontekst (typet ikke-fejl) → distinkt observe. | [src](../../../core/services/agents.py#L78) |
-| function | `note_council` | `(topic, *, rounds=…, deadlocked=…, escalated=…, recruited=…)` | En council-deliberation kørte → observe udfald (rounds/deadlock/witness-escalation/ | [src](../../../core/services/agents.py#L91) |
-| function | `agents_summary` | `(*, window=…)` | Read-only: nylig agent/council-aktivitet (til MC). Self-safe. | [src](../../../core/services/agents.py#L102) |
-| function | `_build_roster` | `(*, window=…)` | Full agent roster: every unique (provider, model) from the cheap-lane pool as a | [src](../../../core/services/agents.py#L136) |
-| function | `_iso` | `(ts)` | Epoch seconds → ISO-8601 UTC string; "" for a missing/zero timestamp. | [src](../../../core/services/agents.py#L221) |
-
-## `core/services/agreement_streak.py`
-_Agreement-streak substrate trigger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_opening_is_agreement` | `(text)` | Return the matched phrase if the text opens with agreement, else None. | [src](../../../core/services/agreement_streak.py#L46) |
-| function | `detect_agreement_streak` | `(*, lookback=…, threshold=…)` | Pull last N assistant messages, return substrate dict if streak detected. | [src](../../../core/services/agreement_streak.py#L61) |
-| function | `build_agreement_streak_section` | `()` | Prompt section — substrate, ikke domm. | [src](../../../core/services/agreement_streak.py#L112) |
 

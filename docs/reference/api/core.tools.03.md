@@ -105,6 +105,24 @@ _OpenRouter billed-generering — Gemini tegner, diffusion maler (målt 12/9-202
 | function | `_exec_openrouter_image` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L562) |
 | function | `_exec_openrouter_image_edit` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L596) |
 
+## `core/tools/operational_core_tools.py`
+_Guaranteed operational native tool core and closed validation helpers._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OperationalCoreError` | `` | Base typed fail-closed error for guaranteed native-core invariants. | [src](../../../core/tools/operational_core_tools.py#L38) |
+| class | `OperationalCoreCapacityError` | `` | Raised when the required native tool union exceeds the configured cap. | [src](../../../core/tools/operational_core_tools.py#L42) |
+| method | `OperationalCoreCapacityError.__init__` | `(self, *, required_names, cap, operational_names=…)` | — | [src](../../../core/tools/operational_core_tools.py#L50) |
+| class | `MissingRequiredToolDefinitionError` | `` | Raised when an authorized required tool lacks a valid callable definition. | [src](../../../core/tools/operational_core_tools.py#L69) |
+| method | `MissingRequiredToolDefinitionError.__init__` | `(self, *, missing_definitions=…, unregistered_tools=…, malformed_definitions=…)` | — | [src](../../../core/tools/operational_core_tools.py#L72) |
+| function | `tool_def_name` | `(tool_def)` | Extract canonical tool name from a tool schema dict, or '' if absent. | [src](../../../core/tools/operational_core_tools.py#L93) |
+| function | `is_valid_tool_definition` | `(tool_def)` | Return True if ``tool_def`` has a valid callable tool schema structure. | [src](../../../core/tools/operational_core_tools.py#L105) |
+| function | `discover_registered_tool_names` | `()` | Return executable tool names registered in this process. | [src](../../../core/tools/operational_core_tools.py#L127) |
+| function | `index_catalog_definitions` | `(tools, *, registered_names=…)` | Index valid, callable definitions preserving supplied catalog order. | [src](../../../core/tools/operational_core_tools.py#L156) |
+| function | `resolve_required_in_catalog` | `(required_names, by_name, *, authorized_names=…, registered_names=…, malformed_names=…, unregistered_names=…)` | Intersect required names with ``by_name`` and fail closed on missing | [src](../../../core/tools/operational_core_tools.py#L191) |
+| function | `assert_required_within_cap` | `(required_in_catalog, cap)` | Fail closed with ``OperationalCoreCapacityError`` if required > cap. | [src](../../../core/tools/operational_core_tools.py#L245) |
+| function | `validate_operational_definitions` | `(definitions, *, role, scope)` | Verify native operational availability at the real authorized catalog boundary. | [src](../../../core/tools/operational_core_tools.py#L261) |
+
 ## `core/tools/operator_background.py`
 _Baggrunds-shells paa operatoerens maskine — paritet med jarvis-code._
 
@@ -409,13 +427,12 @@ _Recurring scheduler tools — Jarvis can schedule repeating tasks._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_parse_interval` | `(interval, unit)` | Return interval in minutes, or None on bad input. | [src](../../../core/tools/recurring_scheduler_tools.py#L13) |
-| function | `_exec_schedule_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L27) |
-| function | `_exec_list_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L90) |
-| function | `_exec_cancel_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L110) |
-| function | `_exec_set_recurring_channel` | `(args)` | Sæt leverings-kanal på en recurring task (notif-routing spec §3.5). | [src](../../../core/tools/recurring_scheduler_tools.py#L285) |
-| function | `_exec_set_recurring_weekday_times` | `(args)` | Forskellige klokkeslaet paa forskellige ugedage. | [src](../../../core/tools/recurring_scheduler_tools.py#L305) |
-| function | `_exec_set_recurring_weekdays` | `(args)` | Begræns en recurring task til bestemte ugedage. | [src](../../../core/tools/recurring_scheduler_tools.py#L339) |
+| function | `_exec_schedule_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L6) |
+| function | `_exec_list_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L11) |
+| function | `_exec_cancel_recurring` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L16) |
+| function | `_exec_set_recurring_channel` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L28) |
+| function | `_exec_set_recurring_weekday_times` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L33) |
+| function | `_exec_set_recurring_weekdays` | `(args)` | — | [src](../../../core/tools/recurring_scheduler_tools.py#L38) |
 
 ## `core/tools/repo_recall_tool.py`
 _`repo_recall` — søgning i repoets DOKUMENTATION (ikke kildekoden)._
@@ -440,6 +457,36 @@ _restart_self tool — fire-and-forget service restart that survives process dea
 | function | `_lever_til_samtalen` | `(besked, *, session_id, user_id, services)` | Verifikationen til den SAMTALE genstarten blev sendt fra. | [src](../../../core/tools/restart_self_tools.py#L441) |
 | function | `send_pending_restart_confirmation` | `()` | On startup, check for a pending restart confirmation file and send it. | [src](../../../core/tools/restart_self_tools.py#L498) |
 
+## `core/tools/routine_operation_tools.py`
+_Canonical M3 routine tools for Chat/Code: schedule_recurring, routine_change, scoped list/cancel._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Fail` | `` | — | [src](../../../core/tools/routine_operation_tools.py#L32) |
+| method | `_Fail.__init__` | `(self, code, message=…)` | — | [src](../../../core/tools/routine_operation_tools.py#L33) |
+| function | `_error` | `(code, message=…)` | — | [src](../../../core/tools/routine_operation_tools.py#L39) |
+| function | `_fail_result` | `(exc)` | — | [src](../../../core/tools/routine_operation_tools.py#L43) |
+| function | `_denied` | `()` | — | [src](../../../core/tools/routine_operation_tools.py#L47) |
+| function | `_public` | `(arguments)` | — | [src](../../../core/tools/routine_operation_tools.py#L51) |
+| function | `retired_legacy` | `(name)` | — | [src](../../../core/tools/routine_operation_tools.py#L55) |
+| function | `canonical_recurring_definitions` | `()` | — | [src](../../../core/tools/routine_operation_tools.py#L124) |
+| function | `_parse_schedule` | `(schedule, timezone)` | — | [src](../../../core/tools/routine_operation_tools.py#L131) |
+| function | `_authority` | `()` | (owner actor, exact current Chat/Code scope) from verified server context only. | [src](../../../core/tools/routine_operation_tools.py#L150) |
+| function | `_record` | `(view)` | — | [src](../../../core/tools/routine_operation_tools.py#L159) |
+| function | `_home` | `(view)` | — | [src](../../../core/tools/routine_operation_tools.py#L164) |
+| function | `_revision` | `(view)` | — | [src](../../../core/tools/routine_operation_tools.py#L169) |
+| function | `_home_view` | `(scope)` | — | [src](../../../core/tools/routine_operation_tools.py#L173) |
+| function | `_schedule_view` | `(view)` | — | [src](../../../core/tools/routine_operation_tools.py#L178) |
+| function | `_next_occurrence` | `(view)` | Only a persisted scheduler timestamp on an active routine is reported; never invented. | [src](../../../core/tools/routine_operation_tools.py#L189) |
+| function | `_resolve` | `(service, actor, scope, routine_id)` | ID -> exact bound home equal to the CURRENT authenticated scope; uniform denial otherwise. | [src](../../../core/tools/routine_operation_tools.py#L215) |
+| function | `_readback` | `(service, scope, current, delta)` | — | [src](../../../core/tools/routine_operation_tools.py#L236) |
+| function | `_result` | `(action, back, scope)` | — | [src](../../../core/tools/routine_operation_tools.py#L243) |
+| function | `_validate_schedule_args` | `(public)` | — | [src](../../../core/tools/routine_operation_tools.py#L252) |
+| function | `schedule_recurring` | `(arguments)` | — | [src](../../../core/tools/routine_operation_tools.py#L286) |
+| function | `routine_change` | `(arguments)` | — | [src](../../../core/tools/routine_operation_tools.py#L335) |
+| function | `list_recurring` | `(arguments)` | — | [src](../../../core/tools/routine_operation_tools.py#L452) |
+| function | `cancel_recurring` | `(arguments)` | — | [src](../../../core/tools/routine_operation_tools.py#L479) |
+
 ## `core/tools/routine_pause_producer.py`
 _Narrow tool producer for an owner-approved routine pause surface._
 
@@ -456,11 +503,11 @@ _Owner- and workspace-scoped routine list for the opt-in chat pilot._
 | function | `list_routines` | `(arguments)` | Use server-owned identity and the routine service, never requester arguments. | [src](../../../core/tools/routine_readonly_tool.py#L27) |
 
 ## `core/tools/routine_rename_tool.py`
-_Snævert chat-værktøj: omdøb en af ejerens egne rutiner og vis det native succeskort (acceptrække 01)._
+_Compatibility export for the canonical scoped routine-management adapter._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `rename_routine` | `(arguments)` | — | [src](../../../core/tools/routine_rename_tool.py#L25) |
+| function | `rename_routine` | `(arguments)` | Preserve the registered public handler while sharing canonical validation. | [src](../../../core/tools/routine_rename_tool.py#L6) |
 
 ## `core/tools/runtime_argumenter.py`
 _`_runtime_`-navnerummet i værktøjsargumenter tilhører runtime, ikke afsenderen._
@@ -470,17 +517,20 @@ _`_runtime_`-navnerummet i værktøjsargumenter tilhører runtime, ikke afsender
 | function | `uden_runtime_noegler` | `(argumenter)` | Ny dict uden nøgler i `_runtime_`-navnerummet; inputtet røres ikke. | [src](../../../core/tools/runtime_argumenter.py#L18) |
 
 ## `core/tools/scheduled_task_tools.py`
-_Tool-handlere for lokale planlagte opgaver og deres eksterne spejl._
+_Tool handlers for Unified Inbox M2/M3 local reminders and optional opt-in mirror._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_operator_user_id` | `(args)` | Brug simple_tools-facaden, så eksisterende test-patches stadig rammer. | [src](../../../core/tools/scheduled_task_tools.py#L16) |
-| function | `_mirror_text` | `(result)` | — | [src](../../../core/tools/scheduled_task_tools.py#L22) |
-| function | `_safe_mirror` | `(call, tool_args, *args)` | Et spejl må aldrig ændre udfaldet af den allerede udførte lokale handling. | [src](../../../core/tools/scheduled_task_tools.py#L36) |
-| function | `_exec_schedule_task` | `(args)` | Planlæg en lokal opgave efter ``delay_minutes``. | [src](../../../core/tools/scheduled_task_tools.py#L49) |
-| function | `_exec_list_scheduled_tasks` | `(_args)` | List lokale planlagte opgaver (ventende og nyligt fyrede). | [src](../../../core/tools/scheduled_task_tools.py#L85) |
-| function | `_exec_cancel_task` | `(args)` | Annullér en ventende lokal opgave. | [src](../../../core/tools/scheduled_task_tools.py#L123) |
-| function | `_exec_edit_task` | `(args)` | Redigér fokus og/eller tidspunkt på en ventende lokal opgave. | [src](../../../core/tools/scheduled_task_tools.py#L146) |
+| function | `_mirror_text` | `(result)` | — | [src](../../../core/tools/scheduled_task_tools.py#L26) |
+| function | `_verify_explicit_google_mirror_ready` | `(owner_id, workspace)` | Prove exact user's explicit Google Tasks mirror auth/config via single approved contract. | [src](../../../core/tools/scheduled_task_tools.py#L45) |
+| function | `_run_optional_google_mirror` | `(*, action, opt_in, owner_id, workspace, task_id, task=…)` | Execute optional Google Tasks mirror ONLY on explicit opt-in with proven auth/config. | [src](../../../core/tools/scheduled_task_tools.py#L72) |
+| function | `_require_owner_native_scope` | `()` | Enforce owner-only native reminder handlers consistent with the tool catalog. | [src](../../../core/tools/scheduled_task_tools.py#L138) |
+| function | `_extract_optional_delivery_mode` | `(args)` | Read native ``delivery`` field (or non-conflicting legacy key). | [src](../../../core/tools/scheduled_task_tools.py#L158) |
+| function | `_extract_delivery_mode` | `(args)` | Require unambiguous ``delivery`` choice ('notify_only' | 'wake_current_session'). | [src](../../../core/tools/scheduled_task_tools.py#L176) |
+| function | `_exec_schedule_task` | `(args)` | Schedule an exact-home reminder after ``delay_minutes`` with explicit delivery choice. | [src](../../../core/tools/scheduled_task_tools.py#L190) |
+| function | `_exec_list_scheduled_tasks` | `(_args)` | List reminders strictly scoped to the verified current Chat/Code home. | [src](../../../core/tools/scheduled_task_tools.py#L291) |
+| function | `_exec_cancel_task` | `(args)` | Cancel a reminder within exact authenticated home/role and claim fence. | [src](../../../core/tools/scheduled_task_tools.py#L369) |
+| function | `_exec_edit_task` | `(args)` | Edit a pending un-registered reminder in exact current home with revision increment. | [src](../../../core/tools/scheduled_task_tools.py#L408) |
 
 ## `core/tools/screen_tool.py`
 _Screen control — turn Bjørn's monitors on/off/standby, or read their state._
@@ -490,28 +540,4 @@ _Screen control — turn Bjørn's monitors on/off/standby, or read their state._
 | function | `_dpms_command` | `(action)` | Shell command that sets (or reads) DPMS on every connected DP output. | [src](../../../core/tools/screen_tool.py#L78) |
 | function | `_run_on_operator` | `(command, args)` | Run `command` on the operator's desktop via the bridge. | [src](../../../core/tools/screen_tool.py#L85) |
 | function | `_exec_screen_control` | `(args)` | Execute the screen control tool. | [src](../../../core/tools/screen_tool.py#L117) |
-
-## `core/tools/security_predicates.py`
-_Nummererede security-predikater (spec E, 2026-07-10)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SecurityPredicate` | `` | — | [src](../../../core/tools/security_predicates.py#L14) |
-| function | `_er_ren_laesning` | `(command)` | Er HELE kommandoen ét rent læse-segment? | [src](../../../core/tools/security_predicates.py#L91) |
-| function | `evaluate_command` | `(command)` | Første matchende bash-predikat (blocked før destructive) på den normaliserede | [src](../../../core/tools/security_predicates.py#L116) |
-| function | `evaluate_write` | `(resolved_path)` | Første matchende write-predikat (substring) på stien, ellers None. | [src](../../../core/tools/security_predicates.py#L158) |
-| function | `all_predicates` | `()` | — | [src](../../../core/tools/security_predicates.py#L169) |
-| function | `build_security_predicates_surface` | `()` | Central-CLI read-surface: jc raw /central/security-predicates. | [src](../../../core/tools/security_predicates.py#L173) |
-| function | `render_predicates_md` | `()` | Genererer docs/security_predicates.md fra registry'en (kilde = koden). | [src](../../../core/tools/security_predicates.py#L187) |
-
-## `core/tools/semantic_search_tools.py`
-_Semantic code search — natural language queries over the Jarvis codebase._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_extract_definitions` | `(repo_root, dirs)` | Extract function/class definitions with file:line and docstring snippet. | [src](../../../core/tools/semantic_search_tools.py#L15) |
-| function | `_keyword_prefilter` | `(definitions, query, limit=…)` | Quick keyword pre-filter to reduce candidates before expensive scoring. | [src](../../../core/tools/semantic_search_tools.py#L46) |
-| function | `_score_with_llm` | `(query, candidates, top_k)` | Use LLM to rank candidates by semantic relevance to query. | [src](../../../core/tools/semantic_search_tools.py#L62) |
-| function | `_read_context` | `(file, line, context=…)` | — | [src](../../../core/tools/semantic_search_tools.py#L92) |
-| function | `_exec_semantic_search_code` | `(args)` | — | [src](../../../core/tools/semantic_search_tools.py#L103) |
 

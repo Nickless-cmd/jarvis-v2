@@ -1406,11 +1406,8 @@ def _build_visible_chat_prompt_assembly_impl(
     #
     # I HALEN, ikke i prefixet: indbakken ændrer sig hver tur, og et skiftende
     # prefix kostede målt 92 % → 26 % cache-hit.
-    try:
-        from core.services.inbox_prompt_section import inbox_prompt_section
-        _awareness_add(0, "indbakke", inbox_prompt_section())
-    except Exception as _e:
-        _sec_err("indbakke", _e)
+    from core.services.inbox_prompt_assembly import add_inbox_attention
+    add_inbox_attention(_awareness_add, _sec_err)
     if current_pull_hint:
         _awareness_add(1, "current pull (inner desire)", current_pull_hint)
     # Indre liv (2026-06-22): protected entity-bearing block — latest inner
@@ -2210,11 +2207,7 @@ def _build_visible_chat_prompt_assembly_impl(
             "initiativ-sektion: tegn=%d", len(_initiativ_tekst or ""))
     except Exception as _e:
         _sec_err("own initiatives", _e)
-    try:
-        from core.services.self_wakeup import self_wakeup_section
-        _awareness_add(12, "fired self-wakeups", self_wakeup_section())
-    except Exception as _e:
-        _sec_err("fired self-wakeups", _e)
+    # self_wakeup attention is included in the scoped inbox projection.
     try:
         from core.services.personality_drift import personality_drift_section
         _awareness_add(45, "personality drift signal", personality_drift_section())
@@ -2369,41 +2362,14 @@ def _build_visible_chat_prompt_assembly_impl(
         _awareness_add(40, "previous turn changelog (ground truth)", previous_turn_changelog_section(session_id))
     except Exception as _e:
         _sec_err("previous turn changelog (ground truth)", _e)
-    try:
-        from core.services.subagent_digest import subagent_digest_section
-        _tail_add("subagent completion digest", subagent_digest_section(session_id))
-    except Exception as _e:
-        _sec_err("subagent completion digest", _e)
+    # subagent_digest attention is included in the scoped inbox projection.
     try:
         from core.services.monitor_streams import monitor_digest_section
         _awareness_add(60, "pinned monitor digest", monitor_digest_section(session_id))
     except Exception as _e:
         _sec_err("pinned monitor digest", _e)
-    try:
-        from core.services.scheduled_tasks import get_scheduled_tasks_state
-        sched_state = get_scheduled_tasks_state()
-        pending = sched_state.get("pending") or []
-        if pending:
-            shown = pending[:5]
-            lines = []
-            for t in shown:
-                run_at = str(t.get("run_at", ""))[:16].replace("T", " ")
-                focus = str(t.get("focus", ""))[:120]
-                lines.append(f"⏰ {run_at}  {focus}")
-            extra = f"  (+{len(pending) - len(shown)} mere)" if len(pending) > len(shown) else ""
-            _awareness_add(70, "upcoming scheduled tasks",
-                "Kommende self-scheduled wake-ups (du har sat dem selv):\n"
-                + "\n".join(lines) + extra)
-    except Exception as _e:
-        _sec_err("upcoming scheduled tasks", _e)
-    try:
-        from core.services.side_tasks import side_tasks_prompt_section
-        # session_id med (3/10-2026): uden den kan afsnittet ikke sige at DENNE
-        # samtale er arbejdet paa opgaven — og saa blev den aldrig lukket.
-        _awareness_add(80, "flagged side-tasks",
-                       side_tasks_prompt_section(session_id))
-    except Exception as _e:
-        _sec_err("flagged side-tasks", _e)
+    # scheduled_tasks attention is included in the scoped inbox projection.
+    # side_tasks attention is included in the scoped inbox projection.
 
     # 2026-05-22 (Claude, Step 2 cache optimisation): temperature field +
     # response-style modifier are per-chat dynamic (they update every turn from
@@ -4349,33 +4315,10 @@ from core.services.prompt_sections.memory_selection import (  # noqa: E402,F401
 
 
 def _visible_chat_rules_instruction(*, workspace_dir: Path) -> str | None:
-    # Bumped from 14/600 to 30/2000 to make room for explicit critical
-    # rules at the top of VISIBLE_CHAT_RULES.md (no inline tool markup,
-    # no promises without action, verify after critical writes,
-    # memory-first). The original budget truncated those rules before
-    # the model saw them — leading to "silent lying" patterns where the
-    # model emitted text-form tool calls or promised actions without
-    # executing them.
-    #
-    # Bumped 30 → 60 (18/10-2026): de 47 arbejdsregler fra Claude-importen
-    # blev målt mod den ÆGTE prompt og kun 2 af dem fandtes der. 45 er derfor
-    # skrevet ind i filen som én destilleret linje hver — målefælder, DB,
-    # deploy, UI. Filen er nu 35 linjer, så loftet på 30 klippede fem regler
-    # væk uden en lyd. `max_chars` er pr. LINJE, ikke total (målt i
-    # _workspace_file_section), så 2000 er rigeligt til én regel.
-    text = _workspace_optional_file_section(
-        workspace_dir / "VISIBLE_CHAT_RULES.md",
-        fallback_path=TEMPLATE_DIR / "VISIBLE_CHAT_RULES.md",
-        label="Visible chat guidance rules",
-        max_lines=60,
-        max_chars=2000,
-    )
-    from core.services.prompt_mode_layout import filter_visible_rules
-    from core.tools.tool_scoping import current_tool_scope
-
-    return filter_visible_rules(
-        text,
-        scope=str(current_tool_scope() or "").strip().lower(),
+    from core.services.inbox_operational_rules import visible_rules_instruction
+    return visible_rules_instruction(
+        workspace_dir=workspace_dir, template_dir=TEMPLATE_DIR,
+        read_section=_workspace_optional_file_section,
     )
 
 

@@ -4,6 +4,30 @@ export type RoutineStatus = 'draft' | 'active' | 'paused' | 'stopped' | 'archive
 export type RoutineAccessScope = 'user_private' | 'system_owner'
 export type RoutineTriggerKind = 'manual' | 'schedule' | 'interval' | 'event' | 'system'
 export type RoutineCapabilityScope = 'chat' | 'code' | 'system'
+export type RoutineBookingMode = 'chat' | 'code'
+export type RoutineHomeChoice = 'CURRENT_SESSION' | 'NEW_DEDICATED_SESSION'
+export type RoutineExecutionMode = 'session'
+
+export interface RoutineBookingScope {
+  owner_id?: string
+  domain?: RoutineBookingMode
+  session_id?: string
+  workspace?: string
+  workspace_kind?: string
+  workspace_root?: string
+}
+
+export interface RoutineBooking {
+  schema_version: 1
+  scope: RoutineBookingScope
+  origin_scope: RoutineBookingScope
+  home_choice: RoutineHomeChoice
+  authority_ref: string
+  revision: number
+  wake_allowed: boolean
+  booked_role: string
+  lineage: string
+}
 
 /** Rutinens viste titel: navnet når det er sat, ellers første meningsfulde
  *  linje af instruktionen med markdown-markører fjernet.
@@ -56,6 +80,7 @@ export interface Routine {
   updated_at: string
   stopped_at?: string | null
   archived_at?: string | null
+  home?: RoutineBookingScope
 }
 
 export interface RoutineRun {
@@ -99,19 +124,94 @@ export interface RoutineDraft {
   jarvis_restart_allowed?: boolean
 }
 
+export interface RoutineBookingCreate {
+  name: string
+  instruction: string
+  capability_scope: RoutineBookingMode
+  trigger_kind: Exclude<RoutineTriggerKind, 'system'>
+  home_choice: RoutineHomeChoice
+  booking_key: string
+  origin_session_id: string
+  wake_allowed: boolean
+  execution_mode?: RoutineExecutionMode
+  trigger_config?: Record<string, unknown>
+  permission_policy?: Record<string, unknown>
+  inbox_policy?: Record<string, unknown>
+  retention_policy?: Record<string, unknown>
+  failure_policy?: Record<string, unknown>
+  jarvis_restart_allowed?: boolean
+}
+
 export type RoutinePatch = Partial<RoutineDraft>
 export type RoutineAction = 'pause' | 'resume' | 'stop' | 'restart' | 'archive' | 'restore'
+
+const BOOKING_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/
+const HOME_CHOICES = new Set<string>(['CURRENT_SESSION', 'NEW_DEDICATED_SESSION'])
+const BOOKING_MODES = new Set<string>(['chat', 'code'])
+const BOOKING_COMMAND_KEYS = new Set(['home_choice', 'booking_key', 'origin_session_id', 'wake_allowed', 'execution_mode'])
+const CLIENT_AUTHORITY_KEYS = new Set(['owner_user_id', 'canonical_owner_user_id', 'workspace_name', 'workspace_kind', 'workspace_root'])
 
 export const listRoutines = (config: ApiConfig) =>
   apiFetch<Routine[]>(config, '/api/routines')
 
-export const createRoutine = (config: ApiConfig, draft: RoutineDraft) =>
-  apiFetch<Routine>(config, '/api/routines', { method: 'POST', body: draft })
+export async function createRoutine(config: ApiConfig, draft: RoutineBookingCreate): Promise<Routine> {
+  if (!BOOKING_MODES.has(draft.capability_scope)) {
+    throw new Error('Rutinebooking kræver Chat eller Code som arbejdsområde.')
+  }
+  if ((draft.trigger_kind as string) === 'system') {
+    throw new Error('System-udløser kan ikke bruges til brugerbooking.')
+  }
+  if (!HOME_CHOICES.has(draft.home_choice)) {
+    throw new Error('Vælg om rutinen skal bo i denne eller en ny dedikeret samtale.')
+  }
+  if (typeof draft.booking_key !== 'string' || !BOOKING_KEY_RE.test(draft.booking_key)) {
+    throw new Error('En gyldig booking_key er påkrævet.')
+  }
+  const originId = typeof draft.origin_session_id === 'string' ? draft.origin_session_id.trim() : ''
+  if (!originId || originId.startsWith('auto-')) {
+    throw new Error('En aktiv Chat- eller Code-samtale er påkrævet ved booking.')
+  }
+  if (typeof draft.wake_allowed !== 'boolean') {
+    throw new Error('wake_allowed skal vælges eksplicit.')
+  }
+  if (draft.execution_mode !== undefined && draft.execution_mode !== 'session') {
+    throw new Error('Brugerbookede rutiner kræver session-udførelse.')
+  }
+  const body: Record<string, unknown> = {
+    name: draft.name,
+    instruction: draft.instruction,
+    capability_scope: draft.capability_scope,
+    trigger_kind: draft.trigger_kind,
+    execution_mode: 'session',
+    home_choice: draft.home_choice,
+    booking_key: draft.booking_key,
+    origin_session_id: originId,
+    wake_allowed: draft.wake_allowed,
+  }
+  if (draft.trigger_config !== undefined) body.trigger_config = draft.trigger_config
+  if (draft.permission_policy !== undefined) body.permission_policy = draft.permission_policy
+  if (draft.inbox_policy !== undefined) body.inbox_policy = draft.inbox_policy
+  if (draft.retention_policy !== undefined) body.retention_policy = draft.retention_policy
+  if (draft.failure_policy !== undefined) body.failure_policy = draft.failure_policy
+  if (draft.jarvis_restart_allowed !== undefined) body.jarvis_restart_allowed = draft.jarvis_restart_allowed
+  return apiFetch<Routine>(config, '/api/routines', { method: 'POST', body })
+}
 
-export const updateRoutine = (config: ApiConfig, routineId: string, expectedVersion: number, patch: RoutinePatch) =>
-  apiFetch<Routine>(config, `/api/routines/${encodeURIComponent(routineId)}`, {
-    method: 'PATCH', body: { expected_version: expectedVersion, ...patch },
+export const updateRoutine = (config: ApiConfig, routineId: string, expectedVersion: number, patch: RoutinePatch) => {
+  const clean: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined || BOOKING_COMMAND_KEYS.has(k) || CLIENT_AUTHORITY_KEYS.has(k)) continue
+    if (k === 'delivery_policy' && v && typeof v === 'object') {
+      const { booking: _drop, ...rest } = v as Record<string, unknown>
+      clean[k] = rest
+      continue
+    }
+    clean[k] = v
+  }
+  return apiFetch<Routine>(config, `/api/routines/${encodeURIComponent(routineId)}`, {
+    method: 'PATCH', body: { expected_version: expectedVersion, ...clean },
   })
+}
 
 export const deleteRoutine = (config: ApiConfig, routineId: string) =>
   apiFetch<{ deleted: boolean }>(config, `/api/routines/${encodeURIComponent(routineId)}`, { method: 'DELETE' })
@@ -154,7 +254,7 @@ export const listOriginSessions = (config: ApiConfig, routineId: string) =>
  *  peger på den nyeste autonome session, fordi det er dér deres arbejde faktisk
  *  ligger (målt 15/11-2026: nul `routine_runs` for dream/heartbeat/wakeup). */
 export const getRoutineChatSession = (config: ApiConfig, routineId: string) =>
-  apiFetch<{ session_id: string; title: string; kind: 'routine' | 'origin' }>(
+  apiFetch<{ session_id: string; title: string; kind: 'routine' | 'origin'; mode?: RoutineBookingMode }>(
     config, `/api/routines/${encodeURIComponent(routineId)}/chat-session`,
   )
 

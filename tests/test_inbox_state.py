@@ -309,8 +309,12 @@ def test_scout_result_lander_durabelt_uden_at_gate(inbox_db):
     # under «VENTER PÅ DIG», hvor overskriften påstod at nogen ventede på svar.
     # Kravet her er det SAMME som før: posten skal lande durabelt og kunne
     # lukkes. Det er sektionen der flyttede, ikke kontrakten.
-    assert any(p["id"] == poster[0]["id"] for p in view["orientering"])
-    assert view["venter_paa_dig"] == []
+    # This legacy producer recorded only an owner label, no verified session
+    # or result mandate. Preserve the durable receipt, but never disclose it
+    # through a current-session view until its adapter supplies that proof.
+    assert view["status"] == "unknown"
+    assert view["orientering"] == [] and view["venter_paa_dig"] == []
+    assert db_inbox.hent(bruger_id=BJORN, kilde_id=poster[0]["id"])["status"] == "aaben"
     assert inbox_state.done(BJORN, poster[0]["kilde_id"])["status"] == "ok"
 
 
@@ -875,142 +879,46 @@ def test_flaget_tager_IKKE_et_bruger_id_fra_kalderen(inbox_db):
 
 # ── Bruger-isolationen: læse- og skrive-vejen skal være ENIGE ───────────────
 
-def test_et_DELVIST_tab_af_konteksten_giver_INGEN_indbakke(inbox_db, caplog):
-    """Lækagen, målt 4/10-2026, og den halvdel der KAN lukkes herinde.
-
-    De tre LÆSE-steder faldt tilbage på `current_workspace_name()` når
-    `current_user_id()` var tom, og `_DEFAULT_STATE.workspace_name` er
-    «bjorn». Så en anden husstandsbrugers session med en tabt ContextVar —
-    målt to gange i dette hus — læste Bjørns indbakke.
-
-    De to delvise tab er de realistiske: en tråd-hop eller en generator-grænse
-    hvor ét felt overlever. Begge lukkes nu, fordi det overlevende felt er
-    POSITIVT bevis for at det ikke er ejeren.
-
-    Det TOTALE tab kan ikke lukkes her — Bjørns ægte tilstand er
-    `('bjorn', '', '')`, altså selve standardtilstanden, og den er
-    byte-identisk. Derfor måler denne test i stedet at faldet SIGER til, så
-    tilstanden kan ses i loggen i stedet for at ske tavst.
-    """
-    import logging
+def test_any_missing_principal_context_has_no_automatic_inbox(inbox_db):
     from core.identity import workspace_context as wc
-    from core.services.inbox_prompt_section import _bruger_id
-    from core.tools.inbox_tools import _bruger
-
-    # Rollen overlevede, workspacet gjorde ikke.
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="member")
-    try:
-        assert inbox_state.laese_bruger() == ""
-        assert _bruger_id() == ""
-        assert _bruger() == ""
-    finally:
-        wc.reset_context(tok)
-
-    # Workspacet overlevede, rollen gjorde ikke.
-    tok = wc.set_context(workspace_name="lotte", user_id="", role="")
-    try:
-        assert inbox_state.laese_bruger() == ""
-    finally:
-        wc.reset_context(tok)
-
-    # Helt ubundet: ingen af felterne overlevede. Her svarer vi EJEREN — og
-    # siger det, én gang, med hele forbeholdet i linjen.
-    inbox_state._HAR_ADVARET[0] = False
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="")
-    try:
-        with caplog.at_level(logging.WARNING, logger="core.services.inbox_state"):
-            assert inbox_state.laese_bruger() == BJORN
-        linjer = [r.message for r in caplog.records if "UDEN bundet" in r.message]
-        assert len(linjer) == 1, f"faldet advarede {len(linjer)} gange"
-        assert "TABT ContextVar" in linjer[0], (
-            "advarslen naevner ikke hvad tilstanden ogsaa kan vaere")
-    finally:
-        wc.reset_context(tok)
-
-    # Og skrive-vejen er stadig strengere end laese-vejen — den slipper IKKE
-    # en ubundet kalder igennem, og det er med vilje: huset maa ikke gate.
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="")
-    try:
-        assert inbox_state._autentificeret_bruger_matcher(BJORN) is False
-    finally:
-        wc.reset_context(tok)
+    for workspace, role in [('bjorn','member'), ('lotte',''), ('bjorn',''), ('bjorn','owner')]:
+        token = wc.set_context(workspace_name=workspace, role=role)
+        try:
+            assert inbox_state.laese_bruger() == ''
+        finally:
+            wc.reset_context(token)
 
 
-def test_faldet_peger_paa_ejerens_ID_ikke_paa_workspace_navnet(inbox_db, monkeypatch):
-    """Workspace-faldet opfandt en ANDEN identitet til samme person.
-
-    Målt på CT105 4/10-2026 — to indbakker, samme menneske:
-
-        1246415163603816499 | 70 raekker | 18 wakeup done, 11 drop, 4 job drop
-        bjorn               | 36 raekker | 35 decision aaben, 0 lukket
-
-    De 70 er dem Jarvis faktisk arbejdede i. De 36 skrev workspace-faldet, og
-    ingen af dem blev nogensinde lukket. De samme beslutninger stod under
-    BEGGE id'er. Dobbelt sandhed, opfundet af en fallback.
-    """
-    import core.identity.owner_resolver as _or
-    monkeypatch.setattr(_or, "owner_user_id", lambda: "1246415163603816499")
+def test_owner_resolver_is_not_a_substitute_for_bound_identity(inbox_db, monkeypatch):
     from core.identity import workspace_context as wc
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="")
+    monkeypatch.setattr(inbox_state, '_ejer_id', lambda: pytest.fail('implicit owner lookup'))
+    token = wc.set_context(workspace_name='bjorn')
     try:
-        assert inbox_state.laese_bruger() == "1246415163603816499", (
-            "faldet gav workspace-navnet igen — saa vokser den anden indbakke")
+        assert inbox_state.laese_bruger() == ''
     finally:
-        wc.reset_context(tok)
+        wc.reset_context(token)
 
 
-def test_uden_oploeselig_ejer_falder_vi_mod_at_BEVARE_indbakken(inbox_db, monkeypatch, caplog):
-    """Kan ejeren ikke opløses, er en tom indbakke hver tur det værre udfald.
-
-    Derfor er workspace-navnet stadig sidste udvej — men den siger til, for
-    det er netop den adfærd der skabte den anden indbakke.
-    """
-    import logging
-    import core.identity.owner_resolver as _or
-    monkeypatch.setattr(_or, "owner_user_id", lambda: "")
+def test_unknown_explicit_identity_is_not_an_owner_alias(inbox_db):
     from core.identity import workspace_context as wc
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="")
+    token = wc.set_context(workspace_name='bjorn', user_id='unknown-account', role='owner')
     try:
-        with caplog.at_level(logging.WARNING, logger="core.services.inbox_state"):
-            assert inbox_state.laese_bruger() == "bjorn"
-        assert any("ingen ejer-identitet" in r.message for r in caplog.records), (
-            "sidste udvej blev taget TAVST")
+        assert inbox_state.laese_bruger() == ''
     finally:
-        wc.reset_context(tok)
+        wc.reset_context(token)
 
 
-def test_ejerens_AEGTE_ubundne_vej_virker_stadig(inbox_db):
-    """Modprøven, og den er nødvendig: 882 af 4.462 beskeder på to døgn bar
-    tomt bruger-id, så en owner-session uden id er en ÆGTE tilstand. Lukkede
-    vi den, kunne Bjørn ikke se sin egen indbakke."""
+def test_verified_owner_uses_canonical_inbox(world):
+    assert inbox_state.laese_bruger() == 'owner'
+
+
+def test_verified_member_reads_only_own_identity(world):
     from core.identity import workspace_context as wc
-    from core.services.inbox_prompt_section import _bruger_id
-    from core.tools.inbox_tools import _bruger
-
-    tok = wc.set_context(workspace_name="bjorn", user_id="", role="owner")
+    token = wc.set_context(workspace_name='other', user_id='other', role='member')
     try:
-        assert inbox_state.laese_bruger() == "bjorn"
-        assert _bruger_id() == "bjorn"
-        assert _bruger() == "bjorn"
-        assert inbox_state._autentificeret_bruger_matcher("bjorn") is True
+        assert inbox_state.laese_bruger() == 'other'
     finally:
-        wc.reset_context(tok)
-
-
-def test_en_ANDEN_brugers_token_laeser_sin_EGEN_indbakke(inbox_db):
-    """Og aldrig Bjørns. `user_id` vinder altid over workspacet."""
-    from core.identity import workspace_context as wc
-
-    inbox_state.flag_fra_bruger(bruger_id=BJORN, titel="Bjoerns egen")
-    tok = wc.set_context(workspace_name="bjorn", user_id=ANDEN, role="member")
-    try:
-        assert inbox_state.laese_bruger() == ANDEN
-        from core.services.inbox_view import byg_indbakke
-        v = byg_indbakke(inbox_state.laese_bruger())
-        alle = [p["id"] for s in v.values() if isinstance(s, list) for p in s]
-        assert alle == [], f"en anden brugers session saa noget: {alle}"
-    finally:
-        wc.reset_context(tok)
+        wc.reset_context(token)
 
 
 #: Hvert sted der skal oploese «hvilken indbakke» — LAESERE og SKRIVERE.
@@ -1465,3 +1373,5 @@ def test_vaekning_emballagen_lukker_OSAA_soester_raekken(inbox_db, monkeypatch):
     for kid in ("vaek-wakeup:wake-soester1", "wake-soester1"):
         post = db_inbox.hent(bruger_id=BJORN, kilde_id=kid)
         assert post["status"] == db_inbox.STATUS_DONE, (kid, post["status"])
+
+from tests.inbox_admission_support import world

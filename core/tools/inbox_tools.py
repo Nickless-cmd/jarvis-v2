@@ -44,19 +44,56 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "inbox",
             "description": (
-                "Din indbakke: alt der venter paa dig, samlet. Ti sektioner "
-                "— hvad der vakte dig denne tur, hvad der VENTER PAA DIG (kun "
-                "den kan blokere mutationer), hvad der er i gang, dine "
-                "sideopgaver, dine egne beslutninger, hvad der er genstartet "
-                "(til orientering), husets orientering (gater ikke), hvad der "
-                "er paa vej, hvad der er planlagt, og hvad der venter paa "
-                "Bjoern. "
-                "Én linje per post med id, status, alder og en henvisning — "
-                "aldrig filindhold, og intet raat payload. Erstatter i "
-                "praksis list_self_wakeups, list_agents og bash_session_list "
-                "som det du kalder."
+                "Laes din scope-afgraensede indbakke (skriver intet og "
+                "kvitterer intet). Standard view='overview' giver kortfattede "
+                "optellinger, friskhed, kildedaekning og begraensede "
+                "hoejdepunkter. Brug view='items' med valgfri kind/attention/"
+                "limit/cursor til sideopdeling, eller view='detail' med id for "
+                "en enkelt post. Aldrig vilkaarlig ejer/session/workspace."
             ),
-            "parameters": {"type": "object", "properties": {}, "required": []},
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "view": {
+                        "type": "string",
+                        "enum": ["overview", "items", "detail"],
+                        "description": "Visning: overview (standard), items, eller detail.",
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "all", "routine", "wakeup", "reminder", "nexus",
+                            "side_task", "agent_result", "system_notice",
+                            "proactive_attention", "midway", "initiative",
+                        ],
+                        "description": "Filtrer paa kildetype (standard: all).",
+                    },
+                    "attention": {
+                        "type": "string",
+                        "enum": [
+                            "all", "due", "upcoming", "active",
+                            "waiting", "blocked", "terminal",
+                        ],
+                        "description": "Filtrer paa opmaerksomhedsstatus (standard: all).",
+                    },
+                    "id": {
+                        "type": "string",
+                        "description": "Post-id eller navnerums-id (kun til view='detail').",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50,
+                        "description": "Antal poster per side (1..50, standard 20).",
+                    },
+                    "cursor": {
+                        "type": "string",
+                        "description": "Uigennemsigtig side-cursor fra tidligere items-kald.",
+                    },
+                },
+                "required": [],
+                "additionalProperties": False,
+            },
         },
     },
     {
@@ -105,6 +142,30 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                                "description": "Hvorfor den ikke skal goeres."},
                 },
                 "required": ["id", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inbox_ack",
+            "description": (
+                "Kvittér et afsluttet agent-resultat i dit aktuelle autentificerede "
+                "code-scope. Kraever terminalt assignment med verificerbar "
+                "kildebinding og outbox-resultat, og kvitterer feed + outbox "
+                "atomisk. Tager aldrig bruger-, session- eller workspace-parametre. "
+                "Laesning (`inbox`) og model-claim kvitterer ikke."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Assignment-id, praecis som `inbox` eller gaten viste det (f.eks. asg-...).",
+                    },
+                },
+                "required": ["id"],
+                "additionalProperties": False,
             },
         },
     },
@@ -181,30 +242,25 @@ def _tekst(v: dict[str, Any]) -> str:
         ud.append(
             f"\nBacklog: {tal} kendte fund · {handling} kræver handling "
             "→ GET /central/candidates")
-    return "\n".join(ud) if ud else "Indbakken er tom."
+    if v.get("status") == "unknown" or v.get("unknown"):
+        grund = str(v.get("reason") or v.get("error") or "ukendt").strip()
+        ud.append(f"Indbakke-status: ukendt ({grund}).")
+    elif v.get("incomplete") or v.get("partial") or v.get("missing_sources"):
+        mangler = ", ".join(str(s) for s in (v.get("missing_sources") or ()))
+        note = f"Daekning: ufuldstaendig (ukendte kilder: {mangler})" if mangler else "Daekning: ufuldstaendig"
+        ud.append(note)
+    tekst = "\n".join(ud) if ud else "Indbakken er tom."
+    return tekst if len(tekst) <= 3500 else tekst[:3497] + "..."
 
 
 def _exec_inbox(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
-    """Hele visningen. Læser; skriver intet."""
+    """Scope-afgraenset indbakke-laesning (overview/items/detail). Skriver intet."""
     bruger = _bruger()
     if not bruger:
         # Typet fejl, ikke en undtagelse, og ALDRIG en liste over alle brugere.
         return {"status": "error", "error": "ingen autentificeret bruger"}
-    from core.services.inbox_view import byg_indbakke
-    v = byg_indbakke(bruger)
-    if v.get("status") != "ok":
-        return {"status": "error", "error": str(v.get("error") or "ukendt fejl")}
-    # INTET payload (rettet 5/10-2026). Her stod `"indbakke": v` — hele den rå
-    # struktur oveni teksten. Målt mod rigtige data samme dag: 4.441 tegn tekst
-    # og 28.014 tegn rå struktur oveni, altså 6,3x, hvoraf 9.601 tegn var
-    # posternes FULDE beskrivelser (`inbox_view._post` afkorter linjen, ikke
-    # den gemte tekst). Værktøjets eget løfte er «én linje per post, aldrig
-    # filindhold», og nøglen havde NUL læsere: desk og mobil henter deres tal
-    # fra `opmaerksomhed`-endpointet, og `inbox_prompt_section` kalder
-    # `byg_indbakke` direkte. Skal en fremtidig flade have strukturen, kalder
-    # den `byg_indbakke` — den vej findes allerede.
-    return {"status": "ok", "tekst": _tekst(v),
-            "antal_venter_paa_dig": len(v.get("venter_paa_dig") or [])}
+    from core.services.inbox_query import query_inbox
+    return query_inbox(bruger, arguments=arguments)
 
 
 def _exec_inbox_done(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
@@ -222,8 +278,9 @@ def _exec_inbox_done(arguments: dict[str, Any] | None = None, **_kw) -> dict[str
     if r.get("status") == "ukendt":
         return {"status": "error", "error": f"ingen aaben post med id {post_id}",
                 "id": post_id}
-    if r.get("status") == "fejl":
-        return {"status": "error", "error": str(r.get("error") or ""), "id": post_id}
+    if r.get("status") != "ok":
+        return {"status": "error", "error": str(r.get("error") or "decision denied"),
+                "code": str(r.get("reason") or "DECISION_DENIED"), "id": post_id}
     return {"status": "ok", "id": post_id, "type": str(r.get("type") or "")}
 
 
@@ -286,11 +343,40 @@ def _exec_inbox_drop(arguments: dict[str, Any] | None = None, **_kw) -> dict[str
     if r.get("status") == "ukendt":
         return {"status": "error", "error": f"ingen aaben post med id {post_id}",
                 "id": post_id}
-    if r.get("status") == "fejl":
-        return {"status": "error", "error": str(r.get("error") or ""), "id": post_id}
+    if r.get("status") != "ok":
+        return {"status": "error", "error": str(r.get("error") or "decision denied"),
+                "code": str(r.get("reason") or "DECISION_DENIED"), "id": post_id}
     return {"status": "ok", "id": post_id, "type": str(r.get("type") or "")}
 
 
+def _exec_inbox_ack(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
+    a = arguments or {}
+    extra = [k for k in a.keys() if k != "id"]
+    if extra:
+        return {"status": "error", "code": "INVALID_ARGUMENT",
+                "error": f"ukendte parametre: {', '.join(sorted(extra))}"}
+    asg_id = str(a.get("id") or "").strip()
+    if not asg_id:
+        return {"status": "error", "code": "INVALID_ARGUMENT", "error": "id kraeves"}
+    from core.services.agent_result_inbox_adapter import acknowledge_agent_result
+    r = acknowledge_agent_result(asg_id)
+    if r.get("status") != "ok":
+        return {
+            "status": "error",
+            "code": str(r.get("code") or "ACK_DENIED"),
+            "error": str(r.get("error") or "kunne ikke kvittere agent-resultat"),
+            "id": asg_id,
+        }
+    return {
+        "status": "ok",
+        "id": asg_id,
+        "acknowledged": True,
+        "replayed": bool(r.get("replayed", False)),
+        "message_id": str(r.get("message_id") or ""),
+    }
+
+
 __all__ = [
-    "INBOX_TOOL_DEFINITIONS", "_exec_inbox", "_exec_inbox_done", "_exec_inbox_drop",
+    "INBOX_TOOL_DEFINITIONS", "_exec_inbox", "_exec_inbox_ack",
+    "_exec_inbox_done", "_exec_inbox_drop",
 ]

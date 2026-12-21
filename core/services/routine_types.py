@@ -1,8 +1,7 @@
 """Value objects shared by the Routine domain.
 
-Definitions intentionally contain no session identifier.  A session execution is
-authorized by the routine owner and resolves a freshly owner-verified session at
-dispatch time; a stale chat id is never an authority token.
+User definitions retain server-captured exact-home provenance in delivery policy.
+Dispatch revalidates that same home; a session string alone grants no authority.
 """
 from __future__ import annotations
 
@@ -36,26 +35,20 @@ class AccessScope(StrEnum):
 
 
 class RoutineExecutionMode(StrEnum):
-    """Hvor en rutine UDFØRES — valgt ved oprettelsen, ikke gættet bagefter.
+    """Persisted execution classification; user session homes are booked exactly.
 
-    Bjørn 19/10-2026: «når en rutine oprettes skal man vælge om den skal udføre
-    i baggrunden og rapportere til inbox eller om rutines udføres af dig hvor
-    brugeren sidst var aktiv». Det er to forskellige livscyklusser, ikke en
-    indstilling: den ene kører uden vidner, den anden deler kontekst med
-    brugeren. Derfor et eksplicit valg frem for en heuristik i indbakken —
-    en dommer der læser teksten ved hver poll er både dyr og
-    nondeterministisk, og det er netop sådan en gammel opgave starter midt i
-    en kørende samtale.
+    Legacy background/adaptive values remain readable for internal/old records.
+    New user bookings require explicit current/new home and session execution.
     """
 
     BACKGROUND = "background"
     """Isoleret run. Resultatet projiceres til indbakken; ingen deler kontekst."""
 
     SESSION = "session"
-    """Udføres i den samtale brugeren sidst var aktiv — med cool-down."""
+    """Udføres i den verificerede, vedvarende booking-home — aldrig seneste fane."""
 
     ADAPTIVE = "adaptive"
-    """Wakeup når ejeren har en ledig session, ellers isoleret baggrundsrun."""
+    """Legacy/internal value; new user booking may not select adaptive fallback."""
 
 
 class RoutineImportance(StrEnum):
@@ -138,11 +131,15 @@ class RoutineCreate:
     instruction: bytes
     capability_scope: str
     trigger_kind: str
-    #: Hvor opgaven udføres. Tom = ``background`` (den adfærd alle
-    #: eksisterende rutiner har haft), så tilføjelsen er bagudkompatibel.
+    #: User bookings normalize empty/session to the exact captured home.
+    #: Legacy/internal system definitions retain their existing defaults.
     execution_mode: str = ""
     #: Hvor vigtigt resultatet er. Tom = ``normal``.
     importance: str = ""
+    home_choice: str = ""
+    booking_key: str = ""
+    origin_session_id: str = ""
+    wake_allowed: bool | None = None
     trigger_config: Mapping[str, object] = field(default_factory=dict)
     permission_policy: Mapping[str, object] = field(default_factory=dict)
     delivery_policy: Mapping[str, object] = field(default_factory=dict)

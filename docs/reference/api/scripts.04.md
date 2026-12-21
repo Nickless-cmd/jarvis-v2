@@ -108,6 +108,13 @@ _Regenerate TIER_1_PRIORITY in copilot_tool_pruning.py from 30-day usage data._
 | function | `replace_literal_in_file` | `(new_literal)` | Rewrite the TIER_1_PRIORITY literal in copilot_tool_pruning.py in place. | [src](../../../scripts/regenerate_tier1.py#L108) |
 | function | `main` | `()` | CLI entry point: compute the new Tier-1 set and print the diff vs current. | [src](../../../scripts/regenerate_tier1.py#L129) |
 
+## `scripts/repair_routine_booking.py`
+_Bind legacy baggrundsrutiner til deres ejers eksakte session._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/repair_routine_booking.py#L19) |
+
 ## `scripts/repro_streaming_fault.py`
 _Manuel repro af de tre streaming-fejl-former (Fase 0-harness)._
 
@@ -475,17 +482,4 @@ _Vagt: et nyt varigt format skal skrives ind i registret med en dato._
 | function | `_i_ejer_filen` | `(noegle, post)` | Bruger ejer-filen stadig nøglen som tabel i en SQL-operation? | [src](../../../scripts/verify_persistens.py#L258) |
 | function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L282) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L292) |
-
-## `scripts/verify_silent_except.py`
-_Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_er_tavs` | `(handler)` | Sluger denne handler fejlen uden at sige noget? | [src](../../../scripts/verify_silent_except.py#L51) |
-| function | `_naevner_fejlen` | `(handler, kommentarlinjer)` | Er der en forklaring? En kommentar på `except`-linjen eller i kroppen. | [src](../../../scripts/verify_silent_except.py#L59) |
-| function | `_kommentarlinjer` | `(sti)` | — | [src](../../../scripts/verify_silent_except.py#L70) |
-| function | `fund_i_fil` | `(sti)` | (linje, årsag) for hver tavs handler uden forklaring. | [src](../../../scripts/verify_silent_except.py#L81) |
-| function | `_filer` | `(argumenter)` | — | [src](../../../scripts/verify_silent_except.py#L102) |
-| function | `_laes_grundlinje` | `()` | — | [src](../../../scripts/verify_silent_except.py#L118) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_silent_except.py#L125) |
 

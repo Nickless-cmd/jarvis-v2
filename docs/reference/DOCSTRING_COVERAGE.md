@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12665/22820 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12667/22824 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12665/22820 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1091 | 1909 | 57% |
-| `core.services` | 8650 | 15668 | 55% |
+| `core.services` | 8652 | 15671 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12665/22820 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 456 | 918 | 49% |
+| `scripts` | 456 | 919 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3167)
+## Undocumented public functions (3168)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3154,6 +3154,7 @@ Generated from source. 12665/22820 functions/methods documented (55%). The list 
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L147)
 - `scripts/publish_mobile_apk.py` :: `kontroller_apk_signatur` (L58)
 - `scripts/record_integration_recovery.py` :: `main` (L117)
+- `scripts/repair_routine_booking.py` :: `main` (L19)
 - `scripts/repro_streaming_fault.py` :: `main` (L77)
 - `scripts/requirements_gen.py` :: `main` (L46)
 - `scripts/requirements_gen.py` :: `scan` (L29)

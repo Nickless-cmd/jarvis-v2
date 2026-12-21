@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22820 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22824 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -63,17 +63,17 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22820 functions/
 - [`core.services.26`](core.services.26.md) — `project_context` … `prompt_section_reevaluation`
 - [`core.services.27`](core.services.27.md) — `prompt_section_stale_cache` … `reasoning_escalation`
 - [`core.services.28`](core.services.28.md) — `reasoning_interceptor` … `research_ledger`
-- [`core.services.29`](core.services.29.md) — `research_orchestrator` … `routine_pause_reconciliation`
-- [`core.services.30`](core.services.30.md) — `routine_pause_run_scope` … `runtime_self_model`
-- [`core.services.31`](core.services.31.md) — `runtime_self_model_affect` … `self_narrative_continuity_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `self_narrative_self_model_review_bridge` … `session_topic_tracker`
-- [`core.services.33`](core.services.33.md) — `session_view` … `skill_scanner`
-- [`core.services.34`](core.services.34.md) — `skill_security_scanner` … `temporal_body`
-- [`core.services.35`](core.services.35.md) — `temporal_context` … `tool_presentation_registry`
-- [`core.services.36`](core.services.36.md) — `tool_result_aging` … `verification_gate`
-- [`core.services.37`](core.services.37.md) — `verification_gate_denominators` … `visible_post_tool_synthesis`
-- [`core.services.38`](core.services.38.md) — `visible_preview_crypto` … `visible_terminal_policy`
-- [`core.services.39`](core.services.39.md) — `visible_text_scrub` … `world_model_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `research_orchestrator` … `routine_pause_authority_epoch`
+- [`core.services.30`](core.services.30.md) — `routine_pause_reconciliation` … `runtime_self_knowledge`
+- [`core.services.31`](core.services.31.md) — `runtime_self_model` … `self_mutation_lineage`
+- [`core.services.32`](core.services.32.md) — `self_narrative_continuity_signal_tracking` … `session_tool_scope`
+- [`core.services.33`](core.services.33.md) — `session_topic_tracker` … `skill_relevance_surface`
+- [`core.services.34`](core.services.34.md) — `skill_scanner` … `temperament_tendency_signal_tracking`
+- [`core.services.35`](core.services.35.md) — `temporal_body` … `tool_pattern_miner`
+- [`core.services.36`](core.services.36.md) — `tool_presentation_registry` … `veo_job_store`
+- [`core.services.37`](core.services.37.md) — `verification_gate` … `visible_outcome_text`
+- [`core.services.38`](core.services.38.md) — `visible_post_tool_synthesis` … `visible_synthesis_stream`
+- [`core.services.39`](core.services.39.md) — `visible_terminal_policy` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -96,8 +96,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22820 functions/
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
 - [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_raesonnering_ab`
 - [`scripts.03`](scripts.03.md) — `maal_synteser` … `plan_chat_crypto_rekey`
-- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_silent_except`
-- [`scripts.05`](scripts.05.md) — `verify_sqlite_schema` … `verify_vagt_graenser`
+- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_persistens`
+- [`scripts.05`](scripts.05.md) — `verify_silent_except` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

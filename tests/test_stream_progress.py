@@ -74,7 +74,7 @@ def test_langsom_start_giver_fremdriftsramme_foer_foerste_indhold():
     assert len(prog) >= 2, "en ramme efter after_s og derefter en pr. every_s mens der ventes"
     p = prog[0]
     assert p["type"] == "system_event" and p["kind"] == "working_step"
-    assert p["payload"]["run_id"] == RID
+    assert "run_id" not in p["payload"], "uden run-id: klienten afviser working_step med et andet run-id end det indre"
     assert p["payload"]["detail"] in sp.PROGRESS_DETAILS
     assert p["payload"]["status"] == "running"
     assert frames[0] == START, "message_start skal stadig komme foerst"
@@ -183,19 +183,23 @@ def _ud(frame, run=RID):
 
 
 def test_projektionen_slipper_en_ægte_fremdriftsramme_igennem():
-    f = sp.progress_frame(RID, 7)
+    f = sp.progress_frame(7)
     d = _ud(f)
     assert d == {"type": "system_event", "kind": "working_step",
-                 "payload": {"run_id": RID, "action": "forbereder", "status": "running",
+                 "payload": {"action": "forbereder", "status": "running",
                              "detail": sp.PROGRESS_DETAILS[0], "elapsed_s": 7}}
 
 
-_GYLDIG = {"run_id": RID, "action": "forbereder", "status": "running",
+def test_projektionen_slipper_ikke_noget_igennem_uden_betroet_run():
+    assert _ud(sp.progress_frame(7), run="")["kind"] == "projection_omitted"
+
+
+_GYLDIG = {"action": "forbereder", "status": "running",
            "detail": "Samler kontekst…", "elapsed_s": 3}
 
 
 @pytest.mark.parametrize("aendring", [
-    {"run_id": "andet-run"},                          # forkert run
+    {"run_id": "andet-run"},                          # et run-id er ikke vores form
     {"detail": "Thinking via deepseek/intern"},       # fri/intern tekst
     {"action": "bash", "tool_id": "t1", "detail": "Kører bash"},   # en ægte værktøjs-step
     {"tool_id": "t1"},                                # tool_id alene
@@ -218,10 +222,10 @@ def test_alle_andre_working_step_rammer_udelades_stadig(aendring):
 
 def test_ekstra_felter_i_fremdriftsrammen_fjernes():
     f = _frame("system_event", {"type": "system_event", "kind": "working_step", "payload": {
-        "run_id": RID, "action": "forbereder", "status": "running", "detail": "Samler kontekst…",
+        "action": "forbereder", "status": "running", "detail": "Samler kontekst…",
         "elapsed_s": 3, "hemmelighed": "sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx", "tool_id": None}})
     ud = _ud(f)
-    assert set(ud["payload"]) == {"run_id", "action", "status", "detail", "elapsed_s"}
+    assert set(ud["payload"]) == {"action", "status", "detail", "elapsed_s"}
 
 
 # --- ledning: relay-stien bruger wrapperen FOER projektionen -------------------------------

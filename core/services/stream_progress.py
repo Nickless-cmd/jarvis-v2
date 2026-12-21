@@ -35,10 +35,16 @@ EVERY_S = 5.0
 _MAX_ELAPSED_S = 3600
 
 
-def progress_frame(run_id: str, elapsed_s: float) -> str:
-    """SSE-ramme med fast tekst og antal sekunder siden turen startede."""
+def progress_frame(elapsed_s: float) -> str:
+    """SSE-ramme med fast tekst og antal sekunder siden turen startede.
+
+    UDEN ``run_id`` — bevidst. MAALT 21/12-2026 i desk-klienten: serverens egne rammer
+    (``run``, ``round_start``, ``working_step``) bærer det INDRE run-id, mens ``message_start``
+    bærer wrapperens. Reduceren saetter ``activeRunId`` fra ``run``-rammen og kasserer enhver
+    ``working_step`` hvis ``run_id`` afviger (``streamReducer.ts``); en ramme med wrapperens id
+    blev derfor aldrig vist. Uden ``run_id`` er der intet at afvise paa, og strømmen er alligevel
+    bundet til ét run."""
     payload = {
-        "run_id": run_id,
         "action": PROGRESS_ACTION,
         "status": "running",
         "detail": PROGRESS_DETAILS[0],
@@ -48,16 +54,16 @@ def progress_frame(run_id: str, elapsed_s: float) -> str:
     return f"event: system_event\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def is_progress_payload(payload: Any, trusted_run_id: str) -> bool:
-    """Er ``payload`` PRAECIS en fremdriftsramme for det betroede run?
+def is_progress_payload(payload: Any) -> bool:
+    """Er ``payload`` PRAECIS en fremdriftsramme?
 
-    Fast tekst, rigtigt run-id, og et heltal (ikke bool) for sekunderne. Alt andet — andre
-    ``working_step``-former, andre run, fri tekst — er ikke en fremdriftsramme."""
-    if not trusted_run_id or not isinstance(payload, dict):
+    Fast tekst, intet run-id og intet tool_id, og et heltal (ikke bool) for sekunderne. Alt
+    andet — andre ``working_step``-former, fri tekst — er ikke en fremdriftsramme."""
+    if not isinstance(payload, dict):
         return False
     elapsed = payload.get("elapsed_s")
     return (
-        payload.get("run_id") == trusted_run_id
+        not payload.get("run_id")
         and payload.get("action") == PROGRESS_ACTION
         and payload.get("status") == "running"
         and payload.get("detail") in PROGRESS_DETAILS
@@ -103,7 +109,7 @@ async def with_progress(
             timeout = None if has_content else max(0.0, next_progress - (clock() - started))
             done, _ = await asyncio.wait({pending}, timeout=timeout)
             if not done:
-                yield progress_frame(run_id, clock() - started)
+                yield progress_frame(clock() - started)
                 next_progress += every_s
                 continue
             task, pending = pending, None

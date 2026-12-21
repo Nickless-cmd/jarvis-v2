@@ -107,9 +107,9 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
         # bygges forfra, saa intet ekstra kan følge med.
         from core.services.stream_progress import is_progress_payload
         payload = value.get('payload')
-        if is_progress_payload(payload, trusted_run_id):
+        if trusted_run_id and is_progress_payload(payload):
             safe = {'type': event, 'kind': 'working_step', 'payload': {
-                'run_id': trusted_run_id, 'action': payload['action'], 'status': 'running',
+                'action': payload['action'], 'status': 'running',
                 'detail': payload['detail'], 'elapsed_s': payload['elapsed_s']}}
     elif event == 'system_event' and value.get('kind') == 'flade_surface_release':
         # A replay frame cannot establish its own provenance.  Only a release

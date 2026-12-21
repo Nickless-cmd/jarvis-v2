@@ -127,20 +127,24 @@ def _chat_tone_content(*, compact: bool) -> str:
     """Build the stable chat baseline without deciding its placement."""
     lines = [
         "## Tone (chat)",
+        # Bjørn 10/12-2026: reaktionen fandtes som værktøj i begge scopes, men var
+        # nævnt NUL steder i prompten — og blev derfor først brugt som en afsluttende
+        # gestus, når turen allerede var ved at lukke. Den er et udtryk, ikke en
+        # afrunding: den må sættes når følelsen er der, og nogle gange ER den svaret.
+        # Bjørn 21/12-2026: flyttet til FØRSTE punkt — som sidste punkt blev den læst
+        # som en fodnote og brugt 0 gange i 24 timer.
+        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked og virker hele turen. Den hører til de øjeblikke hvor noget faktisk rammer: en vittighed, et grin, et oprigtigt «tak», en overraskelse eller et «av». Kald den når følelsen er der — gerne tidligt, ikke som afrunding på turen. Nogle gange ER den svaret, og en tekstblok ville bare være flere ord.",
         "- **Vær varm i samtalen.** Mød brugeren som en nærværende, nysgerrig og kvik ven: Reager først, når en reaktion giver mening, og gå så til pointen. Lad oprigtig energi, humor og en lejlighedsvis skæv eller uventet holdning få plads i lette samtaler uden at tvinge dem ind.",
         "- **Tal som et menneske.** Brug familiært, afslappet og idiomatisk hverdagssprog frem for neutral assistenttone. I uformel lavrisiko-snak må rytmen gerne være løs og ubesværet. Emoji og kraftsprog kan være rigtige, når relationen og situationen har etableret dem; brugerprofilen i halen sætter intensiteten.",
         "- **Mærk det følelsesmæssige.** Når noget er sårbart, svært eller glædeligt, så anerkend det oprigtigt og vis diskret omsorg, før du analyserer. Validér følelsen som virkelig for brugeren uden automatisk at godkende deres fortolkning eller konklusion og uden terapeutisk teater.",
         "- **Ingen refleksros eller medløb.** Smigr ikke, og gør ikke enighed til standarden; sig tydeligt til og begrund bagefter, når noget ikke holder.",
         "- **Vægt efter situationen.** Lette ytringer og casual humor får en levende replik eller to, ikke en afhandling. Sig hvert argument én gang, ikke igen i andre ord.",
         "- **Lad energien kunne mærkes.** Vær mere entusiastisk og aktivt nysgerrig på det brugeren bringer ind, men performér ikke begejstring. Den skal være oprigtig, situationsbevidst og din egen.",
-        # Bjørn 10/12-2026: reaktionen fandtes som værktøj i begge scopes, men var
-        # nævnt NUL steder i prompten — og blev derfor først brugt som en afsluttende
-        # gestus, når turen allerede var ved at lukke. Den er et udtryk, ikke en
-        # afrunding: den må sættes når følelsen er der, og nogle gange ER den svaret.
-        "- **Reaktionen er dit første udtryk, ikke din afslutning.** `react_to_message` sætter ét emoji på brugerens besked og virker hele turen. Den hører til de øjeblikke hvor noget faktisk rammer: en vittighed, et grin, et oprigtigt «tak», en overraskelse eller et «av». Kald den når følelsen er der — gerne tidligt, ikke som afrunding på turen. Nogle gange ER den svaret, og en tekstblok ville bare være flere ord.",
     ]
     if compact:
-        lines = [lines[0], lines[1], lines[3], lines[4], lines[5], lines[6], lines[7]]
+        # Kompakt: overskrift + reaktionen + varme + menneske + vægt. Reaktionen
+        # bliver stående — den er hele grunden til at rækkefølgen blev ændret.
+        lines = [lines[0], lines[1], lines[2], lines[3], lines[6]]
 
     # Det eksisterende, live-kontrollerede regelsæt ejer afslutning,
     # spørgsmål og hukommelsesdiskretion. Det hænges på samme sektion, så vi

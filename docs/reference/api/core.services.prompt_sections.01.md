@@ -117,7 +117,7 @@ _Stable, scope-specific orientation and conversational baseline._
 | function | `_scope_stable_blocks` | `()` | V3 blocks proven stable inside the separately warmed mode prefix. | [src](../../../core/services/prompt_sections/chat_mode.py#L54) |
 | function | `_visible_mode_orientation_instruction` | `(*, compact)` | Describe the effective room without inventing capabilities. | [src](../../../core/services/prompt_sections/chat_mode.py#L73) |
 | function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L126) |
-| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L158) |
+| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L162) |
 
 ## `core/services/prompt_sections/code_mode.py`
 _Code-mode-only working contract for the visible engineering lane._

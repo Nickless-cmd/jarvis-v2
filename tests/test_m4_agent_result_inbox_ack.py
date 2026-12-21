@@ -442,3 +442,38 @@ def test_inbox_ack_og_inbox_ignorerer_runtime_selectors(monkeypatch):
     # inbox: selectors fjernes foer validering
     from core.services import inbox_query
     assert inbox_query._validate_selectors(inbox_tools._strip_runtime({"view": "overview", **rt}))[1] is None
+
+
+def test_dispatch_med_raa_discord_owner_faar_kildebinding(world, monkeypatch):
+    """Målt 21/12-2026: chat-dispatch med rå discord-id som owner gav tom
+    source_binding_json → inbox_ack svarede MISSING_PROVENANCE.
+
+    capture_assignment_creation_context sammenlignede den rå owner med den
+    kanoniske scope-owner og returnerede None. Nu bruges _canon, så dispatch
+    fra en chat-session får en verificerbar binding og inbox_ack virker.
+    """
+    from core.identity.workspace_context import set_context, reset_context
+    from core.runtime import db_agent_contract as dac
+    from core.services import agent_result_inbox_adapter as adapter, inbox_binding
+
+    _db, _db_inbox, _binding, a, _b, _state, _add = world
+    raw = "1246415163603816499"
+    real = inbox_binding.canonical_owner
+    monkeypatch.setattr(inbox_binding, "canonical_owner",
+                        lambda v: "owner" if str(v) == raw else real(v))
+    tok = set_context(workspace_name="owner", user_id="owner", session_id=a, role="owner")
+    try:
+        agent_id = f"agt-{uuid.uuid4().hex[:8]}"
+        _seed_agent(dac._conn(), agent_id, raw, a)
+        acc = dac.accept_assignment(agent_id=agent_id, owner_user_id=raw,
+                                    origin_session_id=a, goal="verify binding")
+        row = dac._conn().execute(
+            "SELECT source_binding_json FROM agent_assignments WHERE assignment_id=?",
+            (acc["assignment_id"],)).fetchone()
+        assert str(row["source_binding_json"] or "").strip(), "kildebindingen blev tom"
+        dac.commit_terminal_outcome(assignment_id=acc["assignment_id"],
+                                    status="completed", summary="s")
+        r = adapter.acknowledge_agent_result(acc["assignment_id"])
+        assert r["status"] == "ok" and r["acknowledged"] is True, r
+    finally:
+        reset_context(tok)

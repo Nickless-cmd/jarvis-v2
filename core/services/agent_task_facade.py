@@ -231,6 +231,12 @@ def _annoncerede_vaerktoejer(policy: str, model: str, har_workspace: bool) -> li
         tools = [t for t in tools if t in {"web_search", "web_fetch", "read_tool_result", "agent_note"}]
     if _cli_rute(model):
         tools = [t for t in tools if not t.startswith("wt_")]
+        # CLI-ruten har sin EGEN værktøjsflade: `_cli_tools_for_policy` giver
+        # Read,Glob,Grep,Bash (ingen WebSearch/WebFetch), og codex-cli kører
+        # uden --search. At annoncere web_search/web_fetch er et løfte agenten
+        # ikke kan indfri (målt 21/12-2026: to research-agenter afleverede
+        # «ingen web-adgang»).
+        tools = [t for t in tools if t not in {"web_search", "web_fetch"}]
     return tools
 
 

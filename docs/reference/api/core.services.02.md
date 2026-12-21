@@ -209,14 +209,14 @@ _Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
 | function | `_canon` | `(value)` | Kanonisk owner-id; raa discord-id og kanonisk hash giver samme resultat. | [src](../../../core/services/agent_result_inbox_adapter.py#L66) |
 | function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L78) |
 | function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L95) |
-| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L121) |
-| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L181) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L229) |
-| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L305) |
-| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L312) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L321) |
-| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L329) |
-| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L383) |
+| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L119) |
+| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L179) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L227) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L304) |
+| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L311) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L320) |
+| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L328) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L384) |
 
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._
@@ -440,18 +440,18 @@ _The five-field model-facing Task facade over agent-contract-v1._
 | function | `_cli_providers` | `()` | De ruter der kører en ekstern CLI frem for Jarvis' egen værktøjsflade. | [src](../../../core/services/agent_task_facade.py#L182) |
 | function | `_cli_rute` | `(model)` | Ruten en modelstreng faktisk peger paa — gennem den autoritative resolver. | [src](../../../core/services/agent_task_facade.py#L193) |
 | function | `_annoncerede_vaerktoejer` | `(policy, model, har_workspace)` | Hvilke værktøjer facaden må LOVe agenten — på den rute den faktisk kører. | [src](../../../core/services/agent_task_facade.py#L208) |
-| function | `_session_scope` | `(owner, session)` | — | [src](../../../core/services/agent_task_facade.py#L237) |
-| function | `_narrow_side_effect` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L295) |
-| function | `_earlier_iso` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L301) |
-| function | `_resolve_parent_mandate` | `(parent_agent_id, parent_mandate_id)` | — | [src](../../../core/services/agent_task_facade.py#L307) |
-| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…, max_depth=…, max_fanout=…, parent_mandate_id=…, grant_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L324) |
-| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L626) |
-| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L645) |
-| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L661) |
-| function | `_reserve_plan` | `(plan, *, parent_agent_id, parent_run_id)` | Turn a role-bounded request into an authoritative atomic allocation. | [src](../../../core/services/agent_task_facade.py#L724) |
-| function | `_release_plans` | `(plans)` | — | [src](../../../core/services/agent_task_facade.py#L773) |
-| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L780) |
-| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L823) |
+| function | `_session_scope` | `(owner, session)` | — | [src](../../../core/services/agent_task_facade.py#L243) |
+| function | `_narrow_side_effect` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L301) |
+| function | `_earlier_iso` | `(a, b)` | — | [src](../../../core/services/agent_task_facade.py#L307) |
+| function | `_resolve_parent_mandate` | `(parent_agent_id, parent_mandate_id)` | — | [src](../../../core/services/agent_task_facade.py#L313) |
+| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…, max_depth=…, max_fanout=…, parent_mandate_id=…, grant_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L330) |
+| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L632) |
+| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L651) |
+| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L667) |
+| function | `_reserve_plan` | `(plan, *, parent_agent_id, parent_run_id)` | Turn a role-bounded request into an authoritative atomic allocation. | [src](../../../core/services/agent_task_facade.py#L730) |
+| function | `_release_plans` | `(plans)` | — | [src](../../../core/services/agent_task_facade.py#L779) |
+| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L786) |
+| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L829) |
 
 ## `core/services/agent_task_requirements.py`
 _Hvilke værktøjer en opgaveprompt KRÆVER at agenten kalder._

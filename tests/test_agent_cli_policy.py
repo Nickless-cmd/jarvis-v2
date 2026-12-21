@@ -222,3 +222,20 @@ def test_facaden_afviser_ved_bestilling_naar_cli_ruten_mangler_shell():
     cli = _annoncerede_vaerktoejer("worktree-write", "codex-cli", True)
     mangler = ufuldstaendige_vaerktoejer("kør `wt_bash` og rapportér", cli, set(cli) | {"wt_bash"})
     assert mangler == ["wt_bash"], "facaden skal opdage at wt_bash ikke findes på ruten"
+
+
+def test_cli_ruten_annoncerer_ikke_web_vaerktoejer_den_ikke_har():
+    """Målt 21/12-2026: facaden lovede web_search/web_fetch for claude-cli,
+    men `_cli_tools_for_policy` giver kun Read,Glob,Grep,Bash (ingen
+    WebSearch/WebFetch) — to research-agenter afleverede «ingen web-adgang».
+    Worker-ruten har web-værktøjerne og skal beholde dem."""
+    from core.services.agent_task_facade import _annoncerede_vaerktoejer
+
+    for rute in ("claude-cli", "codex-cli", "agy-cli"):
+        for policy in ("read-only-runtime", "worktree-write"):
+            cli = _annoncerede_vaerktoejer(policy, rute, True)
+            assert "web_search" not in cli and "web_fetch" not in cli, (
+                f"{rute} annoncerer web-værktøjer CLI'ens --tools ikke giver: {cli}"
+            )
+    worker = _annoncerede_vaerktoejer("read-only-runtime", "deepseek-v4-pro", True)
+    assert "web_search" in worker and "web_fetch" in worker

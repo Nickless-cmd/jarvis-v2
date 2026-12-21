@@ -102,9 +102,7 @@ def capture_assignment_creation_context(
             return None
         scope, role = ctx
         raw_owner = str(owner_user_id or "").strip()
-        if not raw_owner or raw_owner != scope.owner_id:
-            return None
-        if inbox_binding.canonical_owner(raw_owner) != scope.owner_id:
+        if not raw_owner or _canon(raw_owner) != scope.owner_id:
             return None
         if str(origin_session_id or "").strip() != scope.session_id:
             return None
@@ -138,7 +136,7 @@ def serialize_assignment_binding(
     if not isinstance(scope, inbox_binding.InboxScope) or role not in _ALLOWED_ROLES:
         return ""
     if (
-        str(owner_user_id or "").strip() != scope.owner_id
+        _canon(owner_user_id) != scope.owner_id
         or str(origin_session_id or "").strip() != scope.session_id
         or creation_ctx.get("owner_user_id") != scope.owner_id
         or creation_ctx.get("origin_session_id") != scope.session_id
@@ -262,8 +260,8 @@ def resolve_authority(source_id: str, occurrence_id: str) -> inbox_binding.Sourc
         with _read_conn() as conn:
             outbox = conn.execute(
                 "SELECT * FROM agent_result_outbox "
-                "WHERE assignment_id=? AND result_type=? AND owner_user_id=? AND origin_session_id=?",
-                (asg_id, RESULT_TYPE, scope.owner_id, scope.session_id),
+                "WHERE assignment_id=? AND result_type=? AND origin_session_id=?",
+                (asg_id, RESULT_TYPE, scope.session_id),
             ).fetchone()
             feed = conn.execute(
                 "SELECT owner_user_id, origin_session_id, acknowledged_at "
@@ -274,7 +272,8 @@ def resolve_authority(source_id: str, occurrence_id: str) -> inbox_binding.Sourc
         if "no such table" in str(exc).lower():
             return None
         raise
-    if outbox is None or str(outbox["message_id"] or "") != msg_id:
+    if (outbox is None or _canon(outbox["owner_user_id"]) != scope.owner_id
+            or str(outbox["message_id"] or "") != msg_id):
         return None
     if str(outbox["sender_agent_id"] or "") != str(row["agent_id"] or ""):
         return None
@@ -337,7 +336,9 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
         return {"status": "ok", "reason": "domain_not_applicable", "items": [], "parked": 0}
     marks = ",".join("?" for _ in ASSIGNMENT_TERMINAL)
     try:
-        rows = _read_conn().execute(
+        read_conn = _read_conn()
+        read_conn.create_function("canon_owner", 1, _canon, deterministic=True)
+        rows = read_conn.execute(
             "SELECT a.assignment_id, a.status, a.agent_id, a.goal, a.terminal_at, "
             "a.source_binding_json, o.message_id, o.delivery_status "
             "FROM agent_assignments a "
@@ -346,7 +347,7 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
             " AND o.result_type = ? "
             " AND o.owner_user_id = a.owner_user_id "
             " AND o.origin_session_id = a.origin_session_id "
-            f"WHERE a.owner_user_id = ? AND a.origin_session_id = ? AND a.status IN ({marks}) "
+            f"WHERE canon_owner(a.owner_user_id) = ? AND a.origin_session_id = ? AND a.status IN ({marks}) "
             "ORDER BY a.created_at, a.rowid",
             (RESULT_TYPE, target_scope.owner_id, target_scope.session_id, *sorted(ASSIGNMENT_TERMINAL)),
         ).fetchall()
@@ -483,7 +484,7 @@ def acknowledge_agent_result(
                 (asg_id,),
             ).fetchone()
             if feed is not None and (
-                str(feed["owner_user_id"] or "") != scope.owner_id
+                _canon(feed["owner_user_id"]) != scope.owner_id
                 or str(feed["origin_session_id"] or "") != scope.session_id
             ):
                 conn.rollback()

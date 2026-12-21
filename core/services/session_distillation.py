@@ -501,7 +501,10 @@ _BRAIN_CONTEXT_MAX_CHARS_PER_RECORD = 200
 #: inner-voice-poster om samme tema, 20 aktive `initiative-acted` med samme
 #: tema (ældste 20/8). Tekst-dedup ser dem ikke: median ord-overlap 0,11.
 _BRAIN_CONTEXT_EXCLUDED_TYPES = frozenset({
-    "initiative-acted", "threshold_gate_snapshot", "pressure_snapshot",
+    "initiative-acted",
+    "threshold_gate_snapshot",
+    "pressure_snapshot",
+    "impulse_executor_snapshot",
 })
 
 

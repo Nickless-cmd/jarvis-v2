@@ -55,6 +55,22 @@ _Splitter et prompt-dump fra /tmp/jarvis-prompt-dumps/latest.json i sektioner._
 | function | `build_markdown` | `(dump)` | — | [src](../../../scripts/prompt_dump_split.py#L51) |
 | function | `main` | `()` | — | [src](../../../scripts/prompt_dump_split.py#L145) |
 
+## `scripts/prune_stale_worktrees.py`
+_Sikker, dry-run-first audit og oprydning af foraeldede git-worktrees._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_is_deploy_nexus_node_modules_only` | `(st_lines)` | Sandt kun hvis samtlige status-linjer er untracked ``apps/nexus/node_modules``. | [src](../../../scripts/prune_stale_worktrees.py#L46) |
+| class | `WorktreeAuditEntry` | `` | Klassifikation af ét registreret git-worktree. | [src](../../../scripts/prune_stale_worktrees.py#L59) |
+| function | `_git` | `(args, *, cwd)` | — | [src](../../../scripts/prune_stale_worktrees.py#L75) |
+| function | `_active_process_blob` | `()` | Saml læsbare cwd/exe/cmdline-strenge fra /proc til proces-kollisionstjek. | [src](../../../scripts/prune_stale_worktrees.py#L86) |
+| function | `parse_worktree_porcelain` | `(raw)` | Parse ``git worktree list --porcelain`` til en liste af dicts. | [src](../../../scripts/prune_stale_worktrees.py#L108) |
+| function | `_is_ancestor` | `(repo, commit, target_ref)` | — | [src](../../../scripts/prune_stale_worktrees.py#L125) |
+| function | `_gitdir_all_merged` | `(repo, gitdir, target_ref)` | — | [src](../../../scripts/prune_stale_worktrees.py#L131) |
+| function | `audit_worktrees` | `(repo, *, target_ref=…, min_age_days=…, now_ts=…, active_blob=…, protect_substrings=…)` | Auditér alle registrerede worktrees i ``repo`` uden bivirkninger. | [src](../../../scripts/prune_stale_worktrees.py#L139) |
+| function | `apply_removals` | `(repo, entries)` | Fjern kun de poster som ``audit_worktrees`` har markeret ``action='remove'``. | [src](../../../scripts/prune_stale_worktrees.py#L241) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/prune_stale_worktrees.py#L272) |
+
 ## `scripts/publish_mobile_apk.py`
 _Læg en ny mobil-APK op — og behold præcis én version tilbage._
 
@@ -472,18 +488,4 @@ _Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._
 | function | `_filer` | `(argumenter)` | — | [src](../../../scripts/verify_silent_except.py#L102) |
 | function | `_laes_grundlinje` | `()` | — | [src](../../../scripts/verify_silent_except.py#L118) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_silent_except.py#L125) |
-
-## `scripts/verify_sqlite_schema.py`
-_Compare the live SQLite schema with its reviewed, per-table snapshot._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_quote` | `(name)` | — | [src](../../../scripts/verify_sqlite_schema.py#L22) |
-| function | `timestamp_format` | `(value)` | — | [src](../../../scripts/verify_sqlite_schema.py#L26) |
-| function | `_timestamp_formats` | `(conn, table)` | — | [src](../../../scripts/verify_sqlite_schema.py#L41) |
-| function | `inventory` | `(conn)` | — | [src](../../../scripts/verify_sqlite_schema.py#L60) |
-| function | `_unobserved` | `(value)` | True når et format ikke er observeret — tom tabel eller ingen kolonne. | [src](../../../scripts/verify_sqlite_schema.py#L98) |
-| function | `compare` | `(current, expected)` | — | [src](../../../scripts/verify_sqlite_schema.py#L108) |
-| function | `_forklar` | `(issues, snapshot)` | Sig hvad der skal ske. En vagt der kun siger NEJ er en blokade. | [src](../../../scripts/verify_sqlite_schema.py#L162) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_sqlite_schema.py#L201) |
 

@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.identity.samtale_scope import aktuel_samtale_workspace
+
 logger = logging.getLogger(__name__)
 
 # Providers whose follow-up adapter honours ``tool_choice`` (OpenAICompatFollowupAdapter).
@@ -59,6 +61,7 @@ def note_detected(*, run_id: str, provider: str, model: str, round_index: int, s
     _publish("runtime.hollow_promise_detected", {
         "run_id": str(run_id or ""), "provider": str(provider or ""), "model": str(model or ""),
         "round": int(round_index or 0), "session_id": str(session_id or ""), "forced": bool(forced),
+        "workspace_name": aktuel_samtale_workspace(),
     })
 
 
@@ -79,6 +82,7 @@ def note_outcome(*, run_id: str, provider: str, model: str, round_index: int, se
         "round": int(round_index or 0), "session_id": str(session_id or ""),
         "forced": bool(forced), "tool_calls": int(tool_calls or 0), "resolved": resolved,
         "tool_names": [str(n) for n in (tool_names or [])],
+        "workspace_name": aktuel_samtale_workspace(),
     })
     try:
         from core.services import followup_observer as _fo

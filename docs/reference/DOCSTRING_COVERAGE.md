@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12640/22770 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12650/22788 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1090 | 1908 | 57% |
-| `core.services` | 8632 | 15629 | 55% |
+| `core.services` | 8637 | 15638 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 451 | 909 | 49% |
+| `scripts` | 456 | 918 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3152)
+## Undocumented public functions (3153)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1548,8 +1548,8 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 - `core/services/heartbeat_scheduler.py` :: `stop_watchdog` (L306)
 - `core/services/hf_connector.py` :: `model_info` (L85)
 - `core/services/hf_connector.py` :: `search_models` (L67)
-- `core/services/hollow_promise_round.py` :: `note_detected` (L58)
-- `core/services/hollow_promise_round.py` :: `supports_forced_tool_choice` (L33)
+- `core/services/hollow_promise_round.py` :: `note_detected` (L60)
+- `core/services/hollow_promise_round.py` :: `supports_forced_tool_choice` (L35)
 - `core/services/identity_drift_daemon.py` :: `build_identity_drift_surface` (L334)
 - `core/services/identity_guard.py` :: `reset_pushback` (L97)
 - `core/services/identity_mutation_log.py` :: `list_mutations` (L206)
@@ -2616,9 +2616,9 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)
-- `core/services/thought_stream_daemon.py` :: `build_thought_stream_surface` (L189)
-- `core/services/thought_stream_daemon.py` :: `get_latest_thought_fragment` (L175)
-- `core/services/thought_stream_daemon.py` :: `tick_thought_stream_daemon` (L28)
+- `core/services/thought_stream_daemon.py` :: `build_thought_stream_surface` (L227)
+- `core/services/thought_stream_daemon.py` :: `get_latest_thought_fragment` (L213)
+- `core/services/thought_stream_daemon.py` :: `tick_thought_stream_daemon` (L54)
 - `core/services/thought_thread.py` :: `build_thought_thread_surface` (L193)
 - `core/services/tiny_webchat_execution_pilot.py` :: `build_runtime_webchat_execution_pilot_surface` (L161)
 - `core/services/tiny_webchat_execution_pilot.py` :: `maybe_run_tiny_webchat_execution_pilot` (L29)
@@ -3134,6 +3134,7 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 - `scripts/prompt_dump_readable.py` :: `main` (L253)
 - `scripts/prompt_dump_split.py` :: `build_markdown` (L51)
 - `scripts/prompt_dump_split.py` :: `main` (L145)
+- `scripts/prune_stale_worktrees.py` :: `main` (L272)
 - `scripts/publish_mobile_apk.py` :: `apk_navn` (L49)
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L53)
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L147)

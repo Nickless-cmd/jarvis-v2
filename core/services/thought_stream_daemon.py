@@ -15,6 +15,32 @@ _last_fragment: str = ""
 _last_fragment_at: datetime | None = None
 _fragment_buffer: list[str] = []
 _cached_fragment: str = ""
+_prior_cursor: int = 0
+_SIM_THRESHOLD: float = 0.8
+_TOPIC_OVERLAP_THRESHOLD: float = 0.5
+
+
+def _norm(text: str) -> str:
+    import re
+    return re.sub(r"\W+", " ", (text or "").lower()).strip()
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in _norm(text).split() if len(w) > 4}
+
+
+def _too_similar(a: str, b: str) -> bool:
+    """True when fragment a echoes b: near-identical normalised text OR heavy
+    content-word overlap (the measured loop was topical, not verbatim)."""
+    if not a or not b:
+        return False
+    import difflib
+    if difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio() >= _SIM_THRESHOLD:
+        return True
+    wa, wb = _content_words(a), _content_words(b)
+    if len(wa) < 3 or len(wb) < 3:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= _TOPIC_OVERLAP_THRESHOLD
 
 
 def _text_signal(value: str) -> float:
@@ -84,10 +110,13 @@ def _gather_concrete_priors() -> str:
         pass
     try:
         from core.services.behavioral_decisions import list_active_decisions
-        for d in (list_active_decisions(limit=2) or [])[:1]:
-            directive = str(d.get("directive", ""))[:70]
-            if directive:
-                bits.append(f"forpligtelse: {directive}")
+        global _prior_cursor
+        pool = [d for d in (list_active_decisions(limit=12) or []) if str(d.get("directive", "")).strip()]
+        if pool:
+            # Rotate through the top decisions instead of always injecting #1.
+            d = pool[_prior_cursor % len(pool)]
+            _prior_cursor += 1
+            bits.append(f"forpligtelse: {str(d.get('directive', ''))[:70]}")
     except Exception:
         pass
     try:
@@ -136,7 +165,16 @@ def _generate_fragment(
     from core.services.daemon_llm import daemon_llm_call
 
     fallback = priors[:150] if priors else "Stille øjeblik mellem to opgaver."
-    return daemon_llm_call(prompt, max_len=200, fallback=fallback, daemon_name="thought_stream")
+    out = daemon_llm_call(prompt, max_len=200, fallback=fallback, daemon_name="thought_stream")
+    # Echo guard: reject a fragment that repeats the previous one or any of the
+    # recent buffer; retry once with a fresh prior, else drop (no stored echo).
+    recent = [previous_fragment, *_fragment_buffer[:5]]
+    if out and any(_too_similar(out, r) for r in recent if r):
+        retry_prompt = prompt + "\nDin forrige formulering gentog tidligere tanker. Vælg et ANDET emne end de seneste tanker."
+        out = daemon_llm_call(retry_prompt, max_len=200, fallback="", daemon_name="thought_stream")
+        if out and any(_too_similar(out, r) for r in recent if r):
+            return ""
+    return out
 
 
 def _store_fragment(fragment: str) -> None:

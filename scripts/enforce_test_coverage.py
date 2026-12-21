@@ -188,6 +188,19 @@ KNOWN_MAPPINGS: dict[str, str] = {
     # ikke i tests/ — samme moenster som tool_router ovenfor. Uden linjen blokerede
     # gaten enhver aendring i filen (fx granted/topped_up-opdelingen).
     "core/services/central_cost_surface.py": "tests/services/test_central_cost_surface.py",
+    # Unified inbox rev3 (21/12-2026): de ni moduler blev tilføjet i 4352c412e
+    # uden egen test_<modul>.py. Deres tests ligger i filer navngivet efter
+    # FUNKTIONEN/slicen (samme grund som handover/session_titling ovenfor) og
+    # importerer eller exercerer modulet direkte.
+    "core/runtime/db_inbox_decisions.py": "tests/test_inbox_decision_scope.py",
+    "core/runtime/db_routine_inbox.py": "tests/test_routine_inbox_atomic.py",
+    "core/services/agent_result_inbox_adapter.py": "tests/test_m4_agent_result_inbox_ack.py",
+    "core/services/agent_wake_inbox_adapter.py": "tests/test_m2_agent_wake_inbox_routing.py",
+    "core/services/inbox_agent_results_view.py": "tests/test_agent_result_inbox_view.py",
+    "core/services/inbox_binding.py": "tests/test_inbox_binding_admission.py",
+    "core/services/reminder_inbox_adapter.py": "tests/test_reminder_inbox_slice.py",
+    "core/services/self_wakeup_inbox_adapter.py": "tests/test_inbox_state.py",
+    "core/services/task_continuation_inbox_adapter.py": "tests/test_task_continuation.py",
 }
 
 

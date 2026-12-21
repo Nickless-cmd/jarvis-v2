@@ -1539,7 +1539,7 @@ Generated from source. 12640/22770 functions/methods documented (55%). The list 
 - `core/services/hardware_body.py` :: `build_hardware_body_surface` (L204)
 - `core/services/heartbeat_manage_runtime_work.py` :: `execute_manage_runtime_work` (L18)
 - `core/services/heartbeat_runtime.py` :: `heartbeat_runtime_surface` (L492)
-- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2335)
+- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2340)
 - `core/services/heartbeat_runtime.py` :: `poll_heartbeat_schedule` (L307)
 - `core/services/heartbeat_runtime.py` :: `run_heartbeat_tick` (L1261)
 - `core/services/heartbeat_runtime.py` :: `stop_heartbeat_scheduler` (L277)

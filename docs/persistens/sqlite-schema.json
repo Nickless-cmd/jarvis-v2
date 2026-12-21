@@ -29115,7 +29115,7 @@
       "created_at_formats": []
     },
     "private_brain_records": {
-      "digest": "b2:30:c7:28:8f:26:26:31:44:df:ac:8c:1a:50:56:bb:1b:31:4a:33:cf:ef:26:9b:26:55:18:a7:dc:4e:e2:c4",
+      "digest": "a7:67:1e:66:03:8b:63:1a:c4:7c:45:33:5f:03:f8:bb:cb:b4:fb:c1:c9:72:11:c7:ac:c4:5e:d4:cf:d6:88:2a",
       "schema": {
         "columns": [
           {
@@ -29327,6 +29327,30 @@
               }
             ],
             "sql": "CREATE INDEX idx_private_brain_records_status ON private_brain_records(status, id DESC)"
+          },
+          {
+            "name": "idx_private_brain_records_type",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "record_type",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "id",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_private_brain_records_type ON private_brain_records(record_type, id DESC)"
           },
           {
             "name": "sqlite_autoindex_private_brain_records_1",

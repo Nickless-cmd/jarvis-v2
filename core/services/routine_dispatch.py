@@ -177,7 +177,7 @@ def _route_user_background(
             reason_code="background_owner_revoked",
         )
     db_routine_activation.clear_activation(run_id)
-    return runner.run_once(run_id)
+    return runner.run_once(run_id, allow_user_private=True)
 
 
 def _register_booked_occurrence(

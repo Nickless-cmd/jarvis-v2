@@ -97,11 +97,12 @@ def test_background_routine_runs_isolated_again(isolated_runtime, monkeypatch):
     runner = RoutineRunner()
     executed: list[str] = []
     monkeypatch.setattr(
-        runner, "run_once", lambda rid: executed.append(rid) or "done",
+        runner, "run_once",
+        lambda rid, **kw: executed.append((rid, kw)) or "done",
     )
 
     outcome = routine_dispatch.route_next(runner)
-    assert executed == [run_id]
+    assert executed == [(run_id, {"allow_user_private": True})]
     assert outcome == "done"
 
 
@@ -117,12 +118,42 @@ def test_inactive_background_routine_waits_without_running(
 
     runner = RoutineRunner()
     monkeypatch.setattr(
-        runner, "run_once", lambda _rid: pytest.fail("inaktiv rutine maa ikke koere"),
+        runner, "run_once",
+        lambda _rid, **kw: pytest.fail("inaktiv rutine maa ikke koere"),
     )
 
     outcome = routine_dispatch.route_next(runner)
     assert outcome.path == "pending"
     assert outcome.reason == "background-routine-unauthorized"
+
+
+def test_run_once_still_refuses_user_private_without_the_flag(
+    isolated_runtime, monkeypatch,
+):
+    """Flaget er den eneste vej ind: uden det afvises user_private som før."""
+    from core.services.routine_authorization import RoutineForbidden
+    from core.services.routine_runner import RoutineRunner
+
+    owner = _owner(isolated_runtime)
+    routine_id = _background_routine(owner)
+    run_id = _run(routine_id)
+
+    runner = RoutineRunner()
+    monkeypatch.setattr(
+        runner, "repository", type(
+            "Repo", (), {"claim": lambda *_a, **_kw: None},
+        )(),
+    )
+
+    with pytest.raises(RoutineForbidden):
+        runner.run_once(run_id)
+
+    # Med flaget slipper den forbi autorisationschecken (og fejler først på
+    # at lease er optaget — ikke på RoutineForbidden).
+    from core.services.routine_runner import StaleRoutineLease
+
+    with pytest.raises(StaleRoutineLease):
+        runner.run_once(run_id, allow_user_private=True)
 
 
 def test_background_routine_without_authorized_owner_never_runs(
@@ -137,7 +168,8 @@ def test_background_routine_without_authorized_owner_never_runs(
 
     runner = RoutineRunner()
     monkeypatch.setattr(
-        runner, "run_once", lambda _rid: pytest.fail("uautoriseret rutine maa ikke koere"),
+        runner, "run_once",
+        lambda _rid, **kw: pytest.fail("uautoriseret rutine maa ikke koere"),
     )
     import core.services.routine_identity as identity
 

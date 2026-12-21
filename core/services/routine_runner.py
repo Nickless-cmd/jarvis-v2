@@ -696,17 +696,27 @@ class RoutineRunner:
             lease_generation=generation,
         )
 
-    def run_once(self, run_id: str) -> ExecutionResult:
+    def run_once(
+        self, run_id: str, *, allow_user_private: bool = False,
+    ) -> ExecutionResult:
         from core.services.routine_authorization import RoutineForbidden
 
         meta = db_routines.get_run(run_id)
         if meta is None:
             raise KeyError(run_id)
         routine_meta = db_routines.get_routine(str(meta.get("routine_id") or ""))
+        run_scope = str(meta.get("access_scope") or "")
+        routine_scope = str((routine_meta or {}).get("access_scope") or "")
+        # Baggrundsvejen (routine_dispatch._route_user_background) har allerede
+        # verificeret ejerskab og Action.RUN og sender allow_user_private=True.
+        # Alle andre kaldere må kun udføre system_owner-rutiner.
+        permitted = run_scope == AccessScope.SYSTEM_OWNER.value or (
+            allow_user_private and run_scope == AccessScope.USER_PRIVATE.value
+        )
         if (
-            str(meta.get("access_scope") or "") != AccessScope.SYSTEM_OWNER.value
+            not permitted
             or not routine_meta
-            or str(routine_meta.get("access_scope") or "") != AccessScope.SYSTEM_OWNER.value
+            or routine_scope != run_scope
             or str(routine_meta.get("status") or "") != "active"
             or str(routine_meta.get("owner_user_id") or "") != str(meta.get("owner_user_id") or "")
         ):

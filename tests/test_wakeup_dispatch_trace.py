@@ -19,9 +19,14 @@ import pytest
 
 import core.services.self_wakeup as sw
 import core.services.wakeup_dispatcher as wd
+from tests.inbox_admission_support import world  # noqa: F401
 
-# KONTRAKT (11/11-2026): dispatcheren afleverer til indbakken via gatewayen;
-# den starter ikke selv et run. `dispatched` = «afleveret».
+# KONTRAKT (rev3, unified inbox): dispatcheren afleverer til indbakken via
+# gatewayen og starter aldrig selv et run. `dispatch_due_wakeups` returnerer
+# `dispatched: 0` ALTID — «afleveret» tælles i `queued`. `dispatched=True` på
+# recorden sættes kun af M1-accepted-callbacket, aldrig af dispatcheren.
+# Afviste/parkerede vækninger får `gateway_parked` + `gateway_reason`.
+# Records er rigtige bookinger (m1_binding + registreret authority).
 GATEWAY = "core.services.wake_gateway.anmod_om_vaekning"
 
 
@@ -47,18 +52,73 @@ def isolated(monkeypatch):
     monkeypatch.setattr(wd, "pick_wakeup_run_target", lambda **k: "sess-1")
 
 
+@pytest.fixture
+def sw_world(world, monkeypatch):  # noqa: F811
+    """Rigtig SQLite-authority + self_wakeup-adapteren, kode-session som kontekst."""
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services import inbox_source_adapters, self_wakeup_inbox_adapter as ad
+
+    orig_resolver = inbox_source_adapters.resolver
+    orig_adapter = inbox_source_adapters.adapter
+    monkeypatch.setattr(
+        inbox_source_adapters, "resolver",
+        lambda kind: ad.resolve if kind == ad.SOURCE_KIND else orig_resolver(kind),
+    )
+    monkeypatch.setattr(
+        inbox_source_adapters, "adapter",
+        lambda kind: ad if kind == ad.SOURCE_KIND else orig_adapter(kind),
+    )
+    monkeypatch.setattr(
+        inbox_source_adapters, "source_event",
+        lambda post, event: (
+            ad.source_event(post, event)
+            if ((post or {}).get("binding") or {}).get("source_kind") == ad.SOURCE_KIND
+            else True
+        ),
+    )
+    code_sid = world[3]
+    token = set_context(workspace_name="owner", user_id="owner", role="owner",
+                        session_id=code_sid)
+    yield world
+    reset_context(token)
+
+
+def _book(prompt: str = "Tjek X", reason: str = "r1", *, fired: bool = True, **kw) -> str:
+    """Book en rigtig vækning i den aktuelle kode-session; lad den evt. fyre."""
+    res = sw.schedule_self_wakeup(delay_seconds=60, prompt=prompt, reason=reason, **kw)
+    assert res["status"] == "ok", res
+    wid = res["wakeup"]["wakeup_id"]
+    if fired:
+        _fire(wid)
+    return wid
+
+
+def _fire(wid: str) -> None:
+    """Flyt fire_at (og bindingens due_at) tilbage og lad due_wakeups() fyre den."""
+    from core.runtime.state_store import med_laas
+
+    past = _past()
+    with med_laas(sw._STATE_KEY):
+        records = sw._load()
+        for r in records:
+            if r.get("wakeup_id") == wid:
+                r["fire_at"] = past
+                if isinstance(r.get("m1_binding"), dict):
+                    r["m1_binding"]["due_at"] = past
+        sw._save(records)
+    sw.due_wakeups()
+
+
+def _rec(wid: str) -> dict:
+    return next(r for r in sw._load() if r["wakeup_id"] == wid)
+
+
 # ── Punkt 1: sporet efterlades når runnet ikke starter ─────────────
 
 
-def test_dispatch_leaves_skip_trace_when_run_fails(monkeypatch, isolated):
-    """Starter det autonome run ikke, skal recorden bære HVORFOR — ikke tie."""
-    state = [{
-        "wakeup_id": "w1", "status": "pending", "fire_at": _past(),
-        "prompt": "Tjek X", "reason": "r1", "channel": "app",
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-
+def test_dispatch_leaves_skip_trace_when_run_fails(monkeypatch, isolated, sw_world):
+    """Afviser gatewayen vækningen, skal recorden bære HVORFOR — ikke tie."""
+    wid = _book("Tjek X", "r1")
     monkeypatch.setattr(
         GATEWAY, lambda **k: {"status": "rejected", "grund": "db_nede"}
     )
@@ -66,47 +126,46 @@ def test_dispatch_leaves_skip_trace_when_run_fails(monkeypatch, isolated):
     result = wd.dispatch_due_wakeups()
 
     assert result["dispatched"] == 0
+    assert result["queued"] == 0
     assert result["skipped"] == 1
-    assert result["skipped_ids"] == ["w1"]
-    rec = state[0]
-    assert rec["dispatch_skipped"] is True
-    assert "gateway_rejected" in rec["dispatch_skipped_reason"]
-    assert "db_nede" in rec["dispatch_skipped_reason"]
+    assert result["skipped_ids"] == [wid]
+    assert result["parked_ids"] == [wid]
+    rec = _rec(wid)
+    assert rec["gateway_parked"] is True
+    assert rec["gateway_parked_at"]
+    assert rec["gateway_status"] == "rejected"
+    assert "db_nede" in rec["gateway_reason"]
     assert rec.get("dispatched") is not True
-    assert rec["dispatch_skipped_at"]
 
 
-def test_dispatch_marks_dispatched_when_run_starts(monkeypatch, isolated):
-    """Den sunde vej: gatewayen koeer vaekningen → dispatched-flag, intet spor.
+def test_dispatch_marks_dispatched_when_run_starts(monkeypatch, isolated, sw_world):
+    """Den sunde vej: gatewayen koeer vaekningen → queued + gateway_registered.
 
-    «dispatched» betyder nu «afleveret til indbakken», ikke «et run startede».
+    rev3: dispatcheren sætter ALDRIG `dispatched` — «afleveret» er `queued`;
+    `dispatched=True` kommer først ved M1-accepted.
     """
-    state = [{
-        "wakeup_id": "w2", "status": "pending", "fire_at": _past(),
-        "prompt": "Tjek Y", "reason": "r2", "channel": "app",
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    wid = _book("Tjek Y", "r2")
     monkeypatch.setattr(GATEWAY, lambda **k: {"status": "queued"})
 
     result = wd.dispatch_due_wakeups()
 
-    assert result["dispatched"] == 1
+    assert result["queued"] == 1
+    assert result["queued_ids"] == [wid]
+    assert result["dispatched"] == 0
     assert result["skipped"] == 0
-    rec = state[0]
-    assert rec["dispatched"] is True
+    rec = _rec(wid)
+    assert rec["gateway_registered"] is True
+    assert rec["gateway_status"] == "queued"
+    assert rec.get("dispatched") is not True
+    assert rec.get("m1_accepted") is None
     assert rec.get("dispatch_skipped") is not True
+    assert rec.get("gateway_parked") is not True
 
 
-def test_dispatch_counts_deduped_as_delivered_but_not_as_new_run(monkeypatch, isolated):
-    """Dedup = allerede afleveret. Tælles som dispatched, men er INTET nyt run:
+def test_dispatch_counts_deduped_as_delivered_but_not_as_new_run(monkeypatch, isolated, sw_world):
+    """Dedup = allerede afleveret. Tælles som queued, men er INTET nyt run:
     dispatcheren starter aldrig selv et run, og der skrives intet skip-spor."""
-    state = [{
-        "wakeup_id": "w5", "status": "pending", "fire_at": _past(),
-        "prompt": "Tjek D", "reason": "r5", "channel": "app",
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    wid = _book("Tjek D", "r5")
     monkeypatch.setattr(GATEWAY, lambda **k: {"status": "deduped"})
     starter_kaldt: list = []
     for navn in ("start_autonomous_stream_run", "start_autonomous_run"):
@@ -118,51 +177,50 @@ def test_dispatch_counts_deduped_as_delivered_but_not_as_new_run(monkeypatch, is
 
     result = wd.dispatch_due_wakeups()
 
-    assert result["dispatched"] == 1
+    assert result["queued"] == 1
+    assert result["dispatched"] == 0
     assert result["skipped"] == 0
-    assert state[0]["dispatched"] is True
-    assert state[0].get("dispatch_skipped") is not True
+    rec = _rec(wid)
+    assert rec["gateway_registered"] is True
+    assert rec["gateway_status"] == "deduped"
+    assert rec.get("dispatched") is not True
+    assert rec.get("dispatch_skipped") is not True
     assert starter_kaldt == [], "dispatcheren startede selv et run"
 
 
 # ── Punkt 2: awareness-linjen skelner de to ────────────────────────
 
 
-def test_section_marks_undispatched_wakeup(monkeypatch):
-    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [{
-        "wakeup_id": "w1", "status": "fired", "prompt": "Tjek X", "reason": "r",
-        "dispatch_skipped": True,
-        "dispatch_skipped_reason": "run_start_failed: no run today",
-    }])
+def test_section_marks_undispatched_wakeup(sw_world):
+    wid = _book("Tjek X", "r")
+    assert sw.marker_dispatch(
+        wid, dispatched=False, skip_reason="run_start_failed: no run today",
+    )["status"] == "ok"
     section = sw.self_wakeup_section()
     assert section is not None
     assert "IKKE dispatchet" in section
     assert "run_start_failed" in section
 
 
-def test_section_omits_skip_marker_when_dispatched(monkeypatch):
-    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [{
-        "wakeup_id": "w2", "status": "fired", "prompt": "Tjek Y", "reason": "r",
-        "dispatched": True,
-    }])
+def test_section_omits_skip_marker_when_dispatched(sw_world):
+    wid = _book("Tjek Y", "r")
     section = sw.self_wakeup_section()
     assert section is not None
+    assert wid in section
     assert "IKKE dispatchet" not in section
 
 
 # ── Punkt 3: Bjørns extra bæres med ───────────────────────────────
 
 
-def test_add_wakeup_extra_appends(monkeypatch):
-    state = [{"wakeup_id": "w1", "status": "fired", "prompt": "p", "extra": "første"}]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+def test_add_wakeup_extra_appends(sw_world):
+    wid = _book("p", "r", extra="første")
 
-    res = sw.add_wakeup_extra("w1", "anden")
+    res = sw.add_wakeup_extra(wid, "anden")
 
     assert res["status"] == "ok"
-    assert state[0]["extra"] == "første\nanden"
-    assert state[0]["extra_updated_at"]
+    assert _rec(wid)["extra"] == "første\nanden"
+    assert _rec(wid)["extra_updated_at"]
 
 
 def test_add_wakeup_extra_rejects_consumed(monkeypatch):
@@ -173,26 +231,20 @@ def test_add_wakeup_extra_rejects_consumed(monkeypatch):
     assert res["status"] == "error"
 
 
-def test_section_shows_extra(monkeypatch):
-    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [{
-        "wakeup_id": "w1", "status": "fired", "prompt": "Tjek X", "reason": "r",
-        "extra": "husk at tjekke Y",
-    }])
+def test_section_shows_extra(sw_world):
+    _book("Tjek X", "r", extra="husk at tjekke Y")
     section = sw.self_wakeup_section()
     assert section is not None
     assert "husk at tjekke Y" in section
 
 
-def test_dispatch_carries_extra_into_directive(monkeypatch, isolated):
-    """Extra skal ende i self_directive — ellers dør den i recorden."""
+def test_dispatch_carries_extra_into_directive(monkeypatch, isolated, sw_world):
+    """Extra må ikke dø i recorden. rev3: den kanoniske registreringstekst er
+    UFORANDERLIG (byte-identisk fra booking til dispatch, ellers
+    `occurrence_changed`), så extra bæres i recorden og ind i run-direktivet
+    (`direktiv_for`), ikke i gateway-teksten."""
     captured: dict[str, str] = {}
-    state = [{
-        "wakeup_id": "w3", "status": "pending", "fire_at": _past(),
-        "prompt": "Tjek Z", "reason": "r3", "channel": "app",
-        "extra": "husk at tjekke Y",
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    wid = _book("Tjek Z", "r3", extra="husk at tjekke Y")
     monkeypatch.setattr(
         GATEWAY,
         lambda **k: captured.__setitem__("msg", k["tekst"]) or {"status": "queued"},
@@ -200,19 +252,23 @@ def test_dispatch_carries_extra_into_directive(monkeypatch, isolated):
 
     result = wd.dispatch_due_wakeups()
 
-    assert result["dispatched"] == 1
-    assert "husk at tjekke Y" in captured["msg"]
+    assert result["queued"] == 1
+    assert result["dispatched"] == 0
+    from core.services.self_wakeup_inbox_adapter import canonical_registration_text
+
+    rec = _rec(wid)
+    assert captured["msg"] == canonical_registration_text(rec)
+    assert rec["extra"] == "husk at tjekke Y"
+    assert "husk at tjekke Y" in sw.direktiv_for(rec)
 
 
-def test_schedule_persists_extra(monkeypatch):
-    state: list = []
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+def test_schedule_persists_extra(sw_world):
     res = sw.schedule_self_wakeup(
         delay_seconds=120, prompt="resume X", reason="t", extra="husk Y",
     )
     assert res["status"] == "ok"
     assert res["wakeup"]["extra"] == "husk Y"
+    assert res["wakeup"]["m1_binding"]
 
 
 # ── Punkt 4: aktiv-guarden er FLYTTET (12/9 → 11/11-2026) ──────────
@@ -252,15 +308,13 @@ def _wakeup_record(**over) -> dict:
     return rec
 
 
-def test_dispatcher_kalder_gatewayen_uanset_aktiv_tur(monkeypatch, isolated):
+def test_dispatcher_kalder_gatewayen_uanset_aktiv_tur(monkeypatch, isolated, sw_world):
     """Aktiv tur i samme session → gatewayen kaldes ALLIGEVEL, og dispatcheren
     spørger ikke `_active_turn_blocks` (guarden bor i `inbox_idle_waker`)."""
     kaldt: list = []
     spurgt: list = []
-    state = [_wakeup_record(session_id="sess-1")]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-    _patch_active(monkeypatch, _active_state(session="sess-1"))
+    wid = _book("Tjek X", "r1")
+    _patch_active(monkeypatch, _active_state(session=sw_world[3]))
     monkeypatch.setattr(wd, "_active_turn_blocks",
                         lambda sid: spurgt.append(sid) or "user_active")
     monkeypatch.setattr(
@@ -271,9 +325,10 @@ def test_dispatcher_kalder_gatewayen_uanset_aktiv_tur(monkeypatch, isolated):
 
     assert spurgt == [], "dispatcheren spurgte stadig aktiv-guarden"
     assert len(kaldt) == 1
-    assert result["dispatched"] == 1
+    assert result["queued_ids"] == [wid]
+    assert result["dispatched"] == 0
     assert result["skipped"] == 0
-    assert state[0].get("dispatch_skipped") is not True
+    assert _rec(wid).get("dispatch_skipped") is not True
 
 
 def test_active_turn_blocks_er_stadig_defineret_til_wakeren():
@@ -307,12 +362,10 @@ def test_user_active_skip_is_not_retried(monkeypatch, isolated):
     assert result["skipped"] == 0, "den blev behandlet igen — ikke terminal"
 
 
-def test_section_shows_user_active_reason(monkeypatch):
+def test_section_shows_user_active_reason(sw_world):
     """Bjørn skal kunne se at den blev afvist FORDI han var der."""
-    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [{
-        "wakeup_id": "w1", "status": "fired", "prompt": "Tjek X", "reason": "r",
-        "dispatch_skipped": True, "dispatch_skipped_reason": "user_active",
-    }])
+    wid = _book("Tjek X", "r")
+    sw.marker_dispatch(wid, dispatched=False, skip_reason="user_active")
     section = sw.self_wakeup_section()
     assert section is not None
     assert "user_active" in section
@@ -328,21 +381,18 @@ def test_section_shows_user_active_reason(monkeypatch):
 # kvitteringen — det eneste sted der VED at den fyrede ubehandlet.
 
 
-def test_consume_before_dispatch_leaves_trace(monkeypatch):
+def test_consume_before_dispatch_leaves_trace(sw_world):
     """Fyret + kvitteret uden dispatch → sporet skal stå på recorden."""
-    state = [{
-        "wakeup_id": "w1", "status": "fired", "prompt": "Tjek X",
-        "reason": "r", "fired_at": _past(),
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    wid = _book("Tjek X", "r")
+    assert _rec(wid)["status"] == "fired"
 
-    res = sw.mark_wakeup_consumed("w1")
+    res = sw.mark_wakeup_consumed(wid)
 
     assert res["status"] == "ok"
-    assert state[0]["status"] == "consumed"
-    assert state[0]["consumed_without_dispatch"] is True
-    assert state[0]["consumed_without_dispatch_reason"] == "consumed_before_dispatch_tick"
+    rec = _rec(wid)
+    assert rec["status"] == "consumed"
+    assert rec["consumed_without_dispatch"] is True
+    assert rec["consumed_without_dispatch_reason"] == "consumed_before_dispatch_tick"
 
 
 def test_consume_after_dispatch_leaves_no_trace(monkeypatch):
@@ -381,23 +431,21 @@ def test_consume_pending_leaves_no_trace(monkeypatch):
     assert state[0].get("consumed_without_dispatch") is not True
 
 
-def test_consume_before_tick_is_invisible_to_dispatcher(monkeypatch, isolated):
+def test_consume_before_tick_is_invisible_to_dispatcher(monkeypatch, isolated, sw_world):
     """Bevis på hullet selv: dispatcheren ser INTET når den kvitteres først —
     og netop derfor skal sporet sættes ved kvitteringen, ikke af dispatcheren."""
-    state = [{
-        "wakeup_id": "w1", "status": "fired", "fired_at": _past(),
-        "prompt": "Tjek X", "reason": "r", "channel": "app",
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(state))
-    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-    monkeypatch.setattr(GATEWAY, lambda **k: {"status": "queued"})
+    kaldt: list = []
+    wid = _book("Tjek X", "r")
+    monkeypatch.setattr(GATEWAY, lambda **k: kaldt.append(k) or {"status": "queued"})
 
-    sw.mark_wakeup_consumed("w1")          # kvitteret FØR dispatcheren ser den
+    sw.mark_wakeup_consumed(wid)           # kvitteret FØR dispatcheren ser den
     result = wd.dispatch_due_wakeups()     # tick'en kommer bagefter
 
     assert result["dispatched"] == 0
+    assert result["queued"] == 0
     assert result.get("skipped", 0) == 0, "dispatcheren behandlede en kvitteret wakeup"
-    rec = state[0]
+    assert kaldt == [], "gatewayen blev kaldt for en kvitteret wakeup"
+    rec = _rec(wid)
     assert rec.get("dispatched") is None
     assert rec.get("dispatch_skipped") is None
     assert rec["consumed_without_dispatch"] is True

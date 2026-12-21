@@ -771,7 +771,28 @@ def _member_context_user_id() -> str:
         return ""
     from core.identity.users import find_user_by_discord_id
     user = find_user_by_discord_id(uid)
+    if user is None and _is_canonical_owner_id(uid):
+        return ""
     return uid if user is None or user.role != "owner" else ""
+
+
+def _is_canonical_owner_id(uid: str) -> bool:
+    """Er ``uid`` ejerens KANONISKE bruger-id (``users.user_id``) og ikke et Discord-id?
+
+    MAALT 21/12-2026: rutine- og indbakkelaget binder ejeren med det kanoniske id
+    (``cec46ec0…``), mens ``users.json`` kun kender Discord-id'et. Slaaet op kun paa
+    Discord-id blev ejeren et ukendt «medlem», og en planlagt reminder fik
+    ``PermissionError: Member prompt requires a known non-owner`` (6 autonome runs paa
+    et doegn). Kan ejerskab ikke bevises — DB nede, id ukendt, konto slettet — er svaret
+    nej, og id'et er fortsat et medlem (fail-closed)."""
+    try:
+        from core.runtime import db
+
+        row = db.get_user_row(uid)
+    except Exception:  # kan ejerskab ikke bevises, er det ikke ejeren
+        logger.warning("kanonisk ejer-opslag fejlede for %s", uid[:8], exc_info=True)
+        return False
+    return bool(row) and not row.get("deleted_at") and str(row.get("role") or "") == "owner"
 
 
 def _build_visible_prompt_assembly(

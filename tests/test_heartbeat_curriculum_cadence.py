@@ -6,6 +6,8 @@ confidence_by_domain stod fast paa 0,32.
 """
 from __future__ import annotations
 
+import pytest
+
 
 def test_hjerteslaget_kalder_curriculum_kadencen():
     """Tik-funktionen skal kalde kadencen — uanset hvilken action der vaelges.
@@ -166,6 +168,9 @@ def test_desk_kadencen_kalder_record_uden_manuelt_kald(tmp_path, monkeypatch):
 
     monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "x.db")
     monkeypatch.setattr(cad, "_spawn", lambda fn: fn())  # synkront i testen
+    # RAM-vagten maaler vaertsmaskinen; uden denne patch afhaenger testen af
+    # hvor meget der er ledigt hvor den koerer.
+    monkeypatch.setattr(cad, "_tilgaengelig_ram_bytes", lambda: 64 * 1024**3)
     kald: list[int] = []
     monkeypatch.setattr(drc, "record", lambda **kw: kald.append(1) or {"measured": True, "ok": True})
     # 23/11-2026: de to målere deler ÉN vitest-kørsel. Uden denne patch kører
@@ -214,3 +219,92 @@ def test_hjerteslaget_kalder_desk_kadencen():
         and n.func.id == "tick_desk_measurement_cadence"
         for n in ast.walk(trae)
     )
+
+
+# ---------------------------------------------------------------------------
+# 21/12-2026 — desk-maalingen maa ikke starte naar der ikke er RAM til den.
+#
+# MAALT: kl. 10:09 startede kadencen `npx vitest run` (5-6 GB peak, plus fire
+# Chromium) med ~8-9 GB `MemAvailable`. Containeren thrashede (iowait 73 %,
+# load 212) og maatte genstartes. De tre kørsler der gik godt startede med
+# 10, 11 og 14 GB. Graensen er 10 GiB.
+# ---------------------------------------------------------------------------
+
+GIB = 1024**3
+
+
+def _desk_kadence(tmp_path, monkeypatch, tilgaengelig):
+    """Opsaet kadencen med en falsk RAM-maaling; returnér (modul, koersler)."""
+    import core.runtime.db_core as db_core
+    from core.services import desk_pacing_capability as dpc
+    from core.services import desk_render_capability as drc
+    from core.services import heartbeat_curriculum_cadence as cad
+
+    monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "x.db")
+    monkeypatch.setattr(cad, "_spawn", lambda fn: fn())
+    monkeypatch.setattr(cad, "_tilgaengelig_ram_bytes", lambda: tilgaengelig[0])
+    koersler: list[int] = []
+    monkeypatch.setattr(
+        drc, "koer_suiten",
+        lambda **kw: koersler.append(1) or (0, "      Tests  9 passed (9)\n", None),
+    )
+    monkeypatch.setattr(drc, "record", lambda **kw: {"measured": True, "ok": True})
+    monkeypatch.setattr(dpc, "record", lambda **kw: {"ok": True, "skrevet": {}})
+    return cad, koersler
+
+
+def test_desk_kadencen_venter_naar_ram_er_for_lavt_og_proever_igen(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    tilgaengelig = [int(8.5 * GIB)]  # 21/12 10:09: den maaling der toemte containeren
+    cad, koersler = _desk_kadence(tmp_path, monkeypatch, tilgaengelig)
+    t0 = datetime(2026, 12, 21, 10, 9, tzinfo=UTC)
+
+    # For lidt RAM: ingen vitest, intet resultat.
+    assert cad.tick_desk_measurement_cadence(now=t0) is None
+    assert koersler == []
+
+    # Ingen stempel skrevet — ellers ville maalingen vente 6 timer paa et tik
+    # der aldrig koerte. Naeste tik (8 min senere) proever igen.
+    tilgaengelig[0] = 12 * GIB
+    assert cad.tick_desk_measurement_cadence(now=t0 + timedelta(minutes=8)) == {
+        "started": True,
+        "at": (t0 + timedelta(minutes=8)).isoformat(timespec="seconds"),
+    }
+    assert koersler == [1]
+
+
+@pytest.mark.parametrize(
+    "tilgaengelig, forventet_start",
+    [
+        (10 * GIB - 1, False),  # en byte under graensen
+        (10 * GIB, True),  # praecis paa graensen
+        (None, True),  # /proc/meminfo ulaeseligt: vagten maa ikke lamme maalingen
+    ],
+)
+def test_desk_kadencens_ram_graense(tmp_path, monkeypatch, tilgaengelig, forventet_start):
+    from datetime import UTC, datetime
+
+    cad, koersler = _desk_kadence(tmp_path, monkeypatch, [tilgaengelig])
+    t0 = datetime(2026, 12, 21, 10, 9, tzinfo=UTC)
+
+    res = cad.tick_desk_measurement_cadence(now=t0)
+
+    assert (res is not None) is forventet_start
+    assert koersler == ([1] if forventet_start else [])
+    assert cad.DESK_MEASUREMENT_MIN_AVAILABLE_BYTES == 10 * GIB
+
+
+def test_tilgaengelig_ram_laeser_memavailable(tmp_path, monkeypatch):
+    from core.services import heartbeat_curriculum_cadence as cad
+
+    fil = tmp_path / "meminfo"
+    fil.write_text("MemTotal:       26214400 kB\nMemFree:         1000 kB\nMemAvailable:   17000000 kB\n")
+    monkeypatch.setattr(cad, "_MEMINFO_PATH", fil)
+    assert cad._tilgaengelig_ram_bytes() == 17000000 * 1024
+
+    fil.write_text("MemTotal:       26214400 kB\n")  # ingen MemAvailable
+    assert cad._tilgaengelig_ram_bytes() is None
+
+    monkeypatch.setattr(cad, "_MEMINFO_PATH", tmp_path / "findes-ikke")
+    assert cad._tilgaengelig_ram_bytes() is None

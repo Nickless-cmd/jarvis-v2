@@ -34,6 +34,15 @@ CURRICULUM_INTERVAL_SECONDS = 3600
 # en regression uden at holde en browser i gang hele tiden.
 DESK_MEASUREMENT_INTERVAL_SECONDS = 6 * 3600
 
+# Suiten topper paa 5-6 GB (journalens `Consumed`-linjer 20-21/12-2026), plus
+# fire Chromium. MAALT 21/12-2026 10:09: startet med ~8-9 GB `MemAvailable`
+# thrashede containeren (iowait 73 %, load 212) til den blev genstartet. De tre
+# kørsler der gik godt startede med 10, 11 og 14 GB; over to dage er 10 GB
+# serverens 10. percentil, saa graensen udskyder kun ca. hvert tiende tik.
+DESK_MEASUREMENT_MIN_AVAILABLE_BYTES = 10 * 1024**3
+
+_MEMINFO_PATH = Path("/proc/meminfo")
+
 # De to origins der kan have skrevet curriculum-tasks. Begge tælles med, saa
 # kadencen ikke fyrer igen lige efter action-vælgeren selv har materialiseret.
 _CURRICULUM_ORIGINS = ("heartbeat:curriculum-cadence", "heartbeat:curriculum")
@@ -144,6 +153,17 @@ def _laes_desk_stempel() -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
+def _tilgaengelig_ram_bytes() -> int | None:
+    """`MemAvailable` i bytes, eller None hvis den ikke kan læses."""
+    try:
+        for linje in _MEMINFO_PATH.read_text(encoding="utf-8").splitlines():
+            if linje.startswith("MemAvailable:"):
+                return int(linje.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):  # ulaeseligt → None, kaldere falder aabent
+        logger.warning("desk measurement: MemAvailable ikke laesbar", exc_info=True)
+    return None
+
+
 def _skriv_desk_stempel(nu: datetime) -> None:
     sti = _desk_stempel_sti()
     sti.parent.mkdir(parents=True, exist_ok=True)
@@ -224,6 +244,17 @@ def tick_desk_measurement_cadence(
     try:
         sidste = _laes_desk_stempel()
         if sidste is not None and (nu - sidste).total_seconds() < DESK_MEASUREMENT_INTERVAL_SECONDS:
+            return None
+        # Foer stemplet: en udskudt maaling skal proeve igen ved naeste tik, ikke
+        # vente 6 timer. Ulaeselig maaling (None) lader maalingen koere — vagten
+        # maa ikke selv kunne lamme den.
+        ledig = _tilgaengelig_ram_bytes()
+        if ledig is not None and ledig < DESK_MEASUREMENT_MIN_AVAILABLE_BYTES:
+            logger.info(
+                "desk measurement: udskudt, %.1f GB ledig < %.1f GB",
+                ledig / 1024**3,
+                DESK_MEASUREMENT_MIN_AVAILABLE_BYTES / 1024**3,
+            )
             return None
         if not _desk_lock.acquire(blocking=False):
             return None  # en maaling koerer allerede

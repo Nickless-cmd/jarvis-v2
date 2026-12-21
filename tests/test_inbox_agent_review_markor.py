@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import pytest
 
-from core.services.inbox_view import Kilder, byg_indbakke
+from core.services import inbox_view
+from core.services.inbox_view import Kilder
 
 BJORN = "bjorn"
 TID = 1791028800.0
@@ -55,7 +56,7 @@ def _opgave(**kw):
 
 
 def _linje(side_opgaver) -> str:
-    v = byg_indbakke(BJORN, kilder=_kilder(side_opgaver), nu_ts=TID)
+    v = inbox_view._byg_indbakke_ren(BJORN, kilder=_kilder(side_opgaver), nu_ts=TID)
     assert v.get("status") == "ok", v
     poster = v.get("sideopgaver") or []
     assert poster, f"sideopgaven blev ikke vist: {v.keys()}"

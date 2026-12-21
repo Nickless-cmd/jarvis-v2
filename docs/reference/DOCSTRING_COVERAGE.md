@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12612/22734 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12621/22746 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 12612/22734 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1081 | 1896 | 57% |
+| `core.runtime` | 1090 | 1908 | 57% |
 | `core.services` | 8613 | 15605 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -547,10 +547,10 @@ Generated from source. 12612/22734 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `get_concept_baseline_stat` (L99)
 - `core/runtime/db_concept_baseline.py` :: `list_concept_baseline_stats` (L110)
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
-- `core/runtime/db_core.py` :: `PooledConnection.close` (L96)
-- `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L82)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L755)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L735)
+- `core/runtime/db_core.py` :: `PooledConnection.close` (L105)
+- `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L91)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L797)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L777)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L597)
 - `core/runtime/db_decisions.py` :: `create_decision` (L140)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L582)

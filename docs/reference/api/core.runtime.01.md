@@ -44,14 +44,25 @@ _Circadian state — energy level from clock + activity density._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_env_path` | `(navn)` | Eksplicit env-styring: en sat variabel vinder, ellers produktionsdefaulten. | [src](../../../core/runtime/config.py#L4) |
+| class | `WorktreeLiveDbError` | `` | Rejses fail-closed når en agent-worktree forsøger at pege på den delte live-DB. | [src](../../../core/runtime/config.py#L9) |
+| function | `_expand_path` | `(raw, *, home=…)` | — | [src](../../../core/runtime/config.py#L16) |
+| function | `_env_path` | `(navn, environ=…, *, home=…)` | Eksplicit env-styring: en sat variabel vinder, ellers produktionsdefaulten. | [src](../../../core/runtime/config.py#L24) |
+| function | `account_home` | `()` | Kontoens reelle hjemmemappe fra passwd-databasen — uafhængig af HOME i miljøet. | [src](../../../core/runtime/config.py#L38) |
+| function | `live_db_path` | `()` | Den delte produktionsdatabases kanoniske sti på denne konto. | [src](../../../core/runtime/config.py#L54) |
+| function | `_has_worktree_gitfile` | `(root)` | True når ``root/.git`` er en fil der peger på et git-worktree eller privat agent-gitdir. | [src](../../../core/runtime/config.py#L59) |
+| function | `_is_under_agent_worktrees` | `(path)` | — | [src](../../../core/runtime/config.py#L82) |
+| function | `is_agent_worktree` | `(project_root=…, *, cwd=…)` | True når koden kører fra en agent-worktree eller et linked git-worktree. | [src](../../../core/runtime/config.py#L90) |
+| function | `_sqlite_target_to_path` | `(candidate)` | Normalisér sti eller SQLite ``file:``-URI til en filsystemsti, eller None for in-memory. | [src](../../../core/runtime/config.py#L117) |
+| function | `points_to_live_db` | `(candidate, *, live_db=…)` | True hvis ``candidate`` opløses til den delte live-DB, dens WAL/SHM-søskende | [src](../../../core/runtime/config.py#L134) |
+| function | `ensure_safe_db_path` | `(db_path, *, project_root=…, cwd=…, live_db=…)` | Fail-closed vagt: nægt at pege på den delte live-DB fra en agent-worktree. | [src](../../../core/runtime/config.py#L155) |
+| function | `resolve_db_path` | `(*, environ=…, state_dir=…, project_root=…, cwd=…, live_db=…)` | Fælles fail-closed DB-sti-resolver (JARVIS_DB_PATH > JARVIS_STATE_DIR > JARVIS_HOME). | [src](../../../core/runtime/config.py#L175) |
 
 ## `core/runtime/db.py`
 _Facade for core.runtime.db submodules._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_session_distillation_record_from_row` | `(row)` | — | [src](../../../core/runtime/db.py#L82) |
+| function | `_session_distillation_record_from_row` | `(row)` | — | [src](../../../core/runtime/db.py#L86) |
 
 ## `core/runtime/db_absence_traces.py`
 _DB helpers for absence_traces (Lag 11 forgetting)._

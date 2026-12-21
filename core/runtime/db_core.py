@@ -28,13 +28,22 @@ import time as _time_rs
 from datetime import UTC, datetime
 from pathlib import Path
 
-from core.runtime.config import STATE_DIR
+from core.runtime.config import (
+    STATE_DIR,
+    WorktreeLiveDbError,
+    _env_path,
+    ensure_safe_db_path,
+    is_agent_worktree,
+    live_db_path,
+    points_to_live_db,
+    resolve_db_path,
+)
 
 
 # === Constants, ClosingConnection, connect, helpers, runtime-state KV (verbatim from db.py L11-103) ===
 # Note: init_db() forbliver i db.py fordi den kalder ~117 _ensure_*_table-funcs
 # der lever der. Flytning vil ske i senere fase når _ensure_* også flyttes.
-DB_PATH = Path(STATE_DIR) / "jarvis.db"
+DB_PATH = _env_path("JARVIS_DB_PATH") or (Path(STATE_DIR) / "jarvis.db")
 _DB_CONNECT_LOGGED: bool = False
 # WAL-init + mkdir er PERSISTENTE/idempotente → kun nødvendige ÉN gang pr. proces.
 # Sat pr. connect var 78%-CPU-hotspot (py-spy 6. jul): `PRAGMA journal_mode=WAL` alene = 178/3415
@@ -204,11 +213,41 @@ def _test_guard_check(database) -> None:
     )
 
 
+def _has_sqlite_guard(attr: str) -> bool:
+    fn = sqlite3.connect
+    seen: set[int] = set()
+    while fn is not None and id(fn) not in seen:
+        if getattr(fn, attr, False):
+            return True
+        seen.add(id(fn))
+        fn = getattr(fn, "__wrapped__", None)
+    return False
+
+
+def _install_sqlite_worktree_guard() -> None:
+    """Gør sqlite3.connect fail-closed mod den delte live-DB i en agent-worktree."""
+    if not is_agent_worktree():
+        return
+    if _has_sqlite_guard("_jarvis_worktree_guard"):
+        return
+    _orig = sqlite3.connect
+
+    def _guarded(database, *args, **kwargs):
+        tekst = str(database)
+        if not ("mode=ro" in tekst and globals().get(_TEST_SCHEMA_READ_ATTR)):
+            ensure_safe_db_path(database)
+        return _orig(database, *args, **kwargs)
+
+    _guarded._jarvis_worktree_guard = True  # type: ignore[attr-defined]
+    _guarded.__wrapped__ = _orig  # type: ignore[attr-defined]
+    sqlite3.connect = _guarded
+
+
 def _install_sqlite_test_guard() -> None:
     """Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn)."""
     if not _test_guard_active():
         return
-    if getattr(sqlite3.connect, "_jarvis_test_guard", False):
+    if _has_sqlite_guard("_jarvis_test_guard"):
         return
     _orig = sqlite3.connect
 
@@ -217,9 +256,11 @@ def _install_sqlite_test_guard() -> None:
         return _orig(database, *args, **kwargs)
 
     _guarded._jarvis_test_guard = True  # type: ignore[attr-defined]
+    _guarded.__wrapped__ = _orig  # type: ignore[attr-defined]
     sqlite3.connect = _guarded
 
 
+_install_sqlite_worktree_guard()
 _install_sqlite_test_guard()
 
 
@@ -227,6 +268,7 @@ def _make_connection(_factory) -> sqlite3.Connection:
     """Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous)."""
     global _DB_WAL_INITIALIZED, _DB_CONNECT_LOGGED
     _test_guard_check(DB_PATH)
+    ensure_safe_db_path(DB_PATH)
     if not _DB_WAL_INITIALIZED:
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, factory=_factory)

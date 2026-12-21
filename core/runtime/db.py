@@ -17,6 +17,10 @@ import sqlite3
 # === Phase 0 re-eksporter fra db_core ===
 from core.runtime.db_core import (
     DB_PATH,
+    WorktreeLiveDbError,
+    ensure_safe_db_path,
+    is_agent_worktree,
+    resolve_db_path,
     _CONFIDENCE_RANKS,
     _EVIDENCE_CLASS_RANKS,
     _SOURCE_KIND_RANKS,

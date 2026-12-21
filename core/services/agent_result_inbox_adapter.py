@@ -102,7 +102,7 @@ def capture_assignment_creation_context(
             "owner_user_id": scope.owner_id,
             "origin_session_id": scope.session_id,
         }
-    except Exception:
+    except Exception:  # self-safe: scope kan ikke udledes → None, aldrig et gæt
         return None
 
 
@@ -180,7 +180,7 @@ def _parse_binding_for_row(
         if data.get("version") != BINDING_VERSION or data.get("source_kind") != SOURCE_KIND:
             return None
         scope = inbox_binding.InboxScope(**data["scope"])
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError):  # self-safe: ulæselig/ugyldig binding → None (afvist)
         return None
     if scope.domain not in inbox_binding.SOURCE_DOMAINS[SOURCE_KIND]:
         return None
@@ -531,7 +531,7 @@ def acknowledge_agent_result(
     try:
         from core.services.agent_contract_projection import invalidate_feed_cache
         invalidate_feed_cache(scope.owner_id)
-    except Exception:
+    except Exception:  # best-effort: feed-cache-invalidering må ikke vælte resultatet; cachen udløber selv
         pass
     return {
         "status": "ok",

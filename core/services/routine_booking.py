@@ -98,7 +98,7 @@ def booked_scope(record: dict) -> InboxScope | None:
                 or scope.owner_id != record['owner_user_id']):
             return None
         return scope
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # mangler/forkert formet booking-felt → ingen scope (fail closed)
         return None
 
 

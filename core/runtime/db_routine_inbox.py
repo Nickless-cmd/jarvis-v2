@@ -564,7 +564,7 @@ def _verify_canonical_inbox_row(
             return None
     try:
         stored_binding = json.loads(str(item.get("binding_json") or "{}"))
-    except ValueError:
+    except ValueError:  # self-safe: ulæselig lagret binding → None, aldrig et gæt
         return None
     if stored_binding != dict(expected_binding):
         return None
@@ -617,7 +617,7 @@ def accept_inbox_run(
     try:
         r_dec = _facade._routine_values(r_raw, decrypt_for=owner_user_id)
         run_dec = _run_values(run_raw, decrypt_for=owner_user_id)
-    except Exception:
+    except Exception:  # self-safe: snapshot kan ikke dekrypteres/læses → ugyldigt (False), fail-closed
         return False
     if not validate_snapshot(r_dec, run_dec):
         return False
@@ -775,7 +775,7 @@ def settle_inbox_run(
     try:
         r_dec = _facade._routine_values(r_raw, decrypt_for=owner_user_id)
         run_dec = _run_values(run_raw, decrypt_for=owner_user_id)
-    except Exception:
+    except Exception:  # self-safe: snapshot kan ikke dekrypteres/læses → afvist (denied), fail-closed
         return denied
     generation = int(run_raw["lease_generation"])
     delivery_policy = dict((run_dec.get("definition_snapshot") or {}).get("delivery_policy") or {})

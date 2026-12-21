@@ -207,7 +207,7 @@ def _next_occurrence(view) -> str | None:
             parsed = datetime.fromisoformat(value.strip())
             if parsed.tzinfo is not None:
                 return value.strip()
-        except ValueError:
+        except ValueError:  # ugyldigt tidsformat → prøv næste kandidat, til sidst None
             continue
     return None
 
@@ -323,7 +323,7 @@ def schedule_recurring(arguments: dict) -> dict:
                 'wake_allowed': v['wake'], 'booking_key': v['key'],
                 'replayed': bool(created.booking_replayed), 'verified': True,
                 'text': f'Routine {back.routine_id} booked in session {home.session_id}.'}
-    except _Fail as exc:
+    except _Fail as exc:  # _Fail er en kendt, allerede formuleret fejl → returneres som fejlresultat
         return _fail_result(exc)
     except Exception as exc:  # fail closed, neutral message
         logger.warning('schedule_recurring afvist: %s', exc)
@@ -435,7 +435,7 @@ def routine_change(arguments: dict) -> dict:
         if back.status != 'stopped':
             raise _Fail('unverified', 'Ændringen kunne ikke verificeres som gemt.')
         return _result('cancel', back, scope)
-    except _Fail as exc:
+    except _Fail as exc:  # _Fail er en kendt, allerede formuleret fejl → returneres som fejlresultat
         return _fail_result(exc)
     except Exception as exc:
         name = type(exc).__name__
@@ -469,7 +469,7 @@ def list_recurring(arguments: dict) -> dict:
             if len(items) >= 100:
                 break
         return {'status': 'ok', 'routines': items, 'count': len(items), 'legacy_rows': 'parked_not_listed'}
-    except _Fail as exc:
+    except _Fail as exc:  # _Fail er en kendt, allerede formuleret fejl → returneres som fejlresultat
         return _fail_result(exc)
     except Exception as exc:
         logger.warning('list_recurring afvist: %s', exc)

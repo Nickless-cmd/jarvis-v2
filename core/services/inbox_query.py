@@ -293,7 +293,7 @@ def _decode_and_verify_cursor(
     try:
         pad = "=" * (-len(cursor) % 4)
         data = json.loads(base64.urlsafe_b64decode((cursor + pad).encode("ascii")).decode("utf-8"))
-    except Exception:
+    except Exception:  # ugyldig/ukendt cursor af enhver slags (base64/json/utf-8) → afvises som invalid_cursor
         return None, _err("invalid_cursor", "invalid or incompatible cursor")
     if not isinstance(data, dict) or set(data.keys()) != {"v", "sc", "k", "a", "sn", "o"}:
         return None, _err("invalid_cursor", "invalid or incompatible cursor")

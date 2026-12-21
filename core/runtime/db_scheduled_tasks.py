@@ -131,7 +131,7 @@ def _row_get(row: sqlite3.Row, key: str, default: Any = None) -> Any:
     """Safe column access — returns default if column missing from row."""
     try:
         return row[key]
-    except (IndexError, KeyError):
+    except (IndexError, KeyError):  # self-safe: kolonnen findes ikke i rækken → default
         return default
 
 
@@ -144,7 +144,7 @@ def _parse_receipts(raw: Any) -> list[str]:
         parsed = json.loads(str(raw))
         if isinstance(parsed, list):
             return [str(x) for x in parsed if x]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: ugyldig JSON → tom liste, aldrig et gæt
         pass
     return []
 
@@ -203,7 +203,7 @@ def _is_valid_aware_iso(value: str) -> bool:
     try:
         dt = datetime.fromisoformat(value)
         return dt.tzinfo is not None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: ugyldigt tidsstempel → ikke tz-aware (False)
         return False
 
 
@@ -255,7 +255,7 @@ def read_scheduled_task_readonly(
                 (tid,),
             ).fetchone()
             return _scheduled_task_from_row(row) if row else None
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: tabel/DB ikke tilgængelig → None (opgaven findes ikke)
         return None
 
 
@@ -368,7 +368,7 @@ def _inspect_inbox_claim_fence(
         if "no such table" in str(exc).lower():
             return [], ""
         return [], "inbox_claim_read_error"
-    except Exception:
+    except Exception:  # self-safe: uventet læsefejl på inbox-claims → tom liste + fejlkode, ikke et gæt
         return [], "inbox_claim_read_error"
 
     matched: list[sqlite3.Row] = []

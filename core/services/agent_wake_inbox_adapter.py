@@ -46,7 +46,7 @@ def durable_user_role(owner_id: str) -> tuple[str, str] | None:
     try:
         from core.runtime import db
         user = db.get_user_row(oid)
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → tomt svar (None) – aldrig et gæt
         return None
     if not user or user.get("deleted_at"):
         return None
@@ -108,7 +108,7 @@ def _resolve_wait_proof(contract_id: str) -> tuple[SourceAuthority | None, str, 
                     str(a).strip() for a in json.loads(c["assignment_ids_json"] or "[]")
                     if str(a).strip()
                 })
-            except (TypeError, ValueError):
+            except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
                 return (None, "", "unbound", False)
             if not asg_ids:
                 return (None, "", "unbound", False)
@@ -206,7 +206,7 @@ def resolve_wait_authority(source_id: str, occurrence_id: str) -> SourceAuthorit
             return None
         try:
             stored = authority_from_dict(raw_bind)
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
             return None
         if stored != replace(auth, active=True):
             return None
@@ -242,7 +242,7 @@ def build_wait_execution_prompt(post: dict[str, Any]) -> str:
         return ""
     try:
         expected = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tom streng – aldrig et gæt
         return ""
     if expected.source_kind != WAIT_SOURCE_KIND or not expected.source_id.startswith(WAIT_SOURCE_PREFIX):
         return ""
@@ -477,7 +477,7 @@ def _receipt_key(post: dict[str, Any]) -> dict[str, Any] | None:
         claim_epoch = int(post.get("claim_epoch") or 0)
         binding_version = int(post.get("binding_version") or 0)
         run_id = str(post.get("admitted_run_id") or "").strip()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if not kilde_id or not claim_token or not run_id or claim_epoch < 1 or binding_version < 1:
         return None
@@ -506,7 +506,7 @@ def _read_fresh_m1_claim(post: dict[str, Any], event: str) -> dict[str, Any] | N
                 "SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?",
                 (owner, key["kilde_id"]),
             ).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
     if row is None:
         return None
@@ -544,7 +544,7 @@ def _verified_terminal_outcome(fresh_post: dict[str, Any], run_id: str) -> str |
             rows = conn.execute(
                 "SELECT status FROM visible_runs WHERE run_id=?", (rid,),
             ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
     if not rows:
         return None
@@ -585,7 +585,7 @@ def handle_wake_source_event(
         return False
     try:
         expected_auth = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return False
     if expected_auth.source_kind != expected_source_kind:
         return False
@@ -602,7 +602,7 @@ def handle_wake_source_event(
             return False
         try:
             fresh_auth = authority_from_dict(fresh_post.get("binding") or {})
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
             return False
         if (fresh_auth != expected_auth
                 or fresh_auth.source_kind != expected_source_kind

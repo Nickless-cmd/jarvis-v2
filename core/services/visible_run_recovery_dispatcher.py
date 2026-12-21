@@ -221,7 +221,7 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                     try:
                         if datetime.fromisoformat(raw_lease) > now:
                             continue
-                    except ValueError:
+                    except ValueError:  # self-safe: ulæseligt lease-tidsstempel → behandl som ikke aktivt lease
                         pass
             else:
                 continue
@@ -234,7 +234,7 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                 try:
                     if datetime.fromisoformat(raw_due) > now:
                         continue
-                except ValueError:
+                except ValueError:  # self-safe: ulæseligt forfaldstidspunkt → behandl som forfaldent
                     pass
             exhausted = int(rec.get("recovery_attempt") or 0) >= int(
                 rec.get("recovery_limit") or 3)

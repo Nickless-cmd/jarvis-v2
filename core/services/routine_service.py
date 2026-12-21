@@ -482,7 +482,7 @@ class RoutineService:
                 if str(run.get("status") or "") in {"queued", "running"}:
                     try:
                         db_routines.cancel_run(str(run["run_id"]))
-                    except Exception:
+                    except Exception:  # best-effort: annullering af enkelt kørsel må ikke vælte resten af oprydningen
                         pass
         else:
             db_routines.stop_routine(routine_id)

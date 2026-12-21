@@ -7,7 +7,7 @@ def read_agent_results(scope):
     from core.services.inbox_view_scope import SourceCoverage, _SourceReadResult, _failed_source
     try:
         result = adapter.pending_agent_results(scope)
-    except Exception:
+    except Exception:  # kilden kan ikke læses → fejlet kilde 'source_error', aldrig et gæt (stille fejl, ikke tom succes)
         return _failed_source('agent_results', 'source_error')
     if result.get('status') != 'ok':
         return _failed_source('agent_results', 'source_unavailable')

@@ -48,7 +48,7 @@ def _verify_explicit_google_mirror_ready(owner_id: str, workspace: str) -> tuple
         return False, "missing_verified_owner", None
     try:
         from core.services import google_tasks_mirror
-    except Exception:
+    except Exception:  # mirror-modulet kan ikke importeres → afvist med forklarende årsag
         return False, "google_tasks_mirror_unavailable", None
 
     checker = getattr(google_tasks_mirror, _APPROVED_MIRROR_AUTH_CHECKER, None)
@@ -56,7 +56,7 @@ def _verify_explicit_google_mirror_ready(owner_id: str, workspace: str) -> tuple
         return False, "mirror_auth_contract_unavailable", None
     try:
         verdict = checker(owner_id=owner_id, workspace=workspace)
-    except Exception as exc:
+    except Exception as exc:  # mirror-auth-tjek fejlede → afvist med fejltypen som årsag
         return False, f"mirror_auth_check_failed:{type(exc).__name__}", None
     if (
         isinstance(verdict, dict)
@@ -130,7 +130,7 @@ def _run_optional_google_mirror(
             mirror_status=str(result.get("status") or "error"),
             updated_at=datetime.now(UTC).isoformat(),
         )
-    except Exception:
+    except Exception:  # best-effort: mirror-status kan ikke gemmes; selve resultatet returneres uændret
         pass
     return result
 
@@ -201,7 +201,7 @@ def _exec_schedule_task(args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "reason": "invalid_delay_minutes", "error": "delay_minutes must be an integer"}
     try:
         delay_minutes = int(raw_delay)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # ikke et heltal → fejlsvar invalid_delay_minutes
         return {"status": "error", "reason": "invalid_delay_minutes", "error": "delay_minutes must be an integer"}
     if delay_minutes < 1:
         return {"status": "error", "reason": "invalid_delay_minutes", "error": "delay_minutes must be at least 1"}
@@ -281,7 +281,7 @@ def _exec_schedule_task(args: dict[str, Any]) -> dict[str, Any]:
             from core.services.peak_hours import tilfoej_booking_varsel
 
             return tilfoej_booking_varsel(payload, run_at)
-        except Exception:
+        except Exception:  # peak-varsel er kun pynt → ved fejl returneres payload uændret
             return payload
     except Exception as exc:
         logger.warning("scheduled_tasks: could not schedule local reminder", exc_info=True)
@@ -439,7 +439,7 @@ def _exec_edit_task(args: dict[str, Any]) -> dict[str, Any]:
             return {"status": "error", "reason": "invalid_delay_minutes", "error": "delay_minutes must be an integer"}
         try:
             parsed_delay = int(delay_minutes)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # ikke et heltal → fejlsvar invalid_delay_minutes
             return {"status": "error", "reason": "invalid_delay_minutes", "error": "delay_minutes must be an integer"}
 
     try:

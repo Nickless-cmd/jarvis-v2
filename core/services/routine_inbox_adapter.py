@@ -62,7 +62,7 @@ def _routine_version(record: dict[str, Any]) -> int | None:
         return None
     try:
         val = int(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     return val if val >= 1 else None
 
@@ -97,7 +97,7 @@ def _extract_booking(
         return None
     try:
         origin_scope = binding.InboxScope(**dict(booking["origin_scope"]))
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if (
         origin_scope.owner_id != owner
@@ -127,7 +127,7 @@ def _time_ready(auth: binding.SourceAuthority) -> bool:
             continue
         try:
             stamp = datetime.fromisoformat(field)
-        except ValueError:
+        except ValueError:  # self-safe: ugyldig tid/værdi i kilden → afvises (False) – fail-closed
             return False
         if stamp.tzinfo is None:
             return False
@@ -141,7 +141,7 @@ def _check_live_principal(
 ) -> bool:
     try:
         principal = resolve_principal(owner)
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → afvises (False) – fail-closed
         return False
     if (
         principal.actor_kind != "user"
@@ -173,7 +173,7 @@ def _authority_from_records(
         return None
     try:
         AccessScope(r_acc)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldig tid/værdi i kilden → tomt svar (None) – aldrig et gæt
         return None
     cur_ver = _routine_version(routine)
     run_ver = _routine_version({"version": run.get("routine_version")})
@@ -286,7 +286,7 @@ def _resolve_notify_authority(
         return None
     try:
         AccessScope(r_acc)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldig tid/værdi i kilden → tomt svar (None) – aldrig et gæt
         return None
     if not _durable_notify_evidence(routine_meta, routine_id=routine_id, owner=owner, occurrence_id=occurrence_id):
         return None
@@ -299,7 +299,7 @@ def _resolve_notify_authority(
     scope, cur_booking = extracted
     try:
         principal = resolve_principal(owner)
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → tomt svar (None) – aldrig et gæt
         return None
     if (
         principal.actor_kind != "user"
@@ -342,14 +342,14 @@ def _resolve_definition_authority(
         return None
     try:
         AccessScope(r_acc)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldig tid/værdi i kilden → tomt svar (None) – aldrig et gæt
         return None
     meta_ver = _routine_version(routine_meta)
     if meta_ver is None or meta_ver != expected_ver:
         return None
     try:
         principal = resolve_principal(owner)
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → tomt svar (None) – aldrig et gæt
         return None
     if (
         principal.actor_kind != "user"
@@ -433,7 +433,7 @@ def _claim_fields(post: dict[str, Any]) -> tuple[str, int, int, str] | None:
         return None
     try:
         epoch, ver = int(raw_epoch), int(raw_ver)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     return (token, epoch, ver, admitted) if epoch >= 1 and ver >= 1 else None
 
@@ -589,7 +589,7 @@ def prepare_execution(post: dict[str, Any]) -> dict[str, Any] | None:
 
     try:
         expected = binding.authority_from_dict(post.get("binding") or {})
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if expected.source_kind != "routine" or parse_definition_occurrence(expected.occurrence_id) is not None:
         return None
@@ -654,7 +654,7 @@ def reconcile_visible_terminal(
         return {"ok": False, "reason": "inbox_row_missing"}
     try:
         auth = binding.authority_from_dict(inbox_post.get("binding") or {})
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return {"ok": False, "reason": "inbox_binding_mismatch"}
     if (
         auth.source_kind != "routine"
@@ -689,7 +689,7 @@ def reconcile_visible_terminal(
 def source_event(post: dict[str, Any], event: str) -> bool:
     try:
         expected = binding.authority_from_dict(post.get("binding") or {})
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return False
     if expected.source_kind != "routine" or parse_definition_occurrence(expected.occurrence_id) is not None:
         return False

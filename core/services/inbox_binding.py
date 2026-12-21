@@ -116,7 +116,7 @@ def _validate_scope(scope: InboxScope) -> bool:
 def validate_scope(scope: InboxScope) -> bool:
     try:
         return _validate_scope(scope)
-    except Exception:
+    except Exception:  # self-safe: scope kan ikke valideres → False (afvist), aldrig et gæt
         return False
 
 
@@ -129,7 +129,7 @@ def capture_authenticated_scope() -> InboxScope | None:
             return None
         scope = _session_scope(canonical_owner(current_user_id()), current_session_id())
         return scope if scope and scope.workspace == current_workspace_name() else None
-    except Exception:
+    except Exception:  # self-safe: ukendt kontekst eller rolle → ingen scope (None), aldrig et gæt
         return None
 
 
@@ -154,7 +154,7 @@ def capture_booking_scope(origin_session_id: str = '') -> InboxScope | None:
             return None
         scope = _session_scope(canonical_owner(current_user_id()), current or supplied)
         return scope if scope and scope.workspace == current_workspace_name() else None
-    except Exception:
+    except Exception:  # self-safe: ukendt kontekst → ingen scope (None), aldrig et gæt
         return None
 
 
@@ -178,7 +178,7 @@ def evaluate_authority(kind: str, source_id: str, occurrence_id: str, *,
         try:
             from core.services.inbox_source_adapters import resolver as builtin_resolver
             resolver = builtin_resolver(kind)
-        except Exception:
+        except Exception:  # self-safe: resolver kan ikke slås op → afvist som authority_unavailable (fail-closed)
             return AdmissionDecision(False, 'authority_unavailable')
     if resolver is None or not source_id or not occurrence_id:
         return AdmissionDecision(False, 'unbound')
@@ -219,7 +219,7 @@ def evaluate_authority(kind: str, source_id: str, occurrence_id: str, *,
                 if not allowed:
                     return AdmissionDecision(False, reason, auth)
         return AdmissionDecision(True, 'authorized', auth)
-    except Exception:
+    except Exception:  # self-safe: autoritet kan ikke afgøres → afvist med authority_unavailable (fail-closed)
         return AdmissionDecision(False, 'authority_unavailable')
 
 
@@ -231,7 +231,7 @@ def decision_for_item(post: dict, *, action: str = 'wake') -> AdmissionDecision:
             return AdmissionDecision(False, 'binding_mismatch')
         return evaluate_authority(auth.source_kind, auth.source_id, auth.occurrence_id,
                                   expected=auth, action=action)
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding → afvist som unbound (fail-closed)
         return AdmissionDecision(False, 'unbound')
 
 
@@ -277,5 +277,5 @@ def scoped_items(scope: InboxScope | None, *, limit: int | None = 50, offset: in
                 'total': None if unresolved else len(selected),
                 'known_total': len(selected), 'unresolved': unresolved,
                 'count_exact': not unresolved}
-    except Exception:
+    except Exception:  # self-safe: lager kan ikke læses → status unknown, tom liste, aldrig et gæt
         return {'status': 'unknown', 'reason': 'storage_unavailable', 'items': [], 'total': None}

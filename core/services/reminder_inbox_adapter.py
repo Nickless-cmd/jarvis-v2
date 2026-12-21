@@ -48,7 +48,7 @@ def ensure_reminder_authority_registered() -> None:
         from core.services import inbox_source_adapters
         if inbox_source_adapters.resolver(SOURCE_KIND) is resolve_authority:
             return
-    except Exception:
+    except Exception:  # self-safe: resolver-registrering er best-effort; fejl ignoreres og fallback-registrering nedenfor tager over
         pass
     if binding._resolvers.get(SOURCE_KIND) is resolve_authority:
         return
@@ -61,7 +61,7 @@ def _parse_iso_utc(raw: str) -> datetime | None:
         return None
     try:
         dt = datetime.fromisoformat(text)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldig tid/værdi i kilden → tomt svar (None) – aldrig et gæt
         return None
     if dt.tzinfo is None:
         return None
@@ -146,9 +146,9 @@ def resolve_authority(source_id: str, occurrence_id: str) -> SourceAuthority | N
             if task is None:
                 return None
             return authority_from_task(task, occ, conn=conn)
-    except sqlite3.Error:
+    except sqlite3.Error:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → tomt svar (None) – aldrig et gæt
         return None
 
 
@@ -178,7 +178,7 @@ def wake_gate(auth: SourceAuthority) -> tuple[bool, str]:
             if _is_expired(str(task.get("expires_at") or "")):
                 return False, "expired"
             return True, "ok"
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → afvises (False) – fail-closed
         return False, "authority_unavailable"
 
 
@@ -273,7 +273,7 @@ def deliver_notify_only_reminder(
         if isinstance(result, dict) and result.get("definite_no_effect") is True:
             return {"outcome": "definite_no_effect", "delivered": False, "definite_no_effect": True, "reason": err}
         return {"outcome": "uncertain", "delivered": False, "definite_no_effect": False, "reason": err}
-    except Exception as exc:
+    except Exception as exc:  # self-safe: transportfejl → 'uncertain' (aldrig 'delivered'), fejltypen bevares i reason
         return {
             "outcome": "uncertain",
             "delivered": False,
@@ -286,7 +286,7 @@ def build_execution_prompt(post: dict[str, Any]) -> str | None:
     """Build fresh execution prompt ONLY after exact source authorization."""
     try:
         expected = binding.authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if expected.source_kind != SOURCE_KIND or expected.wake_allowed is not True:
         return None
@@ -397,7 +397,7 @@ def view_reader(
             "unresolved": 0,
             "count_exact": False,
         }
-    except Exception:
+    except Exception:  # self-safe: lager utilgængeligt → status 'unknown' (storage_unavailable), aldrig et gæt på tal
         return {
             "status": "unknown",
             "reason": "storage_unavailable",
@@ -503,14 +503,14 @@ def _verify_canonical_inbox_claim(
             "SELECT * FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?",
             (expected.scope.owner_id, kilde_id),
         ).fetchone()
-    except sqlite3.Error:
+    except sqlite3.Error:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
     if irow is None:
         return None
     try:
         raw_binding = json.loads(str(db_st._row_get(irow, "binding_json", "{}") or "{}"))
         canonical_auth = binding.authority_from_dict(raw_binding)
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if canonical_auth != expected:
         return None
@@ -539,7 +539,7 @@ def source_event(post: dict[str, Any], event: str) -> bool:
         return False
     try:
         expected = binding.authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return False
     if expected.source_kind != SOURCE_KIND or expected.wake_allowed is not True:
         return False
@@ -557,7 +557,7 @@ def source_event(post: dict[str, Any], event: str) -> bool:
     try:
         claim_epoch = int(raw_epoch or 0)
         binding_version = int(raw_bver or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return False
     if not kilde_id or not claim_token or not run_id or claim_epoch < 1 or binding_version < 1:
         return False
@@ -760,7 +760,7 @@ def source_decision(
 
     try:
         expected = binding.authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: ugyldig binding → afvist som authority_changed
         return _reject("authority_changed", "invalid reminder binding")
     if expected.source_kind != SOURCE_KIND:
         return _reject("authority_changed", "binding source_kind mismatch")
@@ -772,7 +772,7 @@ def source_decision(
     try:
         claim_epoch = int(post.get("claim_epoch") or 0)
         binding_version = int(post.get("binding_version") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: ugyldig fence-metadata → afvist som validation_failed
         return _reject("validation_failed", "invalid decision fence metadata")
     if not claim_token.startswith(db_inbox_decisions.DECISION_TOKEN_PREFIX) or claim_epoch < 1 or binding_version < 1:
         return _reject("validation_failed", "missing reserved decision fence")

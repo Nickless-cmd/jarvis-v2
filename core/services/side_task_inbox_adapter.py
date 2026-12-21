@@ -176,7 +176,7 @@ def source_decision(post, action, *, reason='', bevis=''):
 
     try:
         expected = binding.authority_from_dict(post['binding'])
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # forkert formet binding → afvises nedenfor som rejected (definite_no_effect)
         return {
             'status': 'rejected',
             'reason': 'unbound',

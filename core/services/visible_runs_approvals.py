@@ -49,7 +49,7 @@ def _er_udloebet(pending: dict) -> str:
         t = datetime.fromisoformat(raa)
         if t.tzinfo is None:
             t = t.replace(tzinfo=UTC)
-    except Exception:
+    except Exception:  # ugyldigt tidsstempel → tom alderstekst, aldrig et gæt
         return ""
     alder = (datetime.now(UTC) - t).total_seconds()
     if alder <= DEFAULT_TTL_S:
@@ -204,14 +204,14 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 actual="approve" if approved else "deny",
                 is_owner_gold=True,
             )
-    except Exception:
+    except Exception:  # best-effort: læring/gold-signal må aldrig blokere selve godkendelsen
         pass
 
     # Skygge: fortæl broen hvad mennesket klikkede. Ændrer intet.
     try:
         from core.services.approval_bridge_shadow import note_decided
         note_decided(approval_id, approved=bool(approved))
-    except Exception:
+    except Exception:  # skygge-broen er kun observation; fejl må ikke ramme godkendelsen
         pass
 
     if not approved:
@@ -263,7 +263,7 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                     last_seen_at=_now,
                 )
                 _conn.commit()
-        except Exception:
+        except Exception:  # best-effort sidespor: fejl må ikke blokere godkendelsesflowet
             pass
         try:
             from core.services.regret_engine import open_or_update_regret
@@ -278,7 +278,7 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 linked_run_id=str(pending.get("run_id") or ""),
                 linked_session_id=_session_id,
             )
-        except Exception:
+        except Exception:  # best-effort sidespor: fejl må ikke blokere godkendelsesflowet
             pass
         try:
             from core.services.approval_runtime import persist_approval_message
@@ -424,7 +424,7 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
         from core.services.approval_bridge_shadow import note_settled
         note_settled(approval_id, ok=not (isinstance(result, dict)
                                           and result.get("status") == "error"))
-    except Exception:
+    except Exception:  # skygge-broen er kun observation; fejl må ikke ramme resultatet
         pass
     result_text = format_tool_result_for_model(pending["tool_name"], result)
 

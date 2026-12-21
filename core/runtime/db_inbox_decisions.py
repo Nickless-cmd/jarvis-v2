@@ -63,7 +63,7 @@ def capture_verified_decision_scope(conn: Any | None = None) -> tuple[Any | None
         if str(user.get('workspace') or '') != scope.workspace:
             return None, ''
         return scope, durable_role
-    except Exception:
+    except Exception:  # self-safe: durable bruger/scope kan ikke slås op → ingen autoritet (None), aldrig et gæt
         return None, ''
 
 
@@ -76,7 +76,7 @@ def _parse_trusted_binding(row: Any, fresh: dict[str, Any]):
         return None
     try:
         auth = binding.authority_from_dict(raw)
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: ulæselig lagret autoritet → None (afvist), aldrig et gæt
         return None
     if auth.source_kind not in binding.SOURCE_DOMAINS:
         return None
@@ -103,13 +103,13 @@ def _terminal_authority_matches(fresh: dict[str, Any], stored_auth: Any, scope: 
     if resolver is None:
         try:
             resolver = inbox_source_adapters.resolver(stored_auth.source_kind)
-        except Exception:
+        except Exception:  # self-safe: kilde-resolver kan ikke findes → autoritet kan ikke bevises, afvis (False)
             return False
     if resolver is None:
         return False
     try:
         current = resolver(stored_auth.source_id, stored_auth.occurrence_id)
-    except Exception:
+    except Exception:  # self-safe: kilden kan ikke aflæses → autoritet kan ikke bevises, afvis (False)
         return False
     if not isinstance(current, binding.SourceAuthority) or current.active:
         return False

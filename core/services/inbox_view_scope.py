@@ -316,7 +316,7 @@ def _authorize_raw_record(
             return False, None, "unbound"
         try:
             expected = inbox_binding.authority_from_dict(raw_binding)
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError, KeyError):  # forkert formet binding (type/værdi/nøgle) → behandles som 'unbound'
             return False, None, "unbound"
         if native_id and expected.source_id != native_id:
             return False, None, "binding_mismatch"

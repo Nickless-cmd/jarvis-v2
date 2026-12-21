@@ -41,7 +41,7 @@ def _parse_aware_dt(raw: str) -> datetime | None:
     try:
         dt = datetime.fromisoformat(raw)
         return dt if dt.tzinfo is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # ugyldigt tidsstempel → None (behandles som manglende tid)
         return None
 
 

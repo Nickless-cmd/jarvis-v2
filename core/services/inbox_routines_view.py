@@ -75,7 +75,7 @@ def _valid_iso_due(raw: Any) -> str:
         return ""
     try:
         stamp = datetime.fromisoformat(text)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldigt tidsstempel → tom streng, aldrig et gæt
         return ""
     if stamp.tzinfo is None:
         return ""
@@ -87,7 +87,7 @@ def _iso_to_ts(iso_value: str) -> float | None:
         return None
     try:
         return datetime.fromisoformat(iso_value).timestamp()
-    except ValueError:
+    except ValueError:  # self-safe: ugyldigt tidsstempel → None, aldrig et gæt
         return None
 
 
@@ -445,7 +445,7 @@ def read_scoped_routines(scope: inbox_binding.InboxScope) -> Any:
         matched, owner_key, has_unresolved = _read_owner_routine_rows_readonly(
             owner, scope=scope, principal=principal,
         )
-    except RoutineKeyUnavailableError:
+    except RoutineKeyUnavailableError:  # self-safe: nøgle utilgængelig → eksplicit failed_source, aldrig tomt svar udgivet som sandt
         return _failed_source("gentagende", "encryption_key_unavailable")
     except Exception as exc:  # noqa: BLE001
         reason = _error_reason(exc)
@@ -491,7 +491,7 @@ def read_scoped_routines(scope: inbox_binding.InboxScope) -> Any:
         try:
             name = _decrypt_blob_readonly(owner, row.get("name_enc"), key=owner_key).decode("utf-8")
             trigger_config = _open_json_readonly(owner, row.get("trigger_config_enc"), key=owner_key)
-        except RoutineKeyUnavailableError:
+        except RoutineKeyUnavailableError:  # self-safe: nøgle utilgængelig → eksplicit failed_source, aldrig tomt svar udgivet som sandt
             return _failed_source("gentagende", "encryption_key_unavailable")
         except (_CorruptRecordError, UnicodeDecodeError):
             has_unresolved = True

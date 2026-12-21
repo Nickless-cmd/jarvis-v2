@@ -369,7 +369,7 @@ def laese_bruger() -> str:
     from core.services.inbox_binding import canonical_owner
     try:
         return canonical_owner(current_user_id())
-    except Exception:
+    except Exception:  # self-safe: ingen bundet principal kan afgøres → tom ejer, aldrig implicit standardejer
         return ''
 
 

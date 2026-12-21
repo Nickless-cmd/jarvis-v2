@@ -89,7 +89,7 @@ def _durable_user_role(owner_id: str) -> tuple[str, str] | None:
     try:
         from core.runtime import db
         user = db.get_user_row(owner_id)
-    except Exception:
+    except Exception:  # self-safe: uventet fejl ved opslag → tomt svar (None) – aldrig et gæt
         return None
     if not user or user.get("deleted_at"):
         return None
@@ -185,7 +185,7 @@ def capture_booking_context(
         from core.identity.owner_resolver import session_is_external_channel
         if session_is_external_channel(scope.session_id):
             return (None, "", "external_session_forbidden")
-    except Exception:
+    except Exception:  # self-safe: ekstern-kanal-tjek er best-effort; kan det ikke udføres, fortsætter vi med det allerede validerede scope
         pass
     return (scope, ctx_role, "")
 
@@ -236,7 +236,7 @@ def parse_record_binding(record: dict[str, Any]) -> SourceAuthority | None:
         return None
     try:
         auth = authority_from_dict(raw_binding)
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
 
     wid = str(record.get("wakeup_id") or "").strip()
@@ -287,7 +287,7 @@ def is_record_expired(record: dict[str, Any], *, now: datetime | None = None) ->
         return False
     try:
         stamp = datetime.fromisoformat(raw)
-    except ValueError:
+    except ValueError:  # self-safe: ugyldig tid/værdi i kilden → behandles som udløbet/ugyldigt (True)
         return True
     if stamp.tzinfo is None:
         return True
@@ -317,7 +317,7 @@ def verify_record_fresh_authority(
     if auth.expires_at:
         try:
             exp = datetime.fromisoformat(auth.expires_at)
-        except ValueError:
+        except ValueError:  # self-safe: ugyldig tid/værdi i kilden → afvises (False) – fail-closed
             return (False, "invalid_time")
         if exp.tzinfo is None:
             return (False, "invalid_time")
@@ -326,7 +326,7 @@ def verify_record_fresh_authority(
     if require_due and auth.due_at:
         try:
             due = datetime.fromisoformat(auth.due_at)
-        except ValueError:
+        except ValueError:  # self-safe: ugyldig tid/værdi i kilden → afvises (False) – fail-closed
             return (False, "invalid_time")
         if due.tzinfo is None:
             return (False, "invalid_time")
@@ -417,7 +417,7 @@ def _receipt_key(post: dict[str, Any]) -> dict[str, Any] | None:
         claim_epoch = int(post.get("claim_epoch") or 0)
         binding_version = int(post.get("binding_version") or 0)
         run_id = str(post.get("admitted_run_id") or "").strip()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     if not kilde_id or not claim_token or not run_id or claim_epoch < 1 or binding_version < 1:
         return None
@@ -451,7 +451,7 @@ def _read_fresh_m1_claim(post: dict[str, Any], event: str) -> dict[str, Any] | N
                 "SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?",
                 (owner, key["kilde_id"]),
             ).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
     if row is None:
         return None
@@ -503,7 +503,7 @@ def source_event(post: dict[str, Any], event: str) -> bool:
         return False
     try:
         expected_auth = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
         return False
     if expected_auth.source_kind != SOURCE_KIND:
         return False
@@ -522,7 +522,7 @@ def source_event(post: dict[str, Any], event: str) -> bool:
                 return False
             try:
                 fresh_auth = authority_from_dict(fresh_post.get("binding") or {})
-            except (TypeError, ValueError, KeyError):
+            except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → afvises (False) – fail-closed
                 return False
             if (
                 fresh_auth != expected_auth
@@ -697,7 +697,7 @@ def active_canonical_claim_reason(record: dict[str, Any]) -> tuple[str, str] | N
                 "FROM inbox_items WHERE bruger_id=? AND kilde_id=?",
                 (auth.scope.owner_id, kid),
             ).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: canonical claim-state ikke læsbar → needs_reconcile, aldrig et gæt
         return ("needs_reconcile", "canonical claim state is unavailable")
     if row is None:
         return None
@@ -728,7 +728,7 @@ def _read_fresh_decision_fence(post: dict[str, Any], action: str) -> dict[str, A
         claim_token = str(post.get("claim_token") or "").strip()
         claim_epoch = int(post.get("claim_epoch") or 0)
         binding_version = int(post.get("binding_version") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # self-safe: malformet binding/metadata → tomt svar (None) – aldrig et gæt
         return None
     expected_token_prefix = f"{DECISION_TOKEN_PREFIX}{action}:"
     expected_reason = f"{DECISION_PENDING_PREFIX}{action}"
@@ -749,7 +749,7 @@ def _read_fresh_decision_fence(post: dict[str, Any], action: str) -> dict[str, A
                 "SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?",
                 (owner, kilde_id),
             ).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: canonical tabel/DB er ikke læsbar → tomt svar (None) – aldrig et gæt
         return None
     if row is None:
         return None
@@ -822,7 +822,7 @@ def source_decision(
 
     try:
         post_auth = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: ugyldig binding → afvist som authority_changed
         return _reject("authority_changed", "invalid decision post binding")
     if post_auth.source_kind != SOURCE_KIND:
         return _reject("authority_changed", "unexpected source kind for self_wakeup decision")
@@ -836,7 +836,7 @@ def source_decision(
                 return _reject("authority_changed", "fresh durable decision fence missing or stale")
             try:
                 expected = authority_from_dict(fresh_post.get("binding") or {})
-            except (TypeError, ValueError, KeyError):
+            except (TypeError, ValueError, KeyError):  # self-safe: ugyldig fence-binding → afvist som authority_changed
                 return _reject("authority_changed", "invalid fresh fence binding")
             if (
                 expected != post_auth
@@ -978,7 +978,7 @@ def source_decision(
                     exc,
                 )
                 return _uncertain("source_save_failed", str(exc))
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: tilstand ikke læsbar → 'uncertain' (state_unreadable), aldrig et gæt
         return _uncertain("state_unreadable", str(exc))
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -1012,7 +1012,7 @@ def build_execution_prompt(post: dict[str, Any]) -> str:
         return ""
     try:
         expected = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding/metadata → tom streng – aldrig et gæt
         return ""
     if expected.source_kind != SOURCE_KIND:
         return ""

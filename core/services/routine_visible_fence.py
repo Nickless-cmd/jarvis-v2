@@ -115,15 +115,15 @@ def _park_failed_prestart(visible_run_id: str, reason: str) -> None:
                 # Park accepted claim to needs_reconcile with interrupted diagnostic;
                 # never invokes source success/failure callbacks or allows retry.
                 settle_claim(post, run_id=visible_run_id, outcome="interrupted")
-    except Exception:
+    except Exception:  # best-effort: oprydning ved afbrudt run må ikke blokere de næste parkeringstrin
         pass
     try:
         park_routine_run_for_visible(visible_run_id, reason)
-    except Exception:
+    except Exception:  # best-effort: parkering fejler → fortsæt til næste oprydningstrin
         pass
     try:
         park_visible_run_interrupted(visible_run_id)
-    except Exception:
+    except Exception:  # best-effort: sidste oprydningstrin, intet at falde tilbage til
         pass
 
 
@@ -261,7 +261,7 @@ def build_visible_routine_fence(
         return None
     try:
         expected = binding.authority_from_dict(inbox_post.get("binding") or {})
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding → None (ingen autoritet), aldrig et gæt
         return None
     current = adapter.resolve_authority(routine_id, run_id)
     if (
@@ -304,7 +304,7 @@ def build_visible_routine_fence(
 def _validate_live_authority(fence: RoutineVisibleFence) -> tuple[bool, str]:
     try:
         expected = binding.authority_from_dict(fence.authority_dict)
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet binding → ugyldig (routine_binding_invalid), fail-closed
         return False, "routine_binding_invalid"
     current = adapter.resolve_authority(fence.routine_id, fence.run_id)
     if (
@@ -466,7 +466,7 @@ def tool_allowed_for_fence(
         from core.tools.autonomous_tool_policy import allowed_tools_for_origin
 
         origin_allowed = allowed_tools_for_origin("routine")
-    except Exception:
+    except Exception:  # self-safe: tool-policy kan ikke læses → afvist (fail-closed)
         return False, "routine_tool_policy_unavailable"
     if clean not in origin_allowed:
         return False, "tool_not_allowed_for_routine_origin"
@@ -597,7 +597,7 @@ def fenced_execute_tool(
     tok = _ACTIVE_TOOL_EFFECT.set(slot)
     try:
         result = execute()
-    except RoutineFenceDenied as exc:
+    except RoutineFenceDenied as exc:  # self-safe: fence nægtede kaldet → eksplicit fejlsvar med routine_fence_denied
         return {
             "status": "error",
             "error": f"Rutine-udførelse standset ({exc}).",
@@ -615,7 +615,7 @@ def fenced_execute_tool(
                     run_id=fence.run_id, call_id=call_id, tool_name=name,
                     owner_user_id=fence.owner_user_id, lease_generation=fence.lease_generation,
                 )
-            except Exception:
+            except Exception:  # self-safe: ledger kan ikke skrives → fejlsvar med outcome_unknown, aldrig et gæt
                 return {
                     "status": "error",
                     "error": "Rutine-udfald kunne ikke fastholdes i ledgeren.",
@@ -651,7 +651,7 @@ def fenced_execute_tool(
             visible_run_id=fence.visible_run_id,
             succeeded=succeeded,
         )
-    except ValueError:
+    except ValueError:  # self-safe: lease udløbet under kald → fejlsvar med outcome_unknown, kræver afstemning
         return {
             "status": "error",
             "error": "Rutine-lease udløb under værktøjskald — udfald kræver afstemning.",

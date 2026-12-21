@@ -34,7 +34,7 @@ def _effective_due_and_timezone(dt_utc: datetime) -> tuple[str, str]:
     try:
         tz = ZoneInfo(_DEFAULT_TIMEZONE)
         return dt_utc.astimezone(tz).isoformat(), _DEFAULT_TIMEZONE
-    except Exception:
+    except Exception:  # tidszone kan ikke slås op → fald tilbage til UTC
         return dt_utc.astimezone(UTC).isoformat(), "UTC"
 
 
@@ -47,9 +47,9 @@ def _format_due_from_iso(run_at_iso: str, stored_tz: str = "") -> tuple[str, str
         try:
             tz = ZoneInfo(tz_name)
             return dt.astimezone(tz).isoformat(), tz_name
-        except Exception:
+        except Exception:  # gemt tidszone ukendt → fald tilbage til UTC
             return dt.astimezone(UTC).isoformat(), "UTC"
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # ugyldigt tidsformat → returnér rå værdi uændret
         return run_at_iso, stored_tz or "UTC"
 
 
@@ -490,7 +490,7 @@ def _poller_loop() -> None:
                     observe_operational_liveness,
                 )
                 observe_operational_liveness("scheduled_tasks", "error", None)
-            except Exception:
+            except Exception:  # best-effort: observabilitet må aldrig vælte poller-loopet
                 pass
         try:
             from core.services.inbox_idle_waker import vaek_paa_aabne_poster
@@ -526,7 +526,7 @@ def _poller_loop() -> None:
                     suggested_next_step="Undersøg dispatcher-loggen; ingen ny side-opgave blev startet.",
                     requires_attention=True, safe_to_continue=False,
                 )
-            except Exception:
+            except Exception:  # best-effort: advarsel om dispatcher-fejl må aldrig vælte poller-loopet
                 pass
         _poller_stop.wait(_POLL_INTERVAL_SECONDS)
 

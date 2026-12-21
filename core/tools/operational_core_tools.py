@@ -135,20 +135,20 @@ def discover_registered_tool_names() -> frozenset[str]:
     try:
         from core.tools.simple_tools import _TOOL_HANDLERS
         names.update(str(k).strip() for k in _TOOL_HANDLERS.keys() if str(k).strip())
-    except Exception:
+    except Exception:  # self-safe: værktøjsregister kan ikke importeres → bidrager ingen navne
         pass
     try:
         from core.tools.kaldt_vaerktoej import KALD_NAVN
         if isinstance(KALD_NAVN, str) and KALD_NAVN.strip():
             names.add(KALD_NAVN.strip())
-    except Exception:
+    except Exception:  # self-safe: kold-værktøj kan ikke importeres → bidrager ikke med navn
         pass
     try:
         from core.tools.agent_contract_tools import contract_tool_names_advertised
         names.update(
             str(n).strip() for n in contract_tool_names_advertised() if str(n).strip()
         )
-    except Exception:
+    except Exception:  # self-safe: kontrakt-værktøjer kan ikke slås op → bidrager ingen navne
         pass
     return frozenset(names)
 

@@ -62,7 +62,7 @@ def capture_task_scope(
                 "SELECT owner_user_id, kind, archived FROM chat_sessions WHERE session_id=?",
                 (sid,),
             ).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError:  # self-safe: sessions-tabel kan ikke læses → invalid-scope, aldrig et gæt
         return (None, "", "invalid-scope")
     if row is None or row["archived"]:
         return (None, "", "invalid-scope")
@@ -94,7 +94,7 @@ def _parse_task_bound_scope(task: dict[str, Any]) -> tuple[InboxScope | None, st
         return (None, "", "unbound-task")
     try:
         scope = InboxScope(**cont["bound_scope"])
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet bound_scope → unbound-task, aldrig et gæt
         return (None, "", "unbound-task")
     if scope.domain not in SOURCE_DOMAINS[SOURCE_KIND]:
         return (None, "", "source-policy-chat-denied")
@@ -159,7 +159,7 @@ def register_wave_wake(task_id: str) -> dict[str, Any]:
         return {"status": "rejected", "reason": "unbound"}
     try:
         auth = authority_from_dict(rec["m1_binding"])
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding → afvist som unbound (fail-closed)
         return {"status": "rejected", "reason": "unbound"}
     kv = register_wake_with_gateway(rec, auth=auth)
     st = str((kv or {}).get("status") or "")
@@ -257,7 +257,7 @@ def build_execution_prompt(post: dict[str, Any]) -> str:
         return ""
     try:
         expected = authority_from_dict(post.get("binding") or {})
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError):  # self-safe: malformet binding → tom streng, aldrig et gæt
         return ""
     if expected.source_kind != SOURCE_KIND:
         return ""

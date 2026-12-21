@@ -699,7 +699,7 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
                                 "AND admission_state IN ('bound','claimed') ORDER BY id",
                                 (owner,)).fetchall()
         posts = [db_inbox._post_fra_raekke(row) for row in rows]
-    except Exception:
+    except Exception:  # self-safe: autoritetsdatabasen kan ikke læses → vækker ingen (authority_unavailable), aldrig et gæt
         return {'status': 'ok', 'vaekket': 0, 'aarsag': 'authority_unavailable'}
     started = 0
     denials = []

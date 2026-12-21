@@ -398,7 +398,7 @@ def schedule_self_wakeup(
             {"wakeup_id": wakeup_id, "fire_at": record["fire_at"],
              "reason": reason[:80], "delay_seconds": delay},
         )
-    except Exception:
+    except Exception:  # best-effort: event-publicering må ikke vælte selve wakeup-planlægningen
         pass
 
     # Canonical M1/M2 projection via wake_gateway (outside med_laas): ONE
@@ -542,7 +542,7 @@ def due_wakeups(
                     out.append(r)
             if changed:
                 _save(records)
-    except _StateUnreadable:
+    except _StateUnreadable:  # self-safe: ulæselig state → eksplicit fejl eller tom visning, aldrig et gæt
         return _fyrede(peek)
 
     for ev in begivenheder:
@@ -674,7 +674,7 @@ def mark_wakeup_consumed(wakeup_id: str) -> dict[str, Any]:
                 record["consumed_without_dispatch"] = True
                 record["consumed_without_dispatch_reason"] = "consumed_before_dispatch_tick"
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl eller tom visning, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     try:
         from core.eventbus.bus import event_bus
@@ -737,7 +737,7 @@ def add_wakeup_extra(wakeup_id: str, extra: str) -> dict[str, Any]:
             record["extra_updated_at"] = datetime.now(UTC).isoformat()
             gemt_extra = record["extra"]
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl eller tom visning, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     return {"status": "ok", "wakeup_id": wakeup_id, "extra": gemt_extra}
 
@@ -788,7 +788,7 @@ def cancel_wakeup(wakeup_id: str) -> dict[str, Any]:
             record["status"] = "cancelled"
             record["cancelled_at"] = datetime.now(UTC).isoformat()
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl eller tom visning, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     try:
         from core.eventbus.bus import event_bus
@@ -874,7 +874,7 @@ def marker_gateway_handoff(
                     record["due_notify_error"] = ""
                     should_notify = True
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl eller tom visning, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     return {
         "status": "ok",
@@ -924,7 +924,7 @@ def record_due_notify_result(
                     record["gateway_status"] = "parked"
                     record["gateway_reason"] = str(reason or "unsupported_external_delivery")[:200]
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     return {"status": "ok", "wakeup_id": wakeup_id, "due_notify_status": norm}
 
@@ -963,7 +963,7 @@ def marker_dispatch(
             record["dispatch_skipped_at"] = datetime.now(UTC).isoformat()
             record["dispatch_skipped_reason"] = skip_reason or "unknown"
             _save(records)
-    except _StateUnreadable as exc:
+    except _StateUnreadable as exc:  # self-safe: ulæselig state → eksplicit fejl, aldrig et gæt
         return {"status": "error", "error": str(exc)}
     return {"status": "ok", "wakeup_id": wakeup_id}
 
@@ -1066,7 +1066,7 @@ def cleanup_old_wakeups(
                             if age >= consumed_age_hours:
                                 removed += 1
                                 continue
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError):  # self-safe: ulæseligt tidsstempel → posten beholdes, aldrig slettet på et gæt
                             pass
                 elif status == "cancelled":
                     # Brug scheduled_at som proxy hvis cancelled_at ikke findes
@@ -1077,7 +1077,7 @@ def cleanup_old_wakeups(
                             if age >= cancelled_age_hours:
                                 removed += 1
                                 continue
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError):  # self-safe: ulæseligt tidsstempel → posten beholdes, aldrig slettet på et gæt
                             pass
                 elif status in ("failed", "interrupted", "parked"):
                     term_ref = (
@@ -1092,7 +1092,7 @@ def cleanup_old_wakeups(
                             if age >= cancelled_age_hours:
                                 removed += 1
                                 continue
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError):  # self-safe: ulæseligt tidsstempel → posten beholdes, aldrig slettet på et gæt
                             pass
                 elif status == "fired" and not r.get("consumed_at"):
                     fired_at = r.get("fired_at") or ""
@@ -1102,7 +1102,7 @@ def cleanup_old_wakeups(
                             if age >= stale_fired_age_hours:
                                 removed += 1
                                 continue
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError):  # self-safe: ulæseligt tidsstempel → posten beholdes, aldrig slettet på et gæt
                             pass
                 kept.append(r)
 

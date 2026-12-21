@@ -214,7 +214,7 @@ def _active_turn_blocks(session_id: str, *, karantaene: bool = True) -> str:
         from core.services.visible_runs import _get_active_visible_run_state
 
         state = _get_active_visible_run_state() or {}
-    except Exception:
+    except Exception:  # self-safe: aktiv-run-tilstand kan ikke læses → ingen blokering (tom streng)
         return ""
     if not state or not bool(state.get("active", True)):
         return ""
@@ -231,7 +231,7 @@ def _active_turn_blocks(session_id: str, *, karantaene: bool = True) -> str:
         if started.tzinfo is None:
             started = started.replace(tzinfo=UTC)
         age_s = (datetime.now(UTC) - started).total_seconds()
-    except Exception:
+    except Exception:  # self-safe: ulæseligt tidsstempel → antag aktiv bruger (konservativt)
         return "user_active"
     if age_s > _ACTIVE_TURN_FRESH_S:
         return ""
@@ -319,7 +319,7 @@ def _resolve_bound_discord_recipient(owner_id: str) -> str:
         return ""
     try:
         from core.services import discord_identity
-    except Exception:
+    except Exception:  # self-safe: discord_identity kan ikke importeres → intet id (tom streng)
         return ""
     for attr in ("get_user_discord_id", "discord_id_for_user"):
         fn = getattr(discord_identity, attr, None)
@@ -328,7 +328,7 @@ def _resolve_bound_discord_recipient(owner_id: str) -> str:
                 val = str(fn(owner_id) or "").strip()
                 if val:
                     return val
-            except Exception:
+            except Exception:  # self-safe: opslag fejler → intet id (tom streng), aldrig et gæt
                 return ""
     return ""
 
@@ -615,7 +615,7 @@ def dispatch_due_wakeups() -> dict[str, Any]:
                                 "self_wakeup.queued",
                                 {"wakeup_id": wid, "reason": reason[:80]},
                             )
-                        except Exception:
+                        except Exception:  # best-effort: event-publicering må ikke vælte wakeup-køen
                             pass
                 queued.append(wid)
                 continue

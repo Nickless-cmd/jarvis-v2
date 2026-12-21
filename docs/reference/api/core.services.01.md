@@ -591,48 +591,48 @@ _Desks projektion af agentkontrakten (agent-contract-v1 G, spec 10)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `invalidate_feed_cache` | `(owner_user_id=…)` | Kasser det cachede feed (for én ejer, eller alle). | [src](../../../core/services/agent_contract_projection.py#L48) |
-| function | `classify` | `(assignment_status, run_status)` | Bucket for ét assignment, afledt af assignment- og seneste run-status. Ren funktion. | [src](../../../core/services/agent_contract_projection.py#L70) |
-| function | `_needs_attention` | `(bucket, acknowledged)` | — | [src](../../../core/services/agent_contract_projection.py#L92) |
-| function | `_clean_owner` | `(owner_user_id)` | — | [src](../../../core/services/agent_contract_projection.py#L98) |
-| function | `safe_text` | `(value, limit=…)` | Begraenset og redigeret tekst til et kort: kontroltegn vaek, hemmeligheder maskeret, afkortet. | [src](../../../core/services/agent_contract_projection.py#L103) |
-| function | `_ts` | `(value)` | — | [src](../../../core/services/agent_contract_projection.py#L116) |
-| function | `_seconds` | `(start, end, now)` | — | [src](../../../core/services/agent_contract_projection.py#L124) |
-| function | `_all` | `(sql, args=…)` | — | [src](../../../core/services/agent_contract_projection.py#L132) |
-| function | `_json_object` | `(raw, field)` | — | [src](../../../core/services/agent_contract_projection.py#L136) |
-| function | `_outcome` | `(raw)` | — | [src](../../../core/services/agent_contract_projection.py#L145) |
-| function | `_latest_assignments` | `(owner, agent_id=…)` | Ejerens SENESTE assignment pr. agent (LEFT JOIN: en agent uden assignment er stadig en raekke). | [src](../../../core/services/agent_contract_projection.py#L151) |
-| function | `_run_facts` | `(owner)` | Seneste runstatus, antal forsoeg, forbrug og seneste fejl pr. assignment - EN forespoergsel. | [src](../../../core/services/agent_contract_projection.py#L169) |
-| function | `_leases` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L188) |
-| function | `_routes` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L194) |
-| function | `_outbox` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L206) |
-| function | `_pending_approvals` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L211) |
-| function | `_last_messages` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L219) |
-| function | `_error` | `(run, outcome, agent_error, bucket)` | Fejlaarsagen: runnets praecise fase/kode, ellers det fastlagte udfald. Aldrig opdigtet. | [src](../../../core/services/agent_contract_projection.py#L227) |
-| function | `_reason` | `(bucket, pending, err)` | Hvorfor staar den her - en fast tekst pr. bucket, aldrig udledt af agentens ord. | [src](../../../core/services/agent_contract_projection.py#L239) |
-| function | `_row` | `(g, *, facts, leases, routes, outbox, pend, msgs, refs, now, children)` | — | [src](../../../core/services/agent_contract_projection.py#L257) |
-| function | `_build_rows` | `(owner, agent_id=…, *, panel=…, session_id=…)` | — | [src](../../../core/services/agent_contract_projection.py#L304) |
-| function | `_counts` | `(rows)` | — | [src](../../../core/services/agent_contract_projection.py#L331) |
-| function | `_groups` | `(rows)` | Et raad er en gruppering af almindelige agentruns - ingen egen sandhed. | [src](../../../core/services/agent_contract_projection.py#L343) |
-| function | `_capability` | `()` | — | [src](../../../core/services/agent_contract_projection.py#L360) |
-| function | `overview` | `(owner_user_id, *, scope=…, session_id=…)` | Liste + taellere. ``panel``: aabne runs + fejl/afbrydelse der ikke er kvitteret (succes forsvinder). | [src](../../../core/services/agent_contract_projection.py#L366) |
-| function | `agent_detail` | `(owner_user_id, agent_id)` | Alt inspectoren viser om EN agent. ``None`` = findes ikke FOR DENNE EJER (ingen skelnen til 'forbudt'). | [src](../../../core/services/agent_contract_projection.py#L387) |
-| function | `_approval_views` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L437) |
-| function | `read_artifact` | `(owner_user_id, agent_id, run_id, name, *, offset=…, limit=…, session_id=…)` | Fuldt output. Samme svar for 'findes ikke' og 'tilhoerer en anden' - ingen orakel. Er ``session_id`` | [src](../../../core/services/agent_contract_projection.py#L445) |
-| function | `_card_title` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L466) |
-| function | `_agent_card` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L470) |
-| function | `feed` | `(owner_user_id)` | Kort til notifikationsfeedet: een reference pr. assignment + een pr. ventende approval. Hydreret fra | [src](../../../core/services/agent_contract_projection.py#L492) |
-| function | `_build_feed` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L503) |
-| function | `mark_read` | `(owner_user_id, ref_kind, ref_id)` | — | [src](../../../core/services/agent_contract_projection.py#L529) |
-| function | `_acknowledge_results` | `(owner, assignment_id)` | Flyt assignmentets outbox-beskeder til ``acknowledged``. | [src](../../../core/services/agent_contract_projection.py#L536) |
-| function | `acknowledge` | `(owner_user_id, assignment_id)` | Kvitter en TERMINAL assignment i det aktuelt autentificerede code-scope. | [src](../../../core/services/agent_contract_projection.py#L557) |
-| function | `_session_of` | `(owner, agent_id)` | Sessionen for en handling - fra DB (agentens oprindelse), ALDRIG fra klienten. '' = ukendt agent. | [src](../../../core/services/agent_contract_projection.py#L580) |
-| function | `_unknown` | `(detail=…)` | — | [src](../../../core/services/agent_contract_projection.py#L593) |
-| function | `send_message` | `(owner_user_id, agent_id, content)` | Menneskelig besked til agenten. Maerket som menneske + audit-id (spec 5), aldrig som parent-instruks. | [src](../../../core/services/agent_contract_projection.py#L598) |
-| function | `followup` | `(owner_user_id, agent_id, goal, *, idempotency_key=…)` | — | [src](../../../core/services/agent_contract_projection.py#L614) |
-| function | `stop` | `(owner_user_id, agent_id, note=…)` | Stop-anmodning. Svaret er ``stop_requested`` - aldrig et lovet ``cancelled``; det afgoeres af projektionen. | [src](../../../core/services/agent_contract_projection.py#L626) |
-| function | `close` | `(owner_user_id, agent_id)` | — | [src](../../../core/services/agent_contract_projection.py#L639) |
-| function | `_receipt` | `(kind, out, *, delivered=…)` | Acceptkvittering adskilt fra faktisk effekt. ``confirmed`` er ALTID False her: bekraeftelsen er den | [src](../../../core/services/agent_contract_projection.py#L650) |
+| function | `invalidate_feed_cache` | `(owner_user_id=…)` | Kasser det cachede feed (for én ejer, eller alle). | [src](../../../core/services/agent_contract_projection.py#L51) |
+| function | `classify` | `(assignment_status, run_status)` | Bucket for ét assignment, afledt af assignment- og seneste run-status. Ren funktion. | [src](../../../core/services/agent_contract_projection.py#L73) |
+| function | `_needs_attention` | `(bucket, acknowledged)` | — | [src](../../../core/services/agent_contract_projection.py#L95) |
+| function | `_clean_owner` | `(owner_user_id)` | — | [src](../../../core/services/agent_contract_projection.py#L101) |
+| function | `safe_text` | `(value, limit=…)` | Begraenset og redigeret tekst til et kort: kontroltegn vaek, hemmeligheder maskeret, afkortet. | [src](../../../core/services/agent_contract_projection.py#L117) |
+| function | `_ts` | `(value)` | — | [src](../../../core/services/agent_contract_projection.py#L146) |
+| function | `_seconds` | `(start, end, now)` | — | [src](../../../core/services/agent_contract_projection.py#L154) |
+| function | `_all` | `(sql, args=…)` | — | [src](../../../core/services/agent_contract_projection.py#L162) |
+| function | `_json_object` | `(raw, field)` | — | [src](../../../core/services/agent_contract_projection.py#L166) |
+| function | `_outcome` | `(raw)` | — | [src](../../../core/services/agent_contract_projection.py#L175) |
+| function | `_latest_assignments` | `(owner, agent_id=…)` | Ejerens SENESTE assignment pr. agent (LEFT JOIN: en agent uden assignment er stadig en raekke). | [src](../../../core/services/agent_contract_projection.py#L181) |
+| function | `_run_facts` | `(owner)` | Seneste runstatus, antal forsoeg, forbrug og seneste fejl pr. assignment - EN forespoergsel. | [src](../../../core/services/agent_contract_projection.py#L199) |
+| function | `_leases` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L218) |
+| function | `_routes` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L224) |
+| function | `_outbox` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L236) |
+| function | `_pending_approvals` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L241) |
+| function | `_last_messages` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L249) |
+| function | `_error` | `(run, outcome, agent_error, bucket)` | Fejlaarsagen: runnets praecise fase/kode, ellers det fastlagte udfald. Aldrig opdigtet. | [src](../../../core/services/agent_contract_projection.py#L257) |
+| function | `_reason` | `(bucket, pending, err)` | Hvorfor staar den her - en fast tekst pr. bucket, aldrig udledt af agentens ord. | [src](../../../core/services/agent_contract_projection.py#L269) |
+| function | `_row` | `(g, *, facts, leases, routes, outbox, pend, msgs, refs, now, children)` | — | [src](../../../core/services/agent_contract_projection.py#L287) |
+| function | `_build_rows` | `(owner, agent_id=…, *, panel=…, session_id=…)` | — | [src](../../../core/services/agent_contract_projection.py#L334) |
+| function | `_counts` | `(rows)` | — | [src](../../../core/services/agent_contract_projection.py#L361) |
+| function | `_groups` | `(rows)` | Et raad er en gruppering af almindelige agentruns - ingen egen sandhed. | [src](../../../core/services/agent_contract_projection.py#L373) |
+| function | `_capability` | `()` | — | [src](../../../core/services/agent_contract_projection.py#L390) |
+| function | `overview` | `(owner_user_id, *, scope=…, session_id=…)` | Liste + taellere. ``panel``: aabne runs + fejl/afbrydelse der ikke er kvitteret (succes forsvinder). | [src](../../../core/services/agent_contract_projection.py#L396) |
+| function | `agent_detail` | `(owner_user_id, agent_id)` | Alt inspectoren viser om EN agent. ``None`` = findes ikke FOR DENNE EJER (ingen skelnen til 'forbudt'). | [src](../../../core/services/agent_contract_projection.py#L417) |
+| function | `_approval_views` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L467) |
+| function | `read_artifact` | `(owner_user_id, agent_id, run_id, name, *, offset=…, limit=…, session_id=…)` | Fuldt output. Samme svar for 'findes ikke' og 'tilhoerer en anden' - ingen orakel. Er ``session_id`` | [src](../../../core/services/agent_contract_projection.py#L475) |
+| function | `_card_title` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L496) |
+| function | `_agent_card` | `(r)` | — | [src](../../../core/services/agent_contract_projection.py#L500) |
+| function | `feed` | `(owner_user_id)` | Kort til notifikationsfeedet: een reference pr. assignment + een pr. ventende approval. Hydreret fra | [src](../../../core/services/agent_contract_projection.py#L522) |
+| function | `_build_feed` | `(owner)` | — | [src](../../../core/services/agent_contract_projection.py#L533) |
+| function | `mark_read` | `(owner_user_id, ref_kind, ref_id)` | — | [src](../../../core/services/agent_contract_projection.py#L559) |
+| function | `_acknowledge_results` | `(owner, assignment_id)` | Flyt assignmentets outbox-beskeder til ``acknowledged``. | [src](../../../core/services/agent_contract_projection.py#L566) |
+| function | `acknowledge` | `(owner_user_id, assignment_id)` | Kvitter en TERMINAL assignment i det aktuelt autentificerede code-scope. | [src](../../../core/services/agent_contract_projection.py#L587) |
+| function | `_session_of` | `(owner, agent_id)` | Sessionen for en handling - fra DB (agentens oprindelse), ALDRIG fra klienten. '' = ukendt agent. | [src](../../../core/services/agent_contract_projection.py#L610) |
+| function | `_unknown` | `(detail=…)` | — | [src](../../../core/services/agent_contract_projection.py#L623) |
+| function | `send_message` | `(owner_user_id, agent_id, content)` | Menneskelig besked til agenten. Maerket som menneske + audit-id (spec 5), aldrig som parent-instruks. | [src](../../../core/services/agent_contract_projection.py#L628) |
+| function | `followup` | `(owner_user_id, agent_id, goal, *, idempotency_key=…)` | — | [src](../../../core/services/agent_contract_projection.py#L644) |
+| function | `stop` | `(owner_user_id, agent_id, note=…)` | Stop-anmodning. Svaret er ``stop_requested`` - aldrig et lovet ``cancelled``; det afgoeres af projektionen. | [src](../../../core/services/agent_contract_projection.py#L656) |
+| function | `close` | `(owner_user_id, agent_id)` | — | [src](../../../core/services/agent_contract_projection.py#L669) |
+| function | `_receipt` | `(kind, out, *, delivered=…)` | Acceptkvittering adskilt fra faktisk effekt. ``confirmed`` er ALTID False her: bekraeftelsen er den | [src](../../../core/services/agent_contract_projection.py#L680) |
 
 ## `core/services/agent_contract_service.py`
 _agent-contract-v1: den ene motor bag dispatch og styring af agenter (leverance F1)._

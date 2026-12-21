@@ -101,15 +101,15 @@ def delete_embedding(source_table: str, source_id: str) -> None:
         conn.commit()
 
 
-def list_embeddings(
+def _embedding_filter(
     *,
-    modalities: list[str] | None = None,
-    source_tables: list[str] | None = None,
-    limit: int | None = None,
-    user_id: str | None = None,
-    private_statuses: tuple[str, ...] | None = None,
-) -> list[dict[str, Any]]:
-    """Return raw embedding rows (including blobs). Caller decodes."""
+    modalities: list[str] | None,
+    source_tables: list[str] | None,
+    user_id: str | None,
+    private_statuses: tuple[str, ...] | None,
+) -> tuple[str, list[Any]]:
+    """WHERE-klausul + parametre. Delt af list_embeddings og iter_embedding_batches,
+    saa begge afgraenser PRAECIS ens (privat scope maa ikke kunne afvige)."""
     where: list[str] = []
     params: list[Any] = []
     if modalities:
@@ -142,7 +142,25 @@ def list_embeddings(
             params.append(user_id)
         # A scoped private query never admits an unregistered source by accident.
         where.append(f"({' OR '.join(scoped)})" if scoped else "0")
-    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    return (f"WHERE {' AND '.join(where)}" if where else ""), params
+
+
+def list_embeddings(
+    *,
+    modalities: list[str] | None = None,
+    source_tables: list[str] | None = None,
+    limit: int | None = None,
+    user_id: str | None = None,
+    private_statuses: tuple[str, ...] | None = None,
+) -> list[dict[str, Any]]:
+    """Return raw embedding rows (including blobs). Caller decodes.
+
+    Henter ALLE matchende raekker i hukommelsen og sorterer dem — brug
+    ``iter_embedding_batches`` til en soegning over en stor tabel."""
+    clause, params = _embedding_filter(
+        modalities=modalities, source_tables=source_tables,
+        user_id=user_id, private_statuses=private_statuses,
+    )
     limit_clause = f"LIMIT {int(limit)}" if limit else ""
     query = (
         f"SELECT * FROM memory_embeddings {clause} "
@@ -152,6 +170,53 @@ def list_embeddings(
         _ensure_memory_embeddings_table(conn)
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]
+
+
+def _scan_query(
+    *,
+    modalities: list[str] | None = None,
+    source_tables: list[str] | None = None,
+    user_id: str | None = None,
+    private_statuses: tuple[str, ...] | None = None,
+) -> tuple[str, list[Any]]:
+    """SQL til en blob-scanning. BEVIDST uden ORDER BY.
+
+    MAALT 21/12-2026 paa CT105 (109.549 raekker, 321 MB): ``SELECT * … ORDER BY
+    indexed_at`` tog 26,7 s, fordi SQLite sorterer alle raekker INKLUSIVE blobs i et
+    midlertidigt B-trae; samme forespoergsel uden ORDER BY tog 0,94 s. En top-k-soegning
+    behoever ingen raekkefoelge."""
+    clause, params = _embedding_filter(
+        modalities=modalities, source_tables=source_tables,
+        user_id=user_id, private_statuses=private_statuses,
+    )
+    return f"SELECT * FROM memory_embeddings {clause}", params
+
+
+def iter_embedding_batches(
+    *,
+    modalities: list[str] | None = None,
+    source_tables: list[str] | None = None,
+    user_id: str | None = None,
+    private_statuses: tuple[str, ...] | None = None,
+    batch_size: int = 2048,
+):
+    """Generator af blokke (lister af raekke-dicts) — aldrig hele tabellen paa een gang.
+
+    Forbindelsen holdes aaben mens generatoren er i gang; kalderen maa ikke slaa op i
+    databasen UNDER iterationen (resolv hits bagefter)."""
+    sql, params = _scan_query(
+        modalities=modalities, source_tables=source_tables,
+        user_id=user_id, private_statuses=private_statuses,
+    )
+    size = max(1, int(batch_size))
+    with connect() as conn:
+        _ensure_memory_embeddings_table(conn)
+        cur = conn.execute(sql, params)
+        while True:
+            rows = cur.fetchmany(size)
+            if not rows:
+                break
+            yield [dict(r) for r in rows]
 
 
 def count_embeddings(

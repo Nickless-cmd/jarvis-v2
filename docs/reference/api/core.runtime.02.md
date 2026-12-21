@@ -233,9 +233,12 @@ _Embeddings store — unified vector index across all memory surfaces._
 | function | `upsert_embedding` | `(*, source_table, source_id, modality, content_hash, embedding_bytes, model_version)` | Insert or overwrite the embedding for a given source row. | [src](../../../core/runtime/db_embeddings.py#L39) |
 | function | `get_embedding` | `(source_table, source_id)` | — | [src](../../../core/runtime/db_embeddings.py#L78) |
 | function | `delete_embedding` | `(source_table, source_id)` | — | [src](../../../core/runtime/db_embeddings.py#L93) |
-| function | `list_embeddings` | `(*, modalities=…, source_tables=…, limit=…, user_id=…, private_statuses=…)` | Return raw embedding rows (including blobs). Caller decodes. | [src](../../../core/runtime/db_embeddings.py#L104) |
-| function | `count_embeddings` | `(*, modality=…, source_table=…)` | — | [src](../../../core/runtime/db_embeddings.py#L157) |
-| function | `list_indexed_source_ids` | `(source_table)` | Return the set of source_ids already indexed for a given table. | [src](../../../core/runtime/db_embeddings.py#L180) |
+| function | `_embedding_filter` | `(*, modalities, source_tables, user_id, private_statuses)` | WHERE-klausul + parametre. Delt af list_embeddings og iter_embedding_batches, | [src](../../../core/runtime/db_embeddings.py#L104) |
+| function | `list_embeddings` | `(*, modalities=…, source_tables=…, limit=…, user_id=…, private_statuses=…)` | Return raw embedding rows (including blobs). Caller decodes. | [src](../../../core/runtime/db_embeddings.py#L148) |
+| function | `_scan_query` | `(*, modalities=…, source_tables=…, user_id=…, private_statuses=…)` | SQL til en blob-scanning. BEVIDST uden ORDER BY. | [src](../../../core/runtime/db_embeddings.py#L175) |
+| function | `iter_embedding_batches` | `(*, modalities=…, source_tables=…, user_id=…, private_statuses=…, batch_size=…)` | Generator af blokke (lister af raekke-dicts) — aldrig hele tabellen paa een gang. | [src](../../../core/runtime/db_embeddings.py#L195) |
+| function | `count_embeddings` | `(*, modality=…, source_table=…)` | — | [src](../../../core/runtime/db_embeddings.py#L222) |
+| function | `list_indexed_source_ids` | `(source_table)` | Return the set of source_ids already indexed for a given table. | [src](../../../core/runtime/db_embeddings.py#L245) |
 
 ## `core/runtime/db_emotional_memory.py`
 _DB helpers for emotional_memory_anchors table._

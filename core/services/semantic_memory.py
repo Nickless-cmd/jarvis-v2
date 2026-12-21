@@ -17,6 +17,7 @@ Public entry points:
 from __future__ import annotations
 
 import hashlib
+import itertools
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -27,7 +28,8 @@ import numpy as np
 from core.runtime.db_embeddings import (
     count_embeddings,
     get_embedding,
-    list_embeddings,
+    iter_embedding_batches,
+    list_embeddings,  # noqa: F401 — bevaret til kaldere/tests der patcher semantic_memory.list_embeddings
     list_indexed_source_ids,
     upsert_embedding,
 )
@@ -37,6 +39,9 @@ logger = logging.getLogger(__name__)
 
 _EMBED_MODEL = "nomic-embed-text"
 _MODEL_VERSION = f"ollama/{_EMBED_MODEL}/v1"
+#: Raekker pr. blok i search(). 2048 x 768 x 4 B = 6 MB pr. blok i stedet for en matrix paa
+#: hele tabellen (109.549 raekker = 336 MB, MAALT 21/12-2026).
+_SEARCH_BATCH_ROWS = 2048
 _MAX_CONTENT_CHARS = 4000  # clip anything longer to keep embeddings stable
 
 # fastembed = SAMME model (nomic-embed-text-v1.5, 768-dim) men in-process ONNX i stedet
@@ -567,31 +572,71 @@ def search(
     private_sources = {"private_brain_records", "sensory_memories"}
     requested = set(source_tables or ())
     user_id = require_private_scope() if requested & private_sources else None
-    rows = list_embeddings(
+    batches = iter_embedding_batches(
         modalities=modalities,
         source_tables=source_tables,
         user_id=user_id,
         private_statuses=("active", "settling", "fading", "completed"),
+        batch_size=_SEARCH_BATCH_ROWS,
     )
-    if not rows:
-        return []
+    try:
+        first = next(batches, None)
+        if not first:
+            return []
 
-    q_vec = _embed_ollama(q)
-    if q_vec is None:
-        return []
+        q_vec = _embed_ollama(q)
+        if q_vec is None:
+            return []
+        dim = int(q_vec.shape[0])
+        q_norm = q_vec / (np.linalg.norm(q_vec) + 1e-10)
+        keep = max(1, limit)
 
-    matrix = np.stack([_decode_vector(r["embedding"]) for r in rows])
-    q_norm = q_vec / (np.linalg.norm(q_vec) + 1e-10)
-    mat_norms = np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-10
-    scores = (matrix / mat_norms) @ q_norm
+        # Blok for blok: kun top-k og deres metadata beholdes. MAALT 21/12-2026: den gamle
+        # sti hentede alle 109.549 raekker, byggede en 336 MB matrix + en normaliseret kopi
+        # (>1 GB spids pr. kald) og lod arenaerne i api'et blive store.
+        best_scores = np.empty(0, dtype=np.float32)
+        best_meta: list[dict[str, Any]] = []
+        skipped = 0
+        for batch in itertools.chain([first], batches):
+            vecs: list[np.ndarray] = []
+            metas: list[dict[str, Any]] = []
+            for row in batch:
+                vec = _decode_vector(row["embedding"])
+                if vec.ndim != 1 or vec.shape[0] != dim:
+                    skipped += 1  # en raekke fra en anden model/dimension kan ikke scores
+                    continue
+                vecs.append(vec)
+                metas.append({
+                    "source_table": row["source_table"], "source_id": row["source_id"],
+                    "modality": row.get("modality"), "indexed_at": row.get("indexed_at"),
+                })
+            if not vecs:
+                continue
+            matrix = np.stack(vecs)
+            norms = np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-10
+            scores = ((matrix / norms) @ q_norm).astype(np.float32)
+            all_scores = np.concatenate([best_scores, scores])
+            all_meta = best_meta + metas
+            if len(all_scores) > keep:
+                top = np.argpartition(-all_scores, keep - 1)[:keep]
+                all_scores = all_scores[top]
+                all_meta = [all_meta[int(i)] for i in top]
+            best_scores, best_meta = all_scores, all_meta
+    finally:
+        batches.close()  # slip forbindelsen ogsaa ved tidlig return/fejl
 
-    order = np.argsort(scores)[::-1][: max(1, limit)]
+    if skipped:
+        logger.warning(
+            "semantic_memory.search: %d raekker sprunget over (dimension != %d)", skipped, dim
+        )
+
+    order = np.argsort(best_scores)[::-1]
     out: list[dict[str, Any]] = []
     for idx in order:
-        score = float(scores[idx])
+        score = float(best_scores[idx])
         if score < min_score:
             continue
-        row = rows[idx]
+        row = best_meta[int(idx)]
         source_table = str(row["source_table"])
         source_id = str(row["source_id"])
         resolver = _RESOLVERS.get(source_table)

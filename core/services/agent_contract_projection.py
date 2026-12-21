@@ -19,11 +19,14 @@ Regler, som koden - ikke en kommentar - haandhaever:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
+import threading
 import uuid
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -100,17 +103,44 @@ def _clean_owner(owner_user_id: str) -> str:
     return "" if owner == LEGACY_UNSCOPED else owner
 
 
+#: Redigeret tekst pr. (redact-funktion, indhold, graense). MAALT 21/12-2026 (py-spy, 28
+#: vinduer): feed -> _build_rows -> safe_text -> redact var 33-40 % af al api-CPU, fordi
+#: hver genberegning (cachen holder 3 s) redigerer tre felter paa alle 1.571 raekker, og
+#: teksten er den samme fra gang til gang. Noeglen er en DIGEST af inddata, saa cachen kun
+#: holder det afkortede resultat — aldrig den fulde besked. ``redact`` er med i noeglen:
+#: bliver den udskiftet (tests), rammer man aldrig et resultat fra en anden funktion.
+_SAFE_TEXT_CACHE: "OrderedDict[tuple, str]" = OrderedDict()
+_SAFE_TEXT_CACHE_MAX = 8192
+_SAFE_TEXT_LOCK = threading.Lock()
+
+
 def safe_text(value: Any, limit: int = SUMMARY_LIMIT) -> str:
     """Begraenset og redigeret tekst til et kort: kontroltegn vaek, hemmeligheder maskeret, afkortet."""
-    text = _CTRL.sub(" ", str(value or "")).strip()
+    raw = str(value or "")
     try:
         from core.services.secret_redaction import redact
-        text = redact(text)
     except Exception:
         logger.warning("secret_redaction utilgaengelig - kort-resume udelades", exc_info=True)
         return ""
+    key = (redact, hashlib.blake2b(raw.encode("utf-8", "surrogatepass"), digest_size=16).digest(), limit)
+    with _SAFE_TEXT_LOCK:
+        hit = _SAFE_TEXT_CACHE.get(key)
+        if hit is not None:
+            _SAFE_TEXT_CACHE.move_to_end(key)
+            return hit
+    text = _CTRL.sub(" ", raw).strip()
+    try:
+        text = redact(text)
+    except Exception:
+        logger.warning("secret_redaction utilgaengelig - kort-resume udelades", exc_info=True)
+        return ""  # en fejl caches aldrig: naeste kald skal kunne lykkes
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    ud = text if len(text) <= limit else text[: limit - 1] + "…"
+    with _SAFE_TEXT_LOCK:
+        _SAFE_TEXT_CACHE[key] = ud
+        while len(_SAFE_TEXT_CACHE) > _SAFE_TEXT_CACHE_MAX:
+            _SAFE_TEXT_CACHE.popitem(last=False)
+    return ud
 
 
 def _ts(value: str) -> datetime | None:

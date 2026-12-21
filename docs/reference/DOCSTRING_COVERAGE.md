@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12650/22788 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12652/22790 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12650/22788 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1090 | 1908 | 57% |
-| `core.services` | 8637 | 15638 | 55% |
+| `core.services` | 8638 | 15639 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 12650/22788 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 746 | 1425 | 52% |
+| `core.tools` | 747 | 1426 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -863,8 +863,8 @@ Generated from source. 12650/22788 functions/methods documented (55%). The list 
 - `core/services/agent_observation_compressor.py` :: `get_agent_observation` (L179)
 - `core/services/agent_observation_compressor.py` :: `list_agent_observations` (L137)
 - `core/services/agent_prompt_layers.py` :: `ensure_prompt_tables` (L37)
-- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L309)
-- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L293)
+- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L321)
+- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L305)
 - `core/services/agent_retention.py` :: `sweep_artifacts` (L137)
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)

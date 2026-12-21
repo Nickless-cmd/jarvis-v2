@@ -206,16 +206,17 @@ _Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
 | function | `_read_conn` | `()` | Pure read-only checkout; never runs DDL under a dedicated writer lock. | [src](../../../core/services/agent_result_inbox_adapter.py#L25) |
 | function | `_ensure_tables_ready` | `()` | Ensure contract + feed tables BEFORE entering a dedicated writer TX. | [src](../../../core/services/agent_result_inbox_adapter.py#L31) |
 | function | `_assignment_lineage` | `(*, assignment_id, agent_id, owner_id, session_id, parent_agent_id, parent_run_id, operation, created_at)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L39) |
-| function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L66) |
-| function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L83) |
-| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L109) |
-| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L169) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L217) |
-| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L293) |
-| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L300) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L309) |
-| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L317) |
-| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L371) |
+| function | `_canon` | `(value)` | Kanonisk owner-id; raa discord-id og kanonisk hash giver samme resultat. | [src](../../../core/services/agent_result_inbox_adapter.py#L66) |
+| function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L78) |
+| function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L95) |
+| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L121) |
+| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L181) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L229) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L305) |
+| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L312) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L321) |
+| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L329) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L383) |
 
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._

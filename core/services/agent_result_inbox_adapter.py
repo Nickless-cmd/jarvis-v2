@@ -63,6 +63,18 @@ def _assignment_lineage(
     return f"agent_assignment:{digest}"
 
 
+def _canon(value: Any) -> str:
+    """Kanonisk owner-id; raa discord-id og kanonisk hash giver samme resultat."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    try:
+        return inbox_binding.canonical_owner(raw) or raw
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("agent_result_inbox_adapter: canonical_owner fejlede: %s", exc)
+        return raw
+
+
 def _authenticated_code_context() -> tuple[inbox_binding.InboxScope, str] | None:
     """Read-only live validation of current authenticated scope, user, and role."""
     from core.identity.workspace_context import current_role
@@ -187,7 +199,7 @@ def _parse_binding_for_row(
     role = str(data.get("role") or "")
     if role not in _ALLOWED_ROLES:
         return None
-    if str(row["owner_user_id"] or "") != scope.owner_id:
+    if _canon(row["owner_user_id"]) != scope.owner_id:
         return None
     if str(row["origin_session_id"] or "") != scope.session_id:
         return None
@@ -271,7 +283,7 @@ def resolve_authority(source_id: str, occurrence_id: str) -> inbox_binding.Sourc
         return None
     feed_acked = False
     if feed is not None:
-        if (str(feed["owner_user_id"] or "") != scope.owner_id
+        if (_canon(feed["owner_user_id"]) != scope.owner_id
                 or str(feed["origin_session_id"] or "") != scope.session_id):
             return None
         feed_acked = bool(str(feed["acknowledged_at"] or "").strip())
@@ -399,6 +411,8 @@ def acknowledge_agent_result(
     _ensure_tables_ready()
 
     with db_core._make_connection(db_core.ClosingConnection) as conn:
+        # Aeldre raekker har raa owner_user_id (discord-id); scope er kanonisk.
+        conn.create_function("canon_owner", 1, _canon, deterministic=True)
         conn.execute("BEGIN IMMEDIATE")
         try:
             if _tx_hook is not None:
@@ -418,7 +432,7 @@ def acknowledge_agent_result(
             # Check exact canonical owner + session FIRST so foreign/missing IDs never leak details.
             row = conn.execute(
                 "SELECT * FROM agent_assignments "
-                "WHERE assignment_id=? AND owner_user_id=? AND origin_session_id=?",
+                "WHERE assignment_id=? AND canon_owner(owner_user_id)=? AND origin_session_id=?",
                 (asg_id, scope.owner_id, scope.session_id),
             ).fetchone()
             if row is None:
@@ -450,7 +464,7 @@ def acknowledge_agent_result(
             outbox = conn.execute(
                 "SELECT * FROM agent_result_outbox "
                 "WHERE assignment_id=? AND result_type=? "
-                "AND owner_user_id=? AND origin_session_id=?",
+                "AND canon_owner(owner_user_id)=? AND origin_session_id=?",
                 (asg_id, RESULT_TYPE, scope.owner_id, scope.session_id),
             ).fetchone()
             if outbox is None:
@@ -494,7 +508,7 @@ def acknowledge_agent_result(
                     "INSERT INTO agent_feed_refs (ref_kind, ref_id, owner_user_id, "
                     "origin_session_id, agent_id, created_at, acknowledged_at, acknowledged_by) "
                     "VALUES ('agent', ?, ?, ?, ?, ?, ?, ?)",
-                    (asg_id, scope.owner_id, scope.session_id,
+                    (asg_id, row["owner_user_id"], scope.session_id,
                      row["agent_id"], now, ack_ts, ack_actor),
                 )
             elif not existing_ack:
@@ -502,7 +516,7 @@ def acknowledge_agent_result(
                     "UPDATE agent_feed_refs SET acknowledged_at=?, acknowledged_by=? "
                     "WHERE ref_kind='agent' AND ref_id=? AND owner_user_id=? "
                     "AND origin_session_id=? AND acknowledged_at=''",
-                    (ack_ts, ack_actor, asg_id, scope.owner_id, scope.session_id),
+                    (ack_ts, ack_actor, asg_id, feed["owner_user_id"], scope.session_id),
                 )
                 if cur.rowcount != 1:
                     raise RuntimeError("feed_ack_conflict")
@@ -514,7 +528,7 @@ def acknowledge_agent_result(
                     "WHERE message_id=? AND assignment_id=? AND result_type=? "
                     "AND owner_user_id=? AND origin_session_id=? AND delivery_status != 'acknowledged'",
                     (now, outbox["message_id"], asg_id, RESULT_TYPE,
-                     scope.owner_id, scope.session_id),
+                     outbox["owner_user_id"], scope.session_id),
                 )
                 if cur.rowcount != 1:
                     raise RuntimeError("outbox_ack_conflict")

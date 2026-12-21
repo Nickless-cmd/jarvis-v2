@@ -391,3 +391,54 @@ def test_terminal_only_claimed_not_ack_effects_and_recovery_controls(world, monk
         assert adapter.resolve_authority(asg2, msg2).active is False
     finally:
         reset_context(t_a)
+
+
+def test_ack_matcher_raa_owner_raekke_mod_kanonisk_scope(world, monkeypatch):
+    """Legacy-raekker med raa owner_user_id (discord-id) kan kvitteres med kanonisk scope."""
+    from core.identity.workspace_context import set_context, reset_context
+    from core.runtime import db_core
+    from core.services import agent_result_inbox_adapter as adapter, inbox_binding
+
+    _db, _db_inbox, _binding, a, _b, _state, _add = world
+    raw = "1246415163603816499"
+    real = inbox_binding.canonical_owner
+    monkeypatch.setattr(inbox_binding, "canonical_owner",
+                        lambda v: "owner" if str(v) == raw else real(v))
+    tok = set_context(workspace_name="owner", user_id="owner", session_id=a, role="owner")
+    try:
+        asg_id, msg_id = _make_assignment("owner", a)
+        conn = db_core.connect()
+        conn.execute("UPDATE agent_assignments SET owner_user_id=? WHERE assignment_id=?", (raw, asg_id))
+        conn.execute("UPDATE agent_result_outbox SET owner_user_id=? WHERE assignment_id=?", (raw, asg_id))
+        conn.commit()
+        r = adapter.acknowledge_agent_result(asg_id)
+        assert r["status"] == "ok" and r["acknowledged"] is True, r
+        out = db_core.connect().execute(
+            "SELECT delivery_status FROM agent_result_outbox WHERE message_id=?", (msg_id,)).fetchone()
+        fref = db_core.connect().execute(
+            "SELECT acknowledged_at FROM agent_feed_refs WHERE ref_kind='agent' AND ref_id=?",
+            (asg_id,)).fetchone()
+        assert out["delivery_status"] == "acknowledged"
+        assert fref["acknowledged_at"]
+    finally:
+        reset_context(tok)
+
+
+def test_inbox_ack_og_inbox_ignorerer_runtime_selectors(monkeypatch):
+    from core.tools import inbox_tools
+
+    seen = {}
+    import core.services.agent_result_inbox_adapter as adapter
+    monkeypatch.setattr(adapter, "acknowledge_agent_result",
+                        lambda asg_id, **kw: seen.setdefault("id", asg_id) and
+                        {"status": "ok", "message_id": "m"})
+    rt = {"_runtime_session_id": "s", "_runtime_trust_all": True, "_runtime_owner": "o",
+          "_runtime_workspace": "w", "_runtime_turn_id": "t"}
+    r = inbox_tools._exec_inbox_ack({"id": "asg-1", **rt})
+    assert r["status"] == "ok" and seen["id"] == "asg-1"
+    # reelt ukendt parameter afvises stadig
+    bad = inbox_tools._exec_inbox_ack({"id": "asg-1", "foo": 1, **rt})
+    assert bad["code"] == "INVALID_ARGUMENT" and "foo" in bad["error"] and "_runtime" not in bad["error"]
+    # inbox: selectors fjernes foer validering
+    from core.services import inbox_query
+    assert inbox_query._validate_selectors(inbox_tools._strip_runtime({"view": "overview", **rt}))[1] is None

@@ -253,6 +253,13 @@ def _tekst(v: dict[str, Any]) -> str:
     return tekst if len(tekst) <= 3500 else tekst[:3497] + "..."
 
 
+def _strip_runtime(arguments: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Fjern runtime-injicerede `_runtime_*`-selectors; de er ikke bruger-input."""
+    if not isinstance(arguments, dict):
+        return arguments
+    return {k: v for k, v in arguments.items() if not str(k).startswith("_runtime_")}
+
+
 def _exec_inbox(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
     """Scope-afgraenset indbakke-laesning (overview/items/detail). Skriver intet."""
     bruger = _bruger()
@@ -260,7 +267,7 @@ def _exec_inbox(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any
         # Typet fejl, ikke en undtagelse, og ALDRIG en liste over alle brugere.
         return {"status": "error", "error": "ingen autentificeret bruger"}
     from core.services.inbox_query import query_inbox
-    return query_inbox(bruger, arguments=arguments)
+    return query_inbox(bruger, arguments=_strip_runtime(arguments))
 
 
 def _exec_inbox_done(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
@@ -350,7 +357,7 @@ def _exec_inbox_drop(arguments: dict[str, Any] | None = None, **_kw) -> dict[str
 
 
 def _exec_inbox_ack(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
-    a = arguments or {}
+    a = _strip_runtime(arguments) or {}
     extra = [k for k in a.keys() if k != "id"]
     if extra:
         return {"status": "error", "code": "INVALID_ARGUMENT",

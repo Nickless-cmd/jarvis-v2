@@ -7473,6 +7473,18 @@ def _maybe_fallback_for_autonomous(
     """
     if not run.autonomous:
         return None
+    # IN-SESSION-VÆKNING: en vækning der lander i en rigtig samtale med en valgt
+    # model skal blive på den model. Cheap-lane-poolen er baggrundsmodellen og må
+    # ikke overtage svaret (målt 21/12-2026: poolen svarede tomt, og vækningen
+    # forsvandt i et blink). Returnér None → kaldstedet kører sin normale
+    # fejl-sti, så fejlen bliver synlig i stedet for at give et tomt «svar».
+    try:
+        from core.services.session_model_pin import choice_for_conversation
+
+        if choice_for_conversation(str(run.session_id or "")) is not None:
+            return None
+    except Exception:  # noqa: BLE001 — kan model-valget ikke læses, gælder den gamle vej
+        pass
 
     def _primary_reraise() -> dict[str, object]:
         # Ollama-streamen fejlede allerede her; primær er "allerede prøvet".

@@ -628,6 +628,70 @@ class TestAutonomousStreamFallback:
         assert result is None
         assert called["hit"] is False
 
+    def test_in_session_wakeup_never_falls_to_cheap_lane(self, monkeypatch):
+        """Vækning i en samtale med valgt model skal blive på samtalens model —
+        ikke falde til cheap-lane-poolen når first-pass fejler.
+
+        Målt 21/12-2026: first-pass fejlede, poolen svarede tomt, og vækningen
+        forsvandt i et blink."""
+        from core.services import session_model_pin
+
+        monkeypatch.setattr(
+            session_model_pin, "choice_for_conversation",
+            lambda sid: ("deepseek", "deepseek-v4-flash") if sid == "chat-abc" else None,
+        )
+        called = {"hit": False}
+
+        def sentinel_fallback(**_kw):
+            called["hit"] = True
+            raise AssertionError("in-session-vækning må ALDRIG ramme cheap lane")
+
+        monkeypatch.setattr(
+            visible_runs, "run_non_visible_with_fallback", sentinel_fallback,
+        )
+        run = visible_runs.VisibleRun(
+            run_id="auto-2",
+            lane="primary",
+            provider="deepseek",
+            model="deepseek-v4-flash",
+            user_message="[SELF-WAKEUP FIRED — wakeup_id=wake-x]",
+            session_id="chat-abc",
+            autonomous=True,
+        )
+        result = visible_runs._maybe_fallback_for_autonomous(
+            run, RuntimeError("first-pass boom"),
+        )
+        assert result is None
+        assert called["hit"] is False
+
+    def test_background_wakeup_without_session_model_still_falls_to_pool(self, monkeypatch):
+        """auto-*-silo uden samtale-model bruger fortsat poolen som før."""
+        from core.services import session_model_pin
+
+        monkeypatch.setattr(
+            session_model_pin, "choice_for_conversation", lambda sid: None,
+        )
+        pool_dict = {"text": "pool-answer", "lane": "cheap", "provider": "groq"}
+
+        def fake_fallback(*, message, primary_call, run_is_autonomous, task_kind):
+            return pool_dict
+
+        monkeypatch.setattr(
+            visible_runs, "run_non_visible_with_fallback", fake_fallback,
+        )
+        run = visible_runs.VisibleRun(
+            run_id="auto-3",
+            lane="autonomous",
+            provider="ollama",
+            model="qwen3:8b",
+            user_message="beat",
+            session_id="auto-heartbeat-20261221",
+            autonomous=True,
+        )
+        assert visible_runs._maybe_fallback_for_autonomous(
+            run, RuntimeError("stream failed"),
+        ) == pool_dict
+
     def test_autonomous_flag_off_reraises_returns_none(self, monkeypatch):
         """Flag OFF: helperen re-raiser den fangede exc → seam får None →
         kaldstedet kører sin uændrede fejl-sti (også for autonome runs)."""

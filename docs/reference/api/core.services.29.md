@@ -278,6 +278,8 @@ _Eksplicit autoriseret repair: bind en legacy-rutine til en eksakt session-home.
 | function | `_snapshot_for_version` | `(routine_id, version, owner)` | — | [src](../../../core/services/routine_booking_repair.py#L32) |
 | function | `_admission_verdict` | `(record, *, routine_id, owner)` | Kør den samme validator som ``evaluate_authority('routine', …)`` gør. | [src](../../../core/services/routine_booking_repair.py#L45) |
 | function | `repair_routine_home` | `(routine_id, *, owner_user_id, origin_session_id, wake_allowed=…, apply=…)` | Bind én legacy-rutine til sin ejers eksakte session. | [src](../../../core/services/routine_booking_repair.py#L76) |
+| function | `_adopt_dedicated_session` | `(routine_id, *, owner, origin_scope, apply)` | Gør rutinens egen session (``routine-<id>``) til en gyldig home for ejeren. | [src](../../../core/services/routine_booking_repair.py#L194) |
+| function | `rebind_routine_to_dedicated_home` | `(routine_id, *, owner_user_id, apply=…)` | Flyt en booket rutine fra ejerens session til sin EGEN session. | [src](../../../core/services/routine_booking_repair.py#L265) |
 
 ## `core/services/routine_change_card.py`
 _Producent for rutine create/edit-succeskort (acceptrække 01/03/04)._

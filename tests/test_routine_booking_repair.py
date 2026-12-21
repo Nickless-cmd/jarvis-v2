@@ -170,3 +170,98 @@ def test_partner_role_is_admitted(isolated_runtime):
     assert stored["delivery_policy"]["classification"]["execution_mode"] == "session"
     assert stored["delivery_policy"]["booking"]["booked_role"] == "partner"
     assert stored["delivery_policy"]["booking"]["scope"]["session_id"] == session_id
+
+
+def _repaired_routine(owner: str) -> tuple[str, str]:
+    from core.services.routine_booking_repair import repair_routine_home
+
+    session_id = _session(owner)
+    routine_id = _legacy_routine(owner)
+    result = repair_routine_home(
+        routine_id, owner_user_id=owner, origin_session_id=session_id, apply=True,
+    )
+    assert result["status"] == "repaired", result
+    return routine_id, session_id
+
+
+def test_rebind_moves_routine_to_own_dedicated_session(isolated_runtime):
+    from core.runtime import db_routines
+    from core.services.routine_booking_repair import rebind_routine_to_dedicated_home
+    from core.services.routine_session import routine_session_id
+
+    owner = _owner()
+    routine_id, origin_session = _repaired_routine(owner)
+
+    result = rebind_routine_to_dedicated_home(routine_id, owner_user_id=owner, apply=True)
+    assert result["status"] == "rebound", result
+    assert result["admitted"] is True, result
+    dedicated = routine_session_id(routine_id)
+    assert result["session_id"] == dedicated
+    assert result["origin_session_id"] == origin_session
+    assert result["revision_before"] == 1
+
+    stored = db_routines.get_routine(routine_id, decrypt_for=owner)
+    booking = stored["delivery_policy"]["booking"]
+    assert booking["home_choice"] == "NEW_DEDICATED_SESSION"
+    assert booking["scope"]["session_id"] == dedicated
+    assert booking["origin_scope"]["session_id"] == origin_session
+    assert booking["revision"] == 2
+    assert booking["lineage"] == f"authenticated-session:{origin_session}"
+
+    from core.runtime.db_core import connect
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT owner_user_id, kind, workspace_kind, workspace_root, archived "
+            "FROM chat_sessions WHERE session_id=?", (dedicated,),
+        ).fetchone()
+    assert row is not None and row["owner_user_id"] == owner
+    assert row["kind"] == "chat" and int(row["archived"] or 0) == 0
+
+
+def test_rebind_is_idempotent(isolated_runtime):
+    from core.services.routine_booking_repair import rebind_routine_to_dedicated_home
+
+    owner = _owner()
+    routine_id, _ = _repaired_routine(owner)
+    first = rebind_routine_to_dedicated_home(routine_id, owner_user_id=owner, apply=True)
+    assert first["status"] == "rebound", first
+    second = rebind_routine_to_dedicated_home(routine_id, owner_user_id=owner, apply=True)
+    assert second["status"] == "already_bound", second
+    assert second["admitted"] is True
+
+
+def test_rebind_dry_run_writes_nothing(isolated_runtime):
+    from core.runtime import db_routines
+    from core.services.routine_booking_repair import rebind_routine_to_dedicated_home
+
+    owner = _owner()
+    routine_id, _ = _repaired_routine(owner)
+    before = int(db_routines.get_routine(routine_id)["version"])
+
+    result = rebind_routine_to_dedicated_home(routine_id, owner_user_id=owner, apply=False)
+    assert result["status"] == "dry_run", result
+    assert int(db_routines.get_routine(routine_id)["version"]) == before
+    assert db_routines.get_routine(routine_id, decrypt_for=owner)["delivery_policy"]["booking"]["home_choice"] == "CURRENT_SESSION"
+
+
+def test_rebind_refuses_foreign_dedicated_session(isolated_runtime):
+    from core.runtime.db_core import connect
+    from core.services.routine_booking_repair import rebind_routine_to_dedicated_home
+    from core.services.routine_session import routine_session_id
+
+    owner = _owner()
+    other = _owner(role="member", workspace="mikkel")
+    routine_id, _ = _repaired_routine(owner)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO chat_sessions (session_id,title,created_at,updated_at,kind,"
+            "owner_user_id,archived) VALUES (?,?,?,?,?,?,0)",
+            (routine_session_id(routine_id), "fremmed", "2026-12-21T00:00:00+00:00",
+             "2026-12-21T00:00:00+00:00", "chat", other),
+        )
+        conn.commit()
+
+    result = rebind_routine_to_dedicated_home(routine_id, owner_user_id=owner, apply=True)
+    assert result["status"] == "refused", result
+    assert result["reason"] == "dedicated_session_owned_by_other"

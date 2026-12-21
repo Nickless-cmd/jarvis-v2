@@ -189,3 +189,206 @@ def repair_routine_home(
     if not ok:
         result["status"] = "repaired_not_admitted"
     return result
+
+
+def _adopt_dedicated_session(
+    routine_id: str, *, owner: str, origin_scope: binding.InboxScope, apply: bool,
+) -> tuple[bool, str, binding.InboxScope | None]:
+    """Gør rutinens egen session (``routine-<id>``) til en gyldig home for ejeren.
+
+    Den eksisterende række er legacy (uden ejer), så den adopteres i stedet for at
+    indsætte en ny. Returnerer ``(ok, reason, scope)``; i dry-run valideres rækken
+    uden at skrive.
+    """
+    from datetime import UTC, datetime
+
+    from core.runtime.db_core import connect
+    from core.services.routine_session import routine_session_id
+
+    sid = routine_session_id(routine_id)
+    expected = binding.InboxScope(
+        owner, origin_scope.domain, sid, origin_scope.workspace,
+        origin_scope.workspace_kind, origin_scope.workspace_root,
+    )
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT owner_user_id, kind, archived, workspace_kind, workspace_root "
+            "FROM chat_sessions WHERE session_id=?", (sid,),
+        ).fetchone()
+    if row is not None:
+        if int(row["archived"] or 0):
+            return False, "dedicated_session_archived", None
+        row_owner = str(row["owner_user_id"] or "").strip()
+        if row_owner and binding.canonical_owner(row_owner) != owner:
+            return False, "dedicated_session_owned_by_other", None
+        if str(row["kind"] or "") != origin_scope.domain:
+            return False, "dedicated_session_domain_mismatch", None
+        if (str(row["workspace_kind"] or ""), str(row["workspace_root"] or "")) != (
+            origin_scope.workspace_kind, origin_scope.workspace_root,
+        ):
+            return False, "dedicated_session_workspace_mismatch", None
+    if not apply:
+        return True, "validated", expected
+
+    from core.services.chat_session_private_metadata import encrypt_session_text
+
+    record = db_routines.get_routine(routine_id, decrypt_for=owner)
+    title = ("Rutine · " + str((record or {}).get("name") or routine_id))[:200]
+    with connect() as conn:
+        if row is None:
+            now = datetime.now(UTC).isoformat()
+            label = encrypt_session_text(
+                title, sid, user_id=owner, workspace_name=origin_scope.workspace,
+            )
+            conn.execute(
+                "INSERT INTO chat_sessions (session_id,title,created_at,updated_at,kind,"
+                "owner_user_id,workspace_kind,workspace_root,title_origin) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (sid, label, now, now, origin_scope.domain, owner,
+                 origin_scope.workspace_kind or None,
+                 origin_scope.workspace_root or None, "explicit"),
+            )
+        else:
+            conn.execute(
+                "UPDATE chat_sessions SET owner_user_id=?, kind=?, workspace_kind=?, "
+                "workspace_root=? WHERE session_id=?",
+                (owner, origin_scope.domain, origin_scope.workspace_kind or None,
+                 origin_scope.workspace_root or None, sid),
+            )
+        conn.commit()
+    live = binding._session_scope(owner, sid)
+    if live != expected:
+        return False, "dedicated_session_not_adopted", None
+    return True, "validated", live
+
+
+def rebind_routine_to_dedicated_home(
+    routine_id: str,
+    *,
+    owner_user_id: str,
+    apply: bool = False,
+) -> dict[str, Any]:
+    """Flyt en booket rutine fra ejerens session til sin EGEN session.
+
+    Rutiner der ikke er oprettet in_session skal køre i ``routine-<id>``
+    (``NEW_DEDICATED_SESSION``), ikke i ejerens samtale. Bookingen beholder
+    ``origin_scope`` som den oprindelige autentificerede session og hæver
+    ``revision``. ``apply=False`` er dry-run: alt valideres, intet skrives.
+    """
+    from core.services.routine_session import routine_session_id
+
+    owner = str(owner_user_id or "").strip()
+    if not owner or binding.canonical_owner(owner) != owner:
+        return {"status": "refused", "reason": "invalid_owner", "routine_id": routine_id}
+    record = db_routines.get_routine(routine_id, decrypt_for=owner)
+    if record is None:
+        return {"status": "refused", "reason": "routine_not_found", "routine_id": routine_id}
+    if str(record.get("owner_user_id") or "") != owner:
+        return {"status": "refused", "reason": "owner_mismatch", "routine_id": routine_id}
+    if str(record.get("access_scope") or "") == AccessScope.SYSTEM_OWNER.value:
+        return {"status": "refused", "reason": "system_owner_not_repairable", "routine_id": routine_id}
+    if str(record.get("status") or "") != "active":
+        return {"status": "refused", "reason": "routine_not_active", "routine_id": routine_id}
+
+    extracted = routine_inbox_adapter._extract_booking(record, routine_id=routine_id, owner=owner)
+    if extracted is None:
+        return {"status": "refused", "reason": "no_valid_booking", "routine_id": routine_id}
+    scope, booking = extracted
+    dedicated_sid = routine_session_id(routine_id)
+    if booking.get("home_choice") == "NEW_DEDICATED_SESSION" and scope.session_id == dedicated_sid:
+        ok, why = _admission_verdict(record, routine_id=routine_id, owner=owner)
+        return {
+            "status": "already_bound", "reason": why, "routine_id": routine_id,
+            "owner": owner, "session_id": dedicated_sid, "domain": scope.domain,
+            "admitted": ok,
+        }
+
+    principal = resolve_principal(owner)
+    if principal.actor_kind != "user" or principal.role not in routine_inbox_adapter._ALLOWED_ROLES:
+        return {
+            "status": "refused", "reason": f"role_not_admitted:{principal.role}",
+            "routine_id": routine_id, "owner": owner,
+        }
+    if principal.role != str(booking.get("booked_role") or ""):
+        return {
+            "status": "refused", "reason": "booked_role_changed",
+            "routine_id": routine_id, "owner": owner,
+        }
+    if not authorize(principal, Action.RUN, record).allowed:
+        return {"status": "refused", "reason": "run_not_authorized", "routine_id": routine_id}
+
+    try:
+        origin_scope = binding.InboxScope(**dict(booking["origin_scope"]))
+    except (KeyError, TypeError, ValueError):  # self-safe: malformet origin_scope → afvist, aldrig et gæt
+        return {"status": "refused", "reason": "invalid_origin_scope", "routine_id": routine_id}
+    live_origin = binding._session_scope(owner, origin_scope.session_id)
+    if live_origin is None or live_origin != origin_scope:
+        return {"status": "refused", "reason": "invalid_origin_session", "routine_id": routine_id}
+    if str(record.get("capability_scope") or "") != origin_scope.domain:
+        return {"status": "refused", "reason": "domain_mismatch", "routine_id": routine_id}
+
+    ok, why, new_scope = _adopt_dedicated_session(
+        routine_id, owner=owner, origin_scope=origin_scope, apply=apply,
+    )
+    if not ok or new_scope is None:
+        return {"status": "refused", "reason": why, "routine_id": routine_id}
+
+    delivery = dict(record.get("delivery_policy") or {})
+    classification = dict(delivery.get("classification") or {})
+    classification["execution_mode"] = "session"
+    delivery["classification"] = classification
+    delivery["booking"] = {
+        "schema_version": 1,
+        "scope": asdict(new_scope),
+        "origin_scope": asdict(origin_scope),
+        "home_choice": "NEW_DEDICATED_SESSION",
+        "authority_ref": f"routine-booking:{routine_id}",
+        "revision": int(booking["revision"]) + 1,
+        "wake_allowed": bool(booking["wake_allowed"]),
+        "booked_role": principal.role,
+        "lineage": f"authenticated-session:{origin_scope.session_id}",
+    }
+    candidate = {
+        **record,
+        "delivery_policy": delivery,
+        "workspace": {
+            "name": new_scope.workspace,
+            "kind": new_scope.workspace_kind,
+            "root": new_scope.workspace_root,
+        },
+    }
+    if routine_inbox_adapter._extract_booking(candidate, routine_id=routine_id, owner=owner) is None:
+        return {"status": "refused", "reason": "booking_not_admitted", "routine_id": routine_id}
+
+    result = {
+        "status": "dry_run" if not apply else "rebound",
+        "reason": "validated",
+        "routine_id": routine_id,
+        "owner": owner,
+        "session_id": new_scope.session_id,
+        "origin_session_id": origin_scope.session_id,
+        "domain": new_scope.domain,
+        "booked_role": principal.role,
+        "version_before": int(record["version"]),
+        "revision_before": int(booking["revision"]),
+    }
+    if not apply:
+        return result
+
+    updated = db_routines.update_routine_definition(
+        routine_id,
+        expected_version=int(record["version"]),
+        changes={
+            "delivery_policy": delivery,
+            "workspace_name": new_scope.workspace,
+            "workspace_kind": new_scope.workspace_kind,
+            "workspace_root": new_scope.workspace_root,
+        },
+    )
+    ok, why = _admission_verdict(updated, routine_id=routine_id, owner=owner)
+    result["version_after"] = int(updated["version"])
+    result["admitted"] = ok
+    result["admission"] = why
+    if not ok:
+        result["status"] = "rebound_not_admitted"
+    return result

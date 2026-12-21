@@ -542,6 +542,12 @@ def commit_terminal_outcome(
                 for _k in ("delivery_verdict", "delivery_action", "delivery_reason"):
                     if _out.get(_k):
                         payload[_k] = _out[_k]
+                # Utilgængelig dommer ≠ mangelfuld leverance: flag, ikke fejl.
+                from core.services.delivery_verdict import TRANSIENT_UNVERIFIABLE_REASONS
+                if (status == "completed"
+                        and str(_out.get("delivery_verdict") or "") == "unverifiable"
+                        and str(_out.get("delivery_reason") or "") in TRANSIENT_UNVERIFIABLE_REASONS):
+                    payload["delivery_unverified"] = True
         except Exception:
             logger.debug("leverance-dom kunne ikke laeses for %s", last, exc_info=True)
         conn.execute(
@@ -1515,20 +1521,23 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
                 "settle_agent_status: %s fuldførte som gyldig 0-diff no-op-leverance "
                 "(worktree %s, 0 filer, 0 commits, 0 diff-bytes)",
                 a["assignment_id"], wt_summary.get("worktree_id", "?"))
+        elif afvisning_er_dommer_udfald(afvist):
+            # Dommeren kunne ikke kaldes (infrastruktur). Alle øvrige krav er
+            # opfyldt (tekst, bekræftet værktøjskald, completed run) — manglen er
+            # kun det positive bevis. Det er ikke et agent-svigt: status forbliver
+            # `completed`, og udfaldet bærer `delivery_unverified` (sat i
+            # commit_terminal_outcome) så Jarvis kan efterprøve leverancen.
+            logger.warning(
+                "settle_agent_status: %s fuldførte men leverance-dommeren var "
+                "utilgængelig — completed med delivery_unverified: %s",
+                a["assignment_id"], afvist)
         else:
             logger.warning(
                 "settle_agent_status: %s meldte completed men skrev intet "
                 "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE: %s",
                 a["assignment_id"], wt_summary.get("worktree_id", "?"), afvist)
             target = "failed"
-            # Dommer-udfald (judge_unavailable m.fl.) er IKKE bevis for at agenten
-            # intet skrev: tekst + bekræftet værktøjskald fandtes. Lukningen forbliver
-            # fail-closed (intet positivt bevis), men koden må ikke påstå no-write
-            # (maalt: to read-only research-agenter med 13062/8285 tegn leverance).
-            if afvisning_er_dommer_udfald(afvist):
-                _error_code, _error_phase = "AGENT_DELIVERY_UNVERIFIED", "delivery"
-            else:
-                _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
+            _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
     # Dommen gaelder `run`. Er et nyt forsoeg kommet til imens, afgoer det selv udfaldet.
     nu = afsluttende_run(conn, a["assignment_id"])
     if (nu["run_id"] if nu else "") != run_id:

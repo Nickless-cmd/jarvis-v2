@@ -266,4 +266,5 @@ def test_native_run_hvor_dommeren_er_utilgaengelig_mangler_positiv_dom(porten, b
     porten.assignment(backend)
     porten.run("run-1", payload={"status": "completed"})
     porten.svar.update(verdict="unverifiable", action="investigate", reason="judge_unavailable")
-    assert porten.settle()[0] == "failed"
+    # utilgængelig dommer er ikke et agent-svigt: completed (delivery_unverified)
+    assert porten.settle()[0] == "completed"

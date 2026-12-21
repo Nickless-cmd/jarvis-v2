@@ -395,8 +395,9 @@ _Deterministic execution-path routing for queued Routine occurrences._
 | function | `_context` | `(row, generation)` | — | [src](../../../core/services/routine_dispatch.py#L82) |
 | function | `_activation_state_for_reason` | `(reason)` | — | [src](../../../core/services/routine_dispatch.py#L88) |
 | function | `_route_system_owner` | `(runner, *, run_id, metadata, private, owner)` | — | [src](../../../core/services/routine_dispatch.py#L96) |
-| function | `_register_booked_occurrence` | `(private, *, routine_id, auth)` | — | [src](../../../core/services/routine_dispatch.py#L139) |
-| function | `route_next` | `(runner, *, exclude=…)` | Route one occurrence via verified exact home or authorized system runner. | [src](../../../core/services/routine_dispatch.py#L201) |
+| function | `_route_user_background` | `(runner, *, run_id, metadata, private, owner)` | Kør en user_private baggrundsrutine isoleret — samme adfærd som før rev3. | [src](../../../core/services/routine_dispatch.py#L139) |
+| function | `_register_booked_occurrence` | `(private, *, routine_id, auth)` | — | [src](../../../core/services/routine_dispatch.py#L183) |
+| function | `route_next` | `(runner, *, exclude=…)` | Route one occurrence via verified exact home or authorized system runner. | [src](../../../core/services/routine_dispatch.py#L245) |
 
 ## `core/services/routine_identity.py`
 _Canonical, fail-closed identity resolution for Routine entry points._

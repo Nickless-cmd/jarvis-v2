@@ -136,6 +136,50 @@ def _route_system_owner(
     return runner.run_once(run_id)
 
 
+def _route_user_background(
+    runner: Any, *, run_id: str, metadata: dict[str, Any],
+    private: dict[str, Any], owner: str,
+) -> Any:
+    """Kør en user_private baggrundsrutine isoleret — samme adfærd som før rev3.
+
+    Rev3 parkerede alle background-rutiner i ``waiting_configuration`` med
+    ``legacy_background_requires_repair`` og fjernede dermed den eneste vej
+    for de migrerede rutiner (86 af 88 i recurring_tasks). Vejen tilbage har
+    samme fail-closed kontroller som system-ruten: rutinen skal være aktiv,
+    ejet af owner og principalen skal have RUN-tilladelse.
+    """
+    from core.services.routine_authorization import Action, authorize
+    from core.services.routine_identity import resolve_principal
+
+    routine_id = str(metadata.get("routine_id") or "").strip()
+    routine_meta = db_routines.get_routine(routine_id) if routine_id else None
+    if (
+        not routine_meta
+        or str(routine_meta.get("status") or "") != "active"
+        or str(routine_meta.get("access_scope") or "") != AccessScope.USER_PRIVATE.value
+        or str(routine_meta.get("owner_user_id") or "").strip() != owner
+    ):
+        return _wait(
+            run_id, "background-routine-unauthorized", state="waiting_mandate",
+            reason_code="background_routine_unauthorized",
+        )
+    try:
+        principal = resolve_principal(owner)
+    except Exception:
+        principal = None
+    if (
+        principal is None
+        or principal.actor_kind != "user"
+        or not authorize(principal, Action.RUN, routine_meta).allowed
+    ):
+        return _wait(
+            run_id, "background-owner-revoked", state="waiting_mandate",
+            reason_code="background_owner_revoked",
+        )
+    db_routine_activation.clear_activation(run_id)
+    return runner.run_once(run_id)
+
+
 def _register_booked_occurrence(
     private: dict[str, Any], *, routine_id: str, auth: Any,
 ) -> RouteOutcome:
@@ -229,9 +273,8 @@ def route_next(runner: Any, *, exclude: set[str] | None = None) -> Any:
             reason_code="adaptive_requires_choice",
         )
     if mode_token == RoutineExecutionMode.BACKGROUND.value:
-        return _wait(
-            run_id, "legacy-background-requires-repair", state="waiting_configuration",
-            reason_code="legacy_background_requires_repair",
+        return _route_user_background(
+            runner, run_id=run_id, metadata=metadata, private=private, owner=owner,
         )
     if mode_token != RoutineExecutionMode.SESSION.value:
         logger.warning("routine dispatch: unknown execution mode %r", mode_token)

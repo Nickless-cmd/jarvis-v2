@@ -237,14 +237,35 @@ def _annoncerede_vaerktoejer(policy: str, model: str, har_workspace: bool) -> li
 def _session_scope(owner: str, session: str) -> tuple[str, str]:
     from core.runtime.db import _ensure_chat_session_workspace_columns, connect
 
+    sid = str(session or "").strip()
+    if not sid:
+        return "", ""
     with connect() as conn:
         _ensure_chat_session_workspace_columns(conn)
         row = conn.execute(
             "SELECT owner_user_id, workspace_kind, workspace_root FROM chat_sessions WHERE session_id=?",
-            (session,),
+            (sid,),
         ).fetchone()
     if row is None:
-        return "", ""
+        # 21/12-2026 (side-885e46ef01): et wake-/initiativ-run kan baere en
+        # logisk session-etiket (fx «chat») eller en ikke-persisteret silo uden
+        # raekke i `chat_sessions`. Foer returnerede vi ('', ''), saa `derive()`
+        # afviste hver executor med «executor kraever et lokalt repo-workspace
+        # paa origin-sessionen».
+        #
+        # Samme begrundelse som tom-owner-fallbacken nedenfor: en
+        # ikke-eksisterende session kan ikke paastaa et ejerskab. Det lemper
+        # ikke skriveporten: en ukendt session maa aldrig give skriveret til en
+        # fremmed maskine eller en anden brugers workspace, men server-repoet
+        # (`PROJECT_ROOT`) er en runtime-kapabilitet (samme fallback som en
+        # ejer-chat uden klient-workspace), og en executor skriver stadig kun i
+        # sit eget isolerede git-worktree bag `has_repo`-tjekket og `_guard()`.
+        logger.warning(
+            "agent_task_facade: session %r har ingen raekke i chat_sessions "
+            "(owner=%r) — falder tilbage til server-repo (%s)",
+            sid, owner, PROJECT_ROOT,
+        )
+        return "repo", str(PROJECT_ROOT)
     session_owner = str(row["owner_user_id"] or "")
     # 26/10-2026: en TOM owner er ikke "en anden ejer". Maalt efter genstart:
     # `current_user_id()` er tom i runtime-processen (ContextVar saettes i API'ets

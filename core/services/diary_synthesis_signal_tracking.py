@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from core.services import signal_tracking_framework as _stf
 from core.services.signal_tracking_framework import SignalTrackingSpec
 from core.runtime.db import (
@@ -155,6 +157,129 @@ def _latest_metabolism_or_release() -> dict[str, object] | None:
     return None
 
 
+_MACHINE_ID_RE = re.compile(
+    r"^(?:"
+    r"(?:visible|autonomous|heartbeat|hb|run|session|distill|brief|wit|met|rel|snc|srr|pb|asg|agent|web|discord|telegram|cli)"
+    r"[-_](?:[a-f0-9]{5,}[a-z0-9_-]*|[0-9]+[a-z0-9_-]*)"
+    r"|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+    r"|[a-f0-9]{8,}"
+    r"|\d{4}-\d{2}-\d{2}"
+    r")$",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_FOCUSES = frozenset({
+    "none",
+    "no-session",
+    "unknown",
+    "general-pattern",
+    "this area",
+    "test evidence",
+})
+_TOPIC_TITLE_PREFIXES = (
+    "Visible run observed:",
+    "Brief:",
+    "Diary synthesis:",
+    "Metabolism support:",
+    "Release support:",
+    "Self-narrative support:",
+)
+_BOILERPLATE_TITLE_PREFIXES = (
+    "release after ",
+    "metabolism after run ",
+    "continuity from run ",
+    "review of run ",
+)
+_METADATA_ONLY_RE = re.compile(r"^(?:[a-z_]+=[^\s|]+)(?:\s*\|\s*[a-z_]+=[^\s|]+)*$", re.IGNORECASE)
+
+
+def _is_machine_identifier(
+    value: str,
+    sig: dict[str, object] | None = None,
+) -> bool:
+    """Return True if *value* is a run-id, session-id, UUID, hex token, or placeholder."""
+    text = " ".join(str(value or "").split()).strip()
+    if not text:
+        return True
+    if text.lower() in _PLACEHOLDER_FOCUSES:
+        return True
+    if _MACHINE_ID_RE.match(text):
+        return True
+    if sig is not None:
+        for key in ("run_id", "session_id"):
+            ref = str(sig.get(key) or "").strip()
+            if not ref:
+                continue
+            if text == ref:
+                return True
+            if len(ref) >= 8 and len(text) >= 8 and (text.startswith(ref[:12]) or ref.startswith(text)):
+                return True
+    return False
+
+
+def _slugify_focus(text: str) -> str:
+    collapsed = re.sub(r"[^\w\s-]", " ", text.lower(), flags=re.UNICODE)
+    slug = re.sub(r"[\s_-]+", "-", collapsed).strip("-")
+    return slug[:96]
+
+
+def _truncate_focus(text: str, limit: int = 96) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].strip()
+    return cut if len(cut) >= limit // 2 else text[:limit].strip()
+
+
+def _extract_signal_focus_text(sig: dict[str, object] | None) -> str:
+    """Extract human-readable focus text from a signal, rejecting run/session IDs."""
+    if sig is None:
+        return ""
+
+    title = " ".join(str(sig.get("title") or "").split()).strip()
+    title_lower = title.lower()
+    is_boilerplate_title = any(title_lower.startswith(p) for p in _BOILERPLATE_TITLE_PREFIXES)
+    evidence = " ".join(str(sig.get("evidence_summary") or "").split()).strip()
+
+    # 1. Explicit topical title prefix (e.g. "Visible run observed: <topic>", "Brief: <topic>")
+    if title and not is_boilerplate_title:
+        for prefix in _TOPIC_TITLE_PREFIXES:
+            if title_lower.startswith(prefix.lower()):
+                stripped = title[len(prefix):].strip()
+                if stripped and not _is_machine_identifier(stripped, sig):
+                    # If evidence_summary holds the full untruncated topic that title
+                    # sliced at 60 chars, prefer the fuller text up to 96 chars.
+                    if evidence and evidence.lower().startswith(stripped.lower()):
+                        return _truncate_focus(evidence, 96)
+                    return _truncate_focus(stripped, 96)
+
+    # 2. Non-machine canonical_key tail (e.g. "witness:run-topic:nej-de-..." or "metabolism:release:work-pattern")
+    canonical_key = str(sig.get("canonical_key") or "").strip()
+    if canonical_key:
+        parts = canonical_key.split(":")
+        if len(parts) > 1:
+            tail = parts[-1].strip()
+            if tail and not _is_machine_identifier(tail, sig):
+                readable = " ".join(tail.replace("-", " ").replace("_", " ").split()).strip()
+                if readable:
+                    return _truncate_focus(readable, 96)
+
+    # 3. Grounded evidence_summary when canonical_key only held a run/session ID
+    if (
+        len(evidence) >= 4
+        and not _is_machine_identifier(evidence, sig)
+        and not _METADATA_ONLY_RE.match(evidence)
+        and evidence.lower() != "test evidence"
+    ):
+        return _truncate_focus(evidence, 96)
+
+    # 4. Plain non-boilerplate title fallback
+    if title and not is_boilerplate_title and "test" not in title_lower:
+        cleaned = " ".join(title.replace("-", " ").replace("_", " ").split()).strip()
+        if cleaned and len(cleaned) < 80 and not _is_machine_identifier(cleaned, sig):
+            return cleaned
+
+    return ""
+
+
 def _diary_focus(*signals: dict[str, object | None]) -> str:
     for sig in signals:
         if sig is None:
@@ -164,8 +289,14 @@ def _diary_focus(*signals: dict[str, object | None]) -> str:
             parts = canonical_key.split(":")
             if len(parts) > 0:
                 focus = parts[-1].strip()
-                if focus:
+                if focus and not _is_machine_identifier(focus, sig):
                     return focus[:96]
+    for sig in signals:
+        focus_text = _extract_signal_focus_text(sig)
+        if focus_text:
+            slug = _slugify_focus(focus_text)
+            if slug and not _is_machine_identifier(slug, sig):
+                return slug
     return "general-pattern"
 
 
@@ -245,37 +376,54 @@ def _diary_summary(
     focus = _extract_focus_from_signals(witness, chronicle, self_narrative, metabolism)
     release_info = _extract_release_semantics(metabolism)
 
+    # Without a substantive focus, emit the bounded fallback (which the carry
+    # boilerplate gate drops instead of persisting zero-information rows).
+    if not focus or focus == "this area":
+        if state == "releasing":
+            direction = release_info.get("direction", "")
+            if direction == "loosening":
+                return "Something around this area appears to be easing out of active weight."
+            if direction == "settling":
+                return "A thread around this area appears to be releasing its hold."
+            return "A pattern around this area appears to be releasing."
+        if state == "loosening":
+            direction = release_info.get("direction", "")
+            if direction == "loosening":
+                return "Something around this area seems less tightly held now."
+            if direction == "fading":
+                return "A trace around this area appears to be fading from active view."
+            return "Something around this area appears to be loosening its grip."
+        return "I notice patterns appearing to carry forward."
+
     if state == "releasing":
         direction = release_info.get("direction", "")
         if direction == "loosening":
-            return (
-                f"Something around {focus} appears to be easing out of active weight."
-            )
+            return f"{focus} — appears to be easing out of active weight."
         if direction == "settling":
-            return f"A thread around {focus} appears to be releasing its hold."
-        return f"A pattern around {focus} appears to be releasing."
+            return f"{focus} — appears to be releasing its hold."
+        return f"{focus} — appears to be releasing."
 
     if state == "loosening":
         direction = release_info.get("direction", "")
         if direction == "loosening":
-            return f"Something around {focus} seems less tightly held now."
+            return f"{focus} — seems less tightly held now."
         if direction == "fading":
-            return f"A trace around {focus} appears to be fading from active view."
-        return f"Something around {focus} appears to be loosening its grip."
+            return f"{focus} — appears to be fading from active view."
+        return f"{focus} — appears to be loosening its grip."
 
     if state == "settling":
-        return f"Something around {focus} appears to be settling into place."
+        return f"{focus} — settling into place."
 
     if state == "emerging":
-        return f"A pattern around {focus} appears to be taking shape."
+        return f"{focus} — taking shape."
 
     if state == "synthesizing":
-        return f"Key moments around {focus} appear to be shaping direction."
+        return f"{focus} — shaping direction."
 
     if metabolism is not None:
-        return f"Something around {focus} appears to be releasing or softening."
+        return f"{focus} — appears to be softening."
 
-    return "I notice patterns appearing to carry forward."
+    return f"{focus} — carrying forward."
 
 
 def _extract_focus_from_signals(
@@ -284,21 +432,13 @@ def _extract_focus_from_signals(
     self_narrative: dict[str, object] | None,
     metabolism: dict[str, object] | None,
 ) -> str:
-    for sig in [metabolism, witness, chronicle, self_narrative]:
-        if sig is None:
-            continue
-        canonical_key = str(sig.get("canonical_key") or "").strip()
-        if canonical_key:
-            parts = canonical_key.split(":")
-            if len(parts) > 1:
-                focus = parts[-1].strip()
-                if focus and focus != "none":
-                    return focus[:64]
-        title = str(sig.get("title") or "").strip()
-        if title and "test" not in title.lower():
-            cleaned = title.replace("-", " ").replace("_", " ")
-            if len(cleaned) < 50:
-                return cleaned
+    # Prioritize substantive topic signals (witness/chronicle/self-narrative)
+    # before metabolism/release markers, whose canonical_keys carry run-ids in
+    # post-run cadence production.
+    for sig in (witness, chronicle, self_narrative, metabolism):
+        focus = _extract_signal_focus_text(sig)
+        if focus:
+            return focus
     return "this area"
 
 
@@ -413,12 +553,12 @@ def _with_runtime_view(
 def _with_surface_view(item: dict[str, object]) -> dict[str, object]:
     enriched = dict(item)
     canonical_key = str(item.get("canonical_key") or "")
-    inferred_state = (
-        canonical_key.split(":")[1] if ":" in canonical_key else "observing"
-    )
+    parts = canonical_key.split(":", 2) if canonical_key else []
+    inferred_state = parts[1] if len(parts) > 1 and parts[1] else "observing"
+    inferred_focus = parts[2] if len(parts) > 2 and parts[2] else "general-pattern"
     enriched["diary_state"] = str(item.get("diary_state") or inferred_state)
     enriched["diary_weight"] = str(item.get("diary_weight") or "low")
-    enriched["diary_focus"] = str(item.get("diary_focus") or "general-pattern")
+    enriched["diary_focus"] = str(item.get("diary_focus") or inferred_focus)
     enriched["diary_confidence"] = str(
         item.get("diary_confidence") or item.get("confidence") or "low"
     )

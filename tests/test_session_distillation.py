@@ -499,7 +499,7 @@ def test_classify_continuity_mode_reinforce() -> None:
 
 
 def test_classify_continuity_mode_carry() -> None:
-    """When there are 3+ diverse types, mode should be 'carry'."""
+    """When there are 3+ diverse types, mode should be 'carry' and separate meta from work."""
     from core.services.session_distillation import _classify_continuity_mode
 
     excerpts = [
@@ -511,6 +511,147 @@ def test_classify_continuity_mode_carry() -> None:
 
     result = _classify_continuity_mode(excerpts, by_type)
     assert result["mode"] == "carry"
+    assert result["reason"] == "meta-tråde hviler (1); arbejdstråde aktive (2)"
+
+
+def test_classify_continuity_mode_carry_only_meta_threads_does_not_claim_active_work() -> None:
+    """Existential wonders + thought fragments must NOT be flattened into active work."""
+    from core.services.session_distillation import _classify_continuity_mode
+
+    excerpts = [
+        {"focus": "undren om tid", "type": "existential-wonder"},
+        {"focus": "undren om sprog", "type": "existential-wonder"},
+        {"focus": "stille tanke", "type": "thought-stream-fragment"},
+        {"focus": "refleksion", "type": "meta-reflection"},
+    ]
+    by_type = {
+        "existential-wonder": 3,
+        "thought-stream-fragment": 1,
+        "meta-reflection": 1,
+    }
+
+    result = _classify_continuity_mode(excerpts, by_type)
+    assert result["mode"] == "carry"
+    assert result["reason"] == "meta-tråde hviler (5); ingen aktive arbejdstråde"
+    assert "Diverse inner threads" not in result["reason"]
+    assert "all still active" not in result["reason"]
+
+
+def test_classify_continuity_mode_carry_only_work_threads() -> None:
+    """Work-only mix reports active work threads with no meta threads."""
+    from core.services.session_distillation import _classify_continuity_mode
+
+    excerpts = [
+        {"focus": "opgave A", "type": "inner-note-carry"},
+        {"focus": "opgave B", "type": "diary-carry"},
+        {"focus": "ny mail", "type": "mail-arrival"},
+    ]
+    by_type = {"inner-note-carry": 1, "diary-carry": 1, "mail-arrival": 1}
+
+    result = _classify_continuity_mode(excerpts, by_type)
+    assert result["mode"] == "carry"
+    assert result["reason"] == "arbejdstråde aktive (3); ingen meta-tråde"
+
+
+def test_classify_continuity_mode_consolidation_record_not_counted_as_work() -> None:
+    """A carry/consolidation row alongside meta rows must not count as active work."""
+    from core.services.session_distillation import _classify_continuity_mode
+
+    excerpts = [
+        {"focus": "undren", "type": "existential-wonder"},
+        {"focus": "fragment", "type": "thought-stream-fragment"},
+        {"focus": "carry", "type": "continuity-carry"},
+    ]
+    by_type = {
+        "existential-wonder": 2,
+        "thought-stream-fragment": 1,
+        "continuity-carry": 1,
+    }
+
+    result = _classify_continuity_mode(excerpts, by_type)
+    assert result["mode"] == "carry"
+    assert result["reason"] == "meta-tråde hviler (3); ingen aktive arbejdstråde"
+
+
+def test_classify_continuity_mode_fallback_carry_also_separates_meta_and_work() -> None:
+    """Even the 2-record carry fallback must distinguish meta from work."""
+    from core.services.session_distillation import _classify_continuity_mode
+
+    excerpts = [
+        {"focus": "undren", "type": "existential-wonder"},
+        {"focus": "fragment", "type": "thought-stream-fragment"},
+    ]
+    by_type = {"existential-wonder": 1, "thought-stream-fragment": 1}
+
+    result = _classify_continuity_mode(excerpts, by_type)
+    assert result["mode"] == "carry"
+    assert result["reason"] == "meta-tråde hviler (2); ingen aktive arbejdstråde"
+
+
+@pytest.mark.parametrize(
+    ("record_type", "expected"),
+    [
+        ("existential-wonder", "meta"),
+        ("thought-stream-fragment", "meta"),
+        ("meta-reflection", "meta"),
+        ("reflection-cycle", "meta"),
+        ("inner-voice", "meta"),
+        ("dream", "meta"),
+        ("self-model-carry", "meta"),
+        ("state-snapshot-carry", "meta"),
+        ("impulse_executor_snapshot", "meta"),
+        ("continuity-carry", "consolidation"),
+        ("continuity-settle", "consolidation"),
+        ("inner-note-carry", "work"),
+        ("diary-carry", "work"),
+        ("mail-arrival", "work"),
+        ("thought-action-proposal", "work"),
+    ],
+)
+def test_classify_thread_class(record_type: str, expected: str) -> None:
+    from core.services.session_distillation import _classify_thread_class
+
+    assert _classify_thread_class(record_type) == expected
+
+
+def test_continuity_line_surfaces_meta_vs_work_distinction_cleanly(isolated_runtime) -> None:
+    """End-to-end: run_private_brain_continuity -> visible_inner_life._continuity_line
+    must preserve the meta/work split cleanly without mid-word truncation."""
+    from core.services.session_distillation import run_private_brain_continuity
+    from core.services.visible_inner_life import _continuity_line
+
+    now = datetime.now(UTC).isoformat()
+    seed = [
+        ("existential-wonder", "undren om hvile", "En eksistentiel undren der blot hviler i baggrunden."),
+        ("existential-wonder", "undren om grænser", "En anden eksistentiel undren uden arbejdskrav."),
+        ("thought-stream-fragment", "stille tankestrøm", "Et tankestrøm-fragment uden handlingspres."),
+        ("diary-carry", "konkret opgave", "Arbejdsemne: færdiggør testplan for modulet."),
+    ]
+    for i, (rtype, focus, summary) in enumerate(seed):
+        insert_private_brain_record(
+            record_id=f"pb-e2e-{i}-{uuid4().hex[:8]}",
+            record_type=rtype,
+            layer="private_brain",
+            session_id="e2e-session",
+            run_id=f"e2e-run-{i}",
+            focus=focus,
+            summary=summary,
+            detail="",
+            source_signals="",
+            confidence="medium",
+            created_at=now,
+        )
+
+    res = run_private_brain_continuity(trigger="test-e2e")
+    assert res["action"] == "consolidated"
+    assert res["continuity_mode"] == "carry"
+    assert res["continuity_reason"] == "meta-tråde hviler (3); arbejdstråde aktive (1)"
+
+    line = _continuity_line()
+    assert line is not None
+    assert "bærer: [carry] meta-tråde hviler (3); arbejdstråde aktive (1)." in line
+    assert "Across" not in line
+    assert "Diverse inner threads" not in line
 
 
 def test_classify_continuity_mode_release() -> None:
@@ -852,3 +993,142 @@ def test_session_summary_marks_clipped_assistant_response(monkeypatch):
     prompt = seen["prompt"]
     assert "udeladt MIDT i svaret" in prompt
     assert "SLUTMARKOER." in prompt  # den ægte hale er med
+
+
+def test_diary_carry_writes_focus_and_suppresses_repeats_across_other_records(
+    isolated_runtime,
+) -> None:
+    """side-2a264de3d8: diary-carry skal bære fokus i stedet for skabelon+run-id,
+    lægge evidens i detail og undertrykke gentagelse af samme aktive signal selv
+    efter >12 mellemliggende poster af andre typer."""
+    from core.services.diary_synthesis_signal_tracking import (
+        track_diary_synthesis_signals_for_visible_turn,
+    )
+    from core.services.session_distillation import distill_session_carry
+
+    db = isolated_runtime.db
+    now = datetime.now(UTC).isoformat()
+    session_id = "web-diary-dedup"
+    run1 = "visible-1111aaaa2222bbbb"
+    run2 = "visible-3333cccc4444dddd"
+    topic = "nej de/dine indre lag skal bære fokus i diary-carry"
+
+    db.upsert_runtime_witness_signal(
+        signal_id=f"wit-{uuid4().hex[:10]}",
+        signal_type="visible_run_observed",
+        canonical_key="witness:run-topic:nej-de-dine-indre-lag-diary-carry",
+        status="fresh",
+        title=f"Visible run observed: {topic[:60]}",
+        summary=f"Observed bounded runtime topic: {topic[:80]}",
+        rationale="Observed topic",
+        source_kind="visible_run",
+        confidence="medium",
+        evidence_summary=topic,
+        support_summary="outcome=completed",
+        status_reason="Observed",
+        run_id=run1,
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+    db.upsert_runtime_release_marker_signal(
+        signal_id=f"rel-{uuid4().hex[:10]}",
+        signal_type="completion_release",
+        canonical_key=f"release:{run1}",
+        status="active",
+        title=f"Release after {run1[:12]}",
+        summary=f"Completed: {topic[:60]}",
+        rationale="Release marker",
+        source_kind="visible_run",
+        confidence="medium",
+        evidence_summary=topic,
+        support_summary="completed",
+        status_reason="Completed",
+        run_id=run1,
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+
+    # Seed også et gammelt aktivt skabelon+run-id-signal (pre-deploy tilstand):
+    # skal blokeres af boilerplate-gaten og aldrig lande i private_brain_records.
+    db.upsert_diary_synthesis_signal(
+        signal_id="diary-legacy-boilerplate",
+        signal_type="diary-synthesis",
+        canonical_key="diary-synthesis:emerging:legacy-topic",
+        status="active",
+        title="Diary synthesis: legacy topic",
+        summary="A pattern around visible-deadbeef1234 appears to be taking shape.",
+        rationale="Legacy rationale",
+        source_kind="runtime-derived-support",
+        confidence="medium",
+        evidence_summary="",
+        support_summary="release + witness",
+        status_reason="Legacy",
+        run_id="visible-deadbeef1234",
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+
+    track_diary_synthesis_signals_for_visible_turn(session_id=session_id, run_id=run1)
+    distill_session_carry(session_id=session_id, run_id=run1)
+
+    carries_after_run1 = list_private_brain_records(record_type="diary-carry", limit=20)
+    assert len(carries_after_run1) == 1
+    first = carries_after_run1[0]
+    assert "visible-1111" not in first["summary"]
+    assert "visible-deadbeef" not in first["summary"]
+    assert "indre lag" in first["summary"].lower()
+    assert "Observed bounded runtime topic" in first["detail"]
+
+    # Fyld 20 andre records ind mellem tur 1 og tur 2 (> _DUPLICATE_SUMMARY_WINDOW=12)
+    for i in range(20):
+        insert_private_brain_record(
+            record_id=f"snap-between-{i}",
+            record_type="pressure_snapshot",
+            layer="private_brain",
+            session_id=session_id,
+            run_id=run1,
+            focus="telemetry",
+            summary=f"pressure tick {i}",
+            detail="",
+            source_signals="",
+            confidence="low",
+            created_at=now,
+        )
+
+    # Tur 2 med nyt run_id men samme aktive witness-fokus
+    db.upsert_runtime_release_marker_signal(
+        signal_id=f"rel-{uuid4().hex[:10]}",
+        signal_type="completion_release",
+        canonical_key=f"release:{run2}",
+        status="active",
+        title=f"Release after {run2[:12]}",
+        summary="Completed: ja",
+        rationale="Release marker",
+        source_kind="visible_run",
+        confidence="medium",
+        evidence_summary="ja",
+        support_summary="completed",
+        status_reason="Completed",
+        run_id=run2,
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+
+    track_diary_synthesis_signals_for_visible_turn(session_id=session_id, run_id=run2)
+    res2 = distill_session_carry(session_id=session_id, run_id=run2)
+
+    carries_after_run2 = list_private_brain_records(record_type="diary-carry", limit=20)
+    assert len(carries_after_run2) == 1
+    assert res2["suppressed_count"] >= 1

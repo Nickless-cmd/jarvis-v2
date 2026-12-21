@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12621/22746 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12626/22753 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12621/22746 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1090 | 1908 | 57% |
-| `core.services` | 8613 | 15605 | 55% |
+| `core.services` | 8618 | 15612 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -627,9 +627,9 @@ Generated from source. 12621/22746 functions/methods documented (55%). The list 
 - `core/runtime/db_lessons.py` :: `get_lesson` (L186)
 - `core/runtime/db_lessons.py` :: `list_lessons` (L193)
 - `core/runtime/db_lessons.py` :: `record_repeat` (L250)
-- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L323)
-- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L147)
-- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L187)
+- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L355)
+- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L179)
+- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L219)
 - `core/runtime/db_private_notes.py` :: `ensure_private_notes_tables` (L15)
 - `core/runtime/db_private_notes.py` :: `list_recent_protected_inner_voices` (L416)
 - `core/runtime/db_private_notes.py` :: `recent_private_growth_notes` (L276)
@@ -890,8 +890,8 @@ Generated from source. 12621/22746 functions/methods documented (55%). The list 
 - `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L744)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
-- `core/services/agent_task_facade.py` :: `derive` (L303)
-- `core/services/agent_task_facade.py` :: `execute` (L802)
+- `core/services/agent_task_facade.py` :: `derive` (L324)
+- `core/services/agent_task_facade.py` :: `execute` (L823)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)
@@ -1342,9 +1342,9 @@ Generated from source. 12621/22746 functions/methods documented (55%). The list 
 - `core/services/device_tokens.py` :: `delete` (L57)
 - `core/services/device_tokens.py` :: `list_for_user` (L45)
 - `core/services/device_tokens.py` :: `register` (L28)
-- `core/services/diary_synthesis_signal_tracking.py` :: `build_diary_synthesis_signal_surface` (L58)
-- `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L54)
-- `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L20)
+- `core/services/diary_synthesis_signal_tracking.py` :: `build_diary_synthesis_signal_surface` (L60)
+- `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L56)
+- `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L22)
 - `core/services/discord_dm_attachments.py` :: `delete_session` (L191)
 - `core/services/discord_dm_attachments.py` :: `ingest` (L111)
 - `core/services/discord_dm_authority.py` :: `bind` (L136)

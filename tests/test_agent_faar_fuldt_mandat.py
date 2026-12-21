@@ -156,7 +156,8 @@ def test_agentens_goal_baerer_hele_mandatet(lager):
     assert "FULDE mandat" in plan["goal"]
 
 
-def test_uden_side_task_er_goal_uaendret(lager):
+def test_uden_side_task_er_goal_uaendret(lager, monkeypatch):
+    monkeypatch.setattr(agent_task_facade, "_session_scope", lambda _o, _s: ("", ""))
     plan = _derive("Bare en almindelig opgave", "")
     assert plan["goal"] == "Bare en almindelig opgave"
 

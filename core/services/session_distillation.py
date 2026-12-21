@@ -128,6 +128,33 @@ def _record_type_to_domain(record_type: str) -> str:
     return ""
 
 
+def _is_same_signal_duplicate(
+    source_signals: str,
+    focus: str,
+    summary: str,
+    record_type: str,
+    recent_records: list[dict[str, object]],
+) -> bool:
+    """Return True if an identical summary or the same active signal_id+focus
+    for *record_type* was already carried in *recent_records*."""
+    norm_summary = " ".join(summary.lower().split())
+    norm_source = source_signals.strip()
+    has_signal_id = ":" in norm_source and bool(norm_source.split(":", 1)[1].strip())
+    norm_focus = " ".join(focus.lower().split())
+
+    for existing in recent_records:
+        if str(existing.get("record_type", "")) != record_type:
+            continue
+        existing_summary = " ".join(str(existing.get("summary") or "").lower().split())
+        if norm_summary and existing_summary == norm_summary:
+            return True
+        if has_signal_id and str(existing.get("source_signals") or "").strip() == norm_source:
+            existing_focus = " ".join(str(existing.get("focus") or "").lower().split())
+            if not norm_focus or existing_focus == norm_focus:
+                return True
+    return False
+
+
 def _try_insert_guarded(
     *,
     record_type: str,
@@ -145,6 +172,8 @@ def _try_insert_guarded(
     """Insert a private brain record if it passes anti-spam guard.
     Returns the record or None if suppressed."""
     if _is_near_duplicate(summary, record_type, recent_records):
+        return None
+    if _is_same_signal_duplicate(source_signals, focus, summary, record_type, recent_records):
         return None
     record = insert_private_brain_record(
         record_id=f"pb-{record_type[:8]}-{uuid4().hex[:12]}",
@@ -179,8 +208,10 @@ def distill_session_carry(
     """
     now = datetime.now(UTC).isoformat()
 
-    # Load recent brain records for anti-spam guard
-    recent_records = list_private_brain_records(limit=_DUPLICATE_SUMMARY_WINDOW)
+    # Load recent brain records per record_type (lazily) so high-volume types
+    # like pressure_snapshot / thought-stream never push carry records out of
+    # the anti-spam window.
+    recent_by_type: dict[str, list[dict[str, object]]] = {}
 
     # Gather evidence from current runtime surfaces
     inner_notes = build_runtime_private_inner_note_signal_surface(limit=6)
@@ -207,6 +238,13 @@ def distill_session_carry(
             suppressed_count += 1
             discard_reasons.append(f"boilerplate-suppressed:{record_type}")
             return
+        recent_for_type = recent_by_type.get(record_type)
+        if recent_for_type is None:
+            recent_for_type = list_private_brain_records(
+                record_type=record_type,
+                limit=_DUPLICATE_SUMMARY_WINDOW,
+            )
+            recent_by_type[record_type] = recent_for_type
         record = _try_insert_guarded(
             record_type=record_type,
             layer="private_brain",
@@ -218,12 +256,12 @@ def distill_session_carry(
             source_signals=source_signals,
             confidence=str(item.get("confidence") or "medium"),
             now=now,
-            recent_records=recent_records,
+            recent_records=recent_for_type,
         )
         if record:
             private_items.append(record)
-            # Add to recent_records so subsequent items in this run are checked too
-            recent_records.insert(0, record)
+            # Add to recent_for_type so subsequent items in this run are checked too
+            recent_for_type.insert(0, record)
         else:
             suppressed_count += 1
             discard_reasons.append(
@@ -263,7 +301,7 @@ def distill_session_carry(
         _try_private(
             record_type="diary-carry", item=item,
             summary=summary,
-            detail=str(item.get("rationale") or ""),
+            detail=str(item.get("evidence_summary") or item.get("rationale") or ""),
             source_signals=f"diary:{item.get('signal_id', '')}",
         )
 
@@ -579,7 +617,72 @@ def build_private_brain_context(*, limit: int = _BRAIN_CONTEXT_LIMIT) -> dict[st
 # - settle: older records dominating → time to let threads rest
 # - release: mostly consolidation records → brain is already settled
 
-_CONSOLIDATION_TYPES = {"continuity-reinforce", "continuity-carry", "continuity-settle", "continuity-release", "continuity-consolidation"}
+_CONSOLIDATION_TYPES = {
+    "continuity-reinforce",
+    "continuity-carry",
+    "continuity-settle",
+    "continuity-release",
+    "continuity-consolidation",
+}
+
+# Meta-tråde: indre-liv, refleksion, eksistentielle undringer, tankestrøm,
+# drømme og selv-/tilstandsmodeller. De hviler som baggrundsmateriale og må
+# ikke flades sammen med aktive arbejdstråde i carry-begrundelsen (side-125fffddc1).
+_META_THREAD_TYPES = frozenset({
+    "existential-wonder",
+    "thought-stream-fragment",
+    "meta-reflection",
+    "reflection-cycle",
+    "inner-voice",
+    "dream",
+    "dream-insight",
+    "dream-landing",
+    "somatic-phrase",
+    "ambient-sound",
+    "absence-signal",
+    "irony-observation",
+    "taste-insight",
+    "code-aesthetic-reflection",
+    "creative-drift-signal",
+    "desire-signal",
+    "curiosity-signal",
+    "self-surprise",
+    "inner-conflict",
+    "layer-tension",
+    "development-narrative",
+    "shutdown-window",
+    "sleep-consolidation",
+    "self-model-carry",
+    "state-snapshot-carry",
+    "user-model-signal",
+    "judgment",
+})
+
+
+def _classify_thread_class(record_type: str) -> str:
+    """Classify a private_brain record_type into 'consolidation', 'meta', or 'work'.
+
+    Meta threads (existential wonders, thought-stream fragments, reflections,
+    dreams, felt-experience signals, self-model/state snapshots) are resting
+    background material and must not be flattened into active work threads.
+    """
+    rt = str(record_type or "").strip().lower()
+    if rt in _CONSOLIDATION_TYPES or rt.startswith("continuity-"):
+        return "consolidation"
+    if rt in _META_THREAD_TYPES or rt.endswith("_snapshot"):
+        return "meta"
+    return "work"
+
+
+def _format_carry_reason(*, meta_count: int, work_count: int) -> str:
+    """Build a compact carry reason that keeps meta threads separate from work."""
+    if meta_count > 0 and work_count > 0:
+        return f"meta-tråde hviler ({meta_count}); arbejdstråde aktive ({work_count})"
+    if meta_count > 0:
+        return f"meta-tråde hviler ({meta_count}); ingen aktive arbejdstråde"
+    if work_count > 0:
+        return f"arbejdstråde aktive ({work_count}); ingen meta-tråde"
+    return "ingen aktive arbejdstråde"
 
 
 def _classify_continuity_mode(
@@ -588,7 +691,9 @@ def _classify_continuity_mode(
 ) -> dict[str, str]:
     """Classify the semantic intention of a continuity pass.
 
-    Returns a dict with 'mode' and 'reason' keys.
+    Returns a dict with 'mode' and 'reason' keys. Carry reasons distinguish
+    resting meta-threads from active work threads so the continuity capsule
+    never flattens existential wonders or thought fragments into active work.
     """
     type_count = len(by_type)
     total = sum(by_type.values())
@@ -596,7 +701,15 @@ def _classify_continuity_mode(
     # Count how many are consolidation-type records (already settled)
     consolidation_count = sum(
         count for t, count in by_type.items()
-        if t in _CONSOLIDATION_TYPES
+        if _classify_thread_class(t) == "consolidation"
+    )
+    meta_count = sum(
+        count for t, count in by_type.items()
+        if _classify_thread_class(t) == "meta"
+    )
+    work_count = sum(
+        count for t, count in by_type.items()
+        if _classify_thread_class(t) == "work"
     )
 
     if consolidation_count > total / 2:
@@ -617,7 +730,7 @@ def _classify_continuity_mode(
     if type_count >= 3:
         return {
             "mode": "carry",
-            "reason": f"Diverse inner threads ({type_count} types) are all still active",
+            "reason": _format_carry_reason(meta_count=meta_count, work_count=work_count),
         }
 
     if type_count >= 2 and total >= 3:
@@ -628,7 +741,7 @@ def _classify_continuity_mode(
 
     return {
         "mode": "carry",
-        "reason": "Inner continuity is being maintained across active threads",
+        "reason": _format_carry_reason(meta_count=meta_count, work_count=work_count),
     }
 
 

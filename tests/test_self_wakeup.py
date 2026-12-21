@@ -5,7 +5,56 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+import pytest
+
 import core.services.self_wakeup as sw
+from tests.inbox_admission_support import world  # noqa: F401
+
+# rev3-kontrakten: en booking kræver en AUTENTIFICERET kontekst (scope + kanonisk
+# ejer + en ægte Chat/Code-session). Scopede operationer (consume/cancel/extra/
+# awareness-sektionen) kræver desuden poster med en ægte, uforanderlig binding —
+# håndlavede dicts uden `m1_binding` er "unbound" og usynlige. Derfor bookes
+# testposterne gennem den rigtige booking-vej (`_rec`) i stedet for at blive
+# skrevet i hånden, og `ctx` sætter den autentificerede kontekst.
+
+
+class _Ctx:
+    def __init__(self, code: str, chat: str):
+        self.code = code
+        self.chat = chat
+
+
+@pytest.fixture
+def ctx(world):  # noqa: F811
+    from core.identity.workspace_context import reset_context, set_context
+
+    _db, _db_inbox, _binding, code_sid, chat_sid, _state, _add = world
+    token = set_context(
+        workspace_name="owner", user_id="owner", role="owner", session_id=code_sid,
+    )
+    try:
+        yield _Ctx(code_sid, chat_sid)
+    finally:
+        reset_context(token)
+
+
+def _rec(prompt: str = "p", *, status: str = "pending", delay: int = 120,
+         reason: str = "", **over) -> dict:
+    """En ægte, bundet post fra den rigtige booking-vej (i en privat liste)."""
+    import core.services.self_wakeup_inbox_adapter as adapter
+
+    scratch: list = []
+    # Selve bindingen er det testene måler; den kanoniske indbakke-projektion
+    # (DB) er dækket af test_self_wakeup_m2_inbox.py og ville gøre hver post dyr.
+    with patch.object(sw, "_load", lambda: list(scratch)), \
+            patch.object(sw, "_save", lambda r: scratch.clear() or scratch.extend(r)), \
+            patch.object(adapter, "register_self_wakeup_occurrence", lambda rec: {}):
+        res = sw.schedule_self_wakeup(delay_seconds=delay, prompt=prompt, reason=reason)
+    assert res["status"] == "ok", res
+    rec = res["wakeup"]
+    rec["status"] = status
+    rec.update(over)
+    return rec
 
 
 def test_schedule_validates_prompt(monkeypatch):
@@ -15,7 +64,7 @@ def test_schedule_validates_prompt(monkeypatch):
     assert result["status"] == "error"
 
 
-def test_schedule_clamps_delay(monkeypatch):
+def test_schedule_clamps_delay(monkeypatch, ctx):
     state: list = []
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
@@ -28,7 +77,7 @@ def test_schedule_clamps_delay(monkeypatch):
     assert result["wakeup"]["delay_seconds"] == 86400
 
 
-def test_schedule_persists(monkeypatch):
+def test_schedule_persists(monkeypatch, ctx):
     state: list = []
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
@@ -39,20 +88,33 @@ def test_schedule_persists(monkeypatch):
     assert len(state) == 1
 
 
-def test_tool_schedule_binds_current_session_and_user(monkeypatch):
-    """Regression: a wakeup must return to the visible session that created it."""
-    from core.identity.workspace_context import reset_context, set_context
-
+def test_schedule_uden_autentificeret_kontekst_afvises(monkeypatch):
+    """rev3: en booking uden scope/ejer/session afvises med en årsag — den gætter ikke."""
     state: list = []
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    result = sw.schedule_self_wakeup(delay_seconds=120, prompt="resume X")
+    assert result["status"] == "error"
+    assert result["reason"] == "unauthenticated_context"
+    assert state == []
+
+
+def test_tool_schedule_binds_current_session_and_user(monkeypatch, world):  # noqa: F811
+    """Regression: a wakeup must return to the visible session that created it."""
+    from core.identity.workspace_context import reset_context, set_context
+
+    _db, _db_inbox, _binding, _code_sid, chat_sid, _state, _add = world
+    state: list = []
+    monkeypatch.setattr(sw, "_load", lambda: list(state))
+    monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
+    # rev3: identiteten er den kanoniske ejer og en ægte session — ikke frie strenge.
     token = set_context(
-        workspace_name="bjorn",
-        user_id="owner-123",
+        workspace_name="owner",
+        user_id="owner",
         user_display_name="Bjoern",
         role="owner",
         channel="jarvisx-electron",
-        session_id="chat-origin",
+        session_id=chat_sid,
     )
     try:
         result = sw._exec_schedule_self_wakeup({
@@ -64,12 +126,13 @@ def test_tool_schedule_binds_current_session_and_user(monkeypatch):
         reset_context(token)
 
     wakeup = result["wakeup"]
-    assert wakeup["session_id"] == "chat-origin"
-    assert wakeup["user_id"] == "owner-123"
-    assert wakeup["workspace_name"] == "bjorn"
+    assert wakeup["session_id"] == chat_sid
+    assert wakeup["user_id"] == "owner"
+    assert wakeup["workspace_name"] == "owner"
     assert wakeup["user_display_name"] == "Bjoern"
     assert wakeup["role"] == "owner"
     assert wakeup["context_channel"] == "jarvisx-electron"
+    assert wakeup["domain"] == "chat"
 
 
 def test_tool_schedule_baerer_peak_varsel_naar_den_lander_i_vinduet(monkeypatch):
@@ -138,7 +201,7 @@ def test_tool_schedule_er_tav_naar_den_lander_i_off_peak(monkeypatch):
     assert "peak_varsel" not in result
 
 
-def test_max_pending_limit(monkeypatch):
+def test_max_pending_limit(monkeypatch, ctx):
     """Loftet paa 20 ventende staar stadig — og beskeden siger HVORFOR.
 
     Rettet 8/11-2026: teksten er nu «ventende vækninger … loftet er 20», fordi
@@ -153,7 +216,7 @@ def test_max_pending_limit(monkeypatch):
     assert result["pending"] == 20
 
 
-def test_ventende_falder_ALDRIG_ud_automatisk(monkeypatch):
+def test_ventende_falder_ALDRIG_ud_automatisk(monkeypatch, ctx):
     """Bjørn 8/11-2026: «De må kun falde ud hvis de er markeret færdige».
 
     Min første version evakuerede den ældste VENTENDE for at gøre plads. Det
@@ -174,7 +237,7 @@ def test_ventende_falder_ALDRIG_ud_automatisk(monkeypatch):
     assert all(r["status"] == "pending" for r in state), "en ventende blev annulleret"
 
 
-def test_ringen_toemmes_af_FAERDIGE_poster(monkeypatch):
+def test_ringen_toemmes_af_FAERDIGE_poster(monkeypatch, ctx):
     """Ringen er drevet af faerdiggoerelse: færdige poster optager ingen plads.
 
     Tyve poster i lageret, men kun tre ventende — der ER plads til en ny, fordi
@@ -196,11 +259,12 @@ def test_ringen_toemmes_af_FAERDIGE_poster(monkeypatch):
 # de eksisterende foerst saa du ikk ender med dobbelt bookninger». Den konkrete
 # anledning: to opfoelgninger til samme dato, 17 minutter fra hinanden.
 
-def test_dublet_bookes_ikke_to_gange(monkeypatch):
+def test_dublet_bookes_ikke_to_gange(monkeypatch, ctx):
     """Samme indhold til nogenlunde samme tid er ÉN booking."""
-    fire = (datetime.now(UTC) + timedelta(seconds=120)).isoformat()
-    state = [{"wakeup_id": "w1", "status": "pending", "prompt": "tjek deploy",
-              "fire_at": fire, "scheduled_at": datetime.now(UTC).isoformat()}]
+    # rev3: dublet-tjekket ser kun poster i samme scope, så den eksisterende er
+    # en ægte bundet booking i denne samtale.
+    eksisterende = _rec("tjek deploy", delay=120)
+    state = [eksisterende]
     skrevet: list = []
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: skrevet.extend(r))
@@ -209,19 +273,17 @@ def test_dublet_bookes_ikke_to_gange(monkeypatch):
 
     assert result["status"] == "ok"
     assert result["deduplicated"] is True
-    assert result["wakeup"]["wakeup_id"] == "w1"
+    assert result["wakeup"]["wakeup_id"] == eksisterende["wakeup_id"]
     assert not skrevet, "der blev booket en dublet"
 
 
-def test_samme_indhold_paa_en_ANDEN_tid_er_ikke_en_dublet(monkeypatch):
+def test_samme_indhold_paa_en_ANDEN_tid_er_ikke_en_dublet(monkeypatch, ctx):
     """Modprøven: to bevidste kontrolpunkter med samme tekst skal BEGGE bookes.
 
     Vinduet er 60 minutter. Her ligger den eksisterende tre timer ude, saa det
     er to forskellige kontroller — ikke en dublet.
     """
-    fire = (datetime.now(UTC) + timedelta(hours=3)).isoformat()
-    state = [{"wakeup_id": "w1", "status": "pending", "prompt": "tjek deploy",
-              "fire_at": fire, "scheduled_at": datetime.now(UTC).isoformat()}]
+    state = [_rec("tjek deploy", delay=3 * 3600)]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: None)
 
@@ -249,20 +311,22 @@ def test_due_wakeups_marks_fired(monkeypatch):
     assert w1["status"] == "fired"
 
 
-def test_mark_consumed(monkeypatch):
-    state = [{"wakeup_id": "w1", "status": "fired", "prompt": "p", "reason": ""}]
+def test_mark_consumed(monkeypatch, ctx):
+    state = [_rec("p", status="fired")]
+    wid = state[0]["wakeup_id"]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-    result = sw.mark_wakeup_consumed("w1")
+    result = sw.mark_wakeup_consumed(wid)
     assert result["status"] == "ok"
     assert state[0]["status"] == "consumed"
 
 
-def test_cancel_pending(monkeypatch):
-    state = [{"wakeup_id": "w1", "status": "pending"}]
+def test_cancel_pending(monkeypatch, ctx):
+    state = [_rec("p")]
+    wid = state[0]["wakeup_id"]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-    result = sw.cancel_wakeup("w1")
+    result = sw.cancel_wakeup(wid)
     assert result["status"] == "ok"
     assert state[0]["status"] == "cancelled"
 
@@ -342,11 +406,9 @@ def test_cleanup_noop_when_nothing_old(monkeypatch):
     assert result["remaining"] == 3
 
 
-def test_section_lists_fired_wakeups(monkeypatch):
-    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [
-        {"wakeup_id": "w1", "status": "fired",
-         "prompt": "Tjek om brugeren er klar", "reason": "follow-up"},
-    ])
+def test_section_lists_fired_wakeups(monkeypatch, ctx):
+    rec = _rec("Tjek om brugeren er klar", status="fired", reason="follow-up")
+    monkeypatch.setattr(sw, "due_wakeups", lambda **kw: [rec])
     section = sw.self_wakeup_section()
     assert section is not None
     assert "Tjek om brugeren er klar" in section
@@ -373,7 +435,7 @@ def _sektion(monkeypatch, records: list[dict]) -> str | None:
     return sw.self_wakeup_section()
 
 
-def test_sektionen_skjuler_vaekninger_fra_en_ANDEN_samtale(monkeypatch):
+def test_sektionen_skjuler_vaekninger_fra_en_ANDEN_samtale(monkeypatch, ctx):
     """Målt 16/10-2026: `wake-0352149b73` pegede på `chat-f6b595cd…`, men
     dukkede op i awareness i en ANDEN samtale — og svaret landede dér. Bjørn:
     «du kom ikk tilbage?», mens arbejdet var gjort et andet sted.
@@ -381,40 +443,46 @@ def test_sektionen_skjuler_vaekninger_fra_en_ANDEN_samtale(monkeypatch):
     En vækning der peger på en fremmed samtale må ikke vises her: dens svar
     hører hjemme der nogen venter, og awareness her ville flytte det væk.
     """
-    rec = [{"wakeup_id": "w1", "status": "fired", "prompt": "tjek CI",
-            "session_id": "chat-ANDEN"}]
-    with _i_samtale("chat-MIN"):
-        assert _sektion(monkeypatch, rec) is None
+    from core.identity.workspace_context import reset_context, set_context
+
+    # Vækningen er booket i chat-fanen; vi læser fra code-fanen (ctx.code).
+    t = set_context(workspace_name="owner", user_id="owner", role="owner",
+                    session_id=ctx.chat)
+    try:
+        rec = _rec("tjek CI", status="fired")
+    finally:
+        reset_context(t)
+    assert rec["session_id"] == ctx.chat
+    assert _sektion(monkeypatch, [rec]) is None
 
 
-def test_sektionen_viser_vaekningen_i_sit_eget_hjem(monkeypatch):
+def test_sektionen_viser_vaekningen_i_sit_eget_hjem(monkeypatch, ctx):
     """Samme vækning, men i den samtale den peger på — der SKAL den vises."""
-    rec = [{"wakeup_id": "w1", "status": "fired", "prompt": "tjek CI",
-            "session_id": "chat-MIN"}]
-    with _i_samtale("chat-MIN"):
-        sektion = _sektion(monkeypatch, rec)
+    rec = _rec("tjek CI", status="fired")
+    assert rec["session_id"] == ctx.code
+    sektion = _sektion(monkeypatch, [rec])
     assert sektion is not None
     assert "tjek CI" in sektion
 
 
-def test_hjemloes_vaekning_vises_i_enhver_samtale(monkeypatch):
-    """Uden `session_id` har vækningen intet sted at vente. At skjule den
-    ville gøre den usynlig for ALLE — værre end den støj filtreringen undgår.
+def test_hjemloes_vaekning_vises_i_enhver_samtale(monkeypatch, ctx):
+    """rev3 ÆNDRET: en vækning uden binding/`session_id` har intet hjem og
+    vises IKKE — den gamle «vis den overalt» er væk. Kontrakten er nu at en
+    post uden uforanderlig binding aldrig matcher et scope (`record_matches_scope`
+    kræver en gyldig `m1_binding`), så den kan ikke lække ind i en fremmed fane.
     """
     rec = [{"wakeup_id": "w1", "status": "fired", "prompt": "hjemloes"}]
-    with _i_samtale("chat-MIN"):
-        sektion = _sektion(monkeypatch, rec)
-    assert sektion is not None
-    assert "hjemloes" in sektion
+    assert _sektion(monkeypatch, rec) is None
 
 
-def test_ukendt_samtale_viser_ALT(monkeypatch):
-    """Kan vi ikke afgøre hjemmet (`""`, fx et heartbeat-tick), må et gæt ikke
-    skjule noget. Filtreringen falder tilbage til den gamle adfærd."""
-    rec = [{"wakeup_id": "w1", "status": "fired", "prompt": "x",
-            "session_id": "chat-ANDEN"}]
+def test_ukendt_samtale_viser_ALT(monkeypatch, ctx):
+    """rev3 ÆNDRET: kan hjemmet ikke afgøres (`""`, fx et heartbeat-tick), viser
+    sektionen NUL — ikke alt. `capture_current_scope_strict` gætter ikke, så uden
+    en autentificeret session er der intet scope at matche mod.
+    """
+    rec = _rec("x", status="fired")
     with _i_samtale(""):
-        assert _sektion(monkeypatch, rec) is not None
+        assert _sektion(monkeypatch, [rec]) is None
 
 
 # ── Sjette fejl: kilden kan være terminal på en måde lukkeren ikke genkendte ──
@@ -435,7 +503,7 @@ def _komplet(wakeup_id: str, status: str) -> dict:
     }
 
 
-def test_mark_consumed_paa_en_ALLEREDE_consumed_er_idempotent(monkeypatch):
+def test_mark_consumed_paa_en_ALLEREDE_consumed_er_idempotent(monkeypatch, ctx):
     """At kvittere en allerede kvitteret vækning er en NO-OP, ikke en fejl.
 
     Målt live 4/10-2026: `inbox_done(wake-558ac30db3)` svarede «wakeup
@@ -446,37 +514,40 @@ def test_mark_consumed_paa_en_ALLEREDE_consumed_er_idempotent(monkeypatch):
     `_luk_kilden` i inbox_state accepterer ALLEREDE svaret «already» som
     succes. Det er kilden her der aldrig svarede det.
     """
-    state = [_komplet("w1", "consumed")]
+    state = [_rec("p", status="consumed", consumed_at="2026-10-04T06:25:28+00:00")]
+    wid = state[0]["wakeup_id"]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
-    result = sw.mark_wakeup_consumed("w1")
+    result = sw.mark_wakeup_consumed(wid)
     assert result["status"] == "already", f"en kvitteret vaekning blev en fejl: {result}"
     assert state[0]["status"] == "consumed", "en no-op aendrede tilstanden"
 
 
-def test_mark_consumed_paa_en_CANCELLED_er_idempotent(monkeypatch):
+def test_mark_consumed_paa_en_CANCELLED_er_idempotent(monkeypatch, ctx):
     """Samme form, anden terminal tilstand.
 
     `cancel_wakeup` lukker vækningen, ikke dens durable række — målt
     4/10-2026 på `wake-99ac19041a`, hvor posten stod åben efter annulleringen.
     """
-    state = [_komplet("w1", "cancelled")]
+    state = [_rec("p", status="cancelled")]
+    wid = state[0]["wakeup_id"]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    result = sw.mark_wakeup_consumed("w1")
+    result = sw.mark_wakeup_consumed(wid)
     assert result["status"] == "already", f"en annulleret vaekning blev en fejl: {result}"
 
 
-def test_mark_consumed_paa_en_UKENDT_tilstand_er_STADIG_en_fejl(monkeypatch):
+def test_mark_consumed_paa_en_UKENDT_tilstand_er_STADIG_en_fejl(monkeypatch, ctx):
     """Modprøven. Rettelsen må ikke gøre kvitteringen blind.
 
     En tilstand vi ikke kender er ikke det samme som en terminal tilstand —
     og en post man ikke kan afgøre er værre end ingen post.
     """
-    state = [_komplet("w1", "noget-nyt")]
+    state = [_rec("p", status="noget-nyt")]
+    wid = state[0]["wakeup_id"]
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    assert sw.mark_wakeup_consumed("w1")["status"] == "error"
+    assert sw.mark_wakeup_consumed(wid)["status"] == "error"
 
 
 # ── Kaede-loftet (5/10-2026) ────────────────────────────────────────────────
@@ -486,25 +557,31 @@ def test_mark_consumed_paa_en_UKENDT_tilstand_er_STADIG_en_fejl(monkeypatch):
 # hvert led foer den booker det naeste, saa de ventende er altid 0 eller 1.
 # Maalt i `self_wakeups.json`: 140 poster, 116 consumed, NUL ventende.
 
-def _poster(n: int, *, sid: str = "chat-A", status: str = "consumed",
+def _poster(n: int, *, sid: str | None = None, status: str = "consumed",
             timer_siden: float = 1.0) -> list[dict]:
+    """`n` ÆGTE bundne bookinger i `sid` (default: den aktuelle samtale)."""
     stamp = (datetime.now(UTC) - timedelta(hours=timer_siden)).isoformat()
-    return [{"wakeup_id": f"wake-{i}", "session_id": sid, "status": status,
-             "scheduled_at": stamp} for i in range(n)]
+    out = []
+    for i in range(n):
+        r = _rec(f"kæde-led {i}", status=status, scheduled_at=stamp)
+        if sid is not None:
+            assert r["session_id"] == sid
+        out.append(r)
+    return out
 
 
-def test_kaede_loftet_AFVISER_ved_graensen(monkeypatch):
+def test_kaede_loftet_AFVISER_ved_graensen(monkeypatch, ctx):
     """Den test hooken kraever: vagten skal ses afvise."""
-    monkeypatch.setattr(sw, "_load", lambda: _poster(sw._MAX_PR_SAMTALE_PR_DOEGN))
+    poster = _poster(sw._MAX_PR_SAMTALE_PR_DOEGN, sid=ctx.code)
+    monkeypatch.setattr(sw, "_load", lambda: list(poster))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="tjek igen",
-                                  session_id="chat-A")
+    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="tjek igen")
     assert res["status"] == "error"
     assert "chain" in res["error"]
     assert res["bookinger_seneste_doegn"] == sw._MAX_PR_SAMTALE_PR_DOEGN
 
 
-def test_loftet_taeller_FORBRUGTE_med(monkeypatch):
+def test_loftet_taeller_FORBRUGTE_med(monkeypatch, ctx):
     """Det er hele pointen — og praecis det `_MAX_PENDING` ikke kunne.
 
     Nul ventende, tyve forbrugte: den gamle vagt ville slippe det igennem.
@@ -513,54 +590,74 @@ def test_loftet_taeller_FORBRUGTE_med(monkeypatch):
     assert not [p for p in poster if p["status"] == "pending"]
     monkeypatch.setattr(sw, "_load", lambda: poster)
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x", session_id="chat-A")
+    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x")
     assert res["status"] == "error", "forbrugte led ER kaeden"
 
 
-def test_loftet_er_pr_samtale(monkeypatch):
+def test_loftet_er_pr_samtale(monkeypatch, ctx):
     """En anden samtale maa ikke blokeres af denne samtales kaede."""
-    monkeypatch.setattr(sw, "_load", lambda: _poster(sw._MAX_PR_SAMTALE_PR_DOEGN, sid="chat-A"))
+    from core.identity.workspace_context import reset_context, set_context
+
+    poster = _poster(sw._MAX_PR_SAMTALE_PR_DOEGN)  # alle i code-samtalen
+    monkeypatch.setattr(sw, "_load", lambda: list(poster))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x", session_id="chat-B")
+    # rev3: «den anden samtale» er en ægte chat-fane (kontekstens session),
+    # ikke en frit angivet streng.
+    t = set_context(workspace_name="owner", user_id="owner", role="owner",
+                    session_id=ctx.chat)
+    try:
+        res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x")
+    finally:
+        reset_context(t)
     assert res["status"] == "ok"
 
 
-def test_poster_aeldre_end_et_doegn_taeller_ikke(monkeypatch):
+def test_poster_aeldre_end_et_doegn_taeller_ikke(monkeypatch, ctx):
     """Vinduet ruller. 25 timer gamle led er ikke en aktiv kaede."""
-    monkeypatch.setattr(
-        sw, "_load",
-        lambda: _poster(sw._MAX_PR_SAMTALE_PR_DOEGN * 2, timer_siden=25.0))
+    poster = _poster(sw._MAX_PR_SAMTALE_PR_DOEGN * 2, timer_siden=25.0)
+    monkeypatch.setattr(sw, "_load", lambda: list(poster))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x", session_id="chat-A")
+    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x")
     assert res["status"] == "ok"
 
 
-def test_uden_samtale_blokerer_loftet_ikke(monkeypatch):
-    """En vaekning uden session kan ikke tilskrives en kaede — og maa ikke
-    rammes af en anden samtales."""
-    monkeypatch.setattr(sw, "_load", lambda: _poster(sw._MAX_PR_SAMTALE_PR_DOEGN))
+def test_uden_samtale_blokerer_loftet_ikke(monkeypatch, ctx):
+    """rev3 ÆNDRET: en vækning uden session kan ikke længere bookes overhovedet
+    (ingen auto-oprettet/«seneste» samtale) — den afvises med en årsag. Og
+    optællingen for en tom samtale er stadig 0, så den kan aldrig ramme loftet.
+    """
+    from core.identity.workspace_context import reset_context, set_context
+
+    poster = _poster(sw._MAX_PR_SAMTALE_PR_DOEGN)
+    assert sw.bookinger_seneste_doegn(poster, "") == 0
+    monkeypatch.setattr(sw, "_load", lambda: list(poster))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x", session_id=None)
-    assert res["status"] == "ok"
+    t = set_context(workspace_name="owner", user_id="owner", role="owner", session_id="")
+    try:
+        res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x")
+    finally:
+        reset_context(t)
+    assert res["status"] == "error"
+    assert "bookinger_seneste_doegn" not in res, "afvist af kontekst, ikke af kæde-loftet"
 
 
-def test_svaret_baerer_taellingen_saa_han_ser_den(monkeypatch):
+def test_svaret_baerer_taellingen_saa_han_ser_den(monkeypatch, ctx):
     """Tallet skal staa i SVARET, ikke kun i afvisningen — beslutningen om et
     led mere tages naar han booker, ikke naar loftet rammer."""
     state = _poster(3)
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: None)
-    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x", session_id="chat-A")
+    res = sw.schedule_self_wakeup(delay_seconds=900, prompt="x")
     assert res["status"] == "ok"
     assert res["bookinger_seneste_doegn"] == 4, "de tre plus denne"
     assert res["loft_pr_samtale_pr_doegn"] == sw._MAX_PR_SAMTALE_PR_DOEGN
 
 
-def test_taelleren_ignorerer_uparselige_tidsstempler(monkeypatch):
+def test_taelleren_ignorerer_uparselige_tidsstempler(monkeypatch, ctx):
     """En raekke med skraldet tidsstempel maa hverken taelle med eller kaste."""
-    poster = _poster(2) + [{"wakeup_id": "x", "session_id": "chat-A",
+    poster = _poster(2) + [{"wakeup_id": "x", "session_id": ctx.code,
                             "status": "consumed", "scheduled_at": "ikke-en-dato"}]
-    assert sw.bookinger_seneste_doegn(poster, "chat-A") == 2
+    assert sw.bookinger_seneste_doegn(poster, ctx.code) == 2
 
 
 def test_vinduet_kan_ankres_saa_vagten_kan_afspilles():
@@ -611,26 +708,36 @@ def _laase_observatoer(monkeypatch):
     return tilstand
 
 
-def test_alle_skrivestier_laeser_inde_i_laasen(monkeypatch):
+def test_alle_skrivestier_laeser_inde_i_laasen(monkeypatch, ctx):
     """Laasen skal ligge om LAESNINGEN — ikke kun om skrivningen.
 
     Blev der laest udenfor, ville to processer laese samme liste, og den sidste
     gemning vinde. Det er praecis det tab der blev maalt.
     """
+    # rev3: scopede skrivestier kræver ægte bundne poster (`_rec`), bygget FØR
+    # observatøren sættes op.
+    fyret = _rec("p", status="fired")
+    ventende = _rec("p", status="pending")
     obs = _laase_observatoer(monkeypatch)
+    # rev3: efter at booking-skrivningen er sluppet registrerer `schedule` posten
+    # i den kanoniske indbakke, og den vej slår posten op med en ren læsning
+    # UDEN for laasen (`self_wakeup_inbox_adapter` ~l.1151, ingen skrivning
+    # bygger på den). Den ville forskyde «sidste læsning»-antagelsen nedenfor,
+    # så registreringen stubbes: testen måler SKRIVE-stierne.
+    import core.services.self_wakeup_inbox_adapter as adapter
+    monkeypatch.setattr(adapter, "register_self_wakeup_occurrence", lambda rec: {})
     forfaldne = [{"wakeup_id": "w1", "status": "pending",
                   "fire_at": "2020-01-01T00:00:00+00:00"}]
     tilfaelde = [
         ("schedule", lambda: sw.schedule_self_wakeup(delay_seconds=60, prompt="x"), []),
         ("due", lambda: sw.due_wakeups(), forfaldne),
-        ("consumed", lambda: sw.mark_wakeup_consumed("w1"),
-         [{"wakeup_id": "w1", "status": "fired"}]),
-        ("cancel", lambda: sw.cancel_wakeup("w1"),
-         [{"wakeup_id": "w1", "status": "pending"}]),
-        ("extra", lambda: sw.add_wakeup_extra("w1", "til"),
-         [{"wakeup_id": "w1", "status": "pending"}]),
+        ("consumed", lambda: sw.mark_wakeup_consumed(fyret["wakeup_id"]), [fyret]),
+        ("cancel", lambda: sw.cancel_wakeup(ventende["wakeup_id"]), [ventende]),
+        ("extra", lambda: sw.add_wakeup_extra(ventende["wakeup_id"], "til"), [ventende]),
         ("cleanup", lambda: sw.cleanup_old_wakeups(), []),
-        ("marker", lambda: sw.marker_dispatch("w1", dispatched=True),
+        # rev3: `dispatched=True` afvises uden at røre lageret (kun M1-livscyklussen
+        # må committe accept) — skip-stien er den der stadig skriver.
+        ("marker", lambda: sw.marker_dispatch("w1", dispatched=False, skip_reason="t"),
          [{"wakeup_id": "w1", "status": "fired"}]),
     ]
     for navn, kald, records in tilfaelde:
@@ -646,7 +753,7 @@ def test_alle_skrivestier_laeser_inde_i_laasen(monkeypatch):
         )
 
 
-def test_to_samtidige_skrivere_taber_ikke_hinanden(monkeypatch, tmp_path):
+def test_to_samtidige_skrivere_taber_ikke_hinanden(monkeypatch, tmp_path, ctx):
     """Det oprindelige tab, reproduceret: to skrivere, samme fil.
 
     Uden laasen laeser begge traade den samme liste, og den sidste gemning
@@ -669,9 +776,17 @@ def test_to_samtidige_skrivere_taber_ikke_hinanden(monkeypatch, tmp_path):
     monkeypatch.setattr(sw, "_load", _langsom_load)
 
     def _book(sid):
-        sw.schedule_self_wakeup(delay_seconds=3600, prompt="x", session_id=sid)
+        # contextvars følger ikke med ind i en ny tråd: hver skriver får sin
+        # egen autentificerede kontekst (samme ejer, to forskellige samtaler).
+        from core.identity.workspace_context import reset_context, set_context
+        t = set_context(workspace_name="owner", user_id="owner", role="owner",
+                        session_id=sid)
+        try:
+            sw.schedule_self_wakeup(delay_seconds=3600, prompt="x")
+        finally:
+            reset_context(t)
 
-    traade = [threading.Thread(target=_book, args=(sid,)) for sid in ("a", "b")]
+    traade = [threading.Thread(target=_book, args=(sid,)) for sid in (ctx.code, ctx.chat)]
     for t in traade:
         t.start()
     for t in traade:
@@ -679,11 +794,15 @@ def test_to_samtidige_skrivere_taber_ikke_hinanden(monkeypatch, tmp_path):
 
     gemt = ss.load_json("self_wakeups", [])
     hjem = sorted(str(r.get("session_id")) for r in gemt)
-    assert hjem == ["a", "b"], f"en booking forsvandt i kaploebet: {hjem}"
+    assert hjem == sorted([ctx.code, ctx.chat]), f"en booking forsvandt i kaploebet: {hjem}"
 
 
 def test_marker_dispatch_overskriver_ikke_en_post_der_kom_til_imellem(monkeypatch, tmp_path):
-    """Det BREDE tab: dispatcheren gemte hele sit snapshot tilbage til sidst."""
+    """Det BREDE tab: dispatcheren gemte hele sit snapshot tilbage til sidst.
+
+    rev3: markeringen er nu skip-stien (`dispatched=False`); `dispatched=True`
+    afvises (se testen nedenfor).
+    """
     import core.runtime.state_store as ss
 
     monkeypatch.setattr(ss, "_STATE_DIR", tmp_path)
@@ -693,12 +812,29 @@ def test_marker_dispatch_overskriver_ikke_en_post_der_kom_til_imellem(monkeypatc
         {"wakeup_id": "w2", "status": "pending", "prompt": "ny"},
     ])
 
-    sw.marker_dispatch("w1", dispatched=True)
+    sw.marker_dispatch("w1", dispatched=False, skip_reason="test")
 
     poster = ss.load_json("self_wakeups", [])
     ids = [r.get("wakeup_id") for r in poster]
     assert ids == ["w1", "w2"], f"den anden proces' post blev overskrevet: {ids}"
-    assert poster[0]["dispatched"] is True
+    assert poster[0]["dispatch_skipped"] is True
+    assert poster[0]["dispatch_skipped_reason"] == "test"
+
+
+def test_marker_dispatch_afviser_dispatched_true_uden_m1_claim(monkeypatch, tmp_path):
+    """rev3 NY KONTRAKT: `marker_dispatch(dispatched=True)` kan ikke længere
+    markere en vækning leveret — M1-accept committes udelukkende af
+    `source_event(post, 'accepted')` med et friskt durable claim."""
+    import core.runtime.state_store as ss
+
+    monkeypatch.setattr(ss, "_STATE_DIR", tmp_path)
+    ss.save_json("self_wakeups", [{"wakeup_id": "w1", "status": "fired", "prompt": "p"}])
+
+    svar = sw.marker_dispatch("w1", dispatched=True)
+
+    assert svar["status"] == "error"
+    assert svar["reason"] == "m1_claim_required"
+    assert "dispatched" not in ss.load_json("self_wakeups", [])[0]
 
 
 def test_marker_dispatch_roerer_ikke_en_allerede_lukket_vaekning(monkeypatch, tmp_path):
@@ -713,14 +849,15 @@ def test_marker_dispatch_roerer_ikke_en_allerede_lukket_vaekning(monkeypatch, tm
          "consumed_at": "2026-10-17T00:00:00+00:00"},
     ])
 
-    svar = sw.marker_dispatch("w1", dispatched=True)
+    svar = sw.marker_dispatch("w1", dispatched=False, skip_reason="test")
 
     assert svar["status"] == "no-op"
     post = ss.load_json("self_wakeups", [])[0]
     assert "dispatched" not in post
+    assert "dispatch_skipped" not in post
 
 
-def test_korrupt_lager_bliver_ikke_overskrevet_med_en_tom_liste(monkeypatch, tmp_path):
+def test_korrupt_lager_bliver_ikke_overskrevet_med_en_tom_liste(monkeypatch, tmp_path, ctx):
     """`load_json` svarer `[]` for baade «filen mangler» og «filen er korrupt».
 
     Skrev en skrive-sti den tomme liste tilbage, var posterne vaek — og der stod
@@ -755,7 +892,7 @@ def test_er_ulaesbar_skelner_manglende_fra_korrupt(monkeypatch, tmp_path):
 # vækning på samtalens model, så kvoten er ikke et loft over udgiften.
 
 
-def test_booking_afvises_over_krone_loftet(monkeypatch):
+def test_booking_afvises_over_krone_loftet(monkeypatch, ctx):
     state: list = []
     monkeypatch.setattr(sw, "_load", lambda: list(state))
     monkeypatch.setattr(sw, "_save", lambda r: state.clear() or state.extend(r))
@@ -765,7 +902,7 @@ def test_booking_afvises_over_krone_loftet(monkeypatch):
     )
 
     svar = sw.schedule_self_wakeup(
-        delay_seconds=120, prompt="x", session_id="chat-1", user_id="bjorn",
+        delay_seconds=120, prompt="x", session_id=ctx.code, user_id="owner",
     )
 
     assert svar["status"] == "error", svar
@@ -773,7 +910,7 @@ def test_booking_afvises_over_krone_loftet(monkeypatch):
     assert state == [], "en afvist booking maa ikke ligge i lageret"
 
 
-def test_booking_over_varsel_gaar_igennem_men_logges(monkeypatch, caplog):
+def test_booking_over_varsel_gaar_igennem_men_logges(monkeypatch, caplog, ctx):
     import logging
 
     state: list = []
@@ -786,7 +923,7 @@ def test_booking_over_varsel_gaar_igennem_men_logges(monkeypatch, caplog):
 
     with caplog.at_level(logging.WARNING, logger=sw.logger.name):
         svar = sw.schedule_self_wakeup(
-            delay_seconds=120, prompt="x", session_id="chat-1", user_id="bjorn",
+            delay_seconds=120, prompt="x", session_id=ctx.code, user_id="owner",
         )
 
     assert svar["status"] == "ok", svar

@@ -3,10 +3,11 @@
 MAALT 21/12-2026 kl. 20:26 paa CT105: foerste "forsaet" udloeste en prompt-opbygning paa
 31,3 s (frame_ms=18917) og foerste token kom efter 33,5 s. Intet kom til klienten i
 mellemtiden, saa brugeren sendte igen to gange. Serveren har ping (5 s) som keepalive,
-men ping viser intet. En ``working_step``-ramme kunne ikke bruges som den er: den
-tilladelsesliste i ``project_sse_stream`` der staar mellem relay og klient udelader ALLE
-``working_step`` som ``projection_omitted`` (verificeret paa en mini-stream), og har gjort
-det siden projektionen kom 15/12-2026.
+men ping viser intet. Projektionens tilladelsesliste (``_project``) udelader ALLE
+``working_step`` som ``projection_omitted`` — men den koerer KUN naar pilot-flaget
+``_unclassified_checkpoint_restricted()`` er tændt. I produktion er den slukket (rigtige
+``working_step``-rammer naar klienten, maalt paa loopback), saa undtagelsen her sikrer at
+fremdriften overlever hvis flaget tændes.
 """
 from __future__ import annotations
 
@@ -26,6 +27,12 @@ def _frame(event, data):
 
 
 START = _frame("message_start", {"type": "message_start", "message": {"id": RID}})
+RUN = _frame("system_event", {"type": "system_event", "kind": "run", "payload": {"type": "run", "run_id": RID}})
+ROUND = _frame("system_event", {"type": "system_event", "kind": "round_start",
+                                "payload": {"run_id": RID, "round_key": RID + ":round:0", "round_index": 0}})
+THINK = _frame("system_event", {"type": "system_event", "kind": "working_step",
+                                "payload": {"type": "working_step", "run_id": RID, "action": "thinking",
+                                            "detail": "Thinking via deepseek/deepseek-v4-flash", "step": 0}})
 PING = _frame("ping", {"type": "ping"})
 BLOCK = _frame("content_block_start", {"type": "content_block_start", "index": 0,
                                        "content_block": {"type": "text", "text": ""}})
@@ -94,6 +101,18 @@ def test_originale_rammer_er_uaendrede_og_i_samme_raekkefoelge():
 def test_ping_og_message_start_tæller_ikke_som_indhold():
     frames = _koer([(0, START), (0, PING), (0.3, BLOCK), (0, STOP)], after_s=0.05)
     assert _progress_frames(frames[: frames.index(BLOCK)]), "en ping maa ikke stoppe fremdriften"
+
+
+def test_systemrammer_foer_foerste_token_tæller_ikke_som_indhold():
+    """MAALT 21/12-2026 paa CT105: serveren sender run, round_start og working_step
+    (Thinking via ...) inden for 0,7 s, men foerste modelblok foerst efter ca. 11 s.
+    Tællede de som indhold, stoppede fremdriften straks og klienten saa kun «Tænker»."""
+    frames = _koer([(0, START), (0, RUN), (0, ROUND), (0, THINK), (0.35, BLOCK), (0, DELTA), (0, STOP)])
+    foer_blok = frames[: frames.index(BLOCK)]
+    ægte_progress = [p for p in _progress_frames(foer_blok) if p["payload"].get("action") == "forbereder"]
+    assert len(ægte_progress) >= 2, "fremdrift mens kun systemrammer er set"
+    assert [f for f in frames if '"working_step"' not in f or "Thinking via" in f] == [
+        START, RUN, ROUND, THINK, BLOCK, DELTA, STOP], "originale rammer uaendrede og i orden"
 
 
 def test_kilden_lukkes_naar_klienten_afbryder():

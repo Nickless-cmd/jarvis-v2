@@ -263,10 +263,10 @@ _Fremdriftsramme til stream v2: klienten skal se at noget sker FOER foerste toke
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `progress_frame` | `(run_id, elapsed_s)` | SSE-ramme med fast tekst og antal sekunder siden turen startede. | [src](../../../core/services/stream_progress.py#L35) |
-| function | `is_progress_payload` | `(payload, trusted_run_id)` | Er ``payload`` PRAECIS en fremdriftsramme for det betroede run? | [src](../../../core/services/stream_progress.py#L48) |
-| function | `_is_content` | `(frame)` | Er det en ramme der viser at turen ER i gang? message_start, ping og heartbeat er det ikke. | [src](../../../core/services/stream_progress.py#L68) |
-| function | `with_progress` | `(source, run_id, *, after_s=…, every_s=…, clock=…)` | Send ``source`` videre uaendret, og indsaet en fremdriftsramme mens der ventes paa | [src](../../../core/services/stream_progress.py#L76) |
+| function | `progress_frame` | `(run_id, elapsed_s)` | SSE-ramme med fast tekst og antal sekunder siden turen startede. | [src](../../../core/services/stream_progress.py#L38) |
+| function | `is_progress_payload` | `(payload, trusted_run_id)` | Er ``payload`` PRAECIS en fremdriftsramme for det betroede run? | [src](../../../core/services/stream_progress.py#L51) |
+| function | `_is_content` | `(frame)` | Er det modellens FAKTISKE output (en content_block-ramme)? | [src](../../../core/services/stream_progress.py#L71) |
+| function | `with_progress` | `(source, run_id, *, after_s=…, every_s=…, clock=…)` | Send ``source`` videre uaendret, og indsaet en fremdriftsramme mens der ventes paa | [src](../../../core/services/stream_progress.py#L81) |
 
 ## `core/services/stream_sentinel.py`
 _Stream-cluster — observabilitet for SSE-lanen. IKKE en blokerende gate: streaming er_

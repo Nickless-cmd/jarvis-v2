@@ -6,9 +6,12 @@ intet — saa brugeren sendte "forsaet" to gange til.
 
 Rammen er et ``system_event`` med ``kind: working_step``. Desk-klienten laeser allerede
 ``detail`` ind i ``workingStep`` (``streamReducer.ts``), saa der skal ingen ny klient til.
-Men ``project_sse_stream`` udelader ALLE ``working_step`` som ``projection_omitted``
-(verificeret paa en mini-stream); derfor har projektionen en snaever undtagelse for
-praecis den form der bygges her (``is_progress_payload``) og ingen anden.
+``project_sse_stream`` har en streng tilladelsesliste der udelader ALLE ``working_step`` som
+``projection_omitted`` — men den koerer KUN naar pilot-flaget
+``_unclassified_checkpoint_restricted()`` er tændt (maalt: i produktion slipper rigtige
+``working_step``-rammer igennem). Projektionen har derfor en snaever undtagelse for praecis
+den form der bygges her (``is_progress_payload``), saa fremdriften overlever hvis flaget
+tændes — og ingen anden ``working_step``-form slippes igennem.
 
 Teksten er en fast liste, aldrig fri tekst: serverens egne thinking-detaljer er interne
 og maa ikke lække til klienten (se kommentaren i ``streamReducer.ts``).
@@ -66,11 +69,13 @@ def is_progress_payload(payload: Any, trusted_run_id: str) -> bool:
 
 
 def _is_content(frame: str) -> bool:
-    """Er det en ramme der viser at turen ER i gang? message_start, ping og heartbeat er det ikke."""
-    head = frame[:200]
-    if "event: message_start" in head or "event: ping" in head or "event: heartbeat" in head:
-        return False
-    return True
+    """Er det modellens FAKTISKE output (en content_block-ramme)?
+
+    MAALT 21/12-2026 paa CT105: serveren sender ``run``, ``round_start`` og
+    ``working_step`` («Thinking via …») inden for 0,7 s, men foerste modelblok foerst efter
+    ca. 11 s. De er systemrammer, ikke indhold — talte de med, stoppede fremdriften straks
+    og klienten saa kun «Tænker» i hele ventetiden."""
+    return "event: content_block_" in frame[:200]
 
 
 async def with_progress(

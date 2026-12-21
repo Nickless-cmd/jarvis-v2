@@ -22,6 +22,8 @@ om i haanden).
 
 from __future__ import annotations
 
+import pytest
+
 NU = "2026-12-02T22:00:00+00:00"
 LEVERANCE = "Jeg har rettet fejlen i koden og kørt testene: 14 grønne.\n\nDÆKNING: 2"
 
@@ -403,11 +405,15 @@ def _kør_noop(isolated_runtime, monkeypatch, asg, *, reason, tekst=None, tool_c
     return a["status"], json.loads(a["outcome_json"] or "{}")
 
 
-def test_unverifiable_judge_unavailable_er_ikke_agent_no_write(isolated_runtime, monkeypatch):
-    """Dommeren svarede ikke: stadig fail-closed, men koden påstår ikke no-write."""
-    status, udfald = _kør_noop(isolated_runtime, monkeypatch, "asg-ju", reason="judge_unavailable")
-    assert status == "failed", udfald
-    assert udfald.get("error_code") == "AGENT_DELIVERY_UNVERIFIED"
+@pytest.mark.parametrize("reason", ["judge_unavailable", "judge_empty", "judge_unparsed"])
+def test_unverifiable_judge_udfald_er_ikke_agent_no_write(isolated_runtime, monkeypatch, reason):
+    """Dommeren kunne ikke kaldes + fuld leverance + bekræftet værktøjskald:
+    IKKE failed. Udfaldet er completed og bærer delivery_unverified."""
+    status, udfald = _kør_noop(isolated_runtime, monkeypatch, f"asg-ju-{reason}", reason=reason)
+    assert status == "completed", udfald
+    assert not udfald.get("error_code")
+    assert udfald.get("delivery_unverified") is True
+    assert udfald.get("delivery_reason") == reason
 
 
 def test_unverifiable_mandate_truncated_er_stadig_agent_no_write(isolated_runtime, monkeypatch):

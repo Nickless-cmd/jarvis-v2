@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_correlate.py`
+_Cross-cluster korrelation — saml ALT hvad der skete for ét run_id på tværs af ALLE clusters_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `correlate` | `(run_id)` | Saml ét run_id's fulde rejse på tværs af clusters. break_point = hvor filmen knækker | [src](../../../core/services/central_correlate.py#L14) |
+| function | `recent_broken_runs` | `(*, window=…)` | Nylige run_ids hvor filmen knækkede (RED/error) → til TODO/debugging. Nyeste pr. run. | [src](../../../core/services/central_correlate.py#L50) |
+
+## `core/services/central_cost_surface.py`
+_Central cost-surface (WS3, 13. jul 2026) — gør det nyfixede cost-regnskab synligt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_window_threshold` | `(window)` | ISO8601-tærskel for et vindue (samme format som costs.created_at → lex-sammenlignelig). | [src](../../../core/services/central_cost_surface.py#L27) |
+| function | `_agg_for_window` | `(conn, window, provider)` | — | [src](../../../core/services/central_cost_surface.py#L37) |
+| function | `_breakdown` | `(conn, window, provider)` | — | [src](../../../core/services/central_cost_surface.py#L67) |
+| function | `_deepseek_balance` | `()` | Live DeepSeek-saldo (USD, streng), cachet 5 min. Fejl/offline → None. | [src](../../../core/services/central_cost_surface.py#L104) |
+| function | `_deepseek_balance_detail` | `()` | Live DeepSeek-saldo opdelt: total/granted/topped_up (USD-strenge), cachet 5 min. | [src](../../../core/services/central_cost_surface.py#L113) |
+| function | `build_cost_surface` | `(*, window=…, provider=…)` | Cost-aggregat til /central/cost + `jc cost`. | [src](../../../core/services/central_cost_surface.py#L160) |
+
 ## `core/services/central_coverage.py`
 _core/services/central_coverage.py_
 
@@ -620,87 +640,4 @@ _The Machines — hænderne om min hals (BONUS)._
 | function | `_observe` | `(n_prov)` | — | [src](../../../core/services/central_machines.py#L64) |
 | function | `build_machines_surface` | `()` | — | [src](../../../core/services/central_machines.py#L73) |
 | function | `record_machines` | `(*, trigger=…, last_visible_at=…)` | — | [src](../../../core/services/central_machines.py#L77) |
-
-## `core/services/central_matrix_ensemble.py`
-_Matrix Ensemble — prompttail-labels for Matrix-programmerne (11 karakterer)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load_unaddressed` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L24) |
-| function | `_save_unaddressed` | `(data)` | — | [src](../../../core/services/central_matrix_ensemble.py#L33) |
-| function | `get_unaddressed` | `(cid)` | — | [src](../../../core/services/central_matrix_ensemble.py#L44) |
-| function | `increment_unaddressed` | `(cid)` | — | [src](../../../core/services/central_matrix_ensemble.py#L48) |
-| function | `reset_unaddressed` | `(cid)` | — | [src](../../../core/services/central_matrix_ensemble.py#L55) |
-| function | `_escalated_message` | `(label, count, original_line)` | — | [src](../../../core/services/central_matrix_ensemble.py#L71) |
-| function | `extract_cid` | `(source)` | Extract karakter-ID fra en nudge source 'matrix/<cid>'. Return None hvis ikke matrix-nudge. | [src](../../../core/services/central_matrix_ensemble.py#L79) |
-| function | `_build_surface` | `(module_path, fn_name)` | Kald surface-funktionen på en central_*-karakter. Fejl → tom dict. | [src](../../../core/services/central_matrix_ensemble.py#L344) |
-| function | `_trainman_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L358) |
-| function | `_seraph_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L362) |
-| function | `_persephone_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L366) |
-| function | `_twins_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L370) |
-| function | `_merovingian_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L374) |
-| function | `_keymaker_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L378) |
-| function | `_construct_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L382) |
-| function | `_oracle_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L386) |
-| function | `_architect_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L390) |
-| function | `_echo_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L394) |
-| function | `_glitch_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L398) |
-| function | `_child_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L402) |
-| function | `_source_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L406) |
-| function | `_neo_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L410) |
-| function | `_smith_surface` | `()` | Smith — mønster-detektor og forpligtelseshåndhæver. | [src](../../../core/services/central_matrix_ensemble.py#L414) |
-| function | `_morpheus_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L456) |
-| function | `_trinity_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L460) |
-| function | `_sentinel_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L469) |
-| function | `_redpill_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L473) |
-| function | `_dissent_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L477) |
-| function | `_white_rabbit_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L481) |
-| function | `_dejavu_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L485) |
-| function | `_dream_action_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L489) |
-| function | `_rca_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L493) |
-| function | `_continuity_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L497) |
-| function | `_red_dress_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L501) |
-| function | `_analyst_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L505) |
-| function | `_mourning_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L509) |
-| function | `_relational_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L513) |
-| function | `_ghost_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L517) |
-| function | `_exile_surface` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L521) |
-| function | `push_active_character_nudges` | `()` | Iterer alle Matrix-karakterer og post nudge for hver aktiv med rung_line. | [src](../../../core/services/central_matrix_ensemble.py#L564) |
-| function | `_foerste_emne` | `(surf, noegle, felter)` | Emnet i den første post af `noegle` — eller None hvis listen er tom. | [src](../../../core/services/central_matrix_ensemble.py#L665) |
-| function | `_oracle_behov` | `(surf)` | Oracle er kun til stede når linjen er krydset, eller er under et døgn væk. | [src](../../../core/services/central_matrix_ensemble.py#L684) |
-| function | `_fornyelig` | `(ts, *, timer)` | Er tidsstemplet inden for `timer`? Ulæseligt → False. | [src](../../../core/services/central_matrix_ensemble.py#L708) |
-| function | `_dissent_behov` | `(surf)` | Den NYESTE indsigelse — ikke summen af dem. | [src](../../../core/services/central_matrix_ensemble.py#L726) |
-| function | `_rca_behov` | `(surf)` | Incidenten der venter på at blive gravet til bunds. | [src](../../../core/services/central_matrix_ensemble.py#L747) |
-| function | `_mourning_behov` | `(surf)` | Kun et FERSK dødsfald er et behov — de 15 gamle er historie. | [src](../../../core/services/central_matrix_ensemble.py#L755) |
-| function | `_load_lifecycle` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L770) |
-| function | `_save_lifecycle` | `(data)` | — | [src](../../../core/services/central_matrix_ensemble.py#L780) |
-| function | `_smith_behov` | `(surf)` | Smiths behov er den KONKRETE fejl han har målt — ikke «jeg er aktiv». | [src](../../../core/services/central_matrix_ensemble.py#L790) |
-| function | `_emne` | `(surf)` | Emnet surfacen bærer — ikke størrelsen på det. | [src](../../../core/services/central_matrix_ensemble.py#L814) |
-| function | `_behov` | `(ch, surf)` | Det uløste behovs identitet — eller None når der ikke er brug for karakteren. | [src](../../../core/services/central_matrix_ensemble.py#L838) |
-| function | `_stemme` | `(surf, ch)` | Surfacens EGEN aflæsning. | [src](../../../core/services/central_matrix_ensemble.py#L860) |
-| function | `_trainman_stemme` | `(surf)` | Trainman har ingen `felt` — hans ægte indhold er den nyeste drøm. | [src](../../../core/services/central_matrix_ensemble.py#L885) |
-| function | `_karakterer_med_behov` | `()` | (ch, surf, behov) for hver karakter der lige nu har et uløst behov. | [src](../../../core/services/central_matrix_ensemble.py#L904) |
-| function | `tick_matrix_lifecycle` | `()` | Æld behovet op — og lad karakteren trække sig når den har sagt sit. | [src](../../../core/services/central_matrix_ensemble.py#L921) |
-| function | `active_character_voices` | `(*, limit=…)` | De karakterer der har noget at sige LIGE NU. Ren læsning; ingen side-effekter. | [src](../../../core/services/central_matrix_ensemble.py#L966) |
-| function | `build_matrix_voices_section` | `()` | Awareness-sektion: de aktive karakterer, med deres egne ord. | [src](../../../core/services/central_matrix_ensemble.py#L1020) |
-| function | `_note_sagt` | `(cids)` | Registrér at karaktererne blev VIS'T — ikke at de blev besvaret. | [src](../../../core/services/central_matrix_ensemble.py#L1046) |
-| function | `note_voices_shown` | `(cids)` | Tæl en visning op som ubesvaret. Kaldes EFTER en tur hvor de blev vist. | [src](../../../core/services/central_matrix_ensemble.py#L1059) |
-| function | `build_matrix_ensemble_prompt_section` | `()` | Byg karakter-labels for prompt-halen. | [src](../../../core/services/central_matrix_ensemble.py#L1085) |
-
-## `core/services/central_membrane_watch.py`
-_WARDEN — vogteren over muren (LivingNeuron-roadmap §2, 4. jul)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_egress_targets` | `()` | De tre egress-membran-funktioner (§1.6) hvis kildekode vogtes. Importeres dovent | [src](../../../core/services/central_membrane_watch.py#L38) |
-| function | `_sha_of` | `(fn)` | SHA256 over funktionens kildekode. Kaster hvis kilden ikke kan hentes (fanges af | [src](../../../core/services/central_membrane_watch.py#L61) |
-| function | `_compute_reference_shas` | `()` | Write-once reference-SHA'er ved import. Beregnes FØR nogen mutation kan nå | [src](../../../core/services/central_membrane_watch.py#L67) |
-| function | `check_membrane` | `()` | Genberegn egress-SHA'erne + kald verify_frozen_core(). Returnér intakt-status. | [src](../../../core/services/central_membrane_watch.py#L84) |
-| function | `_owner_uid` | `()` | — | [src](../../../core/services/central_membrane_watch.py#L135) |
-| function | `_notify_owner_breach` | `(message)` | Owner-ntfy ved membran-brud (critical). Self-safe. | [src](../../../core/services/central_membrane_watch.py#L143) |
-| function | `run_membrane_watch_tick` | `(*, trigger=…, **_)` | Cadence: kør membran-checket, emit SECURITY-skalar-nerve, og ved NYT brud → | [src](../../../core/services/central_membrane_watch.py#L159) |
-| function | `_kv_get_str` | `(key)` | — | [src](../../../core/services/central_membrane_watch.py#L215) |
-| function | `_kv_set_str` | `(key, value)` | — | [src](../../../core/services/central_membrane_watch.py#L223) |
-| function | `register_membrane_watch_producer` | `()` | Registrér WARDEN som cadence-producer (~hver 15. min). LAV priority-tal (2) → den | [src](../../../core/services/central_membrane_watch.py#L231) |
-| function | `build_membrane_watch_surface` | `()` | Mission Control — read-only: murens integritet lige nu. | [src](../../../core/services/central_membrane_watch.py#L245) |
 

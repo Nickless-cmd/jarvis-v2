@@ -566,6 +566,16 @@ _Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._
 | function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L348) |
 | function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L356) |
 
+## `core/services/agent_completion_inbox_adapter.py`
+_Inbox-adapter for `agent_completion`-vækninger (baggrundsbarn færdigt)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_occurrence` | `(agent_id)` | `<agent>:<seneste run>` — kalderens og resolverens fælles forekomstnøgle. | [src](../../../core/services/agent_completion_inbox_adapter.py#L17) |
+| function | `_parent_session` | `(agent)` | — | [src](../../../core/services/agent_completion_inbox_adapter.py#L29) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/agent_completion_inbox_adapter.py#L39) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_completion_inbox_adapter.py#L66) |
+
 ## `core/services/agent_contract_bridge.py`
 _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._
 
@@ -775,18 +785,4 @@ _Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (ag
 | function | `_merge_verified` | `(wt, approval, args, head)` | Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index. | [src](../../../core/services/agent_integration.py#L348) |
 | function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L415) |
 | function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L487) |
-
-## `core/services/agent_integration_policy.py`
-_Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L58) |
-| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L69) |
-| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L105) |
-| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L109) |
-| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L113) |
-| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L175) |
-| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L196) |
-| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L207) |
 

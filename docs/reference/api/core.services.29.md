@@ -2,6 +2,120 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/research_orchestrator.py`
+_Adaptive research coordinator around the existing visible and agent runtimes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_event` | `(kind, payload)` | — | [src](../../../core/services/research_orchestrator.py#L30) |
+| function | `_setting` | `(name, default)` | — | [src](../../../core/services/research_orchestrator.py#L34) |
+| function | `_facets` | `(message)` | De emneord planlægningen deler beskeden i — og som gaten måler dækning imod. | [src](../../../core/services/research_orchestrator.py#L48) |
+| function | `_delta_text` | `(frame)` | Træk syntese-teksten ud af en `delta`-frame. Andre frames giver ''. | [src](../../../core/services/research_orchestrator.py#L56) |
+| function | `_plan` | `(message, max_tasks)` | — | [src](../../../core/services/research_orchestrator.py#L78) |
+| function | `_parse_plan` | `(text, max_tasks)` | Læs plannerens JSON til en ResearchTask-liste. Defensiv: [] ved mindste tvivl. | [src](../../../core/services/research_orchestrator.py#L109) |
+| function | `_llm_plan` | `(message, max_tasks, facets)` | Fase C1: bed en billig model om delopgaver. None = kunne ikke → regex. | [src](../../../core/services/research_orchestrator.py#L152) |
+| function | `_plan_tasks` | `(message, max_tasks, *, planner_enabled)` | Fase C1: LLM-planlægger med regex-fallback. | [src](../../../core/services/research_orchestrator.py#L177) |
+| function | `_tool_calls_used` | `(run_id)` | Observerede værktøjskald i runnet. Defensiv: 0 hvis tællingen ikke kan læses. | [src](../../../core/services/research_orchestrator.py#L193) |
+| function | `_clean_text` | `(value)` | — | [src](../../../core/services/research_orchestrator.py#L204) |
+| function | `_confidence` | `(value)` | — | [src](../../../core/services/research_orchestrator.py#L208) |
+| function | `_finding_from_text` | `(text, task_ordinal)` | Sidste udkast: hele teksten bliver ét fund med de URLs den bærer. | [src](../../../core/services/research_orchestrator.py#L213) |
+| function | `_parse_findings` | `(text, task_ordinal)` | Fase B2: worker-svaret → `ResearchFinding`. | [src](../../../core/services/research_orchestrator.py#L230) |
+| function | `_gap_objective` | `(query, findings)` | Fase B3: critic-opgaven — hvad MANGLER der, givet de fundne påstande. | [src](../../../core/services/research_orchestrator.py#L304) |
+| function | `_parse_gaps` | `(text)` | Fase B3: critic-svaret → korte gap-linjer. Defensiv hele vejen. | [src](../../../core/services/research_orchestrator.py#L321) |
+| function | `_evidence_block` | `(texts, sources, findings, gaps=…)` | Evidens til syntesen — med en KANONISK nummereret kilde-liste. | [src](../../../core/services/research_orchestrator.py#L355) |
+| function | `_topup_plan` | `(run_id, tasks, policy)` | Fase B1: hvilke tracks skal styrkes — og med hvad? | [src](../../../core/services/research_orchestrator.py#L393) |
+| function | `_evaluate_quality` | `(run_id, query, report, policy)` | Fase A1: kobl kvalitetsgaten på den faktiske rapport. | [src](../../../core/services/research_orchestrator.py#L439) |
+| function | `_judge_prompt` | `(query, report, sources, findings, gaps)` | Binær rubric — kort nok til en billig model, konkret nok til at være falsificerbar. | [src](../../../core/services/research_orchestrator.py#L490) |
+| function | `_parse_verdict` | `(text)` | Dommerens svar → {"verdict", "criteria", "reason"}. None hvis uafgørbart. | [src](../../../core/services/research_orchestrator.py#L514) |
+| function | `_judge_quality` | `(run_id, query, report, gaps=…)` | Kør dommeren i en tråd, så event-loopet ikke blokeres. Fejler altid blødt. | [src](../../../core/services/research_orchestrator.py#L552) |
+| function | `_default_worker_sync` | `(*, task, run_id, skill_instructions, max_turns=…, budget_tokens=…)` | — | [src](../../../core/services/research_orchestrator.py#L584) |
+| function | `_run_worker` | `(worker_factory, *, task, run_id, skill_instructions, max_turns=…, budget_tokens=…)` | Kør én worker gennem factory'en. | [src](../../../core/services/research_orchestrator.py#L625) |
+| function | `stream_research_run` | `(*, message, original_query=…, session_id, visible_run_id=…, decision=…, visible_factory=…, worker_factory=…, orchestrator_enabled=…, **visible_kwargs)` | — | [src](../../../core/services/research_orchestrator.py#L651) |
+| class | `ResearchRecoverableError` | `` | Der er intet at syntetisere på — forælderen må tage sig af det. | [src](../../../core/services/research_orchestrator.py#L971) |
+| method | `ResearchRecoverableError.__init__` | `(self, run_id, reason, evidence_count=…)` | — | [src](../../../core/services/research_orchestrator.py#L979) |
+| function | `resume_research_run` | `(run_id, *, visible_run_id, worker_factory=…)` | Tag et afbrudt research-run op igen — kun de UAFSLUTTEDE spor. | [src](../../../core/services/research_orchestrator.py#L986) |
+| function | `research_enabled` | `()` | — | [src](../../../core/services/research_orchestrator.py#L1061) |
+
+## `core/services/research_prompt_context.py`
+_Request-scoped research instructions consumed by prompt assembly surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_PromptResearch` | `` | — | [src](../../../core/services/research_prompt_context.py#L13) |
+| function | `research_context` | `(policy, *, skill_instructions=…, evidence=…, clarification=…)` | — | [src](../../../core/services/research_prompt_context.py#L24) |
+| function | `research_prompt_section` | `()` | — | [src](../../../core/services/research_prompt_context.py#L43) |
+
+## `core/services/research_quality.py`
+_Deterministic, inspectable quality gates for research synthesis._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ResearchQualityResult` | `` | — | [src](../../../core/services/research_quality.py#L13) |
+| function | `evaluate_research_report` | `(report, sources, requested_facets, *, contradictions=…, requires_freshness=…, tool_calls=…, max_tool_calls=…)` | — | [src](../../../core/services/research_quality.py#L19) |
+
+## `core/services/research_router.py`
+_Conservative and explainable inline/orchestrated research routing._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_effort` | `(independent)` | Indsatsen for N uafhængige signaler — klippet til tabellens rækker. | [src](../../../core/services/research_router.py#L47) |
+| function | `classify_research` | `(message, *, attachment_count=…, policy=…)` | — | [src](../../../core/services/research_router.py#L52) |
+| function | `clarification_needed` | `(message)` | One conservative preflight question, or ``""`` when research can start. | [src](../../../core/services/research_router.py#L105) |
+| function | `requires_freshness` | `(message)` | Whether the query itself makes current, dated evidence mandatory. | [src](../../../core/services/research_router.py#L117) |
+
+## `core/services/research_store.py`
+_Durable SQLite state for research runs, tasks, sources, and steering._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ResearchStateError` | `` | — | [src](../../../core/services/research_store.py#L17) |
+| function | `_now` | `()` | — | [src](../../../core/services/research_store.py#L21) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/research_store.py#L25) |
+| function | `_row` | `(row)` | — | [src](../../../core/services/research_store.py#L63) |
+| function | `get_run` | `(run_id)` | — | [src](../../../core/services/research_store.py#L67) |
+| function | `create_run` | `(*, session_id, original_query, tier, decision=…)` | — | [src](../../../core/services/research_store.py#L73) |
+| function | `transition_run` | `(run_id, status, *, warning=…)` | — | [src](../../../core/services/research_store.py#L85) |
+| function | `bind_visible_run` | `(run_id, visible_run_id)` | — | [src](../../../core/services/research_store.py#L106) |
+| function | `create_tasks` | `(run_id, tasks)` | — | [src](../../../core/services/research_store.py#L112) |
+| function | `start_task` | `(task_id, *, agent_run_id=…)` | — | [src](../../../core/services/research_store.py#L126) |
+| function | `complete_task` | `(task_id, finding, *, status=…)` | — | [src](../../../core/services/research_store.py#L138) |
+| function | `list_tasks` | `(run_id)` | Alle spor i deres egen rækkefølge — også de uafsluttede. | [src](../../../core/services/research_store.py#L152) |
+| function | `unfinished_tasks` | `(run_id)` | De spor der IKKE blev færdige. Et genoptaget run må kun tage dem. | [src](../../../core/services/research_store.py#L163) |
+| function | `prepare_recovery` | `(run_id, *, warning)` | Gør et afbrudt research-run klar til at blive taget op igen. | [src](../../../core/services/research_store.py#L174) |
+| function | `advance_to_completed` | `(run_id, *, warning=…)` | Før runnet hele vejen til `completed` — ét trin ad gangen. | [src](../../../core/services/research_store.py#L204) |
+| function | `completed_task_count` | `(run_id)` | — | [src](../../../core/services/research_store.py#L224) |
+| function | `add_source` | `(run_id, source, *, task_id=…)` | — | [src](../../../core/services/research_store.py#L229) |
+| function | `add_steer` | `(run_id, message)` | — | [src](../../../core/services/research_store.py#L245) |
+| function | `consume_pending_steers` | `(run_id)` | — | [src](../../../core/services/research_store.py#L253) |
+| function | `list_sources` | `(run_id)` | — | [src](../../../core/services/research_store.py#L269) |
+| function | `source_count` | `(run_id)` | — | [src](../../../core/services/research_store.py#L279) |
+| function | `list_findings` | `(run_id)` | Parsede findings for et run (Fase B2), i track-rækkefølge. | [src](../../../core/services/research_store.py#L286) |
+| function | `record_tool_call` | `(run_id, tool_name, *, task_id=…)` | Tæl ét observeret værktøjskald i runnet (Fase A3). | [src](../../../core/services/research_store.py#L313) |
+| function | `tool_call_count` | `(run_id)` | — | [src](../../../core/services/research_store.py#L327) |
+| function | `active_for_session` | `(session_id)` | — | [src](../../../core/services/research_store.py#L334) |
+| function | `mark_stale_interrupted` | `(*, older_than_seconds=…)` | — | [src](../../../core/services/research_store.py#L345) |
+
+## `core/services/resonance_decay.py`
+_Resonance Decay — how emotional signals persist and fade over time._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Resonance` | `` | A single active resonance — an emotional signal persisting over time. | [src](../../../core/services/resonance_decay.py#L84) |
+| class | `ResonanceField` | `` | The sum of all active resonances — the emotional tail coloring now. | [src](../../../core/services/resonance_decay.py#L95) |
+| function | `_autonomy_enabled` | `()` | Check the generative autonomy killswitch. | [src](../../../core/services/resonance_decay.py#L121) |
+| function | `_hours_since` | `(iso_ts)` | Compute hours elapsed since an ISO timestamp. | [src](../../../core/services/resonance_decay.py#L132) |
+| function | `_apply_decay` | `(resonance, hours)` | Apply exponential decay to a resonance. | [src](../../../core/services/resonance_decay.py#L142) |
+| function | `_prune_resonances` | `()` | Remove resonances below threshold and cap at max count. | [src](../../../core/services/resonance_decay.py#L151) |
+| function | `_scan_for_new_resonances` | `()` | Scan recent signal/chord history for new resonances to register. | [src](../../../core/services/resonance_decay.py#L173) |
+| function | `_direction_to_family` | `(direction)` | Map a pressure direction to its dominant signal family. | [src](../../../core/services/resonance_decay.py#L260) |
+| function | `_compute_field_quality` | `(resonances)` | Compute a qualitative description of the resonance field. | [src](../../../core/services/resonance_decay.py#L275) |
+| function | `assess_resonance_field` | `()` | Assess the current resonance field — all active emotional tails. | [src](../../../core/services/resonance_decay.py#L316) |
+| function | `get_resonance_line` | `(db_conn=…)` | Convenience: compute resonance field and format for prompt. | [src](../../../core/services/resonance_decay.py#L378) |
+| function | `get_active_resonance_count` | `()` | Return the number of currently active resonances (for debugging). | [src](../../../core/services/resonance_decay.py#L399) |
+| function | `clear_resonances` | `()` | Clear all active resonances (for testing). | [src](../../../core/services/resonance_decay.py#L404) |
+| function | `build_resonance_decay_surface` | `()` | — | [src](../../../core/services/resonance_decay.py#L410) |
+| function | `_emit_decay_event` | `(signal_id, half_life)` | — | [src](../../../core/services/resonance_decay.py#L419) |
+
 ## `core/services/retention.py`
 _Retention-sweep — bremser ubegrænset vækst på høj-volumen tabeller._
 
@@ -395,125 +509,4 @@ _Transactional, owner-scoped reconciliation of a pause outbox entry._
 | function | `_project_locked` | `(conn, intent, claims, routine, key, authority_valid)` | — | [src](../../../core/services/routine_pause_reconciliation.py#L35) |
 | function | `reconcile_committed` | `(approval_id)` | Recover a committed source-bound event using current database authority. | [src](../../../core/services/routine_pause_reconciliation.py#L84) |
 | function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L120) |
-
-## `core/services/routine_pause_run_scope.py`
-_Capture the authenticated session instance before a pause-producing run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RunScope` | `` | — | [src](../../../core/services/routine_pause_run_scope.py#L20) |
-| function | `capture` | `(session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L31) |
-| function | `enabled` | `()` | — | [src](../../../core/services/routine_pause_run_scope.py#L41) |
-| function | `capture_if_enabled` | `(session_id)` | Leave legacy runs untouched unless both opt-in flags are explicitly true. | [src](../../../core/services/routine_pause_run_scope.py#L57) |
-| function | `verify` | `(conn, scope, claims, session_id)` | — | [src](../../../core/services/routine_pause_run_scope.py#L65) |
-| function | `wrap` | `(source, scope)` | Carry a captured scope only while the native direct stream is running. | [src](../../../core/services/routine_pause_run_scope.py#L76) |
-
-## `core/services/routine_pause_transaction.py`
-_Unexposed, default-OFF SQLite pilot for one immutable pause decision._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_enable_writer` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L47) |
-| function | `_install_writer_barrier` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L55) |
-| class | `_PauseConnection` | `` | Dedicated, unpooled connection whose writer capability is not reused. | [src](../../../core/services/routine_pause_transaction.py#L66) |
-| function | `_connect` | `()` | — | [src](../../../core/services/routine_pause_transaction.py#L70) |
-| function | `_verify_schema` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L77) |
-| function | `install` | `()` | Install the immutable store after the generation migration, with workers stopped. | [src](../../../core/services/routine_pause_transaction.py#L114) |
-| function | `_claims` | `()` | — | [src](../../../core/services/routine_pause_transaction.py#L165) |
-| function | `_authority` | `(conn, claims, session_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L187) |
-| function | `_routine` | `(conn, claims, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L216) |
-| function | `_prepare_locked` | `(conn, claims, session_id, routine_id, epoch)` | — | [src](../../../core/services/routine_pause_transaction.py#L241) |
-| function | `prepare` | `(session_id, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L257) |
-| function | `_source_matches` | `(conn, binding, workspace)` | — | [src](../../../core/services/routine_pause_transaction.py#L267) |
-| function | `_check_bound_source` | `(conn, intent, *, required=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L281) |
-| function | `_event_mac` | `(key, intent, event)` | — | [src](../../../core/services/routine_pause_transaction.py#L289) |
-| function | `verify_event_provenance` | `(conn, intent, event, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L300) |
-| function | `_denial_mac` | `(key, intent)` | — | [src](../../../core/services/routine_pause_transaction.py#L306) |
-| function | `_verify_denial` | `(conn, intent, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L314) |
-| function | `_verify_pause_home` | `(conn, claims, session_id, row, key, *, expected_domain=…, require_booking=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L323) |
-| function | `prepare_from_tool` | `(routine_id, *, expected_tool=…, expected_version=…)` | Create one private intention for an authenticated native Chat/Code tool call. | [src](../../../core/services/routine_pause_transaction.py#L335) |
-| function | `read_surface` | `(surface_id, *, require_source=…)` | Rebuild the fixed approval view from its server-owned immutable row. | [src](../../../core/services/routine_pause_transaction.py#L441) |
-| function | `read_surface_for_message` | `(session_id, message_id)` | Resolve a persisted message only through the server-owned binding. | [src](../../../core/services/routine_pause_transaction.py#L488) |
-| function | `has_live_tool_surface` | `(*, session_id, run_id, call_id)` | Verify a producer binding without releasing its approval identifier. | [src](../../../core/services/routine_pause_transaction.py#L500) |
-| function | `decide` | `(approval_id, *, approved, revision, require_source=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L535) |
-
-## `core/services/routine_run_recorder.py`
-_Session-neutral append-only recorder for observable Routine run events._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RoutineRunRecorder` | `` | — | [src](../../../core/services/routine_run_recorder.py#L9) |
-| method | `RoutineRunRecorder.append` | `(self, run_id, *, kind, payload, terminal=…, event_id=…, generation=…)` | — | [src](../../../core/services/routine_run_recorder.py#L10) |
-| method | `RoutineRunRecorder.list` | `(self, run_id, *, decrypt_for=…)` | — | [src](../../../core/services/routine_run_recorder.py#L24) |
-
-## `core/services/routine_scheduler.py`
-_Tidsstyring for Rutiner — én scheduler for ALLE brugere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_til_dt` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L59) |
-| function | `_positivt_tal` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L70) |
-| function | `_parse_cron_felt` | `(felt, lo, hi, *, soendag_syv=…)` | Parse ét standard cron-felt (*, */n, a, a-b, a-b/n, komma-liste). | [src](../../../core/services/routine_scheduler.py#L82) |
-| function | `_seneste_cron_forekomst` | `(expr, *, now)` | Seneste forekomst af et 5-felters UTC-cron-udtryk på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L119) |
-| function | `_seneste_forekomst` | `(config, *, anchor, now)` | Den seneste planlagte forekomst der ligger på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L169) |
-| function | `_service` | `()` | — | [src](../../../core/services/routine_scheduler.py#L222) |
-| function | `fire_due` | `(*, now=…)` | Læg et run i kø for hver rutine hvis forekomst er passeret. | [src](../../../core/services/routine_scheduler.py#L231) |
-
-## `core/services/routine_scoped_mutation.py`
-_Server-owned owner+home mutation guard verified inside a dedicated BEGIN IMMEDIATE transaction._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ScopedMutationGuard` | `` | Opaque internal server capability for native owner-scoped routine mutations. | [src](../../../core/services/routine_scoped_mutation.py#L24) |
-| function | `require_guard_token` | `(guard)` | — | [src](../../../core/services/routine_scoped_mutation.py#L36) |
-| function | `capture_owner_authority` | `()` | Capture verified owner-only principal and exact Chat/Code scope from server context. | [src](../../../core/services/routine_scoped_mutation.py#L42) |
-| function | `capture_owner_mutation_guard` | `(view, *, expected_version=…, expected_status=…)` | Build a server-owned mutation guard bound to the resolved routine and current home. | [src](../../../core/services/routine_scoped_mutation.py#L67) |
-| function | `read_user_key_on_conn` | `(conn, owner_user_id)` | Read the existing headless user key directly through the active writer connection. | [src](../../../core/services/routine_scoped_mutation.py#L107) |
-| function | `verify_booked_home_on_conn` | `(conn, *, owner_user_id, workspace, session_id, row, key, expected_domain=…, require_booking=…)` | Verify session and encrypted booking metadata strictly on the given transaction connection. | [src](../../../core/services/routine_scoped_mutation.py#L122) |
-| function | `verify_update_changes` | `(guard, changes)` | Ensure a guarded definition update preserves home and increments booking revision by 1. | [src](../../../core/services/routine_scoped_mutation.py#L182) |
-| function | `verify_in_transaction` | `(conn, row, guard)` | Re-verify durable owner role, exact home, version, status, and booking revision under BEGIN IMMEDIATE. | [src](../../../core/services/routine_scoped_mutation.py#L202) |
-
-## `core/services/routine_service.py`
-_Authorized lifecycle service for versioned Routine definitions and runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `StaleRoutineVersion` | `` | An edit lost the optimistic version race. | [src](../../../core/services/routine_service.py#L23) |
-| class | `InvalidRoutineTransition` | `` | A requested lifecycle transition is not valid from the current state. | [src](../../../core/services/routine_service.py#L27) |
-| class | `RoutineView` | `` | — | [src](../../../core/services/routine_service.py#L32) |
-| method | `RoutineView.id` | `(self)` | — | [src](../../../core/services/routine_service.py#L57) |
-| class | `RunView` | `` | — | [src](../../../core/services/routine_service.py#L62) |
-| function | `_routine_view` | `(row)` | — | [src](../../../core/services/routine_service.py#L107) |
-| function | `_som_tekst` | `(value)` | Gør et gemt resultat til tekst. | [src](../../../core/services/routine_service.py#L134) |
-| function | `_run_view` | `(row)` | — | [src](../../../core/services/routine_service.py#L149) |
-| function | `_command_values` | `(command)` | — | [src](../../../core/services/routine_service.py#L168) |
-| function | `_apply_classification` | `(values)` | Validér oprettelsens valg og læg den udledte klassifikation i policy'en. | [src](../../../core/services/routine_service.py#L175) |
-| class | `RoutineService` | `` | — | [src](../../../core/services/routine_service.py#L199) |
-| method | `RoutineService.__init__` | `(self, principal=…)` | — | [src](../../../core/services/routine_service.py#L200) |
-| method | `RoutineService._actor` | `(self, supplied=…)` | — | [src](../../../core/services/routine_service.py#L203) |
-| method | `RoutineService._actor_and_rest` | `(self, args)` | — | [src](../../../core/services/routine_service.py#L209) |
-| method | `RoutineService._project` | `(view, event_type)` | — | [src](../../../core/services/routine_service.py#L215) |
-| method | `RoutineService.create_and_activate` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L225) |
-| method | `RoutineService.create_proposal` | `(self, principal, *, for_owner, command)` | — | [src](../../../core/services/routine_service.py#L276) |
-| method | `RoutineService.get` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L302) |
-| method | `RoutineService.update` | `(self, *args, expected_version=…, patch=…, reactivate=…, expected_status=…, mutation_guard=…, **changes)` | — | [src](../../../core/services/routine_service.py#L314) |
-| method | `RoutineService._transition` | `(self, operation, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L368) |
-| method | `RoutineService.pause` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L419) |
-| method | `RoutineService.resume` | `(self, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L422) |
-| method | `RoutineService.archive` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L435) |
-| method | `RoutineService.restore` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L438) |
-| method | `RoutineService.stop` | `(self, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L441) |
-| method | `RoutineService.restart` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L495) |
-| method | `RoutineService.delete` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L519) |
-| method | `RoutineService.enqueue_run` | `(self, *args, trigger_key, execution_context=…)` | — | [src](../../../core/services/routine_service.py#L534) |
-| method | `RoutineService.get_run` | `(self, *args, decrypt=…)` | — | [src](../../../core/services/routine_service.py#L556) |
-| method | `RoutineService.cancel_run` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L568) |
-| method | `RoutineService.list` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L587) |
-| method | `RoutineService.list_runs` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L597) |
-| method | `RoutineService.get_run_activation` | `(self, *args)` | Ventegrund/claim for et uafsluttet run; ``None`` når der ingen er. | [src](../../../core/services/routine_service.py#L616) |
-| method | `RoutineService.list_run_events` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L630) |
-| method | `RoutineService.get_inbox_defaults` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L643) |
-| method | `RoutineService.set_inbox_defaults` | `(self, policy, *args)` | — | [src](../../../core/services/routine_service.py#L649) |
-| method | `RoutineService.get_redacted_diagnostic` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L659) |
-| method | `RoutineService.archive_stopped_before` | `(self, *, now=…)` | — | [src](../../../core/services/routine_service.py#L682) |
 

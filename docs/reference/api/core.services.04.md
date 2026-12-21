@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/autonomous_frame_relay.py`
+_Shared frame-log lifecycle for autonomous visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AutonomousFrameRelay` | `` | Publish one autonomous run to the authoritative v2 frame log. | [src](../../../core/services/autonomous_frame_relay.py#L8) |
+| method | `AutonomousFrameRelay.register` | `(self)` | — | [src](../../../core/services/autonomous_frame_relay.py#L22) |
+| method | `AutonomousFrameRelay.publish` | `(self, frame)` | — | [src](../../../core/services/autonomous_frame_relay.py#L34) |
+| method | `AutonomousFrameRelay.finish` | `(self)` | — | [src](../../../core/services/autonomous_frame_relay.py#L53) |
+
 ## `core/services/autonomous_goals.py`
 _Autonomous goals — persistent top-level goals with decomposition._
 
@@ -337,7 +347,16 @@ _Et faerdigt baggrundsjob melder sig selv — i inboxen, eller med en vaekning._
 | function | `_varighed` | `(sekunder)` | — | [src](../../../core/services/baggrundsjob_vagt.py#L104) |
 | function | `beskedtekst` | `(job)` | Én linje der kan staa alene i en inbox. Udfaldet FOERST — det er det der | [src](../../../core/services/baggrundsjob_vagt.py#L118) |
 | function | `_meld` | `(job)` | Levér meldingen. Returnerer (leveret, hvordan). | [src](../../../core/services/baggrundsjob_vagt.py#L140) |
-| function | `tick_baggrundsjob_vagt` | `(*, trigger=…, last_visible_at=…)` | Kadence-producer: meld hvert nyligt afsluttet baggrundsjob ÉN gang. | [src](../../../core/services/baggrundsjob_vagt.py#L219) |
+| function | `tick_baggrundsjob_vagt` | `(*, trigger=…, last_visible_at=…)` | Kadence-producer: meld hvert nyligt afsluttet baggrundsjob ÉN gang. | [src](../../../core/services/baggrundsjob_vagt.py#L224) |
+
+## `core/services/baggrundsjob_vagt_inbox_adapter.py`
+_Inbox-adapter for `baggrundsjob_vagt`-vækninger (baggrundsjob færdigt)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_occurrence` | `(job_id, exit_code)` | — | [src](../../../core/services/baggrundsjob_vagt_inbox_adapter.py#L17) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/baggrundsjob_vagt_inbox_adapter.py#L21) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/baggrundsjob_vagt_inbox_adapter.py#L32) |
 
 ## `core/services/bash_sandbox.py`
 _bwrap-indespærring om én bash-kommando. SLUKKET som standard._
@@ -577,23 +596,4 @@ _Embedding-matricen for `jarvis_brain`, holdt i hukommelsen mellem søgninger._
 | function | `cosinus` | `(noegler, qv)` | Cosinus mellem `qv` og hver nøgle, i samme rækkefølge som `noegler`. | [src](../../../core/services/brain_vector_cache.py#L100) |
 | function | `_nulstil_hvis_anden_db` | `()` | Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L145) |
 | function | `_hent_ind` | `(mangler, dim)` | Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L158) |
-
-## `core/services/bridge_presence.py`
-_Cross-proces bro-tilstedeværelse via shared_cache (samme mønster som central_xproc)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `publish` | `(bridges)` | Publicér denne proces' bro-registry-snapshot (kaldes ved register/unregister/dispatch). | [src](../../../core/services/bridge_presence.py#L25) |
-| function | `all_presence` | `()` | Bro-tilstedeværelse fra ALLE processer → {user_id: {process, client, capabilities, ...}}. | [src](../../../core/services/bridge_presence.py#L40) |
-| function | `process_for_user` | `(user_id)` | Hvilken proces holder en levende bro for user_id? None hvis ingen. | [src](../../../core/services/bridge_presence.py#L59) |
-
-## `core/services/bro_broker.py`
-_Bro-broker — owner-styret skift mellem aktive bro-forbindelser (spec §6.6)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `summarize_tool_result_for_server` | `(tool_name, result, *, max_error_chars=…)` | Filtrér et code-mode tool-resultat så KUN metadata/summary krydser til | [src](../../../core/services/bro_broker.py#L31) |
-| function | `_active_user_ids` | `()` | user_id'er med en aktiv bro (process-local registry). | [src](../../../core/services/bro_broker.py#L70) |
-| function | `list_active_bros` | `()` | Alle brugere med en aktiv bro lige nu. | [src](../../../core/services/bro_broker.py#L79) |
-| function | `switch` | `(target_user, *, requester_session, now=…)` | Skift requester-sessionen til target-brugerens bro — kræver gyldig override. | [src](../../../core/services/bro_broker.py#L84) |
 

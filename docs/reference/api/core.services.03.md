@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/agentic_working_conclusions.py`
+_Durable working conclusions for interrupted agentic runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L13) |
+| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_working_conclusions.py#L20) |
+| function | `_restricted` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L27) |
+| function | `update_working_conclusion` | `(*, run_id, session_id, user_message, round_index, observation=…, next_step=…)` | — | [src](../../../core/services/agentic_working_conclusions.py#L34) |
+| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L62) |
+| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L73) |
+| function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L80) |
+| function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L97) |
+
 ## `core/services/agents.py`
 _Agents-cluster — gør multi-agent-systemerne synlige i Den Intelligente Central: agent-pool_
 
@@ -586,14 +600,4 @@ _Automation DSL — declarative triggers → actions._
 | function | `tick` | `(_seconds=…)` | Heartbeat hook — expire due automations, no other side-effects here. | [src](../../../core/services/automation_dsl.py#L222) |
 | function | `build_automation_dsl_surface` | `()` | — | [src](../../../core/services/automation_dsl.py#L228) |
 | function | `_emit_automation_dsl_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/automation_dsl.py#L257) |
-
-## `core/services/autonomous_frame_relay.py`
-_Shared frame-log lifecycle for autonomous visible runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `AutonomousFrameRelay` | `` | Publish one autonomous run to the authoritative v2 frame log. | [src](../../../core/services/autonomous_frame_relay.py#L8) |
-| method | `AutonomousFrameRelay.register` | `(self)` | — | [src](../../../core/services/autonomous_frame_relay.py#L22) |
-| method | `AutonomousFrameRelay.publish` | `(self, frame)` | — | [src](../../../core/services/autonomous_frame_relay.py#L34) |
-| method | `AutonomousFrameRelay.finish` | `(self)` | — | [src](../../../core/services/autonomous_frame_relay.py#L53) |
 

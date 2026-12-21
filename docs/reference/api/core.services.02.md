@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/agent_integration_policy.py`
+_Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L58) |
+| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L69) |
+| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L105) |
+| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L109) |
+| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L113) |
+| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L175) |
+| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L196) |
+| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L207) |
+
 ## `core/services/agent_loop_core.py`
 _Agentens model-/vaerktoejsloekke som ren logik (agent-contract-v1 C6, spec 12.1)._
 
@@ -48,10 +62,10 @@ _En besked til et barn maa ikke fryse foraelderens tur — Fase 6._
 | function | `_completion_besked` | `(agent_id, resultat, vurdering=…)` | Den tekst der leveres naar baggrundsbarnet lander. | [src](../../../core/services/agent_message_receipt.py#L46) |
 | function | `_foraelder_session` | `(agent_id)` | Den samtale der startede barnet, fra barnets egen kontekst — eller "". | [src](../../../core/services/agent_message_receipt.py#L65) |
 | function | `_book_completion_wakeup` | `(agent_id, resultat, vurdering=…)` | LEVER baggrundsbarnets sene svar med det samme — uden 60-sekunders-gulvet. | [src](../../../core/services/agent_message_receipt.py#L80) |
-| function | `send_med_kvittering` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, taalmodighed_s=…)` | Send beskeden, vent kort, og giv enten svaret eller en kvittering. | [src](../../../core/services/agent_message_receipt.py#L179) |
-| function | `_koer_med_taalmodighed` | `(agent_id, udfoer, taalmodighed_s, efterbehandling=…)` | Kør barnet i en tråd med forælderens kontekst; svar eller kvittér. | [src](../../../core/services/agent_message_receipt.py#L203) |
-| function | `kvittering` | `(agent_id, *, taalmodighed_s=…)` | Hvad der er ACCEPTERET — ikke hvad der blev svaret. | [src](../../../core/services/agent_message_receipt.py#L278) |
-| function | `spawn_med_kvittering` | `(*, taalmodighed_s=…, efterbehandling=…, **spawn_kwargs)` | Spawn en agent, vent kort, returner enten resultat eller kvittering. | [src](../../../core/services/agent_message_receipt.py#L297) |
+| function | `send_med_kvittering` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, taalmodighed_s=…)` | Send beskeden, vent kort, og giv enten svaret eller en kvittering. | [src](../../../core/services/agent_message_receipt.py#L185) |
+| function | `_koer_med_taalmodighed` | `(agent_id, udfoer, taalmodighed_s, efterbehandling=…)` | Kør barnet i en tråd med forælderens kontekst; svar eller kvittér. | [src](../../../core/services/agent_message_receipt.py#L209) |
+| function | `kvittering` | `(agent_id, *, taalmodighed_s=…)` | Hvad der er ACCEPTERET — ikke hvad der blev svaret. | [src](../../../core/services/agent_message_receipt.py#L284) |
+| function | `spawn_med_kvittering` | `(*, taalmodighed_s=…, efterbehandling=…, **spawn_kwargs)` | Spawn en agent, vent kort, returner enten resultat eller kvittering. | [src](../../../core/services/agent_message_receipt.py#L303) |
 
 ## `core/services/agent_model_fitness.py`
 _Er denne model egnet til agent-arbejde? Svaret bygger på MÅLINGER._
@@ -754,18 +768,4 @@ _Small durable cache for read-only agentic tool results._
 | function | `get_cached_result` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L121) |
 | function | `store_result` | `(*, tool_name, arguments, result_text, status)` | — | [src](../../../core/services/agentic_tool_cache.py#L135) |
 | function | `build_agentic_tool_cache_surface` | `()` | Mission Control-surface: hvad ligger der i cachen, og hvad er forældet? | [src](../../../core/services/agentic_tool_cache.py#L161) |
-
-## `core/services/agentic_working_conclusions.py`
-_Durable working conclusions for interrupted agentic runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L13) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_working_conclusions.py#L20) |
-| function | `_restricted` | `()` | — | [src](../../../core/services/agentic_working_conclusions.py#L27) |
-| function | `update_working_conclusion` | `(*, run_id, session_id, user_message, round_index, observation=…, next_step=…)` | — | [src](../../../core/services/agentic_working_conclusions.py#L34) |
-| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L62) |
-| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L73) |
-| function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L80) |
-| function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L97) |
 

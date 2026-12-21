@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dreaming_session.py`
+_D4 — Dreaming Session: dedicated full-model session during prolonged idle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/dreaming_session.py#L32) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/dreaming_session.py#L36) |
+| function | `_save_state` | `(data)` | — | [src](../../../core/services/dreaming_session.py#L51) |
+| function | `_check_triggers` | `()` | Check if the dreaming session should fire. | [src](../../../core/services/dreaming_session.py#L62) |
+| function | `_collect_dream_material` | `()` | Collect all dream infrastructure output for the prompt. | [src](../../../core/services/dreaming_session.py#L101) |
+| function | `_conf` | `(value, default=…)` | Confidence som float — carry-over bærer historisk BÅDE ``0.8`` og ``"0.8"``. | [src](../../../core/services/dreaming_session.py#L209) |
+| function | `_build_dream_prompt` | `(material)` | Build the full dream prompt from collected material. | [src](../../../core/services/dreaming_session.py#L224) |
+| function | `_registrer_dream_i_indbakken` | `(session_id, content_keys)` | Læg drømmesessionen i indbakken som en SYNLIG, ikke-gatende post. | [src](../../../core/services/dreaming_session.py#L330) |
+| function | `_record_session` | `(material, dream_prompt_preview)` | Record the dream session metadata and return the session identifier. | [src](../../../core/services/dreaming_session.py#L366) |
+| function | `trigger_dream_session` | `()` | Check triggers and fire a dream session if conditions are met. | [src](../../../core/services/dreaming_session.py#L392) |
+| function | `list_dream_sessions` | `(*, limit=…)` | List recent dream session records. | [src](../../../core/services/dreaming_session.py#L466) |
+| function | `build_dreaming_session_surface` | `()` | Build Mission Control surface for the dreaming session module. | [src](../../../core/services/dreaming_session.py#L472) |
+
+## `core/services/drive_arbitration_engine.py`
+_Desire/value arbitration as a compact drive system._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `arbitrate_drives` | `(*, user_message=…, context=…)` | — | [src](../../../core/services/drive_arbitration_engine.py#L14) |
+| function | `build_drive_arbitration_surface` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L56) |
+| function | `build_drive_arbitration_prompt_section` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L69) |
+| function | `_policy_for_top` | `(top)` | — | [src](../../../core/services/drive_arbitration_engine.py#L84) |
+
 ## `core/services/edit_checkpoint.py`
 _Git-checkpoint pr. redigeringsrunde — en dårlig runde kan rulles tilbage samlet._
 
@@ -611,48 +639,4 @@ _Validation helpers for receipts stored in the existing event source._
 | function | `validate_dispatched_completed_receipt` | `(connect, call_id, operation_key, *, run_id, tool_name=…)` | Return the one ``tool.completed`` event proving a dispatched call finished. | [src](../../../core/services/execution_receipts.py#L86) |
 | function | `parse_scope` | `(raw_scope)` | Parse a ledger operation scope without inventing missing authority. | [src](../../../core/services/execution_receipts.py#L198) |
 | function | `same_authority` | `(left, right)` | Owner/workspace/world/mandate must all be explicit and identical. | [src](../../../core/services/execution_receipts.py#L209) |
-
-## `core/services/execution_reconciliation.py`
-_Authorized reconciliation for execution-ledger operations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ReconciliationEvidens` | `` | Explicit target, verifier receipt, conclusion, and policy evidence. | [src](../../../core/services/execution_reconciliation.py#L27) |
-| function | `_publish_reconciled_event` | `(*, run_id, operation_key, call_id, receipt_id, verified_by, fra_tilstand, til_tilstand, settled)` | Best-effort notification to Mission Control/lineage; never a proof source. | [src](../../../core/services/execution_reconciliation.py#L87) |
-| function | `_ensure_transitions` | `(conn)` | Create the append-only transition history if it is absent. | [src](../../../core/services/execution_reconciliation.py#L117) |
-| function | `reconciliation_historik` | `(run_id, operation_key=…)` | Return append-only reconciliation transitions for Mission Control. | [src](../../../core/services/execution_reconciliation.py#L138) |
-| function | `_evidence_values` | `(evidens, ny_tilstand)` | — | [src](../../../core/services/execution_reconciliation.py#L169) |
-| function | `_validate_request` | `(operation_key, values)` | — | [src](../../../core/services/execution_reconciliation.py#L197) |
-| function | `afklar_operation` | `(run_id, operation_key, *, evidens, ny_tilstand=…)` | Reconcile one unresolved call from an explicitly authorized verifier. | [src](../../../core/services/execution_reconciliation.py#L226) |
-| function | `_valider_dispatched_evidens` | `(connect, *, run_id, operation_key, call_id, target_scope_raw, tool_name, requested_conclusion=…)` | Validate durable ``tool.completed`` evidence for one dispatched call. | [src](../../../core/services/execution_reconciliation.py#L378) |
-| function | `afklar_dispatched_operation` | `(run_id, operation_key, *, call_id, verified_by, konklusion=…, detalje=…)` | Evidence-gated settlement/abandon path for ONE hanging ``dispatched`` call. | [src](../../../core/services/execution_reconciliation.py#L427) |
-| function | `_extract_reconciliation_evidence` | `(raw_result)` | Return structured ``reconciliation_evidence`` from a tool result, if any. | [src](../../../core/services/execution_reconciliation.py#L565) |
-| function | `anvend_verifier_reconciliation` | `(run_id, verifier_call_id, verifier_operation_key, raw_result, *, verified_by=…)` | Production hook: apply verifier ``reconciliation_evidence`` via :func:`afklar_operation`. | [src](../../../core/services/execution_reconciliation.py#L591) |
-| function | `_index_tool_completed_events` | `(conn, run_ids, dispatched_keys)` | Single-pass index over ``tool.completed`` events for the candidate batch. | [src](../../../core/services/execution_reconciliation.py#L635) |
-| function | `reconcile_uafklarede_kald` | `(*, limit=…, min_alder_s=…, dry_run=…, verified_by=…)` | Bounded, per-row production reconciliation sweep for unresolved ledger calls. | [src](../../../core/services/execution_reconciliation.py#L678) |
-
-## `core/services/executive_contradiction_signal_tracking.py`
-_Executive-contradiction signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_executive_contradiction_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L40) |
-| function | `refresh_runtime_executive_contradiction_signal_statuses` | `()` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L66) |
-| function | `build_runtime_executive_contradiction_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L70) |
-| function | `_extract_executive_contradiction_candidates` | `(*, run_id)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L74) |
-| function | `_with_runtime_view` | `(persisted, signal)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L259) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L278) |
-| function | `_executive_contradiction_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L311) |
-| function | `_surface_pressure_default` | `(*, control_type, status)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L357) |
-| function | `_pressure` | `(*, opposition_status, has_open_loop, has_active_review, state_pressure, tension_type)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L367) |
-| function | `_grounding_mode` | `(*, has_private_state, has_tension)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L382) |
-| function | `_target_text` | `(*items, fallback)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L392) |
-| function | `_title_suffix` | `(domain_key)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L403) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L407) |
-| function | `_canonical_segment` | `(value, *, index)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L414) |
-| function | `_anchor` | `(item)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L421) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L427) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L439) |
-| function | `_value` | `(*values, default=…)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L451) |
-| function | `_slug` | `(value)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L459) |
 

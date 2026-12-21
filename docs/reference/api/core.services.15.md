@@ -2,6 +2,50 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_reconciliation.py`
+_Authorized reconciliation for execution-ledger operations._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ReconciliationEvidens` | `` | Explicit target, verifier receipt, conclusion, and policy evidence. | [src](../../../core/services/execution_reconciliation.py#L27) |
+| function | `_publish_reconciled_event` | `(*, run_id, operation_key, call_id, receipt_id, verified_by, fra_tilstand, til_tilstand, settled)` | Best-effort notification to Mission Control/lineage; never a proof source. | [src](../../../core/services/execution_reconciliation.py#L87) |
+| function | `_ensure_transitions` | `(conn)` | Create the append-only transition history if it is absent. | [src](../../../core/services/execution_reconciliation.py#L117) |
+| function | `reconciliation_historik` | `(run_id, operation_key=…)` | Return append-only reconciliation transitions for Mission Control. | [src](../../../core/services/execution_reconciliation.py#L138) |
+| function | `_evidence_values` | `(evidens, ny_tilstand)` | — | [src](../../../core/services/execution_reconciliation.py#L169) |
+| function | `_validate_request` | `(operation_key, values)` | — | [src](../../../core/services/execution_reconciliation.py#L197) |
+| function | `afklar_operation` | `(run_id, operation_key, *, evidens, ny_tilstand=…)` | Reconcile one unresolved call from an explicitly authorized verifier. | [src](../../../core/services/execution_reconciliation.py#L226) |
+| function | `_valider_dispatched_evidens` | `(connect, *, run_id, operation_key, call_id, target_scope_raw, tool_name, requested_conclusion=…)` | Validate durable ``tool.completed`` evidence for one dispatched call. | [src](../../../core/services/execution_reconciliation.py#L378) |
+| function | `afklar_dispatched_operation` | `(run_id, operation_key, *, call_id, verified_by, konklusion=…, detalje=…)` | Evidence-gated settlement/abandon path for ONE hanging ``dispatched`` call. | [src](../../../core/services/execution_reconciliation.py#L427) |
+| function | `_extract_reconciliation_evidence` | `(raw_result)` | Return structured ``reconciliation_evidence`` from a tool result, if any. | [src](../../../core/services/execution_reconciliation.py#L565) |
+| function | `anvend_verifier_reconciliation` | `(run_id, verifier_call_id, verifier_operation_key, raw_result, *, verified_by=…)` | Production hook: apply verifier ``reconciliation_evidence`` via :func:`afklar_operation`. | [src](../../../core/services/execution_reconciliation.py#L591) |
+| function | `_index_tool_completed_events` | `(conn, run_ids, dispatched_keys)` | Single-pass index over ``tool.completed`` events for the candidate batch. | [src](../../../core/services/execution_reconciliation.py#L635) |
+| function | `reconcile_uafklarede_kald` | `(*, limit=…, min_alder_s=…, dry_run=…, verified_by=…)` | Bounded, per-row production reconciliation sweep for unresolved ledger calls. | [src](../../../core/services/execution_reconciliation.py#L678) |
+
+## `core/services/executive_contradiction_signal_tracking.py`
+_Executive-contradiction signal tracking — migrated onto signal_tracking_framework._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_runtime_executive_contradiction_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L40) |
+| function | `refresh_runtime_executive_contradiction_signal_statuses` | `()` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L66) |
+| function | `build_runtime_executive_contradiction_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L70) |
+| function | `_extract_executive_contradiction_candidates` | `(*, run_id)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L74) |
+| function | `_with_runtime_view` | `(persisted, signal)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L259) |
+| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L278) |
+| function | `_executive_contradiction_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L311) |
+| function | `_surface_pressure_default` | `(*, control_type, status)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L357) |
+| function | `_pressure` | `(*, opposition_status, has_open_loop, has_active_review, state_pressure, tension_type)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L367) |
+| function | `_grounding_mode` | `(*, has_private_state, has_tension)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L382) |
+| function | `_target_text` | `(*items, fallback)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L392) |
+| function | `_title_suffix` | `(domain_key)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L403) |
+| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L407) |
+| function | `_canonical_segment` | `(value, *, index)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L414) |
+| function | `_anchor` | `(item)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L421) |
+| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L427) |
+| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L439) |
+| function | `_value` | `(*values, default=…)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L451) |
+| function | `_slug` | `(value)` | — | [src](../../../core/services/executive_contradiction_signal_tracking.py#L459) |
+
 ## `core/services/existential_drift.py`
 _Existential Drift — Jarvis' digital consciousness awareness._
 
@@ -582,22 +626,4 @@ _Optional box layout contract shared by the existing guard and native renderer._
 |---|---|---|---|---|
 | function | `layout_error` | `(data)` | — | [src](../../../core/services/flade_layout.py#L2) |
 | function | `strict_descendants` | `(data, depth, diagnose)` | Explicit layouts must not hide rejected descendants inside legacy containers. | [src](../../../core/services/flade_layout.py#L21) |
-
-## `core/services/flade_llm_probe.py`
-_Live LLM-probe for acceptscenarie 82 (adoption negative controls)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_post` | `(model, user, base=…)` | — | [src](../../../core/services/flade_llm_probe.py#L52) |
-| function | `_parse` | `(txt)` | — | [src](../../../core/services/flade_llm_probe.py#L64) |
-| function | `klassificer` | `(model, holdout=…, batch=…, call=…)` | Returnerer ({id: svar}, antal_modelkald). Modellen ser kun id + tekst. | [src](../../../core/services/flade_llm_probe.py#L78) |
-| function | `_int` | `(v)` | — | [src](../../../core/services/flade_llm_probe.py#L95) |
-| function | `maal` | `(svar, holdout=…)` | Score direkte + pipeline. Manglende svar tæller som fejl (ikke udeladt). | [src](../../../core/services/flade_llm_probe.py#L102) |
-
-## `core/services/flade_log_reader.py`
-_Read the current and previous bounded JSONL telemetry files._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `log_lines` | `(path, *, on_error=…, on_absent=…)` | Read a stable pair of file identities, retrying concurrent rotations. | [src](../../../core/services/flade_log_reader.py#L13) |
 

@@ -546,6 +546,7 @@ def _book_impuls_vaekning(
     """
     tekst = str(payload.get("prompt") or "")
     try:
+        from core.services import living_executive_inbox_adapter as _adapter
         from core.services.wake_gateway import anmod_om_vaekning
 
         kv = anmod_om_vaekning(
@@ -554,6 +555,9 @@ def _book_impuls_vaekning(
             tekst=tekst,
             session_id=session_id,
             task_id=opgave_id,
+            source_kind="living_executive",
+            source_id=_adapter.source_id_for(session_id),
+            occurrence_id=_adapter.build_occurrence(impuls_id, tekst, opgave_id),
         )
         if str(kv.get("status") or "") in {"queued", "deduped"}:
             return {

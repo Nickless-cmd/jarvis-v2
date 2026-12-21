@@ -2,6 +2,56 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_prompt_section.py`
+_Prompt section formatter for the unified inbox (bounded, read-only)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Candidate` | `` | — | [src](../../../core/services/inbox_prompt_section.py#L37) |
+| class | `_SectionSummary` | `` | — | [src](../../../core/services/inbox_prompt_section.py#L49) |
+| function | `_bruger_id` | `()` | Return the authenticated user id from inbox_state (or empty string). | [src](../../../core/services/inbox_prompt_section.py#L60) |
+| function | `_sanitize_text` | `(value)` | — | [src](../../../core/services/inbox_prompt_section.py#L70) |
+| function | `_is_safe_id` | `(raw_id)` | — | [src](../../../core/services/inbox_prompt_section.py#L79) |
+| function | `_format_safe_line` | `(raw_id, raw_linje)` | — | [src](../../../core/services/inbox_prompt_section.py#L88) |
+| function | `_parse_nonneg_int` | `(value)` | — | [src](../../../core/services/inbox_prompt_section.py#L103) |
+| function | `_unknown_notice` | `(reason, *, status=…)` | — | [src](../../../core/services/inbox_prompt_section.py#L117) |
+| function | `_render_section` | `(*, active_sections, selected, total_all, total_blockers, verified_gate_count, any_blockers_unknown, any_hidden_unknown, explicit_complete, explicit_partial, explicit_unknown, unknown_structure, excluded_counts_unknown)` | — | [src](../../../core/services/inbox_prompt_section.py#L126) |
+| function | `inbox_prompt_section` | `()` | Build the bounded, read-only inbox prompt section, or None if verified empty. | [src](../../../core/services/inbox_prompt_section.py#L244) |
+
+## `core/services/inbox_query.py`
+_Bounded M4 native inbox read query layer (overview, items, detail)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bound_text` | `(text, limit=…)` | — | [src](../../../core/services/inbox_query.py#L76) |
+| function | `_err` | `(code, message, **extra)` | — | [src](../../../core/services/inbox_query.py#L82) |
+| function | `_validate_selectors` | `(arguments)` | — | [src](../../../core/services/inbox_query.py#L91) |
+| function | `_classify_kind` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L143) |
+| function | `_classify_attention` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L157) |
+| function | `_namespaced_id` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L179) |
+| function | `_normalize_item` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L190) |
+| function | `_sort_key` | `(it)` | — | [src](../../../core/services/inbox_query.py#L231) |
+| function | `_scope_hash` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L243) |
+| function | `_compute_snapshot_id` | `(snapshot, items, sc_hash)` | Clock-independent fingerprint invalidated by scope, binding, revision, item, or coverage changes. | [src](../../../core/services/inbox_query.py#L254) |
+| function | `_encode_cursor` | `(sc_hash, kind, attention, snapshot_id, offset)` | — | [src](../../../core/services/inbox_query.py#L280) |
+| function | `_decode_and_verify_cursor` | `(cursor, *, sc_hash, kind, attention, snapshot_id, total_filtered)` | — | [src](../../../core/services/inbox_query.py#L288) |
+| function | `_compact_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L315) |
+| function | `_detail_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L327) |
+| function | `_coverage_summary` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L342) |
+| function | `_resolve_detail` | `(items, query_id)` | — | [src](../../../core/services/inbox_query.py#L353) |
+| function | `_coverage_line` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L370) |
+| function | `_format_overview_text` | `(snapshot, counts, preview, has_more, sel)` | — | [src](../../../core/services/inbox_query.py#L379) |
+| function | `_format_items_text` | `(snapshot, counts, page, offset, has_more)` | — | [src](../../../core/services/inbox_query.py#L409) |
+| function | `_format_detail_text` | `(snapshot, item)` | — | [src](../../../core/services/inbox_query.py#L423) |
+| function | `query_inbox` | `(bruger_id, arguments=…, *, nu_ts=…, kilder=…, collector=…)` | Execute a bounded native inbox read query over the canonical scoped snapshot. | [src](../../../core/services/inbox_query.py#L436) |
+
+## `core/services/inbox_reminders_view.py`
+_Read-only reminder projection into the existing scoped inbox collector._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `read_scoped_reminders` | `(scope)` | — | [src](../../../core/services/inbox_reminders_view.py#L7) |
+
 ## `core/services/inbox_routines_view.py`
 _Read-only projection of exact-home canonical routines into the unified inbox (M4)._
 
@@ -23,9 +73,9 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L16) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L21) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L26) |
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L20) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L25) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L30) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
@@ -142,6 +192,18 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
 | function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1082) |
 | function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1145) |
+
+## `core/services/inbox_wake_common.py`
+_Fælles byggeklodser til de fire «system»-vækningskilders inbox-adaptere._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `digest` | `(*parts)` | Stabilt, kort fingeraftryk til occurrence_id (samme input → samme id). | [src](../../../core/services/inbox_wake_common.py#L23) |
+| function | `operator_owner` | `()` | Kanonisk ejer-id for systemkilder, eller "" hvis ejeren ikke kan udledes. | [src](../../../core/services/inbox_wake_common.py#L29) |
+| function | `silo_scope` | `(owner)` | Ejerens system-silo; kun hvis brugeren findes, ikke er slettet og har workspace. | [src](../../../core/services/inbox_wake_common.py#L39) |
+| function | `scope_for` | `(owner, session=…)` | Verificeret session-scope hvis sessionen er ejerens, ellers silo'en. | [src](../../../core/services/inbox_wake_common.py#L52) |
+| function | `authority` | `(kind, source_id, occurrence_id, scope, *, lineage, active=…)` | — | [src](../../../core/services/inbox_wake_common.py#L61) |
+| function | `wake_gate` | `(kind, auth)` | — | [src](../../../core/services/inbox_wake_common.py#L72) |
 
 ## `core/services/indre_puls.py`
 _Hjertet må hverken stå stille eller løbe løbsk — og bøgerne skal passe._
@@ -714,56 +776,4 @@ _Caller-derived ownership labels for Jarvis Brain writes._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `derive_created_by` | `()` | Kalderens identitet som ejer-markering paa en brain-post. | [src](../../../core/services/jarvis_brain_identity.py#L10) |
-
-## `core/services/jarvis_brain_reflection.py`
-_End-of-day refleksions-slot — visible Jarvis spørger sig selv hvad han lærte._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_reflection_envelope` | `(*, chronicle_summary)` | Build the envelope text shown to visible Jarvis at end-of-day. | [src](../../../core/services/jarvis_brain_reflection.py#L31) |
-| function | `build_internal_nudge` | `(*, count_so_far)` | Soft nudge after 3+ remember_this calls in same reflection slot. | [src](../../../core/services/jarvis_brain_reflection.py#L36) |
-| function | `_was_active_today` | `()` | Best-effort tjek om Jarvis havde aktivitet i dag. | [src](../../../core/services/jarvis_brain_reflection.py#L49) |
-| function | `_build_today_chronicle_summary` | `()` | Build a short summary of today's chronicle entries. | [src](../../../core/services/jarvis_brain_reflection.py#L76) |
-| function | `_run_reflection_turn` | `(chronicle_summary)` | Trigger en visible-Jarvis tur med reflection-envelope. | [src](../../../core/services/jarvis_brain_reflection.py#L89) |
-| function | `run_daily_reflection_if_active` | `()` | Entry point for the daily slot trigger. | [src](../../../core/services/jarvis_brain_reflection.py#L113) |
-| function | `build_jarvis_brain_reflection_surface` | `()` | Surface the daily reflection slot without triggering it. | [src](../../../core/services/jarvis_brain_reflection.py#L129) |
-
-## `core/services/jarvis_brain_visibility.py`
-_Privacy-gate for Jarvis Brain recall._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_resolve_owner_id` | `()` | Hentet via owner_resolver. Wrapped så tests kan monkeypatche. | [src](../../../core/services/jarvis_brain_visibility.py#L18) |
-| function | `can_recall` | `(entry_visibility, ceiling)` | True if entry's visibility is permitted at the given ceiling. | [src](../../../core/services/jarvis_brain_visibility.py#L45) |
-| function | `session_visibility_ceiling` | `(session)` | Beregn visibility-ceiling for en session. | [src](../../../core/services/jarvis_brain_visibility.py#L50) |
-
-## `core/services/jarvis_ui_binding.py`
-_Binding of native surface references before validation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_oversaet_bind_fejl` | `(fejl)` | Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn). | [src](../../../core/services/jarvis_ui_binding.py#L19) |
-| function | `_bind_vedvarende` | `(data)` | Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt. | [src](../../../core/services/jarvis_ui_binding.py#L35) |
-| function | `_bind_refs` | `(tekst, *, tool_results, run_id)` | — | [src](../../../core/services/jarvis_ui_binding.py#L69) |
-
-## `core/services/jarvis_ui_control.py`
-_Bounded DIL control structures used by the jarvis-ui guard._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_sti_dele` | `(sti)` | Python-spejl af ``gyldigBindSti`` i desk-klienten. | [src](../../../core/services/jarvis_ui_control.py#L12) |
-| function | `_er_skalar` | `(vaerdi)` | — | [src](../../../core/services/jarvis_ui_control.py#L47) |
-| class | `_KontrolFejl` | `` | — | [src](../../../core/services/jarvis_ui_control.py#L80) |
-| function | `_er_tal` | `(v)` | — | [src](../../../core/services/jarvis_ui_control.py#L84) |
-| function | `_sandhed` | `(v)` | — | [src](../../../core/services/jarvis_ui_control.py#L88) |
-| function | `_er_each_element` | `(v)` | — | [src](../../../core/services/jarvis_ui_control.py#L92) |
-| function | `_indsaet_element` | `(indre, navn, element)` | ``{navn}`` for skalarer, ``{navn.felt}``/``{navn.a[0]}`` for objekter. Mangler => uroert. | [src](../../../core/services/jarvis_ui_control.py#L96) |
-| function | `_skalar_tekst` | `(v)` | — | [src](../../../core/services/jarvis_ui_control.py#L115) |
-| function | `_tokens` | `(kilde)` | — | [src](../../../core/services/jarvis_ui_control.py#L125) |
-| function | `_eval_udtryk` | `(kilde, scope)` | — | [src](../../../core/services/jarvis_ui_control.py#L140) |
-| function | `_slaa_op` | `(dele, scope, sti)` | — | [src](../../../core/services/jarvis_ui_control.py#L306) |
-| function | `_pars_kontrol` | `(tekst)` | Træ af ``("tekst", s)`` / ``("each", liste, navn, krop)`` / ``("if", udtryk, da, ellers)``. | [src](../../../core/services/jarvis_ui_control.py#L320) |
-| function | `_udfold_noder` | `(noder, scope)` | — | [src](../../../core/services/jarvis_ui_control.py#L367) |
-| function | `udfold_kontrol` | `(tekst, scope)` | Udfold kontrolstrukturer i én tekst. Kaster ``_KontrolFejl`` ved fejl. | [src](../../../core/services/jarvis_ui_control.py#L391) |
-| function | `_udfold_indhold` | `(tekst)` | Udfold kontrolstrukturer i alle strenge i en flades JSON. Hård fejl pr. streng. | [src](../../../core/services/jarvis_ui_control.py#L401) |
 

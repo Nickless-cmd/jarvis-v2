@@ -10,7 +10,11 @@ BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
             'nexus': 'core.services.nexus_inbox_adapter',
             'routine': 'core.services.routine_inbox_adapter',
             'reminder': 'core.services.reminder_inbox_adapter',
-            'recurring': 'core.services.recurring_inbox_adapter'}
+            'recurring': 'core.services.recurring_inbox_adapter',
+            'agent_completion': 'core.services.agent_completion_inbox_adapter',
+            'living_executive': 'core.services.living_executive_inbox_adapter',
+            'message_feedback': 'core.services.message_feedback_inbox_adapter',
+            'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter'}
 
 
 def adapter(kind):

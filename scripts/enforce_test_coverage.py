@@ -230,6 +230,14 @@ KNOWN_MAPPINGS: dict[str, str] = {
     "core/services/routine_identity_readonly.py": "tests/test_inbox_routines_view.py",
     "core/services/routine_scoped_mutation.py": "tests/test_routine_change_card.py",
     "core/services/side_task_authority.py": "tests/test_governance_intake_policy.py",
+    # Fire system-vækningskilder (21/12-2026): adapterne + den fælles hjælper
+    # exerceres ende-til-ende i test_system_wake_inbox_adapters.py, hvor hver
+    # kilde resolver til en aktiv authority og gatewayen registrerer posten.
+    "core/services/agent_completion_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
+    "core/services/baggrundsjob_vagt_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
+    "core/services/living_executive_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
+    "core/services/message_feedback_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
+    "core/services/inbox_wake_common.py": "tests/test_system_wake_inbox_adapters.py",
 }
 
 

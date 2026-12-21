@@ -177,10 +177,15 @@ def _meld(job: dict[str, Any]) -> tuple[bool, str]:
     # `queued` og `deduped` er BEGGE afleveringer: dedup betyder at en anden
     # kilde allerede har bedt om samme sag, og posten venter.
     try:
+        from core.services import baggrundsjob_vagt_inbox_adapter as _adapter
         from core.services.wake_gateway import anmod_om_vaekning
 
+        _jid = str(job.get("id") or job.get("pid") or "")
         kv = anmod_om_vaekning(
             kilde="baggrundsjob_vagt",
+            source_kind="baggrundsjob_vagt",
+            source_id=_jid,
+            occurrence_id=_adapter.build_occurrence(_jid, job.get("exit_code")),
             sag=f"baggrundsjob:{job.get('id') or job.get('pid') or ''}",
             tekst=(f"{tekst}\n\nSe resultatet, og rapportér KUN til Bjørn hvis der "
                    f"er noget han skal vide eller gøre."),

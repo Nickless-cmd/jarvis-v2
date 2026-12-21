@@ -144,13 +144,19 @@ def _book_completion_wakeup(agent_id: str, resultat: dict[str, Any],
             #
             # `queued` og `deduped` er BEGGE afleveringer: dedup betyder at en
             # anden kilde allerede har bedt om samme sag, og posten venter.
+            from core.services import agent_completion_inbox_adapter as _adapter
             from core.services.wake_gateway import anmod_om_vaekning
 
+            # Scope afgøres af adapterens durable evidens (forælder-session →
+            # ejerens silo); kalderens `session` sendes IKKE med, så en
+            # app-session-faldback ikke kan give `binding_mismatch`.
             kv = anmod_om_vaekning(
                 kilde="agent_completion",
                 sag=f"agent:{agent_id}",
                 tekst=besked,
-                session_id=session,
+                source_kind="agent_completion",
+                source_id=agent_id,
+                occurrence_id=_adapter.build_occurrence(agent_id),
                 importance=("high" if str(resultat.get("status") or "").lower()
                             in {"ok", "completed", "success"} else "critical"),
             )

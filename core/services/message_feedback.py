@@ -508,12 +508,17 @@ def tick_feedback_review(now: datetime | None = None) -> dict[str, Any]:
     # vurderer om der kan vækkes nu. Før bookede vi selv en vækning her — det
     # var en af de seks veje uden om den ene vækker.
     try:
+        from core.services import message_feedback_inbox_adapter as _vaek_adapter
         from core.services.wake_gateway import anmod_om_vaekning
 
         kv = anmod_om_vaekning(
             kilde="message_feedback",
             sag="tilbagemeldinger:maanedlig",
             tekst=byg_review_prompt(poster),
+            source_kind="message_feedback",
+            source_id=_vaek_adapter.SOURCE_ID,
+            occurrence_id=_vaek_adapter.build_occurrence(
+                nu.isoformat(), [str(p.get("message_id") or "") for p in poster]),
         )
         if str(kv.get("status") or "") not in {"queued", "deduped"}:
             return {"planlagt": False, "grund": "wakeup afvist",

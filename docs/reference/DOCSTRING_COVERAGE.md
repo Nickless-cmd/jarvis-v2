@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12657/22795 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12664/22819 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1091 | 1909 | 57% |
-| `core.services` | 8642 | 15643 | 55% |
+| `core.services` | 8649 | 15667 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3153)
+## Undocumented public functions (3167)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -850,6 +850,8 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 - `core/services/agent_cli_backend.py` :: `is_cli_provider` (L464)
 - `core/services/agent_cli_backend.py` :: `resolve_executable` (L494)
 - `core/services/agent_cli_evidence.py` :: `tool_path` (L348)
+- `core/services/agent_completion_inbox_adapter.py` :: `resolve_authority` (L39)
+- `core/services/agent_completion_inbox_adapter.py` :: `wake_gate` (L66)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L639)
 - `core/services/agent_contract_projection.py` :: `followup` (L614)
@@ -1024,6 +1026,9 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 - `core/services/autonomy_proposal_queue.py` :: `reject_proposal` (L280)
 - `core/services/avoidance_detector.py` :: `build_avoidance_surface` (L161)
 - `core/services/background_resume.py` :: `tracked` (L85)
+- `core/services/baggrundsjob_vagt_inbox_adapter.py` :: `build_occurrence` (L17)
+- `core/services/baggrundsjob_vagt_inbox_adapter.py` :: `resolve_authority` (L21)
+- `core/services/baggrundsjob_vagt_inbox_adapter.py` :: `wake_gate` (L32)
 - `core/services/bash_sandbox.py` :: `Enforcement.as_dict` (L383)
 - `core/services/bash_sandbox.py` :: `set_enabled` (L223)
 - `core/services/behavioral_decisions.py` :: `change_status` (L347)
@@ -1557,24 +1562,26 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
 - `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1150)
 - `core/services/inbox_agent_results_view.py` :: `read_agent_results` (L5)
-- `core/services/inbox_binding.py` :: `authority_dict` (L168)
-- `core/services/inbox_binding.py` :: `authority_from_dict` (L162)
-- `core/services/inbox_binding.py` :: `canonical_owner` (L72)
-- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L124)
-- `core/services/inbox_binding.py` :: `decision_for_item` (L227)
-- `core/services/inbox_binding.py` :: `evaluate_authority` (L172)
-- `core/services/inbox_binding.py` :: `item_in_scope` (L239)
-- `core/services/inbox_binding.py` :: `validate_scope` (L117)
+- `core/services/inbox_binding.py` :: `authority_dict` (L172)
+- `core/services/inbox_binding.py` :: `authority_from_dict` (L166)
+- `core/services/inbox_binding.py` :: `canonical_owner` (L76)
+- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L128)
+- `core/services/inbox_binding.py` :: `decision_for_item` (L231)
+- `core/services/inbox_binding.py` :: `evaluate_authority` (L176)
+- `core/services/inbox_binding.py` :: `item_in_scope` (L243)
+- `core/services/inbox_binding.py` :: `validate_scope` (L121)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L16)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L21)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L26)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L20)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L25)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L30)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
+- `core/services/inbox_wake_common.py` :: `authority` (L61)
+- `core/services/inbox_wake_common.py` :: `wake_gate` (L72)
 - `core/services/infra_weather_daemon.py` :: `build_infra_weather_surface` (L380)
 - `core/services/infra_weather_daemon.py` :: `get_weather` (L358)
 - `core/services/initiative_queue.py` :: `abandon_long_term_intention` (L1024)
@@ -1641,8 +1648,12 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 - `core/services/living_executive.py` :: `choose_impulse` (L108)
 - `core/services/living_executive.py` :: `execute_impulse` (L137)
 - `core/services/living_executive.py` :: `process_event` (L120)
-- `core/services/living_executive.py` :: `start_listener` (L1077)
-- `core/services/living_executive.py` :: `stop_listener` (L1098)
+- `core/services/living_executive.py` :: `start_listener` (L1081)
+- `core/services/living_executive.py` :: `stop_listener` (L1102)
+- `core/services/living_executive_inbox_adapter.py` :: `build_occurrence` (L21)
+- `core/services/living_executive_inbox_adapter.py` :: `resolve_authority` (L25)
+- `core/services/living_executive_inbox_adapter.py` :: `source_id_for` (L17)
+- `core/services/living_executive_inbox_adapter.py` :: `wake_gate` (L44)
 - `core/services/long_arc_synthesizer.py` :: `list_arcs` (L208)
 - `core/services/long_horizon_goals.py` :: `create_goal` (L34)
 - `core/services/long_horizon_goals.py` :: `delete_goal` (L129)
@@ -1711,6 +1722,9 @@ Generated from source. 12657/22795 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
 - `core/services/message_feedback.py` :: `markér_gennemgået` (L438)
+- `core/services/message_feedback_inbox_adapter.py` :: `build_occurrence` (L17)
+- `core/services/message_feedback_inbox_adapter.py` :: `resolve_authority` (L33)
+- `core/services/message_feedback_inbox_adapter.py` :: `wake_gate` (L44)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)

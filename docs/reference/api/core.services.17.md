@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/gate_proactivity.py`
+_Proactivity-cluster gate — verifikations-disciplin, GRADERET (R2 blød / R2.5 hård)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `proactivity_gate` | `(ctx)` | ctx: {reasoning_tier}. Returnér ét GRADERET Verdict for verifikations-disciplin. | [src](../../../core/services/gate_proactivity.py#L26) |
+
 ## `core/services/gate_review.py`
 _Review-cluster gate — selv-review-vurdering, GRADERET._
 
@@ -568,13 +575,4 @@ _Heartbeat-levering: de to veje et hjerteslag naar webchatten ad._
 | function | `_owner_chat_session_id` | `(*, prefer_pinned)` | Vælg kun en session med ejerens kanoniske oprettelsesstempel. | [src](../../../core/services/heartbeat_delivery.py#L54) |
 | function | `_deliver_heartbeat_proposal` | `(*, policy, tick_id, summary, proposed_action)` | — | [src](../../../core/services/heartbeat_delivery.py#L105) |
 | function | `_deliver_heartbeat_ping_directly` | `(*, policy, tick_id, ping_text, summary)` | Deliver an LLM-authored ping straight to webchat. | [src](../../../core/services/heartbeat_delivery.py#L291) |
-
-## `core/services/heartbeat_loop_runtime.py`
-_Heartbeat consumers of the bounded loop-runtime attention surface._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `LoopRuntimeSurfaceUnavailable` | `` | The runtime surface did not provide its required item population. | [src](../../../core/services/heartbeat_loop_runtime.py#L19) |
-| function | `active_attention_loops` | `(surface)` | Return active items from the bounded attention surface. | [src](../../../core/services/heartbeat_loop_runtime.py#L23) |
-| function | `execute_compass_update` | `()` | Update Compass from active attention loops, preserving missing-data truth. | [src](../../../core/services/heartbeat_loop_runtime.py#L42) |
 

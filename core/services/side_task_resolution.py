@@ -124,6 +124,15 @@ def finalize_terminal_effects(
             side_task_id,
             exc_info=True,
         )
+    try:
+        from core.services import nexus_response_gate
+        nexus_response_gate.archive_for_closed_task(side_task_id=side_task_id, stage="task_resolved")
+    except Exception:  # noqa: BLE001 — reconcile retries from durable side_tasks + nexus_response_gate
+        logger.warning(
+            "side_tasks: nexus closed-task arkivering udskudt til reconcile for %s",
+            side_task_id,
+            exc_info=True,
+        )
     return inbox_out
 
 

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_map.py`
+_Validate declared provider geometry without contacting an external service._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `route_data_error` | `(data)` | — | [src](../../../core/services/flade_map.py#L5) |
+
 ## `core/services/flade_media.py`
 _Bounded learning media validation on the existing native surface path._
 
@@ -525,11 +532,4 @@ _Privacy-cluster gate 🔒 — cross-user-deling, GRADERET + fail-CLOSED._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `privacy_gate` | `(ctx)` | ctx: {text, current_user_id}. Returnér ét SECURITY-Verdict for cross-user-deling. | [src](../../../core/services/gate_privacy.py#L26) |
-
-## `core/services/gate_proactivity.py`
-_Proactivity-cluster gate — verifikations-disciplin, GRADERET (R2 blød / R2.5 hård)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `proactivity_gate` | `(ctx)` | ctx: {reasoning_tier}. Returnér ét GRADERET Verdict for verifikations-disciplin. | [src](../../../core/services/gate_proactivity.py#L26) |
 

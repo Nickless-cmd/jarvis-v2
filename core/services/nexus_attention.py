@@ -162,6 +162,10 @@ def ulaeste_til_jarvis(data: dict[str, Any], *, siden: float = 0.0) -> list[dict
             continue
         if str(record.get("sender_principal") or "") == "system:central" or bool(record.get("automatic")):
             continue
+        if record.get("archived_reason"):
+            # Arkiveret (fx mål-sideopgave er lukket): read_status forbliver
+            # ærligt `unread`, men posten er ikke længere en åben ulæst byrde.
+            continue
         if float(record.get("created_at") or 0.0) <= siden:
             continue
         ud.append(record)
@@ -185,6 +189,8 @@ def er_opmaerksomhedskraevende(record: dict[str, Any] | None) -> bool:
         return False
     if str(record.get("processing_status") or "") not in {"pending", "registering"}:
         # Allerede behandlet — der er intet at vække til.
+        return False
+    if record.get("archived_reason"):
         return False
     priority = str(record.get("priority") or "").strip().lower()
     message_type = str(record.get("message_type") or "").strip().lower()

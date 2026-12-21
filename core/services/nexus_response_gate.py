@@ -69,6 +69,7 @@ MAX_REPLY_ATTEMPTS = 20
 DISPLAY_STATES = (
     "awaiting_assessment", "awaiting_owner_session", "awaiting_mandate", "accepted", "rejected", "owner_informed", "in_progress",
     "awaiting_reply", "reply_sent", "delivery_confirmed", "delivery_failed", "communicatively_closed",
+    "archived_closed_task",
 )
 
 
@@ -133,33 +134,64 @@ def _is_our_reply(message_id: str) -> bool:
 
 def intake(message_id: str, *, now: float | None = None) -> dict[str, Any]:
     """Called after a message is stored in the inbox. Idempotent: the same message is one gate item."""
+    from core.services import nexus_closed_task_policy as closed_policy, nexus_inbox
+
     mid = str(message_id or "").strip()
-    msg = _message(mid)
+    all_messages = nexus_inbox._load()
+    raw_msg = all_messages.get(mid)
+    msg = raw_msg if isinstance(raw_msg, dict) else None
     cls = classify_inbound(msg)
     if cls["class"] == "ordinary":
         return {"status": "ok", "gated": False, **cls}
     ts = _ts(now)
+    target_task_id = closed_policy.resolve_target_side_task_id(msg, messages=all_messages)
+    closed_task = closed_policy.lookup_closed_side_task(target_task_id) if target_task_id else None
     with state_store.med_laas(STORE):
         data = _load()
         if mid in data:
-            return {"status": "ok", "gated": True, "duplicate": True, **cls}
-        data[mid] = {
+            existing = data[mid]
+            return {
+                "status": "ok",
+                "gated": True,
+                "duplicate": True,
+                "archived": existing.get("gate_state") == "archived_closed_task",
+                "closed_task": existing.get("closed_task"),
+                **cls,
+            }
+        rec: dict[str, Any] = {
             "message_id": mid, "principal": msg["sender_principal"], "thread_id": msg.get("thread_id", ""),
             "correlation_id": msg.get("correlation_id", ""), "reply_to": msg.get("reply_to", ""),
+            "target_task_id": target_task_id, "closed_task": closed_task,
             "summary": msg.get("summary", ""), "classification": cls["class"], "authority": "none",
             "priority": msg.get("priority", "normal"), "created_at": ts,
-            "gate_state": "awaiting_assessment", "decision": "", "decision_reason": "", "consequences": "",
-            "decided_at": None, "task_id": "", "owner_session": "", "responsible": "jarvis",
+            "gate_state": "archived_closed_task" if closed_task else "awaiting_assessment",
+            "decision": "",
+            "decision_reason": closed_policy.format_closed_task_reason(closed_task) if closed_task else "",
+            "consequences": "",
+            "decided_at": ts if closed_task else None,
+            "task_id": "", "owner_session": "", "responsible": "jarvis",
             "work_status": "", "obligation_open": False, "obligation_created_at": None,
             "reply_status": "none", "delivery_status": "none", "reply_ids": [], "terminal_reply_id": "",
             "pending_reply": None, "reply_attempts": 0, "last_reply_error": "",
             "owner_notice": {"status": "none"}, "delegations": [], "communicatively_closed": False,
             "audit": [],
         }
-        _audit(data[mid], "intake", ts, classification=cls["class"], reason=cls["reason"],
-               principal=msg["sender_principal"], authority="none")
+        _audit(rec, "intake", ts, classification=cls["class"], reason=cls["reason"],
+               principal=msg["sender_principal"], authority="none", target_task_id=target_task_id)
+        if closed_task:
+            _audit(rec, "archived_closed_task", ts, stage="intake", **closed_task)
+        data[mid] = rec
         _save(data)
-    return {"status": "ok", "gated": True, "duplicate": False, **cls}
+    if closed_task:
+        closed_policy.archive_message_for_closed_task(mid, closed_task, now=ts, stage="intake")
+    return {
+        "status": "ok",
+        "gated": True,
+        "duplicate": False,
+        "archived": bool(closed_task),
+        "closed_task": closed_task,
+        **cls,
+    }
 
 
 # ── 3. owner session ─────────────────────────────────────────────────────────────────────────────────────
@@ -310,6 +342,12 @@ def decide(message_id: str, decision: str, *, reason: str, consequences: str = "
         rec = data.get(mid)
         if not rec:
             return {"status": "error", "code": "not_found", "error": "no such gate item"}
+        if rec.get("gate_state") == "archived_closed_task":
+            return {
+                "status": "error",
+                "code": "archived_closed_task",
+                "error": rec.get("decision_reason") or "target side-task is closed; message is archived",
+            }
         if decision in OWNER_SESSION_DECISIONS:
             if rec["decision"] in OWNER_SESSION_DECISIONS:
                 if rec["decision"] == decision:
@@ -612,6 +650,89 @@ def dispatch_proposal_notifications(
     return stats
 
 
+def archive_for_closed_task(
+    side_task_id: str = "",
+    *,
+    now: float | None = None,
+    stage: str = "reconcile",
+) -> dict[str, int]:
+    """Archive undecided gate items and pending inbound messages targeting closed side tasks.
+
+    Handles both newly closed tasks (called from ``side_task_resolution.finalize_terminal_effects``)
+    and legacy undecided backlog items (called from ``reconcile``). Never touches already-decided
+    obligations or open/paused tasks, and fails closed if ``side_tasks`` cannot be read.
+    """
+    from core.services import nexus_closed_task_policy as closed_policy, nexus_inbox
+
+    ts = _ts(now)
+    tasks_by_id = closed_policy.load_tasks_index()
+    if tasks_by_id is None:
+        return {"archived": 0, "messages": 0}
+    sid_filter = closed_policy.extract_side_task_ref(side_task_id) or str(side_task_id or "").strip()
+    if sid_filter and closed_policy.lookup_closed_side_task(sid_filter, tasks_by_id=tasks_by_id) is None:
+        return {"archived": 0, "messages": 0}
+
+    messages = nexus_inbox._load()
+    gate_archived: list[tuple[str, dict[str, Any]]] = []
+    decided_gate_ids: set[str] = set()
+    with state_store.med_laas(STORE):
+        data = _load()
+        for mid, rec in data.items():
+            if not isinstance(rec, dict):
+                continue
+            if rec.get("obligation_open") or rec.get("decision") in OWNER_SESSION_DECISIONS:
+                decided_gate_ids.add(mid)
+                continue
+            if rec.get("gate_state") not in ("awaiting_assessment", "awaiting_owner_session"):
+                continue
+            target_tid = (
+                closed_policy.resolve_target_side_task_id(rec, messages=messages, include_task_id=False)
+                or closed_policy.resolve_target_side_task_id(messages.get(mid), messages=messages, include_task_id=True)
+            )
+            if not target_tid or (sid_filter and target_tid != sid_filter):
+                continue
+            closed_task = closed_policy.lookup_closed_side_task(target_tid, tasks_by_id=tasks_by_id)
+            if not closed_task:
+                continue
+            rec["target_task_id"] = target_tid
+            rec["gate_state"] = "archived_closed_task"
+            rec["closed_task"] = closed_task
+            rec["decision_reason"] = closed_policy.format_closed_task_reason(closed_task)
+            rec["decided_at"] = ts
+            rec.pop("queued_decision", None)
+            _audit(rec, "archived_closed_task", ts, stage=stage, **closed_task)
+            gate_archived.append((mid, closed_task))
+        if gate_archived:
+            _save(data)
+
+    archived_msg_ids: set[str] = set()
+    msg_count = 0
+    for mid, closed_task in gate_archived:
+        archived_msg_ids.add(mid)
+        if closed_policy.archive_message_for_closed_task(mid, closed_task, now=ts, stage=stage):
+            msg_count += 1
+
+    # Also archive pending non-gated direct inbound messages addressed to a closed side task
+    # (never touching messages that already have an accepted/rejected gate decision).
+    for mid, record in list(messages.items()):
+        if mid in archived_msg_ids or mid in decided_gate_ids:
+            continue
+        if not closed_policy.is_direct_inbound_external(record):
+            continue
+        if str(record.get("processing_status") or "") != "pending":
+            continue
+        target_tid = closed_policy.resolve_target_side_task_id(record, messages=messages, include_task_id=True)
+        if not target_tid or (sid_filter and target_tid != sid_filter):
+            continue
+        closed_task = closed_policy.lookup_closed_side_task(target_tid, tasks_by_id=tasks_by_id)
+        if not closed_task:
+            continue
+        if closed_policy.archive_message_for_closed_task(mid, closed_task, now=ts, stage=stage):
+            msg_count += 1
+
+    return {"archived": len(gate_archived), "messages": msg_count}
+
+
 def reconcile(*, now: float | None = None, sender: Callable | None = None, notifier: Callable | None = None,
               activity: Callable[[], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """Retry unsent replies and owner notices, confirm reads, promote queued items. Never re-runs work."""
@@ -650,6 +771,9 @@ def reconcile(*, now: float | None = None, sender: Callable | None = None, notif
                            note="decision still has to be made IN that session")
                     stats["promoted"] += 1
         _save(data)
+    closed_stats = archive_for_closed_task(now=ts, stage="reconcile")
+    stats["archived_closed_task"] = closed_stats["archived"]
+    stats["archived_closed_task_messages"] = closed_stats["messages"]
     prop_stats = dispatch_proposal_notifications(now=ts)
     stats.update(prop_stats)
     return {"status": "ok", **stats}
@@ -681,6 +805,8 @@ def _phases(rec: dict[str, Any]) -> list[str]:
         ph.append("delivery_failed")
     if rec["communicatively_closed"]:
         ph.append("communicatively_closed")
+    if rec.get("gate_state") == "archived_closed_task":
+        ph.append("archived_closed_task")
     return ph
 
 
@@ -716,7 +842,9 @@ def mission_control_surface() -> dict[str, Any]:
             counts[p] += 1
         items.append({
             "message_id": rec["message_id"], "principal": rec["principal"], "thread_id": rec["thread_id"],
-            "correlation_id": rec["correlation_id"], "task_id": rec["task_id"], "classification": rec["classification"],
+            "correlation_id": rec["correlation_id"], "task_id": rec["task_id"],
+            "target_task_id": rec.get("target_task_id", ""), "closed_task": rec.get("closed_task"),
+            "classification": rec["classification"],
             "phases": ph, "work_status": rec["work_status"], "reply_status": rec["reply_status"],
             "execution_authorized": execution_authorized, "authorization_reason": authorization_reason,
             "delivery_status": rec["delivery_status"], "owner_session": rec["owner_session"],

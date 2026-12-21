@@ -201,6 +201,11 @@ KNOWN_MAPPINGS: dict[str, str] = {
     "core/services/reminder_inbox_adapter.py": "tests/test_reminder_inbox_slice.py",
     "core/services/self_wakeup_inbox_adapter.py": "tests/test_inbox_state.py",
     "core/services/task_continuation_inbox_adapter.py": "tests/test_task_continuation.py",
+    # NEXUS-fund til lukket side-opgave (21/12-2026): policy-modulet er nyt og
+    # side_task_resolution.py blev tilføjet i rev3 uden egen test_<modul>.py.
+    # Begge exerceres gennem arkiverings-testen, der importerer dem direkte.
+    "core/services/nexus_closed_task_policy.py": "tests/test_nexus_closed_task_archival.py",
+    "core/services/side_task_resolution.py": "tests/test_nexus_closed_task_archival.py",
 }
 
 

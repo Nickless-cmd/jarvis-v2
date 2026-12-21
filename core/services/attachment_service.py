@@ -637,6 +637,16 @@ def image_data_url(attachment_id: str) -> str | None:
     return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
+def _looks_like_document(local_path: str) -> bool:
+    """Billig præ-check (kun de første bytes) så almindelige binære ikke læses to gange."""
+    try:
+        with open(local_path, "rb") as fh:
+            head = fh.read(5)
+    except OSError:  # uleselig fil → ikke dokument; den rigtige læsning rapporterer fejlen
+        return False
+    return head[:5] == b"%PDF-" or head[:4] == b"PK\x03\x04"
+
+
 def read_attachment_content(
     attachment_id: str, question: str = "",
 ) -> dict[str, Any]:
@@ -707,23 +717,35 @@ def read_attachment_content(
             )
             return {"status": "error", "reason": f"read-failed: {exc}"}
 
-    if mime == "application/pdf":
-        try:
-            data = Path(local_path).read_bytes()
-            text = data.decode("latin-1", errors="replace")
-            printable = "".join(c if c.isprintable() or c in "\n\t" else " " for c in text)
-            return {
-                "status": "ok",
-                "type": "pdf",
-                "content": printable[:_MAX_TEXT_CHARS],
+    # Dokumenter (PDF/PPTX/XLSX/DOCX): begrænset, offline konvertering.
+    # Signaturen afgør formatet — MIME/navn er kun hint. Ukendte binære
+    # falder igennem til metadata-fallback uændret.
+    from core.services import document_conversion as _dc
+    if mime == "application/pdf" or _looks_like_document(local_path):
+        data, err = _dc.read_bounded(local_path)
+        if data is None:
+            logger.warning("attachment_service: dokument ikke læst for %s: %s", attachment_id, err)
+            return {"status": "error", "reason": err or "read-failed"}
+        fmt = _dc.detect_format(data, filename, mime)
+        if fmt is not None:
+            res = _dc.convert_document(data, filename, mime)
+            ok = res["extraction_status"] in ("complete", "truncated", "partial")
+            out = {
+                "status": "ok" if ok else "error",
+                "type": "pdf" if res.get("format") == "pdf" else "document",
+                "content": res.get("markdown", ""),
                 "filename": filename,
+                "attachment_id": attachment_id,
+                "format": res.get("format"),
+                "converter": res.get("converter"),
+                "extraction_status": res["extraction_status"],
             }
-        except Exception as exc:
-            logger.warning(
-                "attachment_service: kunne ikke laese PDF'en %s",
-                attachment_id, exc_info=True,
-            )
-            return {"status": "error", "reason": f"read-failed: {exc}"}
+            for k in ("reason", "warnings", "total_pages", "pages_read"):
+                if res.get(k) is not None:
+                    out[k] = res[k]
+            if not ok:
+                out["reason"] = res.get("reason", "unsupported")
+            return out
 
     # Fallback: metadata + hex preview
     #

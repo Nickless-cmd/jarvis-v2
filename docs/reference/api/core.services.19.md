@@ -104,6 +104,7 @@ _Proveniens og bogføring for indbakken._
 | function | `drop` | `(bruger_id, post_id, reason)` | Afvis en åben post med begrundelse gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L922) |
 | function | `afslut_efter_run` | `(bruger_id, post_id, *, udfald, run_id=…, error=…)` | Afregn en post automatisk når det run den vækkede er terminalt. | [src](../../../core/services/inbox_state.py#L928) |
 | function | `afregn_doede_vaekninger` | `(bruger_id=…, *, mindste_alder_s=…)` | Afregn vækninger hvis run døde med processen (12/11-2026). | [src](../../../core/services/inbox_state.py#L1028) |
+| function | `afregn_terminale_claims` | `(bruger_id=…)` | Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``. | [src](../../../core/services/inbox_state.py#L1121) |
 
 ## `core/services/inbox_view.py`
 _Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._

@@ -31,7 +31,7 @@ def capture_booking(actor, values: dict) -> tuple[object, InboxScope, str, str, 
         fresh = resolve_principal(current_user_id())
     except Exception as exc:
         raise RoutineForbidden('authenticated routine principal unavailable') from exc
-    if (fresh.role not in {'owner', 'admin', 'member'} or current_role() != fresh.role
+    if (fresh.role not in {'owner', 'admin', 'member', 'partner'} or current_role() != fresh.role
             or canonical_owner(actor.canonical_user_id) != fresh.canonical_user_id
             or actor.role != fresh.role):
         raise RoutineForbidden('routine booking principal or role changed')

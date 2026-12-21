@@ -109,6 +109,34 @@ def test_claim_fences_duplicates_and_stale_release(world):
     assert storage.hent(bruger_id='owner', kilde_id=post['kilde_id'])['status'] == 'done'
 
 
+def test_terminal_run_settles_stuck_accepted_claim_and_unblocks_session(world):
+    """A lost completion callback (database is locked) must not block the session.
+
+    Measured 21/12-2026: settle_claim raised OperationalError in the completion
+    callback, the post stayed `accepted`, and claim_item then denied every new
+    occurrence in the same session with `session_claimed`.
+    """
+    from core.runtime import db_inbox_admission as claims
+    from core.runtime import db_visible
+    from core.services import inbox_state
+    db, storage, _, a, _, _, add = world
+    first = register(world, add(occurrence='one'))['post']
+    second = register(world, add(occurrence='two'))['post']
+    claim = claims.claim_item(first)['claim']
+    assert claims.start_claim(claim)
+    assert claims.accept_claim(claim, run_id='run-terminal', session_id=a)
+    with db.connect() as conn:
+        db_visible.ensure_visible_tables(conn)
+        conn.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                     "VALUES ('run-terminal','visible','fixture','fixture','completed','now','owner')")
+    assert claims.claim_item(second)['reason'] == 'session_claimed'
+    result = inbox_state.afregn_terminale_claims('owner')
+    assert result['afregnet'] == 1, result
+    row = storage.hent(bruger_id='owner', kilde_id=first['kilde_id'])
+    assert row['admission_state'] == 'terminal' and row['status'] == 'done'
+    assert claims.claim_item(second)['status'] == 'ok'
+
+
 def test_revocation_between_claim_and_start_denies(world):
     from dataclasses import replace
     from core.runtime import db_inbox_admission as claims

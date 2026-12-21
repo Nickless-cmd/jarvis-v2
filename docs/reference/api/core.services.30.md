@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_session.py`
+_Rutinens egen samtale — fladen hvor man kan SE hvad den gjorde, og svare den._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `routine_session_id` | `(routine_id)` | Den deterministiske session for én rutine. | [src](../../../core/services/routine_session.py#L35) |
+| function | `origin_for_routine` | `(routine_id, trigger_config=…)` | Hvilken autonom oprindelse rutinen arbejder under — eller ``''``. | [src](../../../core/services/routine_session.py#L40) |
+| function | `ensure_routine_session` | `(routine_id, *, title, owner_user_id=…)` | Sikr at rutinens session findes. Idempotent (INSERT OR IGNORE). | [src](../../../core/services/routine_session.py#L58) |
+| function | `create_routine_home` | `(conn, *, routine_id, title, origin_scope, home_choice, actor_role)` | Create/verify the actual home inside the definition booking transaction. | [src](../../../core/services/routine_session.py#L81) |
+| function | `_felt` | `(obj, key)` | Læs et felt fra både en dataclass/række og en dict. | [src](../../../core/services/routine_session.py#L123) |
+| function | `_har_identisk` | `(session_id, role, content)` | Findes beskeden allerede i sessionen? | [src](../../../core/services/routine_session.py#L130) |
+| function | `_tom_tekst` | `(status, diagnostic_code=…)` | Hvad fladen siger når kørslen ikke efterlod et svar. | [src](../../../core/services/routine_session.py#L151) |
+| function | `append_run` | `(session_id, *, run_id, instruction=…, result=…, created_at=…, status=…, diagnostic_code=…)` | Skriv én kørsel ind i rutinens session som opgave + svar. | [src](../../../core/services/routine_session.py#L168) |
+| function | `backfill` | `(session_id, runs, *, instruction=…, limit=…)` | Skriv de seneste kørsler ind i en NY rutine-session. | [src](../../../core/services/routine_session.py#L219) |
+
 ## `core/services/routine_transcript_write.py`
 _Fenced routine transcript preparation and connection-owned publication._
 
@@ -806,14 +821,4 @@ _Runtime self-model — small producer/subsystem surfaces + role helpers._
 | function | `build_deep_reflection_prompt_section` | `()` | — | [src](../../../core/services/runtime_self_model_surfaces.py#L1097) |
 | function | `build_physical_presence_prompt_section` | `()` | Return a somatic line when hardware state is non-trivial — suppressed when all quiet. | [src](../../../core/services/runtime_self_model_surfaces.py#L1105) |
 | function | `_physical_presence_surface` | `()` | — | [src](../../../core/services/runtime_self_model_surfaces.py#L1151) |
-
-## `core/services/runtime_surface_cache.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `runtime_surface_cache` | `()` | — | [src](../../../core/services/runtime_surface_cache.py#L21) |
-| function | `get_cached_runtime_surface` | `(key, builder)` | — | [src](../../../core/services/runtime_surface_cache.py#L35) |
-| function | `peek_cached_runtime_surface` | `(key)` | — | [src](../../../core/services/runtime_surface_cache.py#L44) |
-| function | `get_timed_runtime_surface` | `(key, ttl_seconds, builder)` | — | [src](../../../core/services/runtime_surface_cache.py#L51) |
-| function | `invalidate_timed_runtime_surface` | `(*keys_or_prefixes)` | Drop matchende entries fra den KRYDS-TUR TIMED-cache (2026-06-30). | [src](../../../core/services/runtime_surface_cache.py#L86) |
 

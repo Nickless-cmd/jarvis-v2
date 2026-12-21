@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12652/22790 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12657/22795 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12652/22790 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1090 | 1908 | 57% |
-| `core.services` | 8638 | 15639 | 55% |
+| `core.runtime` | 1091 | 1909 | 57% |
+| `core.services` | 8642 | 15643 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -549,8 +549,8 @@ Generated from source. 12652/22790 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
 - `core/runtime/db_core.py` :: `PooledConnection.close` (L105)
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L91)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L797)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L777)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L800)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L780)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L597)
 - `core/runtime/db_decisions.py` :: `create_decision` (L140)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L582)
@@ -655,8 +655,8 @@ Generated from source. 12652/22790 functions/methods documented (55%). The list 
 - `core/runtime/db_private_states.py` :: `record_private_promotion_decision` (L217)
 - `core/runtime/db_private_states.py` :: `record_private_self_model` (L64)
 - `core/runtime/db_private_states.py` :: `record_private_state` (L143)
-- `core/runtime/db_routine_activation.py` :: `clear_activation` (L64)
-- `core/runtime/db_routine_activation.py` :: `get_activation` (L55)
+- `core/runtime/db_routine_activation.py` :: `clear_activation` (L78)
+- `core/runtime/db_routine_activation.py` :: `get_activation` (L69)
 - `core/runtime/db_routine_booking.py` :: `create_booked_routine` (L104)
 - `core/runtime/db_routine_booking.py` :: `create_routine` (L94)
 - `core/runtime/db_routine_delivery.py` :: `claim_delivery_for_run` (L34)
@@ -1557,23 +1557,23 @@ Generated from source. 12652/22790 functions/methods documented (55%). The list 
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
 - `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1150)
 - `core/services/inbox_agent_results_view.py` :: `read_agent_results` (L5)
-- `core/services/inbox_binding.py` :: `authority_dict` (L167)
-- `core/services/inbox_binding.py` :: `authority_from_dict` (L161)
-- `core/services/inbox_binding.py` :: `canonical_owner` (L71)
-- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L123)
-- `core/services/inbox_binding.py` :: `decision_for_item` (L226)
-- `core/services/inbox_binding.py` :: `evaluate_authority` (L171)
-- `core/services/inbox_binding.py` :: `item_in_scope` (L238)
-- `core/services/inbox_binding.py` :: `validate_scope` (L116)
+- `core/services/inbox_binding.py` :: `authority_dict` (L168)
+- `core/services/inbox_binding.py` :: `authority_from_dict` (L162)
+- `core/services/inbox_binding.py` :: `canonical_owner` (L72)
+- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L124)
+- `core/services/inbox_binding.py` :: `decision_for_item` (L227)
+- `core/services/inbox_binding.py` :: `evaluate_authority` (L172)
+- `core/services/inbox_binding.py` :: `item_in_scope` (L239)
+- `core/services/inbox_binding.py` :: `validate_scope` (L117)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L15)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L20)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L25)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L16)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L21)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L26)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/infra_weather_daemon.py` :: `build_infra_weather_surface` (L380)
 - `core/services/infra_weather_daemon.py` :: `get_weather` (L358)
@@ -2054,8 +2054,8 @@ Generated from source. 12652/22790 functions/methods documented (55%). The list 
 - `core/services/recall_ownership_migration.py` :: `rollback_report` (L502)
 - `core/services/recurring_tasks.py` :: `cancel_recurring_task` (L998)
 - `core/services/recurring_tasks.py` :: `list_recurring_tasks` (L1006)
-- `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
-- `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
+- `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1195)
+- `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1204)
 - `core/services/reference_contract.py` :: `ReferenceContract.put` (L645)
 - `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L948)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)

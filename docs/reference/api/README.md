@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22790 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22795 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -62,18 +62,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22790 functions/
 - [`core.services.25`](core.services.25.md) — `personality_vector` … `projection_chat_messages`
 - [`core.services.26`](core.services.26.md) — `projection_drift` … `prompt_workflow_contract`
 - [`core.services.27`](core.services.27.md) — `proposal_classifier` … `recall`
-- [`core.services.28`](core.services.28.md) — `recall_observability` … `retention`
-- [`core.services.29`](core.services.29.md) — `retention_coverage` … `routine_session`
-- [`core.services.30`](core.services.30.md) — `routine_transcript_write` … `runtime_surface_cache`
-- [`core.services.31`](core.services.31.md) — `runtime_tasks` … `self_review_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `self_review_unified` … `shadow_scan_daemon`
-- [`core.services.33`](core.services.33.md) — `share_guard_store` … `source_confidence_gate`
-- [`core.services.34`](core.services.34.md) — `spaced_repetition` … `terminal_sanitize`
-- [`core.services.35`](core.services.35.md) — `test_isolation` … `tool_shell_hooks`
-- [`core.services.36`](core.services.36.md) — `tool_tagger` … `visible_capability_round`
-- [`core.services.37`](core.services.37.md) — `visible_chat_pragmatics` … `visible_run_guard_notices`
-- [`core.services.38`](core.services.38.md) — `visible_run_interruption` … `visible_turn_blocks`
-- [`core.services.39`](core.services.39.md) — `visible_work_settlement` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `recall_observability` … `resonance_decay`
+- [`core.services.29`](core.services.29.md) — `retention` … `routine_service`
+- [`core.services.30`](core.services.30.md) — `routine_session` … `runtime_self_model_surfaces`
+- [`core.services.31`](core.services.31.md) — `runtime_surface_cache` … `self_review_run_tracking`
+- [`core.services.32`](core.services.32.md) — `self_review_signal_tracking` … `shadow_ledger_writer`
+- [`core.services.33`](core.services.33.md) — `shadow_scan_daemon` … `somatic_runtime_body`
+- [`core.services.34`](core.services.34.md) — `source_confidence_gate` … `temporal_self_continuity`
+- [`core.services.35`](core.services.35.md) — `terminal_sanitize` … `tool_router_runtime`
+- [`core.services.36`](core.services.36.md) — `tool_shell_hooks` … `visible_autonomous_run`
+- [`core.services.37`](core.services.37.md) — `visible_capability_round` … `visible_run_firstpass`
+- [`core.services.38`](core.services.38.md) — `visible_run_guard_notices` … `visible_turn_accumulator`
+- [`core.services.39`](core.services.39.md) — `visible_turn_blocks` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

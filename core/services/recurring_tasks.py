@@ -1110,6 +1110,9 @@ def _fire_due() -> None:
                     # hvilken opgave runnet hoerte til.
                     task_id=str(task_id or ""),
                     origin="recurring",
+                    source_kind="recurring",
+                    source_id=str(task_id or ""),
+                    occurrence_id=str(task.get("next_fire_at") or task_id),
                 )
                 # RETURVÆRDIENS BETYDNING ER UÆNDRET (29/10-2026): `_advance` må
                 # kun tælle LEVERINGER, ikke forsøg. `queued`/`deduped` = posten

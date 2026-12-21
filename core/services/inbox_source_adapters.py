@@ -9,7 +9,8 @@ BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
             'side_task': 'core.services.side_task_inbox_adapter',
             'nexus': 'core.services.nexus_inbox_adapter',
             'routine': 'core.services.routine_inbox_adapter',
-            'reminder': 'core.services.reminder_inbox_adapter'}
+            'reminder': 'core.services.reminder_inbox_adapter',
+            'recurring': 'core.services.recurring_inbox_adapter'}
 
 
 def adapter(kind):

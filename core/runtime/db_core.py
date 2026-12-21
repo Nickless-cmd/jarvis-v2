@@ -274,7 +274,10 @@ def _make_connection(_factory) -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, factory=_factory)
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute("PRAGMA busy_timeout = 5000")   # rider korte låse af (§1. jul)
+        # 20 s (målt 21/12-2026): skrivetransaktioner i runtime kan holde låsen
+        # længere end 5 s i bursts (fx ved opstart og under cadence-producenter).
+        # 5 s gav «database is locked» i record_activation/reconcile_expired_runs.
+        conn.execute("PRAGMA busy_timeout = 20000")
         if not _DB_WAL_INITIALIZED:
             conn.execute("PRAGMA journal_mode = WAL")  # læsere + 1 writer samtidigt (§4. jul)
             _DB_WAL_INITIALIZED = True

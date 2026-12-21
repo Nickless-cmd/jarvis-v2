@@ -20,6 +20,7 @@ SOURCE_DOMAINS = {
     'agent_result': frozenset({'code', 'system'}),
     'task_continuation': frozenset({'code', 'system'}),
     'proactive_transfer': frozenset({'chat', 'code'}),
+    'recurring': frozenset({'chat', 'code', 'system'}),
     'system_job': frozenset({'system'}),
 }
 

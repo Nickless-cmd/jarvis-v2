@@ -20,6 +20,52 @@ from core.services import inbox_state
 # hører ikke i repoet.
 BJORN = "bjorn"
 ANDEN = "en-anden-bruger"
+OWNER = "owner"  # rev3: det kanoniske, autentificerede bruger-id i `world`-fixturen
+
+
+@pytest.fixture
+def bundet(world, monkeypatch):
+    """Rev3-opsætning: autentificeret owner-scope + bundne poster.
+
+    Beslutninger (`done`/`drop`) kræver et friskt autentificeret scope OG en
+    bunden række; ubundne legacy-rækker er altid `denied`. Mønstret er det samme
+    som i `test_inbox_tools.py` / `test_inbox_decision_scope.py`: `world` seeder
+    users-rækkerne, `canonical_owner` patches til identitet, og
+    `self_wakeup`-kilden erstattes af en optager (`closed`) så vi måler
+    INDBAKKENS kontrakt og ikke kildens (den har egne tests).
+    """
+    from core.identity.workspace_context import set_context, reset_context
+    from core.services import inbox_binding, inbox_source_adapters
+
+    monkeypatch.setattr(inbox_binding, "canonical_owner", lambda v: str(v or "").strip())
+    aegte = inbox_source_adapters.adapter
+    monkeypatch.setattr(inbox_source_adapters, "adapter",
+                        lambda kind: None if kind == "self_wakeup" else aegte(kind))
+    closed: list[str] = []
+    monkeypatch.setattr(inbox_state, "_luk_kilden",
+                        lambda post: closed.append(post["kilde_id"]) or {"status": "ok"})
+    token = set_context(workspace_name="owner", user_id="owner", role="owner",
+                        session_id=world[3])
+    yield world, closed
+    reset_context(token)
+
+
+def _bundet_post(world, source="src-1", occurrence="1", kind="self_wakeup"):
+    """Én bunden post i owner-hjemmet (code-sessionen)."""
+    auth = world[-1](kind, sid=world[3], source=source, occurrence=occurrence)
+    return register(world, auth)["post"]
+
+
+def _saet_raekke(world, post_id, **felter):
+    """Sæt kolonner direkte på en bunden række (kun til test-opsætning).
+
+    Rev3 opretter bundne rækker uden `kraever_handling`/`bloker`; tests der måler
+    gate- og nulstillings-adfærd skal selv sætte dem.
+    """
+    sæt = ", ".join(f"{k}=?" for k in felter)
+    with world[1].connect() as k:
+        k.execute(f"UPDATE inbox_items SET {sæt} WHERE bruger_id=? AND kilde_id=?",
+                  (*felter.values(), OWNER, post_id))
 
 
 @pytest.fixture
@@ -315,7 +361,10 @@ def test_scout_result_lander_durabelt_uden_at_gate(inbox_db):
     assert view["status"] == "unknown"
     assert view["orientering"] == [] and view["venter_paa_dig"] == []
     assert db_inbox.hent(bruger_id=BJORN, kilde_id=poster[0]["id"])["status"] == "aaben"
-    assert inbox_state.done(BJORN, poster[0]["kilde_id"])["status"] == "ok"
+    # FORVENTNING ÆNDRET I REV3: `agent_result` kvitteres via `inbox_ack`, og en
+    # ubunden legacy-række kan slet ikke afgøres af `done` (denied, uændret).
+    assert inbox_state.done(BJORN, poster[0]["kilde_id"])["status"] == "denied"
+    assert db_inbox.hent(bruger_id=BJORN, kilde_id=poster[0]["id"])["status"] == "aaben"
 
 
 def test_scout_result_uden_bruger_id_leveres_ikke_til_andre(inbox_db):
@@ -382,91 +431,104 @@ def test_manglende_felter_giver_en_TYPET_fejl_ikke_en_undtagelse(inbox_db):
 
 # ── Opgave 3: bogføringen ───────────────────────────────────────────────────
 
-def test_done_paa_en_vaekning_markerer_den_brugt(inbox_db):
-    """Præfikset VÆLGER mekanisme; det klippes ikke af.
+def test_done_paa_en_vaekning_markerer_den_brugt(bundet):
+    """`done` skal ramme KILDENS egen kvittering, med den bundne rækkes id intakt.
 
-    `mark_wakeup_consumed(wakeup_id)` slår op på `record["wakeup_id"] ==
-    wakeup_id`, og de ægte id'er er `wake-` + 10 hex. Stripper `done`
-    præfikset, fejler opslaget og svarer «wakeup not found» — og så ville
-    posten blive kvitteret uden at vækningen blev brugt.
+    Målt dengang: stripper `done` id-præfikset, fejler opslaget i
+    `self_wakeup` («wakeup not found») og posten blev kvitteret uden at
+    vækningen blev brugt.
+
+    Rev3: kilden lukkes ud fra den BUNDNE række (kildetype `self_wakeup` fra
+    bindingen — aldrig fra et id-præfiks), og kvitteringen kører før rækken
+    committes. Her erstattes selve kilde-kaldet af en optager.
     """
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="wakeup",
-                                    kilde_id="wake-49b89a51de",
-                                    oprettende_run_id="visible-abc123")
-    kaldt: list[str] = []
-    with patch("core.services.self_wakeup.mark_wakeup_consumed",
-               side_effect=lambda wid: kaldt.append(wid) or {"status": "ok"}):
-        r = inbox_state.done(BJORN, "wake-49b89a51de")
-    assert r == {"status": "ok", "type": "wakeup", "id": "wake-49b89a51de"}
-    assert kaldt == ["wake-49b89a51de"], \
-        "praefikset blev klippet af — opslaget i self_wakeup fejler"
-    assert db_inbox.hent(bruger_id=BJORN,
-                         kilde_id="wake-49b89a51de")["status"] == db_inbox.STATUS_DONE
+    world, closed = bundet
+    post = _bundet_post(world, source="wake-49b89a51de")
+    r = inbox_state.done(OWNER, post["kilde_id"])
+    assert r == {"status": "ok", "type": "self_wakeup", "id": post["kilde_id"]}
+    assert closed == [post["kilde_id"]], "kilden blev ikke kvitteret med den bundne raekke"
+    assert world[1].hent(bruger_id=OWNER,
+                         kilde_id=post["kilde_id"])["status"] == db_inbox.STATUS_DONE
 
 
-def test_et_UKENDT_id_melder_ikke_succes(inbox_db):
-    """Husets hyppigste fejlform. Her er den særlig grim: et «ok» på et id der
-    ikke findes ville frigive gaten uden at lukke noget."""
-    assert inbox_state.done(BJORN, "findes-ikke") == {"status": "ukendt",
-                                                      "id": "findes-ikke"}
-    assert inbox_state.drop(BJORN, "findes-ikke", "fordi") == {"status": "ukendt",
-                                                               "id": "findes-ikke"}
+def test_et_UKENDT_id_melder_ikke_succes(bundet):
+    """Husets hyppigste fejlform: et «ok» på et id der ikke findes ville
+    frigive gaten uden at lukke noget.
+
+    Rev3: et ukendt id er `denied` (ikke `ukendt`) — afgørelsen kan ikke skelne
+    «findes ikke» fra «ikke din», og det er med vilje (ingen eksistens-orakel).
+    """
+    world, closed = bundet
+    forventet = {"status": "denied", "id": "findes-ikke", "reason": "denied",
+                 "error": "decision denied"}
+    assert inbox_state.done(OWNER, "findes-ikke") == forventet
+    assert inbox_state.drop(OWNER, "findes-ikke", "fordi") == forventet
+    assert world[1].liste(bruger_id=OWNER, kun_aabne=False) == []
+    assert closed == []
 
 
-def test_en_anden_brugers_id_afvises(inbox_db):
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="job", kilde_id="job-mit",
-                                    oprettende_run_id="visible-abc123")
-    assert inbox_state.done(ANDEN, "job-mit")["status"] == "ukendt"
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="job-mit")["status"] == \
+def test_en_anden_brugers_id_afvises(bundet):
+    world, closed = bundet
+    post = _bundet_post(world)
+    assert inbox_state.done(ANDEN, post["kilde_id"])["status"] == "denied"
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["status"] == \
         db_inbox.STATUS_AABEN
+    assert closed == [], "en anden brugers kald naaede kilden"
 
 
-def test_gentaget_done_giver_SAMME_afgoerelse(inbox_db):
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="job", kilde_id="job-2",
-                                    oprettende_run_id="visible-abc123")
-    a = inbox_state.done(BJORN, "job-2")
-    b = inbox_state.done(BJORN, "job-2")
+def test_gentaget_done_giver_SAMME_afgoerelse(bundet):
+    world, closed = bundet
+    post = _bundet_post(world)
+    a = inbox_state.done(OWNER, post["kilde_id"])
+    b = inbox_state.done(OWNER, post["kilde_id"])
     assert a["status"] == "ok" and b["status"] == "ok"
     assert b.get("allerede") == db_inbox.STATUS_DONE
+    assert closed == [post["kilde_id"]], "kilden blev kvitteret mere end een gang"
 
 
-def test_en_kilde_der_FEJLER_lukker_ikke_posten(inbox_db):
-    """`self_wakeup` FANGER sine egne fejl og returnerer dem som en værdi. Et
-    `except` omkring kaldet rammes derfor aldrig; fejlen skal læses af svaret.
-    Gjorde vi ikke det, blev en fejlet kvittering en lukket post."""
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="wakeup",
-                                    kilde_id="wake-f", oprettende_run_id="visible-abc123")
-    with patch("core.services.self_wakeup.mark_wakeup_consumed",
-               return_value={"status": "error", "error": "wakeup not found"}):
-        r = inbox_state.done(BJORN, "wake-f")
+def test_en_kilde_der_FEJLER_lukker_ikke_posten(bundet, monkeypatch):
+    """Kilden FANGER sine egne fejl og returnerer dem som en værdi. Et `except`
+    omkring kaldet rammes derfor aldrig; fejlen skal læses af svaret. Gjorde vi
+    ikke det, blev en fejlet kvittering en lukket post.
+
+    Rev3: en uafklaret kildefejl parkerer posten til afstemning
+    (`needs_reconcile`) i stedet for at lade den stå frit åben.
+    """
+    world, closed = bundet
+    post = _bundet_post(world)
+    monkeypatch.setattr(inbox_state, "_luk_kilden",
+                        lambda p: {"status": "error", "error": "wakeup not found"})
+    r = inbox_state.done(OWNER, post["kilde_id"])
     assert r["status"] == "fejl"
+    assert r["reason"] == "needs_reconcile"
     assert "not found" in r["error"]
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="wake-f")["status"] == \
-        db_inbox.STATUS_AABEN, "posten blev lukket skoent kilden fejlede"
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["status"] != \
+        db_inbox.STATUS_DONE, "posten blev lukket skoent kilden fejlede"
 
 
-def test_drop_STOPPER_IKKE_et_job(inbox_db):
+def test_drop_STOPPER_IKKE_et_job(bundet):
     """Annullering er en selvstændig mutation med egne tilladelser. Skjultes
-    den bag `drop`, ville en afvisning blive et stop uden at nogen bad om det."""
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="job", kilde_id="job-k",
-                                    oprettende_run_id="visible-abc123")
+    den bag `drop`, ville en afvisning blive et stop uden at nogen bad om det.
+
+    Rev3: en bunden post har en kilde-type (ikke `job`), men kontrakten er den
+    samme — `drop` rører hverken baggrundsjobs eller kildens kvittering.
+    """
+    world, closed = bundet
+    post = _bundet_post(world)
     import core.services.background_jobs as bj
     kaldt: list[tuple] = []
     for navn in ("stop", "stop_job", "dræb", "kill"):
         if hasattr(bj, navn):
             with patch.object(bj, navn,
                               side_effect=lambda *a, **k: kaldt.append((a, k))):
-                inbox_state.drop(BJORN, "job-k", "ikke relevant laengere")
+                r = inbox_state.drop(OWNER, post["kilde_id"], "ikke relevant laengere")
             break
     else:
-        inbox_state.drop(BJORN, "job-k", "ikke relevant laengere")
+        r = inbox_state.drop(OWNER, post["kilde_id"], "ikke relevant laengere")
+    assert r["status"] == "ok", r
     assert kaldt == [], f"drop stoppede jobbet: {kaldt}"
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="job-k")["status"] == \
+    assert closed == [], "drop kvitterede kilden som var det en done"
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["status"] == \
         db_inbox.STATUS_DROP
 
 
@@ -481,16 +543,19 @@ def test_drop_UDEN_begrundelse_afvises(inbox_db):
         db_inbox.STATUS_AABEN
 
 
-def test_afgoerelsen_fjerner_kraever_handling(inbox_db):
-    """Frigivelsen skal ske i SAMME greb. Blev `kraever_handling` stående,
-    ville en død post blokere videre — og det er netop den fejl spec'ens
-    Opgave 9 kant nr. 5 beskriver."""
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="job", kilde_id="job-h",
-                                    oprettende_run_id="visible-abc123")
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="job-h")["kraever_handling"] is True
-    inbox_state.drop(BJORN, "job-h", "nej tak")
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="job-h")["kraever_handling"] is False
+def test_afgoerelsen_fjerner_kraever_handling(bundet):
+    """Frigivelsen skal ske i SAMME greb. Blev `kraever_handling` stående, ville
+    en død post blokere videre — netop fejlen i spec'ens Opgave 9 kant nr. 5.
+
+    Rev3: bundne poster oprettes med `kraever_handling=False`, så flaget sættes
+    her direkte i rækken for at kunne måle at afgørelsen nulstiller det.
+    """
+    world, closed = bundet
+    post = _bundet_post(world)
+    _saet_raekke(world, post["kilde_id"], kraever_handling=1)
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["kraever_handling"] is True
+    assert inbox_state.drop(OWNER, post["kilde_id"], "nej tak")["status"] == "ok"
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["kraever_handling"] is False
 
 
 def test_afgoer_afviser_en_IKKE_terminal_status(inbox_db):
@@ -552,145 +617,160 @@ def test_owner_UDEN_bruger_id_gater_kun_for_sit_EGET_workspace(inbox_db):
 
 # ── Den manglende skriver (Opgave 1's oprettelsespunkt) ─────────────────────
 
-def test_schedule_self_wakeup_REGISTRERER_i_indbakken(inbox_db, tmp_path, monkeypatch):
-    """Uden dette kald var indbakken korrekt og TOM.
+def test_schedule_self_wakeup_REGISTRERER_i_indbakken(bundet, monkeypatch):
+    """Uden dette kald var indbakken korrekt og TOM: hele kæden — visning, gate,
+    værktøjer — virker upåklageligt på nul rækker. Det er husets hyppigste fejl.
 
-    `inbox_items` havde ingen skriver, og hele kæden — visning, gate,
-    værktøjer — ville virke upåklageligt på nul rækker. Det er husets
-    hyppigste fejl, og den er sværest at se netop når koden er rigtig: jeg
-    havde bygget fem opgaver færdigt før jeg opdagede at ingen kilde skrev.
-
-    Oprettelsespunktet er det ENESTE sted hvor tool-kald, levende run og
-    autentificeret bruger findes samtidig. Et minut senere kan proveniensen
-    ikke bevises af nogen.
+    Rev3: oprettelsespunktet registrerer gennem `wake_gateway` (ÉN bunden
+    projektion pr. forekomst; ingen legacy-skrivning via `registrer_kilde`).
+    Rækken er en `vaekning`-post bundet til bookingens autentificerede scope og
+    gater ikke af sig selv (`kraever_handling=False`).
     """
-    from core.services import self_wakeup
-    monkeypatch.setattr(self_wakeup, "_STORE", tmp_path / "wakeups.json",
-                        raising=False)
-    monkeypatch.setattr(self_wakeup, "_load", lambda: [])
-    gemt: list = []
-    monkeypatch.setattr(self_wakeup, "_save", lambda r: gemt.extend(r))
-    with _som_bjorn():
-        r = self_wakeup.schedule_self_wakeup(
-            delay_seconds=300, prompt="foelg op paa Michelles brief",
-            user_id=BJORN)
-    assert r["status"] == "ok"
-    wid = r["wakeup"]["wakeup_id"]
-    post = db_inbox.hent(bruger_id=BJORN, kilde_id=wid)
-    assert post is not None, "vaekningen blev gemt men ALDRIG registreret"
-    assert post["kildetype"] == "wakeup"
-    assert post["beskrivelse"].startswith("foelg op paa Michelles brief")
+    from core.services import inbox_source_adapters as adapters
+    from core.services import self_wakeup, self_wakeup_inbox_adapter as sw_adapter
+    world, _closed = bundet
+    # Bookingen skal bindes af den ÆGTE self_wakeup-adapter (fixturen nulstiller
+    # den for at kunne optage kilde-kvitteringer i de øvrige tests).
+    ellers = adapters.resolver
+    monkeypatch.setattr(adapters, "resolver", lambda kind: sw_adapter.resolve
+                        if kind == sw_adapter.SOURCE_KIND else ellers(kind))
+    records: list = []
+    monkeypatch.setattr(self_wakeup, "_load", lambda: list(records))
+    monkeypatch.setattr(self_wakeup, "_save",
+                        lambda r: (records.clear(), records.extend(r)))
+    r = self_wakeup.schedule_self_wakeup(delay_seconds=300,
+                                         prompt="foelg op paa Michelles brief")
+    assert r["status"] == "ok", r
+    assert r["gateway"]["status"] == "queued", "vaekningen blev gemt men ALDRIG registreret"
+    post = world[1].hent(bruger_id=OWNER, kilde_id=r["gateway"]["kilde_id"])
+    assert post is not None
+    assert post["kildetype"] == "vaekning"
+    assert post["binding"]["source_kind"] == "self_wakeup"
+    assert post["binding"]["source_id"] == r["wakeup"]["wakeup_id"]
+    assert post["binding"]["scope"]["session_id"] == world[3]
+    # Rev3: beskrivelsen er den kanoniske registreringstekst («SELF-WAKEUP FIRED …
+    # Du bad dig selv: <prompt>»), ikke den rå prompt — derfor `in`, ikke `startswith`.
+    assert "foelg op paa Michelles brief" in post["beskrivelse"]
+    assert r["wakeup"]["wakeup_id"] in post["beskrivelse"]
     assert post["verificeret_ejer"] == inbox_state.EJER_JARVIS
-    assert post["kraever_handling"] is True
+    assert post["kraever_handling"] is False
 
 
-def test_en_FEJLENDE_registrering_ruller_IKKE_vaekningen_tilbage(
-        inbox_db, tmp_path, monkeypatch):
-    """Vækningen er GEMT. En fejl i indbakken må ikke tage den med — men den
-    må heller ikke være tavs, for så står en forpligtelse uden sin post."""
-    from core.services import self_wakeup
-    monkeypatch.setattr(self_wakeup, "_load", lambda: [])
-    monkeypatch.setattr(self_wakeup, "_save", lambda r: None)
-    monkeypatch.setattr("core.services.inbox_state.registrer_kilde",
-                        lambda **kw: (_ for _ in ()).throw(RuntimeError("db nede")))
-    with _som_bjorn():
-        r = self_wakeup.schedule_self_wakeup(delay_seconds=300, prompt="x",
-                                             user_id=BJORN)
+def test_en_FEJLENDE_registrering_ruller_IKKE_vaekningen_tilbage(bundet, monkeypatch):
+    """Vækningen er GEMT. En fejl i indbakken må ikke tage den med — men den må
+    heller ikke være tavs, for så står en forpligtelse uden sin post.
+
+    Rev3: registreringen går gennem adapterens `register_self_wakeup_occurrence`.
+    """
+    from core.services import self_wakeup, self_wakeup_inbox_adapter
+    records: list = []
+    monkeypatch.setattr(self_wakeup, "_load", lambda: list(records))
+    monkeypatch.setattr(self_wakeup, "_save",
+                        lambda r: (records.clear(), records.extend(r)))
+    monkeypatch.setattr(
+        self_wakeup_inbox_adapter, "register_self_wakeup_occurrence",
+        lambda rec: (_ for _ in ()).throw(RuntimeError("db nede")))
+    r = self_wakeup.schedule_self_wakeup(delay_seconds=300, prompt="x")
     assert r["status"] == "ok", "vaekningen blev rullet tilbage af en indbakke-fejl"
+    assert [x["wakeup_id"] for x in records] == [r["wakeup"]["wakeup_id"]], \
+        "vaekningen blev ikke gemt"
 
 
 # ── Jarvis' første brug afslørede en blindgyde (4/10-2026) ──────────────────
 
-def test_en_post_VISNINGEN_viser_kan_LUKKES_selv_uden_en_raekke(inbox_db, monkeypatch):
-    """Målt 4/10 kl. 07:16 — Jarvis' FØRSTE brug af værktøjerne:
+def test_en_post_VISNINGEN_viser_kan_IKKE_lukkes_uden_en_bunden_raekke(bundet, monkeypatch):
+    """Målt 4/10-2026 var visningen og lukkeren uenige: `byg_indbakke` læste
+    fire kilder, mens `done`/`drop` kun kendte `inbox_items`, så poster uden
+    række kunne ses men ikke lukkes. Dengang blev lukkeren rettet til at optage
+    en række ud fra visningens kilder.
 
-        inbox                                   → ok
-        inbox_done(wake-cf0577f5bb)             → fejl
-        inbox_drop(phase3-final-classifier)     → fejl
-        inbox_drop(jarvis_bare)                 → fejl
-
-    Tre af seks kald. Han skrev det selv: «kunne ikke lukke dem (id'erne
-    matcher ikke)».
-
-    Årsagen: `byg_indbakke` læser FIRE kilder, mens `done`/`drop` kun kendte
-    `inbox_items`. De tre poster var ældre end skriveren i
-    `schedule_self_wakeup`, så de havde ingen række. Visningen viste poster der
-    ikke kunne lukkes — en blindgyde, og samme form som da skriveren manglede
-    helt: visningen og lukkeren var uenige om hvad der findes.
+    FORVENTNING ÆNDRET I REV3: en post uden bunden række har INGEN autoritet, og
+    en visning er ikke autoritet. `done`/`drop` er `denied` og opretter ALDRIG en
+    række ud fra et kilde-opslag — se også
+    `test_source_only_legacy_lookup_does_not_create_authority`. Hvad der stadig
+    holder: visningens og lukkerens opslag (`_find_i_kilderne`) er ENS.
     """
     from core.services import inbox_view as iv
+    world, closed = bundet
     monkeypatch.setattr(iv, "_aegte_vaekninger", lambda _b: [
-        {"wakeup_id": "wake-cf0577f5bb", "status": "fired", "user_id": BJORN,
+        {"wakeup_id": "wake-cf0577f5bb", "status": "fired", "user_id": OWNER,
          "prompt": "Slet prevacuum-backuppen"}])
     monkeypatch.setattr(iv, "_aegte_jobs", lambda _b: [
         {"id": "phase3-final-classifier", "status": "exited", "exit_code": 2,
          "navn": "phase3-final-classifier"}])
     monkeypatch.setattr(iv, "_aegte_godkendelser", lambda _b: [])
 
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="wake-cf0577f5bb") is None
+    assert inbox_state._find_i_kilderne(OWNER, "wake-cf0577f5bb") == \
+        ("wakeup", "Slet prevacuum-backuppen")
+    assert inbox_state._find_i_kilderne(OWNER, "phase3-final-classifier") == \
+        ("job", "phase3-final-classifier")
 
-    kaldt: list[str] = []
-    with patch("core.services.self_wakeup.mark_wakeup_consumed",
-               side_effect=lambda wid: kaldt.append(wid) or {"status": "ok"}):
-        r = inbox_state.done(BJORN, "wake-cf0577f5bb")
-    assert r["status"] == "ok", f"posten kunne stadig ikke lukkes: {r}"
-    # Kildetypen kommer fra KILDEN, ikke fra id-praefikset — saa vaekningens
-    # egen kvittering bliver kaldt, med praefikset intakt.
-    assert kaldt == ["wake-cf0577f5bb"]
-    assert r["type"] == "wakeup"
-
-    d = inbox_state.drop(BJORN, "phase3-final-classifier", "stale fra 28. maj")
-    assert d["status"] == "ok" and d["type"] == "job"
-    assert db_inbox.hent(bruger_id=BJORN,
-                         kilde_id="phase3-final-classifier")["afgjort_grund"] \
-        == "stale fra 28. maj"
+    assert inbox_state.done(OWNER, "wake-cf0577f5bb")["status"] == "denied"
+    assert inbox_state.drop(OWNER, "phase3-final-classifier",
+                            "stale fra 28. maj")["status"] == "denied"
+    assert world[1].liste(bruger_id=OWNER, kun_aabne=False) == [], \
+        "en lukning optog en raekke ud fra visningens kilder"
+    assert closed == []
 
 
-def test_en_post_der_findes_INGEN_steder_melder_stadig_ukendt(inbox_db, monkeypatch):
-    """Modprøven. Uden den kunne rettelsen være «opret alt hvad nogen nævner»,
-    og så ville et stavefejlet id blive en ny, tom post — og `ukendt` ville
-    aldrig kunne meldes igen."""
+def test_en_post_der_findes_INGEN_steder_melder_stadig_ikke_succes(bundet, monkeypatch):
+    """Modprøven: et stavefejlet id må aldrig blive en ny, tom post.
+    Rev3: svaret er `denied` (var `ukendt`) og der oprettes intet."""
     from core.services import inbox_view as iv
+    world, _closed = bundet
     for navn in ("_aegte_vaekninger", "_aegte_jobs", "_aegte_godkendelser"):
         monkeypatch.setattr(iv, navn, lambda _b: [])
-    assert inbox_state.done(BJORN, "findes-slet-ikke") == {
-        "status": "ukendt", "id": "findes-slet-ikke"}
-    assert db_inbox.liste(bruger_id=BJORN, kun_aabne=False) == []
+    assert inbox_state.done(OWNER, "findes-slet-ikke") == {
+        "status": "denied", "id": "findes-slet-ikke", "reason": "denied",
+        "error": "decision denied"}
+    assert world[1].liste(bruger_id=OWNER, kun_aabne=False) == []
 
 
-def test_en_post_optaget_ved_lukning_kan_IKKE_gate(inbox_db, monkeypatch):
-    """Den optages som `ukendt`, og det er ærligt: proveniensen kunne ikke
-    bevises, for posten blev oprettet før registreringen fandtes. Men den må
-    aldrig kunne gate bagefter — ellers var vejen rundt om skrive-kontrakten
-    at lukke en gammel post."""
+def test_en_post_optaget_ved_lukning_kan_IKKE_gate(bundet, monkeypatch):
+    """Den gamle kontrakt: en post optaget ved lukning blev `ukendt` og kunne
+    aldrig gate, ellers var vejen rundt om skrive-kontrakten at lukke en gammel
+    post.
+
+    FORVENTNING ÆNDRET I REV3: lukning optager slet ikke længere en række. Det
+    stærkere løfte er at en `drop` på en post kun visningen kender ikke efterlader
+    NOGET at gate på.
+    """
     from core.services import inbox_view as iv
+    from core.services.inbox_gate import _gatende_poster
+    world, _closed = bundet
     monkeypatch.setattr(iv, "_aegte_jobs", lambda _b: [
         {"id": "gammelt-job", "status": "exited", "exit_code": 1,
          "navn": "gammelt-job"}])
     monkeypatch.setattr(iv, "_aegte_vaekninger", lambda _b: [])
     monkeypatch.setattr(iv, "_aegte_godkendelser", lambda _b: [])
-    with _som_bjorn():
-        inbox_state.drop(BJORN, "gammelt-job", "stale")
-    p = db_inbox.hent(bruger_id=BJORN, kilde_id="gammelt-job")
-    assert p["verificeret_ejer"] == inbox_state.EJER_UKENDT
-    assert p["kraever_handling"] is False
+    assert inbox_state.drop(OWNER, "gammelt-job", "stale")["status"] == "denied"
+    assert world[1].hent(bruger_id=OWNER, kilde_id="gammelt-job") is None
+    assert _gatende_poster(OWNER) == []
 
 
-def test_en_ANDEN_brugers_kilde_kan_ikke_lukkes_af_mig(inbox_db, monkeypatch):
-    """Adapteren filtrerer på bruger, og lukkeren arver den filtrering fordi
-    den bruger SAMME adapter. Det er garantien ved konstruktion."""
+def test_en_ANDEN_brugers_kilde_kan_ikke_lukkes_af_mig(bundet, monkeypatch):
+    """Adapteren filtrerer på bruger, og lukkeren arver den filtrering fordi den
+    bruger SAMME adapter. Rev3: og uden bunden række er svaret `denied`."""
     from core.services import inbox_view as iv
+    world, closed = bundet
     monkeypatch.setattr(iv, "_aegte_vaekninger", lambda b: [
         {"wakeup_id": "wake-andens", "status": "fired", "user_id": ANDEN,
          "prompt": "andens"}] if b == ANDEN else [])
     monkeypatch.setattr(iv, "_aegte_jobs", lambda _b: [])
     monkeypatch.setattr(iv, "_aegte_godkendelser", lambda _b: [])
-    assert inbox_state.done(BJORN, "wake-andens")["status"] == "ukendt"
+    assert inbox_state._find_i_kilderne(OWNER, "wake-andens") is None
+    assert inbox_state.done(OWNER, "wake-andens")["status"] == "denied"
+    assert closed == []
 
 
 def test_en_FEJLENDE_kilde_skjuler_ikke_de_andre(inbox_db, monkeypatch):
     """Én læsning der kaster må ikke gøre et id tavst «ukendt» — så ville en
-    forbigående fejl se ud som et stavefejlet id."""
+    forbigående fejl se ud som et stavefejlet id.
+
+    Rev3: `drop` bruger ikke længere opslaget (se testen om visningen), men
+    `_find_i_kilderne` lever videre og bruges af `afslut_efter_run`; garantien
+    måles derfor på opslaget selv.
+    """
     from core.services import inbox_view as iv
     monkeypatch.setattr(iv, "_aegte_vaekninger",
                         lambda _b: (_ for _ in ()).throw(OSError("filen laast")))
@@ -698,81 +778,53 @@ def test_en_FEJLENDE_kilde_skjuler_ikke_de_andre(inbox_db, monkeypatch):
         {"id": "job-der-findes", "status": "exited", "exit_code": 1,
          "navn": "job-der-findes"}])
     monkeypatch.setattr(iv, "_aegte_godkendelser", lambda _b: [])
-    assert inbox_state.drop(BJORN, "job-der-findes", "stale")["status"] == "ok"
+    assert inbox_state._find_i_kilderne(BJORN, "job-der-findes") == \
+        ("job", "job-der-findes")
 
 
 # ── Sjette fejl: luk rækken når KILDEN er terminal ─────────────────────────
 
-def _terminal_vaekning(monkeypatch, wakeup_id: str, status: str) -> None:
-    """Den ÆGTE self_wakeup-tilstand — ikke en mock.
+@pytest.mark.parametrize("kilde_svar", ["already", "ok"])
+def test_en_TERMINAL_vaekning_kan_kvitteres_og_gater_ikke_mere(bundet, monkeypatch, kilde_svar):
+    """Sjette fejl i indbakke-sporet (4/10-2026): vækningen var færdig i sin
+    EGEN kilde, men den durable række stod `aaben` og gatede ALT, inklusive det
+    kald der skulle lukke den. De to lag var uenige om hvad «færdig» betyder.
 
-    De øvrige wakeup-tests her patcher `mark_wakeup_consumed`. Det er netop
-    den søm der brækkede: en mock på sømmen kan ikke se sømmen. Denne hjælper
-    lader den ægte funktion læse en ægte tilstand.
-    """
-    from core.services import self_wakeup as sw
-    tilstand = [{
-        "wakeup_id": wakeup_id, "status": status, "prompt": "p", "reason": "",
-        "extra": None, "scheduled_at": "2026-10-04T06:17:50+00:00",
-        "fire_at": "2026-10-04T06:27:50+00:00", "delay_seconds": 600,
-        "fired_at": None, "consumed_at": "2026-10-04T06:25:28+00:00",
-        "channel": "app", "session_id": None, "user_id": BJORN,
-    }]
-    monkeypatch.setattr(sw, "_load", lambda: list(tilstand))
-    monkeypatch.setattr(sw, "_save", lambda r: tilstand.clear() or tilstand.extend(r))
-
-
-@pytest.mark.parametrize("status", ["consumed", "cancelled"])
-def test_en_TERMINAL_vaekning_kan_kvitteres_og_gater_ikke_mere(inbox_db, monkeypatch, status):
-    """Sjette fejl i indbakke-sporet: en post der vises, men ikke kan afgøres.
-
-    Målt live 4/10-2026: `inbox_done(wake-558ac30db3)` → «wakeup
-    status=consumed, can't consume». Vækningen var færdig i sin EGEN kilde,
-    men den durable række stod `aaben` med `kraever_handling=1` — så den
-    gatede ALT `bash`, inklusive det kald der skulle lukke den. Vejen ud gik
-    gennem det værktøj der var blokeret.
-
-    De to lag var uenige om hvad «færdig» betyder. Rettelsen: luk rækken når
-    kilden er terminal — uanset HVILKEN terminal tilstand.
+    Rev3: kilden afgør selv (`source_decision`) og svarer `already` når
+    vækningen allerede er forbrugt/annulleret; indbakken skal behandle det som
+    en gyldig lukning, lukke rækken og slippe gaten. (Det ægte
+    consumed/cancelled-opslag dækkes af `test_self_wakeup_m2_decisions_and_prompt`.)
+    Gate-flaget sættes direkte, fordi bundne rækker ikke selv gater.
     """
     from core.services import inbox_gate
-    wid = f"wake-{status}"
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="wakeup",
-                                    kilde_id=wid, oprettende_run_id="visible-abc123")
-    _terminal_vaekning(monkeypatch, wid, status)
+    world, _closed = bundet
+    post = _bundet_post(world)
+    wid = post["kilde_id"]
+    _saet_raekke(world, wid, kraever_handling=1)
+    monkeypatch.setattr(inbox_state, "_luk_kilden", lambda p: {"status": kilde_svar})
 
-    post = db_inbox.hent(bruger_id=BJORN, kilde_id=wid)
-    assert post["status"] == db_inbox.STATUS_AABEN
-    assert post["kraever_handling"] is True
     # Uden denne påstand kunne testen «bestå» på en opsætning der intet gatede.
-    assert [p["id"] for p in inbox_gate._gatende_poster(BJORN)] == [wid]
+    assert [p["id"] for p in inbox_gate._gatende_poster(OWNER)] == [wid]
 
-    r = inbox_state.done(BJORN, wid)
+    r = inbox_state.done(OWNER, wid)
     assert r["status"] == "ok", f"posten kunne ikke lukkes: {r}"
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id=wid)["status"] == db_inbox.STATUS_DONE
-    assert inbox_gate._gatende_poster(BJORN) == [], "posten gater efter lukning"
+    assert world[1].hent(bruger_id=OWNER, kilde_id=wid)["status"] == db_inbox.STATUS_DONE
+    assert inbox_gate._gatende_poster(OWNER) == [], "posten gater efter lukning"
 
 
-def test_en_vaekning_der_ikke_FINDES_kan_STADIG_ikke_kvitteres(inbox_db, monkeypatch):
-    """Modprøven — og den vigtigste.
-
-    Rettelsen må ikke blive «luk alt hvad der ikke kan slås op». En vækning
-    der slet ikke findes er ikke terminal; vi kan ikke bevise at den er
-    færdig. Den lukkes med `inbox_drop` — en anden afgørelse med et andet ord.
-    """
-    from core.services import self_wakeup as sw
-    monkeypatch.setattr(sw, "_load", lambda: [])
-    monkeypatch.setattr(sw, "_save", lambda r: None)
-    with _som_bjorn():
-        inbox_state.registrer_kilde(bruger_id=BJORN, kildetype="wakeup",
-                                    kilde_id="wake-forsvundet",
-                                    oprettende_run_id="visible-abc123")
-    r = inbox_state.done(BJORN, "wake-forsvundet")
+def test_en_vaekning_der_ikke_FINDES_kan_STADIG_ikke_kvitteres(bundet, monkeypatch):
+    """Modprøven — og den vigtigste. Rettelsen må ikke blive «luk alt hvad der
+    ikke kan slås op»: en vækning der ikke findes er ikke bevist færdig.
+    Rev3: kilden svarer fejl ⇒ `fejl`/`needs_reconcile`, aldrig `done`."""
+    world, _closed = bundet
+    post = _bundet_post(world)
+    monkeypatch.setattr(inbox_state, "_luk_kilden",
+                        lambda p: {"status": "error", "error": "wakeup not found"})
+    r = inbox_state.done(OWNER, post["kilde_id"])
     assert r["status"] == "fejl"
     assert "not found" in r["error"]
-    assert db_inbox.hent(bruger_id=BJORN,
-                         kilde_id="wake-forsvundet")["status"] == db_inbox.STATUS_AABEN
+    assert world[1].hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["status"] != \
+        db_inbox.STATUS_DONE
 
 
 # ── Bjørns egen vej ind (4/10-2026) ─────────────────────────────────────────
@@ -795,24 +847,38 @@ def test_et_FLAG_fra_brugeren_gater_IKKE_som_standard(inbox_db):
     assert p["beskrivelse"] == "Desk hænger ved reconnect"
 
 
-def test_et_flag_MED_bloker_gater(inbox_db):
+def test_et_flag_MED_bloker_gater(bundet):
     """Den anden halvdel af skrive-kontrakten: huset kan informere, Jarvis kan
     binde sig selv, og principalen kan KRÆVE — men kun ved en eksplicit
-    handling."""
+    handling.
+
+    Rev3: gaten læser KUN bundne rækker i den aktuelle session. Selve flaget
+    (`flag_fra_bruger`) skrives stadig som en ubunden række og gater derfor ikke;
+    gate-adfærden måles på en bunden række der er sat op som brugerens blokerende
+    krav (ejer=bruger, bloker, kraever_handling).
+    """
     from core.services.inbox_gate import evaluer_inbox_mutation
+    world, _closed = bundet
 
     r = inbox_state.flag_fra_bruger(
-        bruger_id=BJORN, titel="Ret cutoff FØRST", beskrivelse="den haster",
+        bruger_id=OWNER, titel="Ret cutoff FØRST", beskrivelse="den haster",
         bloker=True)
     assert r["bloker"] is True
-    p = db_inbox.hent(bruger_id=BJORN, kilde_id=r["id"])
+    p = db_inbox.hent(bruger_id=OWNER, kilde_id=r["id"])
     assert p["kraever_handling"] is True and p["bloker"] is True
-    # Og gaten skal faktisk tage den — ellers er flaget pynt.
-    db_inbox.noter_paamindelse(bruger_id=BJORN, kilde_id=r["id"], tur="t1")
-    db_inbox.noter_paamindelse(bruger_id=BJORN, kilde_id=r["id"], tur="t2")
-    v = evaluer_inbox_mutation(BJORN, "edit_file", tur="t3")
+    # Ubunden ⇒ ingen autoritet ⇒ gater ikke, hvor mange gange der end rykkes.
+    for t in ("t1", "t2"):
+        db_inbox.noter_paamindelse(bruger_id=OWNER, kilde_id=r["id"], tur=t)
+    assert evaluer_inbox_mutation(OWNER, "edit_file", tur="t3")["blokeret"] is False
+
+    krav = _bundet_post(world, source="krav-1")
+    _saet_raekke(world, krav["kilde_id"], kraever_handling=1, bloker=1,
+                 verificeret_ejer=db_inbox.EJER_BRUGER, beskrivelse="Ret cutoff FØRST")
+    for t in ("t1", "t2"):
+        db_inbox.noter_paamindelse(bruger_id=OWNER, kilde_id=krav["kilde_id"], tur=t)
+    v = evaluer_inbox_mutation(OWNER, "edit_file", tur="t3")
     assert v["blokeret"] is True
-    assert r["id"] in v["poster"]
+    assert krav["kilde_id"] in v["poster"]
     assert "Ret cutoff FØRST" in v["varsel"], "naegtelsen navngiver ikke posten"
 
 
@@ -842,18 +908,20 @@ def test_UKENDT_ejer_kan_ikke_saette_bloker(inbox_db):
     assert evaluer_inbox_mutation(BJORN, "edit_file", tur="t3")["blokeret"] is False
 
 
-def test_en_BLOKERENDE_post_kan_stadig_lukkes(inbox_db):
+def test_en_BLOKERENDE_post_kan_stadig_lukkes(bundet):
     """Pressionen skal være reel uden at kunne låse ham fast. `inbox_done` og
-    `inbox_drop` virker uændret — og det er med vilje: alternativet er den
-    dead-lock jeg selv byggede i morges."""
+    `inbox_drop` virker uændret på en blokerende post — alternativet er den
+    dead-lock der blev bygget 4/10. Rev3: målt på en bunden, blokerende række."""
     from core.services.inbox_gate import evaluer_inbox_mutation
-
-    r = inbox_state.flag_fra_bruger(bruger_id=BJORN, titel="noget", bloker=True)
-    db_inbox.noter_paamindelse(bruger_id=BJORN, kilde_id=r["id"], tur="t1")
-    db_inbox.noter_paamindelse(bruger_id=BJORN, kilde_id=r["id"], tur="t2")
-    assert evaluer_inbox_mutation(BJORN, "edit_file", tur="t3")["blokeret"] is True
-    assert inbox_state.drop(BJORN, r["id"], "ikke en bug")["status"] == "ok"
-    assert evaluer_inbox_mutation(BJORN, "edit_file", tur="t4")["blokeret"] is False
+    world, _closed = bundet
+    post = _bundet_post(world)
+    _saet_raekke(world, post["kilde_id"], kraever_handling=1, bloker=1,
+                 verificeret_ejer=db_inbox.EJER_BRUGER, beskrivelse="noget")
+    for t in ("t1", "t2"):
+        db_inbox.noter_paamindelse(bruger_id=OWNER, kilde_id=post["kilde_id"], tur=t)
+    assert evaluer_inbox_mutation(OWNER, "edit_file", tur="t3")["blokeret"] is True
+    assert inbox_state.drop(OWNER, post["kilde_id"], "ikke en bug")["status"] == "ok"
+    assert evaluer_inbox_mutation(OWNER, "edit_file", tur="t4")["blokeret"] is False
 
 
 def test_et_flag_UDEN_titel_afvises(inbox_db):
@@ -998,22 +1066,28 @@ def test_et_ukendt_workspace_giver_TOMT_og_siger_til(inbox_db, monkeypatch, capl
 
 def test_self_wakeup_skriver_ALDRIG_et_workspace_navn_i_bruger_id():
     """Kilde-vagt på den femte kopi. AST, ikke grep: docstringen nævner
-    `workspace_name` med vilje, og det gjorde den gamle kommentar også."""
+    `workspace_name` med vilje.
+
+    Rev3: `self_wakeup` skriver ikke længere via `registrer_kilde` overhovedet
+    (ÉN bunden projektion gennem `wake_gateway`), så en workspace-navn-i-
+    bruger_id-fejl kan ikke opstå dér. Vagten sikrer at (a) ingen legacy
+    `registrer_kilde`-skrivning vender tilbage, og (b) vækningens `user_id`
+    stadig er det autentificerede scopes ejer — aldrig et navn.
+    """
     import ast
     import pathlib
 
     træ = ast.parse(pathlib.Path("core/services/self_wakeup.py").read_text())
-    for kald in [n for n in ast.walk(træ) if isinstance(n, ast.Call)]:
-        navn = getattr(kald.func, "id", None) or getattr(kald.func, "attr", None)
-        if navn != "registrer_kilde":
-            continue
-        arg = next((k.value for k in kald.keywords if k.arg == "bruger_id"), None)
-        assert arg is not None, "registrer_kilde kaldes uden bruger_id"
-        kilde = ast.unparse(arg)
-        assert "bruger_for_workspace" in kilde, (
-            f"bruger_id udledes uden oversaettelse: {kilde}")
-        return
-    raise AssertionError("fandt intet registrer_kilde-kald i self_wakeup")
+    kaldte = {getattr(k.func, "id", None) or getattr(k.func, "attr", None)
+              for k in ast.walk(træ) if isinstance(k, ast.Call)}
+    assert "registrer_kilde" not in kaldte, \
+        "self_wakeup skriver igen en ubunden legacy-post"
+    assert "register_self_wakeup_occurrence" in kaldte
+    brugere = [ast.unparse(v) for d in ast.walk(træ) if isinstance(d, ast.Dict)
+               for kk, v in zip(d.keys, d.values)
+               if isinstance(kk, ast.Constant) and kk.value == "user_id"
+               and isinstance(v, ast.Attribute)]
+    assert "scope.owner_id" in brugere, f"user_id udledes ikke fra scopet: {brugere}"
 
 
 # ── Udsatte poster kommer tilbage (5/10-2026) ───────────────────────────────
@@ -1021,11 +1095,13 @@ def test_self_wakeup_skriver_ALDRIG_et_workspace_navn_i_bruger_id():
 def test_en_droppet_beslutnings_post_kommer_TILBAGE(inbox_db):
     """`drop` er en UDSÆTTELSE, ikke en afgørelse — kilden må genåbne den.
 
-    Docstringen i `registrer_i_indbakken` lovede det, men ingen af de tre veje
-    bar det: `expires_at` blev aldrig sat (tom = udløber ALDRIG), `saet_udloeb`
-    havde nul kaldere uden for tests, og `opret_eller_hent` returnerer en
-    eksisterende række urørt. Målt i drift: 76 beslutnings-poster stod i `drop`
-    og kom aldrig igen — den modsatte af læring.
+    Målt i drift: 76 beslutnings-poster stod i `drop` og kom aldrig igen — den
+    modsatte af læring.
+
+    Rev3: `inbox_state.drop` kræver en bunden række, og beslutnings-poster er
+    ubundne legacy-rækker. Testen sætter derfor `drop`-tilstanden direkte med
+    `db_inbox.afgoer` (primitivet `drop` ender i) — det der måles er
+    GENÅBNINGEN i `registrer_kilde`, ikke afgørelsesgrænsen.
     """
     def _registrer():
         return inbox_state.registrer_kilde(
@@ -1038,7 +1114,8 @@ def test_en_droppet_beslutnings_post_kommer_TILBAGE(inbox_db):
     # Beslutnings-poster gater ikke: to gater der skubber til det samme.
     assert r["post"]["kraever_handling"] is False
 
-    inbox_state.drop(BJORN, "dec-1", "ikke nu")
+    assert db_inbox.afgoer(bruger_id=BJORN, kilde_id="dec-1",
+                           ny_status=db_inbox.STATUS_DROP, grund="ikke nu")["status"] == "ok"
     assert db_inbox.hent(bruger_id=BJORN, kilde_id="dec-1")["status"] == \
         db_inbox.STATUS_DROP
 
@@ -1053,8 +1130,8 @@ def test_en_GATENDE_post_genaabnes_IKKE_af_sin_kilde(inbox_db):
     """Grænsen: kun en post der IKKE kan nægte en mutation må flyttes.
 
     En `job`-post registreret inde i et levende run kan gate. Kunne dens kilde
-    også genåbne den, var skrive-kontrakten omgået ad en ny vej — en daemon
-    kunne genoplive en post der blokerer.
+    også genåbne den, var skrive-kontrakten omgået ad en ny vej.
+    Rev3: `drop`-tilstanden sættes med `db_inbox.afgoer` (se testen ovenfor).
     """
     def _registrer():
         with _som_bjorn():
@@ -1066,21 +1143,24 @@ def test_en_GATENDE_post_genaabnes_IKKE_af_sin_kilde(inbox_db):
     assert r["post"]["kraever_handling"] is True, \
         "forudsætningen for testen er at posten KAN gate"
 
-    inbox_state.drop(BJORN, "job-1", "nej")
+    assert db_inbox.afgoer(bruger_id=BJORN, kilde_id="job-1",
+                           ny_status=db_inbox.STATUS_DROP, grund="nej")["status"] == "ok"
     r2 = _registrer()
     assert r2["post"]["status"] == db_inbox.STATUS_DROP, \
         "en gatende post blev genaabnet af sin kilde"
 
 
 def test_en_AFSLUTTET_post_genaabnes_ikke(inbox_db):
-    """`done` er udført arbejde, ikke en udsættelse — den må ikke genoplives."""
+    """`done` er udført arbejde, ikke en udsættelse — den må ikke genoplives.
+    Rev3: `done`-tilstanden sættes med `db_inbox.afgoer` (ubunden legacy-række)."""
     def _registrer():
         return inbox_state.registrer_kilde(
             bruger_id=BJORN, kildetype="decision", kilde_id="dec-2",
             kilde_ejer="jarvis", beskrivelse="x")
 
     _registrer()
-    inbox_state.done(BJORN, "dec-2")
+    assert db_inbox.afgoer(bruger_id=BJORN, kilde_id="dec-2",
+                           ny_status=db_inbox.STATUS_DONE, grund="")["status"] == "ok"
     r = _registrer()
     assert r["post"]["status"] == db_inbox.STATUS_DONE, \
         "afsluttet arbejde blev genoplivet af sin kilde"
@@ -1111,15 +1191,18 @@ def test_kilden_retter_TEKSTEN_naar_scoren_aendrer_sig(inbox_db):
 
 def test_en_GENAABNET_post_faar_sin_FRISKE_tekst(inbox_db):
     """Rækkefølgen er med vilje genåbning FØRst: en post der netop er genåbnet
-    er `aaben`, og skal derfor have den nye tekst i SAMME runde — ikke først
-    næste gang kilden melder sig."""
+    er `aaben`, og skal derfor have den nye tekst i SAMME runde.
+    Rev3: `drop` på en ubunden række er `denied` og ville gøre testen tom (posten
+    stod aldrig i `drop`); udsættelsen sættes derfor med `db_inbox.afgoer`."""
     def _registrer(tekst):
         return inbox_state.registrer_kilde(
             bruger_id=BJORN, kildetype="decision", kilde_id="dec-gen",
             kilde_ejer="jarvis", beskrivelse=tekst)
 
     _registrer("[imperativ 20%] en forpligtelse")
-    inbox_state.drop(BJORN, "dec-gen", "udsat")
+    assert db_inbox.afgoer(bruger_id=BJORN, kilde_id="dec-gen",
+                           ny_status=db_inbox.STATUS_DROP, grund="udsat")["status"] == "ok"
+    assert db_inbox.hent(bruger_id=BJORN, kilde_id="dec-gen")["status"] == db_inbox.STATUS_DROP
 
     r = _registrer("[advisory 55%] en forpligtelse")
     assert r["post"]["status"] == db_inbox.STATUS_AABEN, r
@@ -1213,17 +1296,22 @@ def test_sweep_roerer_IKKE_en_frisk_vaekning(inbox_db, monkeypatch):
     assert post["sidste_vaekning_tur"] == "inbox-idle-waker"
 
 
-def test_FAERDIGT_run_lukker_posten_og_kvitterer_vaekningen(inbox_db, monkeypatch):
-    """Det normale udfald: runnet gik i mål uden at nogen kaldte `inbox_done`."""
-    kaldt = _vaekning_med_run(monkeypatch)
+def test_FAERDIGT_run_lukker_posten_og_kvitterer_vaekningen(bundet):
+    """Det normale udfald: runnet gik i mål uden at nogen kaldte `inbox_done`.
+    Rev3: `completed` går gennem den bundne afgørelsesgrænse, så posten skal
+    være bunden og kilden kvitteres præcis én gang med den bundne række."""
+    world, closed = bundet
+    post = _bundet_post(world, source="wake-afregning1")
+    db_inbox.noter_vaekning(bruger_id=OWNER, kilde_id=post["kilde_id"],
+                            tur="inbox-idle-waker")
 
     r = inbox_state.afslut_efter_run(
-        BJORN, "wake-afregning1", udfald="completed", run_id="autonomous-1")
+        OWNER, post["kilde_id"], udfald="completed", run_id="autonomous-1")
 
     assert r["status"] == "ok", r
-    assert kaldt == ["wake-afregning1"], \
+    assert closed == [post["kilde_id"]], \
         "vaekningen blev ikke kvitteret — den staar stadig som uforbrugt"
-    assert db_inbox.hent(bruger_id=BJORN, kilde_id="wake-afregning1")["status"] == \
+    assert db_inbox.hent(bruger_id=OWNER, kilde_id=post["kilde_id"])["status"] == \
         db_inbox.STATUS_DONE
 
 
@@ -1283,13 +1371,14 @@ def test_afregning_paa_ukendt_udfald_roerer_intet(inbox_db, monkeypatch):
 def test_en_VAEKNING_post_kvitterer_vaekningen_bag_sit_id(inbox_db, monkeypatch):
     """Posten der FAKTISK bliver vaekket er `vaekning`, ikke `wakeup`.
 
-    Maalt 12/11-2026: `vaek-wakeup:wake-eee651a4e1` blev lukket som `done` af
-    `afslut_efter_run`, mens vaekningens egen record stod `fired` og uforbrugt.
-    `_luk_kilden` kendte kun `kildetype='wakeup'` og svarede «ingen
-    kvittering». De fire afregnings-tests ovenfor er groenne hele tiden, fordi
-    de skriver posten som `wakeup` — den type der aldrig bliver vaekket i
-    praksis. En groen vagt der rammer en anden doer end den der bruges beviser
-    intet om den doer.
+    Målt 12/11-2026: `vaek-wakeup:wake-eee651a4e1` blev lukket, mens vækningens
+    egen record stod `fired` og uforbrugt, fordi `_luk_kilden` kun kendte
+    `kildetype='wakeup'`.
+
+    Rev3: `completed` kræver en bunden række og kvitterer gennem adapterens
+    `source_decision`, ikke `_luk_kilden`. Præfiks-afkodningen i `_luk_kilden`
+    nås nu kun af de ubundne legacy-rækker via udfaldene `failed`/`interrupted`;
+    det er den vej der måles her (`failed` ⇒ posten ender `fejlet`, ikke `done`).
     """
     with _som_bjorn():
         inbox_state.registrer_kilde(
@@ -1303,8 +1392,8 @@ def test_en_VAEKNING_post_kvitterer_vaekningen_bag_sit_id(inbox_db, monkeypatch)
     )
 
     r = inbox_state.afslut_efter_run(
-        BJORN, "vaek-wakeup:wake-afregning2", udfald="completed",
-        run_id="autonomous-4")
+        BJORN, "vaek-wakeup:wake-afregning2", udfald="failed",
+        run_id="autonomous-4", error="x")
 
     assert r["status"] == "ok", r
     assert kaldt == ["wake-afregning2"], (
@@ -1312,14 +1401,14 @@ def test_en_VAEKNING_post_kvitterer_vaekningen_bag_sit_id(inbox_db, monkeypatch)
         "ikke afkodet, eller kildetypen blev ikke genkendt")
     assert db_inbox.hent(
         bruger_id=BJORN, kilde_id="vaek-wakeup:wake-afregning2")["status"] == \
-        db_inbox.STATUS_DONE
+        db_inbox.STATUS_FEJLET
 
 
-def test_en_VAEKNING_om_andet_end_en_vaekning_kvitterer_intet(
-        inbox_db, monkeypatch):
+def test_en_VAEKNING_om_andet_end_en_vaekning_kvitterer_intet(inbox_db, monkeypatch):
     """`vaekning` er en FAELLES emballage — et baggrundsjob melder sig gennem
     den samme. Kun `vaek-wakeup:`-sager har en vaekning bag sig; de andre maa
-    ikke faa et wakeup-id ud af den tomme luft."""
+    ikke faa et wakeup-id ud af den tomme luft. (Rev3: via `failed`, se testen
+    ovenfor.)"""
     with _som_bjorn():
         inbox_state.registrer_kilde(
             bruger_id=BJORN, kildetype="vaekning",
@@ -1332,8 +1421,8 @@ def test_en_VAEKNING_om_andet_end_en_vaekning_kvitterer_intet(
     )
 
     r = inbox_state.afslut_efter_run(
-        BJORN, "vaek-baggrundsjob_vagt-1", udfald="completed",
-        run_id="autonomous-5")
+        BJORN, "vaek-baggrundsjob_vagt-1", udfald="failed",
+        run_id="autonomous-5", error="x")
 
     assert r["status"] == "ok", r
     assert kaldt == [], "en post uden wakeup-id kvitterede en vaekning"
@@ -1342,12 +1431,12 @@ def test_en_VAEKNING_om_andet_end_en_vaekning_kvitterer_intet(
 def test_vaekning_emballagen_lukker_OSAA_soester_raekken(inbox_db, monkeypatch):
     """`wake-<id>`-raekken blev oprettet ved BOOKINGEN med `kraever_handling=1`.
 
-    Maalt 12/11-2026: `mark_wakeup_consumed` roerer kun JSON-filen, ikke
-    raekken. Vaekningen blev altsaa `consumed` mens dens egen raekke stod
-    `aaben` og gatede videre — og vejen ud gik gennem netop det vaerktoej
-    gaten blokerer. Hver booket vaekning efterlod dermed en gatende raekke
-    der skulle kvitteres i haanden, hvilket er praecis den byrde Bjørn bad om
-    at slippe for: «enten kvitterer jeg, eller systemet goer det automatisk».
+    Målt 12/11-2026: `mark_wakeup_consumed` rører kun JSON-filen, ikke rækken, så
+    hver booket vækning efterlod en gatende række der skulle kvitteres i hånden.
+
+    Rev3: søster-lukningen sidder i `_luk_kilden`, som kun legacy-rækkerne når via
+    `failed`/`interrupted` (se testen om emballagen). Emballagen ender `fejlet`,
+    søsteren `done` («vaekningen forbrugt»).
     """
     with _som_bjorn():
         inbox_state.registrer_kilde(
@@ -1366,12 +1455,14 @@ def test_vaekning_emballagen_lukker_OSAA_soester_raekken(inbox_db, monkeypatch):
     )
 
     r = inbox_state.afslut_efter_run(
-        BJORN, "vaek-wakeup:wake-soester1", udfald="completed",
-        run_id="autonomous-6")
+        BJORN, "vaek-wakeup:wake-soester1", udfald="failed",
+        run_id="autonomous-6", error="x")
 
     assert r["status"] == "ok", r
-    for kid in ("vaek-wakeup:wake-soester1", "wake-soester1"):
-        post = db_inbox.hent(bruger_id=BJORN, kilde_id=kid)
-        assert post["status"] == db_inbox.STATUS_DONE, (kid, post["status"])
+    assert db_inbox.hent(bruger_id=BJORN, kilde_id="vaek-wakeup:wake-soester1")["status"] \
+        == db_inbox.STATUS_FEJLET
+    assert db_inbox.hent(bruger_id=BJORN, kilde_id="wake-soester1")["status"] \
+        == db_inbox.STATUS_DONE
 
-from tests.inbox_admission_support import world
+
+from tests.inbox_admission_support import world, register

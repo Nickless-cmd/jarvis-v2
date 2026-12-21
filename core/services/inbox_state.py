@@ -1118,6 +1118,77 @@ def afregn_doede_vaekninger(
     return {"status": "ok", "afregnet": len(afregnet), "poster": afregnet}
 
 
+def afregn_terminale_claims(bruger_id: str = "") -> dict[str, Any]:
+    """Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``.
+
+    Et completion-callback der tabte skrivelåsen («database is locked»)
+    efterlader posten i ``accepted`` for altid. ``claim_item`` afviser enhver ny
+    claim i samme session (``session_claimed``) så længe en åben accepted-post
+    findes — én tabt settle blokerer dermed hele samtalen for vækninger.
+
+    Kun et run der står som terminalt i ``visible_runs`` afregnes. Et levende
+    eller ukendt run røres ikke: et gæt må ikke lukke en post.
+    """
+    from core.runtime import db_inbox_admission as admissions
+
+    bruger = str(bruger_id or "").strip()
+    try:
+        with db_inbox.connect() as conn:
+            db_inbox._ensure_skema(conn)
+            if bruger:
+                rows = conn.execute(
+                    "SELECT * FROM inbox_items WHERE bruger_id=? AND status=? "
+                    "AND admission_state='accepted' AND admitted_run_id!=''",
+                    (bruger, STATUS_AABEN),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM inbox_items WHERE status=? "
+                    "AND admission_state='accepted' AND admitted_run_id!=''",
+                    (STATUS_AABEN,),
+                ).fetchall()
+            poster = [db_inbox._post_fra_raekke(r) for r in rows]
+    except Exception as exc:  # noqa: BLE001 — fail-open: en læsefejl må ikke lukke noget
+        logger.warning("inbox_state: kunne ikke liste accepted-claims: %s", exc)
+        return {"status": "ok", "afregnet": 0, "aarsag": "laesefejl"}
+
+    afregnet: list[str] = []
+    for post in poster:
+        run_id = str(post.get("admitted_run_id") or "").strip()
+        if not run_id:
+            continue
+        try:
+            with db_inbox.connect() as conn:
+                row = conn.execute(
+                    "SELECT status FROM visible_runs WHERE run_id=?", (run_id,)
+                ).fetchone()
+        except Exception as exc:  # noqa: BLE001 — uafgjort er ikke terminalt
+            logger.debug("inbox_state: kunne ikke læse run-status for %s: %s", run_id, exc)
+            continue
+        status = str(row["status"] or "") if row is not None else ""
+        if status not in ("completed", "failed", "cancelled"):
+            continue
+        claim = {name: post.get(name) for name in
+                 ("bruger_id", "kilde_id", "binding_version", "claim_token", "claim_epoch")}
+        try:
+            if not admissions.settle_claim(claim, run_id=run_id, outcome=status):
+                continue
+        except Exception as exc:  # noqa: BLE001 — én fejl må ikke stoppe resten
+            logger.warning("inbox_state: kunne ikke afregne terminal claim %s: %s",
+                           post.get("kilde_id"), exc)
+            continue
+        try:
+            from core.runtime.db_inbox_source_lifecycle import deliver
+            deliver(claim, run_id=run_id, event="terminal")
+        except Exception as exc:  # noqa: BLE001 — kvitteringen kan gentages af reconcile
+            logger.debug("inbox_state: terminal-kvittering fejlede: %s", exc)
+        afregnet.append(str(post.get("kilde_id") or ""))
+
+    if afregnet:
+        logger.info("inbox_state: afregnede %d terminal(e) accepted-claim(s)", len(afregnet))
+    return {"status": "ok", "afregnet": len(afregnet), "poster": afregnet}
+
+
 __all__ = [
     "KILDETYPE_FLAG", "flag_fra_bruger", "laese_bruger",
     "EJER_BRUGER", "EJER_HUSET", "EJER_JARVIS", "EJER_UKENDT", "STATUS_AABEN",

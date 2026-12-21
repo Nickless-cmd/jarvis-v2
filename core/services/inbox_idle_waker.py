@@ -651,6 +651,16 @@ def _reconcile_sources(bruger_id: str) -> None:
         afregn_doede_vaekninger(bruger_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: wake-claim sweep failed: %s", exc)
+    # En tabt settle (fx «database is locked» i completion-callbacket) efterlader
+    # posten i `accepted` for altid, og claim_item afviser så enhver ny claim i
+    # samme session (session_claimed). Sweepen afregner kun poster hvis run står
+    # terminalt i visible_runs.
+    try:
+        from core.services.inbox_state import afregn_terminale_claims
+
+        afregn_terminale_claims(bruger_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: terminal-claim sweep failed: %s", exc)
     # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
     # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
     try:

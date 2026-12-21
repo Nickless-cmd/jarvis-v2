@@ -56,6 +56,45 @@
    luft sammen er hvordan 28px opstod. */
 .rv-tur[aria-expanded='false'] { margin-bottom: 0; }
 
+/* HOVEDET TAGER SIN PLADS GLIDENDE, IKKE PÅ ÉT BILLEDE (Bjørn 21/12-2026).
+   Hovedet skjules med `hidden` (display: none) og får hele sin plads i det billede hvor
+   attributten fjernes. Målt i Chromium (`maal-glid.mjs`, scenarie N-live-21-12): højden gik
+   0 → 20,3 px og grid-gappet på 10,4 px kom med, mens kun OPACITETEN fadede — alt under
+   hovedet sprang 30,7 px nedad på ét billede.
+
+   Højden og opaciteten animeres på hovedet selv. GAPPET kan ikke neutraliseres på hovedet:
+   `.chat-flow` er et GRID, og en negativ `margin-bottom` kan ikke trække en rækkes spor
+   under 0 (målt: gappet kom på ét billede trods `margin-bottom: -0.65rem`; det mønster
+   virker kun i flex-containere som `.chat-flow-runde`s). I et grid trækkes gappet i stedet
+   væk på NÆSTE søskende med en negativ `margin-top`, der glider tilbage til 0.
+
+   Kun for en levende tur (`data-levende`): en persisteret tur der genindlæses må ikke
+   animere, og `backwards` efterlader ingen begrænsning når animationen er slut. */
+.chat-flow > .rv-tur[data-levende]:not([hidden]) {
+  animation: rv-tur-glid-ind var(--fold-varighed) var(--fold-kurve) backwards;
+}
+.chat-flow > .rv-tur[data-levende]:not([hidden]) + * {
+  animation: rv-efter-hoved-glid var(--fold-varighed) var(--fold-kurve) backwards;
+}
+@keyframes rv-tur-glid-ind {
+  from { max-height: 0; opacity: 0; overflow: hidden; }
+  to   { max-height: 3rem; opacity: 1; overflow: hidden; }
+}
+/* Næste søskendes RUHENDE margin efter hovedet er -6,4 px for gruppen og svaret
+   (`chat-flow.css`: `.chat-flow > .rv-tur ~ …`), 0 for alt andet. Animationen starter i
+   «gappet + den margin» så første billede ikke flytter noget, og SLUTTER i den ruhende
+   værdi (intet `to`), så der ikke er et hop når animationen afløses af den almindelige regel.
+   Målt: med `to { margin-top: 0 }` hoppede indholdet +6,4 px ved start og -6,4 px ved slut. */
+.chat-flow > .rv-tur ~ .chat-flow-answer,
+.chat-flow > .rv-tur ~ .chat-flow-gruppe-ydre { --rv-efter-hoved: -6.4px; }
+@keyframes rv-efter-hoved-glid {
+  from { margin-top: calc(-0.65rem + var(--rv-efter-hoved, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow > .rv-tur[data-levende]:not([hidden]),
+  .chat-flow > .rv-tur[data-levende]:not([hidden]) + * { animation: none; }
+}
+
 /* Hoved uden indhold at folde: samme form, ingen affordance. */
 .rv-tur--statisk { cursor: default; }
 

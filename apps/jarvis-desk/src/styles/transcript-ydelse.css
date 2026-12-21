@@ -70,6 +70,8 @@
    intet flytter sig. Ingen JavaScript, ingen scrollHeight-læsning pr. opdatering. */
 .transcript * { overflow-anchor: none; }
 .transcript > .bund-anker { overflow-anchor: auto; height: 1px; flex: none; }
+/* Mens den glidende følger kører (useChatScroll) ejer den bevægelsen — ellers snapper ankeret først. */
+.transcript[data-glid] > .bund-anker { overflow-anchor: none; }
 
 /* Headerens «flere»-menu (HeaderMere, 19/9-2026). */
 .header-mere-overskrift { padding: 6px 10px 2px; color: var(--fg-3); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }

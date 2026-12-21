@@ -8,6 +8,13 @@ const vaerktoej = (toolMs = 500, extra = {}) => ({ tool: { toolMs, ...extra } })
 const hurtig = (ord) => ({ text: { ord, pakOrd: 30, pakMs: 100 } })          // serveren langt foran paceren (~300 ord/s)
 const finale = { final: { ord: 120, pakOrd: 40, pakMs: 100 } }
 const runde = (taenkMs = 5000, ord = 40, toolMs = 500) => ({ runde: { taenkMs, ord, pakOrd: 6, pakMs: 100, toolMs } })
+// 21/12-2026: efterligner Bjørns live-test i desk (ny session, «kør bash date, skriv 1-25»): tænkning, en kort indledende sætning, ét værktøjskald, en pause mens
+// modellen svarer igen, og et slutsvar som nummereret liste streamet i token-store klumper (~2-4 tegn, ~8 ms). Målt serverside: første blok +11 s, slutsvar +17,7 s.
+const TAL = ['Første', 'Andet', 'Tredje', 'Fjerde', 'Femte', 'Sjette', 'Syvende', 'Ottende', 'Niende', 'Tiende', 'Ellevte', 'Tolvte', 'Trettende', 'Fjortende', 'Femtende', 'Sekstende', 'Syttende', 'Attende', 'Nittende', 'Tyvende', 'Enogtyvende', 'Toogtyvende', 'Treogtyvende', 'Fireogtyvende', 'Femogtyvende']
+const LISTE = TAL.map((t, i) => `${i + 1}. ${t} tal er på plads.`).join('\n')
+export const SCENARIER_LIVE = {
+  'N-live-21-12': [tanke(2500), { text: { ord: 9, pakOrd: 3, pakMs: 120 } }, vaerktoej(400), { sleep: 3500 }, { finalMd: { tekst: LISTE.trim(), pakTegn: 3, pakMs: 9 } }],
+}
 export const SCENARIER = {
   // Som den rigtige strøm (baseline 2/12-2026): første runde tool, så runder der åbner teksten, tænker og så skriver syntesen.
   'R-realistisk-straem': [vaerktoej(500), runde(), runde(), runde(), runde(), finale],

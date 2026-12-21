@@ -18,6 +18,8 @@ import {
   FOELG_TAERSKEL_PX,
   SCROLL_SAMPLE_INTERVAL_MS,
   EFTERSLAEB_MS,
+  GLID_EFTERSLAEB_MS,
+  GLID_MAKS_PX,
 } from './useChatScroll'
 
 interface Maal {
@@ -83,11 +85,11 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers() })
 
-function opsæt(maal: Maal, props: { arbejder?: boolean; aktiv?: boolean; pacer?: boolean } = {}) {
+function opsæt(maal: Maal, props: { arbejder?: boolean; aktiv?: boolean; pacer?: boolean; glid?: boolean } = {}) {
   const ref = { current: null as HTMLElement | null }
   const hook = renderHook(
-    (p: { arbejder: boolean; aktiv: boolean; pacer?: boolean }) => useChatScroll(ref, p),
-    { initialProps: { arbejder: false, aktiv: false, pacer: false, ...props } as { arbejder: boolean; aktiv: boolean; pacer?: boolean } },
+    (p: { arbejder: boolean; aktiv: boolean; pacer?: boolean; glid?: boolean }) => useChatScroll(ref, p),
+    { initialProps: { arbejder: false, aktiv: false, pacer: false, ...props } as { arbejder: boolean; aktiv: boolean; pacer?: boolean; glid?: boolean } },
   )
   act(() => { hook.result.current.containerRef(maal.el) })
   return { hook, ref }
@@ -605,5 +607,73 @@ describe('useChatScroll — pacing-fasen holder nettet', () => {
     maal.voksTil(2400)
     act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS * 4) })
     expect(maal.top()).toBe(efterPacing)
+  })
+})
+
+
+describe('useChatScroll — glidende bundfølgning (glid)', () => {
+  /** Kør n animationsbilleder à 16 ms og returnér scrollTop efter hvert. */
+  const billeder = (maal: Maal, n: number) => {
+    const spor: number[] = []
+    for (let i = 0; i < n; i++) {
+      act(() => { vi.advanceTimersByTime(16) })
+      spor.push(maal.top())
+    }
+    return spor
+  }
+
+  it('tager en linjehøjdes vækst over flere billeder i stedet for ét hop', () => {
+    // MUTATION: lad glidSkridt skrive `m.gulv` direkte → første billede er 1500 → fejler.
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    opsæt(maal, { aktiv: true, glid: true })
+    maal.voksTil(1027)
+    const spor = billeder(maal, 30)
+    expect(maal.el.hasAttribute('data-glid')).toBe(true)
+    expect(spor[0]).toBeGreaterThan(500)
+    expect(spor[0]).toBeLessThan(maal.max() - 10)
+    for (let i = 1; i < spor.length; i++) expect(spor[i]).toBeGreaterThanOrEqual(spor[i - 1]!)
+    const skridt = spor.map((v, i) => v - (i ? spor[i - 1]! : 500))
+    expect(Math.max(...skridt)).toBeLessThan(14)
+    expect(spor[spor.length - 1]).toBe(maal.max())
+  })
+
+  it('er slået fra som standard: skriver straks som før', () => {
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    opsæt(maal, { aktiv: true })
+    maal.voksTil(1027)
+    act(() => { vi.advanceTimersByTime(PIN_INTERVAL_MS) })
+    expect(maal.top()).toBe(maal.max())
+    expect(maal.el.hasAttribute('data-glid')).toBe(false)
+  })
+
+  it('springer i stedet for at glide når afstanden er stor (ny session)', () => {
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    opsæt(maal, { aktiv: true, glid: true })
+    maal.voksTil(1000 + GLID_MAKS_PX + 200)
+    expect(billeder(maal, 1)[0]).toBe(maal.max())
+  })
+
+  it('en læser der ruller op bliver ikke trukket tilbage', () => {
+    // MUTATION: fjern `!afventendeRef.current` i løkken → ruden glider tilbage mod gulvet → fejler.
+    vi.useFakeTimers()
+    const maal = rude(2000)
+    const { hook } = opsæt(maal, { aktiv: true, glid: true })
+    act(() => { maal.el.scrollTop = 600; hook.result.current.onScroll() })
+    maal.voksTil(2100)
+    expect(billeder(maal, 20).every((v) => v === 600)).toBe(true)
+  })
+
+  it('slipper ankeret igen efter eftersløbet når arbejdet er slut', () => {
+    vi.useFakeTimers()
+    const maal = rude(1000)
+    const { hook } = opsæt(maal, { aktiv: true, glid: true })
+    billeder(maal, 2)
+    act(() => { hook.rerender({ arbejder: false, aktiv: false, pacer: false, glid: true }) })
+    expect(maal.el.hasAttribute('data-glid')).toBe(true)
+    act(() => { vi.advanceTimersByTime(GLID_EFTERSLAEB_MS + 100) })
+    expect(maal.el.hasAttribute('data-glid')).toBe(false)
   })
 })

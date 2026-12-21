@@ -745,6 +745,7 @@ export function CodeView({
     arbejder: stream.status === 'working',
     aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
     pacer: afslutterSvarPacing,
+    glid: true,
   })
   const { melder } = scroll
 

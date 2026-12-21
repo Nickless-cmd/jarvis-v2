@@ -33,6 +33,18 @@ export const FOELG_TAERSKEL_PX = 25
  */
 export const SCROLL_SAMPLE_INTERVAL_MS = 500
 
+/**
+ * Glidende bundfølgning (21/12-2026). Målt i den kørende desk: native scroll-anchoring
+ * (`.bund-anker`) rykker visningen straks når indholdet vokser, så teksten hoppede en
+ * linjehøjde (~27 px) op hvert 100–180 ms. Mens der arbejdes slås ankeret fra og en
+ * rAF-løkke tager resten af vejen til gulvet med eksponentiel udjævning.
+ */
+export const GLID_TIDSKONSTANT_MS = 70
+/** Længere afstand end dette (fx en ny session) springes, ikke glides. */
+export const GLID_MAKS_PX = 400
+/** Hvor længe løkken lever efter at arbejdet er slut, så pacingens sidste vækst også glider. */
+export const GLID_EFTERSLAEB_MS = 700
+
 /** Bevægelser under dette tæller ikke som en ny position (sub-pixel). */
 const BEVAEGELSE_EPS = 0.5
 
@@ -124,7 +136,7 @@ export interface ChatScroll {
  */
 export function useChatScroll(
   ref: RefObject<HTMLElement | null>,
-  { arbejder, aktiv, pacer = false }: { arbejder: boolean; aktiv: boolean; pacer?: boolean },
+  { arbejder, aktiv, pacer = false, glid = false }: { arbejder: boolean; aktiv: boolean; pacer?: boolean; glid?: boolean },
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true)
   const [unread, setUnread] = useState(0)
@@ -176,6 +188,29 @@ export function useChatScroll(
     }
     // Vi står nu på gulvet — den akkumulerede viewport-ændring er afregnet.
     viewportDeltaRef.current = 0
+  }, [maal])
+
+  // Er den glidende løkke i gang, ejer den bevægelsen mod gulvet: vækst-meldinger
+  // og «levering uden læserbevægelse» skal ikke springe forbi den.
+  const glidRef = useRef(false)
+
+  /** Ét glid-skridt. Sand hvis der stadig er vej igen. */
+  const glidSkridt = useCallback((dtMs: number) => {
+    const m = maal()
+    if (!m) return false
+    const rest = m.gulv - m.top
+    if (rest <= 0.5) {
+      if (rest > 0) { m.el.scrollTop = m.el.scrollHeight; sampletTopRef.current = m.el.scrollTop }
+      return false
+    }
+    if (rest > GLID_MAKS_PX) {
+      m.el.scrollTop = m.el.scrollHeight
+    } else {
+      const k = 1 - Math.exp(-dtMs / GLID_TIDSKONSTANT_MS)
+      m.el.scrollTop = m.top + Math.max(1, rest * k)
+    }
+    sampletTopRef.current = m.el.scrollTop
+    return true
   }, [maal])
 
   /** Drop en afventende afregning uden at lade den falde. */
@@ -278,6 +313,7 @@ export function useChatScroll(
         // Vækst. Mens et læser-input er uafregnet rører vi INTET — det er dét
         // der gør at layout-vækst ikke kan spise en lille scroll-bevægelse.
         if (afventendeRef.current) return
+        if (kind === 'indhold' && glidRef.current) break
         if (foelgerRef.current) skrivTilBund()
         break
     }
@@ -298,7 +334,7 @@ export function useChatScroll(
     if (!flyttet) {
       // Levering uden læserbevægelse: vores egen skrivning, eller browseren der
       // flyttede os. Følger vi, holdes gulvet — der er intet at afgøre.
-      if (foelgerRef.current) skrivTilBund()
+      if (foelgerRef.current && !glidRef.current) skrivTilBund()
       return
     }
 
@@ -369,6 +405,39 @@ export function useChatScroll(
     const id = setInterval(() => melder('indhold'), PIN_INTERVAL_MS)
     return () => clearInterval(id)
   }, [aktivNu, melder])
+
+  // ── Glidende følger ───────────────────────────────────────────────────────
+  // Se GLID_*-konstanterne. Løkken rører kun ruden mens ejerskabet er hos følgeren
+  // og ingen læser-afregning venter; en læser der ruller væk stopper den ved næste
+  // frame fordi `foelgerRef` falder.
+  const [glidSlut, setGlidSlut] = useState(0)
+  useEffect(() => {
+    if (!glid || !container || typeof requestAnimationFrame === 'undefined') return
+    if (!aktivNu && glidSlut === 0) return
+    let raf = 0
+    // dt tages fra rAF's eget tidsstempel; eftersløbets slutning styres af en timer (testbar med fake timers).
+    let sidste: number | undefined
+    let slut = false
+    const slutTimer = aktivNu ? undefined : window.setTimeout(() => { slut = true }, GLID_EFTERSLAEB_MS)
+    glidRef.current = true
+    container.setAttribute('data-glid', '')
+    const tik = (nu: number) => {
+      if (sidste === undefined) sidste = nu
+      const dt = Math.min(64, Math.max(1, nu - sidste))
+      sidste = nu
+      if (foelgerRef.current && !afventendeRef.current) glidSkridt(dt)
+      if (!slut) raf = requestAnimationFrame(tik)
+      else { glidRef.current = false; container.removeAttribute('data-glid'); setGlidSlut(0) }
+    }
+    raf = requestAnimationFrame(tik)
+    return () => {
+      cancelAnimationFrame(raf)
+      if (slutTimer !== undefined) clearTimeout(slutTimer)
+      glidRef.current = false
+      container.removeAttribute('data-glid')
+    }
+  }, [glid, container, aktivNu, glidSlut, glidSkridt])
+  useEffect(() => { if (!aktivNu) setGlidSlut((n) => n || 1) }, [aktivNu])
 
   // ── Efterslæb: den sidste vækst EFTER arbejdet slutter ────────────────────
   // Bjørn 25/10-2026: «i web buildt … køre streamen ned bag composer og slutter,

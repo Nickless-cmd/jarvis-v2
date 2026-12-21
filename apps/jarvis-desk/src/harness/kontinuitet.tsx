@@ -269,6 +269,8 @@ type Steg =
   | { thinking: { ms: number; delta: number; pakMs: number; navn?: string } }
   | { tool: { toolMs: number; navn?: string; uden?: 'round_complete'; steps?: string[] } }
   | { final: { ord: number; pakOrd: number; pakMs: number } }
+  /** Slutsvar med EKSPLICIT markdown (fx en nummereret liste), streamet i tegnklumper som en rigtig token-strøm. Måling 21/12-2026. */
+  | { finalMd: { tekst: string; pakTegn: number; pakMs: number } }
   /** En RIGTIG runde, som den ser ud i produktions-strømmen (målt 2/12-2026): tekstblokken ÅBNES først (tom), så tænkes der `taenkMs`, så kommer syntesens
    *  deltas ind i den allerede åbne tekstblok, så starter værktøjskaldet. Runden fødes af forrige `tool`/`runde` (round_start). */
   | { runde: { taenkMs: number; ord: number; pakOrd: number; pakMs: number; toolMs: number } }
@@ -350,6 +352,17 @@ w.__spil = async (script: Steg[]) => {
       await sleep(0)
       sys('final_answer_start', {}, 'finale:final_answer_start')
       await tekstBlok(st.final.ord, st.final.pakOrd, st.final.pakMs, stempel({ phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true, delivery: 'terminal' }), 'FINALE')
+    } else if ('finalMd' in st) {
+      await sleep(0)
+      sys('final_answer_start', {}, 'finale:final_answer_start')
+      const fi = idx++
+      S({ type: 'content_block_start', index: fi, content_block: stempel({ type: 'text', text: '', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true, delivery: 'terminal' }) } as StreamEvent, 'FINALE:blok-start')
+      const T = st.finalMd.tekst
+      for (let p = 0; p < T.length; p += st.finalMd.pakTegn) {
+        S({ type: 'content_block_delta', index: fi, delta: { type: 'text_delta', text: T.slice(p, p + st.finalMd.pakTegn) } } as StreamEvent, p === 0 ? 'FINALE:foerste-delta' : undefined)
+        if (p + st.finalMd.pakTegn < T.length) await sleep(st.finalMd.pakMs)
+      }
+      S({ type: 'content_block_stop', index: fi } as StreamEvent, 'FINALE:sidste-delta')
     }
   }
   S({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 10, output_tokens: 400, cache_hit_tokens: 0, cache_miss_tokens: 0 } } as StreamEvent)

@@ -90,9 +90,25 @@ def inbox_db(monkeypatch, tmp_path, ejeren_er_bjorn):
             k.close()
 
     import core.runtime.db_core as _core
+    # Importer FØR `_core.connect` patches: `db_agent_contract`/`db_agent_runtime`
+    # binder `connect` ved import (`from core.runtime.db_core import connect`).
+    # Sker importen efter patchen, binder de `_connect` — og monkeypatch'ens
+    # tilbagerulning gendanner netop den værdi, så næste fil arver en
+    # contextmanager hvor den forventer en rå forbindelse.
+    import core.runtime.db_agent_contract as _ac
+    import core.runtime.db_agent_runtime as _ar
+
+    _aegte_connect = _core.connect
     monkeypatch.setattr(_core, "connect", _connect)
     monkeypatch.setattr(db_inbox, "connect", _connect)
     monkeypatch.setattr(db_inbox, "_skema_klar", False)
+    # Bind de to modulers kopi eksplicit til den ægte funktion, så tilbagerulningen
+    # gendanner den ægte funktion (ikke contextmanageren) for næste fil.
+    monkeypatch.setattr(_ac, "connect", _aegte_connect)
+    monkeypatch.setattr(_ar, "connect", _aegte_connect)
+    # `_ENSURED` husker `str(db_core.DB_PATH)` fra den forrige test; står nøglen
+    # der, springer `_conn()` skema-opsætningen over. Samme fælde som `_skema_klar`.
+    monkeypatch.setattr(_ac, "_ENSURED", set())
     return sti
 
 

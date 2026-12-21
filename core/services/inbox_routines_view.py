@@ -27,7 +27,7 @@ from core.services.routine_types import AccessScope
 
 logger = logging.getLogger(__name__)
 
-_ALLOWED_ROLES: Final[frozenset[str]] = frozenset({"owner", "admin", "member"})
+_ALLOWED_ROLES: Final[frozenset[str]] = frozenset({"owner", "admin", "member", "partner"})
 _VISIBLE_STATUSES: Final[frozenset[str]] = frozenset({"active", "paused", "stopped"})
 _EXCLUDED_STATUSES: Final[frozenset[str]] = frozenset({"deleted", "archived", "draft"})
 _STATUS_DA: Final[dict[str, str]] = {

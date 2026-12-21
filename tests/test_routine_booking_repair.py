@@ -151,8 +151,9 @@ def test_repair_refuses_unowned_or_wrong_domain_session(isolated_runtime):
     )["reason"] == "domain_mismatch"
 
 
-def test_partner_role_is_refused_with_visible_reason(isolated_runtime):
-    """partner er ikke i adapterens _ALLOWED_ROLES — repair må ikke skrive en booking der afvises."""
+def test_partner_role_is_admitted(isolated_runtime):
+    """partner er husstandsrolle (rang over member) og skal kunne bookes som member."""
+    from core.runtime import db_routines
     from core.services.routine_booking_repair import repair_routine_home
 
     owner = _owner(role="partner", workspace="michelle")
@@ -162,5 +163,10 @@ def test_partner_role_is_refused_with_visible_reason(isolated_runtime):
     result = repair_routine_home(
         routine_id, owner_user_id=owner, origin_session_id=session_id, apply=True,
     )
-    assert result["status"] == "refused"
-    assert result["reason"] == "role_not_admitted:partner"
+    assert result["status"] == "repaired", result
+    assert result["admitted"] is True, result
+
+    stored = db_routines.get_routine(routine_id, decrypt_for=owner)
+    assert stored["delivery_policy"]["classification"]["execution_mode"] == "session"
+    assert stored["delivery_policy"]["booking"]["booked_role"] == "partner"
+    assert stored["delivery_policy"]["booking"]["scope"]["session_id"] == session_id

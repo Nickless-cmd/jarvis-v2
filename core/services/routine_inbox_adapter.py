@@ -15,7 +15,7 @@ from core.services.routine_types import AccessScope
 _HOLDER_RE = re.compile(r"^inbox:([^:]+):e(\d+):v(\d+):(.+)$")
 _DEFINITION_OCC_RE = re.compile(r"^definition:([1-9][0-9]*)$")
 
-_ALLOWED_ROLES = frozenset({"owner", "admin", "member"})
+_ALLOWED_ROLES = frozenset({"owner", "admin", "member", "partner"})
 _DEFINITION_VISIBLE_STATUSES = frozenset({"active", "paused", "stopped"})
 _SESSION_LEASE_SECONDS = 900
 _TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled", "skipped"})

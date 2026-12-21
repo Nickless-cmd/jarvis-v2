@@ -155,11 +155,27 @@ def _gatende_poster(bruger_id: str) -> list[dict[str, Any]] | None:
     mens `None` betyder «jeg ved det ikke». Blev de ét, ville en DB-fejl se ud
     som en ren indbakke — og gaten var tavst slukket.
     """
-    try:
-        poster = db_inbox.liste(bruger_id=bruger_id, kun_aabne=True)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_gate: kunne ikke laese poster for %r — "
-                       "mutationen SLIPPER igennem: %s", bruger_id, exc)
+    from core.services import inbox_binding
+    scope = inbox_binding.current_inbox_scope()
+    if scope is None or inbox_binding.canonical_owner(bruger_id) != scope.owner_id:
+        return None
+    snapshot = inbox_binding.scoped_items(scope, limit=None)
+    if snapshot['status'] == 'unknown':
+        return None
+    poster = []
+    unresolved = snapshot['status'] == 'partial'
+    for post in snapshot['items']:
+        decision = inbox_binding.decision_for_item(post, action='read')
+        # Readable future notifications do not impose a current dependency.
+        if decision.allowed and decision.authority.due_at:
+            from datetime import UTC, datetime
+            if datetime.fromisoformat(decision.authority.due_at) > datetime.now(UTC):
+                continue
+        if not decision.allowed:
+            unresolved = True
+            continue
+        poster.append(post)
+    if not poster and unresolved:
         return None
     # To veje ind i gaten, og kun to.
     #
@@ -182,25 +198,7 @@ def _gatende_poster(bruger_id: str) -> list[dict[str, Any]] | None:
     ]
     if not kandidater:
         return []
-    # En PLANLAGT vækning venter ikke på nogen. Rækkens `kraever_handling` er
-    # et øjebliksbillede fra bookingen og opdateres ikke når vækningen fyrer,
-    # så uden dette led gater hver vækning jeg booker til mig selv — målt
-    # 4/10-2026, hvor gaten nægtede et `bash`-kald med min egen netop bookede
-    # efterkontrol som grund.
-    #
-    # Reglen HENTES fra visningen, ikke kopieret her: to definitioner af
-    # «venter» er præcis den drift der gav fire fejl i dette spor. Kan den ikke
-    # hentes, falder vi tilbage til den gamle adfærd — og det skal SES.
-    try:
-        from core.services.inbox_view import planlagte_vaekning_ids
-        planlagte = planlagte_vaekning_ids(bruger_id)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_gate: kunne ikke hente planlagte vaekninger — "
-                       "falder tilbage til raekkens eget flag: %s", exc)
-        planlagte = set()
-    return [p for p in kandidater
-            if not (str(p.get("kildetype") or "") == "wakeup"
-                    and str(p.get("kilde_id") or p.get("id") or "") in planlagte)]
+    return kandidater
 
 
 #: Husets ENE mærkning, importeret. Jeg skrev først min egen her, og det var
@@ -263,148 +261,170 @@ def _naegtelse(poster: list[dict[str, Any]], navn: str) -> str:
             "Et blik paa `inbox` frigiver ikke — afgoerelsen goer.")
 
 
-#: Værktøjer agent-kvitterings-gaten låser. BEVIDST kun `bash`: `bash_session_run`
-#: og `operator_bash_session_*` er Bjørns aftalte flugtvej udenom gates
-#: (`er_bagdoer`) og rammes aldrig — også fordi kvitteringen ellers ikke kunne
-#: gives, hvis alt andet var låst.
-_AGENT_KVITTERING_LAAST: Final[frozenset[str]] = frozenset({"bash"})
+def _ukvitterede_fejlede_agenter(bruger_id: str) -> list[str] | None:
+    """Pending same-scope terminale agent-resultater. `None` ved ukendt scope (blokerer aldrig globalt)."""
+    from core.services import inbox_binding
+    from core.services.agent_result_inbox_adapter import pending_agent_results
+
+    scope = inbox_binding.capture_authenticated_scope()
+    if scope is None or inbox_binding.canonical_owner(bruger_id) != scope.owner_id:
+        return None
+    if scope.domain not in inbox_binding.SOURCE_DOMAINS["agent_result"]:
+        return []
+    snapshot = pending_agent_results(scope)
+    if snapshot.get("status") == "unknown":
+        return None
+    return [str(item["assignment_id"]) for item in snapshot.get("items") or ()]
 
 
-def _ukvitterede_fejlede_agenter(bruger_id: str) -> list[str]:
-    """Id'er på ejerens TERMINALE assignments med endnu ikke leverede resultater. Kaster ved DB-fejl.
-
-    Gaten beskytter leveringen til modelkonteksten, ikke brugerens separate
-    kvittering i Desk. Målt 26/11-2026: et resultat i
-    ``claimed_by_model_step`` var atomisk leveret, men blev stadig valgt af
-    ``!= 'acknowledged'`` og blokerede næste ``bash``. Kun terminale assignments
-    tæller. Navnet er historisk.
-
-    SESSION-FILTER (målt 30/11-2026): ``claim_pending_results`` kræver at både
-    ejer OG ``origin_session_id`` matcher, så en leverance fra en afsluttet
-    session kan ALDRIG hentes i en anden. Uden filteret låste 59 forældede
-    claims fra tre døde sessioner enhver senere ``bash`` — en gæld der ikke kan
-    betales i den tur der straffes. Er sessionen ukendt (heartbeat, intern
-    kontekst), bevares den gamle adfærd: så gælder gaten for alt.
-    """
-    from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, _conn
-    try:
-        from core.identity.workspace_context import current_session_id
-        _sid = str(current_session_id() or "")
-    except Exception:  # uden en session maa filteret ikke gætte — bred adfaerd er den sikre
-        _sid = ""
-    marks = ",".join("?" for _ in ASSIGNMENT_TERMINAL)
-    session_filter = " AND o.origin_session_id=?" if _sid else ""
-    args: list[Any] = [bruger_id, *sorted(ASSIGNMENT_TERMINAL)]
-    if _sid:
-        args.append(_sid)
-    rows = _conn().execute(
-        "SELECT a.assignment_id FROM agent_assignments a "
-        f"WHERE a.owner_user_id=? AND a.status IN ({marks}) AND EXISTS ("
-        "SELECT 1 FROM agent_result_outbox o WHERE o.assignment_id=a.assignment_id "
-        "AND o.delivery_status IN ('accepted','delivered')" + session_filter + ") "
-        "ORDER BY a.created_at, a.rowid",
-        tuple(args)).fetchall()
-    return [str(r["assignment_id"]) for r in rows]
-
-
-def _agent_kvittering_naegtelse(ider: list[str], navn: str) -> str:
+def _agent_kvittering_naegtelse(
+    ider: list[str], navn: str, *, missing_recovery_tool: bool = False,
+) -> str:
     vist = ", ".join(ider[:5]) + (f" (+{len(ider) - 5} mere)" if len(ider) > 5 else "")
-    return (f"{_system_maerke()}\n"
-            f"`{navn}` er naegtet: {len(ider)} afsluttet(de) agent-koersel(er) har ikke-kvitterede "
-            f"resultater: {vist}.\n"
-            "Kvitter hver: `POST /agents/contract/assignments/{assignment_id}/acknowledge` "
-            "(service: `agent_contract_projection.acknowledge(owner, assignment_id)`). "
-            "At slette worktree/gren rydder IKKE `agent_assignments` — kun kvitteringen "
-            "goer. `bash_session_run` er upaavirket.")
+    if missing_recovery_tool:
+        return (
+            f"{_system_maerke()}\n"
+            f"`{navn}` er naegtet (missing_recovery_tool): {len(ider)} afsluttet(de) "
+            f"agent-koersel(er) i dette scope har ukvitterede resultater: {vist}.\n"
+            "Brug `inbox` til at inspicere resultaterne og `inbox_ack(id)` til at kvittere, "
+            "naar `inbox_ack` er registreret i vaerktoejsscopet. Blokeringen bevares til "
+            "hvert resultat er kvitteret."
+        )
+    return (
+        f"{_system_maerke()}\n"
+        f"`{navn}` er naegtet: {len(ider)} afsluttet(de) agent-koersel(er) i dette scope "
+        f"har ikke-kvitterede resultater: {vist}.\n"
+        "Brug `inbox` til at laese detaljer og kvittér hver med `inbox_ack(id)`. "
+        "Laesning (`inbox`), model-claim eller sletning af worktree/gren kvitterer IKKE — "
+        "kun `inbox_ack(id)` frigiver blokeringen."
+    )
 
 
 def _flugtvej_findes() -> bool:
-    """Er den flugtvej gaten SELV annoncerer faktisk tilgaengelig?
+    """Er det native kvitteringsvaerktoej (`inbox_ack`) tilgaengeligt i aktuelt scope?
 
-    `_agent_kvittering_naegtelse` siger «`bash_session_run` er upaavirket» — men
-    et værktøj der ikke er i det aktive scope findes reelt ikke for modellen.
-    Maalt 16/11-2026: `is_tool_allowed(role='owner', scope='code',
-    name='bash_session_run')` svarede False, mens gaten pegede paa den som den
-    eneste vej ud. Naegtelsen var dermed en laas uden noegle, og den maatte
-    brydes i haanden via operator-broen.
-
-    Det er praecis den fejlform filens egen indledning advarer om: en gate der
-    blokerer naar den ikke kan laese — eller ikke kan frigives — er vaerre end
-    ingen gate, fordi den ikke kan slaaes fri.
-
-    Fail-open: kan scopet ikke afgoeres, antages flugtvejen at findes, saa
-    gammel adfaerd bevares uaendret.
+    Manglende vaerktoej frigiver ALDRIG blokeringen: gaten returnerer typet
+    `missing_recovery_tool` med `blokeret=True`.
     """
     try:
         from core.identity.workspace_context import current_role
         from core.tools.tool_scoping import allowed_tool_names, current_tool_scope
         scope = current_tool_scope()
         if not scope:
-            # Ubegraenset katalog (legacy-vejen): alt er naaeligt.
             return True
-        # SAMME funktion som `load_more_tools` selv filtrerer med. `is_tool_allowed`
-        # er en ANDEN sandhed: maalt 16/11-2026 svarede den True i chat-scope for
-        # et vaerktoej der ikke laa i nogen chat-liste. To definitioner af samme
-        # regel driver fra hinanden — det er praecis den drift filen advarer om.
-        tilladte = allowed_tool_names(role=current_role(), scope=scope,
-                                      all_names=["bash_session_run"])
-        return "bash_session_run" in tilladte
+        tilladte = allowed_tool_names(
+            role=current_role(), scope=scope, all_names=["inbox_ack"],
+        )
+        return "inbox_ack" in tilladte
     except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_gate: kunne ikke afgoere om flugtvejen findes: %s", exc)
-        return True
+        logger.warning("inbox_gate: kunne ikke afgoere om recovery-vaerktoejet findes: %s", exc)
+        return False
 
 
 def _agent_kvittering_gate(bruger_id: str, navn: str) -> dict[str, Any] | None:
-    """Naegtelsen hvis `navn` er låst af ukvitterede fejl, ellers None.
-
-    Fald-retning: kan tilstanden ikke læses, STANDSER vi (og logger hvorfor) —
-    modsat indbakke-posterne ovenfor. Flugtvejen er `bash_session_run`.
-
-    Gaten hører til EJERENS tur. En agent-worker kan ikke kvittere (værktøjet
-    er ikke i dens sæt), og den bærer ejerens id — så uden denne undtagelse
-    ville en FÆRDIG agents ukvitterede resultat låse dens endnu kørende
-    søskende midt i arbejdet, uden nogen vej ud. Målt 16/11-2026: tre agenter
-    kørte parallelt og ville ramme præcis det.
-    """
-    if navn not in _AGENT_KVITTERING_LAAST:
-        return None
+    """Bloker alle tilsvarende mutationer (via `applicable_mutation`) ved ukvitterede
+    same-scope agent-resultater. Recovery-vaerktoejer er undtaget foer kald hertil."""
     try:
         from core.services.operator_channel import er_agent_koersel
         if er_agent_koersel():
             return None
     except Exception as exc:  # noqa: BLE001
-        # Kan skellet ikke afgøres, gælder gaten — den er den sikre side for
-        # ejeren, og en agent har `bash_session_run`.
         logger.warning("inbox_gate: kunne ikke afgoere agent-koersel: %s", exc)
     try:
         ider = _ukvitterede_fejlede_agenter(bruger_id)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_gate: kunne ikke laese agent-assignments for %r — "
-                       "%s NAEGTES (fail-closed): %s", bruger_id, navn, exc)
-        _spor("inbox_gate.fail_closed", {"bruger_id": bruger_id, "tool_name": navn,
-                                         "aarsag": "db-fejl"})
-        return {"blokeret": True, "poster": [], "grund": "fail-closed: kunne ikke laese agent-assignments",
-                "varsel": (f"{_system_maerke()}\n`{navn}` er naegtet: tilstanden for "
-                           f"agent-koersler kunne ikke laeses ({type(exc).__name__}). "
-                           "Proev igen, eller brug `bash_session_run`.")}
-    if not ider:
+        logger.warning(
+            "inbox_gate: kunne ikke laese agent-resultater for %r — "
+            "%s NAEGTES (fail-closed): %s", bruger_id, navn, exc,
+        )
+        _spor("inbox_gate.fail_closed", {
+            "bruger_id": bruger_id, "tool_name": navn, "aarsag": "db-fejl",
+        })
+        return {
+            "blokeret": True,
+            "status": "mandatory_gate_error",
+            "poster": [],
+            "grund": f"fail-closed: kunne ikke laese agent-resultater ({type(exc).__name__})",
+            "varsel": (
+                f"{_system_maerke()}\n`{navn}` er naegtet: tilstanden for "
+                f"agent-resultater i dette scope kunne ikke laeses ({type(exc).__name__}). "
+                "Brug `inbox` eller `inbox_ack(id)` efter genopretning."
+            ),
+        }
+    if ider is None or not ider:
         return None
-    # En naegtelse uden en vej ud er en laas, ikke en gate. Er flugtvejen ikke
-    # i scopet, slippes mutationen igennem med et SPORET varsel — ellers kan
-    # hverken jeg eller nogen anden kvittere, og tilstanden kan aldrig forlade
-    # sig selv. Maalt 16/11-2026: deadlocken maatte brydes via operator-broen.
     if not _flugtvej_findes():
-        logger.warning("inbox_gate: %s ville vaere naegtet, men flugtvejen "
-                       "`bash_session_run` er ikke i scopet — slipper igennem "
-                       "for at undgaa en laas uden noegle", navn)
-        _spor("inbox_gate.fail_open", {"bruger_id": bruger_id, "tool_name": navn,
-                                       "poster": ider,
-                                       "aarsag": "flugtvej ikke i scope"})
-        return None
-    _spor("inbox_gate.blocked", {"bruger_id": bruger_id, "tool_name": navn,
-                                 "poster": ider, "aarsag": "ukvitteret_agent_fejl"})
-    return {"blokeret": True, "poster": ider, "varsel": _agent_kvittering_naegtelse(ider, navn),
-            "grund": f"{len(ider)} afsluttet(de) agent-koersel(er) med ukvitterede resultater"}
+        logger.warning(
+            "inbox_gate: %s naegtet (missing_recovery_tool): `inbox_ack` er ikke "
+            "i det aktive vaerktoejsscope — blokeringen bevares", navn,
+        )
+        _spor("inbox_gate.missing_recovery_tool", {
+            "bruger_id": bruger_id, "tool_name": navn, "poster": ider,
+            "missing_tool": "inbox_ack", "aarsag": "missing_recovery_tool",
+        })
+        return {
+            "blokeret": True,
+            "status": "missing_recovery_tool",
+            "missing_tool": "inbox_ack",
+            "poster": ider,
+            "varsel": _agent_kvittering_naegtelse(ider, navn, missing_recovery_tool=True),
+            "grund": "missing_recovery_tool: inbox_ack mangler i aktuelt vaerktoejsscope",
+        }
+    _spor("inbox_gate.blocked", {
+        "bruger_id": bruger_id, "tool_name": navn, "poster": ider,
+        "aarsag": "ukvitteret_agent_resultat",
+    })
+    return {
+        "blokeret": True,
+        "status": "blocked",
+        "poster": ider,
+        "varsel": _agent_kvittering_naegtelse(ider, navn, missing_recovery_tool=False),
+        "grund": f"{len(ider)} afsluttet(de) agent-koersel(er) med ukvitterede resultater",
+    }
+
+
+def haandter_inbox_gate_fejl(
+    vaerktoejsnavn: str,
+    argumenter: dict[str, Any] | None,
+    exc: Exception,
+    *,
+    tur: str = "",
+) -> dict[str, Any]:
+    """Smal fejlhaandtering for executor's inbox_gate-except: obligatoriske
+    code-scope fejl maa aldrig blive til blanket-except succes, mens
+    recovery-vaerktoejer og ukendt scope ikke maa blokere globalt."""
+    navn, args = _aegte_kald(vaerktoejsnavn, argumenter)
+    try:
+        from core.services.inbox_gate_effect import applicable_mutation
+        if not applicable_mutation(navn, args):
+            return {"blokeret": False, "poster": [], "varsel": "", "grund": "ikke en mutation"}
+    except Exception:
+        if navn in {"inbox", "inbox_ack", "inbox_done", "inbox_drop"}:
+            return {"blokeret": False, "poster": [], "varsel": "", "grund": "recovery"}
+    try:
+        from core.services import inbox_binding
+        scope = inbox_binding.capture_authenticated_scope()
+    except Exception:
+        scope = None
+    if scope is None or scope.domain not in inbox_binding.SOURCE_DOMAINS["agent_result"]:
+        logger.warning("inbox_gate: forudsaetningen fejlede i ukendt/ikke-obligatorisk scope: %s", exc)
+        return {"blokeret": False, "coverage": "unknown", "poster": [], "varsel": "",
+                "grund": f"unknown: {type(exc).__name__}"}
+    logger.warning("inbox_gate: obligatorisk forudsaetning fejlede i code-scope, naegter %s: %s", navn, exc)
+    _spor("inbox_gate.fail_closed", {
+        "bruger_id": scope.owner_id, "tool_name": navn, "tur": tur,
+        "aarsag": f"mandatory_gate_error:{type(exc).__name__}",
+    })
+    return {
+        "blokeret": True,
+        "status": "mandatory_gate_error",
+        "poster": [],
+        "grund": f"mandatory_gate_error: {type(exc).__name__}",
+        "varsel": (
+            f"{_system_maerke()}\n`{navn}` er naegtet: obligatorisk indbakke-/agent-gate "
+            f"fejlede ({type(exc).__name__}). Brug `inbox` eller `inbox_ack(id)` efter genopretning."
+        ),
+    }
 
 
 def evaluer_inbox_mutation(
@@ -434,14 +454,10 @@ def evaluer_inbox_mutation(
     if not _gate_tændt():
         return {**tomt, "grund": "kontakt slukket"}
 
-    from core.services.r2_5_haandhaevelse import er_bagdoer, er_mutation
     navn, args = _aegte_kald(vaerktoejsnavn, argumenter)
-    # Bagdørene FØRST. `bash_session*` og `operator_bash_session*` er Bjørns
-    # aftalte vej udenom systemet, og en inbox-post må ikke utilsigtet fjerne
-    # den. `er_mutation` afviser dem også, men rækkefølgen gør hensigten
-    # læsbar frem for at hvile på en anden funktions interne detalje.
-    if er_bagdoer(navn):
-        return {**tomt, "grund": "bagdoer"}
+    from core.services.inbox_gate_effect import applicable_mutation
+    if not applicable_mutation(navn, args):
+        return {**tomt, "grund": "ikke en mutation"}
     # Agent-kvittering: `bash` låses til fejlede agent-kørsler er kvitteret —
     # uanset kommandoens art (en «ryd op»-kommando er netop det der snyder).
     _akv = _agent_kvittering_gate(bruger_id, navn)
@@ -452,16 +468,11 @@ def evaluer_inbox_mutation(
     # post i MIN indbakke lamme kanalen til Michelle og Mikkel (målt 8,5 timer).
     if _gaar_til_en_anden(navn, args):
         return {**tomt, "grund": "udgaaende til en anden bruger"}
-    if not er_mutation(navn, args):
-        # Læse-værktøjer slipper ALTID igennem: han skal kunne komme fri, og
-        # `inbox`/`inbox_done`/`inbox_drop` er selv læse/bogførings-kald.
-        return {**tomt, "grund": "ikke en mutation"}
-
     poster = _gatende_poster(bruger_id)
     if poster is None:
         _spor("inbox_gate.fail_open", {"bruger_id": bruger_id, "tool_name": navn,
                                        "tur": tur, "aarsag": "db-fejl"})
-        return {**tomt, "grund": "fail-open: kunne ikke laese indbakken"}
+        return {**tomt, "coverage": "unknown", "grund": "unknown: kunne ikke laese den aktuelle indbakke"}
     if not poster:
         return {**tomt, "grund": "intet venter"}
 
@@ -502,4 +513,4 @@ def evaluer_inbox_mutation(
             "grund": f"trin 1: paamindede {len(leveret)} post(er)"}
 
 
-__all__ = ["NERVE", "evaluer_inbox_mutation"]
+__all__ = ["NERVE", "evaluer_inbox_mutation", "haandter_inbox_gate_fejl"]

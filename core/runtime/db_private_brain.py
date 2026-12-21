@@ -13,6 +13,7 @@ status/salience-update er bevidst uscopet (intern housekeeping pr. record_id).
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
@@ -72,6 +73,10 @@ def _ensure_private_brain_records_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_private_brain_records_session "
         "ON private_brain_records(session_id, id DESC)"
     )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_private_brain_records_type "
+        "ON private_brain_records(record_type, id DESC)"
+    )
     # PARTIAL + COVERING, målt 13/10-2026: semantic_indexer's sweeper kalder
     # backfill_all() hvert 5. minut (288x/døgn), og dens id-query
     #   SELECT record_id FROM private_brain_records
@@ -129,18 +134,45 @@ _BOILERPLATE_SUMMARY_PREFIXES = (
     "I notice a quiet inner thread around",
     "I notice things feel steadier around",
 )
+_BOILERPLATE_EXACT_SUMMARIES = frozenset({
+    "I notice patterns appearing to carry forward.",
+})
+_DIARY_TEMPLATE_SUMMARY_RE = re.compile(
+    r"^(?:Something around|A pattern around|A thread around|A trace around|Key moments around)\s+"
+    r"(?P<focus>.+?)\s+"
+    r"(?:appears? to be (?:easing out of active weight|releasing its hold|releasing or softening|releasing|fading from active view|loosening its grip|settling into place|taking shape|shaping direction)|seems less tightly held now)\.$"
+)
+_DIARY_MACHINE_ID_RE = re.compile(
+    r"^(?:"
+    r"(?:visible|autonomous|heartbeat|hb|run|session|distill|brief|wit|met|rel|snc|srr|pb|asg|agent|web|discord|telegram|cli)"
+    r"[-_](?:[a-f0-9]{5,}[a-z0-9_-]*|[0-9]+[a-z0-9_-]*)"
+    r"|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+    r"|[a-f0-9]{8,}"
+    r"|\d{4}-\d{2}-\d{2}"
+    r")$",
+    re.IGNORECASE,
+)
+_DIARY_EMPTY_FOCUSES = frozenset({"this area", "none", "no-session", "general-pattern"})
 
 
 def _is_boilerplate_carry(summary: str, detail: str) -> bool:
     """True hvis en record er ren skabelon uden informationsindhold ud over det der allerede
-    findes i chat-historikken. Konservativ: kun de to KENDTE, beviseligt-redundante mønstre,
-    så varieret førstepersons-materiale (drøm/tankestrøm/refleksion/åben-løkke) aldrig rammes."""
+    findes i chat-historikken. Konservativ: rammer kun kendte, beviseligt-redundante mønstre
+    (inner-note-detail, state-snapshot-skabelon og nul-info diary-skabelon med run-id/tomt fokus),
+    så varieret førstepersons-materiale og fokus-bærende diary-carries aldrig rammes."""
     s = (summary or "").strip()
     d = (detail or "").strip()
     if d and d in _BOILERPLATE_DETAILS:
         return True
     if any(s.startswith(p) for p in _BOILERPLATE_SUMMARY_PREFIXES):
         return True
+    if s in _BOILERPLATE_EXACT_SUMMARIES:
+        return True
+    m = _DIARY_TEMPLATE_SUMMARY_RE.match(s)
+    if m:
+        focus = m.group("focus").strip()
+        if focus.lower() in _DIARY_EMPTY_FOCUSES or _DIARY_MACHINE_ID_RE.match(focus):
+            return True
     return False
 
 

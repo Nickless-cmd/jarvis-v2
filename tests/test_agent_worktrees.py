@@ -850,3 +850,75 @@ def test_fresh_review_diff_does_not_change_builders_index(wt):
     after = g.run_git(["diff", "--cached", "--binary", w["base_commit"]], cwd=w["path"], env=env).stdout
     assert "staged first" in diff and "unstaged second" in diff
     assert after == before
+
+
+# --- foraeldreloese rester og forsvundne decided-worktrees (side-b9f92b8a3e) ----------------------------------
+
+def test_vanished_decided_worktree_also_cleans_private_gitdir_branch_and_empty_parent(wt):
+    """Maalt 21/12-2026: 104 foraeldreloese .gitdir-mapper laa tilbage efter forsvundne decided-worktrees."""
+    import shutil
+
+    w = _retained(wt)
+    d = wt.W_.decide(owner_user_id="bjorn", worktree_id=w["worktree_id"], decision="integrated")
+    gd = wt.W_.agd.gitdir_path(w["path"])
+    parent = os.path.dirname(w["path"])
+    assert os.path.isdir(gd)
+
+    shutil.rmtree(w["path"])
+    t0 = datetime.fromisoformat(d["decided_at"].replace("Z", "+00:00"))
+    out = wt.W_.sweep(now=t0 + timedelta(minutes=1))
+
+    assert out["removed"] == [w["worktree_id"]]
+    assert not os.path.exists(gd)
+    assert not os.path.exists(parent)
+    branches = sh("git", "branch", "--list", w["branch"], cwd=wt.repo_).strip()
+    assert branches == ""
+
+
+def test_prune_orphan_worktrees_removes_merged_gitdir_and_clean_orphan_but_preserves_unmerged_and_held(wt):
+    """Fail-closed orphan-oprydning under worktree_root(): fjerner kun beviseligt merget/rent affald."""
+    import shutil
+
+    # 1. Aktiv (HOLDING) worktree maa ALDRIG roeres selv naar den er gammel og ren
+    w_held, _ = wt.prov(wt.task("a-held"))
+
+    # 2. Foraeldreloes .gitdir (worktree-mappe vaek, DB-raekke allerede 'removed', refs i main) -> fjernes
+    w_gd_merged, _ = wt.prov(wt.task("a-gd-merged"))
+    gd_merged = wt.W_.agd.gitdir_path(w_gd_merged["path"])
+    shutil.rmtree(w_gd_merged["path"])
+    wt.W_._set(w_gd_merged["worktree_id"], status="removed")
+
+    # 3. Foraeldreloes .gitdir med unmerged commit -> BEVARES
+    w_gd_unmerged, _ = wt.prov(wt.task("a-gd-unmerged"))
+    gd_unmerged = wt.W_.agd.gitdir_path(w_gd_unmerged["path"])
+    env = {**ENV, "GIT_DIR": gd_unmerged, "GIT_WORK_TREE": w_gd_unmerged["path"]}
+    open(os.path.join(w_gd_unmerged["path"], "unmerged.txt"), "w").write("bevar mig\n")
+    subprocess.run(["git", "add", "-A"], env=env, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "unmerged work"], env=env, check=True, capture_output=True)
+    shutil.rmtree(w_gd_unmerged["path"])
+    wt.W_._set(w_gd_unmerged["worktree_id"], status="removed")
+
+    # 4. Foraeldreloes REN worktree (DB-raekke 'removed', HEAD i main, ren) -> fjernes
+    w_wt_clean, _ = wt.prov(wt.task("a-wt-clean"))
+    wt.W_._set(w_wt_clean["worktree_id"], status="removed")
+
+    # 5. Foraeldreloes DIRTY worktree (DB-raekke 'removed', men ucommitteret fil) -> BEVARES
+    w_wt_dirty, _ = wt.prov(wt.task("a-wt-dirty"))
+    open(os.path.join(w_wt_dirty["path"], "ucommitteret.txt"), "w").write("vigtig\n")
+    wt.W_._set(w_wt_dirty["worktree_id"], status="removed")
+
+    # 6. Tom agent-skalmappe -> fjernes
+    empty_shell = wt.W_.worktree_root() / "agent-tom-skal"
+    empty_shell.mkdir(parents=True, exist_ok=True)
+
+    later = datetime.now(UTC) + timedelta(days=2)
+    out = wt.W_.prune_orphan_worktrees(now=later, min_age=timedelta(hours=24))
+
+    assert gd_merged in out["gitdirs_removed"] and not os.path.exists(gd_merged)
+    assert w_wt_clean["path"] in out["worktrees_removed"] and not os.path.exists(w_wt_clean["path"])
+    assert str(empty_shell) in out["empty_dirs_removed"] and not empty_shell.exists()
+
+    assert gd_unmerged in out["skipped_unmerged"] and os.path.isdir(gd_unmerged)
+    assert w_wt_dirty["path"] in out["skipped_unmerged"] and os.path.isdir(w_wt_dirty["path"])
+    assert os.path.isdir(w_held["path"])
+

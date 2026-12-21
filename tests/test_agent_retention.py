@@ -496,3 +496,27 @@ def test_a_legacy_unscoped_assignment_protects_even_artifacts_that_name_an_owner
     rt.conn().execute("UPDATE agent_assignments SET owner_user_id='legacy_unscoped'")
     out = rt.sweep(5000)
     assert out["expired"] == [] and out["protected"] == {"legacy_or_unowned": 2} and all(os.path.exists(f) for f in rt.paths(acc))
+
+
+def test_run_if_due_calls_worktree_sweep_once_and_preserves_counts_in_summary(rt, monkeypatch):
+    """Maalt 21/12-2026: run_if_due() kaldte sweep() to gange og overskrev 1. resultat med tomt 2. resultat."""
+    from core.services import agent_worktrees as W
+
+    sweep_calls = 0
+
+    def fake_sweep(now=None):
+        nonlocal sweep_calls
+        sweep_calls += 1
+        return {"removed": ["wt-1"] if sweep_calls == 1 else [], "archived": [], "attention": [], "blocked": [], "stale": []}
+
+    monkeypatch.setattr(W, "sweep", fake_sweep)
+    monkeypatch.setattr(W, "prune_orphan_worktrees", lambda now=None: {
+        "worktrees_removed": [], "gitdirs_removed": ["gd-1"], "empty_dirs_removed": [], "skipped_unmerged": []})
+    monkeypatch.setattr(rt.R_, "_last_run", 0.0)
+
+    res = rt.R_.run_if_due()
+    assert sweep_calls == 1
+    assert res is not None and res["worktrees"]["removed"] == ["wt-1"]
+    summary = rt.R_._opsummering(res)
+    assert "worktrees=1" in summary and "orphans=1" in summary
+

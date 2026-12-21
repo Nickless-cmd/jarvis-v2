@@ -109,9 +109,11 @@ async def notifications_pending() -> dict:
 
 @router.post("/notifications/ack")
 async def notifications_ack(body: AckBody) -> dict:
-    if (body.notif_id or "").strip():
-        notification_router.ack(body.notif_id)
-    return {"ok": True}
+    uid = (_current_user() or "").strip()
+    if not uid:
+        raise HTTPException(status_code=401, detail="ingen bruger-kontekst")
+    acked = notification_router.ack(body.notif_id, uid)
+    return {"ok": acked}
 
 
 @router.get("/notifications/preferences")

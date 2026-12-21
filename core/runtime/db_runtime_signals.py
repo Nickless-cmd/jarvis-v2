@@ -218,6 +218,35 @@ def recent_heartbeat_outcome_counts(*, minutes: int = 30) -> dict[str, int]:
     return {str(row["result_status"] or "unknown"): int(row["n"]) for row in rows}
 
 
+def count_recent_runtime_action_executions(
+    action_id: str,
+    *,
+    minutes: int = 60,
+) -> int:
+    """Antal udførelser/forsøg for ``action_id`` inden for de sidste ``minutes`` minutter.
+
+    Bruges af registry-politik-gaten til at håndhæve ``max_per_hour``.
+    Ekskluderer ``blocked``, ``skipped`` og ``guard_blocked``, så afviste kald
+    ikke selv opbruger handlingens timekvote.
+    """
+    normalized = str(action_id or "").strip()
+    if not normalized:
+        return 0
+    vindue = max(int(minutes), 1)
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) AS n
+            FROM runtime_action_outcomes
+            WHERE action_id = ?
+              AND result_status NOT IN ('blocked', 'skipped', 'guard_blocked')
+              AND datetime(recorded_at) >= datetime('now', ?)
+            """,
+            (normalized, f"-{vindue} minutes"),
+        ).fetchone()
+    return int(row["n"] or 0) if row is not None else 0
+
+
 def recent_runtime_learning_signals(limit: int = 25) -> list[dict[str, object]]:
     with connect() as conn:
         rows = conn.execute(

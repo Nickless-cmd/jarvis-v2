@@ -364,93 +364,13 @@ def normaliser_indbakke_bruger(bruger_id: str) -> str:
 
 
 def laese_bruger() -> str:
-    """HVIS indbakke skal læses? Tom streng når det ikke kan afgøres.
-
-    ## Hullet dette lukker
-
-    Målt 4/10-2026. De tre LÆSE-steder — prompt-sektionen, værktøjerne og
-    ruten — faldt tilbage på `current_workspace_name()` når `current_user_id()`
-    var tom:
-
-        uid or current_workspace_name()
-
-    Og `_DEFAULT_STATE.workspace_name` er **"bjorn"**. Så i en anden
-    husstandsbrugers session, hvis ContextVar'en var tabt — og den fælde er
-    målt to gange i dette hus (`tool_scope_ctxvar_lost`,
-    `contextvar_async_generator_gap`) — ville `_bruger_id()` svare «bjorn», og
-    **Bjørns indbakke stod i den anden brugers prompt.**
-
-    Skrive-vejen gjorde det rigtigt hele tiden
-    (`_autentificeret_bruger_matcher` kræver `role == "owner"`). Læse- og
-    skrive-vejen var altså uenige om samme spørgsmål, og uenigheden lækkede i
-    den farlige retning. Det er tredje gang i dette spor at to definitioner af
-    samme regel driver fra hinanden — og den dyreste, for de andres workspaces
-    er krypterede netop for at det ikke kan ske.
-
-    ## Hvorfor faldet ikke bare blev FJERNET
-
-    Min første rettelse krævede `current_role() == "owner"` for at falde
-    tilbage. Den var fail-closed og den ville have slukket Bjørns egen
-    indbakke, hver tur. Målt på CT105 4/10:
-
-      * `users` har to rækker, `lotte` og `rune`, begge `member`. Der er
-        **ingen owner-række** — Bjørn er den implicitte ejer.
-      * Hans desk-request bærer derfor intet bruger-header, så middlewaren
-        tager `not user_id and not project_root`-hurtigvejen og binder
-        **ingenting**.
-      * Standard-konteksten er `('bjorn', '', '')`.
-
-    Bjørns ægte tilstand er altså BYTE-IDENTISK med en tabt ContextVar. Inde i
-    processen findes der intet felt der skiller dem. En rolle-gate her ville
-    ikke lukke lækagen; den ville kun flytte skaden fra «en anden ser hans
-    indbakke» til «han har ingen». Se `docs/` og spørgsmålet til ham: hullet
-    lukkes først når ejeren BINDES eksplicit, og det er en ændring i
-    auth-middlewaren, ikke her.
-
-    ## Hvad faldet så peger på
-
-    `owner_user_id()`, ikke `current_workspace_name()`. Det er en rigtig
-    identitet frem for et mappenavn, og forskellen var ikke kosmetisk — målt
-    samme dag stod der **to indbakker til samme person**:
-
-        1246415163603816499 | 70 raekker | 18 wakeup done, 11 drop, 4 job drop
-        bjorn               | 36 raekker | 35 decision aaben, 0 lukket
-
-    De 70 er dem Jarvis faktisk arbejder i; de 36 er dem workspace-faldet
-    skrev, og ingen af dem er nogensinde blevet lukket. De samme beslutninger
-    stod under BEGGE id'er. Dobbelt-sandhed, opfundet af en fallback — og
-    præcis det `Source of Truth` forbyder.
-
-    `current_role()`, ikke `effective_role()`: den sidste kalder `touch(sid)`
-    og fornyer override-vinduet. En læsning må ikke forlænge en TOTP-elevering.
-    """
+    """An explicit bound principal, never the default workspace/implicit owner."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.inbox_binding import canonical_owner
     try:
-        from core.identity.workspace_context import (
-            current_role,
-            current_user_id,
-            current_workspace_name,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_state: kunne ikke laese bruger-konteksten: %s", exc)
-        return ""
-    uid = str(current_user_id() or "").strip()
-    if uid:
-        return uid
-    rolle = str(current_role() or "").strip().lower()
-    if rolle and rolle != "owner":
-        # En BUNDET ikke-ejer. Her er der positivt bevis for at det ikke er
-        # ejeren, og saa falder vi ikke tilbage. Det er den ene halvdel af
-        # laekagen der KAN lukkes inde i processen.
-        return ""
-    if str(current_workspace_name() or "").strip() != _ejer_workspace():
-        # Et ANDET workspace uden rolle: samme slutning. Og tomt workspace er
-        # heller ikke ejerens — en helt ubundet kalder (et script, en daemon,
-        # en test der nulstiller alt) skal faa den typede «ingen bruger»-fejl
-        # frem for husets indbakke. Standardtilstanden er «bjorn», ikke tom,
-        # saa Bjoerns egen vej rammes ikke af det.
-        return ""
-    _advar_om_ubundet_fald(rolle)
-    return _ejer_id()
+        return canonical_owner(current_user_id())
+    except Exception:  # self-safe: ingen bundet principal kan afgøres → tom ejer, aldrig implicit standardejer
+        return ''
 
 
 def verificeret_jarvis_run(oprettende_run_id: str, bruger_id: str) -> bool:
@@ -817,6 +737,14 @@ def _luk_kilden(post: dict[str, Any]) -> dict[str, Any]:
     svar: de fleste kildetyper har ingen kvittering at give, og så er den
     durable afgørelse hele lukningen.
     """
+    binding = post.get("binding") if isinstance(post.get("binding"), dict) else {}
+    if post.get("binding_version") and binding.get("source_kind") == "self_wakeup":
+        return {
+            "status": "rejected",
+            "reason": "self_wakeup_source_decision_unavailable",
+            "error": "self_wakeup source decision handler unavailable",
+            "definite_no_effect": True,
+        }
     kildetype = str(post.get("kildetype") or "")
     kilde_id = str(post.get("kilde_id") or "")
     #: Peger `kilde_id` på en SØSTER-række, eller er det postens eget id?
@@ -986,70 +914,15 @@ def _afgoer_sideopgave(bruger_id: str, post_id: str, *, decision: str,
 
 
 def done(bruger_id: str, post_id: str, bevis: str = "") -> dict[str, Any]:
-    """Kvittér en ALLEREDE UDFØRT opgave. Typet svar, aldrig prosa.
-
-    `bevis` videresendes til sideopgave-lageret: er posten en `side-`-opgave,
-    kræver lukningen hvad der faktisk blev gjort (se `side_tasks.resolve`).
-    For indbakke-poster ignoreres den — de har deres egen kvittering.
-    """
-    side = _afgoer_sideopgave(bruger_id, post_id, decision="completed", bevis=bevis)
-    if side is not None:
-        return side
-    post = _hent_eller_optag(bruger_id, post_id)
-    if post is None:
-        # Et ukendt id må ALDRIG melde succes. Det er husets hyppigste
-        # fejlform, og her er den særlig grim: et «ok» på et id der ikke
-        # findes ville frigive gaten uden at lukke noget.
-        return {"status": "ukendt", "id": post_id}
-    kilde = _luk_kilden(post)
-    if kilde.get("status") == "fejl":
-        return {"status": "fejl", "type": str(post.get("kildetype") or ""),
-                "id": post_id, "error": str(kilde.get("error") or "")}
-    # Kildens ændring FØRST, derefter den durable afgørelse. Rækkefølgen er
-    # valgt: fejler afgørelsen efter en lykket kilde-ændring, står posten åben
-    # og et nyt `done` er idempotent (kilden svarer «already»). Omvendt
-    # rækkefølge ville efterlade en kvitteret post hvis kilde aldrig blev lukket.
-    r = db_inbox.afgoer(bruger_id=bruger_id, kilde_id=post_id,
-                        ny_status=STATUS_DONE, grund="kvitteret")
-    if r.get("status") == "allerede":
-        return {"status": "ok", "type": str(post.get("kildetype") or ""),
-                "id": post_id, "allerede": str(r.get("havde") or "")}
-    if r.get("status") != "ok":
-        return {"status": "fejl", "type": str(post.get("kildetype") or ""),
-                "id": post_id, "error": str(r.get("error") or r.get("status"))}
-    _spor("inbox.afgjort", {"bruger_id": bruger_id, "kilde_id": post_id,
-                            "udfald": "done", "kildetype": str(post.get("kildetype") or "")})
-    return {"status": "ok", "type": str(post.get("kildetype") or ""), "id": post_id}
+    """Kvittér en ALLEREDE UDFØRT opgave gennem den bundne beslutningsgrænse."""
+    from core.services import inbox_decisions
+    return inbox_decisions.done(bruger_id, post_id, bevis=bevis)
 
 
 def drop(bruger_id: str, post_id: str, reason: str) -> dict[str, Any]:
-    """Afvis en åben post med begrundelse.
-
-    Den stopper **ikke** et kørende job eller en agent. Annullering er en
-    selvstændig mutation med egne tilladelser, og at skjule den bag `drop`
-    ville gøre en afvisning til et stop uden at nogen bad om det.
-    """
-    grund = str(reason or "").strip()
-    if not grund:
-        return {"status": "fejl", "id": post_id, "error": "reason kraeves"}
-    side = _afgoer_sideopgave(bruger_id, post_id, decision="dismissed", reason=grund)
-    if side is not None:
-        return side
-    post = _hent_eller_optag(bruger_id, post_id)
-    if post is None:
-        return {"status": "ukendt", "id": post_id}
-    r = db_inbox.afgoer(bruger_id=bruger_id, kilde_id=post_id,
-                        ny_status=STATUS_DROP, grund=grund)
-    if r.get("status") == "allerede":
-        return {"status": "ok", "type": str(post.get("kildetype") or ""),
-                "id": post_id, "allerede": str(r.get("havde") or "")}
-    if r.get("status") != "ok":
-        return {"status": "fejl", "type": str(post.get("kildetype") or ""),
-                "id": post_id, "error": str(r.get("error") or r.get("status"))}
-    _spor("inbox.afgjort", {"bruger_id": bruger_id, "kilde_id": post_id,
-                            "udfald": "drop", "grund": grund,
-                            "kildetype": str(post.get("kildetype") or "")})
-    return {"status": "ok", "type": str(post.get("kildetype") or ""), "id": post_id}
+    """Afvis en åben post med begrundelse gennem den bundne beslutningsgrænse."""
+    from core.services import inbox_decisions
+    return inbox_decisions.drop(bruger_id, post_id, reason=reason)
 
 
 def afslut_efter_run(
@@ -1203,6 +1076,8 @@ def afregn_doede_vaekninger(
             logger.warning("inbox_state: kunne ikke liste poster for sweep: %s", exc)
             continue
         for post in poster:
+            if post.get('binding_version'):
+                continue  # fenced admissions reconcile by their exact run, never age/session
             kilde_id = str(post.get("kilde_id") or "")
             if not kilde_id:
                 continue

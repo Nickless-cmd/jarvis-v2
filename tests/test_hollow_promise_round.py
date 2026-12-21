@@ -92,3 +92,26 @@ def test_outcome_uden_navne_er_tom_liste_ikke_fejl(monkeypatch):
         forced=False, tool_calls=0,
     ) is False
     assert sendt[0][1]["tool_names"] == []
+
+
+def test_guard_events_baerer_workspace_saa_census_kan_afgraense(monkeypatch):
+    """Uden workspace i payloaden kan et globalt event ikke sammenlignes med census."""
+    from core.identity.workspace_context import user_context
+    from core.services import hollow_promise_round as hpr
+
+    sendt = []
+    monkeypatch.setattr(hpr, "_publish", lambda kind, payload: sendt.append((kind, payload)))
+
+    with user_context(workspace_override="michelle"):
+        hpr.note_detected(
+            run_id="r3", provider="p", model="m", round_index=1,
+            session_id="s3", forced=True,
+        )
+        hpr.note_outcome(
+            run_id="r3", provider="p", model="m", round_index=2,
+            session_id="s3", forced=True, tool_calls=1,
+        )
+
+    assert [payload["workspace_name"] for _, payload in sendt] == [
+        "michelle", "michelle",
+    ]

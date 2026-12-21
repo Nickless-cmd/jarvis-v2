@@ -534,80 +534,18 @@ def _trading_inactive_default(reason: str) -> dict[str, Any]:
     }
 
 
-# Rate-guard for operator-wakeup re-engagements: cost-backstop, men IKKE en hård
-# daglig cap der dræber funktionen TAVST (Bjørn ramte 12/dag under test og
-# "ingenting skete" — wakeup'en fyrede men intet run startede). Rullende time.
-_OP_WAKEUP_TIMES: list[float] = []
-_OP_WAKEUP_MAX_PER_HOUR = 30
-
-
 @router.post("/operator/wakeup-fired")
-def operator_wakeup_fired(payload: dict) -> dict:
-    """Hit af jarvis-desk når en operator_wakeup-timer fyrer.
-
-    2026-06-13 (v2): starter nu STRAKS et autonomt run i samtalen i stedet for
-    at gå via self_wakeup (som havde 60s minimum-delay OG en hård 12/dag-cap der
-    dræbte funktionen tavst). Binder til desk-sessionen; guarder mod Discord-leak.
-    Rate-guard = cost-backstop (max N/rullende time), ikke en daglig dødsdom.
-    """
-    import time as _time
-    wid = str(payload.get("wakeup_id") or "")
-    title = (str(payload.get("title") or ""))[:80]
-    message = (str(payload.get("message") or ""))[:200]
-    sess = str(payload.get("session_id") or "").strip() or None
-    try:
-        logger.warning(
-            "operator_wakeup_fired: wakeup_id=%s session=%s title=%r",
-            wid, sess, title,
-        )
-    except Exception:
-        pass
-
-    re_engaged = False
-    skipped = ""
-    try:
-        from core.identity.owner_resolver import (
-            resolve_owner_app_session,
-            session_is_external_channel,
-        )
-        from core.services.visible_runs import start_autonomous_run
-        now = _time.monotonic()
-        _OP_WAKEUP_TIMES[:] = [t for t in _OP_WAKEUP_TIMES if now - t < 3600]
-        if len(_OP_WAKEUP_TIMES) >= _OP_WAKEUP_MAX_PER_HOUR:
-            skipped = f"rate-limit ({_OP_WAKEUP_MAX_PER_HOUR}/time) nået"
-        else:
-            # GUARD: aldrig Discord. Brug desk-sessionen hvis app/ikke-ekstern,
-            # ellers app-resolveren (springer Discord/Telegram over).
-            target = sess if (sess and not session_is_external_channel(sess)) \
-                else (resolve_owner_app_session() or None)
-            _prompt = (
-                f"[OPERATOR-WAKEUP FYREDE — wakeup_id={wid}]\n"
-                f"Du planlagde denne wakeup: {title}."
-                + (f" Din besked: {message}." if message else "")
-                + "\nGenengager kort med Bjørn i DENNE samtale NU — skriv "
-                "beskeden / følg op. Når du er færdig er turen slut."
-            )
-            # follow MIDLERTIDIGT FRA (2026-06-13): translate_to_v2-wrapping i
-            # run-tråden brækkede livscyklussen (pending ping-task + manglende
-            # unregister → active-state hang → liveness/bgActive hang). Tilbage
-            # til ren drain (besked "dumpes" ind, men STABILT). Follow-streaming
-            # genoptages med translate-i-endpoint-design — se memory
-            # project_autonomous_run_followstream.
-            # OVERLAP-VÆRNET (12/11-2026). Denne starter gik uden om
-            # `reserve_background_start`, så en operator-wakeup kunne lande
-            # oven i et run der allerede kørte i samme samtale. Rate-limit'en
-            # ovenfor tæller pr. TIME — den ser ikke at nogen taler nu.
-            from core.services.background_start_reservation import (
-                reserve_background_start,
-            )
-            with reserve_background_start(target or "") as reservation:
-                if not reservation.acquired:
-                    skipped = f"overlap: {reservation.reason}"
-                else:
-                    start_autonomous_run(_prompt, session_id=target)
-                    _OP_WAKEUP_TIMES.append(now)
-                    re_engaged = True
-    except Exception as exc:
-        skipped = str(exc)[:160]
-
-    return {"received": True, "wakeup_id": wid, "re_engaged": re_engaged, "skipped": skipped}
+def operator_wakeup_fired(payload: dict, claims: dict = Depends(require_owner)) -> dict:
+    """Authenticated notification of an existing booking; canonical admission owns execution."""
+    from core.runtime import db
+    from core.services.self_wakeup_inbox_adapter import handle_operator_wakeup_fired
+    owner_id = str(claims.get("sub") or "")
+    owner = db.get_user_row(owner_id) if owner_id else None
+    if not owner or owner.get("deleted_at") or owner.get("role") != "owner":
+        raise HTTPException(status_code=403, detail="current owner role required")
+    return handle_operator_wakeup_fired(
+        payload, callback_authenticated=True,
+        authenticated_owner_id=owner_id,
+        authenticated_workspace=str(owner.get("workspace") or ""),
+        authenticated_role="owner",
+    )

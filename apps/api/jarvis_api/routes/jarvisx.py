@@ -115,8 +115,6 @@ from apps.api.jarvis_api.routes.jarvisx_sessions import (  # noqa: F401
     tools_inventory,
 )
 from apps.api.jarvis_api.routes.jarvisx_processes import (  # noqa: F401
-    _OP_WAKEUP_MAX_PER_HOUR,
-    _OP_WAKEUP_TIMES,
     _SpawnPayload,
     _trading_inactive_default,
     list_managed_processes,

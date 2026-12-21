@@ -2,6 +2,237 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/jarvis_ui_errors.py`
+_User-facing diagnostics for jarvis-ui blocks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `fejl_i_flader` | `(text, *, run_id=…, tool_results=…)` | Returnér de fejl der gør en ``jarvis-ui``-blok død eller ufuldstændig. | [src](../../../core/services/jarvis_ui_errors.py#L11) |
+
+## `core/services/jarvis_ui_format.py`
+_Narrow formatting repairs for jarvis-ui blocks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_normaliser_form` | `(raw)` | Flyt JSON'en ned på sin egen linje og lukke-fencen på sin egen linje. | [src](../../../core/services/jarvis_ui_format.py#L7) |
+| function | `_reparer_json` | `(tekst)` | Ret de entydige JSON-fejl. Rører intet der allerede er gyldigt. | [src](../../../core/services/jarvis_ui_format.py#L20) |
+| function | `_ret_laengder` | `(tekst)` | Juster ``comparison``-values op til kolonneantallet. Returnerer ny JSON. | [src](../../../core/services/jarvis_ui_format.py#L29) |
+
+## `core/services/jarvis_ui_guard.py`
+_Normaliserer og validerer ``jarvis-ui``-blokke FØR de når chatten._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tekst` | `(vaerdi)` | Spejl rendererens ``text()``: kun strenge, trimmet, tom = falsk. | [src](../../../core/services/jarvis_ui_guard.py#L175) |
+| function | `_bind_indhold` | `(tekst, *, tool_results, run_id)` | Lag 1 (``{ref:…}``) og derefter lag 2 (``{#each}``/``{#if}``). | [src](../../../core/services/jarvis_ui_guard.py#L212) |
+| function | `_liste` | `(vaerdi, maks)` | Spejl rendererens ``list()``: kun objekter, afkortet til ``maks``. | [src](../../../core/services/jarvis_ui_guard.py#L228) |
+| function | `_er_pakket_dokument` | `(html)` | Er dette allerede et komplet dokument fra ``widget_dokument.pak``? | [src](../../../core/services/jarvis_ui_guard.py#L235) |
+| function | `_kendte_vaerktoejsnavne` | `()` | Navnene på de definerede værktøjer. Registrerede pilot-værktøjer bor uden for de statiske definitioner. | [src](../../../core/services/jarvis_ui_guard.py#L255) |
+| function | `_tool_findes` | `(navn)` | True/False når værktøjsnavnet kan afgøres mod de definerede værktøjer, None ved opslagsfejl. | [src](../../../core/services/jarvis_ui_guard.py#L263) |
+| function | `_diagnosticér` | `(data, dybde=…)` | Afgør om rendereren viser blokken. Returnerer (niveau, fejl). | [src](../../../core/services/jarvis_ui_guard.py#L272) |
+| function | `_validér` | `(tekst)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1493) |
+| function | `_opdater_json_dybde` | `(linje, dybde, i_streng)` | Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje. | [src](../../../core/services/jarvis_ui_guard.py#L1522) |
+| function | `_ligner_json_fortsaettelse` | `(linje)` | True hvis linjen kan være næste linje i en flerlinje-JSON-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1543) |
+| function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1553) |
+| function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L1565) |
+| function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1593) |
+
+## `core/services/jarvis_ui_scene.py`
+_Bounds and evaluation helpers for native geometry surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_endeligt_tal` | `(vaerdi)` | Et tal vi kan regne med. ``NaN`` og ``Infinity`` ER tal for Python, men | [src](../../../core/services/jarvis_ui_scene.py#L11) |
+| function | `_scene_tal` | `(raa, scope, *, lo, hi)` | Læs én scene-værdi: et tal eller en ``{udtryk}``-streng. | [src](../../../core/services/jarvis_ui_scene.py#L51) |
+| function | `_scene_tilstande` | `(slidere, *, trin=…, loft=…)` | De tilstande sliderne kan NÅ — ikke kun den første. | [src](../../../core/services/jarvis_ui_scene.py#L81) |
+| function | `_scene_tilstand_tekst` | `(tilstand)` | — | [src](../../../core/services/jarvis_ui_scene.py#L112) |
+| function | `_scene_maal` | `(el, felt, tilstande, *, lo, hi)` | Mål ét felt i HELE det rum sliderne kan nå. Tom streng = brugbar overalt. | [src](../../../core/services/jarvis_ui_scene.py#L116) |
+| function | `_scene_punkter` | `(el, tilstande)` | Mål en polygons ``points``: 3–12 par ``[x, y]``, hvert tal 0–100 i hele rummet. | [src](../../../core/services/jarvis_ui_scene.py#L129) |
+
+## `core/services/jarvisx_bridge.py`
+_JarvisX tool-bridge — bidirectional dispatch over WebSocket._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `internal_dispatch_token` | `()` | Shared-secret som BEGGE processer kan udlede ens. | [src](../../../core/services/jarvisx_bridge.py#L48) |
+| function | `_api_port` | `()` | Port for jarvis-api-procesen (hvor broen lever). Default 8080. | [src](../../../core/services/jarvisx_bridge.py#L89) |
+| function | `_runtime_port` | `()` | Port for jarvis-runtime-procesen (autonome/wakeup-runs). Default 8011. | [src](../../../core/services/jarvisx_bridge.py#L100) |
+| function | `_port_for_process` | `(role)` | Localhost-port for procesrollen. Begge processer kører SAMME uvicorn-app | [src](../../../core/services/jarvisx_bridge.py#L111) |
+| function | `_looks_like_closed_ws` | `(exc)` | Er dette en 'send over en allerede-lukket WebSocket'-fejl? Starlette/uvicorn | [src](../../../core/services/jarvisx_bridge.py#L117) |
+| function | `_ws_is_closed` | `(ws)` | Bedste-effort: er WS'en allerede lukket? Self-safe → False når ukendt, så vi | [src](../../../core/services/jarvisx_bridge.py#L127) |
+| class | `PendingBridgeCall` | `` | — | [src](../../../core/services/jarvisx_bridge.py#L146) |
+| class | `BridgeConnection` | `` | One live bridge connection. WS object is platform-dependent. | [src](../../../core/services/jarvisx_bridge.py#L155) |
+| method | `BridgeConnection.send_raw` | `(self, data, *, timeout_s=…)` | Send raw JSON over WS with lock and timeout. | [src](../../../core/services/jarvisx_bridge.py#L184) |
+| method | `BridgeConnection.send_invoke` | `(self, *, correlation_id, tool, args, timeout_ms, extra=…, stream_output=…)` | Send tool_invoke over WS and register the pending future. | [src](../../../core/services/jarvisx_bridge.py#L216) |
+| method | `BridgeConnection.register_pending` | `(self, correlation_id, future, owning_loop, on_output=…)` | — | [src](../../../core/services/jarvisx_bridge.py#L278) |
+| method | `BridgeConnection.deliver_output` | `(self, *, correlation_id, stream, seq, chunk, truncated=…)` | — | [src](../../../core/services/jarvisx_bridge.py#L291) |
+| method | `BridgeConnection.deliver_result` | `(self, *, correlation_id, status, result=…, error=…, timing=…)` | Complete the pending future for this correlation_id. | [src](../../../core/services/jarvisx_bridge.py#L326) |
+| method | `BridgeConnection.cancel_all_pending` | `(self, *, reason=…)` | Cancel all in-flight calls (e.g. on WS disconnect). | [src](../../../core/services/jarvisx_bridge.py#L375) |
+| function | `_kan_forsvinde` | `(conn)` | Forlader den her klient broen naar brugeren kigger et andet sted hen? | [src](../../../core/services/jarvisx_bridge.py#L403) |
+| class | `BridgeRegistry` | `` | Process-local registry of active bridges: user_id → client_id → bro. | [src](../../../core/services/jarvisx_bridge.py#L409) |
+| method | `BridgeRegistry.__init__` | `(self)` | — | [src](../../../core/services/jarvisx_bridge.py#L422) |
+| method | `BridgeRegistry._client_key` | `(conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L427) |
+| method | `BridgeRegistry.register` | `(self, conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L430) |
+| method | `BridgeRegistry.unregister` | `(self, conn)` | Remove ONLY if the registered bridge for this client IS this conn. | [src](../../../core/services/jarvisx_bridge.py#L452) |
+| method | `BridgeRegistry._evict_if_current` | `(self, user_id, conn, *, reason)` | Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for | [src](../../../core/services/jarvisx_bridge.py#L467) |
+| method | `BridgeRegistry._norm_version` | `(version)` | Klienter der ikke selv rapporterer version sender "" eller "0.0.0". | [src](../../../core/services/jarvisx_bridge.py#L485) |
+| method | `BridgeRegistry._publish_presence` | `(self)` | Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og | [src](../../../core/services/jarvisx_bridge.py#L493) |
+| method | `BridgeRegistry._diagnose_no_bridge` | `(self, user_id, *, stage, tool=…)` | Fastslå HVORFOR der ikke er en bro for user_id (i stedet for et blindt | [src](../../../core/services/jarvisx_bridge.py#L521) |
+| method | `BridgeRegistry._foretrukken` | `(klienter)` | Broen der bruges naar intet vaerktoej peger et bestemt sted hen. | [src](../../../core/services/jarvisx_bridge.py#L598) |
+| method | `BridgeRegistry.get_bridge` | `(self, user_id, *, tool=…)` | Broen for ``user_id`` — og med ``tool`` DEN der kan udfoere det. | [src](../../../core/services/jarvisx_bridge.py#L609) |
+| method | `BridgeRegistry.list_bridges` | `(self, user_id)` | Alle forbundne klienter for en bruger (computer OG telefon). | [src](../../../core/services/jarvisx_bridge.py#L662) |
+| method | `BridgeRegistry.list_user_ids` | `(self)` | user_id'er med en aktiv bro (til bro_broker / override-switch). | [src](../../../core/services/jarvisx_bridge.py#L666) |
+| method | `BridgeRegistry.clear` | `(self)` | Test helper — drop all registrations. | [src](../../../core/services/jarvisx_bridge.py#L670) |
+| method | `BridgeRegistry.dispatch` | `(self, *, user_id, tool, args, timeout_s=…, allow_cross_process=…, on_output=…)` | Send tool_invoke to user's bridge, await result or timeout. | [src](../../../core/services/jarvisx_bridge.py#L677) |
+| method | `BridgeRegistry._dispatch_without_local_bridge` | `(self, *, user_id, tool, args, timeout_s, allow_cross_process, stage, on_output=…)` | Ingen LEVENDE lokal bro for user_id (aldrig registreret, eller netop evictet | [src](../../../core/services/jarvisx_bridge.py#L808) |
+| method | `BridgeRegistry._forward_cross_process` | `(self, *, user_id, tool, args, timeout_s, target_port=…, on_output=…)` | HTTP-forward dispatch til den proces der holder broen (dens interne endpoint). | [src](../../../core/services/jarvisx_bridge.py#L871) |
+| function | `set_main_loop` | `(loop)` | Register the main uvicorn loop. Called from app startup. | [src](../../../core/services/jarvisx_bridge.py#L996) |
+| function | `get_main_loop` | `()` | Return the registered main loop, or None if not set yet. | [src](../../../core/services/jarvisx_bridge.py#L1002) |
+
+## `core/services/jobs_engine.py`
+_Jobs Engine — proper async job queue with provider selection and cost tracking._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_prune_completed_jobs` | `(items)` | — | [src](../../../core/services/jobs_engine.py#L54) |
+| class | `JobResult` | `` | — | [src](../../../core/services/jobs_engine.py#L81) |
+| function | `_storage_path` | `()` | — | [src](../../../core/services/jobs_engine.py#L95) |
+| function | `_load` | `()` | — | [src](../../../core/services/jobs_engine.py#L99) |
+| function | `_save` | `(items)` | — | [src](../../../core/services/jobs_engine.py#L129) |
+| function | `_med_laas` | `(*, timeout_s=…)` | Serialiser laes-aendr-skriv paa koe-filen — OGSAA paa tvaers af processer. | [src](../../../core/services/jobs_engine.py#L155) |
+| function | `_opdater_job` | `(job_id, **felter)` | Skriv felter paa ÉT job, med en frisk laesning under laas. | [src](../../../core/services/jobs_engine.py#L212) |
+| function | `register_handler` | `(job_type, handler)` | Register a handler function for a given job_type. | [src](../../../core/services/jobs_engine.py#L240) |
+| function | `enqueue_job` | `(*, job_type, payload=…, allowed_providers=…, prefer_free_first=…, max_requests=…, max_tokens=…, max_usd=…, window_key=…, scheduled_job_id=…, priority=…)` | Create a new pending job. Returns job_id. | [src](../../../core/services/jobs_engine.py#L248) |
+| function | `_enqueue_ulaast` | `(*, job_type, payload=…, allowed_providers=…, prefer_free_first=…, max_requests=…, max_tokens=…, max_usd=…, window_key=…, scheduled_job_id=…, priority=…)` | Selve indsaettelsen. Kaldes KUN med koe-laasen holdt. | [src](../../../core/services/jobs_engine.py#L272) |
+| function | `select_provider` | `(allowed, *, prefer_free_first=…)` | Pick the first usable provider from the list. | [src](../../../core/services/jobs_engine.py#L327) |
+| function | `_pop_next_pending` | `(items)` | — | [src](../../../core/services/jobs_engine.py#L351) |
+| function | `run_next_job` | `()` | Run the highest-priority pending job via its registered handler. | [src](../../../core/services/jobs_engine.py#L359) |
+| function | `cancel_job` | `(job_id)` | Marker jobbet afbrudt. Returnerer om afbrydelsen blev REGISTRERET. | [src](../../../core/services/jobs_engine.py#L456) |
+| function | `sweep_zombie_jobs` | `(stale_seconds=…)` | Marker 'running' jobs aeldre end stale_seconds som `lost`. | [src](../../../core/services/jobs_engine.py#L478) |
+| function | `_fej_ulaast` | `(stale_seconds)` | — | [src](../../../core/services/jobs_engine.py#L500) |
+| function | `all_jobs` | `()` | ALLE jobs — ingen hale klippet af. | [src](../../../core/services/jobs_engine.py#L534) |
+| function | `list_jobs` | `(*, status=…, limit=…)` | — | [src](../../../core/services/jobs_engine.py#L551) |
+| function | `build_jobs_engine_surface` | `()` | — | [src](../../../core/services/jobs_engine.py#L558) |
+
+## `core/services/kerne_curator.py`
+_Kerne-kurator — holder USER.md `## Kerne` kort og levende (blok A, 2026-09-04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_should_run` | `(last_run_iso, now)` | — | [src](../../../core/services/kerne_curator.py#L45) |
+| function | `_workspace_dir` | `()` | — | [src](../../../core/services/kerne_curator.py#L57) |
+| function | `promotion_candidates` | `(workspace_dir)` | Lært-linjer der er brugt tit nok til at høre hjemme i Kerne. | [src](../../../core/services/kerne_curator.py#L66) |
+| function | `demotion_candidates` | `(workspace_dir)` | De dyreste Kerne-linjer der ligger ud over loftet (tomt når under). | [src](../../../core/services/kerne_curator.py#L89) |
+| function | `_move_line` | `(*, text, to_core)` | Flyt én linje mellem `## Kerne` og `## Lært` i USER.md. Atomisk. | [src](../../../core/services/kerne_curator.py#L111) |
+| function | `promote_to_kerne` | `(text)` | Flyt en Lært-linje op i Kerne (altid i prompten). | [src](../../../core/services/kerne_curator.py#L143) |
+| function | `demote_from_kerne` | `(text)` | Flyt en Kerne-linje ned i Lært (kun når den er relevant). | [src](../../../core/services/kerne_curator.py#L148) |
+| function | `build_proposal_text` | `(workspace_dir)` | Ugens ÉNE forslag — "" når Kerne er sund og intet er modnet. | [src](../../../core/services/kerne_curator.py#L153) |
+| function | `run_kerne_curator` | `(*, force=…, now=…)` | Ugentlig kuratering. Self-throttlende og self-safe — kaster aldrig. | [src](../../../core/services/kerne_curator.py#L182) |
+
+## `core/services/key_backend_provenance.py`
+_Experimental versioned headless-key creation; not an erasure attestation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProvenanceError` | `` | — | [src](../../../core/services/key_backend_provenance.py#L17) |
+| function | `_check_or_install_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L50) |
+| function | `_remove_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L63) |
+| function | `_install_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L68) |
+| function | `create_headless_key` | `(user_id)` | — | [src](../../../core/services/key_backend_provenance.py#L73) |
+| function | `erase_headless_key` | `(user_id)` | Erase the stamped SQLite copy only; never certifies global erasure. | [src](../../../core/services/key_backend_provenance.py#L109) |
+
+## `core/services/key_erasure_inventory.py`
+_Non-creating key inventory; never an attestation of historical backends._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `inventory_headless` | `(db_path)` | Count records in one SQLite snapshot, without claiming usable keys or history. | [src](../../../core/services/key_erasure_inventory.py#L11) |
+| function | `inspect` | `(user_id)` | — | [src](../../../core/services/key_erasure_inventory.py#L40) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/key_erasure_inventory.py#L94) |
+
+## `core/services/keyring_store.py`
+_Per-bruger nøgle-håndtering (spec §16.3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_keyring` | `()` | — | [src](../../../core/services/keyring_store.py#L40) |
+| function | `_get_or_create_kek` | `()` | Master-KEK fra runtime.json; genereres + persisteres atomisk ved første brug. | [src](../../../core/services/keyring_store.py#L82) |
+| function | `_server_get_dek` | `(user_id)` | Hent (eller generér + wrap) en brugers DEK fra DB, unwrapped med KEK. | [src](../../../core/services/keyring_store.py#L109) |
+| function | `get_user_key` | `(user_id)` | Brugerens 256-bit DEK. Prøver OS keyring; ellers server-side KEK/DEK (headless). | [src](../../../core/services/keyring_store.py#L123) |
+| function | `read_existing_headless_user_key` | `(user_id, *, conn, settings_file)` | Read an existing server DEK without creating keys or falling back to OS keyring. | [src](../../../core/services/keyring_store.py#L139) |
+| function | `delete_user_key` | `(user_id)` | Slet en brugers DEK (GDPR §16.7) — krypteret data bliver derefter ulæseligt. | [src](../../../core/services/keyring_store.py#L170) |
+| function | `derive_key_from_password` | `(password, salt)` | PBKDF2-HMAC-SHA256 nøgle-derivation (fallback, §16.3). 600k iterationer. | [src](../../../core/services/keyring_store.py#L194) |
+| function | `new_salt` | `()` | Tilfældigt 16-byte salt (gemmes pr. bruger, ikke hemmeligt). | [src](../../../core/services/keyring_store.py#L202) |
+
+## `core/services/klient_versioner.py`
+_Hvilken udgave af appen sidder der i den anden ende?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_rent` | `(vaerdi, tilladte=…)` | — | [src](../../../core/services/klient_versioner.py#L44) |
+| function | `noter` | `(klient, version, build=…)` | Skriv den seneste version for én klient. True hvis noget blev skrevet. | [src](../../../core/services/klient_versioner.py#L53) |
+| function | `alle` | `()` | Hvad kører der lige nu, pr. klient. Tom dict hvis ingen har sagt det. | [src](../../../core/services/klient_versioner.py#L114) |
+
+## `core/services/layer_tension_daemon.py`
+_Layer Tension daemon — detects when two or more cognitive layers pull in opposite directions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_layer_tension_daemon` | `(snapshot)` | Detect layer tensions from runtime snapshot. | [src](../../../core/services/layer_tension_daemon.py#L35) |
+| function | `_detect_tensions` | `(snapshot)` | — | [src](../../../core/services/layer_tension_daemon.py#L61) |
+| function | `_store_tension` | `(tension, now)` | — | [src](../../../core/services/layer_tension_daemon.py#L143) |
+| function | `get_active_tensions` | `()` | — | [src](../../../core/services/layer_tension_daemon.py#L190) |
+| function | `build_layer_tension_surface` | `()` | — | [src](../../../core/services/layer_tension_daemon.py#L194) |
+
+## `core/services/learning_pipeline_orchestrator.py`
+_Learning Pipeline Orchestrator — Phase 3 (Loop Closure)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/services/learning_pipeline_orchestrator.py#L44) |
+| function | `is_enabled` | `()` | Check killswitch. | [src](../../../core/services/learning_pipeline_orchestrator.py#L48) |
+| function | `set_enabled` | `(value)` | Toggle killswitch without restart. | [src](../../../core/services/learning_pipeline_orchestrator.py#L57) |
+| function | `_recent_events` | `(*, families, minutes=…)` | Fetch recent events from eventbus by family, ordered newest-first. | [src](../../../core/services/learning_pipeline_orchestrator.py#L66) |
+| function | `_route_self_evaluation` | `(event)` | self_evaluation outcome → learning_policy + reasoning_store. | [src](../../../core/services/learning_pipeline_orchestrator.py#L94) |
+| function | `_route_learning_policy_rule` | `(event)` | learning_policy.rule_created (conf ≥ 0.7 + evidence ≥ 2) → abstraction + reasoning_store. | [src](../../../core/services/learning_pipeline_orchestrator.py#L151) |
+| function | `_route_counterfactual_cycle` | `(event)` | counterfactual.cycle_complete → skill distiller + reasoning_store. | [src](../../../core/services/learning_pipeline_orchestrator.py#L212) |
+| function | `_route_agent_run` | `(event)` | agent_run.completed → reasoning_store. | [src](../../../core/services/learning_pipeline_orchestrator.py#L261) |
+| function | `run_pipeline` | `(*, force=…)` | Run one full pipeline routing cycle. | [src](../../../core/services/learning_pipeline_orchestrator.py#L296) |
+| function | `run_reflect_cycle` | `()` | Thin wrapper for REFLECT phase integration. | [src](../../../core/services/learning_pipeline_orchestrator.py#L418) |
+
+## `core/services/learning_policy_engine.py`
+_Explicit learning policy engine._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `update_learning_policies_from_episode` | `(*, episode=…, source_run_id=…)` | Extract and reinforce active policy rules from a cognitive episode. | [src](../../../core/services/learning_policy_engine.py#L25) |
+| function | `reinforce_learning_policy` | `(rule)` | Insert or strengthen a learning policy rule. | [src](../../../core/services/learning_policy_engine.py#L50) |
+| function | `build_learning_policy_surface` | `(*, limit=…)` | Return active policy rules for prompt/conductor use. | [src](../../../core/services/learning_policy_engine.py#L101) |
+| function | `build_learning_policy_prompt_section` | `(*, limit=…)` | — | [src](../../../core/services/learning_policy_engine.py#L130) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/learning_policy_engine.py#L145) |
+| function | `_latest_episode` | `()` | — | [src](../../../core/services/learning_policy_engine.py#L152) |
+| function | `_decode_episode` | `(row)` | — | [src](../../../core/services/learning_policy_engine.py#L157) |
+| function | `_rule_from_episode` | `(*, episode, learning, attention, policy, source_run_id)` | — | [src](../../../core/services/learning_policy_engine.py#L167) |
+| function | `_classify_rule_key` | `(*, policy_update, next_behavior, lesson)` | — | [src](../../../core/services/learning_policy_engine.py#L194) |
+| function | `_target_context` | `(rule_key)` | — | [src](../../../core/services/learning_policy_engine.py#L209) |
+| function | `_initial_confidence` | `(*, episode, learning)` | — | [src](../../../core/services/learning_policy_engine.py#L219) |
+| function | `_surface_directive` | `(rules)` | — | [src](../../../core/services/learning_policy_engine.py#L233) |
+
+## `core/services/ledger_canary.py`
+_Efterfyld en session i ledgeren og slå skyggen til._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kolonner` | `(conn)` | — | [src](../../../core/services/ledger_canary.py#L44) |
+| function | `backfill` | `(session_id)` | Skriv sessionens eksisterende beskeder ind i ledgeren. Idempotent. | [src](../../../core/services/ledger_canary.py#L49) |
+| function | `enable_shadow` | `(session_id)` | Efterfyld, slå skyggen til, og MÅL med det samme om det holdt. | [src](../../../core/services/ledger_canary.py#L119) |
+| function | `reseed` | `(session_id)` | Skriv sessionens ledger-hændelser HELT om, i tabellens rækkefølge. | [src](../../../core/services/ledger_canary.py#L154) |
+| function | `_arm_sti` | `()` | — | [src](../../../core/services/ledger_canary.py#L203) |
+| function | `arm_next_session` | `(*, note=…)` | Indrullér den NAESTE nye chat-session i skyggen. Én gang. | [src](../../../core/services/ledger_canary.py#L208) |
+| function | `is_armed` | `()` | — | [src](../../../core/services/ledger_canary.py#L224) |
+| function | `disarm` | `()` | — | [src](../../../core/services/ledger_canary.py#L232) |
+| function | `maybe_enroll_new_session` | `(session_id)` | Kaldes naar en ny session oprettes. Fejler ALDRIG opad. | [src](../../../core/services/ledger_canary.py#L239) |
+
 ## `core/services/ledger_recovery.py`
 _Afbrudte sessioner: se på dem uden at røre dem, og luk dem kun med skriveret._
 
@@ -373,256 +604,4 @@ _Malware-scanning af uploads/vedhæftninger (spec §15.3.1)._
 | function | `clamav_available` | `()` | — | [src](../../../core/services/malware_scan.py#L35) |
 | function | `scan_file` | `(path)` | Scan en fil med clamscan. Returnerer ScanReport. Blokerer aldrig på | [src](../../../core/services/malware_scan.py#L39) |
 | function | `is_upload_allowed` | `(path, *, block_on_unavailable=…)` | Politik-helper: må denne upload gemmes/behandles? (§15.3.1) | [src](../../../core/services/malware_scan.py#L68) |
-
-## `core/services/markdown_structure.py`
-_Rekonstruér markdown-blokstruktur fra inline-markører._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_split_protected` | `(text)` | — | [src](../../../core/services/markdown_structure.py#L43) |
-| function | `_split_cells` | `(region)` | Split en `|`-afgrænset region i celler; drop ydre tomme (før første / | [src](../../../core/services/markdown_structure.py#L124) |
-| function | `_reflow_line_table` | `(line)` | Hvis `line` indeholder en HEL tabel mast sammen på én linje | [src](../../../core/services/markdown_structure.py#L135) |
-| function | `_reflow_crammed_tables` | `(text)` | Genskab tabeller hvis hele rækken er mast sammen på én linje. | [src](../../../core/services/markdown_structure.py#L195) |
-| function | `_is_bullet_line` | `(line)` | — | [src](../../../core/services/markdown_structure.py#L206) |
-| function | `_is_structured_line` | `(line)` | En eksisterende markdownblok må ikke omskrives som flad prosa. | [src](../../../core/services/markdown_structure.py#L214) |
-| function | `_ensure_blank_before_lists` | `(text)` | Indsæt en blank linje før første bullet i en liste der følger prosa, så | [src](../../../core/services/markdown_structure.py#L219) |
-| function | `_split_lange_linjer` | `(text)` | Bryd sætninger i prosa-linjer over tærsklen ud som egne afsnit. | [src](../../../core/services/markdown_structure.py#L263) |
-| function | `_split_slaaet_til` | `()` | Skal lange prosa-linjer braekkes op i afsnit? | [src](../../../core/services/markdown_structure.py#L289) |
-| function | `_normalize_segment` | `(text)` | — | [src](../../../core/services/markdown_structure.py#L303) |
-| function | `normalize_markdown_structure` | `(text)` | Genskab blokstruktur fra inline-markører. Beskytter kode-fences. | [src](../../../core/services/markdown_structure.py#L352) |
-
-## `core/services/matrix_karakterer.py`
-_Matrix-karaktererne som en MÅLING — ikke en navneliste (13/11-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `matrix_navne` | `(register_fn=…)` | Navnene på det Matrix-modulet registrerer — uden at røre registret. | [src](../../../core/services/matrix_karakterer.py#L56) |
-| function | `udled_udfald` | `(result)` | Udfaldet i et producer-svar: `landing.outcome`, dernæst `outcome`. | [src](../../../core/services/matrix_karakterer.py#L66) |
-| function | `beskriv_udfald` | `(outcome)` | — | [src](../../../core/services/matrix_karakterer.py#L81) |
-| function | `noter_udfald` | `(name, result, *, at)` | Gem seneste udfald holdbart (deles af API- og runtime-processen). | [src](../../../core/services/matrix_karakterer.py#L88) |
-| function | `_laes_udfald` | `(name)` | — | [src](../../../core/services/matrix_karakterer.py#L106) |
-| function | `funktion_af` | `(name)` | Første linje af `central_<name>.py`s docstring. Læses som tekst (ast) — | [src](../../../core/services/matrix_karakterer.py#L118) |
-| function | `byg_raekker` | `(specs, navne, *, tempo, effektiv_cooldown, sidste_koersel, udfald_af, funktion)` | Ren sammenstilling: registrets specs filtreret til karaktererne. | [src](../../../core/services/matrix_karakterer.py#L135) |
-| function | `build_matrix_karakterer_surface` | `()` | Flade til Desk → Systemstatus. Self-safe: tom liste ved fejl. | [src](../../../core/services/matrix_karakterer.py#L166) |
-
-## `core/services/mcp_app_legacy_redaction.py`
-_Remove disabled MCP App descriptors from historical client-facing data._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_mcp_profile` | `(mime)` | — | [src](../../../core/services/mcp_app_legacy_redaction.py#L16) |
-| function | `redact` | `(value)` | — | [src](../../../core/services/mcp_app_legacy_redaction.py#L20) |
-| function | `redact_frame` | `(frame)` | — | [src](../../../core/services/mcp_app_legacy_redaction.py#L44) |
-
-## `core/services/mcp_apps.py`
-_MCP Apps host-bro: `ui://` resource -> sikker widget i samtalen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `resource_uri` | `(tool)` | Foretræk den endelige nested form; behold legacy-interoperabilitet. | [src](../../../core/services/mcp_apps.py#L38) |
-| function | `tool_visible_to` | `(tool, audience)` | Håndhæv MCP Apps' model/app-skel; manglende metadata betyder begge. | [src](../../../core/services/mcp_apps.py#L49) |
-| function | `extract_html` | `(resource, *, expected_uri=…)` | Hent den første HTML-tekstblok fra et `resources/read`-resultat. | [src](../../../core/services/mcp_apps.py#L63) |
-| function | `harden_html` | `(html)` | Indsæt en fail-closed CSP uden at omskrive appens dokument. | [src](../../../core/services/mcp_apps.py#L82) |
-| function | `_result_for_block` | `(result)` | Bevar MCP-resultatet til View'et, men aldrig ubegrænset. | [src](../../../core/services/mcp_apps.py#L91) |
-| function | `publish` | `(*, server, tool_name, arguments, result, html, run_id, tool_use_id, principal=…, resource=…)` | Gem HTML'en og hæft en MCP App-blok på det synlige run. | [src](../../../core/services/mcp_apps.py#L102) |
-| function | `bind_app_instance` | `(*, principal, server, tool_name, resource, run_id=…, now=…)` | Opret en ugætbar instans-id bundet til principal+server+tool+resource. | [src](../../../core/services/mcp_apps.py#L161) |
-| function | `verify_app_instance` | `(instance_id, *, principal, server, now=…)` | Returnér bindingen kun hvis id, principal og server alle passer. | [src](../../../core/services/mcp_apps.py#L181) |
-| function | `release_app_instances` | `(*, server=…)` | Fjern bindinger (fx når en server tilbagekaldes). | [src](../../../core/services/mcp_apps.py#L197) |
-
-## `core/services/mcp_auth.py`
-_OAuth/bearer til remote MCP-servere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tokens_path` | `()` | Token-filen — løst ved KALDSTID, ikke ved import. | [src](../../../core/services/mcp_auth.py#L27) |
-| function | `_expand_env` | `(value)` | `${MIN_NOEGLE}` slaas op i miljoeet, saa en config kan deles uden token. | [src](../../../core/services/mcp_auth.py#L53) |
-| function | `_load` | `()` | — | [src](../../../core/services/mcp_auth.py#L58) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/mcp_auth.py#L65) |
-| function | `get_token` | `(name)` | — | [src](../../../core/services/mcp_auth.py#L75) |
-| function | `set_token` | `(name, *, access_token, refresh_token=…, expires_in=…, token_url=…, client_id=…, client_secret=…)` | — | [src](../../../core/services/mcp_auth.py#L80) |
-| function | `needs_refresh` | `(name)` | — | [src](../../../core/services/mcp_auth.py#L102) |
-| function | `refresh` | `(name)` | Kør refresh_token-grantet. False = intet at fornye, eller det fejlede. | [src](../../../core/services/mcp_auth.py#L117) |
-| function | `resolve_headers` | `(name, config)` | Headers til en request mod *name*. | [src](../../../core/services/mcp_auth.py#L143) |
-
-## `core/services/mcp_capabilities.py`
-_Autoritativ kapabilitetsklassifikation for MCP-fladen (A2/A3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `CapabilityDenied` | `` | Rejst når principalen ikke har kapabiliteten. Fail-closed. | [src](../../../core/services/mcp_capabilities.py#L313) |
-| function | `_normaliser` | `(role)` | Én normalisering for HELE filen. | [src](../../../core/services/mcp_capabilities.py#L317) |
-| function | `capabilities_for_role` | `(role)` | Kapabiliteter for en rolle. Ukendt eller tom rolle giver INGEN. | [src](../../../core/services/mcp_capabilities.py#L331) |
-| function | `required_for_tool` | `(name)` | (kapabilitet, mutation) for et værktøj — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L339) |
-| function | `required_for_operation` | `(operation_id)` | (kapabilitet, mutation) for en gateway-operation — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L344) |
-| function | `required_for_resource` | `(uri)` | Kapabilitet for en resource-URI, med template-match for parametre. | [src](../../../core/services/mcp_capabilities.py#L355) |
-| function | `allowed` | `(role, capability)` | Har rollen kapabiliteten? Ukendt rolle → False. | [src](../../../core/services/mcp_capabilities.py#L370) |
-| function | `principal_er_verificeret` | `(rolle, principal_uid)` | Er der en VERIFICERET principal? Kaldes før nogen kapabilitet evalueres. | [src](../../../core/services/mcp_capabilities.py#L379) |
-| function | `maa_laese_session` | `(rolle, principal_uid, ejer_uid)` | Må principalen læse DENNE samtale? Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L422) |
-| function | `maa_soege_i_samtaler` | `(rolle)` | Må principalen søge på tværs af samtaler? | [src](../../../core/services/mcp_capabilities.py#L455) |
-| function | `_ekstern_afgoerelse` | `(rolle, principal_uid, kapabilitet, maal)` | Er principalen ekstern? Så afgør MANDATET, ikke rollen. | [src](../../../core/services/mcp_capabilities.py#L468) |
-| function | `_afgoer` | `(role, principal_uid, krav, maal, *, kind)` | Den fælles afgørelse for et værktøj OG en gateway-operation. | [src](../../../core/services/mcp_capabilities.py#L511) |
-| function | `authorize_tool` | `(role, name, principal_uid=…)` | Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L538) |
-| function | `authorize_operation` | `(role, operation_id, principal_uid=…)` | Afgør om en gateway-operation må udføres. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L555) |
-| function | `authorize_resource` | `(role, uri, principal_uid=…)` | Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L571) |
-
-## `core/services/mcp_catalog.py`
-_Kurateret katalog over vedligeholdte MCP-reference-servere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `list_mcp_catalog` | `()` | Returner katalogposter som kopier, så kaldere ikke kan ændre kataloget. | [src](../../../core/services/mcp_catalog.py#L63) |
-| function | `get_mcp_catalog_entry` | `(catalog_id)` | Find én katalogpost på dens stabile id. | [src](../../../core/services/mcp_catalog.py#L68) |
-| function | `catalog_with_installation_status` | `(installed_servers)` | Tilføj ``installed`` ud fra den registrerede transportkonfiguration. | [src](../../../core/services/mcp_catalog.py#L77) |
-| function | `_same_server` | `(catalog_entry, installed)` | — | [src](../../../core/services/mcp_catalog.py#L89) |
-
-## `core/services/mcp_client.py`
-_MCP-klient — stdio og HTTP, med trust-gate foran hver forbindelse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `parse_mcp_http_body` | `(tekst, content_type=…)` | Læs et MCP-over-HTTP-svar — JSON *eller* SSE. | [src](../../../core/services/mcp_client.py#L48) |
-| class | `MCPClient` | `` | Én forbindelse til én MCP-server. | [src](../../../core/services/mcp_client.py#L91) |
-| method | `MCPClient.__init__` | `(self, name, config)` | — | [src](../../../core/services/mcp_client.py#L94) |
-| method | `MCPClient.connect` | `(self)` | Trust-gate først, DERNÆST forbindelse. Rækkefølgen er hele pointen. | [src](../../../core/services/mcp_client.py#L116) |
-| method | `MCPClient._connect_stdio` | `(self)` | — | [src](../../../core/services/mcp_client.py#L133) |
-| method | `MCPClient._connect_http` | `(self)` | — | [src](../../../core/services/mcp_client.py#L159) |
-| method | `MCPClient.disconnect` | `(self)` | — | [src](../../../core/services/mcp_client.py#L175) |
-| method | `MCPClient.connected` | `(self)` | — | [src](../../../core/services/mcp_client.py#L191) |
-| method | `MCPClient._send_request` | `(self, method, params=…)` | — | [src](../../../core/services/mcp_client.py#L200) |
-| method | `MCPClient._send_stdio` | `(self, req)` | — | [src](../../../core/services/mcp_client.py#L209) |
-| method | `MCPClient._send_stdio_locked` | `(self, req)` | — | [src](../../../core/services/mcp_client.py#L218) |
-| method | `MCPClient._http_headers` | `(self)` | — | [src](../../../core/services/mcp_client.py#L249) |
-| method | `MCPClient._send_http` | `(self, req)` | — | [src](../../../core/services/mcp_client.py#L274) |
-| method | `MCPClient._send_notification` | `(self, method)` | — | [src](../../../core/services/mcp_client.py#L299) |
-| method | `MCPClient._initialize` | `(self)` | MCP kræver dette håndtryk før alt andet — mange servere afviser | [src](../../../core/services/mcp_client.py#L312) |
-| method | `MCPClient._discover_tools` | `(self)` | — | [src](../../../core/services/mcp_client.py#L333) |
-| method | `MCPClient.tool` | `(self, tool_name)` | Den fulde tool-definition, inkl. MCP Apps `_meta`. | [src](../../../core/services/mcp_client.py#L340) |
-| method | `MCPClient.read_resource` | `(self, uri)` | Læs én MCP-resource i dens rå protokolform. | [src](../../../core/services/mcp_client.py#L345) |
-| method | `MCPClient.call_tool_raw` | `(self, tool_name, arguments)` | Kald et tool og behold MCP-strukturen urørt. | [src](../../../core/services/mcp_client.py#L359) |
-| method | `MCPClient.call_tool` | `(self, tool_name, arguments)` | — | [src](../../../core/services/mcp_client.py#L379) |
-
-## `core/services/mcp_manager.py`
-_MCP-manager — forbinder registerets servere og eksponerer deres værktøjer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_server_config` | `(navn)` | — | [src](../../../core/services/mcp_manager.py#L27) |
-| function | `get_client` | `(navn, *, connect=…)` | Hent (og evt. forbind) klienten for *navn*. None hvis ukendt server. | [src](../../../core/services/mcp_manager.py#L40) |
-| function | `disconnect_all` | `()` | — | [src](../../../core/services/mcp_manager.py#L63) |
-| function | `status` | `()` | Hvilke servere kendes, hvilke er godkendt, hvilke er forbundet? | [src](../../../core/services/mcp_manager.py#L73) |
-| function | `list_tools` | `(navn)` | — | [src](../../../core/services/mcp_manager.py#L94) |
-| function | `call` | `(navn, vaerktoej, arguments=…)` | — | [src](../../../core/services/mcp_manager.py#L106) |
-| function | `call_with_app` | `(navn, vaerktoej, arguments=…)` | Modelkald + evt. MCP App-resource, uden at blande de to datastrømme. | [src](../../../core/services/mcp_manager.py#L122) |
-| function | `_bound_client` | `(navn, app_instance, principal)` | (klient, binding) hvis instansen er verificeret; ellers (None, fejl). | [src](../../../core/services/mcp_manager.py#L163) |
-| function | `call_raw` | `(navn, vaerktoej, arguments=…, *, app_instance=…, principal=…)` | App->server-værktøjskald. Kræver en verificeret app-instans; værktøjet skal | [src](../../../core/services/mcp_manager.py#L175) |
-| function | `read_resource` | `(navn, uri, *, app_instance=…, principal=…)` | App->server resource-læsning. Kun instansens egen ui://-resource. | [src](../../../core/services/mcp_manager.py#L193) |
-
-## `core/services/mcp_registry.py`
-_MCP-server-registry (§4.6) — brugerens konfigurerede MCP-endpoints._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/mcp_registry.py#L17) |
-| function | `list_mcp_servers` | `()` | — | [src](../../../core/services/mcp_registry.py#L24) |
-| function | `add_mcp_server` | `(name, url=…, *, command=…, args=…, env=…, transport=…, extra=…)` | Tilføj en server — HTTP (`url`) eller stdio (`command` + `args`). | [src](../../../core/services/mcp_registry.py#L28) |
-| function | `remove_mcp_server` | `(server_id)` | — | [src](../../../core/services/mcp_registry.py#L81) |
-
-## `core/services/mcp_trust.py`
-_MCP-tillid: allowliste + TOFU-pinning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/mcp_trust.py#L35) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/mcp_trust.py#L44) |
-| function | `is_allowlisted` | `(name)` | — | [src](../../../core/services/mcp_trust.py#L48) |
-| function | `allow` | `(name)` | Godkend et servernavn. Idempotent. | [src](../../../core/services/mcp_trust.py#L52) |
-| function | `revoke` | `(name)` | Fjern fra allowlisten OG drop pinnen. Idempotent. | [src](../../../core/services/mcp_trust.py#L65) |
-| function | `list_trust` | `()` | — | [src](../../../core/services/mcp_trust.py#L85) |
-| function | `_sha256_file` | `(path)` | — | [src](../../../core/services/mcp_trust.py#L90) |
-| function | `check_pin_stdio` | `(name, command)` | Pin en stdio-servers binær (sti + sha256). Første syn pinner. | [src](../../../core/services/mcp_trust.py#L101) |
-| function | `check_pin_http` | `(name, url)` | Pin en HTTP-servers vaert. Første syn pinner. | [src](../../../core/services/mcp_trust.py#L122) |
-
-## `core/services/meaning_significance_signal_tracking.py`
-_Meaning/significance signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_meaning_significance_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L39) |
-| function | `refresh_runtime_meaning_significance_signal_statuses` | `()` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L65) |
-| function | `build_runtime_meaning_significance_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L69) |
-| function | `_extract_meaning_significance_candidates` | `(*, run_id)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L73) |
-| function | `_build_candidate` | `(*, run_id, focus, relation_continuity, chronicle_brief, chronicle_proposal, executive_contradiction, temporal_promotion, regulation)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L103) |
-| function | `_latest_chronicle_brief` | `(*, run_id, focus_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L240) |
-| function | `_latest_chronicle_proposal` | `(*, run_id, focus_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L252) |
-| function | `_latest_executive_contradiction` | `(*, run_id, focus_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L264) |
-| function | `_latest_temporal_promotion` | `(*, run_id, focus_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L276) |
-| function | `_latest_regulation` | `(*, run_id, focus_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L288) |
-| function | `_focus_key` | `(item)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L300) |
-| function | `_derive_meaning_type` | `(*, has_proposal, continuity_state, contradiction_pressure, promotion_pull)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L308) |
-| function | `_derive_meaning_weight` | `(*, chronicle_weight, continuity_weight, contradiction_pressure, promotion_pull)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L324) |
-| function | `_derive_status` | `(*, proposal_status, brief_status, continuity_status)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L343) |
-| function | `_grounding_mode` | `(*, has_brief, has_proposal, has_contradiction, has_promotion, has_regulation)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L351) |
-| function | `_meaning_summary` | `(*, focus, meaning_type, meaning_weight, continuity_alignment, continuity_watchfulness, regulation_pressure)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L373) |
-| function | `_value` | `(*values, default=…)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L390) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L398) |
-| function | `_merge_fragments` | `(*values)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L409) |
-| function | `_anchor` | `(item)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L421) |
-| function | `_with_runtime_view` | `(item, signal)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L433) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L450) |
-| function | `_meaning_significance_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L493) |
-| function | `_canonical_segment` | `(value, *, index)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L513) |
-| function | `_grounding_mode_from_support_summary` | `(value)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L520) |
-| function | `_weight_from_summary` | `(value, *, canonical_key)` | — | [src](../../../core/services/meaning_significance_signal_tracking.py#L528) |
-
-## `core/services/media_artifact.py`
-_Fælles media-artifact-kontrakt for billede- og videoværktøjer + DIL/HTML-bro._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `generated_dir` | `()` | — | [src](../../../core/services/media_artifact.py#L53) |
-| function | `safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/services/media_artifact.py#L58) |
-| function | `detect_image_info` | `(raw, fallback_mime=…)` | Udled (width, height, mime_type) fra billedets header i ren Python. | [src](../../../core/services/media_artifact.py#L66) |
-| function | `_resolve_published_files_root` | `()` | Resolve aktiv brugers ``files/u/<workspace>`` (med owner-fallback kun når ingen bruger er sat). | [src](../../../core/services/media_artifact.py#L130) |
-| function | `_default_authorized_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L158) |
-| function | `_forbidden_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L205) |
-| function | `_is_under` | `(path, root)` | — | [src](../../../core/services/media_artifact.py#L231) |
-| function | `validate_authorized_media_path` | `(raw_path, *, allowed_media_prefix=…, extra_allowed_roots=…, max_bytes=…)` | Validér at ``raw_path`` er en autoriseret lokal mediefil (ingen SSRF/traversal/secrets). | [src](../../../core/services/media_artifact.py#L239) |
-| function | `write_sidecar` | `(media_path, metadata)` | — | [src](../../../core/services/media_artifact.py#L297) |
-| function | `save_media_artifact` | `(raw, *, prompt, gen_id, provider, model, mime_type, funding_source, cost_usd=…, job_id=…, duration_seconds=…, save_dir=…, extra=…, index=…, total_count=…, session_id=…)` | Gem mediebytes i artifact-lageret med hash, sidecar og attachment-registrering. | [src](../../../core/services/media_artifact.py#L308) |
-| function | `note_media_on_turn` | `(args, items)` | Læg genererede billeder/videoer på turen så Desk/PWA/mobil viser dem inline. | [src](../../../core/services/media_artifact.py#L443) |
-| function | `visibility_warning` | `(attached, total, *, noun=…)` | — | [src](../../../core/services/media_artifact.py#L475) |
-| function | `resolve_attachment_data_uri` | `(attachment_id, *, user_id=…, max_bytes=…)` | Opløs en autoriseret vedhæftning til en CSP-sikker ``data:``-URI til DIL/HTML. | [src](../../../core/services/media_artifact.py#L485) |
-| function | `build_media_html_fragment` | `(attachment_id, *, user_id=…, alt=…, caption=…, poster_attachment_id=…, max_bytes=…)` | Byg et sikkert HTML-fragment (``<img>`` eller ``<video controls muted>``) til DIL/HTML. | [src](../../../core/services/media_artifact.py#L545) |
-
-## `core/services/media_observation.py`
-_Visuel observation af filer Jarvis selv har adgang til — uden upload._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ObservationDenied` | `` | Filen må ikke observeres — ukendt ejerskab eller uden for autoriserede rødder. | [src](../../../core/services/media_observation.py#L76) |
-| function | `_ffmpeg` | `()` | — | [src](../../../core/services/media_observation.py#L80) |
-| function | `_ffprobe` | `()` | — | [src](../../../core/services/media_observation.py#L84) |
-| function | `_allowed_roots` | `()` | De rødder en fil må observeres fra — samme som udlevering bruger. | [src](../../../core/services/media_observation.py#L88) |
-| function | `resolve_observable_path` | `(path)` | Returnér den resolvede sti, eller kast `ObservationDenied`. | [src](../../../core/services/media_observation.py#L100) |
-| function | `probe_media` | `(path)` | Tekniske egenskaber ved filen — varighed, format, frame-antal. | [src](../../../core/services/media_observation.py#L128) |
-| function | `_plan_timestamps` | `(*, duration_s, frames, count, start, end)` | Hvilke tidspunkter skal der samples på? Eksplicitte vinder over fordeling. | [src](../../../core/services/media_observation.py#L175) |
-| function | `extract_frames` | `(path, timestamps, *, out_dir=…)` | Træk ÉN frame pr. tidsstempel. Returnerer sti + tidsstempel pr. frame. | [src](../../../core/services/media_observation.py#L194) |
-| function | `build_contact_sheet` | `(frames, *, cols=…, cell_w=…)` | Læg frames i ét grid med tidsstempler — ét billede, hele forløbet. | [src](../../../core/services/media_observation.py#L230) |
-| function | `_data_url_for_file` | `(path)` | `data:`-URL for en billedfil — samme form som `image_data_url`. | [src](../../../core/services/media_observation.py#L293) |
-| function | `_describe_frame` | `(path, *, question, model, provider)` | Send én frame gennem de øjne der er valgt lige nu. | [src](../../../core/services/media_observation.py#L312) |
-| function | `observe_media` | `(path, *, question=…, frames=…, count=…, start=…, end=…, model=…, provider=…, run_id=…, session_id=…)` | Se på en fil — ét billede eller et forløb af frames. | [src](../../../core/services/media_observation.py#L323) |
-| function | `_record_observation` | `(*, path, kind, frames, model, provider, run_id, session_id, ok, extra=…)` | Observability: ét spor pr. observation, uden billeddata i loggen. | [src](../../../core/services/media_observation.py#L536) |
-| function | `build_media_observation_surface` | `()` | — | [src](../../../core/services/media_observation.py#L590) |
-
-## `core/services/memory_breathing.py`
-_Memory Breathing — use-strengthens, disuse-fades._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_get_record_salience` | `(record_id)` | — | [src](../../../core/services/memory_breathing.py#L33) |
-| function | `reinforce` | `(record_ids, *, boost=…)` | Raise salience of the given records. | [src](../../../core/services/memory_breathing.py#L45) |
-| function | `record_access` | `(record_ids, *, context=…, boost=…)` | Log access and reinforce simultaneously. | [src](../../../core/services/memory_breathing.py#L75) |
-| function | `recent_access_stats` | `(*, limit=…)` | Return stats about recent access pattern. | [src](../../../core/services/memory_breathing.py#L97) |
-| function | `build_memory_breathing_surface` | `()` | — | [src](../../../core/services/memory_breathing.py#L114) |
-| function | `reset_memory_breathing` | `()` | Reset access log (for testing). | [src](../../../core/services/memory_breathing.py#L130) |
 

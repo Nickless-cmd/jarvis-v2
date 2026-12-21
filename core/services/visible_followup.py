@@ -32,6 +32,8 @@ working for every symbol):
 
 from __future__ import annotations
 
+from core.services.routine_visible_fence import RoutineFenceDenied
+
 from core.services.run_trailing import runtime_instruction_message
 
 import json  # noqa: F401 — re-exported for backward-compat (pre-split facade symbol)
@@ -169,6 +171,12 @@ def stream_visible_followup(
     """
     if delivery_only and (tool_definitions or tool_choice != "none"):
         raise ValueError("delivery-only transport requires tools disabled")
+    from core.services.visible_model_fence_seam import (
+        assert_request_allowed,
+        filter_returned_tools,
+    )
+    _fence_sid = str(session_id or "").strip() or None
+    assert_request_allowed(session_id=_fence_sid)
     # Fejl-injektions-hook (Fase 0) — STRENGT prod-no-op når intet er registreret
     # (returnerer None øjeblikkeligt). Test/repro-script registrerer via inject_fault().
     _injected = _maybe_inject_fault(round_index)
@@ -258,6 +266,13 @@ def stream_visible_followup(
     if isinstance(adapter, (OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter)):
         _kwargs["session_id"] = session_id
         _kwargs["autonomous"] = autonomous
+    if _kwargs.get("tool_definitions"):
+        _kwargs["tool_definitions"] = filter_returned_tools(
+            list(_kwargs["tool_definitions"]),
+            session_id=_fence_sid,
+        )
+    else:
+        assert_request_allowed(session_id=_fence_sid)
     yield from adapter.stream_followup(**_kwargs)
 
 
@@ -343,6 +358,8 @@ def synthesize_nonthinking_rescue(
                 # Rescue fejlede selv → giv op (den ydre fallback tager over).
                 break
         return (_done_text or "".join(_delta_parts)).strip()
+    except RoutineFenceDenied:
+        raise
     except Exception:
         return ""
 
@@ -438,6 +455,8 @@ def synthesize_final_answer(
             elif isinstance(_ev, FollowupFailed):
                 break
         return (_done_text or "".join(_delta_parts)).strip()
+    except RoutineFenceDenied:
+        raise
     except Exception:
         return ""
 
@@ -525,6 +544,8 @@ def synthesize_continuation(
         if _failed or _done_finish_reason == "length":
             return ""
         return (_done_text or "".join(_delta_parts)).strip()
+    except RoutineFenceDenied:
+        raise
     except Exception:
         return ""
 

@@ -89,11 +89,26 @@ def parse_wake_task_id(task_id: str) -> tuple[str, int] | None:
 
 # ── authorisation ────────────────────────────────────────────────────────────
 
+def _wake_task_id_for_run(run_id: str) -> str:
+    from core.services import in_flight_runs as ifr
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    direct = str((ifr.get_record(rid) or {}).get("task_id") or "")
+    if parse_wake_task_id(direct) is not None:
+        return direct
+    for rec in ifr._load().values():
+        if str(rec.get("admitted_run_id") or "") == rid:
+            tid = str(rec.get("task_id") or "")
+            if parse_wake_task_id(tid) is not None:
+                return tid
+    return ""
+
+
 def _is_wave_run(run_id: str) -> bool:
-    """Was this run started by one of OUR wakes? (Its journal record carries the wake's task id.)"""
+    """Was this run started by one of OUR wakes?"""
     try:
-        from core.services import in_flight_runs as ifr
-        return parse_wake_task_id(str((ifr.get_record(str(run_id)) or {}).get("task_id") or "")) is not None
+        return bool(_wake_task_id_for_run(run_id))
     except Exception:
         logger.warning("task-continuation: kunne ikke se om %s er en bølge — antager ja", str(run_id)[:24], exc_info=True)
         return True
@@ -131,12 +146,21 @@ def enable(side_task_id: str, *, session_id: str, actor_user_id: str, scope: str
     ok, why = side_tasks.dispatch_gate(task)
     if not ok:
         return {"status": "error", "code": "AWAITING_MANDATE", "error": why}
+    from dataclasses import asdict
+    from core.services.task_continuation_inbox_adapter import capture_task_scope
+    bound_scope, booking_role, scope_err = capture_task_scope(
+        task=task, session_id=str(session_id or ""), actor_user_id=actor,
+    )
+    if bound_scope is None:
+        code = "SOURCE_POLICY_DENIED" if scope_err == "source-policy-chat-denied" else "INVALID_SCOPE"
+        return {"status": "error", "code": code, "error": f"opgavefortsættelse afvist ({scope_err})"}
     if (task.get("continuation") or {}).get("enabled"):
         return {"status": "ok", "side_task_id": side_task_id, "note": "allerede godkendt — uændret", "continuation": describe(task)}
     waves = DEFAULT_MAX_WAVES if max_waves is None else int(max_waves)
     waves = max(0, min(waves, HARD_MAX_WAVES))
     obj = {"enabled": True, "authorised_by": actor, "authorised_role": "owner" if actor == owner else "user",
            "authorised_at": _now(), "authorised_via_run": str(via_run_id or "")[:80], "scope": str(scope or "").strip()[:500],
+           "bound_scope": asdict(bound_scope), "booking_role": booking_role,
            "max_waves": waves, "waves": 0, "no_progress": 0, "last_decision": "", "last_reason": "authorised",
            "last_decision_at": _now(), "lineage": []}
     side_tasks.update_continuation(str(side_task_id), lambda _old: obj)
@@ -262,7 +286,7 @@ def _wake_pending(session_id: str, own_task_id: str = "") -> bool:
             continue
         if own_task_id and own_task_id in {str(rec.get("task_id") or ""), str(key)}:
             continue
-        if str(rec.get("status") or "") in {"recovering", "running"}:
+        if str(rec.get("status") or "") in {"recovering", "running", "queued_inbox", "accepted_inbox"}:
             return True
     return False
 
@@ -330,8 +354,7 @@ def consider_text_only_wave(*, run_id: str, session_id: str) -> dict[str, Any]:
     Without this the chain died silently (task left `running`, no stop reason) and the no-progress limit could never be reached.
     Only OUR waves: an owner's own tool-less answer (e.g. to "stop") must never start a continuation."""
     try:
-        from core.services import in_flight_runs as ifr
-        wake = str((ifr.get_record(str(run_id)) or {}).get("task_id") or "")
+        wake = _wake_task_id_for_run(run_id)
     except Exception:
         logger.warning("task-continuation: kunne ikke læse journalen for %s — ingen fortsættelse", str(run_id)[:24], exc_info=True)
         return {"action": "error"}
@@ -367,14 +390,27 @@ def _apply(task: dict[str, Any], decision: Decision, inputs: Inputs, *, run_id: 
         _publish("stopped", {"side_task_id": sid, "session_id": session_id, "run_id": run_id, "reason": decision.reason,
                              "notable": decision.notable})
         return {"action": "stop", "reason": decision.reason, "notable": decision.notable}
+    from core.services.inbox_binding import authority_dict
+    from core.services.task_continuation_inbox_adapter import build_wave_authority, register_wave_wake
+
     wave = int(cont.get("waves") or 0) + 1
-    staged = stage_wake(task_id=wake_task_id(sid, wave), session_id=session_id, owner_user_id=inputs.session_user,
+    tid = wake_task_id(sid, wave)
+    auth, booking_role, auth_err = build_wave_authority(task=task, wave=wave, parent_run_id=run_id)
+    if auth is None:
+        _record(sid, Decision("stop", auth_err), wave=wave - 1)
+        _publish("stopped", {"side_task_id": sid, "session_id": session_id, "run_id": run_id, "reason": auth_err, "notable": True})
+        return {"action": "stop", "reason": auth_err, "notable": True}
+    staged = stage_wake(task_id=tid, session_id=auth.scope.session_id, owner_user_id=auth.scope.owner_id,
                         message=build_message({**task, "continuation": {**cont, "waves": wave}}, wave), parent_run_id=run_id,
-                        # The task's own wave counter (policy: waves < max_waves <= 10) bounds the chain, not the session-wide count of
-                        # wake rows. One dispatch plus one reclaim if the dispatcher dies after claiming: attempt 0, limit 2.
-                        wake_kind=WAKE_KIND, max_chain=10**6, attempt=0, limit=2)
+                        wake_kind=WAKE_KIND, max_chain=10**6, attempt=0, limit=2,
+                        m1_binding=authority_dict(auth), booking_role=booking_role,
+                        source_kind=auth.source_kind, source_id=auth.source_id, occurrence_id=auth.occurrence_id,
+                        authority_ref=auth.authority_ref, revision=auth.revision, lineage=auth.lineage,
+                        signal_dispatcher=False)
     if not staged.get("created"):
-        reason = "wake-merged" if staged.get("merged") else ("wake-suppressed" if staged.get("suppressed") else "wake-duplicate")
+        reason = ("wake-conflict" if staged.get("conflict") else
+                  "wake-merged" if staged.get("merged") else
+                  "wake-suppressed" if staged.get("suppressed") else "wake-duplicate")
         _record(sid, Decision("stop", reason), wave=wave - 1)
         _publish("stopped", {"side_task_id": sid, "session_id": session_id, "run_id": run_id, "reason": reason, "notable": False})
         return {"action": "stop", "reason": reason, "notable": False}
@@ -382,16 +418,18 @@ def _apply(task: dict[str, Any], decision: Decision, inputs: Inputs, *, run_id: 
     def advance(old: dict[str, Any]) -> dict[str, Any]:
         new = dict(old)
         lineage = list(new.get("lineage") or [])
-        lineage.append({"wave": wave, "from_run": str(run_id)[:80], "wake": wake_task_id(sid, wave), "at": _now(),
-                        "tools_in_previous_run": int(facts.get("ok") or 0)})
+        lineage.append({"wave": wave, "from_run": str(run_id)[:80], "wake": tid, "at": _now(),
+                        "tools_in_previous_run": int(facts.get("ok") or 0), "lineage": auth.lineage})
         new.update(waves=wave, no_progress=decision.no_progress, last_decision="continue", last_reason=decision.reason,
                    last_decision_at=_now(), lineage=lineage[-_LINEAGE_MAX:])
         return new
 
     side_tasks.update_continuation(sid, advance)
-    _publish("staged", {"side_task_id": sid, "session_id": session_id, "run_id": run_id, "wave": wave, "of": max_waves_for(cont),
-                        "reason": decision.reason})
-    return {"action": "continue", "reason": decision.reason, "wave": wave, "wake_task_id": wake_task_id(sid, wave)}
+    reg = register_wave_wake(tid)
+    _publish("staged", {"side_task_id": sid, "session_id": auth.scope.session_id, "run_id": run_id, "wave": wave,
+                        "of": max_waves_for(cont), "reason": decision.reason, "kilde_id": reg.get("kilde_id", "")})
+    return {"action": "continue", "reason": decision.reason, "wave": wave, "wake_task_id": tid,
+            "kilde_id": reg.get("kilde_id", ""), "gateway_status": reg.get("status", "")}
 
 
 def _record(side_task_id: str, decision: Decision, *, wave: int) -> None:
@@ -434,6 +472,10 @@ def preflight(krav: dict[str, Any]) -> str:
     )
     if str(task.get("arbejds_session") or "") != str(krav.get("session_id") or ""):
         return "session-mismatch"
+    from core.services.task_continuation_inbox_adapter import verify_task_binding
+    bind_err = verify_task_binding(task=task, krav=krav)
+    if bind_err:
+        return bind_err
     decision = decide(inputs)
     if decision.action != CONTINUE:
         # `wave-cap` at preflight is "waves >= max", but this wave is already counted: only a real overrun counts.

@@ -76,30 +76,21 @@ def _anmod(**kw):
 
 # ── gatewayen starter ikke selv et run ──────────────────────────────────────
 
-def test_gateway_lægger_post_og_starter_intet(inbox_db, monkeypatch):
-    import core.services.visible_autonomous_run as var
-
-    def _forbudt(*a, **k):
-        raise AssertionError("gatewayen må ikke starte et run")
-
-    monkeypatch.setattr(var, "start_autonomous_run", _forbudt)
-    kv = _anmod()
-    assert kv["status"] == "queued", kv
-    post = db_inbox.hent(bruger_id=BRUGER, kilde_id=kv["kilde_id"])
-    assert post and post["kildetype"] == "vaekning"
-    assert post["verificeret_ejer"] == db_inbox.EJER_JARVIS
-    assert post["kraever_handling"] is False  # må aldrig gate en mutation
+def test_gateway_registers_verified_home_without_start(world, monkeypatch):
+    monkeypatch.setattr('core.services.visible_autonomous_run.start_autonomous_run',
+                        lambda *a, **k: pytest.fail('registration started a model'))
+    result = register(world, world[-1]())
+    assert result['status'] == 'queued'
+    assert result['post']['session_id'] == world[3]
+    assert result['post']['admitted_run_id'] == ''
 
 
-def test_to_kilder_samme_sag_giver_en_vaekning(inbox_db, waker):
-    a = _anmod(kilde="scheduled", sag="paamind-42")
-    b = _anmod(kilde="heartbeat", sag="paamind-42")
-    assert (a["status"], b["status"]) == ("queued", "deduped"), (a, b)
-    assert waker.vaek_paa_aabne_poster(bruger_id=BRUGER)["vaekket"] == 1
-    assert len(waker.starter) == 1
-    # Næste runde: allerede vækket, ingen ny.
-    assert waker.vaek_paa_aabne_poster(bruger_id=BRUGER)["vaekket"] == 0
-    assert len(waker.starter) == 1
+def test_source_namespaces_do_not_collapse_same_display_case(world):
+    first = register(world, world[-1]('nexus'))
+    second = register(world, world[-1]('side_task'))
+    assert first['kilde_id'] != second['kilde_id']
+    assert first['status'] == second['status'] == 'queued'
+    assert register(world, world[-1]('side_task'))['status'] == 'deduped'
 
 
 def test_forbudt_kilde_faar_ingen_samtale(inbox_db, waker):
@@ -126,82 +117,40 @@ def test_forbudt_kilde_faar_ingen_samtale(inbox_db, waker):
     assert maa_vaekke_chat("living_executive") is False
 
 
-def test_en_ikke_forbudt_kilde_beholder_samtalen(inbox_db, waker):
-    """MODPROEVEN: listen er NEGATIV — en ukendt kilde maa stadig vaekke.
-
-    Maalt 26/11-2026: en positiv tilladelsesliste blev proevet foerst og ramte
-    for bredt. `ci_alarm` (driftsalarmen Bjorn bad om 15/10-2026) og `dream`
-    faldt ud, selv om han ikke havde naevnt dem. En liste over det FORBUDTE
-    rammer praecis det han pegede paa.
-    """
-    from core.services.wake_gateway import maa_vaekke_chat
-
-    assert maa_vaekke_chat("scheduled") is True
-    assert maa_vaekke_chat("wakeup_dispatcher") is True
-    assert maa_vaekke_chat("ci_alarm") is True
-    assert maa_vaekke_chat("dream") is True
-    # Ukendt/tom kilde maa ikke forbydes ved et uheld.
-    assert maa_vaekke_chat("") is True
-    assert maa_vaekke_chat("en-ny-kilde") is True
+def test_unknown_source_parks_even_with_real_owner_and_session(world):
+    result = _anmod(bruger_id='owner', session_id=world[3], importance='critical')
+    assert result['status'] == 'parked'
+    assert result['grund'] == 'unknown_source'
+    assert result['post']['session_id'] == ''
 
 
-def test_waker_bruger_kildens_tekst_og_samtale(inbox_db, waker):
-    _anmod(tekst="TJEK DEPLOY")
-    waker.vaek_paa_aabne_poster(bruger_id=BRUGER)
-    assert waker.starter == [{
-        "tekst": "TJEK DEPLOY", "session": "chat-1",
-        "task_id": "", "permission_session": "",
-        # Kilden hed "test-kilde" og gav ingen origin: gatewayen skal falde
-        # tilbage til kildenavnet, så «hvem vækkede mig» altid kan besvares.
-        "origin": "test-kilde",
-        "max_tool_calls": 0, "max_seconds": 0.0, "tool_scope": "",
-        # POSTENS ADRESSE (12/11-2026). Uden den kan runnet ikke kvittere den
-        # post det blev født af — og så står vækningen `fired` og uforbrugt
-        # efter sit run. Adressen er ikke metadata; den er kvitteringsvejen.
-        "kilde_id": "vaek-sag-1", "kildetype": "vaekning",
-    }]
+def test_waker_uses_verified_home_and_durable_text(world, monkeypatch):
+    from core.services import inbox_idle_waker as w
+    post = register(world, world[-1]())['post']
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert seen[0]['text'] == post['beskrivelse']
+    assert seen[0]['session_id'] == world[3]
 
 
-def test_budget_naar_hele_vejen_til_starteren(inbox_db, waker):
-    """Et loft sat ved bookingen skal stadig gælde når runnet starter.
-
-    `routine_dispatch` og side-opgave-vækkeren sender `max_tool_calls`,
-    `max_seconds` og `tool_scope` til starteren. Gik de tabt i indbakken,
-    starter runnet og ser rigtigt ud — men kører uden grænse. Det er den
-    tavse fejl: intet fejler, der er bare ingen grænse.
-    """
-    _anmod(tekst="kør rutinen", max_tool_calls=12, max_seconds=600.0,
-           tool_scope="chat")
-    waker.vaek_paa_aabne_poster(bruger_id=BRUGER)
-    assert waker.starter == [{
-        "tekst": "kør rutinen", "session": "chat-1",
-        "task_id": "", "permission_session": "", "origin": "test-kilde",
-        "max_tool_calls": 12, "max_seconds": 600.0, "tool_scope": "chat",
-        "kilde_id": "vaek-sag-1", "kildetype": "vaekning",
-    }]
+def test_budget_reaches_admitted_start(world, monkeypatch):
+    from core.services import inbox_idle_waker as w
+    register(world, world[-1](), max_tool_calls=7, max_seconds=23)
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert (seen[0]['max_tool_calls'], seen[0]['max_seconds']) == (7, 23)
+    assert seen[0]['tool_scope'] == 'code'
 
 
-def test_opgave_og_permissionssamtale_naar_hele_vejen_til_starteren(inbox_db, waker):
-    """En migreret vækningskilde må ikke tabe det den bærer i dag.
-
-    `wakeup_dispatcher` gav før `task_id` (hvilken forpligtelse vækningen
-    fortsætter) og `permission_session` (hvor adgangsniveauet skal læses) til
-    starteren. Flyttes vækningen gennem indbakken, skal begge felter overleve
-    turen — ellers starter runnet uden bånd til opgaven og arver tilladelsen
-    fra den silo det lander i. Tabet ville være usynligt: runnet starter jo.
-    """
-    _anmod(tekst="fortsæt opgaven", task_id="opg-7",
-           permission_session="chat-booket", origin="dream")
-    waker.vaek_paa_aabne_poster(bruger_id=BRUGER)
-    assert waker.starter == [{
-        "tekst": "fortsæt opgaven", "session": "chat-1",
-        "task_id": "opg-7", "permission_session": "chat-booket",
-        # En EKSPLICIT origin må ikke overskrives af kilde-fallbacken: ellers
-        # blev et drømme-run igen umuligt at skelne fra en påmindelse.
-        "origin": "dream",
-        "max_tool_calls": 0, "max_seconds": 0.0, "tool_scope": "",
-        "kilde_id": "vaek-sag-1", "kildetype": "vaekning",
-    }]
+def test_task_is_preserved_but_permissions_cannot_come_from_another_home(world, monkeypatch):
+    from core.services import inbox_idle_waker as w
+    auth = world[-1]()
+    assert register(world, auth, permission_session=world[4])['status'] == 'rejected'
+    register(world, auth, task_id='task-origin', permission_session=world[3])
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert seen[0]['task_id'] == 'task-origin'
+    assert seen[0]['permission_session'] == world[3]
 
 
 # ── indbakkens vurdering gælder stadig ──────────────────────────────────────
@@ -226,32 +175,24 @@ def test_post_uden_verificeret_ejer_vaekker_ikke(inbox_db, waker):
     assert waker.starter == []
 
 
-def test_vaekning_sker_ikke_mens_et_run_er_aktivt(inbox_db, waker, monkeypatch):
-    _anmod()
-    monkeypatch.setattr(waker, "_noget_koerer", lambda: True)
-    res = waker.vaek_paa_aabne_poster(bruger_id=BRUGER)
-    assert res["vaekket"] == 0 and res["aarsag"] == "aktivt_run"
-    assert waker.starter == []
-    # ... og aktiv MÅL-session blokerer også, uden at posten brændes af.
-    monkeypatch.setattr(waker, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(waker, "_session_er_aktiv", lambda s: True)
-    assert waker.vaek_paa_aabne_poster(bruger_id=BRUGER)["vaekket"] == 0
-    assert waker.starter == []
-    monkeypatch.setattr(waker, "_session_er_aktiv", lambda s: False)
-    assert waker.vaek_paa_aabne_poster(bruger_id=BRUGER)["vaekket"] == 1
+def test_exact_home_busy_queues_without_a_second_turn(world, monkeypatch):
+    from core.services import inbox_idle_waker as w
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    monkeypatch.setattr(w, '_session_er_aktiv', lambda _: True)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert not seen
 
 
 # ── self-safe og SYNLIG ─────────────────────────────────────────────────────
 
-def test_gateway_fejl_vaelter_ikke_kalderen_og_logges(inbox_db, monkeypatch, caplog):
-    def _brud(**k):
-        raise RuntimeError("db nede")
-
-    monkeypatch.setattr(db_inbox, "hent", _brud)
-    with caplog.at_level(logging.WARNING, logger="core.services.wake_gateway"):
-        kv = _anmod()
-    assert kv["status"] == "rejected" and "gateway_fejl" in kv["grund"], kv
-    assert any("db nede" in r.getMessage() for r in caplog.records)
+def test_gateway_storage_failure_is_typed_and_logged(world, monkeypatch, caplog):
+    def fail(**_):
+        raise OSError('fixture storage unavailable')
+    monkeypatch.setattr('core.runtime.db_inbox_admission.register_occurrence', fail)
+    result = register(world, world[-1]())
+    assert result['status'] == 'rejected' and result['grund'] == 'authority_unavailable'
+    assert 'registration failed' in caplog.text
 
 
 @pytest.mark.parametrize("felt,grund", [
@@ -296,10 +237,8 @@ TILLADT: dict[str, str] = {
     "apps/api/jarvis_api/routes/plugins.py": "kanal",
     "core/services/dreaming_session.py": "gaeld",
     "core/services/routine_trigger_adapters.py": "gaeld",
-    "core/services/autonomous_side_task_dispatcher.py": "gaeld",
     "core/services/session_spawn.py": "gaeld",
     "core/services/visible_runs_memory.py": "gaeld",
-    "apps/api/jarvis_api/routes/jarvisx_processes.py": "gaeld",
 }
 
 
@@ -380,3 +319,5 @@ def test_wakeup_id_fra_vaekning_er_en_RUNDTUR_med_byggeren():
     assert g.wakeup_id_fra_vaekning("vaek-wakeup:") == ""
     assert g.wakeup_id_fra_vaekning("wake-abc123") == ""
     assert g.wakeup_id_fra_vaekning("") == ""
+
+from tests.inbox_admission_support import world, register, record_admitted_starts

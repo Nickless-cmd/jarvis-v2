@@ -125,3 +125,38 @@ def test_retire_stale_keeps_corrections(db):
     assert L.count_lessons(status="retired") == 1
     bevaret = L.list_lessons(status="proposed")
     assert bevaret and bevaret[0]["source"] == L.SOURCE_CORRECTION
+
+
+def test_lektionstekst_opdateres_til_nyeste_eksempel_ved_gentagelse(db):
+    """side-639827b203: to forekomster af samme signatur må ikke fryse teksten ved den første."""
+    a = L.upsert_lesson(
+        signature="tool_error: bash: command not found",
+        lesson="Bash fejlede: jq: command not found",
+        source=L.SOURCE_TOOL_ERROR,
+    )
+    assert a["outcome"] == "created"
+    b = L.upsert_lesson(
+        signature="tool_error: bash: command not found",
+        lesson="Bash fejlede: rg: command not found",
+        source=L.SOURCE_TOOL_ERROR,
+    )
+    assert b["outcome"] in ("reinforced", "repeated")
+    assert b["id"] == a["id"]
+    assert b["evidence_count"] == 2
+    assert b["lesson"] == "Bash fejlede: rg: command not found"
+    assert L.get_lesson(a["id"])["lesson"] == "Bash fejlede: rg: command not found"
+
+
+def test_tom_gentagelse_overskriver_ikke_lektionsteksten(db):
+    a = L.upsert_lesson(
+        signature="correction: mic gain",
+        lesson="Bjørn rettede mig om gain",
+        source=L.SOURCE_CORRECTION,
+    )
+    r = L.upsert_lesson(
+        signature="correction: mic gain",
+        lesson="   ",
+        source=L.SOURCE_CORRECTION,
+    )
+    assert r["outcome"] == "skipped"
+    assert L.get_lesson(a["id"])["lesson"] == "Bjørn rettede mig om gain"

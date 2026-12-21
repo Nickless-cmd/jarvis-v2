@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dictation.py`
+_Dictation-transskription til jarvis-desk's mic-knap._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_resolve_model_size` | `(explicit)` | — | [src](../../../core/services/dictation.py#L41) |
+| function | `_resolve_initial_prompt` | `(explicit)` | — | [src](../../../core/services/dictation.py#L54) |
+| function | `_get_model` | `(model_size, device=…, compute_type=…)` | — | [src](../../../core/services/dictation.py#L67) |
+| function | `_join_segments` | `(segments)` | Saml whisper-segmenter til én streng. Ren funktion (testbar). | [src](../../../core/services/dictation.py#L77) |
+| function | `transcribe_file` | `(path, *, model_size=…, language=…, initial_prompt=…)` | Transskribér en lydfil. Returnerer {status, text, language}. | [src](../../../core/services/dictation.py#L82) |
+
+## `core/services/discord_config.py`
+_Discord config — load/save ~/.jarvis-v2/config/discord.json._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_discord_config` | `()` | Return config dict or None if missing/invalid. | [src](../../../core/services/discord_config.py#L16) |
+| function | `save_discord_config` | `(config)` | Write config with chmod 600. Creates parent dir if needed. | [src](../../../core/services/discord_config.py#L29) |
+| function | `is_discord_configured` | `()` | Return True if config exists and has all required keys. | [src](../../../core/services/discord_config.py#L36) |
+
 ## `core/services/discord_direct_message.py`
 _Direct-message delivery; gateway state remains owned by discord_gateway._
 
@@ -267,6 +287,18 @@ _SP5 docs-drift watchdog — surface docs/drift_report.json to the Central as a 
 | function | `build_docs_drift_surface` | `()` | Read-only surface for /central/docs-drift. Never throws. | [src](../../../core/services/docs_drift_watchdog.py#L87) |
 | function | `_run_producer_tick` | `(**_)` | — | [src](../../../core/services/docs_drift_watchdog.py#L101) |
 | function | `register_docs_drift_producer` | `()` | Register the docs-drift observation as a ~5-min cadence producer. | [src](../../../core/services/docs_drift_watchdog.py#L106) |
+
+## `core/services/document_conversion.py`
+_Bounded, offline dokumentkonvertering til read_attachment (MarkItDown)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `read_bounded` | `(path, limit=…)` | Læs højst limit bytes; returnér (None, 'too-large') hvis filen er større. | [src](../../../core/services/document_conversion.py#L70) |
+| function | `detect_format` | `(data, filename=…, mime=…)` | Signatur-baseret; navn/MIME er kun hint og kan ikke overstyre indholdet. | [src](../../../core/services/document_conversion.py#L82) |
+| function | `_check_zip` | `(data)` | — | [src](../../../core/services/document_conversion.py#L100) |
+| function | `_fail` | `(fmt, status, reason)` | — | [src](../../../core/services/document_conversion.py#L119) |
+| function | `_convert_pdf` | `(data)` | — | [src](../../../core/services/document_conversion.py#L123) |
+| function | `convert_document` | `(data, filename=…, mime=…)` | Konvertér allerede-autoriserede, størrelses-begrænsede bytes. | [src](../../../core/services/document_conversion.py#L154) |
 
 ## `core/services/dream_action_executor.py`
 _Dream-to-Action: den ende der manglede._
@@ -656,45 +688,4 @@ _Desire/value arbitration as a compact drive system._
 | function | `build_drive_arbitration_surface` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L56) |
 | function | `build_drive_arbitration_prompt_section` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L69) |
 | function | `_policy_for_top` | `(top)` | — | [src](../../../core/services/drive_arbitration_engine.py#L84) |
-
-## `core/services/edit_checkpoint.py`
-_Git-checkpoint pr. redigeringsrunde — en dårlig runde kan rulles tilbage samlet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/edit_checkpoint.py#L45) |
-| function | `_save` | `(state)` | — | [src](../../../core/services/edit_checkpoint.py#L54) |
-| function | `_git` | `(cwd, *args, timeout=…)` | — | [src](../../../core/services/edit_checkpoint.py#L62) |
-| function | `is_git_repo` | `(cwd)` | — | [src](../../../core/services/edit_checkpoint.py#L71) |
-| function | `_objekt_findes` | `(cwd, sha)` | Er stash-objektet der endnu, eller har `git gc` taget det? | [src](../../../core/services/edit_checkpoint.py#L76) |
-| function | `checkpoint` | `(cwd, session_id, *, note=…)` | Fotografér arbejdstræet. None hvis ikke et git-repo eller træet er rent. | [src](../../../core/services/edit_checkpoint.py#L82) |
-| function | `list_checkpoints` | `(session_id)` | — | [src](../../../core/services/edit_checkpoint.py#L100) |
-| function | `rollback_last` | `(session_id)` | Gendan filerne fra seneste checkpoint. Popper stakken. | [src](../../../core/services/edit_checkpoint.py#L105) |
-| function | `clear` | `(session_id)` | — | [src](../../../core/services/edit_checkpoint.py#L127) |
-
-## `core/services/effective_policy.py`
-_Hvad GJALDT der faktisk for denne koersel — Fase 9._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tool_scope` | `()` | — | [src](../../../core/services/effective_policy.py#L36) |
-| function | `_autonom` | `()` | — | [src](../../../core/services/effective_policy.py#L44) |
-| function | `_sandkasse` | `()` | (slaaet_til, kraevet_for_denne_koersel) — anmodet vs faktisk. | [src](../../../core/services/effective_policy.py#L52) |
-| function | `_tillid` | `()` | — | [src](../../../core/services/effective_policy.py#L75) |
-| function | `_ejer_godkendt` | `()` | — | [src](../../../core/services/effective_policy.py#L83) |
-| function | `snapshot` | `(**ekstra)` | Tag et oejebliksbillede af den politik der gaelder LIGE NU. | [src](../../../core/services/effective_policy.py#L91) |
-| function | `_maal` | `()` | — | [src](../../../core/services/effective_policy.py#L115) |
-| function | `_hash` | `(felter)` | sha256 over de politik-baerende felter — uden tidsstempler og id'er, | [src](../../../core/services/effective_policy.py#L134) |
-| function | `afviger` | `(a, b)` | Hvilke politik-felter er forskellige? Til at forklare et hash-skift. | [src](../../../core/services/effective_policy.py#L147) |
-
-## `core/services/efterladt_run_vagt.py`
-_Den periodiske sweep der manglede: en ``running``-række uden ejer bliver aldrig lukket._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_running_raekker` | `(stilstand_s)` | ``(run_id, started_at)`` for ``running``-rækker ældre end tærsklen. | [src](../../../core/services/efterladt_run_vagt.py#L75) |
-| function | `sweep_efterladte_runs` | `(*, stilstand_s=…)` | Stempl ``running``-rækker der hverken lever eller er terminale. | [src](../../../core/services/efterladt_run_vagt.py#L94) |
-| function | `_loop` | `()` | Kadence-loop. Venter ``KADENCE_S`` mellem runder, ikke på et fast ur. | [src](../../../core/services/efterladt_run_vagt.py#L152) |
-| function | `start_efterladt_run_vagt` | `()` | Start vagten én gang pr. proces. Idempotent. Returnerer True hvis startet. | [src](../../../core/services/efterladt_run_vagt.py#L168) |
-| function | `stop_efterladt_run_vagt` | `()` | Stop loopet. Idempotent; no-op hvis det aldrig startede. | [src](../../../core/services/efterladt_run_vagt.py#L196) |
 

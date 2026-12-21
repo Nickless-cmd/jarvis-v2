@@ -114,7 +114,7 @@ def test_svar_uden_match_i_samme_session_vises_som_umaalt(db):
     r = hpc.census(24)
     assert r["models"] == []
     assert r["unmatched_run_messages"] == 1
-    assert r["guard_scope"] == "global"
+    assert r["guard_scope"] == "workspace"
 
 
 def test_en_daarlig_database_giver_tomt_svar_ikke_en_exception(monkeypatch):
@@ -195,7 +195,8 @@ def test_escaped_er_none_naar_kilderne_modsiger_hinanden(db):
     _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False)
     for minut in (11, 12, 13):
         db.execute("INSERT INTO events VALUES (?,?,?)",
-                   ("runtime.hollow_promise_detected", "{}", _tid(minut)))
+                   ("runtime.hollow_promise_detected",
+                    '{"workspace_name":"bjorn"}', _tid(minut)))
     db.commit()
     r = hpc.census(24)
     assert r["hollow_total"] == 1
@@ -255,7 +256,8 @@ def test_to_autonome_runs_i_samme_session_run_A_frikender_ikke_run_B(db):
 def _med_guard(db, antal):
     for i in range(antal):
         db.execute("INSERT INTO events VALUES (?,?,?)",
-                   ("runtime.hollow_promise_detected", "{}", _tid(11, i)))
+                   ("runtime.hollow_promise_detected",
+                    '{"workspace_name":"bjorn"}', _tid(11, i)))
     db.commit()
 
 
@@ -278,3 +280,73 @@ def test_loefte_i_census_og_grebet_taelles_ikke_to_gange(db):
     r = hpc.census(24)
     assert r["hollow_total"] == 1 and r["guard_detected"] == 1
     assert r["escaped"] is None  # ingen subtraktion af uidentitetsmatchede mængder
+
+
+def test_guard_tal_afgraenses_til_census_workspace_med_session_fallback(db):
+    """Nye events matcher på workspace_name; ældre events uden feltet matcher på session_id."""
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="bjorn")
+    _tur(db, "s2", "vision", 20, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="michelle")
+    db.executemany(
+        "INSERT INTO events VALUES (?,?,?)",
+        [
+            ("runtime.hollow_promise_detected", '{"workspace_name":"bjorn"}', _tid(11)),
+            ("runtime.hollow_promise_detected", '{"workspace_name":"michelle"}', _tid(12)),
+            ("runtime.hollow_promise_detected", '{"session_id":"s1"}', _tid(13)),
+            ("runtime.hollow_promise_detected", '{"session_id":"s2"}', _tid(14)),
+            ("runtime.hollow_promise_detected", '{}', _tid(15)),
+            ("runtime.hollow_promise_outcome",
+             '{"workspace_name":"bjorn","resolved":true}', _tid(16)),
+            ("runtime.hollow_promise_outcome",
+             '{"workspace_name":"michelle","resolved":true}', _tid(17)),
+            ("runtime.hollow_promise_outcome",
+             '{"session_id":"s1","resolved":true}', _tid(18)),
+        ],
+    )
+    db.commit()
+
+    r = hpc.census(24)
+    assert r["guard_scope"] == "workspace"
+    assert r["guard_detected"] == 2
+    assert r["guard_resolved"] == 2
+
+
+def test_overlappende_runs_i_samme_session_bruger_beskedens_run_id(tmp_path, monkeypatch):
+    """Når `chat_messages.run_id` er udfyldt, kan et samtidigt run i samme session
+    hverken stjæle modelattributionen eller frikende et værktøjsløst run."""
+    sti = tmp_path / "run_id.db"
+    c = sqlite3.connect(str(sti))
+    c.executescript("""
+        CREATE TABLE chat_messages (message_id TEXT, session_id TEXT, role TEXT,
+                                    content TEXT, created_at TEXT,
+                                    workspace_name TEXT DEFAULT 'bjorn',
+                                    run_id TEXT NOT NULL DEFAULT '');
+        CREATE TABLE visible_runs (run_id TEXT UNIQUE, model TEXT,
+                                   started_at TEXT, finished_at TEXT, session_id TEXT);
+        CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT);
+    """)
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              ("run-a", "vision", _tid(10, 0), _tid(11, 0), "s1"))
+    c.execute("INSERT INTO visible_runs VALUES (?,?,?,?,?)",
+              ("run-b", "flash", _tid(10, 10), _tid(11, 30), "s1"))
+    # run-b kaldte et værktøj kl. 10:20 — det må IKKE frikende run-a's svar kl. 10:40.
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?,?)",
+              ("t-b", "s1", "tool", "[resultat]", _tid(10, 20), "bjorn", "run-b"))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?,?)",
+              ("a-a", "s1", "assistant", "Lad mig tjekke config'en.", _tid(10, 40), "bjorn", "run-a"))
+    c.commit()
+    c.close()
+
+    def _forbind():
+        forb = sqlite3.connect(str(sti))
+        forb.row_factory = None
+        return forb
+
+    monkeypatch.setattr(hpc, "connect", _forbind)
+    monkeypatch.setattr(hpc, "_since", lambda hours: "2000-01-01T00:00:00+00:00")
+
+    r = hpc.census(24)
+    assert r["models"] == [{
+        "model": "vision", "turns": 1, "hollow": 1, "hollow_pct": 100.0,
+    }]
+    assert r["hollow_total"] == 1
+    assert r["unmatched_run_messages"] == 0

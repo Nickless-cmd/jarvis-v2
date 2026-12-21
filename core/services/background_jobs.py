@@ -282,7 +282,7 @@ def _iso_ts(v: Any) -> float | None:
         return None
 
 
-def _scout_jobs(session_id: str = "") -> list[dict[str, Any]]:
+def _scout_jobs(session_id: str = "", *, read_only: bool = False) -> list[dict[str, Any]]:
     """Scout-agenter der kører — og dem der blev færdige den seneste time.
 
     `session_id` (8/10-2026): en scout startet fra en samtale bærer den i
@@ -294,7 +294,7 @@ def _scout_jobs(session_id: str = "") -> list[dict[str, Any]]:
     from core.runtime.db_agent_runtime import list_agent_registry_entries
     nu = _nu()
     jobs: list[dict[str, Any]] = []
-    for a in list_agent_registry_entries(include_completed=True, limit=200):
+    for a in list_agent_registry_entries(include_completed=True, limit=200, **({"read_only": True} if read_only else {})):
         if str(a.get("role") or "") != "researcher":
             continue
         if str(a.get("tool_policy") or "") not in _SCOUT_POLICIES:
@@ -302,7 +302,7 @@ def _scout_jobs(session_id: str = "") -> list[dict[str, Any]]:
         # Samtalen, hvis den findes. Slås op i assignments — registret bærer
         # den ikke. Et opslag pr. scout er prisen for at kunne skelne; der
         # ligger sjældent mere end en håndfuld scouts i vinduet.
-        scout_session = _scout_session(str(a.get("agent_id") or ""))
+        scout_session = _scout_session(str(a.get("agent_id") or ""), **({"read_only": True} if read_only else {}))
         if session_id and scout_session and scout_session != session_id:
             continue
         status = str(a.get("status") or "")
@@ -334,7 +334,7 @@ def _scout_jobs(session_id: str = "") -> list[dict[str, Any]]:
     return jobs
 
 
-def _scout_session(agent_id: str) -> str:
+def _scout_session(agent_id: str, *, read_only: bool = False) -> str:
     """Samtalen en scout blev startet fra — "" når den ikke kan afgøres.
 
     Kilden er `agent_assignments.origin_session_id`, som er den fencede
@@ -346,11 +346,14 @@ def _scout_session(agent_id: str) -> str:
         return ""
     try:
         from core.runtime.db_agent_contract import _conn
-        row = _conn().execute(
-            "SELECT origin_session_id FROM agent_assignments "
-            "WHERE agent_id=? ORDER BY created_at DESC LIMIT 1",
-            (agent_id,),
-        ).fetchone()
+        from core.runtime.db_core import connect
+        query = ("SELECT origin_session_id FROM agent_assignments "
+                 "WHERE agent_id=? ORDER BY created_at DESC LIMIT 1")
+        if read_only:
+            with connect() as conn:
+                row = conn.execute(query, (agent_id,)).fetchone()
+        else:
+            row = _conn().execute(query, (agent_id,)).fetchone()
     except Exception:
         # Ingen session at hente: kontrakt-tabellen kan mangle i en ældre DB,
         # og et opslag der fejler må ikke tage scout-listen med sig. "" betyder

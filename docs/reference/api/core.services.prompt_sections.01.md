@@ -126,7 +126,7 @@ _Code-mode-only working contract for the visible engineering lane._
 |---|---|---|---|---|
 | function | `_limit_sentence` | `()` | — | [src](../../../core/services/prompt_sections/code_mode.py#L47) |
 | function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L52) |
-| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L306) |
+| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L323) |
 
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
@@ -368,8 +368,8 @@ _PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
 | function | `_beskrivelse` | `(function)` | — | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L120) |
 | function | `_toolbox` | `()` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
 | function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L152) |
-| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L224) |
-| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L242) |
+| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L233) |
+| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L251) |
 
 ## `core/services/prompt_sections/rule_conclusions.py`
 _Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
@@ -404,7 +404,7 @@ _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L110) |
+| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
 
 ## `core/services/prompt_sections/support_signals_section.py`
 _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._

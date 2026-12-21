@@ -268,6 +268,15 @@ class OllamaFollowupAdapter:
         trailing_messages: list[dict] | None = None,
         run_id: str = "",
     ) -> Iterator[FollowupEvent]:
+        from core.services.visible_model_fence_seam import (
+            RoutineFenceDenied,
+            assert_request_allowed,
+            filter_returned_tools,
+        )
+        if tool_definitions:
+            tool_definitions = filter_returned_tools(list(tool_definitions))
+        else:
+            assert_request_allowed()
         # 2026-06-13: ollama-followup skal bruge OLLAMA-providerens base_url, ikke
         # visible-lanen (deepseek-API). Ellers POST'er tool-runden ollama-format til
         # deepseek → 401, og members' værktøjsbrug brækker.
@@ -350,6 +359,7 @@ class OllamaFollowupAdapter:
 
         attempts = 3
         for attempt in range(attempts):
+            assert_request_allowed()
             try:
                 # Two-stage deadline (replaces single read-timeout):
                 #
@@ -471,6 +481,9 @@ class OllamaFollowupAdapter:
                         "Ollama followup stream ended malformed (truncated final JSON)")
                 last_exc = None
                 break
+            except RoutineFenceDenied:
+                got_first_byte.set()
+                raise
             except urllib_error.HTTPError as he:
                 # Læs provider-body'en så DEN ÆGTE årsag (fx Geminis
                 # "missing a thought_signature") når frem til brugeren — ikke kun
@@ -708,6 +721,18 @@ class OpenAICompatFollowupAdapter:
         trailing_messages: list[dict] | None = None,
         _length_retry: bool = False,
     ) -> Iterator[FollowupEvent]:
+        from core.services.visible_model_fence_seam import (
+            RoutineFenceDenied,
+            assert_request_allowed,
+            filter_returned_tools,
+        )
+        _fence_sid = str(session_id or "").strip() or None
+        if tool_definitions:
+            tool_definitions = filter_returned_tools(
+                list(tool_definitions), session_id=_fence_sid,
+            )
+        else:
+            assert_request_allowed(session_id=_fence_sid)
         from core.services.visible_model import (
             _chat_completion_stream_is_terminal,
             _extract_chat_completion_delta,
@@ -795,6 +820,8 @@ class OpenAICompatFollowupAdapter:
                             **(nonthinking_retry_body() if _length_retry else {})} or None,
                 spor=_spor,
             )
+        except RoutineFenceDenied:
+            raise
         except Exception as e:
             if private_provider_call.get():
                 yield FollowupFailed(round_index=round_index, error="provider unavailable", summary="provider unavailable", failure_kind=FailureKind.INVALID_REQUEST, http_status=None)
@@ -843,6 +870,8 @@ class OpenAICompatFollowupAdapter:
         _usage: dict | None = None
         _terminal_seen = False
         _finish_reason = ""
+
+        assert_request_allowed(session_id=_fence_sid)
 
         try:
             with urllib_request.urlopen(req, timeout=180) as response:
@@ -902,6 +931,8 @@ class OpenAICompatFollowupAdapter:
                         continue
                     if _terminal_seen and _usage is not None:
                         break
+        except RoutineFenceDenied:
+            raise
         except urllib_error.HTTPError as exc:
             if private_provider_call.get():
                 yield FollowupFailed(round_index=round_index, error="provider unavailable", summary="provider unavailable", failure_kind=FailureKind.INVALID_REQUEST, http_status=None)

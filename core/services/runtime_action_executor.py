@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -26,7 +27,10 @@ from core.services.emotional_controls import (
     format_gate_message,
     read_emotional_snapshot,
 )
-from core.services.runtime_action_registry import get_runtime_action_spec
+from core.services.runtime_action_registry import (
+    RuntimeActionSpec,
+    get_runtime_action_spec,
+)
 from core.services.runtime_operational_memory import (
     build_operational_memory_snapshot,
 )
@@ -37,6 +41,8 @@ from core.services.self_system_code_awareness import (
 from core.eventbus.bus import event_bus
 from core.runtime.config import PROJECT_ROOT
 from core.runtime.db import record_visible_work_note
+logger = logging.getLogger(__name__)
+
 from core.tools.workspace_capabilities import (
     invoke_workspace_capability,
     load_workspace_capabilities,
@@ -159,6 +165,256 @@ def _gate_overstyret(action: str, feeling: str) -> bool:
         return False
 
 
+# ── Registry Policy Gate (side-f9d0d424cd) ───────────────────────────────────
+# Håndhæver RuntimeActionSpec-politikken FØR dispatch:
+# - allowed_when_visible_active
+# - allowed_when_idle
+# - max_per_hour (mod runtime_action_outcomes inden for 60 min)
+# - requires_capability (mod workspace_capabilities)
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryPolicyGateDecision:
+    allowed: bool
+    reason: str = ""
+    policy_field: str = ""
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+def _resolve_visible_active(
+    payload: dict[str, Any] | None,
+    *,
+    explicit: bool | None = None,
+) -> bool:
+    """Afgør om den synlige lane er aktiv (eksplicit, payload eller runtime-state)."""
+    if explicit is not None:
+        return bool(explicit)
+    if isinstance(payload, dict):
+        if "visible_active" in payload and payload["visible_active"] is not None:
+            return bool(payload["visible_active"])
+        visible_state = payload.get("visible_state")
+        if isinstance(visible_state, dict):
+            summary = visible_state.get("summary")
+            if isinstance(summary, dict) and "active" in summary and summary["active"] is not None:
+                return bool(summary["active"])
+    try:
+        from core.services.autonomous_lease import visible_active as lease_visible_active
+
+        if lease_visible_active():
+            return True
+    except Exception as exc:  # lease-modulet er valgfrit; fallback til run-control-state
+        logger.debug("autonomous_lease visible_active utilgaengelig: %s", exc)
+    try:
+        from core.services.visible_runs_sections.run_control_state import (
+            _get_active_visible_run_state,
+        )
+
+        active_state = _get_active_visible_run_state() or {}
+        if (
+            active_state
+            and bool(active_state.get("active", True))
+            and (
+                bool(str(active_state.get("run_id") or "").strip())
+                or active_state.get("active") is True
+            )
+        ):
+            return True
+    except Exception as exc:  # run-control-state utilgaengelig; antag ikke-aktiv
+        logger.debug("run_control_state utilgaengelig: %s", exc)
+    return False
+
+
+def _resolve_idle_state(
+    payload: dict[str, Any] | None,
+    *,
+    visible_active: bool,
+    explicit: bool | None = None,
+) -> bool:
+    """Afgør om runtime er idle (eksplicit, payload/visible_state eller ``not visible_active``)."""
+    if explicit is not None:
+        return bool(explicit)
+    if isinstance(payload, dict):
+        if "idle" in payload and payload["idle"] is not None:
+            return bool(payload["idle"])
+        if "is_idle" in payload and payload["is_idle"] is not None:
+            return bool(payload["is_idle"])
+        visible_state = payload.get("visible_state")
+        if isinstance(visible_state, dict):
+            summary = visible_state.get("summary")
+            if isinstance(summary, dict):
+                schedule_status = str(summary.get("schedule_status") or "").strip().lower()
+                if schedule_status == "idle" and not bool(summary.get("active")):
+                    return True
+                if "active" in summary and summary["active"] is not None:
+                    return not bool(summary["active"])
+    return not visible_active
+
+
+def _count_recent_action_executions(action_id: str, *, minutes: int = 60) -> int:
+    try:
+        from core.runtime.db_runtime_signals import (
+            count_recent_runtime_action_executions,
+        )
+
+        return int(count_recent_runtime_action_executions(action_id, minutes=minutes))
+    except Exception as exc:  # DB-fejl => 0 kendte i vinduet; log saa fejlen er synlig
+        logger.warning("count_recent_runtime_action_executions fejlede for %s: %s", action_id, exc)
+        return 0
+
+
+def _callable_workspace_capability_ids() -> set[str] | None:
+    try:
+        capabilities = load_workspace_capabilities(name="default")
+        raw_ids = capabilities.get("callable_capability_ids")
+        if raw_ids is None:
+            return None
+        return {str(cid).strip() for cid in raw_ids if str(cid).strip()}
+    except Exception as exc:  # capability-opslag fejlede => kapabilitetskravet kan ikke haandhaeves
+        logger.warning("load_workspace_capabilities fejlede: %s", exc)
+        return None
+
+
+def evaluate_runtime_action_policy_gate(
+    action_spec: RuntimeActionSpec | None,
+    *,
+    payload: dict[str, Any] | None = None,
+    visible_active: bool | None = None,
+    idle: bool | None = None,
+) -> RegistryPolicyGateDecision:
+    """Evaluer registry-politikken for ``action_spec`` FØR dispatch.
+
+    Tjekker:
+    1. ``allowed_when_visible_active`` mod aktiv synlig kørsel/lease.
+    2. ``allowed_when_idle`` mod idle-tilstand.
+    3. ``max_per_hour`` mod ``runtime_action_outcomes`` inden for 60 min.
+    4. ``requires_capability`` mod ``load_workspace_capabilities()``.
+    """
+    if action_spec is None:
+        return RegistryPolicyGateDecision(allowed=True)
+
+    is_visible_active = _resolve_visible_active(payload, explicit=visible_active)
+    is_idle = _resolve_idle_state(
+        payload,
+        visible_active=is_visible_active,
+        explicit=idle,
+    )
+
+    if is_visible_active and not action_spec.allowed_when_visible_active:
+        return RegistryPolicyGateDecision(
+            allowed=False,
+            reason="blocked_when_visible_active",
+            policy_field="allowed_when_visible_active",
+            details={
+                "action_id": action_spec.action_id,
+                "visible_active": True,
+                "idle": is_idle,
+                "allowed_when_visible_active": False,
+            },
+        )
+
+    if is_idle and not action_spec.allowed_when_idle:
+        return RegistryPolicyGateDecision(
+            allowed=False,
+            reason="blocked_when_idle",
+            policy_field="allowed_when_idle",
+            details={
+                "action_id": action_spec.action_id,
+                "visible_active": is_visible_active,
+                "idle": True,
+                "allowed_when_idle": False,
+            },
+        )
+
+    if action_spec.max_per_hour >= 0:
+        recent_count = _count_recent_action_executions(
+            action_spec.action_id,
+            minutes=60,
+        )
+        if recent_count >= action_spec.max_per_hour:
+            return RegistryPolicyGateDecision(
+                allowed=False,
+                reason="max_per_hour_exceeded",
+                policy_field="max_per_hour",
+                details={
+                    "action_id": action_spec.action_id,
+                    "recent_count_60m": recent_count,
+                    "max_per_hour": action_spec.max_per_hour,
+                    "visible_active": is_visible_active,
+                    "idle": is_idle,
+                },
+            )
+
+    if action_spec.requires_capability:
+        callable_ids = _callable_workspace_capability_ids()
+        if callable_ids is not None and action_spec.requires_capability not in callable_ids:
+            return RegistryPolicyGateDecision(
+                allowed=False,
+                reason="missing_required_capability",
+                policy_field="requires_capability",
+                details={
+                    "action_id": action_spec.action_id,
+                    "requires_capability": action_spec.requires_capability,
+                    "callable_capability_ids": sorted(callable_ids),
+                    "visible_active": is_visible_active,
+                    "idle": is_idle,
+                },
+            )
+
+    return RegistryPolicyGateDecision(
+        allowed=True,
+        details={
+            "action_id": action_spec.action_id,
+            "visible_active": is_visible_active,
+            "idle": is_idle,
+        },
+    )
+
+
+def _log_registry_gate_block(
+    *,
+    action: str,
+    decision: RegistryPolicyGateDecision,
+) -> None:
+    """Skriv registry-politik-blokeringen til veto_events så den efterlader spor i ledgeren."""
+    try:
+        from core.services.veto_gate import (
+            _ensure_veto_events_table,
+            log_veto_event,
+        )
+
+        _ensure_veto_events_table()
+        log_veto_event(
+            tool_name=action,
+            user_message="",
+            feeling="registry_policy",
+            intensity=1.0,
+            evidence_summary=(
+                f"registry_policy: {decision.reason} ({decision.policy_field})"
+            ),
+            veto_result="blocked",
+        )
+    except Exception:  # self-safe: logning må ikke vælte runtime-actionen
+        pass
+
+
+def _publish_registry_gate_event(
+    *,
+    action: str,
+    decision: RegistryPolicyGateDecision,
+) -> None:
+    """Emit registry policy gate block to eventbus for telemetry."""
+    event_bus.publish(
+        "runtime.registry_policy_gate",
+        {
+            "action_id": action,
+            "allowed": decision.allowed,
+            "reason": decision.reason,
+            "policy_field": decision.policy_field,
+            "details": dict(decision.details),
+        },
+    )
+
+
 def execute_runtime_action(
     *,
     action_id: str,
@@ -268,8 +524,41 @@ def execute_runtime_action(
             error=gate_reason or "emotional-gate",
         )
 
-    # Gate passed or action is low-risk under simplify_plan → proceed
+    # Gate passed or action is low-risk under simplify_plan → check registry policy
     # ────────────────────────────────────────────────────────────────────
+    policy_decision = evaluate_runtime_action_policy_gate(
+        action_spec,
+        payload=payload,
+    )
+    if not policy_decision.allowed:
+        _log_registry_gate_block(action=action, decision=policy_decision)
+        _publish_registry_gate_event(action=action, decision=policy_decision)
+        blocked_details: dict[str, Any] = {
+            "decision_weight": weight,
+            "gate": "registry_policy",
+            "gate_reason": policy_decision.reason,
+            "policy_field": policy_decision.policy_field,
+            "registry_policy_gate": {
+                "action_id": action,
+                "allowed": False,
+                "reason": policy_decision.reason,
+                "policy_field": policy_decision.policy_field,
+                **dict(policy_decision.details),
+            },
+        }
+        if action_spec is not None:
+            blocked_details["action_spec"] = asdict(action_spec)
+        return RuntimeExecutionResult(
+            status="blocked",
+            action_id=action,
+            summary=(
+                f"Runtime action '{action}' blocked by registry policy "
+                f"({policy_decision.reason})."
+            ),
+            details=blocked_details,
+            side_effects=["registry-policy-gate-blocked"],
+            error=policy_decision.reason or "registry-policy-gate",
+        )
 
     if action == "refresh_memory_context":
         result = execute_refresh_memory_context(payload)

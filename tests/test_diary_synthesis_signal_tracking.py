@@ -481,3 +481,129 @@ def test_diary_source_anchor_prioritizes_release(
 
     assert "release" not in anchor_no_release.lower()
     assert "metabolism" in anchor_no_release.lower()
+
+
+def test_diary_summary_writes_real_focus_instead_of_run_id(
+    isolated_runtime,
+) -> None:
+    """side-2a264de3d8: cadence_producers skriver release:{run_id}/metabolism:{run_id}.
+    _diary_summary skal bære det faktiske fokus fra witness/topic — aldrig run-id."""
+    tracking = isolated_runtime.diary_synthesis_signal_tracking
+    db = isolated_runtime.db
+    now = datetime.now(UTC).isoformat()
+    run_id = "visible-ae912a34f01b4c8e9d2f1a0b3c4d5e6f"
+    session_id = "web-chat-20261221"
+    topic = "nej de/dine indre lag skal ikke skrive skabeloner interaktivt"
+
+    db.upsert_runtime_witness_signal(
+        signal_id=f"wit-{uuid4().hex[:10]}",
+        signal_type="visible_run_observed",
+        canonical_key="witness:run-topic:nej-de-dine-indre-lag-interaktivt",
+        status="fresh",
+        title=f"Visible run observed: {topic[:60]}",
+        summary=f"Observed bounded runtime topic: {topic[:80]}",
+        rationale="Observation of substantive visible run topic",
+        source_kind="visible_run",
+        confidence="medium",
+        evidence_summary=topic,
+        support_summary="outcome=completed",
+        status_reason="Observed",
+        run_id=run_id,
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+    db.upsert_runtime_release_marker_signal(
+        signal_id=f"rel-{uuid4().hex[:10]}",
+        signal_type="completion_release",
+        canonical_key=f"release:{run_id}",
+        status="active",
+        title=f"Release after {run_id[:12]}",
+        summary=f"Completed: {topic[:60]}",
+        rationale="Release marker on successful completion",
+        source_kind="visible_run",
+        confidence="medium",
+        evidence_summary=topic,
+        support_summary="completed",
+        status_reason="Completed",
+        run_id=run_id,
+        session_id=session_id,
+        support_count=1,
+        session_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+
+    result = tracking.track_diary_synthesis_signals_for_visible_turn(
+        session_id=session_id,
+        run_id=run_id,
+    )
+    assert result["created"] == 1
+    surface = tracking.build_diary_synthesis_signal_surface(limit=4)
+    item = surface["items"][0]
+
+    assert "visible-ae912a" not in item["summary"]
+    assert not item["summary"].startswith(("A pattern around ", "Something around "))
+    assert "indre lag" in item["summary"].lower()
+    assert "interaktivt" in item["summary"].lower()
+    assert item["diary_focus"] == "nej-de-dine-indre-lag-interaktivt"
+
+
+def test_diary_summary_ignores_machine_id_when_only_release_or_metabolism_present(
+    isolated_runtime,
+) -> None:
+    """Når kun release:{run_id} eller metabolism:{run_id} findes, må run-id aldrig
+    lække til summary, canonical_key eller title."""
+    from core.services.diary_synthesis_signal_tracking import (
+        _diary_focus,
+        _diary_summary,
+    )
+
+    run_id = "visible-475208449def4616bdf31856732addf8"
+    release_with_topic = {
+        "canonical_key": f"release:{run_id}",
+        "title": f"Release after {run_id[:12]}",
+        "evidence_summary": "ryd op i diary carry skabeloner",
+        "support_summary": "completed",
+        "run_id": run_id,
+    }
+    focus_slug = _diary_focus(None, None, None, release_with_topic)
+    summary_with_topic = _diary_summary(
+        None, None, None, release_with_topic, state="observing"
+    )
+    assert "visible-4752" not in focus_slug
+    assert "diary-carry" in focus_slug
+    assert "visible-4752" not in summary_with_topic
+    assert "ryd op i diary carry skabeloner" in summary_with_topic
+
+    metabolism_metadata_only = {
+        "canonical_key": f"metabolism:{run_id}",
+        "title": f"Metabolism after run {run_id[:12]}",
+        "evidence_summary": "mood=neutral",
+        "support_summary": "completed",
+        "run_id": run_id,
+    }
+    focus_empty = _diary_focus(None, None, None, metabolism_metadata_only)
+    summary_empty = _diary_summary(
+        None, None, None, metabolism_metadata_only, state="observing"
+    )
+    assert focus_empty == "general-pattern"
+    assert "visible-4752" not in summary_empty
+    assert summary_empty == "I notice patterns appearing to carry forward."
+
+
+def test_diary_summary_keeps_topic_containing_word_test() -> None:
+    """Rigtige emner der indeholder 'test'/'pytest'/'latest' må ikke frasorteres."""
+    from core.services.diary_synthesis_signal_tracking import _diary_summary
+
+    witness = {
+        "canonical_key": "witness:run-topic:koer-pytest-paa-diary-carry",
+        "title": "Visible run observed: kør pytest på diary carry",
+        "evidence_summary": "kør pytest på diary carry",
+        "run_id": "visible-112233445566",
+    }
+    summary = _diary_summary(witness, None, None, None, state="emerging")
+    assert "pytest" in summary.lower()
+    assert "visible-1122" not in summary

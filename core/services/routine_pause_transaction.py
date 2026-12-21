@@ -203,10 +203,10 @@ def _authority(conn, claims, session_id):
                 or jti in revoked_list or time.time() >= exp):
             raise ValueError('credential revoked')
         user = conn.execute('SELECT id,role,workspace,deleted_at FROM users WHERE user_id=?', (uid,)).fetchone()
-        session = conn.execute('SELECT id,owner_user_id FROM chat_sessions WHERE session_id=?', (session_id,)).fetchone()
+        session = conn.execute('SELECT id,owner_user_id,archived FROM chat_sessions WHERE session_id=?', (session_id,)).fetchone()
         if not user or user['id'] != generation or user['role'] != role or user['workspace'] != workspace or user['deleted_at'] is not None:
             raise ValueError('account changed')
-        if not session or session['owner_user_id'] != uid:
+        if not session or session['archived'] or session['owner_user_id'] != uid:
             raise ValueError('session denied')
         return int(session['id'])
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
@@ -317,13 +317,30 @@ def _verify_denial(conn, intent, key: bytes) -> None:
         raise PermissionError('denial provenance unavailable')
 
 
-def prepare_from_tool(routine_id: str) -> dict:
-    """Create one private intention for an authenticated native tool call.
+_ALLOWED_PAUSE_TOOLS = frozenset({'prepare_routine_pause', 'routine_change'})
+
+
+def _verify_pause_home(conn, claims, session_id: str, row, key: bytes, *,
+                       expected_domain: str | None = None, require_booking: bool = True) -> None:
+    from core.services.routine_scoped_mutation import verify_booked_home_on_conn
+    try:
+        verify_booked_home_on_conn(
+            conn, owner_user_id=claims[0], workspace=claims[4], session_id=session_id,
+            row=row, key=key, expected_domain=expected_domain, require_booking=require_booking,
+        )
+    except Exception as exc:
+        raise PermissionError('routine home unavailable') from exc
+
+
+def prepare_from_tool(routine_id: str, *, expected_tool: str | None = None,
+                      expected_version: int | None = None) -> dict:
+    """Create one private intention for an authenticated native Chat/Code tool call.
 
     The bound legacy chat message is committed atomically with the intention.
     The return value is for trusted server code and must not be sent as a model
     tool result.
     """
+    from core.identity.workspace_context import current_session_id
     from core.runtime import config
     from core.services import chat_crypto, keyring_store, routine_pause_run_scope
     from core.runtime.db_session_ledger import storage_mode
@@ -334,10 +351,15 @@ def prepare_from_tool(routine_id: str) -> dict:
 
     bound = current_execution_scope()
     scope = routine_pause_run_scope.current.get()
-    if not bound or current_tool_scope() != 'chat' or not isinstance(routine_id, str) or not routine_id:
+    mode = current_tool_scope()
+    if not bound or mode not in {'chat', 'code'} or not isinstance(routine_id, str) or not routine_id:
         raise PermissionError('tool authority unavailable')
     run_id, session_id, call_id, name = bound
-    if (name != 'prepare_routine_pause' or not re.fullmatch(r'visible-[0-9a-f]{32}', run_id or '')
+    cur_sid = current_session_id()
+    if (name not in _ALLOWED_PAUSE_TOOLS
+            or (expected_tool is not None and name != expected_tool)
+            or (cur_sid and cur_sid != session_id)
+            or not re.fullmatch(r'visible-[0-9a-f]{32}', run_id or '')
             or not isinstance(call_id, str) or not call_id or len(call_id) > 200):
         raise PermissionError('tool authority unavailable')
     claims = _claims()
@@ -365,8 +387,12 @@ def prepare_from_tool(routine_id: str) -> dict:
                 raise ValueError('tool call payload changed')
             intent = conn.execute('SELECT * FROM routine_pause_intents WHERE approval_id=?', (existing['approval_id'],)).fetchone()
             row, key = _routine(conn, claims, routine_id)
+            _verify_pause_home(conn, claims, session_id, row, key, expected_domain=mode, require_booking=True)
+            if expected_version is not None and int(row['version']) != int(expected_version):
+                raise ValueError('stale routine version')
             if (not intent or intent['principal'] != claims[0] or intent['workspace'] != claims[4]
                     or intent['session_id'] != session_id or intent['session_epoch'] != scope.session_epoch
+                    or intent['authority_epoch'] != scope.authority_epoch
                     or intent['routine_id'] != routine_id or intent['revision'] != 1
                     or not _source_matches(conn, existing, claims[4])
                     or intent['state'] != 'pending' or time.time() >= intent['expires']
@@ -377,6 +403,10 @@ def prepare_from_tool(routine_id: str) -> dict:
                       'name': decrypt(bytes(row['name_enc']), key).decode('utf-8'),
                       'action': 'pause', 'generation': intent['generation']}
         else:
+            row, row_key = _routine(conn, claims, routine_id)
+            _verify_pause_home(conn, claims, session_id, row, row_key, expected_domain=mode, require_booking=True)
+            if expected_version is not None and int(row['version']) != int(expected_version):
+                raise ValueError('stale routine version')
             # Ledger/shadow publication requires a fenced ledger append and
             # authoritative materialisation; until then only legacy is safe.
             if storage_mode(session_id, conn=conn) != 'legacy':
@@ -423,6 +453,10 @@ def read_surface(surface_id: str, *, require_source: bool = False) -> dict:
             raise PermissionError('approval unavailable')
         _check_bound_source(conn, intent, required=require_source)
         row, key = _routine(conn, claims, intent['routine_id'])
+        has_binding = conn.execute('SELECT 1 FROM routine_pause_tool_calls WHERE approval_id=?', (surface_id,)).fetchone() is not None
+        if has_binding and claims[1] != 'owner':
+            raise PermissionError('approval unavailable')
+        _verify_pause_home(conn, claims, intent['session_id'], row, key, require_booking=has_binding)
         generation = generations.current(conn, intent['routine_id'])
         if intent['state'] == 'pending':
             if time.time() >= intent['expires'] or row['status'] != 'active' or generation != intent['generation']:
@@ -469,7 +503,7 @@ def has_live_tool_surface(*, session_id: str, run_id: str, call_id: str) -> bool
     from core.services import keyring_store, routine_pause_run_scope
     try:
         scope, claims = routine_pause_run_scope.current.get(), _claims()
-        if not isinstance(call_id, str) or not call_id or len(call_id) > 200:
+        if claims[1] != 'owner' or not isinstance(call_id, str) or not call_id or len(call_id) > 200:
             return False
         with closing(_connect()) as conn, conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -488,7 +522,8 @@ def has_live_tool_surface(*, session_id: str, run_id: str, call_id: str) -> bool
             if not intent or intent['state'] != 'pending' or time.time() >= intent['expires']:
                 return False
             _check_bound_source(conn, intent, required=True)
-            row, _ = _routine(conn, claims, intent['routine_id'])
+            row, row_key = _routine(conn, claims, intent['routine_id'])
+            _verify_pause_home(conn, claims, session_id, row, row_key, require_booking=True)
             return (row['status'] == 'active' and generations.current(conn, intent['routine_id']) == intent['generation']
                     and time.time() < claims[3])
     except Exception as exc:
@@ -515,6 +550,10 @@ def decide(approval_id: str, *, approved: bool, revision: int, require_source: b
         if revision != intent['revision']:
             return 'conflict'
         row, _key = _routine(conn, claims, intent['routine_id'])
+        has_binding = conn.execute('SELECT 1 FROM routine_pause_tool_calls WHERE approval_id=?', (approval_id,)).fetchone() is not None
+        if has_binding and claims[1] != 'owner':
+            raise PermissionError('approval unavailable')
+        _verify_pause_home(conn, claims, intent['session_id'], row, _key, require_booking=has_binding)
         state = intent['state']
         if state != 'pending':
             if approved and state == 'delivered':

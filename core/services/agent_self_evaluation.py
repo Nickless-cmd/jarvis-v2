@@ -757,6 +757,63 @@ def stale_goals_section() -> str | None:
 # ── Decision adherence tracking ──────────────────────────────────
 
 
+def _collect_adherence_coverage(
+    *,
+    all_ids: list[str],
+    unscored_ids: list[str],
+    reviewed: int,
+    total: int,
+    unreviewed: int,
+) -> dict[str, Any]:
+    """Read unknown-dilution and coverage counts from db_decisions."""
+    from core.runtime.db_decisions import (
+        _MIN_COVERAGE,
+        _MIN_VERDICTS,
+        decision_adherence_coverage,
+    )
+
+    try:
+        cov_all = decision_adherence_coverage(all_ids)
+    except Exception as exc:
+        logger.debug("decision adherence coverage lookup failed: %s", exc)
+        cov_all = {}
+
+    if not unscored_ids:
+        excluded_unknown = insufficient_verdicts = never_reviewed = 0
+    elif cov_all and cov_all.get("scored") == reviewed:
+        excluded_unknown = int(cov_all.get("excluded_unknown") or 0)
+        insufficient_verdicts = int(cov_all.get("insufficient_verdicts") or 0)
+        never_reviewed = int(cov_all.get("never_reviewed") or 0)
+    else:
+        try:
+            cov_u = decision_adherence_coverage(unscored_ids)
+        except Exception as exc:
+            logger.debug("unscored decision coverage lookup failed: %s", exc)
+            cov_u = {}
+        excluded_unknown = int(cov_u.get("excluded_unknown") or 0)
+        insufficient_verdicts = int(cov_u.get("insufficient_verdicts") or 0)
+        fallback_never = max(0, unreviewed - excluded_unknown - insufficient_verdicts)
+        never_reviewed = int(cov_u.get("never_reviewed") or fallback_never)
+
+    counted_reviews = int(cov_all.get("counted_reviews") or 0)
+    unknown_reviews = int(cov_all.get("unknown_reviews") or 0)
+    window_reviews = counted_reviews + unknown_reviews
+    return {
+        "measured": reviewed,
+        "total": total,
+        "decision_coverage": round(reviewed / total, 4) if total else None,
+        "excluded_unknown": excluded_unknown,
+        "insufficient_verdicts": insufficient_verdicts,
+        "never_reviewed": never_reviewed,
+        "counted_reviews": counted_reviews,
+        "unknown_reviews": unknown_reviews,
+        "window_reviews": window_reviews,
+        "review_coverage": round(counted_reviews / window_reviews, 4) if window_reviews else None,
+        "min_coverage": float(cov_all.get("min_coverage", _MIN_COVERAGE)),
+        "min_verdicts": int(cov_all.get("min_verdicts", _MIN_VERDICTS)),
+    }
+
+
 def decision_adherence_summary() -> dict[str, Any]:
     """Compute adherence over ACTIVE behavioral decisions (the curated kind).
 
@@ -766,10 +823,16 @@ def decision_adherence_summary() -> dict[str, Any]:
     no status field — using it gave us 0% adherence on phantom decisions).
 
     A decision's adherence is its rolling adherence_score field. Aggregate
-    score = mean across active decisions. Flag = mean < 60%.
+    score = mean across active decisions that pass `_MIN_VERDICTS` and
+    `_MIN_COVERAGE`. Coverage and unknown-dilution counts are always reported
+    explicitly alongside the score so the denominator cannot be misread as
+    the entire active fleet. Flag = mean < 60%.
     """
     try:
-        from core.runtime.db_decisions import list_decisions
+        from core.runtime.db_decisions import (
+            format_adherence_coverage_summary,
+            list_decisions,
+        )
         # INGEN grænse (5/10-2026). `limit=50` skar de sidste væk, og
         # sorteringen er `priority DESC, updated_at DESC` — så et opdateret
         # direktiv rykker op og skubber et andet UD af målingen uden at nogen
@@ -785,41 +848,91 @@ def decision_adherence_summary() -> dict[str, Any]:
 
     scores: list[float] = []
     unreviewed = 0
+    all_ids: list[str] = []
+    unscored_ids: list[str] = []
     duplicate_groups = _duplicate_decision_groups(decisions)
     low_decisions: list[dict[str, Any]] = []
     for d in decisions:
+        did = str(d.get("decision_id") or "")
+        if did:
+            all_ids.append(did)
         s = d.get("adherence_score")
         if s is None:
             unreviewed += 1
+            if did:
+                unscored_ids.append(did)
             continue
         try:
             score_f = float(s)
             scores.append(score_f)
             if score_f < 0.6:
                 low_decisions.append({
-                    "decision_id": str(d.get("decision_id") or ""),
+                    "decision_id": did,
                     "directive": str(d.get("directive") or "")[:180],
                     "adherence_score": round(score_f, 3),
                     "last_reviewed_at": str(d.get("last_reviewed_at") or ""),
                 })
         except (TypeError, ValueError):
             unreviewed += 1
+            if did:
+                unscored_ids.append(did)
     # Værst først: recovery-planen tager `[:3]`, og DB-rækkefølgen er ikke efter score.
     low_decisions.sort(key=lambda item: item["adherence_score"])
     total = len(decisions)
+    reviewed = len(scores)
+    coverage = _collect_adherence_coverage(
+        all_ids=all_ids,
+        unscored_ids=unscored_ids,
+        reviewed=reviewed,
+        total=total,
+        unreviewed=unreviewed,
+    )
+    excluded_unknown = int(coverage["excluded_unknown"])
+    insufficient_verdicts = int(coverage["insufficient_verdicts"])
+    never_reviewed = int(coverage["never_reviewed"])
 
     if not scores:
+        coverage_summary = format_adherence_coverage_summary(
+            score=None,
+            reviewed=0,
+            total=total,
+            excluded_unknown=excluded_unknown,
+            insufficient_verdicts=insufficient_verdicts,
+            never_reviewed=never_reviewed,
+        )
+        if excluded_unknown:
+            min_cov_pct = int(round(float(coverage["min_coverage"]) * 100))
+            note = (
+                f"no scored decisions — {excluded_unknown} of {total} excluded due to "
+                f"unknown dilution (coverage < {min_cov_pct}%)"
+            )
+        else:
+            note = "no decisions have been reviewed yet — no adherence data"
         return {
             "status": "ok",
             "score": None,
             "total": total,
+            "reviewed": 0,
             "unreviewed": unreviewed,
+            "excluded_unknown": excluded_unknown,
+            "insufficient_verdicts": insufficient_verdicts,
+            "never_reviewed": never_reviewed,
+            "coverage": coverage,
+            "coverage_summary": coverage_summary,
             "duplicate_groups": duplicate_groups,
-            "note": "no decisions have been reviewed yet — no adherence data",
+            "note": note,
         }
 
     mean = sum(scores) / len(scores)
     score = round(mean * 100, 1)
+    coverage_summary = format_adherence_coverage_summary(
+        score=score,
+        reviewed=reviewed,
+        total=total,
+        excluded_unknown=excluded_unknown,
+        insufficient_verdicts=insufficient_verdicts,
+        never_reviewed=never_reviewed,
+    )
     # HANDLINGSANVISNINGEN UD AF TELEMETRIEN (målt 28/10-2026). Her stod
     # «under 60% — review and either revoke or strengthen». Den sætning er en
     # ORDRE i jeg-form, og den blev injiceret i prompten hver tur som en del af
@@ -836,6 +949,7 @@ def decision_adherence_summary() -> dict[str, Any]:
         low_decisions=low_decisions,
         duplicate_groups=duplicate_groups,
         unreviewed=unreviewed,
+        excluded_unknown=excluded_unknown,
     )
     try:
         from core.services.decision_action_gate import opportunity_summary
@@ -848,8 +962,13 @@ def decision_adherence_summary() -> dict[str, Any]:
         "score": score,
         "adherence_rate": f"{score}%",
         "total": total,
-        "reviewed": len(scores),
+        "reviewed": reviewed,
         "unreviewed": unreviewed,
+        "excluded_unknown": excluded_unknown,
+        "insufficient_verdicts": insufficient_verdicts,
+        "never_reviewed": never_reviewed,
+        "coverage": coverage,
+        "coverage_summary": coverage_summary,
         "duplicate_groups": duplicate_groups,
         "low_decisions": low_decisions,
         "recovery": recovery,
@@ -898,6 +1017,7 @@ def _adherence_recovery_plan(
     low_decisions: list[dict[str, Any]],
     duplicate_groups: list[dict[str, Any]],
     unreviewed: int,
+    excluded_unknown: int = 0,
 ) -> dict[str, Any]:
     actions: list[str] = []
     if duplicate_groups:
@@ -905,7 +1025,14 @@ def _adherence_recovery_plan(
         actions.append(f"Revoke or merge {duplicate_count} duplicate active decision(s); keep the reviewed/highest-priority one.")
     if low_decisions:
         actions.append("For each low-adherence decision, do one visible recovery action next turn before adding new commitments.")
-    if unreviewed:
+    if excluded_unknown:
+        other_unscored = max(0, unreviewed - excluded_unknown)
+        if other_unscored:
+            actions.append(f"Review {other_unscored} unreviewed active decision(s) before creating replacements.")
+        actions.append(
+            f"Reduce unknown verdicts on {excluded_unknown} active decision(s) excluded by unknown-dilution coverage threshold."
+        )
+    elif unreviewed:
         actions.append(f"Review {unreviewed} unreviewed active decision(s) before creating replacements.")
     if score < 60:
         actions.append("During tool work, surface a short status before the 5th tool call or explain the blocker.")
@@ -975,14 +1102,23 @@ def self_evaluation_section() -> str | None:
     adherence = decision_adherence_summary()
     if adherence.get("score") is not None:
         score = adherence["score"]
+        coverage_suffix = ""
+        if adherence.get("total") and adherence.get("excluded_unknown"):
+            reviewed = int(adherence.get("reviewed") or 0)
+            total = int(adherence.get("total") or 0)
+            excl_unk = int(adherence.get("excluded_unknown") or 0)
+            coverage_suffix = (
+                f" — målt på {reviewed} af {total}, "
+                f"{excl_unk} udeladt pga. unknown-udvanding"
+            )
         if adherence.get("flag"):
-            parts.append(f"Decision adherence {score}% (under 60% tærskel)")
+            parts.append(f"Decision adherence {score}% (under 60% tærskel){coverage_suffix}")
             recovery = adherence.get("recovery") if isinstance(adherence.get("recovery"), dict) else {}
             actions = recovery.get("actions") if isinstance(recovery.get("actions"), list) else []
             if actions:
                 parts.append(f"Adherence recovery kandidat: {actions[0]}")
         elif score < 80:
-            parts.append(f"Decision adherence: {score}% (advisory band)")
+            parts.append(f"Decision adherence: {score}% (advisory band){coverage_suffix}")
 
     # Stale goals
     stale = detect_stale_goals()

@@ -154,6 +154,14 @@ def send_messages_request(
     run_id: str = "",
 ) -> MessagesResponse:
     """Send én ikke-streamet DeepSeek Messages-forespørgsel og returnér det målte svar."""
+    from core.services.visible_model_fence_seam import (
+        assert_request_allowed,
+        filter_returned_tools,
+    )
+    if tools:
+        tools = filter_returned_tools([dict(t) for t in tools])
+    else:
+        assert_request_allowed()
     composed = compose_messages_request(
         messages=messages,
         model=model,
@@ -173,6 +181,7 @@ def send_messages_request(
         source_profile=source_profile,
         strict_capabilities=strict_capabilities,
     )
+    assert_request_allowed()
     resp = httpx.post(
         composed.url,
         headers=composed.headers,
@@ -223,6 +232,14 @@ def iter_messages_stream_events(
     run_id: str = "",
 ) -> Iterator[dict[str, Any]]:
     """Stream en DeepSeek ``/v1/messages`` SSE-forespørgsel til normaliserede events."""
+    from core.services.visible_model_fence_seam import (
+        assert_request_allowed,
+        filter_returned_tools,
+    )
+    if tools:
+        tools = filter_returned_tools([dict(t) for t in tools])
+    else:
+        assert_request_allowed()
     composed = compose_messages_request(
         messages=messages,
         model=model,
@@ -250,6 +267,7 @@ def iter_messages_stream_events(
     observed_model = str(model or DEFAULT_MODEL)
     raw_usage: dict[str, Any] = {}
 
+    assert_request_allowed()
     with httpx.stream(
         "POST",
         composed.url,
@@ -500,7 +518,19 @@ class DeepSeekMessagesFollowupAdapter:
         autonomous: bool = False,
         trailing_messages: list[dict] | None = None,
     ) -> Iterator[FollowupEvent]:
-        del session_id, autonomous
+        _fence_sid = str(session_id or "").strip() or None
+        del autonomous
+        from core.services.visible_model_fence_seam import (
+            RoutineFenceDenied,
+            assert_request_allowed,
+            filter_returned_tools,
+        )
+        if tool_definitions:
+            tool_definitions = filter_returned_tools(
+                list(tool_definitions), session_id=_fence_sid,
+            )
+        else:
+            assert_request_allowed(session_id=_fence_sid)
         merged_messages = (
             list(base_messages)
             + self._serialize_exchanges(exchanges)
@@ -546,6 +576,8 @@ class DeepSeekMessagesFollowupAdapter:
                         reasoning_signature=str(ev.get("reasoning_signature") or ""),
                         finish_reason=str(ev.get("finish_reason") or ""),
                     )
+        except RoutineFenceDenied:
+            raise
         except MessagesValidationError as exc:
             yield FollowupFailed(
                 round_index=round_index,

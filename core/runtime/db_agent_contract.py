@@ -158,6 +158,7 @@ def ensure_agent_contract_tables(conn: sqlite3.Connection) -> None:
     # verificeres mod det faktiske trae foer agenten aktiveres.
     _add_columns(conn, "agent_assignments", [
         ("base_commit", "TEXT NOT NULL DEFAULT ''"),
+        ("source_binding_json", "TEXT NOT NULL DEFAULT ''"),
     ])
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_agent_result_outbox_recipient "
@@ -291,81 +292,105 @@ def accept_assignment(
     digest = request_digest or _digest(
         agent_id, goal, parent_agent_id, parent_run_id, input_refs or [],
         expected_result, target, deadline_at, budget or {})
-    conn = _conn()
+    from core.runtime import db_core
     from core.services import agent_budget
-    agent_budget.ensure_schema(conn)
-    conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        if idempotency_key:
-            hit = conn.execute(
-                "SELECT * FROM agent_assignments WHERE owner_user_id=? AND "
-                "origin_session_id=? AND operation=? AND idempotency_key=?",
-                (owner, session, operation, idempotency_key),
-            ).fetchone()
-            if hit is not None:
-                if hit["request_digest"] != digest:
-                    raise ContractError("IDEMPOTENCY_CONFLICT", idempotency_key)
-                run = conn.execute(
-                    "SELECT run_id FROM agent_runs WHERE assignment_id=? "
-                    "ORDER BY attempt_no LIMIT 1", (hit["assignment_id"],),
+    from core.services.agent_result_inbox_adapter import (
+        capture_assignment_creation_context,
+        serialize_assignment_binding,
+    )
+    init_conn = _conn()
+    agent_budget.ensure_schema(init_conn)
+    init_conn.commit()
+    with db_core._make_connection(db_core.ClosingConnection) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if idempotency_key:
+                hit = conn.execute(
+                    "SELECT * FROM agent_assignments WHERE owner_user_id=? AND "
+                    "origin_session_id=? AND operation=? AND idempotency_key=?",
+                    (owner, session, operation, idempotency_key),
                 ).fetchone()
+                if hit is not None:
+                    if hit["request_digest"] != digest:
+                        raise ContractError("IDEMPOTENCY_CONFLICT", idempotency_key)
+                    run = conn.execute(
+                        "SELECT run_id FROM agent_runs WHERE assignment_id=? "
+                        "ORDER BY attempt_no LIMIT 1", (hit["assignment_id"],),
+                    ).fetchone()
+                    conn.rollback()
+                    return {"agent_id": hit["agent_id"], "assignment_id": hit["assignment_id"],
+                            "run_id": run["run_id"] if run else "", "status": hit["status"],
+                            "replayed": True, "contract_version": CONTRACT_VERSION}
+            from core.runtime.db_agent_wait import run_is_stopped
+            if run_is_stopped(parent_run_id, conn=conn):
+                raise ContractError("POLICY_DENIED", "parent run is cancelled")
+            agent = conn.execute(
+                "SELECT owner_user_id, lifecycle_status FROM agent_registry WHERE agent_id=?",
+                (agent_id,),
+            ).fetchone()
+            if agent is None:
+                raise ContractError("INVALID_SCOPE", "ukendt agent")
+            if agent["owner_user_id"] not in (owner, LEGACY_UNSCOPED):
+                raise ContractError("POLICY_DENIED", "agenten tilhører en anden ejer")
+            if agent["owner_user_id"] == LEGACY_UNSCOPED:
+                raise ContractError("POLICY_DENIED", "legacy_unscoped agent kan ikke dispatches")
+            if agent["lifecycle_status"] in ("closing", "closed"):
+                raise ContractError("POLICY_DENIED", f"agenten er {agent['lifecycle_status']}")
+            busy = conn.execute(
+                "SELECT 1 FROM agent_assignments WHERE agent_id=? AND status IN "
+                "('queued','active','waiting') LIMIT 1", (agent_id,),
+            ).fetchone()
+            if busy is not None:
+                raise ContractError("CAPACITY", "agenten har allerede et aktivt assignment")
+            from core.runtime.db_agent_capacity import assert_queue_capacity
+            assert_queue_capacity(conn, parent_agent_id=parent_agent_id, owner_user_id=owner)
+            # Dedicated ClosingConnection writer stays isolated from nested pooled read-only
+            # scope validation; serialization itself is pure (no DB/pooled calls).
+            creation_ctx = capture_assignment_creation_context(
+                owner_user_id=owner, origin_session_id=session,
+            )
+            now = _now_iso()
+            from core.runtime.db_agent_deadlines import initial_queue_deadline
+            queue_deadline = initial_queue_deadline()
+            assignment_id = f"asg-{uuid.uuid4().hex[:16]}"
+            run_id = f"run-{uuid.uuid4().hex[:16]}"
+            source_binding_json = serialize_assignment_binding(
+                creation_ctx,
+                assignment_id=assignment_id,
+                agent_id=agent_id,
+                owner_user_id=owner,
+                origin_session_id=session,
+                parent_agent_id=parent_agent_id,
+                parent_run_id=parent_run_id,
+                operation=operation,
+                created_at=now,
+            )
+            conn.execute(
+                "INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
+                "origin_session_id, parent_agent_id, parent_run_id, goal, input_refs_json, "
+                "expected_result, target, deadline_at, budget_json, created_by, operation, "
+                "idempotency_key, request_digest, status, created_at, updated_at, "
+                "queue_deadline_at, source_binding_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'queued', ?, ?, ?, ?)",
+                (assignment_id, agent_id, owner, session, parent_agent_id, parent_run_id,
+                 goal, json.dumps(input_refs or []), expected_result, target, deadline_at,
+                 json.dumps(budget or {}), created_by, operation, idempotency_key, digest,
+                 now, now, queue_deadline, source_binding_json),
+            )
+            conn.execute(
+                "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, "
+                "owner_user_id, attempt_no, created_at, updated_at) "
+                "VALUES (?,?, 'queued', ?, ?, 1, ?, ?)",
+                (run_id, agent_id, assignment_id, owner, now, now),
+            )
+            reservation_id = str(((budget or {}).get("decision") or {}).get("reservation_id") or "")
+            if reservation_id and not agent_budget.bind_in_tx(conn, reservation_id, assignment_id):
+                raise ContractError("BUDGET_EXHAUSTED", "reservationen er ikke længere aktiv")
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
                 conn.rollback()
-                return {"agent_id": hit["agent_id"], "assignment_id": hit["assignment_id"],
-                        "run_id": run["run_id"] if run else "", "status": hit["status"],
-                        "replayed": True, "contract_version": CONTRACT_VERSION}
-        from core.runtime.db_agent_wait import run_is_stopped
-        if run_is_stopped(parent_run_id, conn=conn):
-            raise ContractError("POLICY_DENIED", "parent run is cancelled")
-        agent = conn.execute(
-            "SELECT owner_user_id, lifecycle_status FROM agent_registry WHERE agent_id=?",
-            (agent_id,),
-        ).fetchone()
-        if agent is None:
-            raise ContractError("INVALID_SCOPE", "ukendt agent")
-        if agent["owner_user_id"] not in (owner, LEGACY_UNSCOPED):
-            raise ContractError("POLICY_DENIED", "agenten tilhører en anden ejer")
-        if agent["owner_user_id"] == LEGACY_UNSCOPED:
-            raise ContractError("POLICY_DENIED", "legacy_unscoped agent kan ikke dispatches")
-        if agent["lifecycle_status"] in ("closing", "closed"):
-            raise ContractError("POLICY_DENIED", f"agenten er {agent['lifecycle_status']}")
-        busy = conn.execute(
-            "SELECT 1 FROM agent_assignments WHERE agent_id=? AND status IN "
-            "('queued','active','waiting') LIMIT 1", (agent_id,),
-        ).fetchone()
-        if busy is not None:
-            raise ContractError("CAPACITY", "agenten har allerede et aktivt assignment")
-        from core.runtime.db_agent_capacity import assert_queue_capacity
-        assert_queue_capacity(conn, parent_agent_id=parent_agent_id, owner_user_id=owner)
-        now = _now_iso()
-        from core.runtime.db_agent_deadlines import initial_queue_deadline
-        queue_deadline = initial_queue_deadline()
-        assignment_id = f"asg-{uuid.uuid4().hex[:16]}"
-        run_id = f"run-{uuid.uuid4().hex[:16]}"
-        conn.execute(
-            "INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
-            "origin_session_id, parent_agent_id, parent_run_id, goal, input_refs_json, "
-            "expected_result, target, deadline_at, budget_json, created_by, operation, "
-            "idempotency_key, request_digest, status, created_at, updated_at, queue_deadline_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'queued', ?, ?, ?)",
-            (assignment_id, agent_id, owner, session, parent_agent_id, parent_run_id,
-             goal, json.dumps(input_refs or []), expected_result, target, deadline_at,
-             json.dumps(budget or {}), created_by, operation, idempotency_key, digest,
-             now, now, queue_deadline),
-        )
-        conn.execute(
-            "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, "
-            "owner_user_id, attempt_no, created_at, updated_at) "
-            "VALUES (?,?, 'queued', ?, ?, 1, ?, ?)",
-            (run_id, agent_id, assignment_id, owner, now, now),
-        )
-        reservation_id = str(((budget or {}).get("decision") or {}).get("reservation_id") or "")
-        if reservation_id and not agent_budget.bind_in_tx(conn, reservation_id, assignment_id):
-            raise ContractError("BUDGET_EXHAUSTED", "reservationen er ikke længere aktiv")
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
+            raise
     return {"agent_id": agent_id, "assignment_id": assignment_id, "run_id": run_id,
             "status": "queued", "replayed": False, "contract_version": CONTRACT_VERSION}
 

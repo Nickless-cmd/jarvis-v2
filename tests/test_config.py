@@ -25,7 +25,7 @@ def _genindlaes_config(monkeypatch):
         os.environ["HOME"] = _prev_home
     else:
         os.environ.pop("HOME", None)
-    for navn in ("JARVIS_HOME", "JARVIS_STATE_DIR"):
+    for navn in ("JARVIS_HOME", "JARVIS_STATE_DIR", "JARVIS_DB_PATH"):
         os.environ.pop(navn, None)
     importlib.reload(config)
 
@@ -68,3 +68,25 @@ def test_tilde_i_env_udvides(monkeypatch, tmp_path, _genindlaes_config):
     monkeypatch.setenv("JARVIS_HOME", "~/flyttet")
     cfg = _genindlaes_config()
     assert cfg.JARVIS_HOME == Path(tmp_path) / "flyttet"
+
+
+def test_jarvis_db_path_vinder_over_state_dir_og_home(monkeypatch, tmp_path, _genindlaes_config):
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "hjem"))
+    monkeypatch.setenv("JARVIS_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("JARVIS_DB_PATH", str(tmp_path / "egen" / "wt.db"))
+    cfg = _genindlaes_config()
+    assert cfg.DB_PATH == tmp_path / "egen" / "wt.db"
+
+
+def test_jarvis_db_path_default_foelger_state_dir(monkeypatch, tmp_path, _genindlaes_config):
+    monkeypatch.setenv("JARVIS_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv("JARVIS_DB_PATH", raising=False)
+    cfg = _genindlaes_config()
+    assert cfg.DB_PATH == tmp_path / "state" / "jarvis.db"
+
+
+def test_jarvis_db_path_tom_eller_blank_falder_tilbage(monkeypatch, tmp_path, _genindlaes_config):
+    monkeypatch.setenv("JARVIS_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("JARVIS_DB_PATH", "   ")
+    cfg = _genindlaes_config()
+    assert cfg.DB_PATH == tmp_path / "state" / "jarvis.db"

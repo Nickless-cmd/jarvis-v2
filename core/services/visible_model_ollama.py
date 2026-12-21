@@ -133,6 +133,8 @@ def _execute_ollama_model(
     if tools:
         payload["tools"] = tools
 
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed(session_id=session_id)
     req = urllib_request.Request(
         f"{base_url.rstrip('/')}/api/chat",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -442,6 +444,8 @@ def _stream_ollama_model(
                 _force_close_stream()
                 return
 
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed(session_id=session_id)
     watchdog = _threading.Thread(
         target=_stream_watchdog,
         name="ollama-stream-watchdog",
@@ -455,6 +459,7 @@ def _stream_ollama_model(
     _t_first_content: dict[str, float] = {}
 
     try:
+        assert_request_allowed(session_id=session_id)
         try:
             response_cm = _facade_vm.urllib_request.urlopen(req, timeout=INTER_BYTE_BUDGET_S)
         except urllib_error.HTTPError as http_exc:
@@ -562,6 +567,10 @@ def _stream_ollama_model(
                 detail="stream ended without done after malformed chunk")
             raise MalformedStreamPayload(
                 "Ollama stream ended malformed (truncated final JSON)")
+    except RoutineFenceDenied:
+        got_first_byte.set()
+        stream_finished.set()
+        raise
     except Exception:
         got_first_byte.set()  # always release watchdog
         stream_finished.set()  # H3: stop den re-armende inter-byte-poll

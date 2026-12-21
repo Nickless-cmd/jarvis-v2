@@ -72,23 +72,48 @@ class RoutineInboxService:
         }
         blocks = bool(classification.get("blocks_mutations")) and terminal_attention
         run_id = str(event.get("run_id") or "")
+        from core.services.inbox_binding import evaluate_authority
         from core.services.inbox_state import registrer_kilde
+        from core.services.routine_types import AccessScope
 
+        beskrivelse = (
+            f"Routinehændelse: {event_type}"
+            if importance in {"low", "normal"}
+            else f"Rutinehændelse [{importance}]: {event_type}"
+            + (f" (run {run_id})" if run_id else "")
+        )
+        has_booking = bool(
+            routine
+            and str(routine.get("access_scope") or "") != AccessScope.SYSTEM_OWNER.value
+            and isinstance(dict(routine.get("delivery_policy") or {}).get("booking"), dict)
+        )
+        decision = evaluate_authority("routine", routine_id, event_id, action="register")
+        auth = (
+            decision.authority
+            if decision.allowed and decision.authority is not None and decision.authority.wake_allowed is False
+            else None
+        )
+        if has_booking and auth is None:
+            return {"status": "denied", "reason": decision.reason}
         try:
-            return registrer_kilde(
+            res = registrer_kilde(
                 bruger_id=owner,
                 kildetype="routine_event",
                 kilde_id=event_id,
                 kilde_ejer="jarvis",
-                beskrivelse=(
-                    f"Routinehændelse: {event_type}"
-                    if importance in {"low", "normal"}
-                    else f"Rutinehændelse [{importance}]: {event_type}"
-                    + (f" (run {run_id})" if run_id else "")
-                ),
+                beskrivelse=beskrivelse,
                 bloker=blocks,
                 importance=importance,
             )
+            if isinstance(res, dict) and str(res.get("status") or "").lower() in {"error", "invalid", "failed", "denied"}:
+                return res
+            if auth is not None:
+                if not db_routines.bind_notify_inbox_item(
+                    owner_user_id=owner, kilde_id=event_id,
+                    authority=auth, payload_text=beskrivelse,
+                ):
+                    return {"status": "error", "reason": "notify_binding_not_persisted"}
+            return res
         except Exception:
             # Inbox delivery is a projection after the authoritative lifecycle
             # mutation; an unavailable inbox must not turn a committed action

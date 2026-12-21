@@ -250,7 +250,7 @@ function Shell({
   userName: string
   model: string
 }) {
-  const { activeId, select, skiftMode } = useSessions()
+  const { activeId, sessions, select, skiftMode } = useSessions()
   const { settings } = useSettings()
   const panel = usePanel()
   const apiBaseUrl = settings?.apiBaseUrl
@@ -432,13 +432,15 @@ function Shell({
             currentUserId={currentUserId}
             role={role}
             initialRoutineId={valgtRutineId}
-            onOpenSession={(id) => { select(id); setSurface('chat') }}
+            onOpenSession={(id, mode) => { select(id); setSurface(mode) }}
             onClose={() => setSurface(routineReturnMode)}
             onEdit={(routine) => { setEditingRoutine(routine); setSurface('routine-editor') }}
           />}
           {surface === 'routine-editor' && <RoutineEditor
             config={cfg!}
             routine={editingRoutine}
+            originSessionId={activeId}
+            originMode={sessions.find((session) => session.id === activeId)?.kind}
             onClose={() => setSurface('routines')}
             onSaved={() => setSurface('routines')}
           />}

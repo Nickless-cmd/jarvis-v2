@@ -208,6 +208,9 @@ _SENERE_KOLONNER: Final[tuple[tuple[str, str], ...]] = (
     ("tool_scope", "TEXT NOT NULL DEFAULT ''"),
 )
 
+from core.runtime.db_inbox_admission import COLUMNS as _ADMISSION_COLUMNS
+_SENERE_KOLONNER += _ADMISSION_COLUMNS
+
 
 def _ensure_kolonner(conn: sqlite3.Connection) -> None:
     """Tilføj kolonner der kom senere. Idempotent; kaster ikke på en dublet."""
@@ -268,6 +271,16 @@ def _post_fra_raekke(r: sqlite3.Row) -> dict[str, Any]:
         "max_seconds": float(_felt(r, "max_seconds") or 0.0),
         "tool_scope": _felt(r, "tool_scope"),
     }
+    import json
+    post.update({name: _felt(r, name) for name, _ in _ADMISSION_COLUMNS})
+    post['binding_version'] = int(post['binding_version'] or 0)
+    post['claim_epoch'] = int(post['claim_epoch'] or 0)
+    post['source_accepted_ack'] = int(post['source_accepted_ack'] or 0)
+    post['source_terminal_ack'] = int(post['source_terminal_ack'] or 0)
+    try:
+        post['binding'] = json.loads(post['binding_json'] or '{}')
+    except (ValueError, TypeError):
+        post['binding'] = {}
     # ── Opgave 8: udløb er en BEREGNET tilstand ─────────────────────────────
     #
     # Den sættes her, ved LÆSNINGEN — ikke kun i fejeren. Posten dør i det
@@ -804,7 +817,7 @@ def noter_vaekning(*, bruger_id: str, kilde_id: str, tur: str) -> dict[str, Any]
             "UPDATE inbox_items SET sidste_vaekning_at = ?, "
             "sidste_vaekning_tur = ? "
             "WHERE bruger_id = ? AND kilde_id = ? AND status = ? "
-            "AND sidste_vaekning_tur != ?",
+            "AND binding_version = 0 AND sidste_vaekning_tur != ?",
             (_nu(), tur, bruger_id, kilde_id, STATUS_AABEN, tur),
         )
         if cur.rowcount == 0:
@@ -836,7 +849,7 @@ def nulstil_vaekning(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
         cur = conn.execute(
             "UPDATE inbox_items SET sidste_vaekning_at = '', "
             "sidste_vaekning_tur = '' "
-            "WHERE bruger_id = ? AND kilde_id = ? AND status = ?",
+            "WHERE bruger_id = ? AND kilde_id = ? AND status = ? AND binding_version = 0",
             (bruger_id, kilde_id, STATUS_AABEN),
         )
         if cur.rowcount == 0:

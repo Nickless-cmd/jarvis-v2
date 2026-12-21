@@ -345,10 +345,12 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             # Afsender-bevis: signaturen daekker principal, id, tid og
             # indholds-hash — de felter der ikke aendrer sig efter skrivning.
             nexus_sender_proof.sign_record(record)
+            from core.services.nexus_inbox_adapter import stamp_routing
+            stamp_routing(record)
             duplicate = False
             data[message_id] = record
             _save(data)
-    if record["processing_status"] != "pending":
+    if record["processing_status"] in UNFINISHED:
         # PHASE 2 (outside the lock: it touches the filesystem and SQLite): body file, then the inbox row. Both are safe
         # to repeat; the inbox registration is idempotent per (user, kind, message_id).
         try:
@@ -372,7 +374,7 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             data[record["message_id"]] = current
             _save(data)
             record = current
-    if record["processing_status"] != "pending":
+    if record["processing_status"] in UNFINISHED:
         return InboxError("delivery_failed", "the message was stored but could not be placed in Jarvis' inbox; retry with the same idempotency_key").as_dict() | {"message_id": record["message_id"]}
     # Response Completion Gate: classify (ordinary / task_request / finding). Only the latter two get a gate item;
     # idempotent, and a gate failure must never undo a stored message.
@@ -382,14 +384,33 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
         nexus_response_gate.intake(record["message_id"], now=ts)
     except Exception:  # noqa: BLE001
         logger.warning("nexus inbox: gate intake failed for %s", record["message_id"], exc_info=True)
+    # Non-gated messages (or messages whose gate intake was skipped) addressed to a closed side task
+    # receive the same honest archival fate so nothing hangs undecided/pending without an owner.
+    try:
+        from core.services import nexus_closed_task_policy
+
+        nexus_closed_task_policy.archive_if_target_task_closed(record["message_id"], now=ts, stage="intake")
+    except Exception:  # noqa: BLE001
+        logger.warning("nexus inbox: closed-task check failed for %s", record["message_id"], exc_info=True)
+    refreshed = _load().get(record["message_id"])
+    if isinstance(refreshed, dict):
+        record = refreshed
     _publish("nexus.message_received", {"message_id": record["message_id"], "principal_id": principal,
                                         "message_type": record["message_type"], "priority": record["priority"],
                                         "correlation_id": record["correlation_id"], "duplicate": duplicate})
-    return {"status": "ok", "message_id": record["message_id"], "thread_id": record["thread_id"], "duplicate": duplicate,
-            "processing_status": record["processing_status"],
-            "delivery_status": record.get("delivery_status", "stored"),
-            "read_status": record.get("read_status", "unread"),
-            "model_activation_status": record.get("model_activation_status", "not_activated")}
+    out: dict[str, Any] = {
+        "status": "ok", "message_id": record["message_id"], "thread_id": record["thread_id"], "duplicate": duplicate,
+        "processing_status": record["processing_status"],
+        "delivery_status": record.get("delivery_status", "stored"),
+        "read_status": record.get("read_status", "unread"),
+        "model_activation_status": record.get("model_activation_status", "not_activated"),
+    }
+    if record.get("archived_reason"):
+        out["archived"] = True
+        out["archived_reason"] = str(record["archived_reason"])
+        if isinstance(record.get("closed_task"), dict):
+            out["closed_task"] = dict(record["closed_task"])
+    return out
 
 
 def _default_delivery_status(record: dict[str, Any]) -> str:
@@ -454,10 +475,13 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
                       "processing_status": "pending", "response_refs": [], "idem": key,
                       "content_hash": content, "idempotency_key": fields["idempotency_key"],
                       "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+            from core.services.nexus_inbox_adapter import capture_outbound_origin, stamp_routing
+            record['inbox_origin'] = capture_outbound_origin(fields)
             # Afsender-bevis på SVAR-vejen, ikke kun på indbakke-vejen. Uden dette
             # blev hvert svar herfra lagret `unverified`, så en modtager ikke kunne
             # skelne et ægte svar fra Jarvis fra en indskudt post.
             nexus_sender_proof.sign_record(record)
+            stamp_routing(record)
             data[message_id] = record
             _save(data)
     if existing is not None:
@@ -514,15 +538,23 @@ def status(mandate: dict[str, Any] | None, message_id: str) -> dict[str, Any]:
     record = _load().get(str(message_id or ""))
     if not record or record.get("sender_principal") != principal:
         return {"status": "error", "code": "not_found", "error": "no such message"}
-    return {"status": "ok", "message_id": record["message_id"], "thread_id": record["thread_id"],
-            "processing_status": record["processing_status"],
-            "delivery_status": _default_delivery_status(record),
-            "read_status": str(record.get("read_status") or "unread"),
-            "model_activation_status": str(record.get("model_activation_status") or "not_activated"),
-            "response_refs": record.get("response_refs", []),
-            # Signaturen skrives ved hver post — uden dette kald blev den aldrig efterprøvet i drift.
-            "sender_proof": nexus_sender_proof.verify_record(record),
-            "created_at": record["created_at"], "correlation_id": record["correlation_id"]}
+    out: dict[str, Any] = {
+        "status": "ok", "message_id": record["message_id"], "thread_id": record["thread_id"],
+        "processing_status": record["processing_status"],
+        "delivery_status": _default_delivery_status(record),
+        "read_status": str(record.get("read_status") or "unread"),
+        "model_activation_status": str(record.get("model_activation_status") or "not_activated"),
+        "response_refs": record.get("response_refs", []),
+        # Signaturen skrives ved hver post — uden dette kald blev den aldrig efterprøvet i drift.
+        "sender_proof": nexus_sender_proof.verify_record(record),
+        "created_at": record["created_at"], "correlation_id": record["correlation_id"],
+    }
+    if record.get("archived_reason"):
+        out["archived"] = True
+        out["archived_reason"] = str(record["archived_reason"])
+        if isinstance(record.get("closed_task"), dict):
+            out["closed_task"] = dict(record["closed_task"])
+    return out
 
 
 def list_for(principal: str, *, message_type: str = "") -> list[dict[str, Any]]:

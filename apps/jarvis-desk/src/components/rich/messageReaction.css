@@ -1,6 +1,6 @@
-.msg-reaction-anchor { position: absolute; right: 8px; bottom: -8px; z-index: 4; display: flex; align-items: center; gap: 4px; }
+.msg-reaction-anchor { position: absolute; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 4px; }
 .msg-reaction-cloud, .msg-reaction-open {
-  min-width: 28px; height: 26px; padding: 2px 7px; display: inline-flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 36px; min-width: 36px; height: 26px; padding: 2px 0; display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--bg-1) 78%, transparent); color: var(--fg-1);
   box-shadow: 0 2px 8px color-mix(in srgb, #000 12%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -9,7 +9,7 @@
 .msg-reaction-open { cursor: pointer; color: var(--fg-3); }
 .msg-reaction-open:hover, .msg-reaction-open:focus-visible { color: var(--fg-1); border-color: var(--accent); outline: none; }
 .msg-reaction-picker {
-  position: absolute; right: 0; bottom: 32px; width: min(320px, 82vw); max-height: 340px; overflow: hidden;
+  position: fixed; z-index: 1200; width: min(320px, 82vw); max-height: min(340px, calc(100dvh - 16px)); overflow: hidden;
   display: flex; flex-direction: column; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-lg);
   background: var(--bg-1); color: var(--fg-1); box-shadow: 0 8px 28px color-mix(in srgb, #000 22%, transparent);
 }
@@ -22,8 +22,15 @@
 .msg-reaction-category button:hover, .msg-reaction-category button:focus-visible { background: var(--bg-3); outline: 2px solid var(--accent); }
 .msg-reaction-remove { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-2); color: var(--fg-1); cursor: pointer; }
 
-/* Both hosts reserve room before actions; reaction changes never move text. */
-.msg-user-content { position:relative; display:flex; flex-direction:column; align-items:flex-end; max-width:75%; min-width:0; margin-bottom:8px; }
+/* A constant right gutter holds the out-of-flow badge without reserving height. */
+.msg-user-content { position:relative; display:flex; flex-direction:column; align-items:flex-end; max-width:75%; min-width:0; margin-bottom:0; padding-right:40px; box-sizing:border-box; }
 .msg-user-content > .bubble { max-width:100%; box-sizing:border-box; }
-.msg-jarvis { margin-bottom:8px; }
+.msg-jarvis-wrap > .msg-jarvis { margin-bottom:0; padding-right:40px; }
+.msg-reaction-action { display:inline-flex; }
+.msg-actions:focus-within, .msg-actions:has([aria-expanded="true"]) { opacity:1; }
+.msg-user-wrap[data-actions-visible="true"] .msg-actions, .msg-jarvis-wrap[data-actions-visible="true"] .msg-actions { opacity:1; }
+@media (hover:none), (pointer:coarse) { .msg-user-wrap:not([data-actions-visible="true"]):not(:focus-within) .msg-actions:not(:has([aria-expanded="true"])), .msg-jarvis-wrap:not([data-actions-visible="true"]):not(:focus-within) .msg-actions:not(:has([aria-expanded="true"])) { opacity:0; } }
 .msg-reaction-cloud[data-variant="pastel"] { background:color-mix(in srgb, var(--accent) 12%, var(--bg-1)); }
+
+.msg-reaction-picker { box-sizing:border-box; }
+.msg-reaction-close { align-self:flex-end; }

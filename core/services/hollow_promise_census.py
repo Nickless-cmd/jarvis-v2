@@ -29,30 +29,42 @@ from typing import Any
 from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.db_core import connect
 
-# `chat_messages` har intet run_id, så beskeden knyttes til det run hvis levetid
-# den falder indenfor i samme session. Det er stadig en tidsmæssig tilnærmelse,
-# ikke et bevis for run-identitet ved overlappende runs i samme session.
-# Det SKAL være en skalar-underforespørgsel og ikke et JOIN:
-# runs overlapper i tid, og et JOIN matchede så samme besked mod flere runs —
-# første kørsel gav 1.959 «ture» hvor der var nogle få snese. `ORDER BY
-# started_at DESC LIMIT 1` vælger det run der var i gang, og giver præcis én
-# række pr. svar.
-_MODEL_FOR_MSG = """(
+# Beskeder skrevet efter 14/12-2026 bærer entydigt `run_id` fra skriveøjeblikket.
+# Ældre rækker uden `run_id` (eller skemaer uden kolonnen) falder tilbage på
+# tidsmæssig tilnærmelse i samme session (`ORDER BY started_at DESC LIMIT 1`),
+# så historiske ture bevares uden dobbeltoptælling fra et JOIN.
+_MODEL_FOR_MSG_LEGACY = """(
     SELECT r.model FROM visible_runs r
     WHERE r.session_id = m.session_id AND m.created_at BETWEEN r.started_at AND r.finished_at
     ORDER BY r.started_at DESC LIMIT 1)"""
+
+_MODEL_FOR_MSG_RUN_ID = f"""(
+    CASE
+        WHEN COALESCE(m.run_id, '') != '' THEN (
+            SELECT r.model FROM visible_runs r WHERE r.run_id = m.run_id LIMIT 1
+        )
+        ELSE {_MODEL_FOR_MSG_LEGACY}
+    END)"""
 
 # Blev der kaldt ét eneste værktøj mellem brugerens besked og dette svar?
 # Nedre grænse = seneste bruger-besked FØR svaret, men aldrig tidligere end
 # starten af det run svaret hører til. Autonome runs har ingen bruger-række;
 # den gamle `COALESCE(..., '')` gjorde grænsen til «begyndelsen af tiden», så
 # run A's værktøjer frikendte run B i samme session (13/12-2026).
-_RUN_START = """(
+_RUN_START_LEGACY = """(
     SELECT r.started_at FROM visible_runs r
     WHERE r.session_id = m.session_id AND m.created_at BETWEEN r.started_at AND r.finished_at
     ORDER BY r.started_at DESC LIMIT 1)"""
 
-_TOOLS_SINCE_USER = f"""(
+_RUN_START_RUN_ID = f"""(
+    CASE
+        WHEN COALESCE(m.run_id, '') != '' THEN (
+            SELECT r.started_at FROM visible_runs r WHERE r.run_id = m.run_id LIMIT 1
+        )
+        ELSE {_RUN_START_LEGACY}
+    END)"""
+
+_TOOLS_SINCE_USER_LEGACY = f"""(
     SELECT COUNT(*) FROM chat_messages t
     WHERE t.session_id = m.session_id AND t.role = 'tool'
       AND t.created_at > MAX(
@@ -60,31 +72,50 @@ _TOOLS_SINCE_USER = f"""(
               SELECT MAX(u.created_at) FROM chat_messages u
               WHERE u.session_id = m.session_id AND u.role = 'user'
                 AND u.created_at < m.created_at), ''),
-            COALESCE({_RUN_START}, ''))
+            COALESCE({_RUN_START_LEGACY}, ''))
       AND t.created_at < m.created_at)"""
 
-_CENSUS_SQL = f"""
-SELECT {_MODEL_FOR_MSG} AS model,
+_TOOLS_RUN_ID = f"""(
+    CASE
+        WHEN COALESCE(m.run_id, '') != '' THEN (
+            SELECT COUNT(*) FROM chat_messages t
+            WHERE t.run_id = m.run_id AND t.role = 'tool'
+              AND t.created_at < m.created_at
+        )
+        ELSE {_TOOLS_SINCE_USER_LEGACY}
+    END)"""
+
+
+def _census_queries(use_run_id: bool) -> tuple[str, str, str]:
+    model_sql = _MODEL_FOR_MSG_RUN_ID if use_run_id else _MODEL_FOR_MSG_LEGACY
+    tools_sql = _TOOLS_RUN_ID if use_run_id else _TOOLS_SINCE_USER_LEGACY
+    run_start_sql = _RUN_START_RUN_ID if use_run_id else _RUN_START_LEGACY
+    census_sql = f"""
+SELECT {model_sql} AS model,
        COUNT(*) AS ture,
-       SUM(CASE WHEN {_TOOLS_SINCE_USER} = 0 THEN 1 ELSE 0 END) AS uden_vaerktoej
+       SUM(CASE WHEN {tools_sql} = 0 THEN 1 ELSE 0 END) AS uden_vaerktoej
 FROM chat_messages m
 WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ? AND model IS NOT NULL
 GROUP BY model
 ORDER BY ture DESC
 """
-
-_TOOLLESS_TEXTS_SQL = f"""
-SELECT {_MODEL_FOR_MSG} AS model, m.content AS content
+    toolless_sql = f"""
+SELECT {model_sql} AS model, m.content AS content
 FROM chat_messages m
 WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ? AND model IS NOT NULL
-  AND {_TOOLS_SINCE_USER} = 0
+  AND {tools_sql} = 0
 """
-
-_UNMATCHED_SQL = f"""
+    unmatched_sql = f"""
 SELECT COUNT(*) FROM chat_messages m
 WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ?
-  AND {_RUN_START} IS NULL
+  AND {run_start_sql} IS NULL
 """
+    return census_sql, toolless_sql, unmatched_sql
+
+
+def _has_run_id_column(conn: Any) -> bool:
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(chat_messages)")}
+    return "run_id" in cols
 
 
 def _since(hours: int) -> str:
@@ -105,7 +136,7 @@ def census(hours: int = 24) -> dict[str, Any]:
     grænse = _since(hours)
     ws = aktuel_samtale_workspace()
     if not ws:
-        grebet = _guard_counts(grænse)
+        grebet = _guard_counts(grænse, ws)
         return {
             "available": True,
             "window_hours": int(hours),
@@ -114,7 +145,7 @@ def census(hours: int = 24) -> dict[str, Any]:
             "unmatched_run_messages": None,
             "guard_detected": grebet["detected"],
             "guard_resolved": grebet["resolved"],
-            "guard_scope": "global",
+            "guard_scope": "workspace",
             # Intet workspace = intet at sammenligne. `None`, ikke 0.
             "escaped": None,
             "sources_consistent": False,
@@ -122,8 +153,11 @@ def census(hours: int = 24) -> dict[str, Any]:
     pr_model: dict[str, dict[str, int]] = {}
     try:
         with connect() as conn:
-            unmatched = int(conn.execute(_UNMATCHED_SQL, (ws, grænse)).fetchone()[0])
-            for model, ture, uden in conn.execute(_CENSUS_SQL, (ws, grænse)):
+            census_sql, toolless_sql, unmatched_sql = _census_queries(
+                _has_run_id_column(conn)
+            )
+            unmatched = int(conn.execute(unmatched_sql, (ws, grænse)).fetchone()[0])
+            for model, ture, uden in conn.execute(census_sql, (ws, grænse)):
                 pr_model[str(model or "?")] = {
                     "turns": int(ture or 0),
                     "toolless": int(uden or 0),
@@ -131,7 +165,7 @@ def census(hours: int = 24) -> dict[str, Any]:
                 }
             # Løfte-filteret kan ikke udtrykkes i SQL — teksten skal gennem
             # mønstret. Kun de værktøjsløse ture hentes, så det er en lille mængde.
-            for model, content in conn.execute(_TOOLLESS_TEXTS_SQL, (ws, grænse)):
+            for model, content in conn.execute(toolless_sql, (ws, grænse)):
                 nøgle = str(model or "?")
                 if nøgle in pr_model and is_promise_of_action(str(content or "")):
                     pr_model[nøgle]["hollow"] += 1
@@ -148,7 +182,7 @@ def census(hours: int = 24) -> dict[str, Any]:
             "hollow_pct": round(100.0 * tal["hollow"] / ture, 1),
         })
 
-    grebet = _guard_counts(grænse)
+    grebet = _guard_counts(grænse, ws)
     tomme = sum(m["hollow"] for m in modeller)
     # MÅLT 12/12-2026: de to kilder tæller IKKE samme mængde. Folketællingen
     # tæller værktøjsløse svar der matcher `is_promise_of_action`; værnet
@@ -157,8 +191,8 @@ def census(hours: int = 24) -> dict[str, Any]:
     # gav ca. 135 løfter mod 238 fyringer — differencen bliver NEGATIV.
     # Den gamle `max(..., 0)` gjorde den uenighed til «nul slap forbi»: samme
     # adfærd, modsatrettet konklusion, alt efter hvilket vindue man kiggede i.
-    # Derfor er `escaped` ALTID `None` indtil et run_id-match findes
-    # (side-82da7dd782 / side-af453b29a5).
+    # Derfor er `escaped` ALTID `None` indtil et run_id-match mellem de to
+    # populationer findes (side-82da7dd782 / side-af453b29a5).
     return {
         "available": True,
         "window_hours": int(hours),
@@ -167,31 +201,55 @@ def census(hours: int = 24) -> dict[str, Any]:
         "unmatched_run_messages": unmatched,
         "guard_detected": grebet["detected"],
         "guard_resolved": grebet["resolved"],
-        "guard_scope": "global",
+        "guard_scope": "workspace",
         # `None` = ikke målbart. Der findes intet identitetsmatch mellem
-        # populationerne: census tæller værktøjsløse svar pr. workspace;
-        # værnets events er globale, bærer ingen workspace og fyrer også når
-        # der er kaldt værktøjer tidligere i turen. Differencen er hverken loft
-        # eller gulv — og et fortegnsskift mellem vinduer er artefakt.
+        # populationerne: census tæller værktøjsløse svar, mens værnet fyrer
+        # også når der er kaldt værktøjer tidligere i turen. Begge er nu
+        # workspace-afgrænsede, men differencen er stadig hverken loft eller
+        # gulv — og et fortegnsskift mellem vinduer er artefakt.
         "escaped": None,
         "sources_consistent": False,
     }
 
 
-def _guard_counts(grænse: str) -> dict[str, int]:
-    """Globale guard-tal; event-payloaden bærer endnu intet workspace. Self-safe."""
+def _guard_counts(grænse: str, workspace_name: str = "") -> dict[str, int]:
+    """Hvad værnet selv greb i samme workspace. Self-safe og fail-closed.
+
+    Nye events bærer `workspace_name` direkte i payloaden; ældre events uden
+    feltet matches kun hvis deres `session_id` har beskeder i det workspace.
+    Events uden bevisbar workspace-kobling tælles ikke med.
+    """
     ud = {"detected": 0, "resolved": 0}
+    ws = str(workspace_name or "").strip()
+    if not ws:
+        return ud
+    ws_filter = (
+        " AND json_valid(payload_json)"
+        " AND ("
+        "   json_extract(payload_json, '$.workspace_name') = ?"
+        "   OR ("
+        "     COALESCE(json_extract(payload_json, '$.workspace_name'), '') = ''"
+        "     AND COALESCE(json_extract(payload_json, '$.session_id'), '') != ''"
+        "     AND json_extract(payload_json, '$.session_id') IN ("
+        "       SELECT session_id FROM chat_messages WHERE workspace_name = ?"
+        "     )"
+        "   )"
+        " )"
+    )
     try:
         with connect() as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM events WHERE kind = "
-                "'runtime.hollow_promise_detected' AND created_at >= ?", (grænse,)
+                "'runtime.hollow_promise_detected' AND created_at >= ?" + ws_filter,
+                (grænse, ws, ws),
             ).fetchone()
             ud["detected"] = int((row or [0])[0] or 0)
             row = conn.execute(
                 "SELECT COUNT(*) FROM events WHERE kind = "
-                "'runtime.hollow_promise_outcome' AND created_at >= ? "
-                "AND payload_json LIKE '%\"resolved\": true%'", (grænse,)
+                "'runtime.hollow_promise_outcome' AND created_at >= ?"
+                + ws_filter
+                + " AND json_extract(payload_json, '$.resolved') = 1",
+                (grænse, ws, ws),
             ).fetchone()
             ud["resolved"] = int((row or [0])[0] or 0)
     except Exception:

@@ -186,6 +186,15 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             "med `e.toolName`, som du kan fange og skelne med `try/catch` — det giver "
             "ikke et svar med `ok: false`. Uafhængige kald kan sendes samtidigt med `Promise.all`.",
             "",
+            # Bevidst udeladelse (ikke en forglemmelse): bash har effektklasse
+            # `unknown` og kan ikke bevises læsende, så mutationsbarrieren i
+            # ptc_dispatch.bindings_for filtrerer den fra. Uden denne linje
+            # gætter modellen `tools.bash(...)` og får TypeError.
+            "`bash` (og andre skrivende/ukendte værktøjer) er **bevidst ikke** i toolboxen: "
+            "`tools.bash` findes ikke og kaster TypeError. Shell-kommandoer kører du som "
+            "separate `bash`-kald uden for `run_code`; brug `read_file`/`search`/`find_files` "
+            "inde i programmet til at læse og filtrere.",
+            "",
         ]
 
         # 2026-12-08 (DSH-gap): DSH sorterer SDK'et efter navn og er dermed

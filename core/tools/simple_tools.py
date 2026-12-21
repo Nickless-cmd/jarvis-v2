@@ -481,6 +481,7 @@ from core.tools.nexus_post_tool import NEXUS_POST_TOOL_DEFINITIONS, _exec_nexus_
 from core.tools.inbox_tools import (
     INBOX_TOOL_DEFINITIONS,
     _exec_inbox,
+    _exec_inbox_ack,
     _exec_inbox_done,
     _exec_inbox_drop,
 )
@@ -840,25 +841,7 @@ def classify_file_write(path: str) -> str:
 
 # ── Tool execution handlers ────────────────────────────────────────────
 
-def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Execute a tool call — Tools-cluster (Den Intelligente Central, Phase 1).
-
-    Tynd wrapper: kører den uændrede tool-dispatch (_impl) og observerer ALT-udfaldet ved
-    chokepunktet — OGSÅ de tidlige returns (ukendt tool / auth-nægtet / untrusted workspace),
-    som er de vigtigste fejl-cases. Tagger native vs operator + chat/code-scope + rolle +
-    session + status/error → debugging af "fejl ude af huset": når en bruger melder en fejl
-    ser vi PRÆCIST hvilket operator-/chat-tool i hvilken session der fejlede. Self-safe.
-    Konsolidering 20→1 = Phase 2 (på forbrugs/overlap-trace-dataen)."""
-    # Udskilt efter Boy Scout-reglen: filen er over 2.000 linjer. Gatewayen
-    # ejer schema-preflight, lifecycle-hooks og den ydre observation.
-    from core.tools.tool_execution_gateway import execute_tool_call
-
-    return execute_tool_call(
-        name,
-        arguments,
-        execute=lambda: _execute_tool_impl(name, arguments),
-        internal=er_internt_kald(),
-    )
+from core.tools.tool_entrypoints import execute_tool  # noqa: E402,F401
 
 
 def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -1192,35 +1175,7 @@ from core.tools.force_handlers import (  # noqa: E402
 )
 
 
-def execute_tool_force(
-    name: str, arguments: dict[str, Any], *, owner_approved: bool = False,
-) -> dict[str, Any]:
-    """Execute tool bypassing approval checks. Only call for user-approved requests.
-
-    ``owner_approved`` betyder «et menneske har set PRAECIS dette kald og sagt
-    ja». Kun ``resolve_pending_approval`` saetter det. Autonome runs kalder
-    ogsaa herind (``simple_tool_executor``, force=True) men UDEN flaget, og de
-    skal blive ved med at ramme den destruktive gate.
-
-    Markoeren baeres i en ContextVar, ikke i ``arguments`` — modellen skriver
-    selv argumenterne og kunne ellers sende sin egen godkendelse med. Se
-    ``core.tools.owner_approval``.
-    """
-    from core.tools.owner_approval import ejer_godkendt_kald
-    from core.tools.tool_execution_gateway import execute_force_tool_call
-
-    def _execute() -> dict[str, Any]:
-        if owner_approved:
-            with ejer_godkendt_kald():
-                return _execute_tool_force_impl(name, arguments)
-        return _execute_tool_force_impl(name, arguments)
-
-    return execute_force_tool_call(
-        name,
-        arguments,
-        execute=_execute,
-        internal=er_internt_kald(),
-    )
+from core.tools.tool_entrypoints import execute_tool_force  # noqa: E402,F401
 
 
 # Emotional gate actions that may STOP a tool call. Everything else
@@ -2000,6 +1955,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     # dispatch, desk og mobil — og 2/10 ramte jeg tre af de fem i
     # foerste forsoeg. De tre nye staar samlet, saa de kan taelles.
     "inbox": _exec_inbox,
+    "inbox_ack": _exec_inbox_ack,
     "inbox_done": _exec_inbox_done,
     "inbox_drop": _exec_inbox_drop,
     # Nexus-posten (6/12-2026): nye, rum, laes og svar i ét kald.

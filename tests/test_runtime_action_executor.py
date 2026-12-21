@@ -179,3 +179,273 @@ def test_uden_armering_blokeres_den_stadig(monkeypatch):
     assert r.status == "blocked"
     assert "emotional-gate-blocked" in r.side_effects
     assert r.details["gate"] == "emotional_controls"
+
+
+# ── registry-politik-gaten før dispatch (side-f9d0d424cd) ─────────────────
+
+
+def test_registry_gate_blokerer_naar_visible_active_i_runtime_state(
+    isolated_runtime,
+    monkeypatch,
+):
+    """En handling med allowed_when_visible_active=False må ikke dispatche når
+    synlig lane er aktiv i runtime_state, og skal skrive til veto_events."""
+    from core.services import runtime_action_executor as ex
+    from core.services.autonomous_lease import acquire_visible
+    from core.services.veto_gate import veto_event_stats
+
+    acquire_visible()
+    dispatched: list[dict] = []
+    monkeypatch.setattr(
+        ex,
+        "execute_write_internal_work_note",
+        lambda payload: dispatched.append(dict(payload)) or ex.RuntimeExecutionResult(
+            status="executed",
+            action_id="write_internal_work_note",
+            summary="should-not-run",
+            details={},
+            side_effects=[],
+        ),
+    )
+
+    result = ex.execute_runtime_action(
+        action_id="write_internal_work_note",
+        payload={"current_mode": "watch"},
+    )
+
+    assert result.status == "blocked"
+    assert result.error == "blocked_when_visible_active"
+    assert result.details["gate"] == "registry_policy"
+    assert result.details["policy_field"] == "allowed_when_visible_active"
+    assert "registry-policy-gate-blocked" in result.side_effects
+    assert dispatched == []
+
+    veto_rows = veto_event_stats(tool_name="write_internal_work_note", limit=5)
+    assert len(veto_rows) >= 1
+    assert veto_rows[0]["veto_result"] == "blocked"
+    assert veto_rows[0]["feeling"] == "registry_policy"
+
+
+def test_registry_gate_blokerer_naar_active_visible_run_er_sat(
+    isolated_runtime,
+    monkeypatch,
+):
+    """Active visible run i runtime_state blokerer også allowed_when_visible_active=False."""
+    from core.services import runtime_action_executor as ex
+    from core.services.visible_runs_sections.run_control_state import (
+        _set_active_visible_run,
+    )
+
+    _set_active_visible_run({"active": True, "run_id": "vis-run-123"})
+    dispatched: list[dict] = []
+    monkeypatch.setattr(
+        ex,
+        "execute_refresh_memory_context",
+        lambda payload: dispatched.append(dict(payload)),
+    )
+
+    result = ex.execute_runtime_action(action_id="refresh_memory_context", payload={})
+
+    assert result.status == "blocked"
+    assert result.error == "blocked_when_visible_active"
+    assert result.details["policy_field"] == "allowed_when_visible_active"
+    assert dispatched == []
+
+
+def test_registry_gate_blokerer_allowed_when_idle_false_og_tillader_naar_visible_active(
+    isolated_runtime,
+    monkeypatch,
+):
+    """propose_next_user_step har allowed_when_idle=False: blokeres i idle, tillades når visible_active."""
+    from core.services import runtime_action_executor as ex
+    from core.services.autonomous_lease import acquire_visible
+    from core.services.veto_gate import veto_event_stats
+
+    _stub_delivery(monkeypatch, {"status": "ok", "session_id": "chat-1"})
+    dispatched: list[dict] = []
+    real_handler = ex.execute_propose_next_user_step
+
+    def _spy(payload):
+        dispatched.append(dict(payload))
+        return real_handler(payload)
+
+    monkeypatch.setattr(ex, "execute_propose_next_user_step", _spy)
+
+    # Idle (ingen aktiv visible lease eller visible run) → blokeret før dispatch
+    blocked = ex.execute_runtime_action(
+        action_id="propose_next_user_step",
+        payload={"current_mode": "respond"},
+    )
+    assert blocked.status == "blocked"
+    assert blocked.error == "blocked_when_idle"
+    assert blocked.details["policy_field"] == "allowed_when_idle"
+    assert dispatched == []
+
+    veto_rows = veto_event_stats(tool_name="propose_next_user_step", limit=5)
+    assert len(veto_rows) >= 1
+    assert veto_rows[0]["veto_result"] == "blocked"
+
+    # Når synlig lane bliver aktiv → tilladt og dispatcher
+    acquire_visible()
+    allowed = ex.execute_runtime_action(
+        action_id="propose_next_user_step",
+        payload={"current_mode": "respond"},
+    )
+    assert allowed.status == "proposed"
+    assert len(dispatched) == 1
+
+
+def test_registry_gate_haandhaever_max_per_hour_mod_outcomes(
+    isolated_runtime,
+    monkeypatch,
+):
+    """max_per_hour tæller udførte outcomes inden for 60 min (ikke blocked/gamle) og blokerer ved loftet."""
+    from datetime import UTC, datetime, timedelta
+
+    from core.runtime.db_runtime_signals import record_runtime_action_outcome
+    from core.services import runtime_action_executor as ex
+    from core.services.veto_gate import veto_event_stats
+
+    now = datetime.now(UTC)
+    old_ts = (now - timedelta(minutes=75)).isoformat()
+    recent_ts = (now - timedelta(minutes=10)).isoformat()
+
+    # review_recent_conversations har max_per_hour=3.
+    # 1 gammel (75m) + 2 blocked (10m) + 2 executed (10m) => tæller er 2 (< 3) → tilladt.
+    for status, ts in [
+        ("executed", old_ts),
+        ("blocked", recent_ts),
+        ("blocked", recent_ts),
+        ("executed", recent_ts),
+        ("executed", recent_ts),
+    ]:
+        record_runtime_action_outcome(
+            action_id="review_recent_conversations",
+            decision_mode="execute",
+            decision_reason="seed",
+            decision_score=0.5,
+            payload_json={},
+            result_status=status,
+            result_summary="seed",
+            result_json={},
+            recorded_at=ts,
+        )
+
+    first = ex.execute_runtime_action(
+        action_id="review_recent_conversations",
+        payload={},
+    )
+    assert first.status == "executed"
+
+    # Registrér den 3. udførelse inden for 60 min → nu rammer næste kald max_per_hour=3.
+    record_runtime_action_outcome(
+        action_id="review_recent_conversations",
+        decision_mode="execute",
+        decision_reason="seed",
+        decision_score=0.5,
+        payload_json={},
+        result_status="executed",
+        result_summary="seed",
+        result_json={},
+        recorded_at=now.isoformat(),
+    )
+
+    dispatched: list[dict] = []
+    monkeypatch.setattr(
+        ex,
+        "execute_review_recent_conversations",
+        lambda payload: dispatched.append(dict(payload)),
+    )
+
+    blocked = ex.execute_runtime_action(
+        action_id="review_recent_conversations",
+        payload={},
+    )
+
+    assert blocked.status == "blocked"
+    assert blocked.error == "max_per_hour_exceeded"
+    assert blocked.details["policy_field"] == "max_per_hour"
+    assert blocked.details["registry_policy_gate"]["recent_count_60m"] == 3
+    assert blocked.details["registry_policy_gate"]["max_per_hour"] == 3
+    assert dispatched == []
+
+    veto_rows = veto_event_stats(tool_name="review_recent_conversations", limit=5)
+    assert len(veto_rows) >= 1
+    assert veto_rows[0]["veto_result"] == "blocked"
+
+
+def test_registry_gate_blokerer_manglende_requires_capability(
+    isolated_runtime,
+    monkeypatch,
+):
+    """inspect_repo_context kræver tool:run-non-destructive-command; mangler den, blokeres før dispatch."""
+    from core.services import runtime_action_executor as ex
+
+    monkeypatch.setattr(
+        ex,
+        "load_workspace_capabilities",
+        lambda name="default": {"callable_capability_ids": []},
+    )
+    dispatched: list[dict] = []
+    monkeypatch.setattr(
+        ex,
+        "execute_inspect_repo_context",
+        lambda payload: dispatched.append(dict(payload)),
+    )
+
+    result = ex.execute_runtime_action(
+        action_id="inspect_repo_context",
+        payload={"focus": "git status"},
+    )
+
+    assert result.status == "blocked"
+    assert result.error == "missing_required_capability"
+    assert result.details["policy_field"] == "requires_capability"
+    assert dispatched == []
+
+
+def test_registry_gate_soem_giver_outcome_blocked_og_veto_event_uden_dispatch(
+    isolated_runtime,
+):
+    """Usmocket søm-test gennem heartbeat_runtime._execute_executive_decision + outcome tracking:
+    en blokeret handling giver både outcome med status='blocked' og en veto_events-post, uden sideeffekt."""
+    from core.runtime.db import recent_visible_work_notes
+    from core.services.autonomous_lease import acquire_visible
+    from core.services.heartbeat_runtime import _execute_executive_decision
+    from core.services.runtime_action_outcome_tracking import (
+        recent_runtime_action_outcomes,
+        record_runtime_action_outcome,
+    )
+    from core.services.veto_gate import veto_event_stats
+
+    acquire_visible()
+    decision = {
+        "mode": "execute",
+        "action_id": "write_internal_work_note",
+        "reason": "quiet internal pressure",
+        "score": 0.35,
+        "payload": {"current_mode": "watch", "reason": "should be gated"},
+    }
+    exec_result = _execute_executive_decision(decision)
+    stored = record_runtime_action_outcome(
+        action_id=decision["action_id"],
+        mode=decision["mode"],
+        reason=decision["reason"],
+        score=decision["score"],
+        payload=decision["payload"],
+        result=exec_result,
+    )
+
+    assert exec_result["status"] == "blocked"
+    assert stored["result_status"] == "blocked"
+
+    outcomes = recent_runtime_action_outcomes(limit=5)
+    assert outcomes[0]["action_id"] == "write_internal_work_note"
+    assert outcomes[0]["result_status"] == "blocked"
+
+    veto_rows = veto_event_stats(tool_name="write_internal_work_note", limit=5)
+    assert len(veto_rows) >= 1
+    assert veto_rows[0]["veto_result"] == "blocked"
+
+    # Handleren kørte ikke → ingen work note persisteret
+    assert recent_visible_work_notes(limit=5) == []

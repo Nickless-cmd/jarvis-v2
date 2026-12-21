@@ -1816,22 +1816,27 @@ def _run_heartbeat_tick_locked(
     )
     executive_result = _execute_executive_decision(executive_decision)
     executive_outcome = {}
-    if str(executive_decision.get("action_id") or "").strip():
-        try:
-            from core.services.runtime_action_outcome_tracking import (
-                record_runtime_action_outcome,
-            )
+    # Skriv udfald for ALLE beslutninger (også noop/skip med tom action_id),
+    # så «ingen dispatch» kan måles direkte i runtime_action_outcomes.
+    # Tom action_id flytter ingen action-vægt (apply_action_weight_update).
+    try:
+        from core.services.runtime_action_outcome_tracking import (
+            record_runtime_action_outcome,
+        )
 
-            executive_outcome = record_runtime_action_outcome(
-                action_id=str(executive_decision.get("action_id") or ""),
-                mode=str(executive_decision.get("mode") or "noop"),
-                reason=str(executive_decision.get("reason") or ""),
-                score=float(executive_decision.get("score") or 0.0),
-                payload=dict(executive_decision.get("payload") or {}),
-                result=dict(executive_result),
-            )
-        except Exception:
-            executive_outcome = {}
+        executive_outcome = record_runtime_action_outcome(
+            action_id=str(executive_decision.get("action_id") or ""),
+            mode=str(executive_decision.get("mode") or "noop"),
+            reason=str(executive_decision.get("reason") or ""),
+            score=float(executive_decision.get("score") or 0.0),
+            payload=dict(executive_decision.get("payload") or {}),
+            result=dict(executive_result),
+        )
+    except Exception:
+        logger.warning(
+            "heartbeat: record_runtime_action_outcome failed", exc_info=True
+        )
+        executive_outcome = {}
     _log_debug(
         "heartbeat context built",
         trigger=trigger,
@@ -2697,6 +2702,21 @@ def _decide_executive_action(
         )
         return payload
     except Exception as exc:
+        logger.warning(
+            "heartbeat: executive decision failed, falling back to noop: %s",
+            exc,
+            exc_info=True,
+        )
+        try:
+            event_bus.publish(
+                "runtime.executive_decision_failed",
+                {"error": str(exc), "error_type": type(exc).__name__},
+            )
+        except Exception:
+            logger.warning(
+                "heartbeat: could not publish executive_decision_failed",
+                exc_info=True,
+            )
         return {
             "mode": "noop",
             "action_id": "",

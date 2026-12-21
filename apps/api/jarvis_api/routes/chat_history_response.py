@@ -51,13 +51,15 @@ def render_session_history(session_id: str, request: Request, response: Response
             _role = ""
         if _role == "owner":
             from core.services.session_prewarm import warm_session_prefix_async
-            warm_session_prefix_async(
-                session_id,
-                provider="deepseek", model="deepseek-v4-flash",
-                user_id=current_user_id() or "", role="owner",
-                workspace_name=current_workspace_name() or "bjorn",
-                tool_scope="chat",
-            )
+            from core.services.session_tool_scope import prewarm_scopes
+            for _scope in prewarm_scopes(session_id):
+                warm_session_prefix_async(
+                    session_id,
+                    provider="deepseek", model="deepseek-v4-flash",
+                    user_id=current_user_id() or "", role="owner",
+                    workspace_name=current_workspace_name() or "bjorn",
+                    tool_scope=_scope,
+                )
     except Exception:  # prewarm er best-effort: en fejl her maa ikke vaelte historik-svaret
         pass
 

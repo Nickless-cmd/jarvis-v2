@@ -662,6 +662,7 @@ def test_executor_and_outcome_tracking_persist_visible_proposal(
     isolated_runtime,
     monkeypatch,
 ) -> None:
+    from core.services.autonomous_lease import acquire_visible
     from core.services.runtime_action_executor import (
         execute_runtime_action,
     )
@@ -670,6 +671,7 @@ def test_executor_and_outcome_tracking_persist_visible_proposal(
         recent_runtime_action_outcomes,
     )
 
+    acquire_visible()
     monkeypatch.setattr(
         "core.services.runtime_action_executor.send_session_notification",
         lambda content, source="runtime-proposal": {

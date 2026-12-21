@@ -122,11 +122,15 @@ def test_profilerne_kraever_sektionen():
 def test_placeringen_er_forrest_og_praefiks():
     from core.services.prompt_sections.section_placement import FORREST_SEKTIONER
 
-    assert "mode_orientation" in FORREST_SEKTIONER
+    # Flyttet 20/12-2026 fra FORREST til PRAEFIKS: mode er IKKE stabilt pr.
+    # session (målt 14 chat↔code-skift på 29 min i én session), så en placering
+    # forrest divergerede ved position 0 ved hvert skift. Nu ligger det fælles
+    # fundament FØR mode-teksten.
+    assert "mode_orientation" in PRAEFIKS_SEKTIONER
     assert "mode_orientation" not in HALE_SEKTIONER
-    assert "mode_orientation" not in PRAEFIKS_SEKTIONER, (
-        "den skal ligge i FORREST, ikke PRAEFIKS — ellers lander den EFTER "
-        "SOUL/IDENTITY/USER, som allerede ligger i parts (målt 97,6 % inde)"
+    assert "mode_orientation" not in FORREST_SEKTIONER, (
+        "den skal ligge i PRAEFIKS, ikke FORREST — forrest placering koster "
+        "hele det cachede prefix ved hvert mode-skift"
     )
     # ``parts`` er IKKE tom når funktionen kaldes: de statiske workspace-filer
     # ligger der allerede. Det er hele grunden til at FORREST findes.
@@ -139,8 +143,8 @@ def test_placeringen_er_forrest_og_praefiks():
         dyn_tail=hale,
         derived_inputs=[],
     )
-    assert parts == ["MODE", "SOUL", "IDENTITY", "CAP"], (
-        "orienteringen skal stå FORAN de statiske filer"
+    assert parts == ["SOUL", "IDENTITY", "MODE", "CAP"], (
+        "orienteringen skal stå EFTER de statiske filer og FØR capability_truth"
     )
     assert hale == []
 
@@ -231,11 +235,14 @@ def test_warmeren_bygger_samme_orientering_som_live():
             reset_tool_scope(token)
 
         assert warm, f"{scope}: warmer-prefiks er tomt"
-        # Orienteringen skal være det ALLERFØRSTE i begge — ikke bare til stede.
-        fornavn = "CHAT MODE" if scope == "chat" else "CODE MODE"
-        assert fornavn in warm[:200], (
-            f"{scope}: warmer-prefikset indledes ikke med orienteringen "
-            f"(fik {warm[:80]!r})"
+        # Flyttet 20/12-2026: orienteringen står EFTER det fælles fundament
+        # (SOUL/IDENTITY/USER/QUICK_FACTS), ikke først. Mode er ikke stabilt pr.
+        # session — målt 14 chat↔code-skift i én session — så en placering først
+        # gjorde hele prefixet koldt ved hvert skift.
+        fornavn = "Du er i CHAT MODE" if scope == "chat" else "Du er i CODE MODE"
+        assert fornavn in warm, f"{scope}: orienteringen mangler i warmer-prefikset"
+        assert warm.index(fornavn) > warm.index("Quick Facts"), (
+            f"{scope}: orienteringen skal ligge EFTER det fælles fundament"
         )
         i = live.find(DYNAMIC_TAIL_SENTINEL)
         praefiks = live[:i] if i >= 0 else live

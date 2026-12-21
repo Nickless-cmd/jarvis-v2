@@ -17,7 +17,9 @@ import pathlib
 import pytest
 
 from core.runtime import db_inbox
-from core.services.inbox_view import Kilder, byg_indbakke
+from core.services.inbox_view import Kilder, _byg_indbakke_ren as byg_indbakke
+# Rendering assertions use the private pure renderer; public authorization is
+# independently exercised by test_inbox_view_scope.py.
 
 BJORN = "bjorn"
 ANDEN = "en-anden-bruger"

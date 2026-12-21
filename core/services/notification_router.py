@@ -667,12 +667,25 @@ def _escalate(notif_id: str) -> None:
     _arm_timer(notif_id)
 
 
-def ack(notif_id: str) -> None:
-    """Annullér eskalering for en leveret notifikation (kaldt af /notifications/ack)."""
+def ack(notif_id: str, user_id: str) -> bool:
+    """Annullér eskalering for en leveret notifikation (kaldt af /notifications/ack).
+
+    Kun transport-/eskalerings-ack: kræver eksplicit auth'et user_id der matcher
+    pending-postens ejerskab. Returnerer True hvis en aktiv post blev annulleret.
+    """
+    nid = (notif_id or "").strip()
+    uid = (user_id or "").strip()
+    if not nid or not uid:
+        return False
     with _deliv_lock:
-        p = _PENDING.pop(notif_id, None)
-        if p and p.get("timer"):
-            p["timer"].cancel()
+        p = _PENDING.get(nid)
+        if not p or (p.get("user_id") or "").strip() != uid:
+            return False
+        _PENDING.pop(nid, None)
+        t = p.get("timer")
+        if t:
+            t.cancel()
+        return True
 
 
 # ── Proaktiv INDHOLD-levering (morgenbriefing, reach_out) ──────────────────────

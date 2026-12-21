@@ -33,7 +33,13 @@ inde i en «pruning»-funktion — og to eksisterende tests faldt på præcis de
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Iterable
+
+from core.tools.operational_core_tools import (
+    OperationalCoreError,
+    index_catalog_definitions,
+    resolve_required_in_catalog,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,30 +74,61 @@ def _meld_uleverbare(alle: list[dict[str, Any]], eget: list[dict[str, Any]]) -> 
         logger.debug("melding af uleverbare garanterede fejlede: %s", exc)
 
 
+def _injected_definitions(
+    by_name: dict[str, dict[str, Any]],
+    *,
+    registered_names: Iterable[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Pruner-injicerede definitioner (aktuelt kun `call_loaded_tool`) som
+    ikke allerede ligger i kataloget, under hensyn til `registered_names`."""
+    from core.tools.kaldt_vaerktoej import DEFINITION as _KALD_DEF, KALD_NAVN as _KALD_NAVN
+
+    if _KALD_NAVN in by_name:
+        return []
+    if registered_names is not None:
+        reg_set = {str(n).strip() for n in registered_names if str(n).strip()}
+        if _KALD_NAVN not in reg_set:
+            return []
+    return [_KALD_DEF]
+
+
 def _filtrer(
     alle: list[dict[str, Any]],
     saet: set[str],
     eget: list[dict[str, Any]],
+    *,
+    by_name: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Katalog-rækkefølgen, filtreret på navn — og med prunerens egne som hale.
 
     Rækkefølgen er ikke kosmetik: den ER cache-nøglen. To sæt med samme navne i
     to rækkefølger er to præfikser, og det dyre præfiks er hele historikken.
     `call_loaded_tool` har ingen definition i kataloget (pruneren injicerer
-    den), så den — og kun den slags — hentes fra `eget` og lægges bagefter.
+    den), så den — og kun den slags — hentes fra `eget` og lægges bagefter i
+    sorteret, deterministisk rækkefølge.
     """
-    fra_eget = {_navn(d): d for d in eget}
-    ud = [d for d in alle if _navn(d) in saet]
-    for n in saet - {_navn(d) for d in ud}:
+    fra_eget = {_navn(d): d for d in eget if _navn(d)}
+    kilde = list(by_name.values()) if by_name is not None else alle
+    ud: list[dict[str, Any]] = []
+    fundet: set[str] = set()
+    for d in kilde:
+        n = _navn(d)
+        if n and n in saet and n not in fundet:
+            ud.append(d)
+            fundet.add(n)
+    for n in sorted(saet - fundet):
         if n in fra_eget:
             ud.append(fra_eget[n])
-    return ud or eget
+            fundet.add(n)
+    return ud
 
 
 def vaerktoejer_for_session(
     alle: list[dict[str, Any]],
     *,
     session_id: str,
+    authorized_names: Iterable[str] | None = None,
+    registered_names: Iterable[str] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Det LÅSTE værktøjssæt for sessionen — samme array som turen sender.
 
@@ -101,20 +138,61 @@ def vaerktoejer_for_session(
     varmer må ikke låse en samtales værktøjer ud fra en tom besked.
 
     Returnerer ``None`` når intet er låst (eller når compaction har flyttet
-    epoken), så kalderen kan falde tilbage til prunerens valg.
+    epoken, eller når en forældet lås ikke har overlap med kataloget), så
+    kalderen kan falde tilbage til prunerens valg.
     """
+    from core.services.visible_model_fence_seam import (
+        RoutineFenceDenied,
+        assert_request_allowed,
+        filter_returned_tools,
+        has_active_routine_fence,
+    )
+
     sid = str(session_id or "").strip()
     if not sid:
+        assert_request_allowed(session_id=None)
         return None
+    assert_request_allowed(session_id=sid)
+    routine_active = has_active_routine_fence(session_id=sid)
     try:
         from core.services.session_tool_pin import _med_garanterede, get_pinned
         laast = get_pinned(sid)
         if not laast:
             return None
-        from core.tools.copilot_tool_pruning import select_tools_for_visible
-        eget = select_tools_for_visible(alle, user_message="", session_id=None)
-        _meld_uleverbare(alle, eget)
-        return _filtrer(alle, set(_med_garanterede(laast)), eget)
+        from core.tools.copilot_tool_pruning import (
+            flag_gated_pilot_names,
+            required_native_tool_names,
+        )
+        by_name, malformed_names, unregistered_names = index_catalog_definitions(
+            alle, registered_names=registered_names,
+        )
+        injected = _injected_definitions(by_name, registered_names=registered_names)
+        deliverable = dict(by_name)
+        for d in injected:
+            n = _navn(d)
+            if n and n not in deliverable:
+                deliverable[n] = d
+        resolve_required_in_catalog(
+            required_native_tool_names(),
+            deliverable,
+            authorized_names=authorized_names,
+            registered_names=registered_names,
+            malformed_names=malformed_names,
+            unregistered_names=unregistered_names,
+        )
+        leverbare = set(deliverable)
+        valid_laast = [n for n in laast if n in leverbare]
+        if not valid_laast:
+            return None
+        ekstra = flag_gated_pilot_names() & set(by_name)
+        saet = (set(_med_garanterede(valid_laast)) | ekstra) & leverbare
+        _meld_uleverbare(list(by_name.values()), injected)
+        ud = _filtrer(alle, saet, injected, by_name=by_name)
+        # Final intersection AFTER required-core materialization; never mutates pins.
+        filtered = filter_returned_tools(ud, session_id=sid)
+        return filtered if routine_active else (filtered or None)
+    except (OperationalCoreError, RoutineFenceDenied):
+        raise
     except Exception as exc:  # en læsning maa aldrig koste kalderen dens saet
         logger.debug("laast vaerktoejssaet fejlede for %s: %s", sid, exc)
         return None
@@ -127,26 +205,76 @@ def vaerktoejer_for_turen(
     session_id: str | None,
     lane: str = "visible",
     run_id: str | None = None,
+    authorized_names: Iterable[str] | None = None,
+    registered_names: Iterable[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Værktøjerne for DENNE tur — samme sæt i begge trin.
 
     Uden en session (fx cache-warmeren) er svaret prunerens eget valg, præcis
-    som før. Self-sikker: enhver fejl → prunerens valg, så en fejlet forening
-    aldrig koster turen dens værktøjer.
+    som før. Self-sikker mod router-fejl: en fejl i routeren falder tilbage til
+    prunerens valg, mens lukkede kapacitets- eller definitionsfejl
+    (``OperationalCoreError``) propageres lukket.
 
     Killswitch `visible_tools_unified` læses ved HVERT kald, så den virker uden
     genstart.
     """
-    from core.tools.copilot_tool_pruning import select_tools_for_visible
+    from core.services.visible_model_fence_seam import (
+        RoutineFenceDenied,
+        assert_request_allowed,
+        filter_returned_tools,
+        has_active_routine_fence,
+    )
+    from core.tools.copilot_tool_pruning import (
+        flag_gated_pilot_names,
+        required_native_tool_names,
+        select_tools_for_visible,
+    )
 
-    eget = select_tools_for_visible(alle, user_message=user_message, session_id=session_id)
+    assert_request_allowed(session_id=session_id)
+    routine_active = has_active_routine_fence(session_id=session_id)
+
+    def _fallback_visible() -> list[dict[str, Any]]:
+        return select_tools_for_visible(
+            alle,
+            user_message=user_message,
+            session_id=session_id,
+            authorized_names=authorized_names,
+            registered_names=registered_names,
+        )
+
+    def _finalize(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return filter_returned_tools(items, session_id=session_id)
+
     if not session_id:
-        return eget
+        return _finalize(_fallback_visible())
+
+    by_name, malformed_names, unregistered_names = index_catalog_definitions(
+        alle, registered_names=registered_names,
+    )
+    injected = _injected_definitions(by_name, registered_names=registered_names)
+    deliverable = dict(by_name)
+    for d in injected:
+        n = _navn(d)
+        if n and n not in deliverable:
+            deliverable[n] = d
+    resolve_required_in_catalog(
+        required_native_tool_names(),
+        deliverable,
+        authorized_names=authorized_names,
+        registered_names=registered_names,
+        malformed_names=malformed_names,
+        unregistered_names=unregistered_names,
+    )
+
     try:
         from core.runtime.settings import load_settings
         if not load_settings().visible_tools_unified:
-            return eget
-        from core.services.session_tool_pin import resolve as _pin_resolve
+            return _finalize(_fallback_visible())
+        from core.services.session_tool_pin import (
+            _med_garanterede,
+            get_pinned,
+            resolve as _pin_resolve,
+        )
         from core.services.tool_router import select_tools as _router
         valg = _router(
             user_message=user_message,
@@ -154,27 +282,35 @@ def vaerktoejer_for_turen(
             lane=str(lane or "visible"),
             run_id=run_id,
         )
-        kandidater = (list(valg.selected_names) if not valg.fallback_used
-                      else [_navn(d) for d in eget])
-        # Flag-gatede pilot-vaerktoejer vinder aldrig routerens valg: kernen er
-        # frekvens-drevet, saa et vaerktoej med nul kald kommer aldrig ind — og
-        # en laast session ser det aldrig. De flettes ind i LAASEN (samme vej
-        # som skills), filtreret paa scopets eget katalog, saa arrayet staar
-        # stille fra naeste tur af.
-        from core.tools.copilot_tool_pruning import flag_gated_pilot_names
-        fra_katalog = {_navn(d) for d in alle}
+        fra_katalog = set(by_name)
+        leverbare = set(deliverable)
+        if valg.fallback_used:
+            valid_existing = [n for n in get_pinned(str(session_id)) if n in leverbare]
+            if valid_existing:
+                kandidater = valid_existing
+            else:
+                eget = _fallback_visible()
+                kandidater = [_navn(d) for d in eget]
+        else:
+            kandidater = list(valg.selected_names or [])
         ekstra = tuple(sorted(flag_gated_pilot_names() & fra_katalog))
-        navne, _kilde = _pin_resolve(str(session_id), kandidater, extra_required=ekstra)
-        saet = set(navne)
-        # `call_loaded_tool` har ingen definition i katalogets liste; pruneren
-        # injicerer den. Tag den med herfra, ellers tabes dispatcheren.
-        fra_eget = {_navn(d): d for d in eget}
-        ud = [d for d in alle if _navn(d) in saet]
-        for n in saet - {_navn(d) for d in ud}:
-            if n in fra_eget:
-                ud.append(fra_eget[n])
-        _meld_uleverbare(alle, eget)
-        return ud or eget
+        if routine_active:
+            # Never contaminate persisted shared session pins during a routine run.
+            existing_pin = [n for n in get_pinned(str(session_id)) if n in leverbare]
+            navne = existing_pin if existing_pin else list(kandidater)
+        else:
+            navne, _kilde = _pin_resolve(
+                str(session_id),
+                kandidater,
+                extra_required=ekstra,
+                allowed_names=leverbare,
+            )
+        saet = (set(navne) | set(_med_garanterede([])) | set(ekstra)) & leverbare
+        ud = _filtrer(alle, saet, injected, by_name=by_name)
+        _meld_uleverbare(list(by_name.values()), injected)
+        return _finalize(ud if ud else _fallback_visible())
+    except (OperationalCoreError, RoutineFenceDenied):
+        raise
     except Exception as exc:  # en forening maa aldrig koste turen dens vaerktoejer
         logger.debug("forenet vaerktoejssaet fejlede, bruger foerste pas: %s", exc)
-        return eget
+        return _finalize(_fallback_visible())

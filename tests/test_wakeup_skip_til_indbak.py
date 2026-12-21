@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from core.runtime import db_inbox
+from tests.inbox_admission_support import record_admitted_starts, world  # noqa: F401
 
 
 @pytest.fixture
@@ -147,33 +148,128 @@ def test_allerede_dispatchet_loeftes_ikke(inbox_db, monkeypatch):
     assert sw.ventende_efter_skip() == []
 
 
+# ── rev3: bundne vækninger ──────────────────────────────────────────────────
+#
+# En vækning er nu en KANONISK, bundet indbakke-række (`m1_binding` på recordet
+# + `register_self_wakeup_occurrence` ved fyring). Vækkeren løfter kun rækker
+# med registreret authority, og teksten bygges af kildens adapter ved start.
+# Opsætningen bruger derfor den ægte kæde: `schedule_self_wakeup` →
+# `dispatch_due_wakeups` → `vaek_paa_aabne_poster`; kun transporten er stubbet.
+
+@pytest.fixture
+def sw_world(world, monkeypatch):  # noqa: F811
+    from core.services import inbox_source_adapters, self_wakeup_inbox_adapter as ad
+    from core.services import wakeup_dispatcher as wd
+
+    orig_resolver = getattr(inbox_source_adapters, "resolver", None)
+    orig_adapter = getattr(inbox_source_adapters, "adapter", None)
+
+    monkeypatch.setattr(inbox_source_adapters, "resolver",
+                        lambda k: ad.resolve if k == ad.SOURCE_KIND
+                        else (orig_resolver(k) if callable(orig_resolver) else None))
+    monkeypatch.setattr(inbox_source_adapters, "adapter",
+                        lambda k: ad if k == ad.SOURCE_KIND
+                        else (orig_adapter(k) if callable(orig_adapter) else None))
+    monkeypatch.setattr(inbox_source_adapters, "source_event",
+                        lambda post, event: ad.source_event(post, event)
+                        if ((post or {}).get("binding") or {}).get("source_kind") == ad.SOURCE_KIND
+                        else True)
+    monkeypatch.setattr(wd, "_deliver_due_notification",
+                        lambda **kw: {"status": "delivered", "target": {}})
+    monkeypatch.setattr(wd, "_udloes_heartbeat_tick",
+                        lambda: pytest.fail("vækning må aldrig starte heartbeat"))
+    return world
+
+
+def _book(sw_world, monkeypatch, prompt="Tjek CI", *, fyret=True, **kw) -> str:
+    """Book en ægte bundet vækning i chat-sessionen og lad den evt. fyre."""
+    from core.identity.workspace_context import reset_context, set_context
+    from core.runtime.state_store import med_laas
+    from core.services import self_wakeup as sw
+    from core.services import wakeup_dispatcher as wd
+
+    _db, dbi, _binding, _code, chat_sid, _state, _add = sw_world
+    monkeypatch.setattr(sw, "_vaeknings_forbrug_sidste_doegn",
+                        lambda bruger: {"usd": 0.0, "runs": 0, "usd_kendt": True})
+    tok = set_context(workspace_name="owner", user_id="owner", role="owner",
+                      session_id=chat_sid)
+    try:
+        res = sw.schedule_self_wakeup(delay_seconds=300, prompt=prompt,
+                                      reason="r1", **kw)
+    finally:
+        reset_context(tok)
+    assert res["status"] == "ok", res
+    wid = res["wakeup"]["wakeup_id"]
+    if fyret:
+        faerdig = datetime.now(UTC) - timedelta(seconds=10)
+        with med_laas(sw._STATE_KEY):
+            recs = sw._load()
+            for r in recs:
+                if r["wakeup_id"] == wid:
+                    r["fire_at"] = faerdig.isoformat()
+                    r["m1_binding"]["due_at"] = faerdig.isoformat()
+            sw._save(recs)
+        _sync_binding_due(dbi, wid, faerdig)
+        assert wd.dispatch_due_wakeups()["queued_ids"] == [wid]
+    return wid
+
+
+def _sync_binding_due(dbi, wid: str, due: datetime) -> None:
+    """Bookingens indbakke-række skal bære samme `due_at` som recordet."""
+    import hashlib
+    import json
+    from core.runtime import db_inbox_admission as adm
+
+    with dbi.connect() as conn:
+        dbi._ensure_skema(conn)
+        for row in conn.execute("SELECT * FROM inbox_items WHERE bruger_id='owner'").fetchall():
+            if not row["binding_json"]:
+                continue
+            b = json.loads(row["binding_json"])
+            if b.get("source_id") != wid:
+                continue
+            b["due_at"] = due.isoformat()
+            payload = {"tekst": row["beskrivelse"], "origin": row["origin"],
+                       "task_id": row["task_id"], "importance": row["importance"],
+                       "max_tool_calls": row["max_tool_calls"],
+                       "max_seconds": row["max_seconds"]}
+            fp = hashlib.sha256(adm._json([payload, b]).encode()).hexdigest()
+            conn.execute("UPDATE inbox_items SET binding_json=?, payload_hash=? WHERE id=?",
+                         (adm._json(b), fp, row["id"]))
+
+
+def _vaekningens_post(dbi, wid: str) -> dict:
+    with dbi.connect() as conn:
+        dbi._ensure_skema(conn)
+        rows = conn.execute("SELECT * FROM inbox_items WHERE bruger_id='owner' "
+                            "ORDER BY id").fetchall()
+    poster = [dbi._post_fra_raekke(r) for r in rows]
+    return next(p for p in poster if (p.get("binding") or {}).get("source_id") == wid)
+
+
 # ── hvad runnet får med ─────────────────────────────────────────────────────
 
-def test_loeftet_run_bruger_vaekningens_direktiv_og_session(inbox_db, monkeypatch):
+def test_loeftet_run_bruger_vaekningens_direktiv_og_session(sw_world, monkeypatch):
     """Runnet skal køre i DEN SAMTALE vækningen blev booket fra — og med den
     samme instruktion dispatcheren ville have givet."""
     from core.services import inbox_idle_waker as w
 
-    _vaeknings_post(id="wake-abc")
-    monkeypatch.setattr(w, "_wakeup_records", lambda: {"wake-abc": _record()})
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    kaldt: list[dict] = []
-    monkeypatch.setattr(w, "_start_run",
-                        lambda tekst, **kw: kaldt.append({"tekst": tekst, **kw}))
+    wid = _book(sw_world, monkeypatch)
+    seen = record_admitted_starts(monkeypatch)
 
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
+    r = w.vaek_paa_aabne_poster(bruger_id="owner")
 
     assert r["vaekket"] == 1
-    assert len(kaldt) == 1
-    assert "wake-abc" in kaldt[0]["tekst"], "direktivet skal navngive vækningen"
-    assert "[wakeup:no-update]" in kaldt[0]["tekst"], "5/10-reglen skal med"
-    assert kaldt[0]["session_id"] == "chat-1", (
+    assert len(seen) == 1
+    assert wid in seen[0]["text"], "direktivet skal navngive vækningen"
+    assert "[wakeup:no-update]" in seen[0]["text"], "5/10-reglen skal med"
+    assert seen[0]["session_id"] == sw_world[4], (
         "en sprunget vækning hører til sin egen samtale, ikke en auto-session"
     )
 
 
 def test_booket_lang_vaekning_fyrer_gennem_indbakken_med_maerkning(
-        inbox_db, monkeypatch):
+        sw_world, monkeypatch):
     """Booking-rækken må ikke afkorte ordren, og fyringen skal mærkes nu.
 
     Regressionen kræver begge led i den virkelige kæde: ``schedule_self_wakeup``
@@ -181,124 +277,91 @@ def test_booket_lang_vaekning_fyrer_gennem_indbakken_med_maerkning(
     En test af ``direktiv_for`` alene kan ikke opdage, at indbakke-grenen i
     stedet læser den gamle, afkortede ``beskrivelse``.
     """
-    from core.identity import workspace_context as wc
-    from core.runtime import db_inbox
     from core.services import inbox_idle_waker as w
     from core.services import self_wakeup as sw
     from core.services import wakeup_staleness
 
-    records: list[dict] = []
-    monkeypatch.setattr(sw, "_sikker_skrivning", lambda: None)
-    monkeypatch.setattr(sw, "_load", lambda: list(records))
-    monkeypatch.setattr(sw, "_save", lambda nye: records.__setitem__(slice(None), nye))
-    monkeypatch.setattr(sw, "_vaeknings_forbrug_sidste_doegn",
-                        lambda bruger: {"usd": 0.0, "runs": 0, "usd_kendt": True})
-    monkeypatch.setattr(wc, "current_user_id", lambda: "bjorn")
-    monkeypatch.setattr("core.services.session_context_resolve.aktivt_run_id",
-                        lambda fallback="": "visible-booking")
-
+    dbi = sw_world[1]
     prompt = "Undersøg den lange produktionsstatus: " + ("detalje " * 35) + "SLUT"
-    resultat = sw.schedule_self_wakeup(
-        delay_seconds=300,
-        prompt=prompt,
-        reason="verificér igen senere",
-        session_id="chat-1",
-        user_id="bjorn",
-    )
-    assert resultat["status"] == "ok"
-    wid = resultat["wakeup"]["wakeup_id"]
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id=wid)
-    assert post["beskrivelse"] == prompt, (
+    wid = _book(sw_world, monkeypatch, prompt, fyret=False)
+    post = _vaekningens_post(dbi, wid)
+    assert prompt in post["beskrivelse"], (
         "booking-rækken klippede den ordre, som fallback-visningen bygger på"
     )
 
-    records[0].update({
-        "status": "fired",
-        "dispatch_skipped": True,
-        "scheduled_at": (datetime.now(UTC) - timedelta(hours=24)).isoformat(),
-        "fire_at": datetime.now(UTC).isoformat(),
-    })
+    # Bookingen er 24 timer gammel ved fyring → direktivet skal mærkes.
+    from core.runtime.state_store import med_laas
+    nu = datetime.now(UTC)
+    with med_laas(sw._STATE_KEY):
+        recs = sw._load()
+        for r in recs:
+            if r["wakeup_id"] == wid:
+                r["scheduled_at"] = (nu - timedelta(hours=24)).isoformat()
+                r["fire_at"] = (nu - timedelta(seconds=10)).isoformat()
+                r["m1_binding"]["due_at"] = r["fire_at"]
+        sw._save(recs)
+    _sync_binding_due(dbi, wid, nu - timedelta(seconds=10))
+    from core.services import wakeup_dispatcher as wd
+    assert wd.dispatch_due_wakeups()["queued_ids"] == [wid]
+
     monkeypatch.setattr(wakeup_staleness, "_side_opgave_fakta", lambda r: None)
     monkeypatch.setattr(wakeup_staleness, "_senere_post_fakta", lambda r: None)
     monkeypatch.setattr(wakeup_staleness, "_samtale_fakta", lambda r: None)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_session_er_aktiv", lambda session_id: False)
-    startet: list[str] = []
-    monkeypatch.setattr(
-        w, "_start_run", lambda tekst, **kw: startet.append(tekst),
-    )
+    seen = record_admitted_starts(monkeypatch)
 
-    svar = w.vaek_paa_aabne_poster(bruger_id="bjorn")
+    svar = w.vaek_paa_aabne_poster(bruger_id="owner")
 
     assert svar["vaekket"] == 1
-    assert len(startet) == 1
-    assert prompt in startet[0]
-    assert "MULIGVIS FORÆLDET" in startet[0]
+    assert len(seen) == 1
+    assert prompt in seen[0]["text"]
+    assert "MULIGVIS FORÆLDET" in seen[0]["text"]
 
 
-def test_loeftet_post_gater_stadig_ikke(inbox_db, monkeypatch):
+def test_loeftet_post_gater_stadig_ikke(sw_world, monkeypatch):
     """Vækkeren må ikke give posten magt ved at løfte den."""
     from core.services import inbox_idle_waker as w
 
-    _vaeknings_post(id="wake-abc")
-    monkeypatch.setattr(w, "_wakeup_records", lambda: {"wake-abc": _record()})
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: None)
+    wid = _book(sw_world, monkeypatch)
+    dbi = sw_world[1]
+    record_admitted_starts(monkeypatch)
 
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id="wake-abc")
+    assert w.vaek_paa_aabne_poster(bruger_id="owner")["vaekket"] == 1
+    post = _vaekningens_post(dbi, wid)
     assert post["kraever_handling"] == 0
     assert post["verificeret_ejer"] == db_inbox.EJER_JARVIS
 
 
-def test_samme_vaekning_loeftes_kun_en_gang(inbox_db, monkeypatch):
+def test_samme_vaekning_loeftes_kun_en_gang(sw_world, monkeypatch):
     from core.services import inbox_idle_waker as w
 
-    _vaeknings_post(id="wake-abc")
-    monkeypatch.setattr(w, "_wakeup_records", lambda: {"wake-abc": _record()})
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet: list[str] = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
+    _book(sw_world, monkeypatch)
+    seen = record_admitted_starts(monkeypatch)
 
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 0
-    assert len(startet) == 1
+    assert w.vaek_paa_aabne_poster(bruger_id="owner")["vaekket"] == 1
+    assert w.vaek_paa_aabne_poster(bruger_id="owner")["vaekket"] == 0
+    assert len(seen) == 1
 
 
 # ── én definition af direktivet ─────────────────────────────────────────────
 
-def test_dispatcheren_bruger_den_faelles_tekst(monkeypatch):
+def test_dispatcheren_bruger_den_faelles_tekst(sw_world, monkeypatch):
     """To kopier ville drive fra hinanden — den ene ville mangle 5/10-reglen.
 
-    11/11-2026: dispatcheren afleverer teksten til `wake_gateway` i stedet for
-    at starte runnet; ærindet (én fælles tekstkilde) er uændret. Aktiv-guarden
-    bor nu i `inbox_idle_waker`, så `_active_turn_blocks` patches ikke længere.
+    Rev3: dispatcheren starter hverken run eller afleverer tekst; den
+    registrerer den fyrede vækning hos gatewayen, og teksten bygges først ved
+    start af kildens adapter. Ærindet er uændret: ÉN fælles tekstkilde
+    (`direktiv_for`) — adapteren kalder den, ikke en privat kopi.
     """
     import core.services.self_wakeup as sw
-    import core.services.wakeup_dispatcher as wd
+    from core.services import inbox_idle_waker as w
 
     kaldt: list[dict] = []
+    ægte = sw.direktiv_for
     monkeypatch.setattr(sw, "direktiv_for",
-                        lambda rec: kaldt.append(rec) or "FELLES")
-    monkeypatch.setattr(wd, "pick_wakeup_run_target", lambda **k: "sess-1")
-    monkeypatch.setattr(sw, "due_wakeups", lambda **k: [_record()])
-    monkeypatch.setattr(sw, "_load", lambda: [_record()])
-    monkeypatch.setattr(sw, "_save", lambda r: None)
-    monkeypatch.setattr(
-        "core.runtime.settings.load_settings",
-        lambda: type("S", (), {"nudge_system_enabled": False})(),
-    )
-    monkeypatch.setattr(
-        "core.services.notification_bridge.send_session_notification", lambda *a, **k: None)
-    monkeypatch.setattr(
-        "core.services.heartbeat_phases.tick_with_phases", lambda *a, **k: None)
-    sendt: list[str] = []
-    monkeypatch.setattr(
-        "core.services.wake_gateway.anmod_om_vaekning",
-        lambda **k: sendt.append(k["tekst"]) or {"status": "queued"})
+                        lambda rec: kaldt.append(rec) or ("FELLES " + ægte(rec)))
+    wid = _book(sw_world, monkeypatch)   # kører dispatch_due_wakeups
+    seen = record_admitted_starts(monkeypatch)
 
-    r = wd.dispatch_due_wakeups()
-
-    assert r["dispatched"] == 1
-    assert kaldt and kaldt[0]["wakeup_id"] == "wake-abc"
-    assert sendt == ["FELLES"]
+    assert w.vaek_paa_aabne_poster(bruger_id="owner")["vaekket"] == 1
+    assert kaldt and kaldt[0]["wakeup_id"] == wid
+    assert seen[0]["text"].startswith("FELLES "), "teksten skal komme fra direktiv_for"

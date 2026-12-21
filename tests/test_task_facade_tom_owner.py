@@ -83,9 +83,73 @@ def test_fremmed_owner_afvises_stadig(monkeypatch):
             _session_scope(FREMMED, SESSION)
 
 
-def test_ukendt_session_giver_tom_scope(monkeypatch):
+def test_ukendt_session_falder_tilbage_til_server_repo_med_log(monkeypatch, caplog):
+    """side-885e46ef01: en logisk session-etiket som 'chat' uden chat_sessions-raekke
+    maa ikke give tomt workspace; den logger eksplicit og falder tilbage til server-repoet."""
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger="core.services.agent_task_facade"):
+        with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):
+            assert _session_scope(EJER, "chat") == ("repo", str(PROJECT_ROOT))
+            assert _session_scope(EJER, "chat-findes-ikke") == ("repo", str(PROJECT_ROOT))
+    assert any("chat" in rec.getMessage() and "chat_sessions" in rec.getMessage()
+               for rec in caplog.records)
+
+
+def test_tom_session_giver_stadig_tom_scope(monkeypatch):
+    """Helt tom session er ikke en logisk etiket — stadig fail-closed."""
     with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):
-        assert _session_scope(EJER, "chat-findes-ikke") == ("", "")
+        assert _session_scope(EJER, "") == ("", "")
+
+
+def test_task_executor_fra_session_uden_db_raekke_afvises_ikke(monkeypatch):
+    """side-885e46ef01: Task(executor) fra en session uden chat_sessions-raekke
+    (fx wake-run med session='chat') maa ikke afvises med workspace-fejlen."""
+    import os
+
+    from core.services import agent_contract_service as service
+    from core.services import agent_task_facade as facade
+
+    dispatched: dict = {}
+
+    def _fake_dispatch(**kw):
+        dispatched.update(kw)
+        return {"status": "accepted", "agent_id": "a-wake", "assignment_id": "asg-wake", "run_id": "run-wake"}
+
+    monkeypatch.setattr(facade, "_reserve_plan", lambda plan, **scope: None)
+    monkeypatch.setattr(service, "dispatch_agent", _fake_dispatch)
+
+    with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):
+        plan = facade.derive(
+            owner_user_id=EJER,
+            origin_session_id="chat",
+            parent_run_id="autonomous-wake-test",
+            parent_agent_id="jarvis",
+            description="Loes side-opgave",
+            prompt="Undersoeg og ret fejlen i repoet",
+            subagent_type="executor",
+            model="",
+            run_in_background=True,
+        )
+        out = facade.execute(
+            owner_user_id=EJER,
+            origin_session_id="chat",
+            parent_run_id="autonomous-wake-test",
+            parent_agent_id="jarvis",
+            description="Loes side-opgave",
+            prompt="Undersoeg og ret fejlen i repoet",
+            subagent_type="executor",
+            model="",
+            run_in_background=True,
+        )
+    expected_root = os.path.realpath(str(PROJECT_ROOT))
+    assert plan["writes"] is True
+    assert plan["workspace"] == expected_root
+    assert plan["target"] == "runtime-container"
+    assert out["status"] == "accepted"
+    assert dispatched["writes"] is True
+    assert dispatched["workspace"] == expected_root
+    assert dispatched["origin_session_id"] == "chat"
 
 
 def test_where_rammer_kun_den_rige_session(monkeypatch):
@@ -107,7 +171,7 @@ def test_repo_alias_oploses(monkeypatch):
     """Desk gemmer server-roden som 'repo'; facaden skal oplose den til en sti."""
     with _patched(monkeypatch, [(SESSION, EJER, "workstation", "repo")]):
         _kind, root = _session_scope(EJER, SESSION)
-    assert root.endswith("jarvis-v2")
+    assert root == str(PROJECT_ROOT)
 
 
 def test_ejerchat_uden_workspace_faar_jarvis_repoet(monkeypatch):

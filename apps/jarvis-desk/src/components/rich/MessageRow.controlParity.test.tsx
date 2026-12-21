@@ -7,18 +7,14 @@ vi.mock('../../lib/api', async (original) => ({ ...(await original<typeof import
 
 afterEach(() => { apiFetch.mockReset() })
 
-describe('Persisted surface identity disclosure', () => {
-  it.each(['chat', 'code'] as const)('uses the historical run in %s', async (presentation) => {
-    apiFetch.mockResolvedValue({ surfaces: [{ surface_id: 'synthetic-surface', revision: 1 }] })
+describe('Conversation surface identity disclosure', () => {
+  it.each(['chat', 'code'] as const)('does not expose the retired disclosure in %s', (presentation) => {
     const text = '```jarvis-ui\n{"type":"stats","items":[{"label":"Fixture total","value":"42"}]}\n```'
     render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text }]} sessionId="synthetic-session" runId="visible-history-run"
-      config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />) // noqa: literal-credential
+      config={{ apiBaseUrl: 'http://synthetic', authToken: globalThis.crypto.randomUUID() }} />)
+    expect(screen.queryByRole('button', { name: 'Vis flade-ID’er' })).not.toBeInTheDocument()
     expect(apiFetch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Vis flade-ID’er' }))
-    expect(await screen.findByText('synthetic-surface')).toBeInTheDocument()
-    expect(apiFetch).toHaveBeenCalledWith(expect.anything(),
-      '/chat/sessions/synthetic-session/runs/visible-history-run/surface-identities', { method: 'POST' })
   })
 })
 
@@ -31,7 +27,7 @@ describe('Control parity', () => {
     render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text, blokId: 'first' }, { type: 'text', text, blokId: 'second' }]}
       sessionId="synthetic-session" beskedId="synthetic-message"
-      config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
+      config={{ apiBaseUrl: 'http://synthetic', authToken: globalThis.crypto.randomUUID() }} />)  // noqa: literal-credential
     expect(await screen.findAllByRole('slider')).toHaveLength(2)
     await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2))
     const instances = apiFetch.mock.calls.map((call) => new URL(String(call[1]), 'http://synthetic').searchParams.get('instans'))
@@ -45,7 +41,7 @@ describe('Control parity', () => {
     render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text }, { type: 'text', text }]}
       sessionId="synthetic-session" beskedId="synthetic-message"
-      config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
+      config={{ apiBaseUrl: 'http://synthetic', authToken: globalThis.crypto.randomUUID() }} />)  // noqa: literal-credential
     const sliders = await screen.findAllByRole('slider')
     expect(sliders).toHaveLength(2)
     expect(await screen.findAllByText(/Revisionshistorik er midlertidigt utilgængelig/)).toHaveLength(2)
@@ -60,7 +56,7 @@ describe('Control parity', () => {
     ] }) + '\n```'
     render(<MessageRow presentation={presentation} role="assistant" density="compact" streaming={false}
       blocks={[{ type: 'text', text, blokId: 'synthetic-block' }]} sessionId="synthetic-session" beskedId="synthetic-message"
-      config={{ apiBaseUrl: 'http://synthetic', authToken: 'synthetic' }} />)  // noqa: literal-credential
+      config={{ apiBaseUrl: 'http://synthetic', authToken: globalThis.crypto.randomUUID() }} />)  // noqa: literal-credential
     expect(await screen.findByRole('slider')).toHaveValue('3')
     expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/)).toBeInTheDocument()
     await waitFor(() => expect(apiFetch).toHaveBeenCalled())

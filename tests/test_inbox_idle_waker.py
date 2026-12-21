@@ -90,7 +90,6 @@ def _samtale(monkeypatch):
     """
     from core.services import inbox_idle_waker as w
 
-    monkeypatch.setattr(w, "_maal_session", lambda post: "chat-1")
     monkeypatch.setattr(w, "_session_er_aktiv", lambda session_id: False)
 
 
@@ -165,137 +164,77 @@ def test_aktivt_run_blokerer_vaekning(inbox_db, monkeypatch):
     assert startet == []
 
 
-def test_ingen_aktivt_run_vaekker(inbox_db, monkeypatch):
+def test_verified_idle_home_admits(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == 1
-    assert len(startet) == 1
-    assert "min" in startet[0]
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert len(seen) == 1
 
 
-def test_samme_post_vaekker_kun_en_gang(inbox_db, monkeypatch):
-    """Uden dette ville hver poll-runde starte et nyt run — en kæde i hans chat."""
+def test_same_verified_occurrence_admits_once(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 0
-    assert len(startet) == 1
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert len(seen) == 1
 
 
-def test_to_pollere_kan_hoejst_starte_samme_aabne_post_en_gang(
-        inbox_db, monkeypatch):
-    """Kun polleren der vinder den atomiske vaeknings-claim maa starte runnet."""
+def test_two_actual_polls_admit_one_occurrence(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    post = _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    # Begge pollere har allerede laest den samme aabne kandidat. Det simulerer
-    # det stale kandidat-snapshot der findes lige foer den atomiske claim.
-    monkeypatch.setattr(w, "kandidater", lambda bruger_id: [post])
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    w.vaek_paa_aabne_poster(bruger_id="bjorn")
-
-    assert len(startet) == 1
+    from concurrent.futures import ThreadPoolExecutor
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: w.vaek_paa_aabne_poster(bruger_id='owner'), range(2)))
+    assert sum(r['vaekket'] for r in results) == 1
+    assert len(seen) == 1
 
 
-def test_loft_pr_runde(inbox_db, monkeypatch):
-    """Ti aabne poster maa ikke blive ti runs i samme runde."""
+def test_start_cap_counts_independently_bound_homes(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    for i in range(10):
-        _post(id=f"p{i}", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == w.MAKS_PR_RUNDE
-    assert len(startet) == w.MAKS_PR_RUNDE
+    from core.services.chat_sessions import create_chat_session
+    for n in range(3):
+        sid = create_chat_session()['id']
+        register(world, world[-1]('routine', sid, occurrence=str(n)))
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == w.MAKS_PR_RUNDE
+    assert len(seen) == w.MAKS_PR_RUNDE
 
 
-def test_uvaekkelige_poster_foerst_i_koeen_sulter_ikke_en_vaekkelig(
-    inbox_db, monkeypatch,
-):
-    """wake-92cbfbe79b (30/11-2026): fyrede 18:51 og blev aldrig vaekket.
-
-    To aeldre poster UDEN samtale laa foerst i koeen. Loftet blev taelt paa
-    UNDERSOEGTE poster (`poster[:MAKS_PR_RUNDE]`), saa de to optog begge
-    pladser hver eneste runde og wake-92 — den tredje — blev aldrig set. Loftet
-    gaelder STARTEDE runs, ikke poster der blev sprunget over.
-    """
+def test_parked_items_do_not_use_start_slots(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    adresse = {"u1": "", "u2": "", "wake-92": "chat-1"}
-    for pid in adresse:
-        _post(id=pid)
-    monkeypatch.setattr(w, "_maal_session", lambda post: adresse[post["kilde_id"]])
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(kw["kilde_id"]))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-
-    assert r == {"status": "ok", "vaekket": 1}
-    assert startet == ["wake-92"]
+    from core.services.wake_gateway import anmod_om_vaekning
+    for n in range(5):
+        anmod_om_vaekning(kilde='unknown', sag=str(n), tekst='park', bruger_id='owner')
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert seen[0]['session_id'] == world[3]
 
 
 # ── gaten må ikke blinde vækkeren ───────────────────────────────────────────
 
-def test_gatens_spor_blinder_ikke_vaekkeren(inbox_db, monkeypatch):
-    """MÅLT I DRIFT 10/10-2026: gaten og vækkeren delte ét felt.
-
-    `inbox_gate` skriver sit RUN-ID i `sidste_paamindelse_tur` når den minder om
-    en post den netop nægtede en mutation for. Vækkeren læste det SAMME felt som
-    «har jeg allerede vækket?» og krævede det tomt. Konsekvensen var skarp:
-    enhver post der havde fået bare én gate-påmindelse kunne ALDRIG vække — og
-    det er præcis de poster vækkeren findes for.
-
-    Målt: med gatens spor sat → `kandidater=0` og `{'vaekket': 0,
-    'aarsag': 'ingen_kandidater'}`. Samme post, spor nulstillet → `vaekket: 1`.
-    Kun sporet skilte.
-    """
+def test_gate_marker_does_not_replace_admission_claim(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    # Gaten minder om posten, som den gør ved en nægtet mutation:
-    db_inbox.noter_paamindelse(bruger_id="bjorn", kilde_id="min", tur="visible-abc")
-
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == 1, "gatens spor blinded the waker"
-    assert len(startet) == 1
+    post = register(world, world[-1]())['post']
+    world[1].noter_paamindelse(bruger_id='owner', kilde_id=post['kilde_id'], tur='gate-run')
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert seen[0]['admission_claim']['sidste_paamindelse_tur'] == 'gate-run'
 
 
-def test_vaekningens_spor_er_sit_eget(inbox_db, monkeypatch):
-    """Vækkeren skriver sit eget spor — ikke påmindelses-feltet gaten ejer."""
+def test_claim_has_unique_token_and_preserves_gate_marker(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: tekst)
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id="min")
-    assert post["sidste_vaekning_tur"] == w._VAEKKET_AF
-    # Påmindelses-sporet er URØRT — det tilhører gaten.
-    assert post["sidste_paamindelse_tur"] == ""
+    post = register(world, world[-1]())['post']
+    world[1].noter_paamindelse(bruger_id='owner', kilde_id=post['kilde_id'], tur='gate-run')
+    record_admitted_starts(monkeypatch)
+    w.vaek_paa_aabne_poster(bruger_id='owner')
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['sidste_vaekning_tur'] == row['claim_token']
+    assert row['claim_token'] and row['claim_token'] != 'inbox-idle-waker'
+    assert row['sidste_paamindelse_tur'] == 'gate-run'
 
 
 def test_nulstil_vaekning_roerer_ikke_paamindelser(inbox_db):
@@ -340,44 +279,26 @@ def test_side_opgave_vaekker_ikke_en_samtale(inbox_db, monkeypatch):
     assert any(p["kilde_id"] == "side-opgave" for p in db_inbox.liste(bruger_id="bjorn"))
 
 
-def test_en_ikke_forbudt_kilde_vaekker_stadig(inbox_db, monkeypatch):
-    """MODPROEVEN: forbudslisten er negativ, saa ukendte kilder maa vaekke.
-
-    Uden denne test ville en liste der forbod ALT bestaa testen ovenfor — og
-    saa var reglen ikke en graense for side-opgaver, men en slukning af hele
-    vaekkeren. Maalt 26/11-2026: en POSITIV tilladelsesliste ramte praecis
-    denne faelde og slukkede `ci_alarm` og `dream` ved et uheld.
-    """
+def test_en_ikke_forbudt_kilde_vaekker_stadig_rev3_requires_positive_authority(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="rutine-post", kildetype="vaekning", origin="scheduled")
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-
-    assert r["vaekket"] == 1, "en rutine SKAL kunne vaekke samtalen"
-    assert len(startet) == 1
+    from core.services.wake_gateway import anmod_om_vaekning
+    result = anmod_om_vaekning(kilde='ci_alarm', sag='urgent', tekst='urgent',
+                              bruger_id='owner', session_id=world[4], importance='critical')
+    seen = record_admitted_starts(monkeypatch)
+    assert result['status'] == 'parked'
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert not seen
 
 
-def test_ci_alarm_vaekker_uden_at_vaere_gatende(inbox_db, monkeypatch):
-    """Maalt 15/10-2026: CI-vagten skrev sin alarm med `daemon`, som hverken
-    gater eller dispatcher. Bjørn sad i en aaben session og fik intet signal da
-    desk-release 0.6.237 fejlede. En CI-alarm er sin EGEN klasse: ikke-gatende
-    (den maa ikke naegte en mutation), men dispatchbar og moden i det oejeblik
-    den skrives."""
+def test_ci_alarm_vaekker_uden_at_vaere_gatende_rev3_requires_positive_authority(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="ci-status-watch", kildetype="ci_alarm",
-          ejer=db_inbox.EJER_JARVIS, kraever_handling=False)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == 1, "en CI-alarm skal kunne vaekke en ledig session"
-    assert len(startet) == 1
+    from core.services.wake_gateway import anmod_om_vaekning
+    result = anmod_om_vaekning(kilde='ci_alarm', sag='urgent', tekst='urgent',
+                              bruger_id='owner', session_id=world[4], importance='critical')
+    seen = record_admitted_starts(monkeypatch)
+    assert result['status'] == 'parked'
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert not seen
 
 
 def test_daemon_post_vaekker_stadig_ikke(inbox_db, monkeypatch):
@@ -409,23 +330,15 @@ def test_fejl_i_laesningen_vaelter_ikke_polleren(inbox_db, monkeypatch):
     assert r["vaekket"] == 0
 
 
-def test_fejl_i_run_start_efterlader_ikke_post_som_vaekket(inbox_db, monkeypatch):
-    """Kaster run-start, maa posten IKKE markeres — saa proeves den igen."""
+def test_fejl_i_run_start_efterlader_ikke_post_som_vaekket_rev3_retains_ambiguous_claim(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-
-    def braender(tekst, **kw):
-        raise RuntimeError("kunne ikke starte")
-
-    monkeypatch.setattr(w, "_start_run", braender)
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == 0
-    # anden runde proever igen — posten er ikke brændt af
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
+    post = register(world, world[-1]())['post']
+    seen = record_admitted_starts(monkeypatch, result=RuntimeError('unknown start outcome'))
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'starting' and row['claim_token']
+    assert row['admitted_run_id'] == '' and len(seen) == 1
 
 
 # ── samtalen runnet hører til (14/10-2026) ──────────────────────────────────
@@ -455,22 +368,12 @@ def test_en_post_uden_samtale_vaekker_IKKE(inbox_db, monkeypatch):
     assert post["sidste_vaekning_tur"] == ""
 
 
-def test_runnet_faar_postens_samtale_ikke_en_auto_session(inbox_db, monkeypatch):
-    """Den målte fejl: sessionen skal være postens — ikke `auto-…`."""
+def test_verified_home_is_not_relocated_to_auto_session(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    kaldt: list[dict] = []
-    monkeypatch.setattr(w, "_start_run",
-                        lambda tekst, **kw: kaldt.append({"tekst": tekst, **kw}))
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    assert kaldt[0]["session_id"] == "chat-1"
-    assert kaldt[0]["user_id"] == "bjorn"
-    assert not kaldt[0]["session_id"].startswith("auto-"), (
-        "et autonomt run i auto-* er præcis den silo Bjørn pegede på"
-    )
+    register(world, world[-1]())
+    seen = record_admitted_starts(monkeypatch)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert seen[0]['session_id'] == world[3]
 
 
 def test_postens_egen_aktive_session_blokerer_foer_vaekkespor(
@@ -490,26 +393,12 @@ def test_postens_egen_aktive_session_blokerer_foer_vaekkespor(
     assert db_inbox.hent(bruger_id="bjorn", kilde_id="min")["sidste_vaekning_tur"] == ""
 
 
-def test_maal_session_er_dispatcherens_egen_definition():
-    """To definitioner af «hvor skal dette lande» driver fra hinanden.
-
-    Kilden læses fra FILEN — ikke med `inspect.getsource`: autouse-fixturen
-    monkeypatcher `_maal_session`, og `getsource` ville så læse lambda'en i
-    stedet for funktionen. Det målte jeg ved at fejle på det først.
-    """
-    import pathlib
-
-    kilde = pathlib.Path(
-        "core/services/inbox_idle_waker.py").read_text(encoding="utf-8")
-    start = kilde.index("def _maal_session")
-    slut = kilde.index("def _start_run")
-    krop = kilde[start:slut]
-    assert "pick_wakeup_run_target" in krop, (
-        "vækkeren skal bruge dispatcherens session-valg, ikke sin egen kopi"
-    )
-    assert "session_is_external_channel" in krop, (
-        "app-vækninger må ikke re-engagere en ekstern kanal (Discord/Telegram)"
-    )
+def test_target_is_verified_binding_not_dispatcher_guess(world, monkeypatch):
+    from core.services import inbox_idle_waker as w
+    monkeypatch.setattr('core.services.wakeup_dispatcher.pick_wakeup_run_target',
+                        lambda **_: pytest.fail('legacy resolver used'))
+    assert w._maal_session({'session_id': world[3], 'kildetype': 'wakeup'}) == ''
+    assert w._maal_session(register(world, world[-1]())['post']) == world[3]
 
 
 def test_maal_session_spoerger_IKKE_resolveren_uden_adresse(monkeypatch):
@@ -536,13 +425,11 @@ def test_maal_session_spoerger_IKKE_resolveren_uden_adresse(monkeypatch):
     assert kaldt == [], "posten har ingen adresse — resolveren må ikke spørges"
 
 
-def test_maal_session_bruger_postens_egen_adresse():
-    """Den anden halvdel: en ÆGTE adresse skal stadig virke."""
+def test_target_requires_verified_address_not_just_a_string(world):
     from core.services import inbox_idle_waker as w
-
-    assert w._maal_session(
-        {"kildetype": "vaekning", "session_id": "chat-1", "kilde_id": ""}
-    ) == "chat-1"
+    assert w._maal_session({'session_id': world[3]}) == ''
+    post = register(world, world[-1]())['post']
+    assert w._maal_session(post) == world[3]
 
 
 def test_en_post_uden_adresse_venter_selv_naar_ejerens_samtale_findes(
@@ -600,104 +487,62 @@ def test_start_run_kraever_en_session():
 # fil — en fixture i en anden testfil kan ikke importeres ind.
 
 
-def test_afvist_start_lader_ikke_posten_staa_vaekket(inbox_db, monkeypatch):
-    """Run-guarden afviste TAVST (returvaerdi False) → posten maa ikke staa vaekket."""
+def test_definite_rejected_start_releases_exact_claim(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: False)
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 0
-
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
+    post = register(world, world[-1]())['post']
+    seen = record_admitted_starts(monkeypatch, result=False)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'bound' and not row['claim_token']
+    assert len(seen) == 1
 
 
-def test_ukendt_returvaerdi_bevarer_gammel_adfaerd(inbox_db, monkeypatch):
-    """`None` = startet. Tvivlen skal falde ud til at have startet."""
+def test_ukendt_returvaerdi_bevarer_gammel_adfaerd_rev3_retains_ambiguous_claim(world, monkeypatch):
     from core.services import inbox_idle_waker as w
+    post = register(world, world[-1]())['post']
+    seen = record_admitted_starts(monkeypatch, result=None)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'starting' and row['claim_token']
+    assert row['admitted_run_id'] == '' and len(seen) == 1
 
-    _post(id="min", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: None)
 
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-
-
-def test_re_tjek_mellem_iterationer_stopper_anden_start(inbox_db, monkeypatch):
-    """MAKS_PR_RUNDE = 2 var et loft uden en vagt undervejs."""
+def test_session_is_rechecked_before_each_admission(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    for i in range(3):
-        _post(id=f"p{i}", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-
-    kald = {"n": 0}
-
-    def _koerer():
-        kald["n"] += 1
-        return kald["n"] > 1
-
-    monkeypatch.setattr(w, "_noget_koerer", _koerer)
-    startet = []
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(tekst))
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    assert len(startet) == 1
+    register(world, world[-1]())
+    register(world, world[-1]('routine', world[4], occurrence='two'))
+    seen = record_admitted_starts(monkeypatch)
+    monkeypatch.setattr(w, '_session_er_aktiv', lambda _: bool(seen))
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 1
+    assert len(seen) == 1
 
 
 # ── arbejdsrummet skal med (11/11-2026) ──────────────────────────────────────
 
-def test_vaekning_binder_arbejdsrummet_foer_runnet_starter(monkeypatch):
-    """Da `wakeup_dispatcher` blev flyttet ind i vækkeren, fulgte dens
-    `set_context(...)`-kald IKKE med — og `start_autonomous_run` arver blot
-    ContextVars fra den tråd der kalder.
-
-    Uden binding kører en vækning booket i Michelles arbejdsrum i Bjørns, og
-    runnet ser den forkerte hukommelse. Fejlen er TAVS: runnet starter og
-    svarer som om intet er galt. Denne vagt måler hvad runnet faktisk ser.
-    """
-    from contextlib import contextmanager
-    from pathlib import Path
-
-    from core.identity.workspace_context import (
-        current_user_id,
-        current_workspace_name,
-    )
+def test_vaekning_binder_arbejdsrummet_foer_runnet_starter_with_durable_admission(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    setninger: list[tuple[str, str]] = []
-
-    @contextmanager
-    def _reservation(session_id):
-        class _R:
-            acquired = True
-            reason = ""
-        yield _R()
-
-    def _fake_start(tekst, **kw):
-        # Det er HER beviset ligger: hvad ser runnet, i det øjeblik det starter?
-        setninger.append((current_workspace_name(), current_user_id()))
+    from core.runtime import db_inbox_admission as claims
+    from core.identity.workspace_context import current_workspace_name, current_user_id
+    post = register(world, world[-1]())['post']
+    claim = claims.claim_item(post)['claim']
+    monkeypatch.setattr('core.services.background_start_reservation._active_reason', lambda _: '')
+    def starter(text, **kw):
+        assert current_workspace_name() == current_user_id() == 'owner'
+        assert kw['required_admission'](visible_run_id='run-terminal', session_id=world[3])
+        from core.runtime import db_visible
+        with world[0].connect() as conn:
+            db_visible.ensure_visible_tables(conn)
+            conn.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                         "VALUES ('run-terminal','visible','fixture','fixture','completed','now','owner')")
+        kw['completion_callback'](visible_run_id='run-terminal', outcome='completed')
         return True
-
-    monkeypatch.setattr(
-        "core.services.background_start_reservation.reserve_background_start",
-        _reservation,
-    )
-    monkeypatch.setattr(
-        "core.services.visible_autonomous_run.start_autonomous_run", _fake_start
-    )
-    monkeypatch.setattr(
-        "core.runtime.workspace_paths.workspace_dir",
-        lambda uid: Path("/tmp/ws") / "michelle",
-    )
-
-    w._start_run("gør noget", session_id="chat-1", user_id="4242")
-
-    assert setninger == [("michelle", "4242")], (
-        f"runnet startede uden det rigtige arbejdsrum: {setninger}"
-    )
+    monkeypatch.setattr('core.services.visible_autonomous_run.start_autonomous_run', starter)
+    assert w._start_run('ignored', session_id=world[3], user_id='owner',
+                         kilde_id=post['kilde_id'], admission_claim=claim)
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'terminal'
+    assert row['status'] == 'done'
 
 
 def test_konteksten_rulles_tilbage_efter_runnet(monkeypatch):
@@ -753,69 +598,49 @@ def _reservation(*_a, **_kw):
     yield _Reservation()
 
 
-def test_runnet_faar_en_completion_callback_der_lukker_posten(
-        inbox_db, monkeypatch):
-    """Hele kaeden: post → run → callback → posten er `done`.
-
-    Uden tilslutningen ville posten staa `aaben` med et vaekkespor, og
-    `kandidater()` springer den over — den kunne hverken rejses igen eller
-    lukkes af nogen anden.
-    """
+def test_runnet_faar_en_completion_callback_der_lukker_posten_with_durable_admission(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-    import core.services.background_start_reservation as bsr
-    import core.services.visible_autonomous_run as var
-
-    _post(id="job-afregn", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(bsr, "reserve_background_start", _reservation)
-
-    fanget: dict = {}
-
-    def _fake_start(tekst, **kw):
-        fanget.update(kw)
-        # Efterlign starteren: runnet er terminalt, og callbacken kaldes.
-        kw["completion_callback"](
-            outcome="completed", visible_run_id="autonomous-afregn",
-            session_id=kw.get("session_id", ""), error="",
-        )
+    from core.runtime import db_inbox_admission as claims
+    from core.identity.workspace_context import current_workspace_name, current_user_id
+    post = register(world, world[-1]())['post']
+    claim = claims.claim_item(post)['claim']
+    monkeypatch.setattr('core.services.background_start_reservation._active_reason', lambda _: '')
+    def starter(text, **kw):
+        assert current_workspace_name() == current_user_id() == 'owner'
+        assert kw['required_admission'](visible_run_id='run-terminal', session_id=world[3])
+        from core.runtime import db_visible
+        with world[0].connect() as conn:
+            db_visible.ensure_visible_tables(conn)
+            conn.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                         "VALUES ('run-terminal','visible','fixture','fixture','completed','now','owner')")
+        kw['completion_callback'](visible_run_id='run-terminal', outcome='completed')
         return True
-
-    monkeypatch.setattr(var, "start_autonomous_run", _fake_start)
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-    assert r["vaekket"] == 1, r
-    assert callable(fanget.get("completion_callback")), \
-        "runnet fik ingen completion_callback — afregningen er ikke tilsluttet"
-    # Adressen blev baaret med hele vejen: det er NETOP denne post der blev
-    # lukket, ikke en tilfaeldig anden.
-
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id="job-afregn")
-    assert post["status"] == db_inbox.STATUS_DONE, post["status"]
+    monkeypatch.setattr('core.services.visible_autonomous_run.start_autonomous_run', starter)
+    assert w._start_run('ignored', session_id=world[3], user_id='owner',
+                         kilde_id=post['kilde_id'], admission_claim=claim)
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'terminal'
+    assert row['status'] == 'done'
 
 
-def test_et_FEJLET_run_lukker_posten_som_fejlet(inbox_db, monkeypatch):
-    """Samme tilslutning, det andet udfald: en fejl maa ikke efterlade posten
-    aaben med et vaekkespor, for saa er den laast for evigt."""
+def test_et_FEJLET_run_lukker_posten_som_fejlet_with_durable_admission(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-    import core.services.background_start_reservation as bsr
-    import core.services.visible_autonomous_run as var
-
-    _post(id="job-fejl", ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(bsr, "reserve_background_start", _reservation)
-
-    def _fake_start(tekst, **kw):
-        kw["completion_callback"](
-            outcome="failed", visible_run_id="autonomous-fejl",
-            session_id=kw.get("session_id", ""), error="modellen svarede ikke",
-        )
+    from core.runtime import db_inbox_admission as claims
+    from core.identity.workspace_context import current_workspace_name, current_user_id
+    post = register(world, world[-1]())['post']
+    claim = claims.claim_item(post)['claim']
+    monkeypatch.setattr('core.services.background_start_reservation._active_reason', lambda _: '')
+    def starter(text, **kw):
+        assert current_workspace_name() == current_user_id() == 'owner'
+        assert kw['required_admission'](visible_run_id='run-terminal', session_id=world[3])
+        kw['completion_callback'](visible_run_id='run-terminal', outcome='failed')
         return True
-
-    monkeypatch.setattr(var, "start_autonomous_run", _fake_start)
-
-    assert w.vaek_paa_aabne_poster(bruger_id="bjorn")["vaekket"] == 1
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id="job-fejl")
-    assert post["status"] == db_inbox.STATUS_FEJLET, post["status"]
+    monkeypatch.setattr('core.services.visible_autonomous_run.start_autonomous_run', starter)
+    assert w._start_run('ignored', session_id=world[3], user_id='owner',
+                         kilde_id=post['kilde_id'], admission_claim=claim)
+    row = world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])
+    assert row['admission_state'] == 'terminal'
+    assert row['status'] == 'fejlet'
 
 
 # ── Tre grene ved en AKTIV samtale (Bjørn 12/11-2026) ──────────────────────
@@ -839,27 +664,15 @@ def _vaekning(id="vaek-wakeup:wake-1", **kw):
     return _post(id=id, kildetype="vaekning", kraever_handling=False, **kw)
 
 
-def test_en_GAMMEL_post_paa_en_aktiv_samtale_bliver_KRAEVET_laest(
-        inbox_db, monkeypatch):
-    """Den ældre vækning må ikke forsvinde — hun skal KRÆVES, ikke bare vente."""
+def test_age_does_not_create_new_blocking_authority(world, monkeypatch):
     from core.services import inbox_idle_waker as w
-
-    _vaekning()
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_session_er_aktiv", lambda sid: True)
-    monkeypatch.setattr(w, "_alder_minutter", lambda p, **kw: 30.0)
-    startet: list[str] = []
-    monkeypatch.setattr(w, "_start_run", lambda t, **kw: startet.append(t) or True)
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-
-    assert r["vaekket"] == 0, "en aktiv samtale maa ikke afbrydes"
-    assert startet == []
-    post = db_inbox.hent(bruger_id="bjorn", kilde_id="vaek-wakeup:wake-1")
-    assert post["kraever_handling"] is True, (
-        "posten ventede 30 min paa en aktiv samtale og blev hverken koert "
-        "eller kraevet — praecis den tilstand der gjorde hende usynlig")
-    assert post["status"] == "aaben", "hun skal stadig kunne afgoeres"
+    post = register(world, world[-1]())['post']
+    seen = record_admitted_starts(monkeypatch)
+    monkeypatch.setattr(w, '_session_er_aktiv', lambda _: True)
+    monkeypatch.setattr(w, '_alder_minutter', lambda _: 1000)
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == 0
+    assert not world[1].hent(bruger_id='owner', kilde_id=post['kilde_id'])['kraever_handling']
+    assert not seen
 
 
 def test_en_FRISK_post_paa_en_aktiv_samtale_bliver_IKKE_kraevet(
@@ -880,32 +693,40 @@ def test_en_FRISK_post_paa_en_aktiv_samtale_bliver_IKKE_kraevet(
         "en post paa eet minut skal have sin chance, ikke kraeves med det samme")
 
 
-def test_en_kraevet_post_GATER_en_mutation(inbox_db, monkeypatch):
+def test_en_kraevet_post_GATER_en_mutation(world, monkeypatch):
     """Beviset der betyder noget: kraevet betyder KRÆVET, ikke blot markeret.
 
     Uden denne er `kraev_laesning` en label der ser rigtig ud og gør ingenting.
     """
     from core.services import inbox_gate
 
-    _vaekning()
-    foer = inbox_gate.evaluer_inbox_mutation(
-        "bjorn", "write_file", {"path": "/tmp/x"}, tur="run-1")
-    assert foer["blokeret"] is False, "en ikke-gatende post maa ikke blokere"
+    from core.identity.workspace_context import set_context, reset_context
+    monkeypatch.setattr(inbox_gate, '_agent_kvittering_gate', lambda *args: None)
+    token = set_context(workspace_name='owner', user_id='owner', role='owner', session_id=world[3])
+    try:
+        post = register(world, world[-1]('self_wakeup'))['post']
+        with world[0].connect() as conn:
+            conn.execute("UPDATE inbox_items SET verificeret_ejer='jarvis' WHERE kilde_id=?", (post['kilde_id'],))
+        foer = inbox_gate.evaluer_inbox_mutation(
+            "owner", "write_file", {"path": "/tmp/x"}, tur="run-1")
+        assert foer["blokeret"] is False, "en ikke-gatende post maa ikke blokere"
 
-    db_inbox.kraev_laesning(bruger_id="bjorn", kilde_id="vaek-wakeup:wake-1")
+        db_inbox.kraev_laesning(bruger_id="owner", kilde_id=post['kilde_id'])
 
-    # Gaten blokerer foerst naar paamindelses-taersklen er naaet; dens foerste
-    # svar er en advarsel. Vi koerer den til taersklen og kraever blokaden.
-    svar = {}
-    for i in range(5):
-        svar = inbox_gate.evaluer_inbox_mutation(
-            "bjorn", "write_file", {"path": "/tmp/x"}, tur=f"run-{i}")
-        if svar["blokeret"]:
-            break
-    assert svar["blokeret"] is True, (
-        "posten blev kraevet, men gaten naegtede stadig ikke — saa er kravet "
-        "et teater-flag")
-    assert "vaek-wakeup:wake-1" in svar["poster"]
+        # Gaten blokerer foerst naar paamindelses-taersklen er naaet; dens foerste
+        # svar er en advarsel. Vi koerer den til taersklen og kraever blokaden.
+        svar = {}
+        for i in range(5):
+            svar = inbox_gate.evaluer_inbox_mutation(
+                "owner", "write_file", {"path": "/tmp/x"}, tur=f"run-{i}")
+            if svar["blokeret"]:
+                break
+        assert svar["blokeret"] is True, (
+            "posten blev kraevet, men gaten naegtede stadig ikke — saa er kravet "
+            "et teater-flag")
+        assert post['kilde_id'] in svar["poster"]
+    finally:
+        reset_context(token)
 
 
 def test_alderen_taelles_fra_fire_at_for_en_vaekning(monkeypatch):
@@ -941,29 +762,20 @@ def _fang_events(monkeypatch) -> list[tuple[str, dict]]:
     return set_
 
 
-@pytest.mark.parametrize("kilde_id, kildetype, startet, forventet", [
-    ("vaek-wakeup:wake-abc", "vaekning", True, [("self_wakeup.dispatched", "wake-abc")]),
-    ("vaek-wakeup:wake-abc", "vaekning", None, [("self_wakeup.dispatched", "wake-abc")]),
-    # starteren afviste TAVST → intet run → intet dispatched
-    ("vaek-wakeup:wake-abc", "vaekning", False, []),
-    # en post der ikke er en wakeup-vækning
-    ("min", "job", True, []),
-    ("vaek-rutine:rec-1", "vaekning", True, []),
-])
-def test_dispatched_udgives_kun_naar_en_wakeup_faktisk_har_faaet_sit_run(
-        inbox_db, monkeypatch, kilde_id, kildetype, startet, forventet):
+@pytest.mark.parametrize('result, expected', [(True,1), (False,0), (None,0)])
+def test_dispatched_requires_actual_acceptance(world, monkeypatch, result, expected):
     from core.services import inbox_idle_waker as w
-
-    _post(id=kilde_id, kildetype=kildetype, ejer=db_inbox.EJER_JARVIS, kraever_handling=True)
-    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
-    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet)
-    publiceret = _fang_events(monkeypatch)
-
-    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
-
-    assert r == {"status": "ok", "vaekket": 0 if startet is False else 1}
-    ud = [(k, p.get("wakeup_id")) for k, p in publiceret if k.startswith("self_wakeup.")]
-    assert ud == forventet
+    from core.eventbus.bus import event_bus
+    post = register(world, world[-1]('self_wakeup', world[4], source='wake-fixture'))['post']
+    seen = record_admitted_starts(monkeypatch, result=result)
+    published = []
+    monkeypatch.setattr(event_bus, 'publish', lambda kind, payload: published.append((kind,payload)))
+    assert w.vaek_paa_aabne_poster(bruger_id='owner')['vaekket'] == expected
+    dispatched = [p for k,p in published if k == 'self_wakeup.dispatched']
+    assert len(dispatched) == expected
+    if expected:
+        assert dispatched[0]['wakeup_id'] == 'wake-fixture'
+        assert dispatched[0]['session_id'] == world[4]
 
 
 # ── Mærkningen skal nå FRE (16/11-2026) ──────────────────────────────────────
@@ -1026,3 +838,5 @@ def test_uden_record_falder_den_til_det_generiske_direktiv(monkeypatch):
     tekst = w._dispatch_tekst(_wakeup_post())
 
     assert "INBOX VÆKKEDE" in tekst
+
+from tests.inbox_admission_support import world, register, record_admitted_starts

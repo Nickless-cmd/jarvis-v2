@@ -70,3 +70,24 @@ def test_helper_direkte():
     assert _is_boilerplate_carry("en ægte tanke", "ægte detalje") is False
     # Bevidst IKKE boilerplate (kan bære signal i focus):
     assert _is_boilerplate_carry("Idle consolidation settled bounded internal", "") is False
+
+
+class TestDiaryBoilerplateGate:
+    def test_diary_skabelon_med_run_id_er_boilerplate(self, isolated_runtime):
+        for s in (
+            "A pattern around visible-ae912a34f01b appears to be taking shape.",
+            "Something around visible-475208449def4616bdf31856732addf8 appears to be settling into place.",
+            "Something around autonomous-af9f1234 appears to be easing out of active weight.",
+            "A thread around run_987654 appears to be releasing its hold.",
+            "Something around this area appears to be loosening its grip.",
+            "I notice patterns appearing to carry forward.",
+        ):
+            assert _is_boilerplate_carry(s, "") is True
+            assert _ins(f"bp-{abs(hash(s)) % 100000}", summary=s) == {}
+
+    def test_diary_med_ægte_fokus_bevares(self, isolated_runtime):
+        s = "nej de/dine indre lag skal ikke skrive skabeloner — taking shape."
+        assert _is_boilerplate_carry(s, "") is False
+        rec = _ins("diary-real-1", summary=s, detail="Observed bounded runtime topic")
+        assert rec and rec.get("record_id") == "diary-real-1"
+        assert get_private_brain_record("diary-real-1") is not None

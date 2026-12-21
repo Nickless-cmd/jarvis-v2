@@ -205,6 +205,7 @@ def run(*, now: datetime | None = None) -> dict[str, Any]:
     from core.services import agent_worktrees as wtm
 
     for name, fn in (("worktrees", lambda: wtm.sweep(now=now)),
+                     ("orphan_worktrees", lambda: wtm.prune_orphan_worktrees(now=now)),
                      ("artifacts", lambda: sweep_artifacts(now=now)),
                      ("memory", lambda: sweep_memory(now=now))):
         try:
@@ -248,6 +249,7 @@ def _opsummering(result: dict[str, Any]) -> str:
     frigivet = int((claims or {}).get("released") or 0) if isinstance(claims, dict) else 0
     return (
         f"worktrees={_n('worktrees', 'removed', 'archived')} "
+        f"orphans={_n('orphan_worktrees', 'worktrees_removed', 'gitdirs_removed')} "
         f"artefakter={_n('artifacts', 'expired')} "
         f"hukommelse={_n('memory', 'deleted')} "
         f"claims={frigivet} "
@@ -258,13 +260,10 @@ def _opsummering(result: dict[str, Any]) -> str:
 def run_if_due() -> dict[str, Any] | None:
     """Throttlet til højst én runde i timen pr. proces (runden er idempotent, saa to processer er ufarligt).
 
-    Kalder ogsaa ``agent_worktrees.sweep``. Maalt 30/11-2026: sweep havde INGEN
-    automatisk kalder — kun denne funktion kørte af sig selv, og den ryddede
-    artefakter men ikke worktrees. 24 afgjorte raekker blev derfor liggende og
-    holdt kvoten, indtil en manuel sweep frigav dem. De to runder er allerede
-    hver for sig idempotente og konservative (sweep blokerer paa ``unknown`` og
-    ``creating`` og arkiverer for den fjerner), saa at kalde dem i samme runde
-    tilfoejer ingen ny mekanisme — kun den manglende forbindelse.
+    ``run()`` koerer allerede ``agent_worktrees.sweep`` og ``prune_orphan_worktrees`` i samme
+    runde. Maalt 21/12-2026: tidligere kaldte ``run_if_due()`` ``agent_worktrees.sweep()`` en
+    ANDEN gang bagefter og overskrev ``result["worktrees"]`` med et tomt 2. resultat, saa
+    journalloggen altid viste ``worktrees=0`` selv naar runden faktisk ryddede worktrees.
     """
     global _last_run
     with _run_lock:
@@ -272,12 +271,6 @@ def run_if_due() -> dict[str, Any] | None:
             return None
         _last_run = time.monotonic()
     result = run()
-    try:
-        from core.services import agent_worktrees as _wt
-        result["worktrees"] = _wt.sweep()
-    except Exception:  # artefakt-retentionen er allerede udfoert; en fejlende
-        # worktree-runde maa ikke rulle den tilbage eller skjule dens resultat.
-        logger.warning("retention: worktree-sweep fejlede", exc_info=True)
     try:
         from core.runtime.db_agent_contract import release_stale_claims
         result["stale_claims"] = release_stale_claims()

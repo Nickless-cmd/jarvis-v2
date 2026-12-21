@@ -107,7 +107,9 @@ def _observe_autonomous_run(*, run, session_id: str, outcome: str,
     # sendt. Kun fejl/afbrud bliver en proaktiv kandidat (medium → digest når
     # Bjørn har været væk), leveret af proactivity_bridge.
     try:
-        _focus = str(getattr(run, "user_message", "") or "")[:160]
+        _focus = (f"routine:{getattr(run, 'task_id', '') or getattr(run, 'run_id', '')}"
+                  if str(getattr(run, "origin", "") or "").lower() == "routine"
+                  else str(getattr(run, "user_message", "") or "")[:160])
         _rid = str(getattr(run, "run_id", "") or "")
         try:
             from core.eventbus.bus import event_bus as _eb_ar
@@ -193,7 +195,8 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
                          tool_scope: str = "", force_user_id: str = "",
                          permission_session: str = "",
                          started_callback: Callable[..., None] | None = None,
-                         completion_callback: Callable[..., None] | None = None) -> bool:
+                         completion_callback: Callable[..., None] | None = None,
+                         required_admission: Callable[..., bool] | None = None) -> bool:
     """Trigger an autonomous (heartbeat-initiated) visible run in a background thread.
 
     The run executes the visible model with tools available, persists results to
@@ -220,14 +223,14 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
         enqueue_system,
     )
     managed_origin = str(origin or "").strip()
-    if managed_origin in SYSTEM_PRODUCERS and cutover_allows("system", managed_origin):
+    if required_admission is None and managed_origin in SYSTEM_PRODUCERS and cutover_allows("system", managed_origin):
         enqueue_system(
             managed_origin,
             f"legacy-call-{uuid4().hex}",
             trigger_inputs={"prompt": str(message or "")},
         )
         return True
-    if managed_origin in {"scheduled", "recurring"} and (
+    if required_admission is None and managed_origin in {"scheduled", "recurring"} and (
         cutover_allows(managed_origin, str(task_id or ""))
     ):
         raise UnmigratedRoutineSource(
@@ -463,6 +466,30 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
         origin=_origin,
         tool_scope=tool_scope,
     )
+    # Inbox admission is a mandatory pre-start fence, distinct from optional
+    # observability. Persist the exact allocated run before any run registration,
+    # event/relay publication or worker start. Existing callers omit this hook.
+    if required_admission is not None:
+        try:
+            if required_admission(visible_run_id=run.run_id, session_id=resolved_session) is not True:
+                return False
+        except Exception:
+            logger.warning('required autonomous admission failed', exc_info=True)
+            return False
+    from core.services.routine_visible_fence import resolve_start_fence
+
+    # Selection comes from the durable admitted binding, never the mutable origin.
+    # On failure after admission the exact claim and routine run are parked inside.
+    routine_fence, fence_reject = resolve_start_fence(
+        visible_run_id=run.run_id, session_id=resolved_session,
+        owner_user_id=run.user_id, task_id=str(task_id or ""), origin=str(origin or ""),
+    )
+    if fence_reject:
+        logger.warning(
+            "autonomt rutine-run parkeret: manglende/ugyldig rutine-fence (run=%s task=%s)",
+            run.run_id, task_id,
+        )
+        return False
     if started_callback is not None:
         try:
             started_callback(visible_run_id=run.run_id, session_id=resolved_session)
@@ -500,6 +527,11 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
     # Registrér synkront før worker-tråden: reconnect må kunne finde runnet fra
     # det øjeblik starteren vender tilbage, også før første model-frame findes.
     frame_relay.register()
+    _focus = (
+        f"routine:{task_id or run.run_id}"
+        if str(origin or "").strip().lower() == "routine"
+        else run.user_message[:200]
+    )
     _vr.event_bus.publish(
         "runtime.autonomous_run_started",
         {
@@ -507,7 +539,7 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
             "session_id": resolved_session,
             "provider": run.provider,
             "model": run.model,
-            "focus": run.user_message[:200],
+            "focus": _focus,
             "origin": _origin or "autonomous",
             # run_closure_gate bruger dette til at skelne autonome nat-runs
             # (ingen bruger til stede) fra synlige chats — auto-commit af
@@ -539,39 +571,48 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
             )
         except Exception:  # budget setup failure is logged and the run still reports its outcome
             logger.warning("autonomt run-budget kunne ikke saettes", exc_info=True)
+        from contextlib import nullcontext
+        from core.services.routine_visible_fence import activate_visible_routine_fence
+
         consumed_frames = 0
         failed = False
         failure_error = ""
+        fence_ctx = (
+            activate_visible_routine_fence(routine_fence)
+            if routine_fence is not None
+            else nullcontext()
+        )
         try:
-            async def _consume() -> None:
-                nonlocal consumed_frames
-                from core.services.visible_runs_sse_v2 import translate_to_v2
+            with fence_ctx:
+                async def _consume() -> None:
+                    nonlocal consumed_frames
+                    from core.services.visible_runs_sse_v2 import translate_to_v2
 
-                stream_kwargs = {}
-                if force_user_id:
-                    stream_kwargs["force_user_id"] = str(force_user_id)
-                if tool_scope:
-                    stream_kwargs["tool_scope"] = str(tool_scope)
-                generator = translate_to_v2(
-                    _vr._stream_visible_run(run, **stream_kwargs),
-                    run_id=run.run_id, model=run.model, provider=run.provider,
-                    lane=run.lane, session_id=resolved_session,
-                    # Rå origin, ikke den normaliserede: klienten skal kunne se
-                    # at turen er fremmed, uanset hvilket navn kilden har.
-                    origin=str(origin or ""),
-                    ping_interval_s=10.0,
-                )
-                try:
-                    async for frame in generator:
-                        consumed_frames += 1
-                        frame_relay.publish(frame)
-                finally:
+                    stream_kwargs = {}
+                    if force_user_id:
+                        stream_kwargs["force_user_id"] = str(force_user_id)
+                    if tool_scope:
+                        stream_kwargs["tool_scope"] = str(tool_scope)
+                    generator = translate_to_v2(
+                        _vr._stream_visible_run(run, **stream_kwargs),
+                        run_id=run.run_id, model=run.model, provider=run.provider,
+                        lane=run.lane, session_id=resolved_session,
+                        # Rå origin, ikke den normaliserede: klienten skal kunne se
+                        # at turen er fremmed, uanset hvilket navn kilden har.
+                        origin=str(origin or ""),
+                        ping_interval_s=10.0,
+                    )
                     try:
-                        await generator.aclose()
-                    except Exception:  # closing an already-failed async generator is best effort
-                        pass
+                        async for frame in generator:
+                            consumed_frames += 1
+                            frame_relay.publish(frame)
+                    finally:
+                        try:
+                            await generator.aclose()
+                        except Exception:  # closing an already-failed async generator is best effort
+                            pass
 
-            loop.run_until_complete(_consume())
+                loop.run_until_complete(_consume())
         except Exception as exc:
             failed = True
             failure_error = str(exc)
@@ -582,7 +623,7 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
                     "session_id": resolved_session,
                     "provider": run.provider,
                     "model": run.model,
-                    "focus": run.user_message[:200],
+                    "focus": _focus,
                     "error": str(exc)[:500],
                     "consumed_frames": consumed_frames,
                 },
@@ -632,7 +673,7 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
                             "session_id": resolved_session,
                             "provider": run.provider,
                             "model": run.model,
-                            "focus": run.user_message[:200],
+                            "focus": _focus,
                             "error": str(outcome.get("error") or "")[:500],
                             "consumed_frames": consumed_frames,
                         },
@@ -659,7 +700,7 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
                         "session_id": resolved_session,
                         "provider": run.provider,
                         "model": run.model,
-                        "focus": run.user_message[:200],
+                        "focus": _focus,
                         "consumed_frames": consumed_frames,
                         # run_closure_gate: samme flag som started-eventen —
                         # se kommentar der.

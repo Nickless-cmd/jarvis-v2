@@ -232,10 +232,11 @@ def test_en_vaekning_i_en_samtale_bruger_samtalens_pinnede_model(isolated_runtim
 def test_en_vaekning_i_en_anden_brugers_samtale_bruger_den_samtales_model(isolated_runtime, monkeypatch):
     from core.services import session_model_pin as smp
 
-    # `deepseek-v4-flash:cloud` udgik af ollama-kataloget (nu `v4.1`), saa
-    # vaekningen faldt tilbage til baggrundsmodellen. Modellen her SKAL vaere
-    # en anden end baggrundsmodellen — ellers bestaar testen ogsaa naar pin'en
-    # ignoreres, og saa beviser den intet (maalt 6/12-2026).
+    # Model selection is tested against an explicit valid catalog fixture.
+    # A provider catalog retirement must not silently change this contract test.
+    # The real resolver still validates the pair, distinct from the fallback lane.
+    monkeypatch.setattr("core.services.model_pair_resolver._ollama_modeller",
+                        lambda *a, **k: ["glm-5.3:cloud"])
     smp.pin("chat-medlem", "ollama", "glm-5.3:cloud")   # de andre: via ollama cloud
 
     run = _start_og_fang_run(monkeypatch, "chat-medlem")

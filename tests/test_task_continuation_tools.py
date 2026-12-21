@@ -6,20 +6,63 @@ import pytest
 from core.services import side_task_tools as tools
 from core.services import side_tasks, task_continuation as tc
 
-OWNER, SESSION = "owner-1", "chat-tools-1"
+OWNER, WS, SESSION, CHAT_SESSION = "owner-1", "ws-tools", "code-tools-1", "chat-tools-1"
+
+
+def _seed_tools_sql() -> None:
+    import hashlib
+    from datetime import UTC, datetime
+    from core.runtime import db, db_core, db_inbox
+    from core.services.chat_sessions import _sikr_flag_kolonner
+
+    db_inbox._skema_klar = False
+    if hasattr(db, "init_db"):
+        db.init_db()
+    now = datetime.now(UTC).isoformat()
+    email_h = hashlib.sha256(f"{OWNER}@tools.test".encode()).hexdigest()
+    with db_core.connect() as conn:
+        _sikr_flag_kolonner(conn)
+        def _ins(tbl: str, vals: dict) -> None:
+            cols = conn.execute(f"PRAGMA table_info({tbl})").fetchall()
+            row = {}
+            for col in cols:
+                n, ct, nn, df, pk = col[1], (col[2] or "").upper(), col[3], col[4], col[5]
+                if n in vals:
+                    row[n] = vals[n]
+                elif pk and "INT" in ct:
+                    continue
+                elif nn and df is None:
+                    row[n] = 0 if "INT" in ct or "REAL" in ct else (now if n.endswith("_at") else "")
+            ks = list(row.keys())
+            conn.execute(f"INSERT INTO {tbl} ({','.join(ks)}) VALUES ({','.join('?' * len(ks))})",
+                         [row[k] for k in ks])
+        if not conn.execute("SELECT 1 FROM users WHERE user_id=?", (OWNER,)).fetchone():
+            _ins("users", {"user_id": OWNER, "workspace": WS, "role": "owner",
+                           "email_hash": email_h, "email_enc": f"enc:{OWNER}",
+                           "name": "Tools Owner", "deleted_at": None, "created_at": now, "updated_at": now})
+        for sid, kind, title, wk, wr in (
+            (SESSION, "code", "Code Tools", "repo", "/tmp/ws-tools"),
+            (CHAT_SESSION, "chat", "Chat Tools", "", ""),
+        ):
+            if not conn.execute("SELECT 1 FROM chat_sessions WHERE session_id=?", (sid,)).fetchone():
+                _ins("chat_sessions", {"session_id": sid, "owner_user_id": OWNER, "kind": kind,
+                                       "title": title, "archived": 0, "workspace_kind": wk,
+                                       "workspace_root": wr, "created_at": now, "updated_at": now})
+        conn.commit()
 
 
 @pytest.fixture(autouse=True)
 def world(isolated_runtime, monkeypatch):
+    _seed_tools_sql()
     store: list = []
     monkeypatch.setattr(side_tasks, "load_json", lambda _k, _d: list(store))
     monkeypatch.setattr(side_tasks, "save_json", lambda _k, items: store.__setitem__(slice(None), items))
     monkeypatch.setattr(tc, "_owner_user_id", lambda: OWNER)
     import core.identity.workspace_context as wc
     import core.services.session_context_resolve as scr
-    state = {"actor": OWNER}
+    state = {"actor": OWNER, "session": SESSION}
     monkeypatch.setattr(wc, "current_user_id", lambda: state["actor"])
-    monkeypatch.setattr(scr, "aktiv_session_id", lambda standard="": SESSION)
+    monkeypatch.setattr(scr, "aktiv_session_id", lambda standard="": state["session"])
     monkeypatch.setattr(scr, "aktivt_run_id", lambda standard="": "visible-run-1")
     return state
 
@@ -110,3 +153,17 @@ def test_calling_the_tool_again_with_a_bigger_cap_changes_nothing():
     out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True, "max_waves": 10})
     assert out["continuation"]["note"].startswith("allerede godkendt")
     assert side_tasks.get(sid)["continuation"]["max_waves"] == 2
+
+
+def test_continuation_denied_in_chat_and_unbound_sessions(world):
+    world["session"] = CHAT_SESSION
+    chat_sid = side_tasks.flag(title="Chat", prompt="Gør det", owner_user_id=OWNER, session_id=CHAT_SESSION)["side_task_id"]
+    denied = tools._exec_activate_side_task({"side_task_id": chat_sid, "status": "running", "continue_in_session": True})
+    assert denied["continuation"]["status"] == "error" and denied["continuation"]["code"] == "SOURCE_POLICY_DENIED"
+    assert not (side_tasks.get(chat_sid).get("continuation") or {}).get("enabled")
+
+    world["session"] = "sess-unbound-missing"
+    unbound_sid = side_tasks.flag(title="Unbound", prompt="Gør det", owner_user_id=OWNER, session_id="sess-unbound-missing")["side_task_id"]
+    unb = tools._exec_activate_side_task({"side_task_id": unbound_sid, "status": "running", "continue_in_session": True})
+    assert unb["continuation"]["status"] == "error" and unb["continuation"]["code"] == "INVALID_SCOPE"
+    assert not (side_tasks.get(unbound_sid).get("continuation") or {}).get("enabled")

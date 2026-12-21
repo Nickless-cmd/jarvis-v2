@@ -2405,7 +2405,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "schedule_task",
-            "description": "Schedule a reminder or task to fire at a future time. It is stored locally and, when Google Tasks is connected, mirrored there so the reminder remains visible if Jarvis is offline. Google failures are reported without discarding the local reminder.",
+            "description": "Schedule a reminder in this exact conversation. Explicitly choose notify_only or wake_current_session. Google Tasks mirroring is off unless separately opted in and authorized.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2417,8 +2417,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "integer",
                         "description": "How many minutes from now to fire the reminder (minimum 1)",
                     },
+                    "delivery": {"type": "string", "enum": ["notify_only", "wake_current_session"]},
+                    "mirror_google_tasks": {"type": "boolean", "default": False},
                 },
-                "required": ["focus", "delay_minutes"],
+                "required": ["focus", "delay_minutes", "delivery"],
             },
         },
     },
@@ -2455,7 +2457,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "edit_task",
-            "description": "Edit a pending scheduled task — change its reminder text and/or reschedule it. Provide at least one of focus or delay_minutes.",
+            "description": "Edit a pending scheduled task — change its reminder text and/or reschedule it. Provide focus, delay_minutes or delivery. The bound conversation cannot be changed.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2471,6 +2473,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "integer",
                         "description": "New delay from now in minutes (optional — omit to keep existing schedule)",
                     },
+                    "delivery": {"type": "string", "enum": ["notify_only", "wake_current_session"]},
                 },
                 "required": ["task_id"],
             },

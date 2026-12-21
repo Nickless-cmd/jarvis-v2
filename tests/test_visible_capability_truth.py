@@ -26,8 +26,8 @@ def test_capability_truth_is_scoped_to_chat_or_code(monkeypatch):
     assert "file write/edit" in chat
     assert "no generic shell" in chat_ids
     assert "file write/edit" in chat_ids
-    assert "inspect and mutate" in code
-    assert "file, search, shell" in code_ids
+    assert "native file, search, shell" in code
+    assert "CODE MODE does not itself grant tools" in code_ids
 
     # Og den anden vej: de to scopes maa ikke laekke ind i hinanden. Uden dette
     # ville en tekst med BEGGE paastande bestaa testen ovenfor.

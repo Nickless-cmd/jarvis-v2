@@ -2,6 +2,100 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_routine_migration.py`
+_Private quarantine and migrated-source lookups._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `put_quarantine` | `(*, source_kind, source_id_hash, source_reference, classifier_evidence, reason_code, sealed_for=…)` | — | [src](../../../core/runtime/db_routine_migration.py#L7) |
+| function | `get_legacy_routine_id` | `(*, source_kind, source_id)` | — | [src](../../../core/runtime/db_routine_migration.py#L33) |
+| function | `hidden_migrated_source_ids` | `(*, source_kind, source_ids)` | Return only legacy rows covered by applied migration artifacts. | [src](../../../core/runtime/db_routine_migration.py#L43) |
+
+## `core/runtime/db_routine_park.py`
+_Park routine occurrences with uncertain tool effects; never settle them._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_writer` | `()` | — | [src](../../../core/runtime/db_routine_park.py#L8) |
+| function | `has_uncertain_effects` | `(conn, run_id)` | — | [src](../../../core/runtime/db_routine_park.py#L14) |
+| function | `park_uncertain_effects` | `(conn, run_id, *, now=…)` | Caller owns the writer TX. True when uncertain effects exist (run diagnosed, not settled). | [src](../../../core/runtime/db_routine_park.py#L27) |
+| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L43) |
+| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L51) |
+| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L64) |
+| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L89) |
+
+## `core/runtime/db_routine_preferences.py`
+_Owner-scoped routine inbox preferences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `set_inbox_preference` | `(owner_user_id, *, routine_id=…, policy)` | — | [src](../../../core/runtime/db_routine_preferences.py#L6) |
+| function | `get_inbox_preference` | `(owner_user_id, *, routine_id=…)` | — | [src](../../../core/runtime/db_routine_preferences.py#L25) |
+
+## `core/runtime/db_routine_reconciliation.py`
+_Reconcile leased routine runs with their visible execution._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_visible_run_status` | `(visible_run_id)` | Status paa det visible run et rutine-run blev bundet til — eller "". | [src](../../../core/runtime/db_routine_reconciliation.py#L8) |
+| function | `_settle_from_visible` | `(row, *, visible, now)` | Afregn et rutine-run ud fra det visible runs terminale status. | [src](../../../core/runtime/db_routine_reconciliation.py#L26) |
+| function | `bind_session` | `(run_id, *, session_id, holder=…, expected_generation=…)` | Write-once session bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L57) |
+| function | `bind_visible_run` | `(run_id, *, visible_run_id, session_id=…, holder=…, expected_generation=…)` | Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L80) |
+| function | `_writer_connection` | `()` | Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE. | [src](../../../core/runtime/db_routine_reconciliation.py#L107) |
+| function | `reconcile_expired_runs` | `(*, now)` | — | [src](../../../core/runtime/db_routine_reconciliation.py#L114) |
+
+## `core/runtime/db_routine_schema.py`
+_SQLite schema for owner-scoped routine state._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_routine_schema.py#L7) |
+
+## `core/runtime/db_routines.py`
+_SQLite repository for first-class, owner-scoped Routines._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sql_values` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L28) |
+| function | `_now` | `()` | — | [src](../../../core/runtime/db_routines.py#L32) |
+| function | `_id` | `(prefix)` | — | [src](../../../core/runtime/db_routines.py#L36) |
+| function | `_json_bytes` | `(value)` | — | [src](../../../core/runtime/db_routines.py#L40) |
+| function | `_open_json` | `(owner_user_id, blob)` | — | [src](../../../core/runtime/db_routines.py#L44) |
+| function | `_definition_snapshot` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L51) |
+| function | `_routine_values` | `(row, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L71) |
+| function | `get_routine` | `(routine_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L97) |
+| function | `list_routines` | `(*, owner_user_id, include_deleted=…, include_legacy_history=…, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L104) |
+| function | `routine_has_legacy_link` | `(routine_id)` | Har rutinen en oprindelig (legacy) kilde der selv styrer dens tidsplan? | [src](../../../core/runtime/db_routines.py#L132) |
+| function | `list_schedulable_routines` | `()` | Alle AKTIVE rutiner med en tids-trigger — på tværs af ALLE ejere. | [src](../../../core/runtime/db_routines.py#L150) |
+| function | `_dedicated_connect` | `()` | — | [src](../../../core/runtime/db_routines.py#L173) |
+| function | `transition_routine` | `(routine_id, *, to_status, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/runtime/db_routines.py#L178) |
+| function | `update_routine_definition` | `(routine_id, *, expected_version, changes, reactivate=…, expected_status=…, mutation_guard=…)` | Atomically write a new immutable definition version. | [src](../../../core/runtime/db_routines.py#L225) |
+| function | `transfer_ownership` | `(routine_id, *, to_owner_user_id)` | Move a Routine and its entire history to another owner. | [src](../../../core/runtime/db_routines.py#L333) |
+| function | `stop_routine` | `(routine_id, *, expected_version=…)` | Stop a definition and revoke/cancel all unfinished work atomically. | [src](../../../core/runtime/db_routines.py#L458) |
+| function | `create_run` | `(*, routine_id, idempotency_key, trigger_source=…, execution_context=…)` | — | [src](../../../core/runtime/db_routines.py#L493) |
+| function | `get_run` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L538) |
+| function | `list_runs` | `(routine_id, *, decrypt_for=…)` | Rutinens kørsler, ældste først. | [src](../../../core/runtime/db_routines.py#L558) |
+| function | `cancel_run` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L596) |
+| function | `list_stopped_routines` | `(*, before)` | — | [src](../../../core/runtime/db_routines.py#L617) |
+| function | `delete_routine_content` | `(routine_id, *, reason_code=…)` | Erase all private material and retain only a content-free audit tombstone. | [src](../../../core/runtime/db_routines.py#L627) |
+| function | `read_run_events` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L671) |
+| function | `claim_run` | `(run_id, *, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L687) |
+| function | `renew_run_lease` | `(run_id, *, holder, expected_generation, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L717) |
+| function | `release_run_claim` | `(run_id, *, holder, expected_generation)` | Return an unstarted dispatch to the queue without changing occurrence identity. | [src](../../../core/runtime/db_routines.py#L735) |
+| function | `reclaim_run` | `(run_id, *, expected_generation, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L754) |
+| function | `assert_current_run_lease` | `(run_id, *, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L773) |
+| function | `list_active_runs` | `(*, owner_user_id, limit=…)` | Kørsler der er i gang LIGE NU for én ejer — på tværs af alle rutiner. | [src](../../../core/runtime/db_routines.py#L793) |
+| function | `list_origin_sessions` | `(origin, *, limit=…)` | De autonome sessioner for én oprindelse, nyeste først. | [src](../../../core/runtime/db_routines.py#L833) |
+| function | `next_queued_run` | `(exclude=…)` | Den aeldste koersel der ikke er sat til side i denne tick. | [src](../../../core/runtime/db_routines.py#L859) |
+| function | `record_tool_effect_started` | `(*, run_id, call_id, tool_name, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L892) |
+| function | `settle_tool_effect` | `(*, run_id, call_id, expected_generation, succeeded, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L933) |
+| function | `list_open_tool_effects` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L975) |
+| function | `append_run_event` | `(*, run_id, kind, payload, terminal=…, event_id=…, expected_generation=…)` | — | [src](../../../core/runtime/db_routines.py#L1023) |
+| function | `transition_run` | `(run_id, *, to_status, expected_generation=…, result=…, diagnostic_code=…)` | — | [src](../../../core/runtime/db_routines.py#L1056) |
+| function | `complete_run_success` | `(run_id, *, expected_generation, result, delivery_channel, transcript=…)` | Atomically persist success, its terminal event, and private outbox row. | [src](../../../core/runtime/db_routines.py#L1085) |
+| function | `count_runs` | `(routine_id)` | — | [src](../../../core/runtime/db_routines.py#L1174) |
+| function | `run_exists_for_trigger` | `(*, routine_id, idempotency_key)` | — | [src](../../../core/runtime/db_routines.py#L1190) |
+
 ## `core/runtime/db_run_alias.py`
 _Wrapper- og indre run-id for samme tur — den eksisterende relation, gjort varig._
 
@@ -518,12 +612,13 @@ _Persistence for the runtime learning/outcome signal tables._
 | function | `_runtime_learning_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_signals.py#L143) |
 | function | `recent_runtime_action_outcomes` | `(limit=…)` | — | [src](../../../core/runtime/db_runtime_signals.py#L164) |
 | function | `recent_heartbeat_outcome_counts` | `(*, minutes=…)` | Antal udfald pr. status inden for de sidste ``minutes`` minutter. | [src](../../../core/runtime/db_runtime_signals.py#L190) |
-| function | `recent_runtime_learning_signals` | `(limit=…)` | — | [src](../../../core/runtime/db_runtime_signals.py#L221) |
-| function | `record_runtime_action_outcome` | `(*, action_id, decision_mode, decision_reason, decision_score, payload_json, result_status, result_summary, result_json, recorded_at, run_id=…, session_id=…)` | — | [src](../../../core/runtime/db_runtime_signals.py#L246) |
-| function | `record_runtime_learning_signal` | `(*, outcome_id, source_action_id, target_action_id, target_family, target_domain, signal_key, signal_weight, signal_count, metadata_json, recorded_at)` | — | [src](../../../core/runtime/db_runtime_signals.py#L322) |
-| function | `outcome_target` | `(status)` | Et udfalds retning som tal i [0,1]. Ukendt status giver 0.5 (neutral). | [src](../../../core/runtime/db_runtime_signals.py#L416) |
-| function | `load_action_weights` | `(terms=…)` | Laese-vejen: persisterede vaegte pr. term (action_id). | [src](../../../core/runtime/db_runtime_signals.py#L421) |
-| function | `apply_action_weight_update` | `(*, term, outcome_status, recorded_at)` | Skrive-vejen: udfaldet flytter vaegten — UPDATE, ikke INSERT. | [src](../../../core/runtime/db_runtime_signals.py#L451) |
+| function | `count_recent_runtime_action_executions` | `(action_id, *, minutes=…)` | Antal udførelser/forsøg for ``action_id`` inden for de sidste ``minutes`` minutter. | [src](../../../core/runtime/db_runtime_signals.py#L221) |
+| function | `recent_runtime_learning_signals` | `(limit=…)` | — | [src](../../../core/runtime/db_runtime_signals.py#L250) |
+| function | `record_runtime_action_outcome` | `(*, action_id, decision_mode, decision_reason, decision_score, payload_json, result_status, result_summary, result_json, recorded_at, run_id=…, session_id=…)` | — | [src](../../../core/runtime/db_runtime_signals.py#L275) |
+| function | `record_runtime_learning_signal` | `(*, outcome_id, source_action_id, target_action_id, target_family, target_domain, signal_key, signal_weight, signal_count, metadata_json, recorded_at)` | — | [src](../../../core/runtime/db_runtime_signals.py#L351) |
+| function | `outcome_target` | `(status)` | Et udfalds retning som tal i [0,1]. Ukendt status giver 0.5 (neutral). | [src](../../../core/runtime/db_runtime_signals.py#L445) |
+| function | `load_action_weights` | `(terms=…)` | Laese-vejen: persisterede vaegte pr. term (action_id). | [src](../../../core/runtime/db_runtime_signals.py#L450) |
+| function | `apply_action_weight_update` | `(*, term, outcome_status, recorded_at)` | Skrive-vejen: udfaldet flytter vaegten — UPDATE, ikke INSERT. | [src](../../../core/runtime/db_runtime_signals.py#L480) |
 
 ## `core/runtime/db_runtime_tasks.py`
 _Persistence for the `runtime_tasks` table — Jarvis' durable task queue._
@@ -599,21 +694,44 @@ _Persistence for Jarvis' runtime temporal/memory-* signal cluster._
 | function | `_runtime_temperament_tendency_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_temporal_memory_signals.py#L2056) |
 
 ## `core/runtime/db_scheduled_tasks.py`
-_Scheduled tasks — engangs-planlagte opgaver Jarvis skal udføre på et tidspunkt_
+_Scheduled tasks — durable one-shot reminder store with Unified Inbox M2/M3 binding._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_ensure_scheduled_tasks_table` | `(conn)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L22) |
-| function | `_row_get` | `(row, key, default=…)` | Safe column access — returns default if column missing from row. | [src](../../../core/runtime/db_scheduled_tasks.py#L55) |
-| function | `_scheduled_task_from_row` | `(row)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L63) |
-| function | `create_scheduled_task` | `(*, task_id, focus, source=…, run_at, created_at, updated_at, session_id=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L79) |
-| function | `get_scheduled_task` | `(task_id)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L102) |
-| function | `get_due_scheduled_tasks` | `(now_iso)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L111) |
-| function | `mark_scheduled_task_fired` | `(task_id, fired_at, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L125) |
-| function | `mark_scheduled_task_cancelled` | `(task_id, cancelled_at, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L139) |
-| function | `update_scheduled_task` | `(task_id, *, focus=…, run_at=…, updated_at)` | Opdater focus og/eller run_at på en pending task. Returnerer den opdaterede | [src](../../../core/runtime/db_scheduled_tasks.py#L153) |
-| function | `list_scheduled_tasks` | `(limit=…, status=…)` | List scheduled tasks — nyeste ``run_at`` først. | [src](../../../core/runtime/db_scheduled_tasks.py#L179) |
-| function | `count_scheduled_tasks` | `(status=…)` | Count scheduled tasks, optionally filtered by status. Observability helper. | [src](../../../core/runtime/db_scheduled_tasks.py#L215) |
+| function | `_dedicated_connection` | `()` | Dedicated non-pooled connection for writer fences and isolated reads. | [src](../../../core/runtime/db_scheduled_tasks.py#L59) |
+| function | `_ensure_scheduled_tasks_table` | `(conn)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L68) |
+| function | `_row_get` | `(row, key, default=…)` | Safe column access — returns default if column missing from row. | [src](../../../core/runtime/db_scheduled_tasks.py#L130) |
+| function | `_parse_receipts` | `(raw)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L138) |
+| function | `_scheduled_task_from_row` | `(row)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L152) |
+| function | `_is_valid_aware_iso` | `(value)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L200) |
+| function | `is_bound_reminder_row` | `(task)` | Return True iff row carries complete durable M2/M3 home + authority fields. | [src](../../../core/runtime/db_scheduled_tasks.py#L210) |
+| function | `read_scheduled_task_readonly` | `(task_id, conn=…)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L237) |
+| function | `_verify_durable_scope_on_conn` | `(conn, scope, durable_role)` | Re-verify durable user, role, workspace, and session on the active connection. | [src](../../../core/runtime/db_scheduled_tasks.py#L262) |
+| function | `_task_matches_exact_scope` | `(task, scope, durable_role)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L302) |
+| function | `_scope_from_task` | `(task)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L319) |
+| function | `_inspect_inbox_claim_fence` | `(conn, *, owner_id, task_id, occurrence_id=…, inbox_kilde_id=…)` | Pure-SELECT inbox fence lookup scoped strictly to this reminder's keys/task_id. | [src](../../../core/runtime/db_scheduled_tasks.py#L332) |
+| function | `_has_blocking_inbox_claim` | `(rows, now_iso)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L400) |
+| function | `create_scheduled_task` | `(*, task_id, focus, source=…, run_at, created_at, updated_at, session_id=…)` | Legacy compatibility insert (leaves M2/M3 binding fields unset/unbound). | [src](../../../core/runtime/db_scheduled_tasks.py#L424) |
+| function | `create_bound_scheduled_task` | `(*, task_id, focus, source, run_at, expires_at, due_timezone, created_at, updated_at, scope, durable_role, delivery_mode, occurrence_id, authority_ref, lineage, mirror_opt_in=…, max_pending=…)` | Atomically validate scope/dedup/cap and persist an immutable bound reminder. | [src](../../../core/runtime/db_scheduled_tasks.py#L448) |
+| function | `get_scheduled_task` | `(task_id)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L592) |
+| function | `get_due_scheduled_tasks` | `(now_iso)` | DDL-free pure-SELECT poller read of due pending reminders. | [src](../../../core/runtime/db_scheduled_tasks.py#L597) |
+| function | `mark_scheduled_task_registered` | `(task_id, *, occurrence_id, revision, inbox_kilde_id, registered_at, updated_at)` | Fence registration under BEGIN IMMEDIATE with fresh live scope + inbox row proof. | [src](../../../core/runtime/db_scheduled_tasks.py#L616) |
+| function | `reserve_notify_inflight` | `(task_id, *, occurrence_id, revision, now_iso)` | Atomically reserve occurrence-specific notify_inflight before external send. | [src](../../../core/runtime/db_scheduled_tasks.py#L696) |
+| function | `finalize_notify_inflight` | `(task_id, *, occurrence_id, revision, attempt_key, outcome, reason=…, now_iso, max_no_effect_retries=…)` | Finalize notify_inflight under fresh live authority; unknown outcomes park needs_reconcile. | [src](../../../core/runtime/db_scheduled_tasks.py#L760) |
+| function | `mark_scheduled_task_needs_reconcile` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L872) |
+| function | `record_scheduled_task_dispatch_error` | `(task_id, *, occurrence_id, revision, dispatch_state, error, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L904) |
+| function | `mark_scheduled_task_parked` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L936) |
+| function | `mark_scheduled_task_expired` | `(task_id, *, occurrence_id, revision, expired_at, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L973) |
+| function | `update_scheduled_task_mirror_status` | `(task_id, *, mirror_status, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1015) |
+| function | `mark_scheduled_task_fired` | `(task_id, fired_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1036) |
+| function | `mark_scheduled_task_cancelled` | `(task_id, cancelled_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1056) |
+| function | `cancel_bound_scheduled_task` | `(task_id, *, scope, durable_role, cancelled_at)` | Atomically cancel a reminder within exact home/role while enforcing claim fences. | [src](../../../core/runtime/db_scheduled_tasks.py#L1077) |
+| function | `edit_bound_scheduled_task` | `(task_id, *, scope, durable_role, focus=…, run_at=…, expires_at=…, delivery_mode=…, due_timezone=…, updated_at)` | Edit a pending un-registered reminder with explicit revision/authority update. | [src](../../../core/runtime/db_scheduled_tasks.py#L1224) |
+| function | `update_scheduled_task` | `(task_id, *, focus=…, run_at=…, updated_at)` | Legacy compatibility wrapper — delegates to verified scoped revision edit. | [src](../../../core/runtime/db_scheduled_tasks.py#L1401) |
+| function | `list_scheduled_tasks_for_scope` | `(scope, *, limit=…, status=…, statuses=…)` | List bound scheduled tasks strictly for one exact verified Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1425) |
+| function | `count_scheduled_tasks_for_scope` | `(scope, status=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1470) |
+| function | `list_scheduled_tasks` | `(limit=…, status=…)` | List scheduled tasks strictly scoped to the verified current Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1502) |
+| function | `count_scheduled_tasks` | `(status=…)` | Count scheduled tasks, optionally filtered by status. Observability helper. | [src](../../../core/runtime/db_scheduled_tasks.py#L1516) |
 
 ## `core/runtime/db_schema.py`
 _Schema layer for core.runtime.db — init_db + all _ensure_*/_migrate_* helpers._
@@ -861,104 +979,4 @@ _OllamaFreeAPI adapter for PUBLIC-SAFE cheap-lane calls._
 | function | `collapse_messages_to_prompt` | `(messages)` | — | [src](../../../core/runtime/ollamafreeapi_provider.py#L26) |
 | function | `list_ollamafreeapi_models` | `()` | — | [src](../../../core/runtime/ollamafreeapi_provider.py#L39) |
 | function | `call_ollamafreeapi` | `(*, model, messages=…, prompt=…, timeout=…)` | Call OllamaFreeAPI and return an Ollama-compatible response shape. | [src](../../../core/runtime/ollamafreeapi_provider.py#L43) |
-
-## `core/runtime/operational_preference_alignment.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_operational_preference_alignment` | `(*, private_operational_preference, lane_targets)` | — | [src](../../../core/runtime/operational_preference_alignment.py#L4) |
-| function | `_alignment_status` | `(*, preferred_lane, preferred_target)` | — | [src](../../../core/runtime/operational_preference_alignment.py#L49) |
-| function | `_mismatch_reason` | `(*, preferred_lane, preferred_target)` | — | [src](../../../core/runtime/operational_preference_alignment.py#L61) |
-| function | `_recommended_action` | `(*, preferred_lane, preferred_target)` | — | [src](../../../core/runtime/operational_preference_alignment.py#L73) |
-
-## `core/runtime/opmaerksomhed.py`
-_Tilstands-hjernen — ÉN samlet opmærksomhedstilstand pr. arbejdsrum._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_standard_rum` | `()` | — | [src](../../../core/runtime/opmaerksomhed.py#L75) |
-| function | `rum_for_session` | `(session_id)` | Samtalens arbejdsrum. Ustemplede (legacy) samtaler hører til | [src](../../../core/runtime/opmaerksomhed.py#L80) |
-| function | `_noegle` | `(rum)` | — | [src](../../../core/runtime/opmaerksomhed.py#L99) |
-| function | `_laes` | `(rum)` | — | [src](../../../core/runtime/opmaerksomhed.py#L103) |
-| function | `_skriv` | `(rum, punkter)` | — | [src](../../../core/runtime/opmaerksomhed.py#L113) |
-| function | `_friske` | `(punkter, nu)` | — | [src](../../../core/runtime/opmaerksomhed.py#L118) |
-| function | `_titel` | `(session_id)` | — | [src](../../../core/runtime/opmaerksomhed.py#L124) |
-| function | `_noter` | `(*, session_id, run_id, tilstand, tekst=…)` | — | [src](../../../core/runtime/opmaerksomhed.py#L133) |
-| function | `_vurder_afsluttet` | `(log_run_id, indre_run_id, session_id)` | — | [src](../../../core/runtime/opmaerksomhed.py#L145) |
-| function | `noter_afsluttet` | `(log_run_id, indre_run_id, session_id)` | Kaldes fra detached_run når en tur slutter. Vurderes efter samme grace | [src](../../../core/runtime/opmaerksomhed.py#L171) |
-| function | `set` | `(session_id, rum=…)` | Brugeren har åbnet samtalen — dens punkt forsvinder. | [src](../../../core/runtime/opmaerksomhed.py#L184) |
-| function | `glem_session` | `(session_id)` | En ny tur starter — den forrige turs udfald er ikke længere nyheden. | [src](../../../core/runtime/opmaerksomhed.py#L199) |
-| function | `_pynt_navn` | `(navn)` | — | [src](../../../core/runtime/opmaerksomhed.py#L209) |
-| function | `aktivitet` | `(frames)` | Hvad laver han LIGE NU — læst bagfra i runnets egen strøm. | [src](../../../core/runtime/opmaerksomhed.py#L217) |
-| function | `_koerende` | `(rum)` | — | [src](../../../core/runtime/opmaerksomhed.py#L264) |
-| function | `_baggrund` | `()` | Autonome kørsler i gang (sidste halve time — friskheds-vagt mod zombier). | [src](../../../core/runtime/opmaerksomhed.py#L282) |
-| function | `_koe` | `(user_id, is_owner)` | (blokerende punkter, antal i indbakken). | [src](../../../core/runtime/opmaerksomhed.py#L299) |
-| function | `_venter` | `(items)` | — | [src](../../../core/runtime/opmaerksomhed.py#L311) |
-| function | `tilstand_for` | `(*, rum=…, user_id=…, is_owner=…)` | Den samlede tilstand. Rækkefølge: prioritet, så nyeste først. | [src](../../../core/runtime/opmaerksomhed.py#L321) |
-
-## `core/runtime/plugin_graph.py`
-_Afhængighedsgrafen — Fase 9: «plugin boot rejects missing/cyclic dependencies»._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `GrafFejl` | `` | Grafen kan ikke bære arbejde. Rejses kun i streng tilstand. | [src](../../../core/runtime/plugin_graph.py#L48) |
-| class | `Rapport` | `` | Hvad grafen fejler — og hvad den kan, hvis noget. | [src](../../../core/runtime/plugin_graph.py#L53) |
-| method | `Rapport.rask` | `(self)` | — | [src](../../../core/runtime/plugin_graph.py#L66) |
-| method | `Rapport.forklar` | `(self)` | Menneskelæsbart. Hver linje skal kunne handles på uden opslag. | [src](../../../core/runtime/plugin_graph.py#L69) |
-| function | `valider` | `(graf, *, streng=…)` | Find manglende udbydere og cykler, og læg knuderne i en gyldig orden. | [src](../../../core/runtime/plugin_graph.py#L79) |
-| function | `_find_cykler` | `(knuder)` | Dybde-først med tre farver. Hver fundet cyklus returneres som sin sti. | [src](../../../core/runtime/plugin_graph.py#L115) |
-| function | `_toposorter` | `(knuder)` | Kahn. Afhængigheder først, og navne-sorteret inden for hvert lag. | [src](../../../core/runtime/plugin_graph.py#L155) |
-
-## `core/runtime/plugin_lifecycle.py`
-_Ejerskab over registreringer — Fase 9, `RuntimePluginLifecycle`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Post` | `` | Én registrering og vejen tilbage. | [src](../../../core/runtime/plugin_lifecycle.py#L82) |
-| class | `Rapport` | `` | Hvad en afhændelse efterlod. Det er den her der gør nedlukningen ærlig. | [src](../../../core/runtime/plugin_lifecycle.py#L96) |
-| method | `Rapport.ren` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L111) |
-| method | `Rapport.forklar` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L114) |
-| class | `Omfang` | `` | Ejer af et sæt registreringer. Alt lagt heri forsvinder sammen. | [src](../../../core/runtime/plugin_lifecycle.py#L124) |
-| method | `Omfang.__init__` | `(self, navn)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L127) |
-| method | `Omfang.registrer` | `(self, navn, afhaend)` | Læg en post i omfanget. Returnerer dens EGEN afhændelses-vej. | [src](../../../core/runtime/plugin_lifecycle.py#L136) |
-| method | `Omfang._afhaend_en` | `(self, post)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L161) |
-| method | `Omfang.arbejde_startet` | `(self)` | Meld at omfanget har arbejde i gang. Afhændelsen venter på det. | [src](../../../core/runtime/plugin_lifecycle.py#L180) |
-| method | `Omfang.arbejde_slut` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L185) |
-| method | `Omfang.arbejde_i_gang` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L192) |
-| method | `Omfang.antal` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L197) |
-| method | `Omfang.tom` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L202) |
-| method | `Omfang.afhaend` | `(self, frist_s=…)` | Stop tilgang, tøm til fristen, afregistrér i modsat orden. | [src](../../../core/runtime/plugin_lifecycle.py#L207) |
-| class | `Registret` | `` | De levende omfang. Tomme lag ryddes, så registret ikke samler lig. | [src](../../../core/runtime/plugin_lifecycle.py#L284) |
-| method | `Registret.__init__` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L287) |
-| method | `Registret.aabn` | `(self, navn)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L291) |
-| method | `Registret.afhaend` | `(self, navn, frist_s=…)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L299) |
-| method | `Registret.afhaend_alle` | `(self, frist_s=…)` | Luk alt. Nyeste omfang først — samme modsatte orden som inden i ét. | [src](../../../core/runtime/plugin_lifecycle.py#L312) |
-| method | `Registret.ryd_tomme` | `(self)` | Fjern omfang uden poster. Returnerer antallet der blev ryddet. | [src](../../../core/runtime/plugin_lifecycle.py#L318) |
-| method | `Registret.navne` | `(self)` | — | [src](../../../core/runtime/plugin_lifecycle.py#L327) |
-| method | `Registret.status` | `(self)` | Hvad Centralen skal kunne vise. | [src](../../../core/runtime/plugin_lifecycle.py#L331) |
-| function | `koer_nedlukning` | `(trin, *, navn=…)` | Kør en håndholdt nedluknings-liste i DEN GIVNE orden, og rapportér. | [src](../../../core/runtime/plugin_lifecycle.py#L345) |
-
-## `core/runtime/process_lifecycle.py`
-_Lukker processen ned? Ét sted der ejer svaret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `markér_nedlukning` | `(grund=…)` | Sig at processen er på vej ned. Idempotent. | [src](../../../core/runtime/process_lifecycle.py#L46) |
-| function | `lukker_ned` | `()` | Er processen på vej ned? Spørg ved en naturlig grænse, ikke midt i noget. | [src](../../../core/runtime/process_lifecycle.py#L57) |
-| function | `grund` | `()` | — | [src](../../../core/runtime/process_lifecycle.py#L63) |
-| function | `installer_signalvagt` | `()` | Sæt flaget når SIGNALET ankommer — ikke når lifespan når sin shutdown. | [src](../../../core/runtime/process_lifecycle.py#L68) |
-| function | `nulstil_til_test` | `()` | Kun til tests — en proces vender ikke tilbage fra nedlukning. | [src](../../../core/runtime/process_lifecycle.py#L115) |
-
-## `core/runtime/profile_composer.py`
-_Profil-komponisten — Fase 9 i DeepSeek-harness-spec'en._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `EffektivProfil` | `` | Resultatet af en komposition — og det en kørsel gemmer om sig selv. | [src](../../../core/runtime/profile_composer.py#L66) |
-| method | `EffektivProfil.hash` | `(self)` | Hash over det EFFEKTIVE resultat, ikke over navnet. | [src](../../../core/runtime/profile_composer.py#L75) |
-| method | `EffektivProfil.forklar` | `(self)` | Hvad Mission Control skal kunne vise. Exit-kriteriet kræver at | [src](../../../core/runtime/profile_composer.py#L87) |
-| method | `EffektivProfil.haandhaevelse` | `(self)` | Maalt virkelighed for de tre akser i kriterium 7. | [src](../../../core/runtime/profile_composer.py#L108) |
-| method | `EffektivProfil.afvigelser` | `(self)` | Hvor holder virkeligheden ikke hvad profilen lover? | [src](../../../core/runtime/profile_composer.py#L121) |
-| function | `_er_indsnaevring` | `(akse, fra, til)` | Bevæger `til` sig væk fra «mest tilladt» i forhold til `fra`? | [src](../../../core/runtime/profile_composer.py#L139) |
-| function | `komponer` | `(lag, *, navn=…)` | Sæt lagene sammen i rækkefølge. Senere lag vinder — undtagen sikkerhed, | [src](../../../core/runtime/profile_composer.py#L154) |
 

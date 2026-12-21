@@ -507,24 +507,6 @@ def build_visible_stable_prefix(
     workspace_dir = ensure_default_workspace(name=name)
     parts: list[str] = []
 
-    # HVILKET rum prompten bygges i — SKAL stå først, og SKAL være identisk med
-    # live-stien (`build_visible_chat_prompt_assembly`). Målt 22/10-2026:
-    # uden den her divergerer warmer-prefixet fra live ved FØRSTE tegn, og så
-    # rammer en forvarmet cache aldrig den tur den skulle varme op til.
-    # `test_warmer_prefix_is_byte_identical_prefix_of_live` er vagten.
-    _mode_orientation = _visible_mode_orientation_instruction(compact=compact)
-    if _mode_orientation:
-        parts.append(_mode_orientation)
-
-    # TONEN i rummet — samme krav om byte-identitet som orienteringen ovenfor.
-    # Den bygges kun ved scope=chat, så code mode-præfikset er uændret.
-    # Rækkefølgen er målt: live-stien indsætter orienteringen FORREST via
-    # `FORREST_SEKTIONER` og tonen derefter, så her skal tonen følge efter —
-    # ellers indledes warmer-prefikset med «## Tone (chat)» og rammer aldrig.
-    _chat_tone = _visible_chat_tone_instruction(compact=compact)
-    if _chat_tone:
-        parts.append(_chat_tone)
-
     lane = "local" if compact else "visible"
     parts.append(_lane_identity_clause(lane))
 
@@ -608,7 +590,44 @@ def build_visible_stable_prefix(
     except Exception:  # en sektion maa ikke vaelte prompt-bygningen
         pass
 
-    _capability_truth = _visible_capability_truth_instruction(compact=compact)
+    # Mode-teksten ligger EFTER det fælles fundament (flyttet 20/12-2026 fra
+    # FORREST_SEKTIONER, hvor den stod som det allerførste). Mode er ikke
+    # stabilt pr. session: chat-4a444fb110ea432 vekslede chat ↔ code 14 gange
+    # på 29 minutter, og hvert skift divergerede prefixet ved position 0 —
+    # målt 4,6 % hit på det første kald efter skiftet. Her divergerer skiftet
+    # først efter de ~68k tegn der er fælles i begge modes.
+    # Kravet om byte-identitet med live-stien gælder uændret.
+    _mode_orientation = _visible_mode_orientation_instruction(compact=compact)
+    if _mode_orientation:
+        parts.append(_mode_orientation)
+
+    # Tonen — kun chat mode. Bygges kun ved scope=chat, så code mode-præfikset
+    # er uændret. Samme position som `chat_tone` i PRAEFIKS_SEKTIONER.
+    _chat_tone = _visible_chat_tone_instruction(compact=compact)
+    if _chat_tone:
+        parts.append(_chat_tone)
+
+    def _trim_stable(name: str, content: str) -> str:
+        """Klip en budget-sektion til SAMME loft som live-stien.
+
+        Målt 20/12-2026: capability_truth (1.385 tegn) og output_discipline
+        (6.429) oversteg deres budgetlofter (1.200 / 6.000). Live-stien klipper
+        dem via `apply_section_budget`; warmer-stien gjorde det ikke, så
+        prefixet divergerede efter 86.509 tegn og prewarm varmede kun ~2/3.
+        """
+        try:
+            from core.services.attention_budget import apply_section_budget, get_attention_budget
+            profile = "visible_compact" if compact else "visible_full"
+            sb = getattr(get_attention_budget(profile), name)
+            trimmed, _ = apply_section_budget(name=name, content=content, budget=sb)
+            return trimmed or ""
+        except Exception as exc:
+            logger.warning("stable prefix: kunne ikke budget-klippe %s: %s", name, exc)
+            return content
+
+    _capability_truth = _trim_stable(
+        "capability_truth", _visible_capability_truth_instruction(compact=compact) or ""
+    )
     if _capability_truth:
         parts.append(_capability_truth)
 
@@ -627,8 +646,9 @@ def build_visible_stable_prefix(
         _od_scope = str(_ts.current_tool_scope() or "").strip().lower()
     except Exception:
         _od_scope = ""
-    _od_section = _output_discipline_instruction(
-        strength=_od_strength, scope=_od_scope
+    _od_section = _trim_stable(
+        "output_discipline",
+        _output_discipline_instruction(strength=_od_strength, scope=_od_scope) or "",
     )
     if _od_section:
         parts.append(_od_section)
@@ -1406,11 +1426,8 @@ def _build_visible_chat_prompt_assembly_impl(
     #
     # I HALEN, ikke i prefixet: indbakken ændrer sig hver tur, og et skiftende
     # prefix kostede målt 92 % → 26 % cache-hit.
-    try:
-        from core.services.inbox_prompt_section import inbox_prompt_section
-        _awareness_add(0, "indbakke", inbox_prompt_section())
-    except Exception as _e:
-        _sec_err("indbakke", _e)
+    from core.services.inbox_prompt_assembly import add_inbox_attention
+    add_inbox_attention(_awareness_add, _sec_err)
     if current_pull_hint:
         _awareness_add(1, "current pull (inner desire)", current_pull_hint)
     # Indre liv (2026-06-22): protected entity-bearing block — latest inner
@@ -2210,11 +2227,7 @@ def _build_visible_chat_prompt_assembly_impl(
             "initiativ-sektion: tegn=%d", len(_initiativ_tekst or ""))
     except Exception as _e:
         _sec_err("own initiatives", _e)
-    try:
-        from core.services.self_wakeup import self_wakeup_section
-        _awareness_add(12, "fired self-wakeups", self_wakeup_section())
-    except Exception as _e:
-        _sec_err("fired self-wakeups", _e)
+    # self_wakeup attention is included in the scoped inbox projection.
     try:
         from core.services.personality_drift import personality_drift_section
         _awareness_add(45, "personality drift signal", personality_drift_section())
@@ -2369,41 +2382,14 @@ def _build_visible_chat_prompt_assembly_impl(
         _awareness_add(40, "previous turn changelog (ground truth)", previous_turn_changelog_section(session_id))
     except Exception as _e:
         _sec_err("previous turn changelog (ground truth)", _e)
-    try:
-        from core.services.subagent_digest import subagent_digest_section
-        _tail_add("subagent completion digest", subagent_digest_section(session_id))
-    except Exception as _e:
-        _sec_err("subagent completion digest", _e)
+    # subagent_digest attention is included in the scoped inbox projection.
     try:
         from core.services.monitor_streams import monitor_digest_section
         _awareness_add(60, "pinned monitor digest", monitor_digest_section(session_id))
     except Exception as _e:
         _sec_err("pinned monitor digest", _e)
-    try:
-        from core.services.scheduled_tasks import get_scheduled_tasks_state
-        sched_state = get_scheduled_tasks_state()
-        pending = sched_state.get("pending") or []
-        if pending:
-            shown = pending[:5]
-            lines = []
-            for t in shown:
-                run_at = str(t.get("run_at", ""))[:16].replace("T", " ")
-                focus = str(t.get("focus", ""))[:120]
-                lines.append(f"⏰ {run_at}  {focus}")
-            extra = f"  (+{len(pending) - len(shown)} mere)" if len(pending) > len(shown) else ""
-            _awareness_add(70, "upcoming scheduled tasks",
-                "Kommende self-scheduled wake-ups (du har sat dem selv):\n"
-                + "\n".join(lines) + extra)
-    except Exception as _e:
-        _sec_err("upcoming scheduled tasks", _e)
-    try:
-        from core.services.side_tasks import side_tasks_prompt_section
-        # session_id med (3/10-2026): uden den kan afsnittet ikke sige at DENNE
-        # samtale er arbejdet paa opgaven — og saa blev den aldrig lukket.
-        _awareness_add(80, "flagged side-tasks",
-                       side_tasks_prompt_section(session_id))
-    except Exception as _e:
-        _sec_err("flagged side-tasks", _e)
+    # scheduled_tasks attention is included in the scoped inbox projection.
+    # side_tasks attention is included in the scoped inbox projection.
 
     # 2026-05-22 (Claude, Step 2 cache optimisation): temperature field +
     # response-style modifier are per-chat dynamic (they update every turn from
@@ -4349,33 +4335,10 @@ from core.services.prompt_sections.memory_selection import (  # noqa: E402,F401
 
 
 def _visible_chat_rules_instruction(*, workspace_dir: Path) -> str | None:
-    # Bumped from 14/600 to 30/2000 to make room for explicit critical
-    # rules at the top of VISIBLE_CHAT_RULES.md (no inline tool markup,
-    # no promises without action, verify after critical writes,
-    # memory-first). The original budget truncated those rules before
-    # the model saw them — leading to "silent lying" patterns where the
-    # model emitted text-form tool calls or promised actions without
-    # executing them.
-    #
-    # Bumped 30 → 60 (18/10-2026): de 47 arbejdsregler fra Claude-importen
-    # blev målt mod den ÆGTE prompt og kun 2 af dem fandtes der. 45 er derfor
-    # skrevet ind i filen som én destilleret linje hver — målefælder, DB,
-    # deploy, UI. Filen er nu 35 linjer, så loftet på 30 klippede fem regler
-    # væk uden en lyd. `max_chars` er pr. LINJE, ikke total (målt i
-    # _workspace_file_section), så 2000 er rigeligt til én regel.
-    text = _workspace_optional_file_section(
-        workspace_dir / "VISIBLE_CHAT_RULES.md",
-        fallback_path=TEMPLATE_DIR / "VISIBLE_CHAT_RULES.md",
-        label="Visible chat guidance rules",
-        max_lines=60,
-        max_chars=2000,
-    )
-    from core.services.prompt_mode_layout import filter_visible_rules
-    from core.tools.tool_scoping import current_tool_scope
-
-    return filter_visible_rules(
-        text,
-        scope=str(current_tool_scope() or "").strip().lower(),
+    from core.services.inbox_operational_rules import visible_rules_instruction
+    return visible_rules_instruction(
+        workspace_dir=workspace_dir, template_dir=TEMPLATE_DIR,
+        read_section=_workspace_optional_file_section,
     )
 
 

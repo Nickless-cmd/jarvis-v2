@@ -268,73 +268,20 @@ def _book_vaekning(record: dict[str, Any], *, nu: datetime | None = None) -> str
     sekunder = (ts - nu).total_seconds()
     if sekunder <= 0 or sekunder > _vaek_loft_sekunder():
         return ""
-    tid = str(record.get("side_task_id") or "")
-    titel = _kort(str(record.get("title") or ""), 70)
-    sid = str(record.get("arbejds_session") or record.get("session_id") or "").strip()
-    # `_default` er IKKE en samtale — den er `flag`s pladsholder. Blev den
-    # sendt med, pegede vækningen på en session der ikke findes.
-    # Tom ⇒ `pick_wakeup_run_target` resolver ejerens app-samtale.
-    maal_session = sid if sid and sid != "_default" else ""
-    # EN AUTO-SILO ER EN LOGBOG, IKKE EN ADRESSE (13/12-2026). En side-opgave
-    # flagget fra en autonom kørsel arver kørslens `auto-heartbeat-*`; guarden i
-    # `pick_wakeup_run_target` afviser den med vilje, så vækningen fyrede hvert
-    # minut uden at kunne levere (målt på side-f2ca2186a9). Opgaven hører til
-    # hos ejeren: adressér den til ejerens app-samtale (desk) — den samme
-    # resolver som resten af huset bruger. Findes ingen, bliver adressen tom og
-    # posten venter som før. En rigtig samtale (`chat-*`) er uændret.
-    if maal_session.startswith("auto-"):
-        try:
-            from core.identity.owner_resolver import resolve_owner_app_session
-
-            maal_session = str(resolve_owner_app_session() or "").strip()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("side-opgaver: ejer-samtale kunne ikke findes for %s: %s",
-                           tid, exc)
-            maal_session = ""
-    # GENNEM GATEWAYEN (12/11-2026, Bjørn: «lad os tage de 6 kilder med inden
-    # deploy»). Kilden siger «opgaven sover ikke længere»; indbakken vurderer
-    # om der kan vækkes nu. `task_id` følger med, så posten bærer den
-    # forpligtelse vækningen fortsætter — uden den blev et migreret run et nyt
-    # run i stedet for en fortsættelse.
-    try:
-        from core.services.wake_gateway import anmod_om_vaekning
-
-        kv = anmod_om_vaekning(
-            kilde="side_tasks",
-            sag=f"side-opgave:{tid}",
-            tekst=(
-                f"Side-opgaven [{tid}] «{titel}» sover ikke laengere — dens tid er "
-                "inde. Tag den op nu, eller udskyd den igen med "
-                "`snooze_side_task`. Er den ikke laengere relevant, saa afvis den "
-                f"med en grund: dismiss_side_task(side_task_id=\"{tid}\", "
-                "decision=\"dismissed\", reason=\"...\")."),
-            session_id=maal_session,
-            task_id=tid,
-        )
-        if str(kv.get("status") or "") in {"queued", "deduped"}:
-            # Gatewayen ejer posten, ikke en wakeup-række. Returværdien er
-            # postens nøgle, så kalderen kan se HVILKEN vækning der blev
-            # booket — samme kontrakt som før.
-            return str(kv.get("kilde_id") or "")
-        raise RuntimeError(f"wake_gateway afviste: {kv.get('grund') or 'ukendt'}")
-    except Exception as exc:  # noqa: BLE001
-        # INGEN FALLBACK TIL `schedule_self_wakeup` (26/11-2026). Den gamle
-        # nødvej bookede en ægte wakeup med opgavens `task_id`, og så blev
-        # posten ført ind gennem `wakeup_dispatcher` — en kilde der MÅ vække
-        # samtalen. En side-opgave kunne dermed snige sig ind ad den vej
-        # reglen ellers lukker, netop når gatewayen fejlede.
-        #
-        # Bjørn: «chat mode skal kun kunne vækkes af rutiner eller wakeups..
-        # ikk side opgaver». En side-opgave ER ikke en wakeup, uanset hvilken
-        # mekanisme der booker den. Fejler gatewayen, venter opgaven i køen
-        # til næste runde — det er den samme retning som resten af filen:
-        # hellere vente end at gætte.
-        logger.warning(
-            "side-opgaver: gateway fejlede for %s: %s — opgaven venter "
-            "(ingen wakeup-fallback: chat må kun vækkes af rutiner og wakeups)",
-            tid, exc,
-        )
+    tid = str(record.get("side_task_id") or "").strip()
+    if not tid:
         return ""
+    try:
+        from core.services.side_task_inbox_adapter import submit
+        result = submit(tid)
+        from core.services.inbox_binding import decision_for_item
+        if (result.get("status") in {"queued", "deduped"}
+                and decision_for_item(result.get("post") or {}, action="read").allowed):
+            return str(result.get("kilde_id") or "")
+        logger.info("side-opgaver: source %s parked: %s", tid, result.get("grund"))
+    except Exception:
+        logger.warning("side-opgaver: source registration unavailable for %s", tid, exc_info=True)
+    return ""
 
 
 def _ventende_vaekning_ids() -> set[str] | None:
@@ -392,127 +339,10 @@ def reparer_foraeldede_hashes() -> dict[str, Any]:
     return {"status": "ok", "antal": len(aendret), "aendret": aendret}
 
 
-MANDATE_CAPABILITY = "side_task.run"
-
-
-def dispatch_gate(record: dict[str, Any], *, now: float | None = None) -> tuple[bool, str]:
-    """May this task start a run / agent / tool call / wake? Re-verified on EVERY call.
-
-    Tasks without ``mandate_required`` keep the old contract. A task with it
-    needs an authorization that (1) is bound to the CURRENT content hash —
-    an edited payload inherits nothing — and (2) for ``mandate`` kind still
-    verifies against the mandate store right now (revoked/expired/forged
-    mandates fail). Registration, priority, claimant, earlier hand-over or a
-    review are never an authorization.
-    """
-    if not record.get("mandate_required"):
-        return True, ""
-    auth = record.get("authorization")
-    if not isinstance(auth, dict) or not auth:
-        return False, "awaiting_mandate: ingen autorisation — kræver ejer-mandat eller owner-accept"
-    if str(auth.get("content_hash") or "") != content_hash(record.get("title"), record.get("prompt")):
-        return False, "payload ændret efter autorisation — revalidering kræves"
-    kind = str(auth.get("kind") or "")
-    if kind == "owner_accept":
-        if not str(auth.get("accepted_by") or "").strip():
-            return False, "owner-accept uden beslutningstager"
-        return True, ""
-    if kind == "mandate":
-        from core.services import session_mandate
-
-        ok, why = session_mandate.verify_coverage(
-            str(auth.get("mandate_id") or ""), MANDATE_CAPABILITY,
-            session_id=str(auth.get("session_id") or ""), now=now)
-        return (True, "") if ok else (False, f"mandat ugyldigt: {why}")
-    return False, f"ukendt autorisationstype {kind!r}"
-
-
-def _authorize(side_task_id: str, auth: dict[str, Any]) -> dict[str, Any]:
-    with med_laas(_STATE_KEY):
-        items = _load_all()
-        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
-        if found is None:
-            return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
-        if str(found.get("status") or "") in _TERMINALE:
-            return {"status": "error", "error": "opgaven er allerede lukket"}
-        if not found.get("mandate_required"):
-            return {"status": "error", "error": "opgaven kræver ikke autorisation"}
-        auth = {**auth, "content_hash": content_hash(found.get("title"), found.get("prompt")),
-                "authorized_at": datetime.now(UTC).isoformat()}
-        found["authorization"] = auth
-        history = list(found.get("authorization_history") or [])
-        history.append(auth)
-        found["authorization_history"] = history[-20:]
-        found["updated_at"] = auth["authorized_at"]
-        _save_all(items)
-    return {"status": "ok", "side_task_id": side_task_id, "authorization": auth}
-
-
-def authorize_by_mandate(side_task_id: str, *, mandate_id: str, session_id: str = "",
-                         actor: str = "jarvis") -> dict[str, Any]:
-    """Jarvis plans within an existing covering mandate. Verified before it is written."""
-    from core.services import session_mandate
-
-    ok, why = session_mandate.verify_coverage(mandate_id, MANDATE_CAPABILITY, session_id=session_id)
-    if not ok:
-        return {"status": "error", "code": "MANDATE_INVALID", "error": why}
-    return _authorize(side_task_id, {"kind": "mandate", "mandate_id": str(mandate_id),
-                                     "session_id": str(session_id or ""), "decided_by": str(actor)})
-
-
-def authorize_by_owner(side_task_id: str, *, accepted_by: str, role: str) -> dict[str, Any]:
-    """Explicit owner accept of the concrete execution. Needs the verified owner role."""
-    from core.services.nexus_collaboration import er_verificeret_ejer
-
-    if not er_verificeret_ejer(role, accepted_by):
-        return {"status": "error", "code": "NOT_OWNER", "error": "owner-accept kræver verificeret ejer"}
-    return _authorize(side_task_id, {"kind": "owner_accept", "accepted_by": str(accepted_by),
-                                     "decided_by": str(accepted_by)})
-
-
-def accept_handover(side_task_id: str, *, accepted_by: str, approved_hash: str,
-                    title: str, prompt: str, handover_key: str = "") -> dict[str, Any]:
-    """The owner approved an exact proposal version and handed it over: that is an explicit
-    owner accept for the intake task — but only if the task still carries exactly that content."""
-    rec = get(side_task_id)
-    if rec is None or not rec.get("mandate_required"):
-        return {"status": "error", "error": "ingen intake-opgave"}
-    if (rec.get("content_hash") != content_hash(title, prompt)
-            or content_hash(rec.get("title"), rec.get("prompt")) != content_hash(title, prompt)):
-        return {"status": "error", "error": "intake-opgaven har et andet indhold end den godkendte version"}
-    if not str(accepted_by or "").strip():
-        return {"status": "error", "error": "ingen godkender"}
-    out = _authorize(side_task_id, {"kind": "owner_accept", "accepted_by": str(accepted_by),
-                                    "decided_by": str(accepted_by), "approved_hash": str(approved_hash)})
-    if out.get("status") == "ok":
-        with med_laas(_STATE_KEY):
-            items = _load_all()
-            found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
-            if found is not None:
-                found["autonomy_mode"] = "inspect"  # same as the pre-existing hand-over contract
-                if handover_key:
-                    # proposal->task lineage of the approved version; `finding_key` stays the
-                    # intake key so a replay of the same payload still deduplicates.
-                    found["handover_key"] = str(handover_key)[:240]
-                _save_all(items)
-        out["side_task_id"] = side_task_id
-    return out
-
-
-def governance_state(record: dict[str, Any]) -> str:
-    """received/registered/authorized/activated/executed — kept distinct (reviewed/integrated
-    live on the agent assignment, not on the task)."""
-    status = str(record.get("status") or "pending")
-    if status in {"completed"}:
-        return "executed"
-    if status in {"activated", "running"}:
-        return "activated"
-    if status in _TERMINALE:
-        return "closed"
-    ok, _ = dispatch_gate(record)
-    if record.get("mandate_required") and not ok:
-        return "awaiting_mandate"
-    return "authorized" if record.get("mandate_required") else "registered"
+from core.services.side_task_authority import (
+    MANDATE_CAPABILITY, dispatch_gate, _authorize, authorize_by_mandate,
+    authorize_by_owner, accept_handover, governance_state,
+)
 
 
 def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = None,
@@ -634,6 +464,14 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
         if nb:
             record["not_before"] = nb
             record["snoozed_at"] = datetime.now(UTC).isoformat()
+        from core.services.side_task_inbox_adapter import capture_origin
+        origin_proof = capture_origin(owner, origin_session)
+        if origin_proof:
+            record['inbox_origin'] = origin_proof
+            record['owner_user_id'] = origin_proof['scope']['owner_id']
+            record['origin_session_id'] = origin_proof['scope']['session_id']
+            record['session_id'] = origin_proof['scope']['session_id']
+            record['mandate_required'] = True
         items.append(record)
         _save_all(items)
     if nb:
@@ -1562,98 +1400,51 @@ def resolve(side_task_id: str, *, decision: str,
     ``completed`` requires evidence; paused/blocked/failed/dismissed require a
     reason. Session and run links make runtime reconciliation possible.
     """
-    decision = (decision or "").strip().lower()
-    if decision not in _VALID_STATUSES or decision == "pending":
-        return {"status": "error", "error": "unknown side-task decision"}
-    if decision == "completed" and len(str(bevis or "").strip()) < _MIN_BEVIS:
-        return {"status": "error",
-                "error": ("completed kræver et bevis: hvad blev der faktisk gjort "
-                          f"(mindst {_MIN_BEVIS} tegn). Uden det er lukningen en "
-                          "påstand ingen kan efterprøve — kan opgaven ikke løses, "
-                          "afvis den i stedet med en grund.")}
-    if decision == "dismissed" and not str(reason or "").strip():
-        return {"status": "error",
-                "error": ("dismissed kræver en grund — en afvisning uden grund "
-                          "kan ikke efterprøves")}
+    from core.services import side_task_resolution
+
+    decision, arg_error = side_task_resolution.validate_resolve_args(
+        decision, reason=reason, bevis=bevis, min_bevis=_MIN_BEVIS,
+    )
+    if arg_error:
+        return {"status": "error", "error": arg_error}
     with med_laas(_STATE_KEY):
         items = _load_all()
         found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
         if found is None:
             return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
-        old = str(found.get("status") or "pending")
-        if decision in {"queued", "activated", "running"}:
-            gate_ok, gate_why = dispatch_gate(found)
-            if not gate_ok:
-                return {"status": "error", "code": "AWAITING_MANDATE", "error": gate_why}
-        transition_error = validate_transition(old, decision, reason=reason, bevis=bevis)
-        if transition_error:
-            return {"status": "error", "error": transition_error}
-        apply_transition(found, decision, reason=reason, actor=lukket_af)
-        if arbejds_session:
-            found["arbejds_session"] = str(arbejds_session)
-        if arbejds_run_id:
-            found["arbejds_run_id"] = str(arbejds_run_id)
-        if lukket_af:
-            found["lukket_af"] = str(lukket_af)[:60]
-        if decision == "dismissed":
-            found["dismiss_reason"] = str(reason).strip()[:500]
-        if decision == "completed":
-            found["bevis"] = str(bevis).strip()[:1000]
-        gammel_vaekning = ""
-        if decision in _TERMINALE:
-            # A closed task must not retain wakeups or worker ownership.
-            gammel_vaekning = str(found.get("vaekning_id") or "")
-            found.pop("not_before", None)
-            found.pop("vaekning_id", None)
-            found.pop("autonomy_lease_owner", None)
-            found.pop("autonomy_lease_until", None)
-            found.pop("autonomy_retry_after", None)
-        elif decision in {"paused", "blocked", "failed", "queued"}:
-            found.pop("autonomy_lease_owner", None)
-            found.pop("autonomy_lease_until", None)
+        applied = side_task_resolution.apply_resolve_in_lock(
+            found, decision, dispatch_gate_fn=dispatch_gate,
+            arbejds_session=arbejds_session, arbejds_run_id=arbejds_run_id,
+            lukket_af=lukket_af, reason=reason, bevis=bevis,
+        )
+        if applied.get("status") != "ok":
+            return applied
+        gammel_vaekning = str(applied.get("gammel_vaekning") or "")
         _save_all(items)
-    if gammel_vaekning:
-        _annuller_vaekning_id(gammel_vaekning)
+    inbox_out = side_task_resolution.finalize_terminal_effects(
+        side_task_id, decision,
+        gammel_vaekning=gammel_vaekning,
+        bevis=str(bevis or "").strip(), reason=str(reason or "").strip(),
+        cancel_wakeup_fn=_annuller_vaekning_id,
+        close_inbox_fn=_luk_indbakke_poster,
+    )
     result: dict[str, Any] = {"status": "ok", "side_task_id": side_task_id,
                               "new_status": decision}
-    if decision in _TERMINALE:
-        result["inbox"] = _luk_indbakke_poster(
-            side_task_id, decision,
-            bevis=str(bevis or "").strip(), reason=str(reason or "").strip(),
-        )
-        try:
-            from core.services import nexus_response_gate
-
-            nexus_response_gate.dispatch_proposal_notifications(side_task_id=side_task_id)
-        except Exception:  # noqa: BLE001 — reconcile retries from durable side_tasks + nexus_proposals
-            logger.warning("side_tasks: nexus outcome-melding udskudt til reconcile for %s", side_task_id, exc_info=True)
+    if inbox_out is not None:
+        result["inbox"] = inbox_out
     return result
 
 
 def _luk_indbakke_poster(side_task_id: str, decision: str, *,
-                         bevis: str, reason: str) -> dict[str, Any]:
+                         bevis: str, reason: str,
+                         owner_id: str = "",
+                         allowed_session_id: str | None = None) -> dict[str, Any]:
     """Luk indbakke-poster der handler om DENNE terminale sideopgave.
 
-    Målt 8/11-2026: post 10342 («stadig åben efter 3 autonome forsøg») stod
-    `aaben` 3 minutter efter at `side-61032568a1` var lukket med bevis, og
-    post 10348 på samme måde. Posten skrives af `_report_exhausted` med
-    `kilde_id = background-side-task-<id>`, men intet i lukke-stien kendte
-    den — så indbakken blev ved med at sige «stadig åben» om færdigt arbejde.
-
-    Der kan være flere poster pr. sideopgave: en lukket post får en ny
-    generation (`background-side-task-<id>-<generation>`, se
-    `report_background_outcome`). Derfor lukkes både det nøjagtige id og alle
-    `<id>-…`-poster, men kun dem der stadig er åbne.
-
-    En sovende sideopgave har desuden en gateway-post med id
-    `vaek-side-opgave:<id>`. Den har med vilje ingen chat-adresse og kan derfor
-    ikke forbruges af idle-wakeren. Når opgaven er terminal, er den post også
-    afgjort og lukkes her; andre sideopgavers wakeup-poster røres ikke.
-
-    Lukningen går gennem `db_inbox.afgoer` (den samme som `inbox_state` bruger),
-    og `afgjort_grund` peger på beviset/grunden. Fejl SLUGES IKKE: de returneres
-    i `fejl` og logges, for en post der ikke kan lukkes er en post der bliver
-    ved med at lyve. Sideopgavens egen lukning står fast — den er allerede gemt.
+    Når ``allowed_session_id`` angives (fra den bundne indbakke-beslutning),
+    røres kun denne ejers ikke-bundne rækker i samme session (eller eksplicit
+    session-løse ``vaek-side-opgave:<id>``-poster for netop denne opgave) —
+    aldrig et andet hjems poster eller bundne rækker.
     """
     out: dict[str, Any] = {"lukket": [], "fejl": []}
     try:
@@ -1661,7 +1452,11 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
         from core.services import background_attention
         from core.services.wake_gateway import vaekning_kilde_id
 
-        owner = background_attention._owner_user_id()
+        explicit_owner = str(owner_id or "").strip()
+        if allowed_session_id is not None:
+            owner = explicit_owner
+        else:
+            owner = explicit_owner or background_attention._owner_user_id()
         if not owner:
             out["fejl"].append("ingen ejer — indbakke-poster kunne ikke slås op")
             logger.error("side_task %s lukket, men ejer mangler: indbakke-poster urørt",
@@ -1676,6 +1471,12 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
             ny_status = db_inbox.STATUS_DROP
             grund = f"sideopgave {side_task_id} afvist: {reason}"[:500]
         for post in db_inbox.liste(bruger_id=owner, kun_aabne=True, maks=5000):
+            if allowed_session_id is not None:
+                if int(post.get("binding_version") or 0) >= 1:
+                    continue
+                post_session = str(post.get("session_id") or "").strip()
+                if post_session and post_session != allowed_session_id:
+                    continue
             kilde_id = str(post.get("kilde_id") or "")
             kildetype = str(post.get("kildetype") or "")
             er_background = (

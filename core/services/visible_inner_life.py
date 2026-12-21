@@ -399,8 +399,9 @@ def _continuity_line() -> Optional[str]:
                     "ORDER BY created_at DESC LIMIT 1"
                 ).fetchone()
                 if row and row[0]:
-                    carry = str(row[0])[:80]
-                    parts.append(f"bærer: {carry}")
+                    carry = _truncate_clean(str(row[0]), 80)
+                    if carry:
+                        parts.append(f"bærer: {carry}")
         except Exception:
             logger.debug("inner-life: carry read failed", exc_info=True)
         if not parts:

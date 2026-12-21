@@ -575,6 +575,214 @@ def _release_ghost(wt: dict[str, Any], t: datetime) -> bool:
     return True
 
 
+def _cleanup_vanished_decided(wt: dict[str, Any]) -> None:
+    """Ryd rester efter en afgjort worktree hvis mappe allerede er vaek fra disken.
+
+    Maalt 21/12-2026: ``sweep()`` markerede forsvundne ``decided``-raekker som
+    ``removed`` uden at fjerne søster-``.gitdir``, tom ``agent-<hash>/``-mappe,
+    ``refs/agent-work/<asg>`` eller den tilhoerende ``agent/<asg>``-gren — det
+    efterlod 104 foraeldreloese ``.gitdir``-mapper paa disken. Kører kun naar
+    stien matcher den kanoniske ``<rod>/<agent>/<assignment>`` under worktree-roden.
+    """
+    root = worktree_root()
+    expected = str(root / wt["agent_id"] / wt["assignment_id"])
+    if os.path.realpath(wt["path"]) != os.path.realpath(expected) or not g.path_is_inside(wt["path"], str(root)):
+        logger.warning("vanished-decided oprydning afvist: %s peger paa %s", wt["worktree_id"], wt["path"])
+        return
+    repo = str(wt.get("repo_path") or "")
+    if repo and os.path.isdir(repo):
+        try:
+            agd.remove(repo, wt["path"])
+        except Exception:  # noqa: BLE001 — best-effort oprydning maa ikke blokere status-lukning
+            logger.debug("kunne ikke fjerne gitdir for forsvundet worktree %s", wt["worktree_id"], exc_info=True)
+        try:
+            g.run_git(["worktree", "prune"], cwd=repo, check=False)
+            branch = str(wt.get("branch") or "")
+            if branch.startswith("agent/"):
+                g.run_git(["branch", "-D", branch], cwd=repo, check=False)
+        except Exception:  # noqa: BLE001 — best-effort git-oprydning
+            logger.debug("kunne ikke prunere git-metadata for %s", wt["worktree_id"], exc_info=True)
+    _prune_empty_parent(wt["path"])
+
+
+def _refs_all_merged_in_repo(repo: str, gitdir: str) -> bool:
+    """Sandt KUN hvis hver eneste ref i ``gitdir`` er ancestor af ``main`` eller ``HEAD`` i ``repo``."""
+    if not repo or not os.path.isdir(repo) or not os.path.isdir(gitdir):
+        return False
+    try:
+        proc = g.run_git(["--git-dir", gitdir, "for-each-ref", "--format=%(objectname)"], cwd=repo, check=False)
+        if proc.returncode != 0:
+            return False
+        shas = [line.strip() for line in proc.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
+        for sha in shas:
+            merged = any(
+                g.run_git(["merge-base", "--is-ancestor", sha, ref], cwd=repo, check=False).returncode == 0
+                for ref in ("main", "HEAD")
+            )
+            if not merged:
+                return False
+        return True
+    except Exception:  # noqa: BLE001 — tvivl betyder bevar
+        return False
+
+
+def _repo_for_orphan_worktree(path: str, known_repos: list[str]) -> str:
+    """Find det tilhoerende hovedrepo for en foraeldreloes worktree- eller .gitdir-sti."""
+    git_file = os.path.join(path, ".git")
+    if os.path.isfile(git_file):
+        try:
+            first = Path(git_file).read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:  # .git-filen kan være forsvundet eller ulæselig — fald tilbage på kendte repoer
+            first = ""
+        if first.startswith("gitdir:"):
+            raw = first.split(":", 1)[1].strip()
+            target = Path(raw) if os.path.isabs(raw) else (Path(path) / raw)
+            common_file = target / "commondir"
+            if common_file.is_file():
+                try:
+                    common_rel = common_file.read_text(encoding="utf-8", errors="replace").strip()
+                except OSError:  # commondir kan være ulæselig — fald tilbage på kendte repoer
+                    common_rel = ""
+                if common_rel:
+                    common_dir = (target / common_rel).resolve()
+                    if common_dir.name == ".git" and common_dir.parent.is_dir():
+                        return str(common_dir.parent)
+    for repo in known_repos:
+        if repo and os.path.isdir(repo):
+            return repo
+    return ""
+
+
+def prune_orphan_worktrees(
+    *,
+    now: datetime | None = None,
+    min_age: timedelta = timedelta(hours=24),
+) -> dict[str, list[str]]:
+    """Ryd foraeldreloese rester under ``worktree_root()`` uden aktiv DB-holding.
+
+    Fail-closed oprydning for tre affaldsklasser som ``sweep()`` ikke ser naar DB-raekken
+    allerede er lukket eller mangler:
+
+    1. Foraeldreloese ``*.gitdir``-soestermapper hvor worktree-mappen er vaek, ingen ``HOLDING``-raekke
+       peger paa den, og alle refs i ``.gitdir`` beviseligt ligger i ``main``/``HEAD``.
+    2. Foraeldreloese worktree-mapper under ``worktree_root()`` uden ``HOLDING``-raekke, aeldre end
+       ``min_age``, helt rene (``git status --porcelain`` tom), med ``HEAD`` i ``main``/``HEAD`` og
+       uden umergede ``.gitdir``-refs.
+    3. Tomme ``agent-<hash>/``-skalmapper direkte under ``worktree_root()``.
+
+    Roerer ALDRIG stier der er i ``HOLDING`` i databasen, dirty worktrees, eller unmergede commits.
+    """
+    t = now or datetime.now(UTC)
+    out: dict[str, list[str]] = {
+        "worktrees_removed": [],
+        "gitdirs_removed": [],
+        "empty_dirs_removed": [],
+        "skipped_unmerged": [],
+    }
+    root = worktree_root()
+    if not root.is_dir():
+        return out
+    conn = _conn()
+    holding_rows = conn.execute(
+        f"SELECT path, repo_path FROM agent_worktrees WHERE status IN ({','.join('?' * len(HOLDING))})",
+        HOLDING,
+    ).fetchall()
+    held_paths = {os.path.realpath(str(r["path"])) for r in holding_rows if r["path"]}
+    known_repos = list(dict.fromkeys(
+        str(r["repo_path"])
+        for r in conn.execute("SELECT DISTINCT repo_path FROM agent_worktrees WHERE repo_path != ''").fetchall()
+        if r["repo_path"] and os.path.isdir(str(r["repo_path"]))
+    ))
+    min_age_s = max(0.0, min_age.total_seconds())
+    now_ts = t.timestamp()
+
+    for agent_dir in sorted(root.iterdir()):
+        if not agent_dir.is_dir() or agent_dir.is_symlink():
+            continue
+        for child in sorted(agent_dir.iterdir()):
+            child_str = str(child)
+            if child_str.endswith(".gitdir"):
+                base = child_str[:-len(".gitdir")]
+                if os.path.realpath(base) in held_paths or os.path.exists(base):
+                    continue
+                try:
+                    age_s = now_ts - child.stat().st_mtime
+                except OSError:  # forsvandt undervejs — spring over
+                    continue
+                if age_s < min_age_s:
+                    continue
+                repo = _repo_for_orphan_worktree(base, known_repos)
+                if not repo or not _refs_all_merged_in_repo(repo, child_str):
+                    out["skipped_unmerged"].append(child_str)
+                    continue
+                shutil.rmtree(child_str, ignore_errors=True)
+                asg_name = os.path.basename(base.rstrip("/"))
+                try:
+                    ref = agd.work_ref(asg_name)
+                    if g.ref_exists(repo, ref):
+                        tip = g.run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=repo).stdout.decode().strip()
+                        if any(g.run_git(["merge-base", "--is-ancestor", tip, r], cwd=repo, check=False).returncode == 0
+                               for r in ("main", "HEAD")):
+                            g.run_git(["update-ref", "-d", ref], cwd=repo, check=False)
+                except Exception:  # noqa: BLE001
+                    logger.debug("kunne ikke fjerne merged agent-work ref for %s", asg_name, exc_info=True)
+                out["gitdirs_removed"].append(child_str)
+            elif child.is_dir() and not child.is_symlink():
+                if os.path.realpath(child_str) in held_paths:
+                    continue
+                try:
+                    age_s = now_ts - child.stat().st_mtime
+                except OSError:  # forsvandt undervejs — spring over
+                    continue
+                if age_s < min_age_s:
+                    continue
+                repo = _repo_for_orphan_worktree(child_str, known_repos)
+                if not repo or not os.path.isfile(os.path.join(child_str, ".git")):
+                    continue
+                try:
+                    st = g.run_git(["status", "--porcelain"], cwd=child_str, check=False)
+                    if st.returncode != 0 or st.stdout.strip():
+                        out["skipped_unmerged"].append(child_str)
+                        continue
+                    head = g.current_head(child_str)
+                    merged = any(
+                        g.run_git(["merge-base", "--is-ancestor", head, ref], cwd=repo, check=False).returncode == 0
+                        for ref in ("main", "HEAD")
+                    )
+                    if not merged:
+                        out["skipped_unmerged"].append(child_str)
+                        continue
+                    gd = agd.gitdir_path(child_str)
+                    if os.path.isdir(gd) and not _refs_all_merged_in_repo(repo, gd):
+                        out["skipped_unmerged"].append(child_str)
+                        continue
+                    branch_out = g.run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=child_str, check=False)
+                    branch = branch_out.stdout.decode("utf-8", "replace").strip() if branch_out.returncode == 0 else ""
+                    g.run_git(["worktree", "remove", "--force", child_str], cwd=repo, check=False)
+                    if os.path.lexists(child_str):
+                        shutil.rmtree(child_str, ignore_errors=True)
+                    g.run_git(["worktree", "prune"], cwd=repo, check=False)
+                    if branch.startswith("agent/"):
+                        g.run_git(["branch", "-d", branch], cwd=repo, check=False)
+                    agd.remove(repo, child_str)
+                    out["worktrees_removed"].append(child_str)
+                except Exception:  # noqa: BLE001 — tvivl betyder bevar
+                    logger.debug("orphan worktree-tjek fejlede for %s", child_str, exc_info=True)
+                    out["skipped_unmerged"].append(child_str)
+        try:
+            empty = not any(agent_dir.iterdir())
+        except OSError:  # kataloget kan være fjernet undervejs
+            empty = False
+        if empty:
+            try:
+                agent_dir.rmdir()
+            except OSError:  # ikke tom eller allerede fjernet — intet at rydde
+                pass
+            else:
+                out["empty_dirs_removed"].append(str(agent_dir))
+    return out
+
+
 def drift_report() -> dict[str, Any]:
     """Skrivebeskyttet vagt: poster der holder kvote (HOLDING) men hvis sti ikke findes paa disken."""
     ghosts = []
@@ -626,6 +834,7 @@ def sweep(*, now: datetime | None = None) -> dict[str, list[str]]:
             # 4 ``retained`` = 24/24 med 0 mapper paa disk, og al skrivende uddelegering var
             # blokeret af en bogholderifejl frem for af kapacitet.
             if not os.path.isdir(wt["path"]):
+                _cleanup_vanished_decided(wt)
                 _set(wid, status="removed", closed_at=_iso(t),
                      last_error="worktree var allerede væk fra disken ved retention")
                 out["removed"].append(wid)

@@ -12,6 +12,10 @@ En mock på den brækkede søm kan ikke se fejlen.
 
 Disse tests binder producentens faktiske argumenter mod forbrugerens
 virkelige signatur — og kræver at tilladelsen følger med hele vejen.
+
+Rev3: `_start_run` kræver et durabelt `admission_claim` i postens verificerede
+hjem-session (`scope.session_id`), afviser silo-/fremmed-sessioner og fører
+altid `scope.session_id` videre som både `session_id` og `permission_session`.
 """
 from __future__ import annotations
 
@@ -20,6 +24,8 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+
+from tests.inbox_admission_support import register, world  # noqa: F401
 
 
 def _recorder(spor: dict):
@@ -39,11 +45,13 @@ def _reservation(session_id: str):
 
 
 @pytest.fixture
-def vaekker(monkeypatch):
-    """Vækkeren med en attrap for starteren og for reservationen."""
+def vaekker(world, monkeypatch):
+    """Vækkeren med ægte rev3-admission-verden samt attrap for starter og reservation."""
+    from core.runtime import db_inbox_admission as claims
     from core.services import inbox_idle_waker as w
     from core.services import visible_autonomous_run as var
 
+    _, _, _, a_sid, _, _, add = world
     spor: dict = {}
     original = var.start_autonomous_run
     monkeypatch.setattr(var, "start_autonomous_run", _recorder(spor))
@@ -51,7 +59,14 @@ def vaekker(monkeypatch):
         "core.services.background_start_reservation.reserve_background_start",
         _reservation,
     )
-    return w, original, spor
+
+    def book(occurrence: str = "1"):
+        auth = add(occurrence=occurrence)
+        post = register(world, auth)["post"]
+        claim = claims.claim_item(post)["claim"]
+        return post, claim, a_sid
+
+    return w, original, spor, book
 
 
 def test_vaekkerens_kald_passer_til_starterens_signatur(vaekker):
@@ -60,15 +75,19 @@ def test_vaekkerens_kald_passer_til_starterens_signatur(vaekker):
     Testen kalder den RIGTIGE `_start_run`, fanger hvad den sender, og binder
     det mod den RIGTIGE signatur. Det er bindingen der fejlede i drift.
     """
-    w, original, spor = vaekker
+    w, original, spor, book = vaekker
+    post, claim, sid = book()
 
+    # Rev3: `_start_run` kræver verificeret ejer/session + durabelt `admission_claim`.
     assert w._start_run(
         "GØR DET",
-        session_id="chat-1",
-        user_id="",
+        session_id=sid,
+        user_id="owner",
         task_id="",
-        permission_session="chat-1",
+        permission_session=sid,
         origin="inbox",
+        kilde_id=post["kilde_id"],
+        admission_claim=claim,
     ) is True
 
     # Ingen TypeError → argumenterne binder. Det er hele pointen.
@@ -85,23 +104,52 @@ def test_vaekkerens_kald_passer_til_starterens_signatur(vaekker):
 
 
 def test_tilladelsessamtalen_naar_starteren(vaekker):
-    """Postens `permission_session` må ikke tabe på vejen.
+    """Postens `permission_session` må ikke tabes på vejen.
 
-    Tabte den, faldt runnet tilbage til silo-niveauet og rejste et
-    godkendelses-kort midt i et run brugeren havde sat til fuld adgang.
+    Rev3-ændring: separate silo-sessioner (`auto-inbox-...`) er forbudt i
+    exact-home admission. `_start_run` afviser mismatch mellem `session_id`/
+    `permission_session` og postens verificerede hjem (`scope.session_id`), og
+    sender altid `scope.session_id` videre som både `session_id` og
+    `permission_session` — også når kalderen udelader `permission_session`.
     """
-    w, _original, spor = vaekker
+    w, _original, spor, book = vaekker
+    post, claim, sid = book()
 
-    w._start_run(
+    # Silo-session eller fremmed `permission_session` afvises før start.
+    assert w._start_run(
         "GØR DET",
         session_id="auto-inbox-20261112",
-        user_id="",
-        permission_session="chat-1",
+        user_id="owner",
+        permission_session=sid,
         origin="inbox",
-    )
+        kilde_id=post["kilde_id"],
+        admission_claim=claim,
+    ) is False
+    assert w._start_run(
+        "GØR DET",
+        session_id=sid,
+        user_id="owner",
+        permission_session="foreign-session",
+        origin="inbox",
+        kilde_id=post["kilde_id"],
+        admission_claim=claim,
+    ) is False
+    assert spor == {}
 
-    assert spor["kwargs"]["permission_session"] == "chat-1"
-    assert spor["kwargs"]["session_id"] == "auto-inbox-20261112"
+    # Gyldigt exact-home claim: `permission_session` afledes fra verificeret
+    # scope og når starteren sammen med `session_id`.
+    assert w._start_run(
+        "GØR DET",
+        session_id=sid,
+        user_id="owner",
+        permission_session="",
+        origin="inbox",
+        kilde_id=post["kilde_id"],
+        admission_claim=claim,
+    ) is True
+
+    assert spor["kwargs"]["permission_session"] == sid
+    assert spor["kwargs"]["session_id"] == sid
 
 
 def test_continuation_baerer_samtalens_tilladelse(monkeypatch):

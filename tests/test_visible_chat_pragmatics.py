@@ -157,7 +157,8 @@ def test_explicit_profile_is_an_active_default_and_recognizes_text_emoticon(monk
     with tool_scope("chat"):
         tail = build_chat_mode_dynamic_tail("", message="Det er jo komisk :'D", session_id="s")
 
-    assert "regulerer den fælles kerne op eller ned" in tail
+    assert "Brugerens eksplicitte svarpræferencer er bindende ved genereringen" in tail
+    assert "går foran generelle stilstandarder" in tail
     assert "mærkbart legende" in tail
     assert "hver overskrift i et flerleddet svar bærer en relevant emoji" in tail
     assert "emoji/emotikon i denne tur" in tail

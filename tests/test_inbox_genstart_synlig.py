@@ -84,7 +84,7 @@ class TestGenstartProjiceres:
                              status=db_inbox.STATUS_AABEN,
                              beskrivelse="API'et er genstartet"))
 
-        v = inbox_view.byg_indbakke(BRUGER)
+        v = inbox_view._byg_indbakke_ren(BRUGER)
 
         assert v["status"] == "ok"
         assert len(v["genstarter"]) == 1
@@ -99,7 +99,7 @@ class TestGenstartProjiceres:
         lager.append(_raekke("genstart-chat-abc", kildetype="genstart",
                              status=db_inbox.STATUS_AABEN))
 
-        v = inbox_view.byg_indbakke(BRUGER)
+        v = inbox_view._byg_indbakke_ren(BRUGER)
 
         assert v["venter_paa_dig"] == []
         assert len(v["genstarter"]) == 1
@@ -109,7 +109,7 @@ class TestGenstartProjiceres:
         lager.append(_raekke("genstart-chat-abc", kildetype="genstart",
                              status=db_inbox.STATUS_AABEN))
 
-        v = inbox_view.byg_indbakke(BRUGER)
+        v = inbox_view._byg_indbakke_ren(BRUGER)
 
         assert v["genstarter"][0]["kraever_handling"] is False
 
@@ -117,7 +117,7 @@ class TestGenstartProjiceres:
         lager.append(_raekke("genstart-chat-abc", kildetype="genstart",
                              status="done"))
 
-        v = inbox_view.byg_indbakke(BRUGER)
+        v = inbox_view._byg_indbakke_ren(BRUGER)
 
         assert v["genstarter"] == []
 

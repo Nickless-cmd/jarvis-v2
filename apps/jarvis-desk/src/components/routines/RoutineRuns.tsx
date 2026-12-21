@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Loader2 } from 'lucide-react'
-import type { ApiConfig } from '../../lib/api'
+import { getSession, type ApiConfig } from '../../lib/api'
 import { MarkdownRenderer } from '../rich/MarkdownRenderer'
 import {
   getRoutineRun, listOriginSessions, listRoutineEvents, listRoutineRuns,
@@ -31,7 +31,7 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
   instruction?: string
   /** Åbner en oprindelses-session. En system-rutine har ingen kørsler, så
    *  dens indhold kan kun ses ved at åbne sessionen (15/11-2026). */
-  onOpenSession?: (sessionId: string) => void
+  onOpenSession?: (sessionId: string, mode: 'chat' | 'code') => void
 }) {
   const [runs, setRuns] = useState<RoutineRun[] | null>(null)
   const [originSessioner, setOriginSessioner] = useState<{ session_id: string; title: string; updated_at: string }[] | null>(null)
@@ -55,6 +55,18 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
       .catch(() => { if (alive) setOriginSessioner([]) })
     return () => { alive = false }
   }, [config, routineId])
+
+  const openSession = async (sessionId: string) => {
+    try {
+      const { session } = await getSession(config, sessionId)
+      if (session.id !== sessionId || (session.kind !== 'chat' && session.kind !== 'code')) {
+        throw new Error('Samtalens mode kunne ikke verificeres')
+      }
+      onOpenSession?.(sessionId, session.kind)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Kunne ikke åbne samtalen')
+    }
+  }
 
   const open = (runId: string) => {
     const request = ++eventRequest.current
@@ -97,7 +109,7 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
               key={session.session_id}
               type="button"
               className="routine-run-row"
-              onClick={() => onOpenSession?.(session.session_id)}
+              onClick={() => { void openSession(session.session_id) }}
             >
               <ChevronRight size={14} />
               <span className="routine-origin-titel">{session.title || session.session_id}</span>

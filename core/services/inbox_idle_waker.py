@@ -1,45 +1,8 @@
-"""Indbakken skal kunne VÆKKE — ikke kun gate.
+"""One automatic user-turn boundary: verified exact-home inbox admissions.
 
-Bjørn 10/10-2026: «skal inbox kunne vække dig, på den hvis du ikk er i et
-aktivt run?»
-
-## Hullet (målt 10/10-2026)
-
-`inbox_gate` blokerer kun mutationer INDE i et aktivt run. Intet starter et run
-fordi en post findes. En `kraever_handling=1`-post uden dispatcher ventede
-derfor til næste heartbeat eller Bjørns næste besked — og kun `wakeup`-typen
-havde både en indbakke-række OG en dispatcher der starter et run.
-
-En forpligtelse der kræver handling bør ikke kunne stå og vente på at nogen
-tilfældigvis kører.
-
-## Vækkeren er bevidst KONSERVATIV
-
-  * **Kun gatende poster** — plus én eksplicit tredje klasse. `kraever_handling`
-    + verificeret ejer er samme kandidat-regel som `inbox_gate` bruger: en
-    informerende post må ikke starte et run. Dertil `KAN_DISPATCHES_KILDETYPER`
-    (13/10-2026): en post der MÅ starte et run men ALDRIG må nægte en mutation
-    — og kun når kilden selv melder den moden (`_er_moden`).
-  * **Kun når INTET kører.** Guarden er `wakeup_dispatcher._active_turn_blocks`
-    — genbrugt, ikke kopieret. To definitioner af «nogen taler nu» er præcis den
-    drift der gav fire fejl i dette spor.
-  * **Én vækning pr. post.** Ellers bliver hver poll-runde et nyt run, og det
-    er en kæde der skriver i Bjørns chat. Sporet skrives i postens
-    `sidste_vaekning_tur` FØR run'et startes.
-  * **Self-safe.** Enhver fejl → ingen vækning, aldrig en væltet poller.
-
-## Vækkeren har sit EGET spor (rettet 10/10-2026, målt i drift)
-
-Første udgave skrev sit spor i `sidste_paamindelse_tur` — det felt `inbox_gate`
-også skriver sit run-id i når den nægter en mutation. Målt i drift: med gatens
-spor sat gav `kandidater()` **0** og `{'vaekket': 0, 'aarsag':
-'ingen_kandidater'}`; nulstillede man sporet, gav den **1** og `vaekket: 1`.
-Kun sporet skilte.
-
-Konsekvensen var skarp: enhver post der havde fået bare én gate-påmindelse
-kunne ALDRIG vække — og det er præcis de poster vækkeren findes for. Den var
-virkningsløs for sit eget formål. Nu læser og skriver den `sidste_vaekning_tur`
-via `db_inbox.noter_vaekning`/`nulstil_vaekning`, og gatens felt er urørt.
+Source adapters own booking/origin evidence. Durable claims/version epochs
+fence starts and completion; ambiguous starts stay reserved for reconciliation.
+Interactive sends and technical same-run recovery do not enter this boundary.
 """
 from __future__ import annotations
 
@@ -348,99 +311,42 @@ def _peer_vaek_session() -> str:
 
 
 def _maal_session(post: dict[str, Any]) -> str:
-    """Hvilken SAMTALE hører denne post til?
-
-    Vækkeren startede indtil 14/10-2026 et run i `auto-autonomous` for ALLE
-    gatende poster: `_dispatch_tekst` gav `session=None`, og
-    `normalize_origin("inbox")` kollapser ukendte navne til «autonomous».
-    Resultatet var et run i en session ingen læser — Bjørn: «de bør vække den
-    session de høre til».
-
-    Rækkefølgen er den SAMME som wakeup-dispatcheren bruger
-    (`pick_wakeup_run_target`) — ikke en kopi. To definitioner af «hvor skal
-    dette lande» driver fra hinanden, og så bliver den ene stille virkningsløs:
-
-      1. Vækningens egen samtale (en wakeup bærer sin session i recorden).
-      2. Postens egen adresse (`session_id` skrevet ved bookingen).
-      3. Tom streng ⇒ INGEN vækning. Et run uden en samtale er præcis den
-         silo vi fjerner; posten venter hellere til næste runde.
-
-    INGEN GÆT (17/11-2026). Her stod før «ejerens app-samtale — resolvert»,
-    altså den samme fallback som dispatcheren bruger. Den gjorde vent-reglen
-    nedenfor virkningsløs: en post UDEN adresse fik en adresse ved at gætte på
-    ejerens senest aktive samtale, og `_vaek` kunne derfor aldrig se at den
-    skulle have ventet. Målt 17/11-2026: siloen fik 318 beskeder, og
-    `vaekning`-poster uden hjem endte midt i igangværende tråde. Bjørn:
-    «lad self-wakeups kræve en samtale som vækkeren — posten venter i stedet».
-    """
-    from core.identity.owner_resolver import (
-        resolve_owner_app_session,
-        resolve_owner_target_session,
-        session_is_external_channel,
-    )
-    from core.services.wakeup_dispatcher import pick_wakeup_run_target
-
-    record_session = ""
-    if str(post.get("kildetype") or "") == "wakeup":
-        rec = _wakeup_records().get(str(post.get("kilde_id") or ""))
-        if rec:
-            record_session = str(rec.get("session_id") or "")
-    # En post kan BÆRE sin samtale (19/10-2026). For en session-rutine er det
-    # den mest præcise adresse der findes: opgaven blev bestilt i en bestemt
-    # samtale, og posten blev skrevet med den samme. Uden dette led faldt den
-    # til ejerens app-samtale — rigtigt i dag, men et gæt hvis han har flere.
-    if not record_session:
-        record_session = str(post.get("session_id") or "").strip()
-    # NEXUS HAR INTET EGET HJEM MERE (4/12-2026). Her blev den faste fælles
-    # samtale `chat-nexus-peer` oprettet on-demand — en NY chat, og kravet til
-    # inbox-rutinen er netop ingen nye chats. Nexus-poster behandles nu samlet af
-    # `nexus_inbox_routine`, som kun bruger en EKSISTERENDE, verificeret
-    # owner-session; findes ingen, bliver beskeden i kø.
-    return pick_wakeup_run_target(
-        channel="app",
-        record_session=record_session,
-        app_resolver=resolve_owner_app_session,
-        owner_resolver=resolve_owner_target_session,
-        is_external=session_is_external_channel,
-        # Bærer posten ingen adresse, findes der ingen modtager — og så venter
-        # den. Se docstringen: gættet her var det der gjorde vent-reglen død.
-        allow_guess=False,
-    ) or ""
+    """Only the verified persisted home. No resolver may substitute a session."""
+    from core.services.inbox_binding import decision_for_item
+    decision = decision_for_item(post)
+    if not decision.allowed or decision.authority.scope.domain == 'system':
+        return ''
+    return decision.authority.scope.session_id
 
 
 def _kilde_maa_vaekke_chat(post: dict[str, Any]) -> bool:
-    """Må DENNE post starte et run i en samtale?
+    from core.services.inbox_binding import decision_for_item
+    decision = decision_for_item(post)
+    return bool(decision.allowed and decision.authority.scope.domain == 'chat')
 
-    Bjørn 26/11-2026: «chat mode skal kun kunne vækkes af rutiner eller
-    wakeups.. ikk side opgaver eller inbox eller initeritiver».
 
-    Tilladelseslisten ejes af `wake_gateway.CHAT_FORBUDTE_KILDER` — den
-    læses her, ikke kopieres. To lister ville drive fra hinanden, og så blev
-    den ene stille virkningsløs (samme fejl som de fire kopier af «hvor skal
-    dette lande», målt 25/10-2026).
+def _exact_terminal_outcome(run_id: str, callback_outcome: str) -> str:
+    """The autonomous wrapper can say completed for a cancelled visible run.
 
-    Kildetyperne:
-      * `wakeup`     — en wakeup-post fra før gatewayen (101 i drift). Tilladt.
-      * `recurring`  — en rutine. `_er_moden` har allerede krævet at den er en
-                       SESSION-rutine, så den er bestilt til en samtale. Tilladt.
-      * `vaekning`   — gateway-posten. Kilden står i `origin`, og den afgør.
-      * alt andet    — tilladt, MEDMINDRE kilden står på forbudslisten. Se
-                       `CHAT_FORBUDTE_KILDER` for hvorfor listen er negativ:
-                       en positiv liste slukkede `ci_alarm` og `dream` ved et
-                       uheld, og dem havde Bjørn ikke nævnt.
+    Prefer durable evidence for this exact run, never the latest other run.
+    Explicit failure/interruption remains usable without a persisted outcome
+    (e.g. failure before streaming). Optimistic completed without exact evidence
+    and any failed evidence read must park instead.
     """
-    from core.services.wake_gateway import maa_vaekke_chat
-
-    kildetype = str(post.get("kildetype") or "")
-    if kildetype in ("wakeup", "recurring"):
-        return True
-    if kildetype == "vaekning":
-        # `origin` falder tilbage til kildenavnet i gatewayen, så en post uden
-        # `origin` er enten ældre end det felt eller skrevet uden om gatewayen.
-        # Tom origin er UKENDT og må derfor ikke forbydes — se listen.
-        return maa_vaekke_chat(str(post.get("origin") or ""))
-    # Kildetyper uden om gatewayen: kun en eksplicit forbudt kilde stoppes.
-    return maa_vaekke_chat(kildetype)
+    from core.runtime import db
+    from core.services import visible_runs
+    try:
+        with db.connect() as conn:
+            row = conn.execute('SELECT status FROM visible_runs WHERE run_id=?', (run_id,)).fetchone()
+        if row:
+            return str(row['status'] or 'missing')
+    except Exception:
+        logger.warning('inbox terminal evidence unavailable', exc_info=True)
+        return 'outcome_unavailable'
+    current = visible_runs.get_last_visible_run_outcome() or {}
+    if current.get('run_id') == run_id:
+        return str(current.get('status') or 'missing')
+    return 'outcome_missing' if callback_outcome == 'completed' else callback_outcome
 
 
 def _start_run(
@@ -458,29 +364,38 @@ def _start_run(
     kildetype: str = "",
     ekstra_kilde_ids: tuple[str, ...] = (),
     afregn: Any = None,
+    admission_claim: dict[str, Any] | None = None,
 ) -> bool | None:
-    """Start det autonome run i den samtale posten hører til. Adskilt, så
-    testen kan bytte den ud ét sted.
+    """Start only a durable claimed occurrence in its verified home.
 
-    `session_id` er PÅKRÆVET: et run uden en samtale ville falde tilbage til
-    `auto-{origin}-{dato}` — den silo vækkeren netop ikke må skabe.
-
-    `ekstra_kilde_ids`/`afregn` (4/12-2026, nexus-inbox-rutinen): en SAMLET
-    behandling binder flere poster til ét run, og afregner dem med sin egen
-    `afregn(outcome=, visible_run_id=, error=)` — runnets afslutning er ikke
-    bevis for at hver besked er behandlet. Uden `afregn` er adfærden uændret.
-
-    `kilde_id`/`kildetype` er postens adresse. De bruges KUN til afregningen:
-    når runnet er terminalt, kvitteres posten automatisk (12/11-2026), så en
-    vækning ikke bliver stående uforbrugt fordi jeg glemte at kalde
-    `inbox_done`. Er de tomme, springes afregningen over — et run uden en post
-    skal ikke kunne lukke noget tilfældigt.
-
-    Returnerer starterens svar: `False` = run-guarden eller gut-gaten afviste
-    det TAVST, og posten må ikke stå som vækket. `None` bevares for kaldere og
-    tests der bytter funktionen ud uden at returnere noget — tvivlen skal falde
-    ud til fordel for at have startet, ikke til at rulle et rigtigt run tilbage.
+    False is definite rejection. None/exception is unknown and cannot authorize
+    retry. A mandatory pre-start callback persists the allocated run identity.
+    Existing permission/mandate and runtime guards still apply after admission.
     """
+    from core.runtime import db_inbox_admission as admissions
+    from core.services.inbox_binding import decision_for_item
+    # No direct/injected caller may bypass a durable canonical claim.
+    if not admission_claim or ekstra_kilde_ids:
+        return False
+    from core.runtime import db_inbox
+    durable = db_inbox.hent(bruger_id=user_id, kilde_id=kilde_id)
+    if not durable or any(durable.get(key) != admission_claim.get(key) for key in
+                          ('claim_token', 'claim_epoch', 'binding_version')):
+        return False
+    admission_claim = durable
+    decision = decision_for_item(admission_claim)
+    if not decision.allowed or decision.authority.scope.domain == 'system':
+        return False
+    scope = decision.authority.scope
+    if (session_id, user_id, kilde_id) != (
+            scope.session_id, scope.owner_id, admission_claim['kilde_id']):
+        return False
+    if permission_session not in ('', scope.session_id) or tool_scope not in ('', scope.domain):
+        return False
+    tekst = _dispatch_tekst(admission_claim)
+    if not tekst:
+        return False
+    permission_session, tool_scope = scope.session_id, scope.domain
     from core.services.background_start_reservation import reserve_background_start
     from core.services.visible_autonomous_run import start_autonomous_run
 
@@ -504,33 +419,38 @@ def _start_run(
         # `workspace_dir()` er husets hybrid-resolver (legacy + SQLite).
         # Fejler den, vækker vi alligevel — men vi LOGGER tabet, så det kan
         # måles frem for at være usynligt.
-        token = None
-        if str(user_id or "").strip():
-            try:
-                from core.identity.workspace_context import set_context
-                from core.runtime.workspace_paths import workspace_dir
+        from core.identity.workspace_context import set_context, reset_context
+        from core.runtime import db
+        principal = db.get_user_row(scope.owner_id)
+        if not principal or not admissions.start_claim(admission_claim):
+            return False
+        token = set_context(workspace_name=scope.workspace, user_id=scope.owner_id,
+                            role=str(principal.get('role') or ''), channel='app',
+                            session_id=scope.session_id)
 
-                ws = workspace_dir(str(user_id)).name
-                token = set_context(
-                    workspace_name=ws, user_id=str(user_id), user_display_name=""
-                )
-            except Exception as exc:  # noqa: BLE001 — se kommentaren ovenfor
-                logger.warning(
-                    "inbox_idle_waker: kunne ikke binde arbejdsrum for %s: %s",
-                    str(user_id)[:28], exc,
-                )
+        def _admit(*, visible_run_id: str, session_id: str, **_: Any) -> bool:
+            from core.runtime.db_inbox_source_lifecycle import deliver
+            try:
+                if not admissions.prepare_accept_claim(admission_claim, run_id=visible_run_id,
+                                                        session_id=session_id):
+                    return False
+                if (deliver(admission_claim, run_id=visible_run_id, event='accepted')
+                        and admissions.confirm_accept_claim(admission_claim, run_id=visible_run_id)):
+                    return True
+            except Exception:
+                logger.warning('inbox prestart admission failed', exc_info=True)
+            # Source effects may have committed even if their ACK failed. This
+            # allocated run never starts; keep its identity for explicit repair.
+            admissions.park_prestart_claim(admission_claim, run_id=visible_run_id)
+            return False
+
         def _bind_start(
             *, visible_run_id: str, session_id: str = "", **_: Any,
         ) -> None:
-            """Skriv bindingen paa posten og paa rutine-raekken, hvis der er en.
+            """Retain inbox delivery observability after mandatory admission.
 
-            `bind_visible_run` er en no-op naar `task_id` ikke matcher et
-            koerende rutine-run, saa den kaldes uden at spoerge foerst.
-
-            POSTEN BINDES OGSAA (12/11-2026). Uden det kan man ikke svare paa
-            hvad en vaekning kostede: `costs` baerer `run_id`, men posten bar
-            intet run-id, og et tidsvindue paa 120 s rammer ogsaa runs posten
-            ikke startede. Bindingen er det eneste sted koblingen findes.
+            Routine lease/run binding belongs solely to its source adapter's
+            pre-start transaction; an arbitrary task_id is not that authority.
             """
             for bind_kid in [k for k in (kilde_id, *ekstra_kilde_ids) if str(k or "").strip()]:
                 try:
@@ -549,17 +469,6 @@ def _start_run(
                         "inbox_idle_waker: kunne ikke binde posten %s til run: %s",
                         bind_kid, exc,
                     )
-            try:
-                from core.runtime import db_routines
-
-                db_routines.bind_visible_run(
-                    str(task_id or ""), visible_run_id=str(visible_run_id),
-                    session_id=str(session_id or ""),
-                )
-            except Exception:  # noqa: BLE001 — binding maa aldrig vaelte en vaekning
-                logger.debug(
-                    "inbox_idle_waker: kunne ikke binde rutine-run", exc_info=True,
-                )
 
         def _afregn_post(
             *, outcome: str, visible_run_id: str = "", error: str = "", **_: Any,
@@ -578,19 +487,12 @@ def _start_run(
             """
             if not str(kilde_id or "").strip():
                 return
-            try:
-                from core.services.inbox_state import afslut_efter_run
-
-                afslut_efter_run(
-                    str(user_id or ""), str(kilde_id),
-                    udfald=str(outcome or ""), run_id=str(visible_run_id or ""),
-                    error=str(error or ""),
-                )
-            except Exception as exc:  # noqa: BLE001 — se docstringen
-                logger.warning(
-                    "inbox_idle_waker: kunne ikke afregne %s/%s efter run (%s): %s",
-                    kildetype, kilde_id, outcome, exc,
-                )
+            outcome = _exact_terminal_outcome(visible_run_id, outcome)
+            if admissions.settle_claim(admission_claim, run_id=visible_run_id, outcome=outcome):
+                from core.runtime.db_inbox_source_lifecycle import deliver
+                deliver(admission_claim, run_id=visible_run_id, event='terminal')
+                if afregn is not None:
+                    afregn(outcome=outcome, visible_run_id=visible_run_id, error=error)
 
         try:
             return start_autonomous_run(
@@ -612,10 +514,11 @@ def _start_run(
                 # stedet for at vaere en closure der ikke kan krydse en
                 # procesgraense — og uden den requeuede reconcileren et claim
                 # hvis run maaske netop lykkedes, saa rutinen koerte IGEN.
+                required_admission=_admit,
                 started_callback=_bind_start,
                 # AFREGNINGEN (12/11-2026): posten kvitteres når runnet er
-                # terminalt — færdig, fejlet eller pauset. Se `_afregn_post`.
-                completion_callback=afregn or _afregn_post,
+                # terminalt; afbrudt/ukendt kræver reconciliation. Se `_afregn_post`.
+                completion_callback=_afregn_post,
                 # BUDGETTET (11/11-2026). Kilden satte et loft da den bookede
                 # vækningen; uden at føre det videre kører runnet uden grænse.
                 # `0` betyder «intet loft» og sendes derfor kun videre når
@@ -663,8 +566,17 @@ def _dispatch_tekst(post: dict[str, Any]) -> str:
     `_maal_session` for ALLE poster. Indtil 14/10-2026 blandede de to spørgsmål
     sig her, og kun wakeup-typen fik et svar på det andet.
     """
-    # En gateway-vækning bærer sin EGEN instruktion i beskrivelsen — det er
-    # kildens tekst, ikke et generisk «du har en post»-direktiv.
+    # Fixed source adapters may decrypt/build the execution prompt at effect
+    # time so sealed routine instructions are never stored in plaintext.
+    source_kind = str((post.get("binding") or {}).get("source_kind") or "").strip()
+    if source_kind:
+        from core.services.inbox_source_adapters import adapter
+
+        mod = adapter(source_kind)
+        builder = getattr(mod, "build_execution_prompt", None)
+        if callable(builder):
+            resolved = builder(post)
+            return str(resolved or "").strip()
     if str(post.get("kildetype") or "") == "vaekning":
         tekst = str(post.get("beskrivelse") or "").strip()
         if tekst:
@@ -705,7 +617,10 @@ def _publicer_vaekning_startet(post: dict[str, Any], kilde_id: str) -> None:
     # ét format, ingen ejer.
     from core.services.wake_gateway import wakeup_id_fra_vaekning
 
-    wakeup_id = wakeup_id_fra_vaekning(kilde_id)
+    binding = post.get('binding') or {}
+    wakeup_id = (str(binding.get('source_id') or '')
+                 if binding.get('source_kind') == 'self_wakeup'
+                 else wakeup_id_fra_vaekning(kilde_id))
     if not wakeup_id:
         return
     try:
@@ -722,12 +637,12 @@ def _publicer_vaekning_startet(post: dict[str, Any], kilde_id: str) -> None:
                      kilde_id, exc)
 
 
-def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
-    """Væk ét run for de øverste gatende poster — hvis intet kører.
-
-    Returnerer altid `status="ok"` med et tal, også når intet blev gjort: en
-    poller må kunne kalde den uden at skelne «intet at gøre» fra «fejl».
-    """
+def _reconcile_sources(bruger_id: str) -> None:
+    try:
+        from core.runtime.db_inbox_source_lifecycle import reconcile
+        reconcile(bruger_id)
+    except Exception:
+        logger.warning('inbox_idle_waker: source receipt reconciliation deferred', exc_info=True)
     # Reconcile lost callbacks on every runtime poll, not only after reboot.
     # The existing sweep preserves fresh claims and sessions with a live run.
     try:
@@ -766,205 +681,53 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
             bruger_id=bruger_id, kilde="event")
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: nexus-rutinen fejlede: %s", exc)
+
+
+def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
+    """Admit exact-home occurrences independently; unknown occupancy queues."""
+    from core.runtime import db_inbox, db_inbox_admission as admissions
+    from core.services.inbox_binding import canonical_owner
     try:
-        poster = [p for p in kandidater(bruger_id)
-                  if str(p.get("kildetype") or "") not in _EKSTERNE_PEER_KILDER]
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_idle_waker: kunne ikke laese kandidater: %s", exc)
-        return {"status": "ok", "vaekket": 0, "aarsag": "laesefejl"}
-
-    if not poster:
-        return {"status": "ok", "vaekket": 0, "aarsag": "ingen_kandidater",
-                **({"nexus": nexus_res} if nexus_res else {})}
-
-    if _noget_koerer():
-        return {"status": "ok", "vaekket": 0, "aarsag": "aktivt_run"}
-
-    from core.runtime import db_inbox
-
-    vaekket = 0
-    # LOFTET TÆLLER STARTEDE RUNS, IKKE UNDERSØGTE POSTER (30/11-2026).
-    # Her stod `poster[:MAKS_PR_RUNDE]`: de to ældste poster optog begge
-    # pladser selv når de ikke kunne vækkes (ingen samtale, forbudt kilde,
-    # aktiv samtale). Målt: wake-92cbfbe79b fyrede 18:51 som tredje åbne post
-    # bag to adresseløse, og blev aldrig set af nogen runde.
-    for post in poster:
-        if vaekket >= MAKS_PR_RUNDE:
+        owner = canonical_owner(bruger_id)
+        if not owner:
+            return {'status': 'ok', 'vaekket': 0, 'aarsag': 'unknown_owner'}
+        _reconcile_sources(owner)
+        with db_inbox.connect() as conn:
+            db_inbox._ensure_skema(conn)
+            rows = conn.execute("SELECT * FROM inbox_items WHERE bruger_id=? "
+                                "AND status='aaben' AND binding_version>0 "
+                                "AND admission_state IN ('bound','claimed') ORDER BY id",
+                                (owner,)).fetchall()
+        posts = [db_inbox._post_fra_raekke(row) for row in rows]
+    except Exception:  # self-safe: autoritetsdatabasen kan ikke læses → vækker ingen (authority_unavailable), aldrig et gæt
+        return {'status': 'ok', 'vaekket': 0, 'aarsag': 'authority_unavailable'}
+    started = 0
+    denials = []
+    for post in posts:
+        if started >= MAKS_PR_RUNDE:
             break
-        # MELLEM-ITERATIONERNES TJEK (14/10-2026). Pre-loop-tjekket ovenfor ser
-        # kun tilstanden FOER foerste start. Uden dette kunne to poster starte
-        # to runs i samme runde — `MAKS_PR_RUNDE = 2` var et loft uden en vagt
-        # undervejs. Den spoerger den SAMME cross-process-vagt som pre-checket.
-        if vaekket and _noget_koerer():
-            break
-        kilde_id = str(post.get("kilde_id") or post.get("id") or "")
-        # HVOR skal runnet køre? En post uden en samtale vækkes IKKE — den
-        # venter. Faldt den til `auto-{origin}-{dato}`, ville vi skabe præcis
-        # den silo vækkeren findes for at undgå (målt frem til 14/10-2026).
-        # Tjekket ligger FØR sporet: en post vi ikke vækker må ikke stå som
-        # vækket og dermed være usynlig i næste runde.
-        session_id = _maal_session(post)
-        if not session_id:
-            logger.info(
-                "inbox_idle_waker: %s/%s har ingen samtale at vække i — venter",
-                post.get("kildetype"), kilde_id)
+        session = _maal_session(post)
+        if not session or _session_er_aktiv(session):
             continue
-        # ── CHAT-GRÆNSEN (26/11-2026) ────────────────────────────────────────
-        #
-        # Bjørn: «chat mode skal kun kunne vækkes af rutiner eller wakeups..
-        # ikk side opgaver eller inbox eller initeritiver».
-        #
-        # MÅLT 26/11-2026 før reglen: `origin='side_tasks'` havde vækket en
-        # chat-session 7 gange (senest 24/11 kl. 20:47). Rutiner (8) og wakeups
-        # (25) er de veje Bjørn selv har bedt om.
-        #
-        # Grænsen gælder KUN samtaler. En post hvis adresse er en `auto-*`-silo
-        # eller en dedikeret baggrundssession er urørt — reglen handler om hvad
-        # der må trænge ind i en samtale han sidder i, ikke om baggrundsarbejde.
-        if session_id.startswith("chat-") and not _kilde_maa_vaekke_chat(post):
-            logger.info(
-                "inbox_idle_waker: %s/%s (origin=%r) må ikke vække samtalen "
-                "%s — posten venter",
-                post.get("kildetype"), kilde_id, post.get("origin"),
-                session_id[:28],
-            )
+        result = admissions.claim_item(post)
+        if result['status'] != 'ok':
+            denials.append(result['reason'])
             continue
-        # Det første tjek ligger før vi kender postens adresse og kan derfor
-        # have undersøgt en anden session.  Genkontrollér den faktiske adresse
-        # før vækkesporet skrives; en aktiv samtale må hverken afbrydes eller
-        # få posten brændt af som allerede vækket.
-        if _session_er_aktiv(session_id):
-            # ── TRE GRENE, IKKE ÉN (Bjørn 12/11-2026) ──────────────────────
-            #
-            # «inbox skal vurdere om der gået X min uden du eller jeg ikk har
-            # skrevet hvis det er et ældre wakeup, men hvis det er et wakeup du
-            # mangler sår bør inbox starte den med det samme eller hvis du er
-            # aktiv lægge den markeret i inbox og forlange du læserne.»
-            #
-            # FØR: en aktiv samtale betød `continue` — og en fyrede vækning
-            # hvis run ikke kunne startes stod tilbage som `kraever_handling=0`,
-            # hverken kørt eller krævet. Målt 12/11-2026: wake-b1f4f73cf9
-            # fyrede 17:55:43 og var stadig ubesvaret fordi samtalen var aktiv
-            # 61 sekunder senere. Guarden havde ret i at vente; fejlen var at
-            # der ikke fandtes en anden udgang.
-            #
-            # NU: en post der har ventet længere end KRAEV_ALDER_MIN gøres
-            # gatende. Så tvinger den eksisterende inbox-gate mig til at læse
-            # hende i næste tur — uden en ny mekanisme, med samme regel som
-            # enhver anden forpligtelse jeg selv har oprettet.
-            alder = _alder_minutter(post)
-            # EKSTERNE BESKEDER GATER IKKE (3/12-2026). En ekstern principal må
-            # få mig til at SE på noget — ikke til at holde op med at arbejde.
-            # Grenen nedenfor gør en ventende post gatende, og det er rigtigt
-            # for forpligtelser jeg selv har oprettet; her ville den gøre en
-            # indbakke-besked til en blokade af Bjørns arbejde.
-            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
-                logger.info(
-                    "inbox_idle_waker: %s/%s venter paa en fri samtale "
-                    "(ekstern principal gater ikke)",
-                    post.get("kildetype"), kilde_id,
-                )
-                continue
-            if alder is not None and alder >= KRAEV_ALDER_MIN:
-                try:
-                    r = db_inbox.kraev_laesning(
-                        bruger_id=bruger_id, kilde_id=kilde_id)
-                    logger.info(
-                        "inbox_idle_waker: %s/%s har ventet %.0f min paa en "
-                        "aktiv samtale — kraever laesning (%s)",
-                        post.get("kildetype"), kilde_id, alder,
-                        r.get("status"),
-                    )
-                except Exception as exc:  # noqa: BLE001 — maa ikke vaelte polleren
-                    logger.warning(
-                        "inbox_idle_waker: kunne ikke kraeve %s laest: %s",
-                        kilde_id, exc,
-                    )
-            else:
-                logger.info(
-                    "inbox_idle_waker: maal-session %s er aktiv — posten venter "
-                    "(alder %s min)",
-                    session_id[:28],
-                    "?" if alder is None else f"{alder:.0f}",
-                )
-            continue
-        # Sporet skrives FØR run'et startes: kaster starten, må posten ikke stå
-        # som vækket — så prøves den igen i næste runde.
+        claim = result['claim']
         try:
-            claim = db_inbox.noter_vaekning(
-                bruger_id=bruger_id, kilde_id=kilde_id, tur=_VAEKKET_AF)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("inbox_idle_waker: kunne ikke notere %s: %s", kilde_id, exc)
-            continue
-        if claim.get("status") != "ok":
-            logger.debug(
-                "inbox_idle_waker: kunne ikke claime %s (%s)",
-                kilde_id,
-                claim.get("status"),
+            accepted = _start_run(
+                _dispatch_tekst(claim), session_id=session, user_id=owner,
+                task_id=claim['task_id'], permission_session=session,
+                origin=claim['origin'], max_tool_calls=claim['max_tool_calls'],
+                max_seconds=claim['max_seconds'], tool_scope=claim['tool_scope'],
+                kilde_id=claim['kilde_id'], kildetype=claim['kildetype'], admission_claim=claim,
             )
-            continue
-        tekst = _dispatch_tekst(post)
-        try:
-            startet = _start_run(
-                tekst,
-                session_id=session_id,
-                user_id=bruger_id,
-                task_id=str(post.get("task_id") or ""),
-                permission_session=str(post.get("permission_session") or ""),
-                # HERKOMSTEN (11/11-2026). Kilden skrev hvad slags run den
-                # bad om (dream, heartbeat, scheduled …). Uden den blev alt
-                # "inbox", og telemetrien kunne ikke skelne dem.
-                origin=str(post.get("origin") or ""),
-                # BUDGETTET (11/11-2026). Kilden satte loftet da den bookede
-                # vækningen; posten bærer det, og her føres det videre.
-                max_tool_calls=int(post.get("max_tool_calls") or 0),
-                max_seconds=float(post.get("max_seconds") or 0.0),
-                tool_scope=str(post.get("tool_scope") or ""),
-                # POSTENS ADRESSE (12/11-2026). Runnet skal kunne kvittere
-                # præcis den post det blev født af — ellers kan det ikke
-                # afregne sig selv, og posten bliver stående.
-                kilde_id=kilde_id,
-                kildetype=str(post.get("kildetype") or ""),
-            )
-            # TAVS AFVISNING (14/10-2026). `start_autonomous_run` returnerede
-            # foer `None` ogsaa naar run-guarden eller gut-gaten afviste — og
-            # vaekkeren talte det som en vaekning. Posten stod som vaekket, mens
-            # intet koerte, og naeste runde sprang den over. Nu rulles sporet
-            # tilbage, saa posten venter i stedet for at forsvinde.
-            if startet is False:
-                try:
-                    db_inbox.nulstil_vaekning(bruger_id=bruger_id, kilde_id=kilde_id)
-                except Exception:  # noqa: BLE001 — sporet er sat; en fejlet rollback maa ikke vaelte polleren
-                    pass
-                logger.info(
-                    "inbox_idle_waker: %s/%s blev afvist af starteren — posten venter",
-                    post.get("kildetype"), kilde_id)
-                continue
-            # BOGFØR AT BESKEDEN NÅEDE FRE (3/12-2026). Uden dette led stod
-            # `read_status` som `unread` og `model_activation_status` som
-            # `not_activated` selv efter at runnet havde læst beskeden — og
-            # afsenderens eget status-kald svarede derfor «ikke aktiveret» om
-            # noget der var aktiveret. Vækningen virkede; bogføringen gjorde
-            # ikke, og det er den halvdel der gør den anden usynlig.
-            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
-                try:
-                    from core.services import nexus_attention
-
-                    nexus_attention.noter_laest(kilde_id)
-                except Exception as exc:  # noqa: BLE001 — maa ikke vaelte vaekkeren
-                    logger.warning(
-                        "inbox_idle_waker: kunne ikke bogfoere laesning af %s: %s",
-                        kilde_id, exc)
-            vaekket += 1
-            logger.info("inbox_idle_waker: vaekkede paa %s/%s", post.get("kildetype"), kilde_id)
-            _publicer_vaekning_startet(post, kilde_id)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("inbox_idle_waker: kunne ikke starte run for %s: %s",
-                           kilde_id, exc)
-            # Rul sporet tilbage, så posten proeves igen.
-            try:
-                db_inbox.nulstil_vaekning(bruger_id=bruger_id, kilde_id=kilde_id)
-            except Exception:  # noqa: BLE001 — sporet er sat; en fejlet rollback maa ikke vaelte polleren
-                pass
-
-    return {"status": "ok", "vaekket": vaekket}
+            if accepted is False:
+                admissions.release_claim(claim, start_rejected=True)
+            elif accepted is True:
+                started += 1
+                _publicer_vaekning_startet(claim, claim['kilde_id'])
+            # None/exception is ambiguous. Retain the claim; never retry blindly.
+        except Exception:
+            logger.warning('inbox admission start outcome unknown', exc_info=True)
+    return {'status': 'ok', 'vaekket': started, 'denials': denials}

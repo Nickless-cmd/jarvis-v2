@@ -79,3 +79,30 @@ def test_build_ptc_toolbox_sdk_matcher_autoriseret_toolbox():
     assert sdk.tool_names
     assert "declare class ToolCallError extends Error" in sdk.source
     assert "declare function inspect(...values: unknown[]): void;" in sdk.source
+
+
+def test_bash_er_bevidst_udeladt_og_dokumenteret():
+    """bash (effektklasse unknown) er ikke en binding; prompten må ikke love den."""
+    from core.services import execution_budget as eb
+    from core.services import ptc_dispatch as pd
+
+    assert not eb.er_laesende(eb.effektklasse("bash", None))
+    assert "bash" not in pd.toolbox_visible(["bash"])
+    assert "bash" not in pd.only_read_only(["bash"])
+
+    tekst = pt.ptc_toolbox_section("", None)
+    assert "`bash(" not in tekst, "toolbox-listen lover tools.bash"
+    assert "bevidst ikke" in tekst and "tools.bash" in tekst
+
+
+def test_hvert_listet_vaerktoej_er_kaldbart_binding():
+    """Alt der staar som `navn(` i listen skal være en tilladt binding."""
+    import re
+    from core.services import ptc_dispatch as pd
+
+    tekst = pt.ptc_toolbox_section("", None)
+    listede = set(re.findall(r"^- `(\w+)\(", tekst, flags=re.M))
+    assert listede
+    navne, _ = pt._toolbox()
+    synlige = set(pd.toolbox_visible(navne))
+    assert listede <= synlige, f"lovede men ikke kaldbare: {sorted(listede - synlige)}"

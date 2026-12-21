@@ -439,6 +439,7 @@ def list_agent_registry_entries(
     status: str = "",
     include_completed: bool = True,
     limit: int = 100,
+    read_only: bool = False,
 ) -> list[dict[str, object]]:
     """Return agent_registry rows as dicts, newest-updated first, capped at limit.
 
@@ -455,7 +456,11 @@ def list_agent_registry_entries(
     query.append("ORDER BY updated_at DESC, created_at DESC LIMIT ?")
     params.append(int(limit))
     with connect() as conn:
-        _ensure_agent_runtime_tables(conn)
+        if read_only:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_registry'").fetchone():
+                return []
+        else:
+            _ensure_agent_runtime_tables(conn)
         rows = conn.execute("\n".join(query), tuple(params)).fetchall()
     return [_agent_registry_row_to_dict(row) for row in rows]
 

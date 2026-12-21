@@ -36,6 +36,10 @@ def klient(monkeypatch, tmp_path, ejeren_er_bjorn):
 
     monkeypatch.setattr(db_inbox, "connect", _c)
     monkeypatch.setattr(db_inbox, "_skema_klar", False)
+    # rev3: laese_bruger() slaar op via canonical_owner; testens "bjorn" findes
+    # ikke i users-tabellen. Mapper identiteten eksplicit, som de oevrige rev3-tests.
+    from core.services import inbox_binding
+    monkeypatch.setattr(inbox_binding, "canonical_owner", lambda v: str(v or "").strip())
 
     from fastapi import FastAPI
     app = FastAPI()

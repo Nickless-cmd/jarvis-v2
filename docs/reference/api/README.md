@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22297 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22788 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,47 +32,48 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22297 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
-- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routines`
-- [`core.runtime.03`](core.runtime.03.md) — `db_run_alias` … `profile_composer`
-- [`core.runtime.04`](core.runtime.04.md) — `profile_enforcement` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_inbox`
+- [`core.runtime.03`](core.runtime.03.md) — `db_routine_migration` … `ollamafreeapi_provider`
+- [`core.runtime.04`](core.runtime.04.md) — `operational_preference_alignment` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
-- [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
-- [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_lease`
-- [`core.services.04`](core.services.04.md) — `autonomous_outreach_daemon` … `cache_boundary_observer`
-- [`core.services.05`](core.services.05.md) — `cache_maintenance_daemon` … `central_coverage_action`
-- [`core.services.06`](core.services.06.md) — `central_dark_products_digest` … `central_model_meta`
-- [`core.services.07`](core.services.07.md) — `central_moltbook` … `central_stance`
-- [`core.services.08`](core.services.08.md) — `central_state_surface` … `cheap_lane_failure_policy`
-- [`core.services.09`](core.services.09.md) — `cheap_lane_floor` … `cognitive_state_narrativizer`
-- [`core.services.10`](core.services.10.md) — `collective_pulse_daemon` … `council_memory_service`
-- [`core.services.11`](core.services.11.md) — `council_runtime` … `decision_action_gate`
-- [`core.services.12`](core.services.12.md) — `decision_adherence_gate` … `discord_config`
-- [`core.services.13`](core.services.13.md) — `discord_direct_message` … `efterladt_run_vagt`
-- [`core.services.14`](core.services.14.md) — `egress_guard` … `experience_correction_listener`
-- [`core.services.15`](core.services.15.md) — `experience_episodes` … `flade_negativ_kontrol`
-- [`core.services.16`](core.services.16.md) — `flade_projektion` … `gate_shadow`
-- [`core.services.17`](core.services.17.md) — `gate_skill` … `heartbeat_phases`
-- [`core.services.18`](core.services.18.md) — `heartbeat_provider_fallback` … `inner_dialectic_engine`
-- [`core.services.19`](core.services.19.md) — `inner_state_surface` … `ledger_canary`
-- [`core.services.20`](core.services.20.md) — `ledger_recovery` … `memory_breathing`
-- [`core.services.21`](core.services.21.md) — `memory_consolidation_nudge` … `mood_dialer`
-- [`core.services.22`](core.services.22.md) — `mood_oscillator` … `nexus_ops_task_shared`
-- [`core.services.23`](core.services.23.md) — `nexus_ops_tests` … `outbound_nudges`
-- [`core.services.24`](core.services.24.md) — `outcome_learning` … `private_inner_interplay_signal_tracking`
-- [`core.services.25`](core.services.25.md) — `private_inner_note_signal_tracking` … `prompt_evolution`
-- [`core.services.26`](core.services.26.md) — `prompt_evolution_runtime` … `ptc_run_code`
-- [`core.services.27`](core.services.27.md) — `ptc_runtime` … `relation_dynamics`
-- [`core.services.28`](core.services.28.md) — `relation_map` … `routine_classified_producer`
-- [`core.services.29`](core.services.29.md) — `routine_classified_provider_scope` … `runtime_cognitive_conductor`
-- [`core.services.30`](core.services.30.md) — `runtime_decision_engine` … `self_dream_state_surface`
-- [`core.services.31`](core.services.31.md) — `self_experiments` … `session_model_pin`
-- [`core.services.32`](core.services.32.md) — `session_permission` … `simple_tool_executor`
-- [`core.services.33`](core.services.33.md) — `skill_autosurface` … `task_worker`
-- [`core.services.34`](core.services.34.md) — `taste_profile` … `tool_lexical_match`
-- [`core.services.35`](core.services.35.md) — `tool_lifecycle_hooks` … `user_theory_of_mind`
-- [`core.services.36`](core.services.36.md) — `user_understanding_signal_tracking` … `visible_model_types`
-- [`core.services.37`](core.services.37.md) — `visible_outcome_blocks` … `visible_stream_gate_wrapper`
-- [`core.services.38`](core.services.38.md) — `visible_surface_gate` … `world_model_signal_tracking`
+- [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agentic_working_conclusions`
+- [`core.services.03`](core.services.03.md) — `agents` … `autonomous_frame_relay`
+- [`core.services.04`](core.services.04.md) — `autonomous_goals` … `bro_broker`
+- [`core.services.05`](core.services.05.md) — `broadcast_daemon` … `central_cost_surface`
+- [`core.services.06`](core.services.06.md) — `central_coverage` … `central_membrane_watch`
+- [`core.services.07`](core.services.07.md) — `central_merovingian` … `central_soul_digest`
+- [`core.services.08`](core.services.08.md) — `central_soul_feel` … `cheap_lane_dashboard`
+- [`core.services.09`](core.services.09.md) — `cheap_lane_diagnostics` … `cognitive_episodes`
+- [`core.services.10`](core.services.10.md) — `cognitive_state_assembly` … `cost_optimization_daemon`
+- [`core.services.11`](core.services.11.md) — `council_deliberation_controller` … `db_schema_capability`
+- [`core.services.12`](core.services.12.md) — `db_sentinel` … `diary_synthesis_signal_tracking`
+- [`core.services.13`](core.services.13.md) — `dictation` … `drive_arbitration_engine`
+- [`core.services.14`](core.services.14.md) — `edit_checkpoint` … `executive_contradiction_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `existential_drift` … `flade_log_reader`
+- [`core.services.16`](core.services.16.md) — `flade_map` … `gate_privacy`
+- [`core.services.17`](core.services.17.md) — `gate_proactivity` … `heartbeat_delivery`
+- [`core.services.18`](core.services.18.md) — `heartbeat_loop_runtime` … `inbox_reminders_view`
+- [`core.services.19`](core.services.19.md) — `inbox_routines_view` … `jarvis_ui_control`
+- [`core.services.20`](core.services.20.md) — `jarvis_ui_errors` … `malware_scan`
+- [`core.services.21`](core.services.21.md) — `markdown_structure` … `meta_learning_retrospective`
+- [`core.services.22`](core.services.22.md) — `meta_reflection_daemon` … `nexus_observability`
+- [`core.services.23`](core.services.23.md) — `nexus_operation_contract` … `notifikations_valg`
+- [`core.services.24`](core.services.24.md) — `ntfy_gateway` … `personality_drift`
+- [`core.services.25`](core.services.25.md) — `personality_vector` … `projection_chat_messages`
+- [`core.services.26`](core.services.26.md) — `projection_drift` … `prompt_workflow_contract`
+- [`core.services.27`](core.services.27.md) — `proposal_classifier` … `recall`
+- [`core.services.28`](core.services.28.md) — `recall_observability` … `retention`
+- [`core.services.29`](core.services.29.md) — `retention_coverage` … `routine_session`
+- [`core.services.30`](core.services.30.md) — `routine_transcript_write` … `runtime_surface_cache`
+- [`core.services.31`](core.services.31.md) — `runtime_tasks` … `self_review_signal_tracking`
+- [`core.services.32`](core.services.32.md) — `self_review_unified` … `shadow_scan_daemon`
+- [`core.services.33`](core.services.33.md) — `share_guard_store` … `source_confidence_gate`
+- [`core.services.34`](core.services.34.md) — `spaced_repetition` … `terminal_sanitize`
+- [`core.services.35`](core.services.35.md) — `test_isolation` … `tool_shell_hooks`
+- [`core.services.36`](core.services.36.md) — `tool_tagger` … `visible_capability_round`
+- [`core.services.37`](core.services.37.md) — `visible_chat_pragmatics` … `visible_run_guard_notices`
+- [`core.services.38`](core.services.38.md) — `visible_run_interruption` … `visible_turn_blocks`
+- [`core.services.39`](core.services.39.md) — `visible_work_settlement` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -85,9 +86,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22297 functions/
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `desk_browser_tools`
 - [`core.tools.02`](core.tools.02.md) — `desk_view_tools` … `nano_banana_tools`
-- [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `semantic_search_tools`
-- [`core.tools.04`](core.tools.04.md) — `sensory_tools` … `tool_text_render`
-- [`core.tools.05`](core.tools.05.md) — `ui_panel_tools` … `world_model_tools`
+- [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `screen_tool`
+- [`core.tools.04`](core.tools.04.md) — `security_predicates` … `tool_result_format`
+- [`core.tools.05`](core.tools.05.md) — `tool_schema_contract` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)
@@ -95,8 +96,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22297 functions/
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
 - [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_raesonnering_ab`
 - [`scripts.03`](scripts.03.md) — `maal_synteser` … `plan_chat_crypto_rekey`
-- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_sqlite_schema`
-- [`scripts.05`](scripts.05.md) — `verify_vaert_evner` … `verify_vagt_graenser`
+- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_silent_except`
+- [`scripts.05`](scripts.05.md) — `verify_sqlite_schema` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

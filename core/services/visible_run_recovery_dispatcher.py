@@ -203,17 +203,112 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
         commit_orphaned_terminals()
     except Exception:
         logger.warning("recovery-dispatcher: terminal-retry fejlede", exc_info=True)
-    try:
-        krav = in_flight_runs.claim_due_recovery(owner=ejer, lease_seconds=LEASE_SECONDS)
-    except Exception:
-        logger.warning("recovery-dispatcher: kunne ikke tage et krav", exc_info=True)
-        return {"started": 0, "released": 0, "claimed": "", "error": "claim-failed"}
-    if not krav:
-        return {"started": 0, "released": 0, "claimed": ""}
+    def _has_due_same_run_recovery() -> bool:
+        from datetime import UTC, datetime
 
-    task_id = str(krav.get("task_id") or krav.get("run_id") or "")
-    generation = int(krav.get("recovery_generation") or 0)
-    session_id = str(krav.get("session_id") or "")
+        now = datetime.now(UTC)
+        for rec in in_flight_runs._load().values():
+            if str(rec.get("wake_kind") or "").strip():
+                continue
+            if str(rec.get("kind") or "visible") != "visible":
+                continue
+            st = str(rec.get("status") or "")
+            if st == "recovering":
+                pass
+            elif st == "running" and rec.get("recovery_owner"):
+                raw_lease = str(rec.get("recovery_lease_until") or "").strip()
+                if raw_lease:
+                    try:
+                        if datetime.fromisoformat(raw_lease) > now:
+                            continue
+                    except ValueError:  # self-safe: ulæseligt lease-tidsstempel → behandl som ikke aktivt lease
+                        pass
+            else:
+                continue
+            if not any(str(rec.get(f) or "").strip() for f in (
+                "original_request", "user_message", "original_message", "excerpt",
+            )):
+                continue
+            raw_due = str(rec.get("next_attempt_at") or "").strip()
+            if raw_due:
+                try:
+                    if datetime.fromisoformat(raw_due) > now:
+                        continue
+                except ValueError:  # self-safe: ulæseligt forfaldstidspunkt → behandl som forfaldent
+                    pass
+            exhausted = int(rec.get("recovery_attempt") or 0) >= int(
+                rec.get("recovery_limit") or 3)
+            if exhausted and not bool(rec.get("final_synthesis_pending")):
+                continue
+            return True
+        return False
+
+    def _handle_wake(k: dict[str, object], tid: str, gen: int, sid: str, wk: str) -> dict[str, object]:
+        if wk == "task_continue":
+            from core.services import task_continuation
+            if sid and _samtalen_gik_videre(sid, str(
+                k.get("first_interrupted_at") or k.get("settled_at")
+                or k.get("interrupted_at") or ""
+            )):
+                try:
+                    in_flight_runs.settle_terminal(
+                        tid, status="cancelled",
+                        reason="samtalen gik videre efter afbrydelsen",
+                        expected_generation=gen, expected_owner=ejer)
+                except Exception:
+                    in_flight_runs.release_recovery_claim(
+                        tid, gen, owner=ejer, reason="settle-fejlede",
+                        retry_after_s=BACKOFF_SECONDS)
+                    return {"started": 0, "released": 1, "claimed": tid, "error": "settle-fejlede"}
+                task_continuation.record_preflight_stop(k, "user-active")
+                _luk_afloest_raekke(tid, reason="samtalen gik videre efter afbrydelsen")
+                return {"started": 0, "released": 1, "claimed": tid, "error": "samtalen-gik-videre"}
+            stop = task_continuation.preflight(k)
+            if stop:
+                try:
+                    in_flight_runs.settle_terminal(
+                        tid, status="cancelled", reason=f"task-continuation: {stop}",
+                        expected_generation=gen, expected_owner=ejer)
+                except Exception:
+                    in_flight_runs.release_recovery_claim(
+                        tid, gen, owner=ejer, reason="kunne ikke lukke stoppet fortsættelse",
+                        retry_after_s=BACKOFF_SECONDS)
+                    return {"started": 0, "released": 1, "claimed": tid, "error": "settle-fejlede"}
+                task_continuation.record_preflight_stop(k, stop)
+                _luk_afloest_raekke(tid, reason=f"fortsættelse stoppet: {stop}")
+                return {"started": 0, "released": 1, "claimed": tid, "error": f"task-continuation:{stop}"}
+        from core.services.agent_wake_inbox_adapter import dispatch_claimed_wake_registration_only
+        return dispatch_claimed_wake_registration_only(
+            k, generation=gen, owner=ejer, retry_after_s=BACKOFF_SECONDS,
+        )
+
+    last_wake_res: dict[str, object] | None = None
+    krav = None
+    for _ in range(64):
+        try:
+            krav = in_flight_runs.claim_due_recovery(owner=ejer, lease_seconds=LEASE_SECONDS)
+        except Exception:
+            logger.warning("recovery-dispatcher: kunne ikke tage et krav", exc_info=True)
+            return {"started": 0, "released": 0, "claimed": "", "error": "claim-failed"}
+        if not krav:
+            return last_wake_res or {"started": 0, "released": 0, "claimed": ""}
+
+        task_id = str(krav.get("task_id") or krav.get("run_id") or "")
+        generation = int(krav.get("recovery_generation") or 0)
+        session_id = str(krav.get("session_id") or "")
+        wake_kind = str(krav.get("wake_kind") or "").strip()
+        if not wake_kind:
+            break
+        # New user turns NEVER start via `start_user_run_detached`; registration/park only.
+        # Never let parked/registered wake rows starve a legitimate same-run recovery.
+        wake_res = _handle_wake(krav, task_id, generation, session_id, wake_kind)
+        if not wake_res.get("released") and _has_due_same_run_recovery():
+            last_wake_res = wake_res
+            krav = None
+            continue
+        return wake_res
+    if not krav:
+        return last_wake_res or {"started": 0, "released": 0, "claimed": ""}
     if not session_id:
         # Uden en samtale er der ingen at fortsætte for. Giv kravet fra dig
         # frem for at starte noget der lander et tilfældigt sted.
@@ -368,27 +463,6 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                     task_id[:24], str(levende)[:24], session_id[:28])
         return {"started": 0, "released": 1, "claimed": task_id, "error": "session-optaget"}
 
-    # A task-continuation wake re-checks mandate, status and switch NOW, at execution time: staging and starting can be minutes apart.
-    if str(krav.get("wake_kind") or "") == "task_continue":
-        from core.services import task_continuation
-        stop = task_continuation.preflight(krav)
-        if stop:
-            try:
-                in_flight_runs.settle_terminal(
-                    task_id, status="cancelled", reason=f"task-continuation: {stop}",
-                    expected_generation=generation, expected_owner=ejer)
-            except Exception:
-                logger.warning("recovery-dispatcher: kunne ikke lukke stoppet fortsættelse %s — giver kravet tilbage",
-                               task_id[:24], exc_info=True)
-                in_flight_runs.release_recovery_claim(
-                    task_id, generation, owner=ejer, reason="kunne ikke lukke stoppet fortsættelse",
-                    retry_after_s=BACKOFF_SECONDS)
-                return {"started": 0, "released": 1, "claimed": task_id, "error": "settle-fejlede"}
-            task_continuation.record_preflight_stop(krav, stop)
-            _luk_afloest_raekke(task_id, reason=f"fortsættelse stoppet: {stop}")
-            logger.info("recovery-dispatcher: %s droppet — fortsættelsen er ikke længere godkendt (%s)", task_id[:24], stop)
-            return {"started": 0, "released": 1, "claimed": task_id, "error": f"task-continuation:{stop}"}
-
     try:
         from core.services.visible_runs_sections.detached_run import start_user_run_detached
         from core.services.session_permission import hent_permission
@@ -407,14 +481,7 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
             recovery_task_id=task_id,
             recovery_generation=generation,
             recovery_attempt=int(krav.get("recovery_attempt") or 0),
-            # En agent-vækning er en SELVSTÆNDIG tur, ikke en fortsættelse af
-            # brugerens. Er `origin` tom, tolker klientens reducer den som en
-            # runde i den forrige tur og fletter dens tekst ind i den besked
-            # han allerede har læst (målt 12/11-2026). En genoptagelse af hans
-            # egen tur forbliver tom. Bevidst IKKE en værdi fra
-            # `autonomous_sessions.ORIGINS`: `_bruger_til_stede` læser dem som
-            # «intet menneske», og det skal en agent-vækning i hans samtale ikke.
-            origin="agent-wake" if str(krav.get("wake_kind") or "") else "",
+            origin="",
         )
     except Exception as exc:
         in_flight_runs.release_recovery_claim(
@@ -424,14 +491,7 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                        "tilbage", task_id, exc_info=True)
         return {"started": 0, "released": 1, "claimed": task_id, "error": str(exc)[:160]}
 
-    # Først NU, hvor fortsættelsen er i luften. Lukkede vi rækken før starten
-    # og starten fejlede, havde vi stemplet en opgave død som stadig skulle
-    # tages igen — og `release_recovery_claim` ovenfor ville ikke kunne rulle
-    # stemplet tilbage.
     _luk_afloest_raekke(task_id, reason=f"afloest af {str(run_id)[:40]}")
-    if str(krav.get("wake_kind") or "") == "task_continue":
-        from core.services import task_continuation
-        task_continuation.on_wave_started(krav, str(run_id))
     logger.info("recovery-dispatcher: genoptog %s som run %s (generation %d)",
                 task_id, run_id, generation)
     return {"started": 1, "released": 0, "claimed": task_id, "run_id": str(run_id),
@@ -446,9 +506,10 @@ def signal_recovery_dispatcher() -> None:
 def _loop() -> None:
     while not _stop.is_set():
         try:
-            while recover_due_once().get("started"):
-                # Flere forfaldne opgaver: tag dem, men én ad gangen, så hver
-                # start kan nå at fejle for sig selv.
+            while True:
+                res = recover_due_once()
+                if not (res.get("started") or res.get("registered") or res.get("parked")):
+                    break
                 if _stop.is_set():
                     return
         except Exception:

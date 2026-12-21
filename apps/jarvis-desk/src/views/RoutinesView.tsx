@@ -27,7 +27,7 @@ const statusName: Record<string, string> = {
  * `activeId` for HELE appen, og `App` monterer `ChatView` på den. Rutinens
  * session er en almindelig session i `chat_sessions` med en almindelig
  * besked-historik, og afsendelse går til samme `/chat/stream` som chatten
- * bruger. Så «Åbn i chatvisningen» ER genbruget — panelet peger på den, og
+ * bruger. Så «Åbn samtalen» ER genbruget — panelet peger på den, og
  * alt hvad ChatView kan, gælder også her.
  */
 export function RoutinesView({ config, currentUserId, role, onClose, onEdit, initialRoutineId, onOpenSession }: {
@@ -39,7 +39,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   /** Rutine der skal være valgt når fladen åbnes — fx fra «Kører nu». */
   initialRoutineId?: string | null
   /** Åbner rutinens session i den RIGTIGE chatvisning. */
-  onOpenSession?: (sessionId: string) => void
+  onOpenSession?: (sessionId: string, mode: 'chat' | 'code') => void
 }) {
   const [routines, setRoutines] = useState<Routine[] | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -50,7 +50,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   // Rutinens session, hentet her fordi panelet ikke længere selv renderer den.
   // Fejler opslaget, skjules knappen — en rutine uden session skal ikke give en
   // død knap, og panelet virker fint uden.
-  const [chatSessionId, setChatSessionId] = useState<string | null>(null)
+  const [chatSession, setChatSession] = useState<{ session_id: string; mode: 'chat' | 'code' } | null>(null)
 
   // MOBIL (15/11-2026). Under 760 px deler listen og detaljen én kolonne, så
   // kun én kan vises ad gangen. Før styrede CSS'en det med
@@ -109,12 +109,16 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   }, [selected, selectedId])
 
   useEffect(() => {
-    if (!selectedRoutineId) { setChatSessionId(null); return }
+    if (!selectedRoutineId) { setChatSession(null); return }
     let alive = true
-    setChatSessionId(null)
+    setChatSession(null)
     getRoutineChatSession(config, selectedRoutineId)
-      .then((session) => { if (alive) setChatSessionId(session.session_id) })
-      .catch(() => { if (alive) setChatSessionId(null) })
+      .then((session) => {
+        if (alive && (session.mode === 'chat' || session.mode === 'code')) {
+          setChatSession({ session_id: session.session_id, mode: session.mode })
+        }
+      })
+      .catch(() => { if (alive) setChatSession(null) })
     return () => { alive = false }
   }, [config, selectedRoutineId])
 
@@ -196,10 +200,10 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
                 <h2>{selected.name}</h2>
               </div>
               <div className="routine-actions">
-                {chatSessionId && onOpenSession && (
+                {chatSession && onOpenSession && (
                   <button className="routine-button primary" type="button"
-                    onClick={() => onOpenSession(chatSessionId)}>
-                    <ExternalLink size={13} /> Åbn i chatvisningen
+                    onClick={() => onOpenSession(chatSession.session_id, chatSession.mode)}>
+                    <ExternalLink size={13} /> Åbn samtalen
                   </button>
                 )}
               </div>

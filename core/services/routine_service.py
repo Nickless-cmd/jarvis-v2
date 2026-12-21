@@ -50,6 +50,8 @@ class RoutineView:
     updated_at: str
     stopped_at: str | None = None
     archived_at: str | None = None
+    booking_replayed: bool = False
+    booking_projection_pending: bool = False
 
     @property
     def id(self) -> str:
@@ -124,6 +126,8 @@ def _routine_view(row: Mapping[str, Any]) -> RoutineView:
         updated_at=str(row["updated_at"]),
         stopped_at=row.get("stopped_at"),
         archived_at=row.get("archived_at"),
+        booking_replayed=bool(row.get("booking_replayed", False)),
+        booking_projection_pending=bool(row.get("booking_projection_pending", False)),
     )
 
 
@@ -208,13 +212,13 @@ class RoutineService:
         return self._actor(), args
 
     @staticmethod
-    def _project(view: RoutineView, event_type: str) -> None:
+    def _project(view: RoutineView, event_type: str) -> dict | None:
         from core.services.routine_inbox import project_event_to_inbox
 
-        project_event_to_inbox({
+        return project_event_to_inbox({
             "owner_user_id": view.owner_user_id,
             "routine_id": view.routine_id,
-            "event_id": f"{view.routine_id}:{event_type}:{view.updated_at}",
+            "event_id": f"{view.routine_id}:{event_type}:{view.created_at if event_type == 'created' else view.updated_at}",
             "event_type": event_type,
         })
 
@@ -222,7 +226,16 @@ class RoutineService:
         actor, rest = self._actor_and_rest(args)
         if len(rest) != 1:
             raise TypeError("create_and_activate expects a RoutineCreate command")
+        from core.services.routine_booking import capture_booking, discard_booking_commands, prepare_booking_home
         values = _command_values(rest[0])
+        user_booking = values.get('capability_scope') in {'chat', 'code'}
+        booking = capture_booking(actor, values) if user_booking else None
+        if booking:
+            actor, origin, choice, key, wake, digest = booking
+        else:
+            discard_booking_commands(values)
+            if 'booking' in dict(values.get('delivery_policy') or {}):
+                raise ValueError('routine booking metadata is server-owned')
         if values["access_scope"] == AccessScope.SYSTEM_OWNER.value and actor.role != "owner":
             raise RoutineForbidden("system-owner routines require the owner role")
         values = _apply_classification(values)
@@ -231,11 +244,31 @@ class RoutineService:
             **db_routines.get_inbox_preference(actor.canonical_user_id),
             **dict(values.get("inbox_policy") or {}),
         }
-        row = db_routines.create_routine(
-            owner_user_id=actor.canonical_user_id,
-            status="active",
-            **values,
-        )
+        if booking:
+            row = db_routines.create_booked_routine(
+                owner_user_id=actor.canonical_user_id, booking_key=key,
+                booking_payload_hash=digest, values={**values, 'status': 'active'},
+                prepare_home=lambda conn, rid: prepare_booking_home(
+                    conn, rid, origin_scope=origin, choice=choice, title=values['name'],
+                    role=actor.role, wake_allowed=wake,
+                    delivery_policy=dict(values['delivery_policy'])),
+            )
+            from core.services.routine_booking import booked_scope
+            from core.services.inbox_binding import validate_scope
+            persisted_home = booked_scope(row)
+            if persisted_home is None or not validate_scope(persisted_home):
+                raise RoutineForbidden('routine home unavailable; explicit repair required')
+            view = _routine_view(row)
+            if row['booking_projection_pending']:
+                projection = self._project(view, 'created')
+                if isinstance(projection, dict) and projection.get('status') in {'error', 'invalid', 'failed', 'denied'}:
+                    raise RuntimeError('routine booking projection remains pending')
+                if not db_routines.mark_booking_projected(view.id, owner_user_id=actor.canonical_user_id,
+                                                        booking_key=key, booking_payload_hash=digest):
+                    raise RuntimeError('routine booking projection acknowledgement failed')
+                view = _routine_view({**row, 'booking_projection_pending': False})
+            return view
+        row = db_routines.create_routine(owner_user_id=actor.canonical_user_id, status="active", **values)
         view = _routine_view(row)
         self._project(view, "created")
         return view
@@ -248,6 +281,10 @@ class RoutineService:
         if actor.actor_kind != "jarvis":
             raise RoutineForbidden("only Jarvis may create a routine proposal")
         values = _command_values(command)
+        from core.services.routine_booking import discard_booking_commands
+        discard_booking_commands(values)
+        if 'booking' in dict(values.get('delivery_policy') or {}):
+            raise ValueError('routine booking metadata is server-owned')
         values["created_by"] = "jarvis"
         values = _apply_classification(values)
         values["inbox_policy"] = {
@@ -277,7 +314,10 @@ class RoutineService:
     def update(
         self, *args: Any, expected_version: int | None = None,
         patch: RoutinePatch | Mapping[str, object] | None = None,
-        reactivate: bool = False, **changes: object,
+        reactivate: bool = False,
+        expected_status: str | None = None,
+        mutation_guard: Any = None,
+        **changes: object,
     ) -> RoutineView:
         actor, rest = self._actor_and_rest(args)
         if not rest:
@@ -289,40 +329,84 @@ class RoutineService:
             patch = rest[2]
         if expected_version is None:
             raise TypeError("expected_version is required")
+        if mutation_guard is not None:
+            from core.services.routine_scoped_mutation import require_guard_token
+            guard = require_guard_token(mutation_guard)
+            if actor.canonical_user_id != guard.owner_user_id or actor.role != guard.required_role:
+                raise RoutineForbidden("routine mutation guard principal mismatch")
         row = db_routines.get_routine(routine_id)
         if row is None:
             raise KeyError(routine_id)
         require_authorized(actor, Action.MUTATE, row)
+        if expected_status is not None and str(row["status"]) != expected_status:
+            raise InvalidRoutineTransition(f"cannot update from {row['status']}")
         patch_values = patch.changes() if isinstance(patch, RoutinePatch) else dict(patch or {})
         patch_values.update(changes)
+        from core.services.routine_booking import preserve_booking_on_update
+        private = db_routines.get_routine(routine_id, decrypt_for=actor.canonical_user_id)
+        preserve_booking_on_update(private, patch_values)
         try:
             updated = db_routines.update_routine_definition(
                 routine_id,
                 expected_version=expected_version,
                 changes=patch_values,
                 reactivate=reactivate,
+                expected_status=expected_status,
+                mutation_guard=mutation_guard,
             )
         except ValueError as exc:
-            if "stale routine version" in str(exc):
+            msg = str(exc)
+            if "stale routine version" in msg:
                 raise StaleRoutineVersion("routine was edited by another writer") from exc
+            if "stale routine status" in msg:
+                raise InvalidRoutineTransition("routine status changed concurrently") from exc
             raise
         view = _routine_view(updated)
         self._project(view, "edited")
         return view
 
-    def _transition(self, operation: str, *args: Any) -> RoutineView:
+    def _transition(
+        self, operation: str, *args: Any,
+        expected_version: int | None = None,
+        expected_status: str | None = None,
+        mutation_guard: Any = None,
+    ) -> RoutineView:
         actor, rest = self._actor_and_rest(args)
         if len(rest) != 1:
             raise TypeError(f"{operation} expects routine_id")
+        if mutation_guard is not None:
+            from core.services.routine_scoped_mutation import require_guard_token
+            guard = require_guard_token(mutation_guard)
+            if actor.canonical_user_id != guard.owner_user_id or actor.role != guard.required_role:
+                raise RoutineForbidden("routine mutation guard principal mismatch")
         routine_id = str(rest[0])
         row = db_routines.get_routine(routine_id)
         if row is None:
             raise KeyError(routine_id)
         require_authorized(actor, Action.MUTATE, row)
-        target = _TRANSITIONS[operation].get(str(row["status"]))
+        cur_status = str(row["status"])
+        if expected_status is not None and cur_status != expected_status:
+            raise InvalidRoutineTransition(f"cannot {operation} from {cur_status}")
+        target = _TRANSITIONS[operation].get(cur_status)
         if target is None:
-            raise InvalidRoutineTransition(f"cannot {operation} from {row['status']}")
-        db_routines.transition_routine(routine_id, to_status=target)
+            raise InvalidRoutineTransition(f"cannot {operation} from {cur_status}")
+        try:
+            db_routines.transition_routine(
+                routine_id,
+                to_status=target,
+                expected_version=expected_version,
+                expected_status=expected_status if expected_status is not None else (
+                    cur_status if mutation_guard is not None else None
+                ),
+                mutation_guard=mutation_guard,
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            if "stale routine version" in msg:
+                raise StaleRoutineVersion("routine was edited by another writer") from exc
+            if "stale routine status" in msg:
+                raise InvalidRoutineTransition("routine status changed concurrently") from exc
+            raise
         view = _routine_view(
             db_routines.get_routine(routine_id, decrypt_for=actor.canonical_user_id)
         )
@@ -335,8 +419,18 @@ class RoutineService:
     def pause(self, *args: Any) -> RoutineView:
         return self._transition("pause", *args)
 
-    def resume(self, *args: Any) -> RoutineView:
-        return self._transition("resume", *args)
+    def resume(
+        self, *args: Any,
+        expected_version: int | None = None,
+        expected_status: str | None = None,
+        mutation_guard: Any = None,
+    ) -> RoutineView:
+        return self._transition(
+            "resume", *args,
+            expected_version=expected_version,
+            expected_status=expected_status,
+            mutation_guard=mutation_guard,
+        )
 
     def archive(self, *args: Any) -> RoutineView:
         return self._transition("archive", *args)
@@ -344,16 +438,54 @@ class RoutineService:
     def restore(self, *args: Any) -> RoutineView:
         return self._transition("restore", *args)
 
-    def stop(self, *args: Any) -> RoutineView:
+    def stop(
+        self, *args: Any,
+        expected_version: int | None = None,
+        expected_status: str | None = None,
+        mutation_guard: Any = None,
+    ) -> RoutineView:
         actor, rest = self._actor_and_rest(args)
         if len(rest) != 1:
             raise TypeError("stop expects routine_id")
+        if mutation_guard is not None:
+            from core.services.routine_scoped_mutation import require_guard_token
+            guard = require_guard_token(mutation_guard)
+            if actor.canonical_user_id != guard.owner_user_id or actor.role != guard.required_role:
+                raise RoutineForbidden("routine mutation guard principal mismatch")
         routine_id = str(rest[0])
         row = db_routines.get_routine(routine_id)
         if row is None:
             raise KeyError(routine_id)
         require_authorized(actor, Action.MUTATE, row)
-        db_routines.stop_routine(routine_id)
+        if mutation_guard is not None:
+            cur_status = str(row["status"])
+            if expected_status is not None and cur_status != expected_status:
+                raise InvalidRoutineTransition(f"cannot stop from {cur_status}")
+            if cur_status not in {"active", "paused"}:
+                raise InvalidRoutineTransition(f"cannot stop from {cur_status}")
+            try:
+                db_routines.transition_routine(
+                    routine_id,
+                    to_status="stopped",
+                    expected_version=expected_version,
+                    expected_status=expected_status or cur_status,
+                    mutation_guard=mutation_guard,
+                )
+            except ValueError as exc:
+                msg = str(exc)
+                if "stale routine version" in msg:
+                    raise StaleRoutineVersion("routine was edited by another writer") from exc
+                if "stale routine status" in msg:
+                    raise InvalidRoutineTransition("routine status changed concurrently") from exc
+                raise
+            for run in db_routines.list_runs(routine_id):
+                if str(run.get("status") or "") in {"queued", "running"}:
+                    try:
+                        db_routines.cancel_run(str(run["run_id"]))
+                    except Exception:  # best-effort: annullering af enkelt kørsel må ikke vælte resten af oprydningen
+                        pass
+        else:
+            db_routines.stop_routine(routine_id)
         view = _routine_view(
             db_routines.get_routine(routine_id, decrypt_for=actor.canonical_user_id)
         )

@@ -580,6 +580,8 @@ def _execute_openai_compatible_chat(
             _nat64_host = _p.hostname
     proxy = None if (_v6src or _nat64_url) else _resolve_egress_proxy(provider=provider, auth_profile=auth_profile)
     _proxy_kw = {"proxy": proxy} if proxy else {}
+    from core.services.visible_model_fence_seam import assert_request_allowed
+    assert_request_allowed()
     if _nat64_url:
         data, _headers = _f._http_json_httpx(
             _nat64_url,
@@ -1270,6 +1272,8 @@ def _execute_local_ollama_chat(
     }
     if tools:
         payload["tools"] = [dict(t) for t in tools]
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed()
     try:
         # Use urllib directly with extended timeout — _http_json is locked
         # to _DEFAULT_TIMEOUT_SECONDS and shared by many providers.
@@ -1286,6 +1290,8 @@ def _execute_local_ollama_chat(
         )
         with urllib_request.urlopen(req, timeout=_OLLAMA_LOCAL_TIMEOUT_SECONDS) as response:
             data = json.loads(response.read().decode("utf-8"))
+    except RoutineFenceDenied:
+        raise
     except Exception as exc:
         raise CheapProviderError(
             provider=provider, code="request-failed", message=str(exc)
@@ -1485,6 +1491,8 @@ def _http_json(
         if proxy
         else urllib_request.urlopen
     )
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed()
     try:
         with _opener(req, timeout=float(timeout or _DEFAULT_TIMEOUT_SECONDS)) as response:
             raw_headers = {key.lower(): value for key, value in response.headers.items()}
@@ -1503,6 +1511,8 @@ def _http_json(
             retry_after_seconds=retry_after,
             status_code=exc.code,
         )
+    except RoutineFenceDenied:
+        raise
     except urllib_error.URLError as exc:
         raise CheapProviderError(
             provider=provider,
@@ -1556,6 +1566,8 @@ def _http_json_httpx(
         _client_kwargs["transport"] = httpx.HTTPTransport(local_address=source_address)
     elif proxy:
         _client_kwargs["proxy"] = proxy
+    from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
+    assert_request_allowed()
     try:
         with httpx.Client(**_client_kwargs) as client:
             if nat64_sni:
@@ -1593,6 +1605,8 @@ def _http_json_httpx(
             retry_after_seconds=retry_after,
             status_code=exc.response.status_code,
         )
+    except RoutineFenceDenied:
+        raise
     except httpx.RequestError as exc:
         raise CheapProviderError(
             provider=provider,

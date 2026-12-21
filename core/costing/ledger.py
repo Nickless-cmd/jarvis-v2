@@ -87,6 +87,9 @@ def record_cost(
     except Exception:
         _ident = {}
     attempt_id = str(attempt_id or "").strip() or str(_ident.get("attempt_id") or "")
+    # request_id: kaldets egen forsøgs-nøgle er den bedste interne korrelations-
+    # nøgle når kalderen ikke selv har et; en eksplicit værdi vinder altid.
+    request_id = str(request_id or "").strip() or attempt_id
     producer = str(producer or "").strip() or str(_ident.get("producer") or "")
     purpose = str(purpose or "").strip() or str(_ident.get("purpose") or "")
     provider_request_id = (

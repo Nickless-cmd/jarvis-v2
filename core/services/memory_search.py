@@ -12,6 +12,7 @@ import os
 import pickle
 import threading
 import uuid
+from collections import OrderedDict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -437,14 +438,48 @@ def _cosine_sim(query_vec: np.ndarray, matrix: np.ndarray) -> np.ndarray:
     return normed @ q
 
 
+#: Fittet TF-IDF-model pr. korpus (21/12-2026). ``fit_transform`` paa bjorns 16.894
+#: chunks koster 3-3,6 s, og fallbacken rammes netop naar serveren er presset
+#: (query-embeddet fejler) — uden cache gjorde belastningen hvert opslag dyrere.
+#: Noeglen er korpussets indhold, saa en aendret memory-fil giver et nyt fit.
+_TFIDF_CACHE: "OrderedDict[tuple[int, int], tuple]" = OrderedDict()
+_TFIDF_CACHE_MAX = 4  # en pr. workspace i brug; matricen er sparse, men ikke gratis
+_TFIDF_LOCK = threading.Lock()
+_TFIDF_FIT_LOCK = threading.Lock()  # samtidige miss paa samme korpus fitter EN gang
+
+
+def _tfidf_model(texts: list[str]):
+    """(vectorizer, matrix) for ``texts``; fittes kun naar korpus er nyt."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    key = (len(texts), hash(tuple(texts)))
+    with _TFIDF_LOCK:
+        hit = _TFIDF_CACHE.get(key)
+        if hit is not None:
+            _TFIDF_CACHE.move_to_end(key)
+            return hit
+    with _TFIDF_FIT_LOCK:
+        with _TFIDF_LOCK:  # en anden traad kan have fittet mens vi ventede
+            hit = _TFIDF_CACHE.get(key)
+            if hit is not None:
+                _TFIDF_CACHE.move_to_end(key)
+                return hit
+        vec = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
+        matrix = vec.fit_transform(texts)
+        with _TFIDF_LOCK:
+            _TFIDF_CACHE[key] = (vec, matrix)
+            while len(_TFIDF_CACHE) > _TFIDF_CACHE_MAX:
+                _TFIDF_CACHE.popitem(last=False)
+        return vec, matrix
+
+
 def _tfidf_search(query: str, chunks: list[Chunk], limit: int) -> list[dict]:
     """Fallback TF-IDF search when Ollama is unavailable."""
     try:
-        from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.metrics.pairwise import cosine_similarity as sk_cosine
-        texts = [c.text for c in chunks]
-        vec = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
-        matrix = vec.fit_transform(texts)
+        if not chunks:
+            return []
+        vec, matrix = _tfidf_model([c.text for c in chunks])
         q_vec = vec.transform([query])
         scores = sk_cosine(q_vec, matrix)[0]
         top_idx = np.argsort(scores)[::-1][:limit]

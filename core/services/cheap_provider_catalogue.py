@@ -1271,6 +1271,59 @@ CHEAP_PROVIDER_DEFAULTS: dict[str, dict[str, object]] = {
         "cost_class": "free",
         "static_models": ["qwen-turbo", "qwen-plus", "qwen3.7-plus"],
     },
+    # ── kenari (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat aggregator (kenari.id/v1), bearer. 94 modeller i /models,
+    # 9 med `pricing.free: true`. MÅLT at svare «klar»: glm-4-7-flash:free,
+    # laguna-xs-2-1:free, lfm-3-1-7b:free. De øvrige gratis-modeller ramte
+    # `free_quota_rpm` (429) efter 4 kald i træk — det er rate limit, ikke
+    # døde; de står derfor ikke i static_models endnu (kun det sete der har
+    # svaret). Priser opgives i IDR.
+    "kenari": {
+        "label": "Kenari",
+        "priority": 52,
+        "base_url": "https://kenari.id/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 5,
+        "daily_limit": 50,
+        "cost_class": "free",
+        "static_models": ["glm-4-7-flash:free", "laguna-xs-2-1:free", "lfm-3-1-7b:free"],
+    },
+    # ── plugsky (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat (api.plugsky.com/v1), bearer (x-api-key virker også).
+    # 47 modeller; 2 med `tier: free`: plugsky-micro (30B, tekst) og
+    # plugsky-lite (30B, vision). Begge MÅLT at svare «klar» 22/12-2026.
+    # Rolling fem-timers kvote ~250k tok/dag (OmniRoute-research 4/12).
+    "plugsky": {
+        "label": "Plugsky",
+        "priority": 54,
+        "base_url": "https://api.plugsky.com/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 15,
+        "daily_limit": 250,
+        "cost_class": "free",
+        "static_models": ["plugsky-micro", "plugsky-lite"],
+    },
+    # ── meldport (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat (meldport.com/v1), bearer. 110 modeller; 2 med
+    # `tags: ["free"]` og pris 0: gpt-5.6-luna:free (1,05M kontekst) og
+    # mistral-medium-3.5:free. Begge MÅLT at svare «klar» 22/12-2026.
+    # Cloudflare: urllib uden User-Agent får 403 — curl og UA slipper igennem.
+    "meldport": {
+        "label": "Meldport",
+        "priority": 53,
+        "base_url": "https://meldport.com/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 15,
+        "daily_limit": 200,
+        "cost_class": "free",
+        "static_models": ["gpt-5.6-luna:free", "mistral-medium-3.5:free"],
+    },
 }
 
 # Gen-udled openai-compat-sættet FRA protocol (15. jul) — den hardkodede liste

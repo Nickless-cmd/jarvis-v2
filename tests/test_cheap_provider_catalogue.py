@@ -366,3 +366,23 @@ def test_github_models_er_ikke_et_noegle_eller_modelid_problem():
     assert "UGYLDIG noegle   200" in src
     assert "INGEN noegle     200" in src
     assert "CN = *.github.ai" in src
+
+
+def test_kenari_plugsky_meldport_er_koblet_til_noeglerne():
+    """22/12-2026: tre gratis-udbydere fundet via FreeLLMAPI + OmniRoute.
+    Nøglen skal kendes i RUNTIME_KEY_PROVIDERS, posten i kataloget og
+    protokollen i openai-compat-sættet — ellers når de aldrig puljen."""
+    from core.services.cheap_provider_runtime_keys import RUNTIME_KEY_PROVIDERS
+    for p in ("kenari", "plugsky", "meldport"):
+        assert RUNTIME_KEY_PROVIDERS[p][0] == f"{p}_api_key"
+        assert p in kat._OPENAI_COMPATIBLE_PROVIDERS
+        assert kat.CHEAP_PROVIDER_DEFAULTS[p]["cost_class"] == "free"
+    assert set(kat.CHEAP_PROVIDER_DEFAULTS["kenari"]["static_models"]) == {
+        "glm-4-7-flash:free", "laguna-xs-2-1:free", "lfm-3-1-7b:free",
+    }
+    assert set(kat.CHEAP_PROVIDER_DEFAULTS["plugsky"]["static_models"]) == {
+        "plugsky-micro", "plugsky-lite",
+    }
+    assert set(kat.CHEAP_PROVIDER_DEFAULTS["meldport"]["static_models"]) == {
+        "gpt-5.6-luna:free", "mistral-medium-3.5:free",
+    }

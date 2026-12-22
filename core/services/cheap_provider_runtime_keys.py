@@ -53,6 +53,10 @@ RUNTIME_KEY_PROVIDERS: dict[str, tuple[str, str]] = {
     "fujcloud": ("fujcloud_api_key", "FUJCLOUD_API_KEY"),
     "freeai": ("freeai_api_key", "FREEAI_API_KEY"),
     "gonkarouter": ("gonkarouter_api_key", "GONKAROUTER_API_KEY"),
+    # 22/12-2026 — tre gratis-udbydere fundet via FreeLLMAPI + OmniRoute.
+    "kenari": ("kenari_api_key", "KENARI_API_KEY"),
+    "plugsky": ("plugsky_api_key", "PLUGSKY_API_KEY"),
+    "meldport": ("meldport_api_key", "MELDPORT_API_KEY"),
 }
 
 

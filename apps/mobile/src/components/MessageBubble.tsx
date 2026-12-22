@@ -13,9 +13,8 @@ import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
 import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
-import { FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
+import { FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { MessageAttachments } from './MessageAttachments'
-import { SurfaceIdentities } from './SurfaceIdentities'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { kilderFraBlokke, kilderPrDomaene, type Kilde, type KildeBlok } from '../lib/kilder'
@@ -237,6 +236,9 @@ export const MessageBubble = memo(function MessageBubble({
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   const [reactionQuery, setReactionQuery] = useState('')
   // Handlingsrækken findes kun under assistentens færdige svar (se nedenfor) — der bor reaktions-«+» som i desk.
+  // Frisk = højst 15 s gammel ved montering: så glider en flade ind når den gemte besked afløser den levende, men en gammel
+  // samtale der åbnes (eller en række der scrolles tilbage til) ikke animerer.
+  const frisk = useRef(!isUser && Date.now() - Date.parse(String(message.created_at)) < 15000).current
   const reaktionIRaekken = !!onReaction && !streaming && !isUser && !hideActions
   // Handlingerne er SKJULT til man trykker på beskeden (22/12-2026, Bjørn) — og ligger UDEN FOR boblen.
   const [visHandlinger, setVisHandlinger] = useState(false)
@@ -363,15 +365,13 @@ export const MessageBubble = memo(function MessageBubble({
         >
           {/* Samme blokstruktur-rettelse som desk: modellen skriver tit tabeller
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
-          <View>
-            {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}
-          </View>
+          <FladeFriskContext.Provider value={frisk}>
+            <View>
+              {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}
+            </View>
+          </FladeFriskContext.Provider>
         </Pressable>
       )}
-
-      {!isUser && config && sessionId && message.run_id && message.content.includes('jarvis-ui') ? (
-        <SurfaceIdentities key={`${sessionId}:${message.run_id}`} config={config} sessionId={sessionId} runId={message.run_id} />
-      ) : null}
 
       {isUser && jarvisReaction ? (
         <View style={styles.reactionRow}>

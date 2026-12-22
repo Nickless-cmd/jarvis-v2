@@ -155,6 +155,12 @@ const MAPVIEW_MAX_RUTE = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
+/**
+ * En FRISK besked: den gemte besked der netop afløste den levende (eller en der lige er kommet). Dens flader glider ind,
+ * selv om beskeden ikke længere streamer — det er HER en flade lander, for den levende række viser den ikke (målt 22/12-2026).
+ * Gamle beskeder og genindlæsning animerer ikke. Sat af `MessageBubble`.
+ */
+export const FladeFriskContext = createContext(false)
 
 /** Compile-laget (DIL lag 3). Mobil manglede delvis-JSON helt: en halv blok faldt til rå kode.
  *  `delvis` er KUN sat mens blokken streames — se `lib/delvisJson.ts`. */
@@ -768,7 +774,8 @@ export function NativeRichBlock({
   // hook-raekkefoelgen med fladetypen og React kaster ved naeste render.
   const [fuldskaerm, setFuldskaerm] = useState(false)
   // Som desks `.flade-ankomst`: en flade der lander LIVE glider ind (180 ms, 10 px). Hooken står før den betingede return.
-  const ankomst = useFladeAnkomst(hostMessageIsStreaming, !!visning.spec)
+  const frisk = useContext(FladeFriskContext)
+  const ankomst = useFladeAnkomst(hostMessageIsStreaming || frisk, !!visning.spec, code)
   if (!visning.spec) return <>{fallbackNode}</>
   const status = fladeStatus({ isSourceStreaming, hostMessageIsStreaming, fallback: visning.fallback, afvigelser })
   return (

@@ -15,16 +15,23 @@ import { useReducedMotion } from './useReducedMotion'
 export const FLADE_ANKOMST_MS = 180
 export const FLADE_ANKOMST_PX = 10
 
-export function useFladeAnkomst(live: boolean, harSpec: boolean) {
+/** Flader der allerede har glidet ind, på deres kode. Den gemte besked afløses ~1 s senere af serverens version (ny række,
+ *  samme flade) — den skal ikke blinke ind en gang til. */
+const animerede = new Set<string>()
+/** Kun til test. */
+export function nulstilAnimerede() { animerede.clear() }
+
+export function useFladeAnkomst(live: boolean, harSpec: boolean, noegle = '') {
   const reduced = useReducedMotion()
   // Startværdien afgøres ÉN gang, ved montering: live → usynlig til fladen lander, ellers fuldt synlig.
-  const start = useRef(live)
+  const start = useRef(live && !(noegle && animerede.has(noegle)))
   const opacity = useMemo(() => new Animated.Value(start.current ? 0 : 1), [])
   const glid = useMemo(() => new Animated.Value(start.current && !reduced ? FLADE_ANKOMST_PX : 0), []) // eslint-disable-line react-hooks/exhaustive-deps
   const kørt = useRef(!start.current)
   useEffect(() => {
     if (kørt.current || !harSpec) return
     kørt.current = true
+    if (noegle) animerede.add(noegle)
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: FLADE_ANKOMST_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       Animated.timing(glid, { toValue: 0, duration: FLADE_ANKOMST_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }),

@@ -1,4 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { LayoutAnimation } from 'react-native'
+import { useReducedMotion } from '../lib/useReducedMotion'
 import { approveTool, cancelRun, denyTool, getActiveRunSnapshot, hentVentendeGodkendelse } from '../lib/apiClient'
 import { blocksToPersisted } from '../lib/blocksToPersisted'
 import type { ApprovalViewModel } from '../components/ApprovalCard'
@@ -177,6 +179,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   const followGen = useRef(0)
   const stateRef = useRef(state)
   const persistedRunRef = useRef<string | null>(null)
+  const reducedRef = useRef(false)
+  reducedRef.current = useReducedMotion()
   /** Hvad baggrunds-nedrivningen efterlod. Offset SKAL laeses foer
    *  `abort()`, ellers forsvinder det med streamClientens closure — og saa
    *  kan et run kun genoptages fra 0, hvilket afspiller hele turen igen. */
@@ -250,6 +254,10 @@ export function StreamProvider({ children }: { children: ReactNode }) {
       })
     }
 
+    // Afløsningen (levende → gemt række) ændrer listens højde: arbejdsrækkerne foldes sammen og svaret/fladen står i fuld
+    // højde. LayoutAnimation SKAL sættes FØR tilstandsskiftet, ellers når den ikke at fange layoutpasset (målt 22/12-2026:
+    // ±180 px i to billeder ved turens slut). Se også `MessageList` (fold, MVCP-pause).
+    if (status === 'done' && !reducedRef.current) LayoutAnimation.configureNext(LayoutAnimation.create(240, 'easeInEaseOut', 'opacity'))
     updateState((prev) => ({ ...prev, status, blocks: [] }))
     // Send afsluttet → frigiv send-controlleren, så en passiv live-attach
     // (delt-session sync) må køre igen. control.current != null ⟺ aktiv send.

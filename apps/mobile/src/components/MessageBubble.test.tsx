@@ -82,6 +82,14 @@ describe('MessageBubble', () => {
     expect(boble.getByText('Hej')).toBeTruthy()
   })
 
+  it('«Vis flade-ID\'er» står ikke længere under en besked med en flade', async () => {
+    // MUTATION: sæt <SurfaceIdentities> tilbage i MessageBubble → teksten står igen → fejler.
+    const msg = { ...base, role: 'assistant', run_id: 'r1', content: 'Her:\n\n```jarvis-ui\n{"type":"callout","tone":"info","title":"T","body":"B"}\n```\n' } as ChatMessage
+    const s = await render(<MessageBubble message={msg} sessionId="s1" />)
+    expect(s.queryByText(/flade-ID/i)).toBeNull()
+    expect(s.queryByLabelText(/flade-ID/i)).toBeNull()
+  })
+
   it('keeps the picker open when the server rejects a reaction update', async () => {
     const onReaction = jest.fn(async () => false)
     const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)

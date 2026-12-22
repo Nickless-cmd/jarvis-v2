@@ -517,3 +517,24 @@ def test_source_identifier_is_never_silently_stripped():
     assert "\n  exact-id " not in text
     assert "udeladt pga. format/størrelse" in text
     assert "`inbox`" in text
+
+
+def test_samlingen_registrerer_sin_noejagtige_tekst_og_id_er_uden_skrivning():
+    """Afsendelsen kobler sig på sektionens tekst; selve samlingen forbliver skrivebeskyttet."""
+    from core.services import inbox_vist
+    inbox_vist.ryd_til_test()
+    with patch("core.runtime.db_inbox.marker_vist") as mock_marker, \
+         patch("core.services.inbox_vist._kanonisk", lambda b: "ejer-k"):
+        t = _kald(_v(venter_paa_dig=[_p("job-1", gater=True), _p("job-2")])) or ""
+    mock_marker.assert_not_called()
+    assert t in inbox_vist._sektioner
+    assert inbox_vist._sektioner[t] == ("ejer-k", ("job-1", "job-2"))
+    inbox_vist.ryd_til_test()
+
+
+def test_en_sektion_der_ikke_kunne_renderes_registreres_ikke():
+    from core.services import inbox_vist
+    inbox_vist.ryd_til_test()
+    with patch("core.services.inbox_vist._kanonisk", lambda b: "ejer-k"):
+        _kald(_v())                                         # tom, komplet visning → ingen sektion
+    assert not inbox_vist._sektioner

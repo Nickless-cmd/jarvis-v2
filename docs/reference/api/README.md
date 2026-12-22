@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22941 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22947 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,27 +53,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22941 functions/
 - [`core.services.16`](core.services.16.md) — `flade_late_tickets` … `gate_memory`
 - [`core.services.17`](core.services.17.md) — `gate_mutation` … `heartbeat_action_hints`
 - [`core.services.18`](core.services.18.md) — `heartbeat_boredom_action` … `inbox_importance`
-- [`core.services.19`](core.services.19.md) — `inbox_legacy_repair` … `invocation_record`
-- [`core.services.20`](core.services.20.md) — `irony_daemon` … `local_intent_gate`
-- [`core.services.21`](core.services.21.md) — `local_small_model` … `memory_state_surface`
-- [`core.services.22`](core.services.22.md) — `memory_tattoos` … `nexus_closed_task_policy`
-- [`core.services.23`](core.services.23.md) — `nexus_collaboration` … `non_visible_fallback`
-- [`core.services.24`](core.services.24.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
-- [`core.services.25`](core.services.25.md) — `pdf_connector` … `procedure_bank_pipeline`
-- [`core.services.26`](core.services.26.md) — `process_identity` … `prompt_relevance_backend`
-- [`core.services.27`](core.services.27.md) — `prompt_request_capture` … `read_before_write_guard`
-- [`core.services.28`](core.services.28.md) — `reasoning_classifier` … `repo_index`
-- [`core.services.29`](core.services.29.md) — `report_claim_guard` … `routine_identity_readonly`
-- [`core.services.30`](core.services.30.md) — `routine_inbox` … `runtime_hooks`
-- [`core.services.31`](core.services.31.md) — `runtime_learning_signals` … `self_model_history`
-- [`core.services.32`](core.services.32.md) — `self_model_predictive` … `session_prewarm`
-- [`core.services.33`](core.services.33.md) — `session_projection_scope` … `simple_tool_executor`
-- [`core.services.34`](core.services.34.md) — `skill_autosurface` … `task_continuation_policy`
-- [`core.services.35`](core.services.35.md) — `task_tool_mapping` … `tool_intent_approval_runtime`
-- [`core.services.36`](core.services.36.md) — `tool_intent_runtime` … `user_temperature_engine`
-- [`core.services.37`](core.services.37.md) — `user_temperature_runtime` … `visible_model_ollama`
-- [`core.services.38`](core.services.38.md) — `visible_model_prompt` … `visible_self_state_summary`
-- [`core.services.39`](core.services.39.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `inbox_legacy_repair` … `interruption_notice`
+- [`core.services.20`](core.services.20.md) — `invocation_record` … `llm_pricing`
+- [`core.services.21`](core.services.21.md) — `local_intent_gate` … `memory_search`
+- [`core.services.22`](core.services.22.md) — `memory_state_surface` … `nexus_central_gateway`
+- [`core.services.23`](core.services.23.md) — `nexus_closed_task_policy` … `nexus_task_comment_store`
+- [`core.services.24`](core.services.24.md) — `non_visible_fallback` … `paste_store`
+- [`core.services.25`](core.services.25.md) — `pattern_counterfactual_daemon` … `procedure_bank`
+- [`core.services.26`](core.services.26.md) — `procedure_bank_pipeline` … `prompt_quick_facts`
+- [`core.services.27`](core.services.27.md) — `prompt_relevance_backend` … `reaction_review`
+- [`core.services.28`](core.services.28.md) — `read_before_write_guard` … `repo_change_coordination`
+- [`core.services.29`](core.services.29.md) — `repo_index` … `routine_identity_migration`
+- [`core.services.30`](core.services.30.md) — `routine_identity_readonly` … `runtime_hook_runtime`
+- [`core.services.31`](core.services.31.md) — `runtime_hooks` … `self_model_distiller`
+- [`core.services.32`](core.services.32.md) — `self_model_history` … `session_persistence_flag`
+- [`core.services.33`](core.services.33.md) — `session_prewarm` … `silent_chain_break`
+- [`core.services.34`](core.services.34.md) — `simple_tool_executor` … `task_continuation_inbox_adapter`
+- [`core.services.35`](core.services.35.md) — `task_continuation_policy` … `tool_hunt_nudge`
+- [`core.services.36`](core.services.36.md) — `tool_intent_approval_runtime` … `user_scope`
+- [`core.services.37`](core.services.37.md) — `user_temperature_engine` … `visible_model_observe`
+- [`core.services.38`](core.services.38.md) — `visible_model_ollama` … `visible_runs_watchdog`
+- [`core.services.39`](core.services.39.md) — `visible_self_state_summary` … `world_model_auto_extraction`
+- [`core.services.40`](core.services.40.md) — `world_model_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

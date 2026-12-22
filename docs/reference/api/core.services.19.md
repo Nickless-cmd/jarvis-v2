@@ -232,6 +232,17 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1082) |
 | function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1145) |
 
+## `core/services/inbox_vist.py`
+_«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `aktiv` | `()` | — | [src](../../../core/services/inbox_vist.py#L39) |
+| function | `_kanonisk` | `(bruger)` | — | [src](../../../core/services/inbox_vist.py#L48) |
+| function | `registrer_sektion` | `(tekst, *, bruger_id, ids)` | Kaldes af prompt-sektionen med den tekst den lige har renderet. Skriver intet i databasen. | [src](../../../core/services/inbox_vist.py#L53) |
+| function | `stempl_afsendt` | `(message, *, session_id=…)` | Stempl de poster hvis sektion står ordret i den afsendte prompt. Returnerer antal NYE stempler. Kaster aldrig. | [src](../../../core/services/inbox_vist.py#L67) |
+| function | `ryd_til_test` | `()` | — | [src](../../../core/services/inbox_vist.py#L106) |
+
 ## `core/services/inbox_wake_common.py`
 _Fælles byggeklodser til de fire «system»-vækningskilders inbox-adaptere._
 
@@ -695,15 +706,4 @@ _Afbrydelses-noten — en besked til MENNESKET, ikke til modellen._
 |---|---|---|---|---|
 | function | `is_interruption_notice` | `(text)` | Er dette runtimens afbrydelses-note frem for et aegte svar? Self-safe. | [src](../../../core/services/interruption_notice.py#L38) |
 | function | `strip_interruption_notices` | `(history)` | Fjern afbrydelses-noter fra den historik modellen faar. Self-safe. | [src](../../../core/services/interruption_notice.py#L49) |
-
-## `core/services/invocation_record.py`
-_Durabel invokations-tilstand for kald ingen bliver spurgt om._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `taellere` | `()` | — | [src](../../../core/services/invocation_record.py#L37) |
-| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/invocation_record.py#L41) |
-| function | `recorded` | `(tool_name, arguments, *, run_id=…, session_id=…)` | Omslut et MUTERENDE kald med prepared → dispatching → completed/failed. | [src](../../../core/services/invocation_record.py#L48) |
-| function | `markaer_mislykket` | `(iid)` | Sig at kaldet fejlede UDEN at kaste. | [src](../../../core/services/invocation_record.py#L103) |
-| function | `_afslut` | `(iid, *, ok)` | — | [src](../../../core/services/invocation_record.py#L116) |
 

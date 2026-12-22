@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12736/22941 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12739/22947 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12736/22941 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1096 | 1920 | 57% |
-| `core.services` | 8711 | 15768 | 55% |
+| `core.services` | 8714 | 15774 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12736/22941 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3184)
+## Undocumented public functions (3186)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1587,6 +1587,8 @@ Generated from source. 12736/22941 functions/methods documented (55%). The list 
 - `core/services/inbox_source_adapters.py` :: `resolver` (L25)
 - `core/services/inbox_source_adapters.py` :: `source_event` (L30)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
+- `core/services/inbox_vist.py` :: `aktiv` (L39)
+- `core/services/inbox_vist.py` :: `ryd_til_test` (L106)
 - `core/services/inbox_wake_common.py` :: `authority` (L61)
 - `core/services/inbox_wake_common.py` :: `wake_gate` (L72)
 - `core/services/infra_weather_daemon.py` :: `build_infra_weather_surface` (L380)
@@ -2761,10 +2763,10 @@ Generated from source. 12736/22941 functions/methods documented (55%). The list 
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L53)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
-- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L410)
+- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
-- `core/services/visible_model.py` :: `execute_visible_model` (L269)
-- `core/services/visible_model.py` :: `stream_visible_model` (L334)
+- `core/services/visible_model.py` :: `execute_visible_model` (L278)
+- `core/services/visible_model.py` :: `stream_visible_model` (L344)
 - `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L314)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L355)

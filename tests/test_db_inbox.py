@@ -854,3 +854,28 @@ def test_forbrug_uden_costs_tabel_er_IKKE_kendt(db):
     )
     assert r["usd_kendt"] is False, r
     assert r["usd"] == 0.0
+
+
+# ── Forpligtende poster fejes aldrig af alder alene (spec 22/12-2026, 3.4) ────────────────────
+
+@pytest.mark.parametrize("kildetype", ["nexus", "digest", "vaekning", "scheduled", "worktree_decision", "wakeup", "routine_event"])
+def test_fejeren_lukker_aldrig_en_forpligtende_post_selv_efter_den_er_vist(db, kildetype):
+    """Efter at «vist» igen kan stemples ville fejeren ellers droppe ALLE ikke-gatende poster 6 timer efter visning."""
+    _opret(f"foerpl-{kildetype}", kildetype=kildetype, kraever_handling=False)
+    with db_inbox.connect() as c:
+        c.execute("UPDATE inbox_items SET vist_at = ? WHERE kilde_id = ?", (_i(-48 * 3600), f"foerpl-{kildetype}"))
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
+    assert db_inbox.hent(bruger_id=BRUGER, kilde_id=f"foerpl-{kildetype}")["status"] == db_inbox.STATUS_AABEN
+
+
+def test_fejeren_lukker_stadig_en_ren_observation_efter_visning(db):
+    """Modprøven: uden den ville en fejer der aldrig lukkede noget bestå testen ovenfor."""
+    _opret("obs-run-closure", kildetype="run_closure", kraever_handling=False)
+    with db_inbox.connect() as c:
+        c.execute("UPDATE inbox_items SET vist_at = ? WHERE kilde_id = ?", (_i(-48 * 3600), "obs-run-closure"))
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 1
+
+
+def test_forpligtende_typer_er_en_afgraenset_liste_af_navngivne_typer():
+    assert {"nexus", "digest", "vaekning", "scheduled", "worktree_decision"} <= db_inbox.FORPLIGTENDE_KILDETYPER
+    assert not ({"run_closure", "genstart", "afvist_run", "recurring"} & db_inbox.FORPLIGTENDE_KILDETYPER)

@@ -1237,6 +1237,17 @@ def brugere_med_vaekkespor() -> list[str]:
     return [str(r["bruger_id"]) for r in rows if str(r["bruger_id"] or "").strip()]
 
 
+#: Kildetyper der bærer en behandlings- eller leveringsforpligtelse. Alder alene må ALDRIG afslutte dem — heller ikke efter
+#: de er vist (spec `2026-12-22-indbakke-behandlingskontrakt.md` 3.4: «alder alene ophæver ingen leveringsforpligtelse»).
+#: Fejeren herunder gjaldt før ALLE ikke-gatende poster; det var ufarligt kun så længe «vist» ikke blev stemplet (siden 21/12).
+#: Typerne er afgjort efter hvad posten FORPLIGTER til, ikke efter navnet alene; en type der ikke er opført her bevarer den
+#: tidligere adfærd, og en post kan i fremtiden mærkes pr. række.
+FORPLIGTENDE_KILDETYPER: Final[frozenset[str]] = frozenset({
+    "nexus", "nexus_owner_notice", "digest", "vaekning", "wakeup", "scheduled", "worktree_decision", "routine_event",
+    "agent_result", "side_task", "task_continuation", "approval", "proposal", "ci_svar", "ci_alarm", "agent_smith",
+})
+
+
 def luk_forældede_informerende(
     *, timer: int | None = None, dage: int | None = None, maks: int = 500
 ) -> dict[str, Any]:
@@ -1262,19 +1273,23 @@ def luk_forældede_informerende(
     timer_n = int(timer) if timer is not None else (
         int(dage) * 24 if dage is not None else _OPRYDNING_TIMER)
     graense = (datetime.now(UTC) - timedelta(hours=timer_n)).isoformat()
+    forpligtende = ",".join("?" for _ in FORPLIGTENDE_KILDETYPER)
     with connect() as conn:
         _ensure_skema(conn)
         cur = conn.execute(
             "UPDATE inbox_items SET status = ?, kraever_handling = 0, "
             "afgjort_at = ?, afgjort_grund = ? "
             "WHERE status = ? AND kraever_handling = 0 AND bloker = 0 "
+            f"AND kildetype NOT IN ({forpligtende}) "
             "AND vist_at != '' AND vist_at < ? "
             "AND id IN (SELECT id FROM inbox_items WHERE status = ? "
             "           AND kraever_handling = 0 AND bloker = 0 "
+            f"           AND kildetype NOT IN ({forpligtende}) "
             "           AND vist_at != '' AND vist_at < ? LIMIT ?)",
             (STATUS_DROP, _nu(),
              f"informerende post — vist og udsat efter {timer_n} timer",
-             STATUS_AABEN, graense, STATUS_AABEN, graense, max(int(maks), 1)))
+             STATUS_AABEN, *sorted(FORPLIGTENDE_KILDETYPER), graense, STATUS_AABEN,
+             *sorted(FORPLIGTENDE_KILDETYPER), graense, max(int(maks), 1)))
         n = cur.rowcount
     if n:
         logger.info("db_inbox: udsatte %d vist informerende post(er)", n)

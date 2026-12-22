@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/memory_state_surface.py`
+_Samlet flade for hukommelses-lagene — de build_*_surface ingen rute kaldte._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `producer_names` | `()` | Navnene i kald-rækkefølge — til test og introspektion. | [src](../../../core/services/memory_state_surface.py#L49) |
+| function | `_is_live` | `(surface)` | — | [src](../../../core/services/memory_state_surface.py#L54) |
+| function | `build_memory_state_surface` | `()` | Kald alle producenter og returnér deres egne signaler. Kaster ALDRIG. | [src](../../../core/services/memory_state_surface.py#L64) |
+
 ## `core/services/memory_tattoos.py`
 _Memory Tattoos — de mærker der bliver siddende._
 
@@ -636,19 +645,4 @@ _Small, fail-closed Nexus gateway to existing Central projections._
 | function | `discover` | `(mandate)` | — | [src](../../../core/services/nexus_central_gateway.py#L240) |
 | function | `read` | `(mandate, area)` | — | [src](../../../core/services/nexus_central_gateway.py#L249) |
 | function | `message` | `(mandate, *, contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L273) |
-
-## `core/services/nexus_closed_task_policy.py`
-_Honest fate for Nexus messages addressed to a closed side task._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `extract_side_task_ref` | `(value)` | Return the referenced ``side-...`` id from an addressing field, or ``""``. | [src](../../../core/services/nexus_closed_task_policy.py#L51) |
-| function | `resolve_target_side_task_id` | `(record, *, messages=…, include_task_id=…)` | Resolve the side-task ID a Nexus message or gate item is addressed to. | [src](../../../core/services/nexus_closed_task_policy.py#L62) |
-| function | `load_tasks_index` | `()` | Load ``side_task_id -> task`` from ``side_tasks``, or ``None`` if unreadable. | [src](../../../core/services/nexus_closed_task_policy.py#L109) |
-| function | `lookup_closed_side_task` | `(side_task_id, *, tasks_by_id=…)` | Return safe closed-task metadata if ``side_task_id`` is terminal, else ``None``. | [src](../../../core/services/nexus_closed_task_policy.py#L128) |
-| function | `format_closed_task_reason` | `(closed_task)` | Human-readable audit/inbox reason citing the closed task and its closure time. | [src](../../../core/services/nexus_closed_task_policy.py#L161) |
-| function | `is_direct_inbound_external` | `(record)` | True only for direct (non-room) external messages addressed to Jarvis. | [src](../../../core/services/nexus_closed_task_policy.py#L171) |
-| function | `_close_inbox_row` | `(message_id, reason)` | Close the open ``db_inbox`` row for an archived Nexus message (best-effort). | [src](../../../core/services/nexus_closed_task_policy.py#L185) |
-| function | `archive_message_for_closed_task` | `(message_id, closed_task, *, now=…, stage=…)` | Mark one direct inbound message as honestly archived for its closed side task. | [src](../../../core/services/nexus_closed_task_policy.py#L211) |
-| function | `archive_if_target_task_closed` | `(message_id, *, now=…, stage=…)` | Check one message's target side task; archive and return closed metadata if closed. | [src](../../../core/services/nexus_closed_task_policy.py#L277) |
 

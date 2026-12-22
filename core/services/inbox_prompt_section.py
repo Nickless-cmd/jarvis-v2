@@ -440,6 +440,13 @@ def inbox_prompt_section() -> str | None:
             excluded_counts_unknown=excluded_counts_unknown,
         )
         if len(rendered) <= _MAX_SECTION_CHARS:
+            # Samlingen er skrivebeskyttet: den STEMPLER intet, men huskes (tekst + id'er) så afsendelsen kan koble sig på
+            # (`inbox_vist.stempl_afsendt`). «Renderet» er ikke «afsendt», og «afsendt» er ikke «behandlet».
+            try:
+                from core.services.inbox_vist import registrer_sektion
+                registrer_sektion(rendered, bruger_id=bruger, ids=[c.item_id for c in selected])
+            except Exception:  # bogføring af afsendelse må aldrig fjerne indbakken fra prompten
+                logger.warning("inbox_prompt_section: kunne ikke registrere sektionen", exc_info=True)
             return rendered
         if not selected:
             break

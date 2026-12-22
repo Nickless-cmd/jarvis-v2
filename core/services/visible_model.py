@@ -266,12 +266,22 @@ def available_provider_models(*, provider: str, auth_profile: str = "") -> dict[
     }
 
 
+def _stempl_afsendt_inbox(message: str, session_id: str | None) -> None:
+    """Koerer lige foer selve modelkaldet: stempl de indbakkeposter der stod i den prompt der nu sendes."""
+    try:
+        from core.services import inbox_vist
+        inbox_vist.stempl_afsendt(message, session_id=session_id)
+    except Exception:  # en bogfoeringsfejl maa aldrig forhindre et modelkald
+        logger.warning("visible_model: kunne ikke stemple afsendt indbakke", exc_info=True)
+
+
 def execute_visible_model(
     *, message: str, provider: str, model: str, session_id: str | None = None,
     thinking_mode: str | None = None,
 ) -> VisibleModelResult:
     from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     assert_request_allowed(session_id=session_id)
+    _stempl_afsendt_inbox(message, session_id)
     from core.services.deepseek_modelnavne import kanoniser_model
     model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the execution seam (fail-safe → flash).
@@ -342,6 +352,7 @@ def stream_visible_model(
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
     from core.services.routine_visible_fence import assert_model_round_allowed
     assert_model_round_allowed(session_id=session_id)
+    _stempl_afsendt_inbox(message, session_id)
     from core.services.deepseek_modelnavne import kanoniser_model
     model = kanoniser_model(provider, model)
     # WS5: enforce v4-pro cost-gate at the streaming seam (fail-safe → flash).

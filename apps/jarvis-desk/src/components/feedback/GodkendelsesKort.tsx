@@ -27,7 +27,11 @@ export function GodkendelsesKort({ sessionId }: { sessionId: string | null }) {
   const stream = useStream()
   const { auth } = useSettings()
   const sessionCtx = useContext(SessionContext)
-  const p = stream.pendingApproval
+  // 22/12-2026: Slå først op i denne samtales eget slot (`pendingApprovals`),
+  // så et kort i en anden samtale aldrig fortrænger den åbne samtales kort.
+  // Fald tilbage til `pendingApproval` for agent-kort (vises overalt med
+  // vilje) og test-mocks der kun angiver `pendingApproval`.
+  const p = (sessionId ? stream.pendingApprovals?.[sessionId] : undefined) ?? stream.pendingApproval
   if (!p) return null
 
   // 11/11-2026: SESSION-GATEN GÆLDER KUN TOOL-GODKENDELSER.

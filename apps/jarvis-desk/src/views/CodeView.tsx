@@ -1609,7 +1609,7 @@ export function CodeView({
             {/* KORTET STÅR HER — ikke i samtalen (16/11-2026). Se ChatView:
                 spoergsmaalet skal staa fast over composeren, ikke findes ved
                 at scrolle op i turen. Raekken er historik uden knapper. */}
-            {stream.pendingApproval && (
+            {(stream.pendingApproval || (sessionId && stream.pendingApprovals?.[sessionId])) && (
               <GodkendelsesKort sessionId={sessionId ?? null} />
             )}
             {/* pause_and_ask hører HER, ikke i tråden (9/11-2026) — se ChatView. */}

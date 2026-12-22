@@ -237,8 +237,10 @@ export interface StreamContextValue {
   send: (message: string, opts: SendOpts) => void
   abort: () => Promise<void>
   continueFromPartial: () => void
-  /** Afventende tool-godkendelse (code/cowork, permission=ask), ellers null. */
+  /** Afventende godkendelse for den aktive samtale (eller et globalt agent-kort), ellers null. */
   pendingApproval: PendingApproval | null
+  /** Afventende tool-godkendelser pr. samtale (22/12-2026), så hver samtale beholder sit eget kort. */
+  pendingApprovals: Record<string, PendingApproval>
   approve: (approvalId: string) => void
   deny: (approvalId: string) => void
   /** Afventende app-action-anmodning (mode/permission-skift), ellers null. */
@@ -359,11 +361,53 @@ export function StreamProvider({
   // arbejds-indikator på den, også når en ANDEN session er fremme (#8).
   const [workingSessionId, setWorkingSessionId] = useState<string | null>(null)
   const [turSessionId, setTurSessionId] = useState<string | null>(null)
-  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
-  /** Samme post læst gennem en ref: `approve`/`deny` skal kunne se HVILKEN slags kort
-   *  der venter, uden at skifte identitet hver gang et kort kommer eller ryger. */
-  const pendingApprovalRef = useRef<PendingApproval | null>(null)
-  useLayoutEffect(() => { pendingApprovalRef.current = pendingApproval }, [pendingApproval])
+  // 22/12-2026: Pr. session i stedet for ét globalt slot. Før erstattede et
+  // kort fra session B kortet fra session A, og send()/message_stop i B
+  // ryddede A's kort. Agent-kort (kind === 'agent') bor i eget slot fordi de
+  // ikke blokerer en stream og vises overalt med vilje.
+  const [pendingApprovals, setPendingApprovals] = useState<Record<string, PendingApproval>>({})
+  const [pendingAgentApproval, setPendingAgentApproval] = useState<PendingApproval | null>(null)
+  /** Samme poster læst gennem refs: `approve`/`deny` og opsamlingen skal kunne
+   *  se hvad der venter, uden at skifte identitet hver gang et kort kommer eller ryger. */
+  const pendingApprovalsRef = useRef<Record<string, PendingApproval>>({})
+  const pendingAgentApprovalRef = useRef<PendingApproval | null>(null)
+  useLayoutEffect(() => { pendingApprovalsRef.current = pendingApprovals }, [pendingApprovals])
+  useLayoutEffect(() => { pendingAgentApprovalRef.current = pendingAgentApproval }, [pendingAgentApproval])
+
+  const saetSessionApproval = useCallback((kort: PendingApproval) => {
+    const sid = kort.sessionId
+    setPendingApprovals((prev) => {
+      const eks = prev[sid]
+      if (eks && eks.approvalId === kort.approvalId && eks.expiresAt === kort.expiresAt) return prev
+      return { ...prev, [sid]: kort }
+    })
+  }, [])
+
+  const rydSessionApproval = useCallback((sessionId: string | null | undefined) => {
+    if (sessionId === null || sessionId === undefined) return
+    setPendingApprovals((prev) => {
+      if (!(sessionId in prev)) return prev
+      const { [sessionId]: _fjernet, ...rest } = prev
+      return rest
+    })
+  }, [])
+
+  const aktivSessionId = sessionContext?.activeId ?? null
+  const pendingApproval = useMemo<PendingApproval | null>(() => {
+    if (aktivSessionId) {
+      return pendingApprovals[aktivSessionId] ?? pendingAgentApproval ?? null
+    }
+    if (sessionContext) {
+      // SessionContext er monteret, men ingen samtale er åben:
+      // tool-kort hører til en bestemt samtale, mens agent-kort vises overalt.
+      return pendingAgentApproval ?? null
+    }
+    // Uden SessionContext (fx isolerede StreamProvider-tests): foretræk den
+    // seneste turs session, ellers seneste gemte tool-kort, ellers agent-kort.
+    if (turSessionId && pendingApprovals[turSessionId]) return pendingApprovals[turSessionId]
+    const alle = Object.values(pendingApprovals)
+    return alle[alle.length - 1] ?? pendingAgentApproval ?? null
+  }, [aktivSessionId, sessionContext, turSessionId, pendingApprovals, pendingAgentApproval])
   const [pendingAppAction, setPendingAppAction] = useState<PendingAppAction | null>(null)
   const [autoContinue, setAutoContinue] = useState<string | null>(null)
   const autoContinueRef = useRef<string | null>(null)
@@ -409,6 +453,7 @@ export function StreamProvider({
           if (e.type === 'message_stop') {
             sawStop = true
             if (segmentRecovering) return
+            rydSessionApproval(sessionId)
             afslutOverride()
           }
           dispatch(e)
@@ -474,7 +519,7 @@ export function StreamProvider({
       )
     }
     reconnectTimerRef.current = setTimeout(arm, delay)
-  }, [config, saetOverride, afslutOverride])
+  }, [config, saetOverride, afslutOverride, rydSessionApproval])
 
   // FIX (Bjørn 2026-06-23): X-knappen på fejl-banneret var en no-op. Ryd nu fejlen
   // RIGTIGT — afbryd evt. reconnect og forlad error/reconnecting-status.
@@ -497,7 +542,9 @@ export function StreamProvider({
     connectionHealthyRef.current = false
     reconnectAttemptRef.current = 0
     setOverride(null)
-    setPendingApproval(null)
+    // 22/12-2026: Ryd kun DENNE samtales eget tool-kort ved ny afsendelse —
+    // et afventende kort i en anden samtale (eller et globalt agent-kort) må ikke ryddes.
+    rydSessionApproval(opts.sessionId)
     setPendingAppAction(null)
     autoContinueRef.current = null
     setAutoContinue(null)
@@ -573,7 +620,7 @@ export function StreamProvider({
           if (e.type === 'system_event' && e.kind === 'approval_request') {
             const p = (e.payload || {}) as { approval_id?: string; tool?: string; message?: string; detail?: string; session_id?: string }
             if (p.approval_id) {
-              setPendingApproval({
+              saetSessionApproval({
                 approvalId: p.approval_id,
                 tool: p.tool || 'tool',
                 action: [p.message, p.detail].filter(Boolean).join('\n') || p.tool || '',
@@ -581,6 +628,7 @@ export function StreamProvider({
                 // Var senden bundet til en anden samtale end runnet, er det
                 // runnets sandhed der afgoer hvor kortet hoerer til.
                 sessionId: p.session_id || opts.sessionId,
+                kind: 'tool',
               })
             }
           } else if (e.type === 'system_event' && e.kind === 'app_action_request') {
@@ -604,7 +652,9 @@ export function StreamProvider({
             if (segmentRecovering) return
             // BEMÆRK: pendingAppAction ryddes IKKE her — kortet skal blive
             // stående efter Jarvis afslutter turen, til brugeren klikker.
-            setPendingApproval(null)
+            // 22/12-2026: Ryd kun DENNE samtales eget tool-kort — aldrig et kort
+            // fra en anden samtale.
+            rydSessionApproval(opts.sessionId)
             afslutOverride()
           }
           dispatch(e)
@@ -673,7 +723,7 @@ export function StreamProvider({
         },
       },
     )
-  }, [config, selectedSurface, reattach, saetOverride, afslutOverride, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
+  }, [config, selectedSurface, reattach, saetOverride, afslutOverride, saetSessionApproval, rydSessionApproval, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
     ackRef.current?.close()
@@ -716,16 +766,27 @@ export function StreamProvider({
    *
    *  `kind` er fraværende på alt der kom før feltet fandtes, og betyder `tool`. */
   const afgoer = useCallback((approvalId: string, decision: 'approve' | 'deny') => {
-    const post = pendingApprovalRef.current
-    setPendingApproval(null) // optimistisk — serveren resolver
     const fejl = (e: unknown) => {
       setError(e as Error)
       setStreamError(handlingTilInfo(decision === 'approve' ? 'Kunne ikke godkende' : 'Kunne ikke afvise', e))
     }
-    if (post?.approvalId === approvalId && post.kind === 'agent') {
-      void afgoerAgentApproval(config, approvalId, decision, post.digest || '', post.sessionId).catch(fejl)
+    const agentPost = pendingAgentApprovalRef.current
+    if (agentPost?.approvalId === approvalId && agentPost.kind === 'agent') {
+      setPendingAgentApproval((cur) => (cur?.approvalId === approvalId ? null : cur))
+      void afgoerAgentApproval(config, approvalId, decision, agentPost.digest || '', agentPost.sessionId).catch(fejl)
       return
     }
+    // 22/12-2026: Ryd kun det afgjorte kort i pr.-session-kortet — andre
+    // samtalers afventende kort forbliver urørte.
+    setPendingApprovals((prev) => {
+      let aendret = false
+      const naeste: Record<string, PendingApproval> = {}
+      for (const [sid, kort] of Object.entries(prev)) {
+        if (kort.approvalId === approvalId) { aendret = true; continue }
+        naeste[sid] = kort
+      }
+      return aendret ? naeste : prev
+    })
     void (decision === 'approve' ? approveTool(config, approvalId) : denyTool(config, approvalId)).catch(fejl)
   }, [config])
   const approve = useCallback((approvalId: string) => afgoer(approvalId, 'approve'), [afgoer])
@@ -806,28 +867,39 @@ export function StreamProvider({
       if (!maaPolle('ventende-godkendelse', 4000, { ignorerSkjult: true, loftMs: 20_000 })) return
       void hentVentendeGodkendelseOveralt(cfg).then((k) => {
         if (!levende) return
-        const holdt = pendingApprovalRef.current
-        const afstemt = afstemVentendeGodkendelse(holdt, k, tommeISnor)
-        tommeISnor = afstemt.tommeISnor
-        if (afstemt.handling === 'ryd') { setPendingApproval(null); return }
-        if (afstemt.handling === 'skift' && k) {
-          setPendingApproval({ approvalId: k.approvalId, tool: k.tool, action: k.action, sessionId: k.sessionId, kind: 'tool', expiresAt: k.expiresAt })
-          return
+        if (k) {
+          // 22/12-2026: Afstem mod netop DENNE samtales slot, så et kort fra
+          // session B lægges ind under B uden at fortrænge kortet i session A.
+          const holdt = pendingApprovalsRef.current[k.sessionId] ?? null
+          const afstemt = afstemVentendeGodkendelse(holdt, k, tommeISnor)
+          tommeISnor = afstemt.tommeISnor
+          if (afstemt.handling === 'skift') {
+            saetSessionApproval({ approvalId: k.approvalId, tool: k.tool, action: k.action, sessionId: k.sessionId, kind: 'tool', expiresAt: k.expiresAt })
+          }
+        } else {
+          // Intet tool-kort venter på serveren overhovedet: to tomme svar i træk
+          // rydder tool-slottene (aldrig agent-slottet).
+          const holdte = Object.values(pendingApprovalsRef.current)
+          const afstemt = afstemVentendeGodkendelse(holdte[0] ?? null, null, tommeISnor)
+          tommeISnor = afstemt.tommeISnor
+          if (afstemt.handling === 'ryd') setPendingApprovals({})
         }
-        if (k || holdt) return
-        // Den gamle vej svarede intet. Spørg AGENT-vejen (14/10-2026): en
-        // agent-godkendelse blokerer ingen stream, så den kommer ALDRIG som et
-        // live-event i denne samtale — den venter i lageret indtil nogen svarer.
-        // Uden dette kald kendte kortet den ikke, og posten lå kun i feedet.
-        void hentVentendeAgentGodkendelse(cfg).then((a) => {
-          if (levende && a && !pendingApprovalRef.current) setPendingApproval({ ...a, kind: 'agent' })
-        })
+        // Spørg AGENT-vejen (14/10-2026): en agent-godkendelse blokerer ingen
+        // stream, så den kommer ALDRIG som et live-event i denne samtale — den
+        // venter i lageret indtil nogen svarer.
+        // 22/12-2026: Agent-kort bor i eget slot (vises overalt med vilje), så
+        // et tool-kort i en samtale spærrer ikke opsamlingen af agent-kort.
+        if (!pendingAgentApprovalRef.current) {
+          void hentVentendeAgentGodkendelse(cfg).then((a) => {
+            if (levende && a && !pendingAgentApprovalRef.current) setPendingAgentApproval({ ...a, kind: 'agent' })
+          })
+        }
       })
     }
     const id = window.setInterval(spoerg, 2000)
     spoerg()
     return () => { levende = false; window.clearInterval(id) }
-  }, [config.apiBaseUrl, config.authToken])
+  }, [config.apiBaseUrl, config.authToken, saetSessionApproval])
 
   // Et kort må ikke kunne hænge (25/10-2026).
   //
@@ -845,14 +917,55 @@ export function StreamProvider({
   // derefter. Et kort der bare forsvandt ville være lige så uigennemsigtigt
   // som et kort der hang.
   useEffect(() => {
-    const frist = pendingApproval?.expiresAt
-    if (!frist) return
-    const ms = Date.parse(frist) - Date.now()
-    if (!Number.isFinite(ms)) return
-    if (ms <= 0) { setPendingApproval(null); return }
-    const id = window.setTimeout(() => setPendingApproval(null), ms + 6000)
-    return () => window.clearTimeout(id)
-  }, [pendingApproval])
+    const timere: number[] = []
+    const udloebneSessioner: string[] = []
+    const nu = Date.now()
+
+    for (const [sid, kort] of Object.entries(pendingApprovals)) {
+      if (!kort.expiresAt) continue
+      const ms = Date.parse(kort.expiresAt) - nu
+      if (!Number.isFinite(ms)) continue
+      if (ms <= 0) {
+        udloebneSessioner.push(sid)
+      } else {
+        const kortId = kort.approvalId
+        timere.push(window.setTimeout(() => {
+          setPendingApprovals((prev) => {
+            if (prev[sid]?.approvalId !== kortId) return prev
+            const { [sid]: _fjernet, ...rest } = prev
+            return rest
+          })
+        }, ms + 6000))
+      }
+    }
+
+    if (udloebneSessioner.length > 0) {
+      setPendingApprovals((prev) => {
+        let aendret = false
+        const naeste = { ...prev }
+        for (const sid of udloebneSessioner) {
+          if (sid in naeste) { delete naeste[sid]; aendret = true }
+        }
+        return aendret ? naeste : prev
+      })
+    }
+
+    if (pendingAgentApproval?.expiresAt) {
+      const ms = Date.parse(pendingAgentApproval.expiresAt) - nu
+      if (Number.isFinite(ms)) {
+        const agentId = pendingAgentApproval.approvalId
+        if (ms <= 0) {
+          setPendingAgentApproval((cur) => (cur?.approvalId === agentId ? null : cur))
+        } else {
+          timere.push(window.setTimeout(() => {
+            setPendingAgentApproval((cur) => (cur?.approvalId === agentId ? null : cur))
+          }, ms + 6000))
+        }
+      }
+    }
+
+    return () => { for (const t of timere) window.clearTimeout(t) }
+  }, [pendingApprovals, pendingAgentApproval])
 
   useEffect(() => {
     setStreamActive(status === 'working')
@@ -952,6 +1065,7 @@ export function StreamProvider({
       abort,
       continueFromPartial,
       pendingApproval,
+      pendingApprovals,
       approve,
       deny,
       pendingAppAction,
@@ -963,7 +1077,7 @@ export function StreamProvider({
       rydGenoptagelsesVarsel,
       liveReaktioner: state.liveReaktioner,
     }),
-    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, turSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, catalogMode, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, turSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, catalogMode, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, pendingApprovals, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

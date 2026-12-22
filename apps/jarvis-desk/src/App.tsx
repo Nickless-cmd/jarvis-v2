@@ -496,7 +496,8 @@ function ShortcutsHost({ setSurface, onSearch }: { setSurface: (s: Surface) => v
 /** Wirer OS-notifikation til afventende godkendelser (Electron gater fokus selv). */
 function ApprovalNotifierHost() {
   const stream = useStream()
-  const p = stream.pendingApproval
+  const alle = stream.pendingApprovals ? Object.values(stream.pendingApprovals) : []
+  const p = stream.pendingApproval ?? alle[alle.length - 1] ?? null
   return (
     <ApprovalNotifier
       approvalId={p?.approvalId ?? null}

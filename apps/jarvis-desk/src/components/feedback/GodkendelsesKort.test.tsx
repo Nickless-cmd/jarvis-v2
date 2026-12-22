@@ -134,4 +134,27 @@ describe('GodkendelsesKort', () => {
     const knap = screen.queryByRole('button', { name: /godkend|tillad/i })
     expect(knap === null || knap.hasAttribute('disabled')).toBe(true)
   })
+
+  it('viser hver samtales eget kort fra pendingApprovals uden at blande dem (22/12-2026)', () => {
+    const kortA = { approvalId: 'ap-a', tool: 'tool_alpha', action: 'echo A', sessionId: 'session-a', kind: 'tool' as const }
+    const kortB = { approvalId: 'ap-b', tool: 'tool_beta', action: 'echo B', sessionId: 'session-b', kind: 'tool' as const }
+    vi.spyOn(useStreamHook, 'useStream').mockReturnValue({
+      pendingApproval: kortB,
+      pendingApprovals: { 'session-a': kortA, 'session-b': kortB },
+      approve: vi.fn(),
+      deny: vi.fn(),
+    } as unknown as ReturnType<typeof useStreamHook.useStream>)
+    vi.spyOn(useSettingsHook, 'useSettings').mockReturnValue({
+      settings: { apiBaseUrl: 'http://x/', authToken: 't' },
+      auth: { user_id: 'u', display_name: 'B', role: 'owner' },
+    } as unknown as ReturnType<typeof useSettingsHook.useSettings>)
+
+    const { rerender } = render(<GodkendelsesKort sessionId="session-a" />)
+    expect(screen.getByText(/tool_alpha/i)).toBeInTheDocument()
+    expect(screen.queryByText(/tool_beta/i)).toBeNull()
+
+    rerender(<GodkendelsesKort sessionId="session-b" />)
+    expect(screen.getByText(/tool_beta/i)).toBeInTheDocument()
+    expect(screen.queryByText(/tool_alpha/i)).toBeNull()
+  })
 })

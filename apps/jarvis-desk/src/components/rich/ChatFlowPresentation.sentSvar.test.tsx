@@ -44,7 +44,7 @@ function frames(n = 60) {
 describe('ChatFlowPresentation — sent svar glider ind', () => {
   it('mærker svaret når det kommer efter arbejdet og er højere end 48 px', () => {
     hoejde(120)
-    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" runId="run-sent-1" />)
+    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" finalAnswerStarted={false} runId="run-sent-1" />)
     expect(svarEl(v.container)).toBeNull()
     v.rerender(<ChatFlowPresentation blocks={[vaerktoej, svar]} density="compact" streaming={false} status="done" finalAnswerStarted runId="run-sent-1" />)
     frames()
@@ -56,7 +56,7 @@ describe('ChatFlowPresentation — sent svar glider ind', () => {
 
   it('rører ikke et svar der begynder med sit første ord (lav højde)', () => {
     hoejde(22)
-    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" runId="run-sent-2" />)
+    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" finalAnswerStarted={false} runId="run-sent-2" />)
     v.rerender(<ChatFlowPresentation blocks={[vaerktoej, svar]} density="compact" streaming={false} status="done" finalAnswerStarted runId="run-sent-2" />)
     frames()
     expect(svarEl(v.container)?.hasAttribute('data-ankommer')).toBe(false)
@@ -64,13 +64,13 @@ describe('ChatFlowPresentation — sent svar glider ind', () => {
 
   it('rører ikke en indlæst historik der allerede har svaret ved mount', () => {
     hoejde(120)
-    const v = render(<ChatFlowPresentation blocks={[vaerktoej, svar]} density="compact" streaming={false} status="done" runId="run-sent-3" />)
+    const v = render(<ChatFlowPresentation blocks={[vaerktoej, svar]} density="compact" streaming={false} status="done" finalAnswerStarted={false} runId="run-sent-3" />)
     expect(svarEl(v.container)?.hasAttribute('data-ankommer')).toBe(false)
   })
 
   it('fjerner mærket når animationen er slut', () => {
     hoejde(120)
-    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" runId="run-sent-4" />)
+    const v = render(<ChatFlowPresentation blocks={[vaerktoej, arbejde]} density="compact" streaming status="working" finalAnswerStarted={false} runId="run-sent-4" />)
     v.rerender(<ChatFlowPresentation blocks={[vaerktoej, svar]} density="compact" streaming={false} status="done" finalAnswerStarted runId="run-sent-4" />)
     frames()
     const el = svarEl(v.container) as HTMLElement

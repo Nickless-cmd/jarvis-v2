@@ -35,6 +35,12 @@ describe('Arbejdsforloeb — ventende aktiv linje', () => {
     expect(aktive(v.container).length).toBe(1)
   })
 
+  it('viser linjen også når syntesen er det FØRSTE i turen (intet kald før den)', () => {
+    const v = render(visning([syntese('Jeg slår det op nu.')]))
+    stille()
+    expect(aktive(v.container).length).toBe(1)
+  })
+
   it('venter mens syntesen stadig vokser', () => {
     const v = render(visning([kald('t1', 'r1'), syntese('Nu skriver')]))
     act(() => { vi.advanceTimersByTime(400) })

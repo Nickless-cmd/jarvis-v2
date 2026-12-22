@@ -317,8 +317,10 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep, udenIndgang: udenIndgangProp = false,
 }: {
+  /** Afløser den ventende linje: står på samme plads med samme udseende, så den skal ikke glide ind igen. */
+  udenIndgang?: boolean
   workingStep?: string | null
   elementer: ArbejdsElement[]
   streaming: boolean
@@ -330,6 +332,8 @@ function ArbejdsrundeImpl({
   turSekunder?: number | null
 }) {
   const [aaben, setAaben] = useState(false)
+  // Klæbende: at fjerne mærket senere ville genstarte indgangsanimationen.
+  const [udenIndgang] = useState(udenIndgangProp)
   const foldRef = useRef<HTMLButtonElement>(null)
   const huskFold = useFoldPosition(foldRef, aaben)
   const vaerktoejer: Extract<ContentBlock, { type: 'tool_use' }>[] = []
@@ -465,6 +469,7 @@ const aktivRunde = aktivSidste && !codeClosing
       // af pacerens skjul-signal — se `RaekkeTranskript.test.tsx`, «lader
       // rundens livscyklus være uafhængig af pacerens skjul-signal».
       {...(aktivRunde ? { 'data-aktiv-runde': '' } : {})}
+      {...(udenIndgang ? { 'data-uden-indgang': '' } : {})}
       {...(!aktivRunde && !roligOvergang && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       >
       <button type="button" ref={foldRef} className="rv-arbejdsknap" aria-expanded={aaben}
@@ -509,12 +514,14 @@ const aktivRunde = aktivSidste && !codeClosing
 const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
   && a.turSekunder === b.turSekunder
-  && a.workingStep === b.workingStep
+  && a.workingStep === b.workingStep && a.udenIndgang === b.udenIndgang
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false }: {
+  /** Må en ventende aktiv linje stå efter en afsluttet syntese, mens modellen skriver næste kald? */
+  ventLinje?: boolean
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   visHeleSynteser?: boolean
   rundeEtiketter?: Record<string, string>
@@ -556,6 +563,18 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     && section.elementer.some(e => e.slags === 'blok' && (e.blok.type === 'thinking' || e.blok.type === 'tool_use')
       && !!e.blok.roundKey && e.blok.roundKey === aktivRundeKey))
   const sidsteRunde = sections.findLastIndex(section => section.slags === 'runde')
+  // DEN VENTENDE AKTIVE LINJE (22/12-2026, Bjørn: «når han skriver en fil som det første i runden … først vist
+  // når filskrivningen er sket»). Runtimen kender et kald først når modellen har skrevet HELE argumentet — for
+  // en filskrivning er det flere sekunder (`write_file` median 10 s mod 4,7 s for `bash`), og Ollama sender
+  // kaldet som ét objekt, så der findes intet tidligt signal. Står den sidste syntese stille, og er der ingen
+  // runde efter den, viser vi derfor en generisk aktiv linje («Tænker») indtil den rigtige runde afløser den.
+  const haleSektion = sections[sections.length - 1]
+  const haleSyntese = haleSektion?.slags === 'syntese' ? haleSektion.tekst : ''
+  const stilleSyntese = useStilleTekst(haleSyntese, VENT_LINJE_STILLE_MS)
+  const visVenter = ventLinje && streaming && haleSyntese.trim().length > 0 && stilleSyntese
+  const venterSidst = useRef(false)
+  const afloeserVenter = venterSidst.current && !visVenter
+  useEffect(() => { venterSidst.current = visVenter }, [visVenter])
   return <>{sections.map((section, index) => {
     if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} visHeleSynteser={visHeleSynteser} streaming={streaming} hale={hale} blokId={section.noegle} ackTurn={section.ackTurn} streamIndex={section.streamIndex} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
@@ -565,8 +584,28 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
       elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
       turSekunder={erAktiv ? turSekunder : undefined}
       workingStep={erAktiv ? workingStep : undefined}
+      udenIndgang={erAktiv && afloeserVenter}
       config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
-  })}</>
+  })}
+  {visVenter ? <Arbejdsrunde key="venter" elementer={VENTENDE_ELEMENTER} streaming={streaming} hale={hale} sidste
+    turSekunder={turSekunder} config={config} beskedId={beskedId} /> : null}</>
+}
+
+/** Den ventende linje er en tom tænke-blok: samme visning som turens første «Tænker». */
+const VENTENDE_ELEMENTER: ArbejdsElement[] = [{ slags: 'blok', blok: { type: 'thinking', thinking: '' } }]
+/** Hvor længe den sidste syntese skal stå uændret, før modellen anses for at være færdig med den. */
+const VENT_LINJE_STILLE_MS = 600
+
+/** Er `tekst` uændret i `ms`? Tom tekst er aldrig stille. */
+function useStilleTekst(tekst: string, ms: number): boolean {
+  const [stille, setStille] = useState(false)
+  useEffect(() => {
+    setStille(false)
+    if (!tekst) return undefined
+    const t = window.setTimeout(() => setStille(true), ms)
+    return () => window.clearTimeout(t)
+  }, [tekst, ms])
+  return stille
 }
 
 function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string>): string | undefined {

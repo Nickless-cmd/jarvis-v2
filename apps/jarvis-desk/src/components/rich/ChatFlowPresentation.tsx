@@ -664,7 +664,8 @@ export function ChatFlowPresentation({
               <div className="chat-flow-work-details raekkevisning">
                 <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
                   rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
-                  aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder} />
+                  aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder}
+                  ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} />
               </div>
             ) : null}
             </div>

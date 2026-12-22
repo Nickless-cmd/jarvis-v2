@@ -25,9 +25,11 @@
   --rv-h: 24px;      /* rækkens højde — målt: calc(24px + content-font-delta) */
   --rv-enhed: 16px;  /* målt: grundenheden mellem ALT */
   /* FOLDENS tal — og fadens (Bjørn 26/11-2026: «timingen på faden skal være
-     mere ala hoveds animation»). Folden bruger `--dur-fold` (379 ms, afledt af
-     ord-animationen: 220 + 99 + 2×60), og faden havde sit eget hardcodede
-     160 ms `ease-in`. Målt: runden var væk når folden var 42 % gennemført.
+     mere ala hoveds animation»). Folden bruger `--dur-fold` (320 ms, afledt af
+     ord-animationen: 220 + 40 + 2×30 — se `styles/tokens.css` og vagten i
+     `styles/foldMatcherOrdAnimation.test.ts`), og faden havde sit eget
+     hardcodede 160 ms `ease-in`. Målt: runden var væk når folden var 42 %
+     gennemført.
 
      Variablen bor her, så både `.rv-gruppe-ydre` (folden) og
      `.rv-arbejdsrunde[data-pacing-skjult]` (faden) læser det SAMME tal. */
@@ -247,7 +249,7 @@
    `height: auto` ville kræve `interpolate-size`, som kun Chromium har — og så
    ville PWA'en på telefonen stadig knække.
 
-   Varigheden er `--dur-fold` (379 ms), ikke `--dur-sheet`: folden skal lande
+   Varigheden er `--dur-fold` (320 ms), ikke `--dur-sheet`: folden skal lande
    samtidig med det sidste ord, ikke bare være «hurtig».
 
    `min-height: 0` + `overflow: hidden` på barnet er ikke kosmetik. Uden dem

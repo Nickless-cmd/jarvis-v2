@@ -342,7 +342,7 @@ export function ChatFlowPresentation({
   // er intet layout-hop at skjule bag en forsinkelse.
   //
   // Konsekvensen er den Bjørn bad om: overdragelsen sker i samme frame som
-  // pacen er færdig, uanset om fold-varigheden er 379 ms, 200 ms eller 0.
+  // pacen er færdig, uanset om fold-varigheden er 320 ms, 200 ms eller 0.
   useEffect(() => {
     if (!paceFinalAnswer || !svarFaerdigPacet || streaming || arbejdeEfterSvar || uafklaretTransport) return
     onAnswerPacedRef.current?.()

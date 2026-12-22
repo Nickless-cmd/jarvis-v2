@@ -81,7 +81,10 @@ export const STREAMING_TAIL_WORD_LIMIT = 3
  *
  * Det sidste ords samlede landing er `duration + colorDelay + 2×
  * timeOffsetBetweenParts` (tredje ord har order 2, og farve-animationen
- * starter efter `colorDelay`). Med GPT's snappy-tal: 220 + 99 + 60 = 379 ms.
+ * starter efter `colorDelay`). Med de nuværende snappy-tal: 220 + 40 + 60 =
+ * **320 ms** — rettet 23/12-2026, hvor der stod 379 ms ud fra det gamle
+ * `colorDelay: 99`. `styles/tokens.css` `--dur-fold` skal være præcis dette
+ * tal, og `styles/foldMatcherOrdAnimation.test.ts` håndhæver det.
  * Den tidligere maaling i Chromium (18/11-2026) gav 292 ms for et saet tal
  * der ikke var GPT's — derfor er de erstattet.
  *

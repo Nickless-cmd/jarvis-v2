@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useFladeAnkomst } from '../lib/fladeAnkomst'
 import LottieView from 'lottie-react-native'
 import { AlertTriangle, Book, CheckCircle2, CircleAlert, Clock, File, Flag, Folder, Heart, Info, Link, Mail, MapPin, Shield, Star, User, Zap } from 'lucide-react-native'
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
@@ -766,10 +767,12 @@ export function NativeRichBlock({
   // Hooken staar foer den betingede return nedenfor — ellers skifter
   // hook-raekkefoelgen med fladetypen og React kaster ved naeste render.
   const [fuldskaerm, setFuldskaerm] = useState(false)
+  // Som desks `.flade-ankomst`: en flade der lander LIVE glider ind (180 ms, 10 px). Hooken står før den betingede return.
+  const ankomst = useFladeAnkomst(hostMessageIsStreaming, !!visning.spec)
   if (!visning.spec) return <>{fallbackNode}</>
   const status = fladeStatus({ isSourceStreaming, hostMessageIsStreaming, fallback: visning.fallback, afvigelser })
   return (
-    <View>
+    <Animated.View style={ankomst} testID="flade-ankomst">
       <FladeNode spec={visning.spec} />
       {status ? <Text style={styles.muted} accessibilityLiveRegion="polite">{status}</Text> : null}
       {!isSourceStreaming ? (
@@ -787,7 +790,7 @@ export function NativeRichBlock({
           <ScrollView><FladeNode spec={visning.spec} /></ScrollView>
         </View>
       </Modal>
-    </View>
+    </Animated.View>
   )
 }
 

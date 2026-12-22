@@ -8,12 +8,14 @@ from core.services import brain_embeddings as be
 
 
 class _Svar:
-    def __init__(self, n, fejl=None):
-        self.n, self.fejl = n, fejl
+    def __init__(self, n, fejl=None, status=200, headers=None):
+        self.n, self.fejl, self.status_code, self.headers = n, fejl, status, headers or {}
 
     def raise_for_status(self):
         if self.fejl:
             raise self.fejl
+        if self.status_code >= 400:
+            raise ConnectionError(f"HTTP {self.status_code}")
 
     def json(self):
         return {"data": [{"index": i, "embedding": [float(i + 1)] * be._OPENAI_EMBED_DIM} for i in range(self.n)]}
@@ -104,4 +106,30 @@ def test_semantic_memory_deler_cachen(embed, monkeypatch):
     monkeypatch.setattr(sm, "_memory_embed_provider", lambda: "openai")
     sm._memory_embed_text("fælles søgetekst")
     sm._memory_embed_text("fælles søgetekst")
+    assert len(sess.kald) == 1
+
+
+def test_batch_proever_igen_paa_429_og_respekterer_retry_after(embed, monkeypatch):
+    ventet = []
+    monkeypatch.setattr(be.time, "sleep", lambda sek: ventet.append(sek))
+    svar = iter([_Svar(0, status=429, headers={"retry-after": "7"}), _Svar(2)])
+    sess = embed(lambda: next(svar))
+    vecs = be._openai_embed_texts(["a", "b"])
+    assert len(sess.kald) == 2 and all(v.any() for v in vecs)
+    assert 7.0 in ventet                                       # Retry-After vundet over standard-backoff
+
+
+def test_batch_giver_op_efter_fem_forsoeg_men_aabner_ikke_soege_afbryderen(embed, monkeypatch):
+    monkeypatch.setattr(be.time, "sleep", lambda sek: None)
+    sess = embed(lambda: _Svar(0, status=503))
+    vecs = be._openai_embed_texts(["a", "b"])
+    assert len(sess.kald) == be._OPENAI_BATCH_ATTEMPTS and not any(v.any() for v in vecs)
+    assert be._breaker_open() is False                         # et fejlet reindeks lukker ikke for soegninger
+    assert be._openai_state["fails"] == 0
+
+
+def test_en_soegning_proever_kun_en_gang(embed, monkeypatch):
+    monkeypatch.setattr(be.time, "sleep", lambda sek: (_ for _ in ()).throw(AssertionError("soegning ventede")))
+    sess = embed(lambda: _Svar(0, status=429))
+    assert not be._openai_embed_texts(["en soegning"])[0].any()
     assert len(sess.kald) == 1

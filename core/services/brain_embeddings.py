@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import numpy as np
 
@@ -52,6 +53,8 @@ def _brain_embed_model_name() -> str:
 #: Batches (indeksering) faar den lange grænse.
 #: Over dette antal tekster er det indeksering, ikke en soegning, og cachen springes over.
 _OPENAI_CACHE_MAX_BATCH = 32
+_OPENAI_BATCH_ATTEMPTS = 5
+_OPENAI_BATCH_PAUSE_S = 0.25
 _OPENAI_QUERY_TIMEOUT_S = 8.0
 _OPENAI_BATCH_TIMEOUT_S = 60.0
 #: Efter saa mange fejl i traek holdes OpenAI-kald i ro i ``_OPENAI_BREAKER_OPEN_S`` sekunder, saa en udbyder der
@@ -99,6 +102,16 @@ def _breaker_record(ok: bool) -> None:
             )
 
 
+def _retry_delay(resp: object, attempt: int) -> float:
+    """Vent efter ``Retry-After`` hvis udbyderen sagde det, ellers 2^forsoeg sekunder — dog højst 30."""
+    try:
+        header = getattr(resp, "headers", None) or {}
+        wait = float(header.get("retry-after") or header.get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        wait = 0.0
+    return min(30.0, wait if wait > 0 else float(2 ** attempt))
+
+
 def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], list[bool]]:
     """Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en
     nul-vektor og ``False``, saa kalderen kan nægte at cache den."""
@@ -116,29 +129,50 @@ def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], lis
         return [zero() for _ in texts], [False] * len(texts)
     if _breaker_open():
         return [zero() for _ in texts], [False] * len(texts)
-    timeout = _OPENAI_QUERY_TIMEOUT_S if len(texts) == 1 else _OPENAI_BATCH_TIMEOUT_S
+    single = len(texts) == 1
+    timeout = _OPENAI_QUERY_TIMEOUT_S if single else _OPENAI_BATCH_TIMEOUT_S
+    # Indeksering (batch) prøver igen paa 429/5xx med backoff — et fuldt reindeks sender millioner af tokens og
+    # rammer udbyderens graense. En SOEGNING proever kun én gang: den maa ikke vente.
+    attempts = 1 if single else _OPENAI_BATCH_ATTEMPTS
     out: list[np.ndarray] = []
     ok: list[bool] = []
     for i in range(0, len(texts), _OPENAI_BATCH):
         chunk = texts[i:i + _OPENAI_BATCH]
-        try:
-            r = _http_session().post(
-                _OPENAI_EMBED_URL,
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": _OPENAI_EMBED_MODEL, "input": chunk},
-                timeout=(3.05, timeout),
-            )
-            r.raise_for_status()
-            data = r.json()["data"]
+        if i and not single:
+            time.sleep(_OPENAI_BATCH_PAUSE_S)  # lad soege-trafikken faa luft mellem batches
+        data = None
+        last_exc: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                r = _http_session().post(
+                    _OPENAI_EMBED_URL,
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json={"model": _OPENAI_EMBED_MODEL, "input": chunk},
+                    timeout=(3.05, timeout),
+                )
+                status = int(getattr(r, "status_code", 200) or 200)
+                if status in (429, 500, 502, 503, 504) and attempt < attempts - 1:
+                    time.sleep(_retry_delay(r, attempt))
+                    continue
+                r.raise_for_status()
+                data = r.json()["data"]
+                break
+            except Exception as exc:  # netvaerk/HTTP/parse: næste forsoeg, eller opgiv denne portion
+                last_exc = exc
+                if attempt < attempts - 1:
+                    time.sleep(_retry_delay(None, attempt))
+        if data is not None:
             data.sort(key=lambda d: d["index"])
             out.extend(np.asarray(d["embedding"], dtype=np.float32) for d in data)
             ok.extend([True] * len(chunk))
-            _breaker_record(True)
-        except Exception as exc:
-            logger.warning("brain_embeddings: OpenAI-embed fejlede (%s) → zero-vektorer", exc)
+            if single:
+                _breaker_record(True)
+        else:
+            logger.warning("brain_embeddings: OpenAI-embed fejlede (%s) → zero-vektorer", last_exc)
             out.extend(zero() for _ in chunk)
             ok.extend([False] * len(chunk))
-            _breaker_record(False)
+            if single:
+                _breaker_record(False)  # kun soegninger taeller: et mislykket reindeks maa ikke lukke for dem
     return out, ok
 
 

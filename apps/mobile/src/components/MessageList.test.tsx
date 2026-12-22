@@ -68,7 +68,7 @@ it('viser et live-billede mens svaret streames', async () => {
     { type: 'image', src: 'data:image/png;base64,AAAA', alt: 'et æble' },
   ]
   const s = await render(<MessageList messages={[]} blocks={blocks} working />)
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
+  expect(s.queryByTestId('turn-header')).toBeNull()
   expect(s.getByTestId('attachment-wrap')).toBeTruthy()
   expect(s.getByText('Her er billedet.')).toBeTruthy()
 })
@@ -190,10 +190,13 @@ it('chat mode viser Desk-flowets ene levende rundelinje og gemmer Code-detaljern
       turStart={Date.now() - 3000}
     />
   )
-  expect(s.getByText('Arbejder')).toBeTruthy()
+  // Som i desk: den aktive rundelinje (logo, titel, turens ur, pil) ER hovedet — intet separat «Arbejder ⌄»-hoved bag den.
+  // MUTATION: fjern chat-grenen i filteret (medHoveder) → hovedet står dobbelt → fejler.
+  expect(s.queryByTestId('turn-header')).toBeNull()
   expect(s.getByTestId('chat-flow-activity')).toBeTruthy()
+  expect(s.getByTestId('chat-flow-puls')).toBeTruthy()
   expect(s.getByText('Læser app.py')).toBeTruthy()
-  expect(s.getByLabelText('2s')).toBeTruthy()
+  expect(s.getByLabelText('3s')).toBeTruthy()
   expect(s.queryByTestId('tool-group')).toBeNull()
   await act(async () => { fireEvent.press(s.getByTestId('chat-flow-round-fold')) })
   expect(s.queryByTestId('chat-flow-activity')).toBeNull()
@@ -209,23 +212,23 @@ it('code mode viser output-tokens i det fælles turhoved', async () => {
   expect(s.getByText('tokens')).toBeTruthy()
 })
 
-it('holder live arbejde åbent gennem synteser og folder først efter afslutning', async () => {
+it('holder live arbejde åbent gennem synteser (uden separat hoved) og folder først efter afslutning', async () => {
   const arbejde: ContentBlock[] = [
     { type: 'thinking', thinking: 'Finder årsagen.' },
     { type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'app.py' }, status: 'done' },
   ]
   const s = await render(<MessageList messages={[]} blocks={arbejde} working />)
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
+  expect(s.queryByTestId('turn-header')).toBeNull()   // code mode: den aktive rundelinje ER hovedet under arbejdet
 
   await act(async () => { s.rerender(<MessageList messages={[]} blocks={[...arbejde, { type: 'text', text: 'Her er svaret' }]} working />) })
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
+  expect(s.queryByTestId('turn-header')).toBeNull()   // code mode: den aktive rundelinje ER hovedet under arbejdet
   expect(s.getByText('Her er svaret')).toBeTruthy()
 
   await act(async () => { s.rerender(<MessageList messages={[]} blocks={[...arbejde,
     { type: 'text', text: 'Jeg tjekker mere.' },
     { type: 'tool_use', id: 't2', name: 'grep', input: { pattern: 'fejl' }, status: 'running' },
   ]} working />) })
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
+  expect(s.queryByTestId('turn-header')).toBeNull()   // code mode: den aktive rundelinje ER hovedet under arbejdet
   expect(s.getByText('Jeg tjekker mere.')).toBeTruthy()
 
   await act(async () => { s.rerender(<MessageList messages={[msg({
@@ -275,7 +278,7 @@ it('samler gemt arbejde bag én turn header og lader slutsvaret stå synligt', a
   expect(s.getByTestId('tool-group')).toBeTruthy()
 })
 
-it('kan lukke og genåbne live arbejde uden at skjule svaret', async () => {
+it('live arbejde står åbent og svaret skjules aldrig — uden et separat hoved bag rundelinjen', async () => {
   const blocks: ContentBlock[] = [
     { type: 'thinking', thinking: 'Jeg lægger en plan.' },
     { type: 'text', text: 'Jeg finder filen.' },
@@ -283,15 +286,10 @@ it('kan lukke og genåbne live arbejde uden at skjule svaret', async () => {
     { type: 'text', text: 'Her er svaret.' },
   ]
   const s = await render(<MessageList messages={[]} blocks={blocks} working />)
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
+  expect(s.queryByTestId('turn-header')).toBeNull()
   expect(s.getByText('Her er svaret.')).toBeTruthy()
-  await act(async () => { fireEvent.press(s.getByTestId('turn-header')) })
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(false)
-  await act(async () => { fireEvent.press(s.getByTestId('turn-header')) })
-  expect(s.getByTestId('turn-header').props.accessibilityState.expanded).toBe(true)
   expect(s.getByText('Jeg finder filen.')).toBeTruthy()
   expect(s.getByTestId('thinking-summary')).toBeTruthy()
-  expect(s.getByText('Her er svaret.')).toBeTruthy()
 })
 
 it('folder arbejdet sammen ved skiftet fra stream til gemt slutsvar', async () => {

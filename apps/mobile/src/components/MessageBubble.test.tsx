@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { MessageBubble } from './MessageBubble'
 import type { ChatMessage } from '../lib/types'
 import { Animated } from 'react-native'
@@ -16,12 +16,18 @@ jest.mock('../state/AuthContext', () => {
   }
 })
 
+/** Handlinger er skjult til man trykker på beskeden (22/12-2026) — og ligger uden for boblen. */
+const visHandlinger = async (s: { getByTestId: (id: string) => unknown }, id = 'msg-body') => {
+  await act(async () => { fireEvent.press(s.getByTestId(id) as never) })
+}
+
 const base = { id: 'm1', created_at: new Date().toISOString() }
 
 describe('MessageBubble', () => {
   it('lets the user set, replace and remove a single emoji reaction through the native picker', async () => {
     const onReaction = jest.fn(async () => true)
     const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)
+    await visHandlinger(screen)
     await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
     await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })
     expect(onReaction).toHaveBeenCalledWith('👍')
@@ -32,24 +38,54 @@ describe('MessageBubble', () => {
     // MUTATION: lad `reaktionIRaekken` være false → den løse ＋ står igen → fejler.
     const msg = { ...base, role: 'assistant', content: 'Svar' } as ChatMessage
     const a = await render(<MessageBubble message={msg} onReaction={async () => true} />)
+    await visHandlinger(a)
     expect(a.getByTestId('msg-reaction-open')).toBeTruthy()
     expect(a.queryByText('＋')).toBeNull()
     const u = await render(<MessageBubble message={{ ...base, role: 'user', content: 'Hej' } as ChatMessage} onReaction={async () => true} />)
+    await visHandlinger(u, 'msg-user-bubble')
     expect(u.getByText('＋')).toBeTruthy()   // egne beskeder har ingen handlingsrække: knappen bor fortsat i reaktionsrækken
   })
 
   it('en valgt reaktion står som en pille der kan trykkes for at skifte — og «+» i rækken er der stadig', async () => {
     const onReaction = jest.fn(async () => true)
     const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} reaction="👍" onReaction={onReaction} />)
+    await visHandlinger(screen)
     expect(screen.getByTestId('msg-reaction-badge')).toBeTruthy()
     await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-badge')) })
     expect(screen.getByTestId('msg-reaction-search')).toBeTruthy()
     expect(screen.getByTestId('msg-reaction-open')).toBeTruthy()
   })
 
+  it('handlingerne er skjult til man trykker på beskeden — og et tryk til skjuler dem igen', async () => {
+    // MUTATION: lad visHandlinger starte som true → rækken står fra start → fejler.
+    const a = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={async () => true} />)
+    expect(a.queryByLabelText('Læs op')).toBeNull()
+    expect(a.queryByTestId('msg-reaction-open')).toBeNull()
+    await visHandlinger(a)
+    expect(a.getByLabelText('Læs op')).toBeTruthy()
+    expect(a.getByTestId('msg-reaction-open')).toBeTruthy()
+    await visHandlinger(a)
+    expect(a.queryByLabelText('Læs op')).toBeNull()
+  })
+
+  it('brugerens handlinger ligger UDEN FOR boblen og vises først ved tryk', async () => {
+    // MUTATION: læg userActions inde i boblen (Pressable med testID msg-user-bubble) → fejler på `within`.
+    const u = await render(<MessageBubble message={{ ...base, role: 'user', content: 'Hej' } as ChatMessage} onResend={() => {}} onRewind={() => {}} />)
+    expect(u.queryByLabelText('Send igen')).toBeNull()
+    expect(u.queryByLabelText('Spol tilbage hertil')).toBeNull()
+    await visHandlinger(u, 'msg-user-bubble')
+    expect(u.getByLabelText('Send igen')).toBeTruthy()
+    expect(u.getByLabelText('Spol tilbage hertil')).toBeTruthy()
+    const boble = within(u.getByTestId('msg-user-bubble'))
+    expect(boble.queryByLabelText('Send igen')).toBeNull()
+    expect(boble.queryByLabelText('Spol tilbage hertil')).toBeNull()
+    expect(boble.getByText('Hej')).toBeTruthy()
+  })
+
   it('keeps the picker open when the server rejects a reaction update', async () => {
     const onReaction = jest.fn(async () => false)
     const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)
+    await visHandlinger(screen)
     await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
     await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })
     expect(onReaction).toHaveBeenCalledWith('👍')
@@ -162,6 +198,7 @@ describe('handlingsrækken hører til turens SIDSTE afsnit', () => {
   it('vises som standard', async () => {
     // Kopiér bor under «...» nu; oplæsning staar stadig i raekken.
     const s = await render(<MessageBubble message={svar} />)
+    await visHandlinger(s)
     expect(s.getByLabelText('Læs op')).toBeTruthy()
     expect(s.getByLabelText('Flere handlinger')).toBeTruthy()
   })
@@ -313,6 +350,7 @@ describe('markér hele beskeden', () => {
 
   it('menuen tilbyder at markere teksten', async () => {
     const r = await render(<MessageBubble message={langt} />)
+    await visHandlinger(r)
     await act(async () => { fireEvent.press(r.getByLabelText('Flere handlinger')) })
     expect(r.getByTestId('msg-select-text')).toBeTruthy()
   })
@@ -323,6 +361,7 @@ describe('markér hele beskeden', () => {
     // kunne derfor kun tage én linje. Her er alt ét felt, så et træk hen over
     // det hele virker — og indrykningen står som den er.
     const r = await render(<MessageBubble message={langt} />)
+    await visHandlinger(r)
     await act(async () => { fireEvent.press(r.getByLabelText('Flere handlinger')) })
     await act(async () => { fireEvent.press(r.getByTestId('msg-select-text')) })
 
@@ -350,6 +389,7 @@ describe('markér hele beskeden', () => {
 
   it('Færdig lukker tilstanden igen', async () => {
     const r = await render(<MessageBubble message={langt} />)
+    await visHandlinger(r)
     await act(async () => { fireEvent.press(r.getByLabelText('Flere handlinger')) })
     await act(async () => { fireEvent.press(r.getByTestId('msg-select-text')) })
     await act(async () => { fireEvent.press(r.getByTestId('msg-select-done')) })
@@ -367,6 +407,7 @@ describe('tilbagemeldinger', () => {
     // Seks ikoner i en raekke koster seks pladser, og det man vaelger ÉN gang
     // om maaneden skal ikke have en fast plads.
     const s = await render(<MessageBubble message={svar2} />)
+    await visHandlinger(s)
     expect(s.queryByLabelText('God besvarelse')).toBeNull()
     await fireEvent.press(s.getByLabelText('Flere handlinger'))
     expect(s.getByTestId('msg-copy')).toBeTruthy()
@@ -378,6 +419,7 @@ describe('tilbagemeldinger', () => {
     // Et tryk der venter paa et netvaerkssvar foeles som et tryk der ikke
     // virkede - samme regel som godkendelseskortet.
     const s = await render(<MessageBubble message={svar2} />)
+    await visHandlinger(s)
     await fireEvent.press(s.getByLabelText('Flere handlinger'))
     await fireEvent.press(s.getByTestId('msg-vote-up'))
     await fireEvent.press(s.getByLabelText('Flere handlinger'))
@@ -386,6 +428,7 @@ describe('tilbagemeldinger', () => {
 
   it('samme stemme igen FORTRYDER', async () => {
     const s = await render(<MessageBubble message={svar2} />)
+    await visHandlinger(s)
     await fireEvent.press(s.getByLabelText('Flere handlinger'))
     await fireEvent.press(s.getByTestId('msg-vote-up'))
     await fireEvent.press(s.getByLabelText('Flere handlinger'))
@@ -453,6 +496,7 @@ describe("Jarvis' eget billede hører til beskeden", () => {
         vedhaeftninger={[{ type: 'image', attachment_id: 'i1', filename: 'a.png' }]}
       />
     )
+    await visHandlinger(s)
     expect(s.getByTestId('attachment-wrap')).toBeTruthy()
     const orden = raekkefoelge(s.toJSON())
     expect(orden.indexOf('attachment-wrap')).toBeGreaterThan(-1)
@@ -462,6 +506,7 @@ describe("Jarvis' eget billede hører til beskeden", () => {
 
   it('uden filer er rækkefølgen uændret', async () => {
     const s = await render(<MessageBubble message={svar} />)
+    await visHandlinger(s)
     expect(s.queryByTestId('attachment-wrap')).toBeNull()
     expect(s.getByLabelText('Læs op')).toBeTruthy()
   })

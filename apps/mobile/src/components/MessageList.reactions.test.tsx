@@ -50,6 +50,8 @@ it('viser Jarvis\' reaktion på brugerens besked', async () => {
 
 it('reagerer på turens server-id med kendt revision, én gang pr. delt svar', async () => {
   const screen = await view()
+  await waitFor(() => expect(screen.getByTestId('msg-body')).toBeTruthy())
+  await act(async () => { fireEvent.press(screen.getByTestId('msg-body')) })   // handlinger er skjult til man trykker
   await waitFor(() => expect(screen.getAllByTestId('msg-reaction-open')).toHaveLength(1))
   await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
   await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })
@@ -62,6 +64,8 @@ it('reagerer på turens server-id med kendt revision, én gang pr. delt svar', a
 it('ruller tilbage når serveren afviser en forældet revision', async () => {
   postStatus = 409
   const screen = await view()
+  await waitFor(() => expect(screen.getByTestId('msg-body')).toBeTruthy())
+  await act(async () => { fireEvent.press(screen.getByTestId('msg-body')) })
   await waitFor(() => expect(screen.getByTestId('msg-reaction-open')).toBeTruthy())
   await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
   await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })

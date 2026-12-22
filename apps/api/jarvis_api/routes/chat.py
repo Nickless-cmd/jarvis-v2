@@ -85,7 +85,12 @@ def _kode_tilladt() -> bool:
 
 
 def _kraev_kode() -> None:
-    """403 hvis enheds-reglen er tændt og enheden ikke er tilføjet i desk."""
+    """403 hvis enheds-reglen er tændt og enheden ikke er tilføjet i desk.
+
+    Bevidst UDEN session-undtagelse (22/12-2026): fil-træ, workspace-skift og tilladelsestilstand er
+    kontrolplan over maskinen og kræver en registreret enhed. Kun selve code-samtalen i en delt session
+    åbnes (`kode_adgang.kode_tilladt(session_id)`, kaldt fra stream-ruten).
+    """
     from core.identity.kode_adgang import KODE_NAEGTET
     if not _kode_tilladt():
         raise HTTPException(status_code=403, detail=KODE_NAEGTET)

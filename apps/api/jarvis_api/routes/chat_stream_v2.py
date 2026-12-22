@@ -746,7 +746,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     # ved at stå i den — og den har ikke bedt om code i denne tur.
     if _tool_scope != "chat":
         from core.identity.kode_adgang import KODE_NAEGTET, kode_tilladt
-        if not kode_tilladt():
+        if not kode_tilladt(session_id):
             if _m == "code":
                 raise HTTPException(status_code=403, detail=KODE_NAEGTET)
             _tool_scope = "chat"

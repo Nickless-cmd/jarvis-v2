@@ -75,7 +75,9 @@ _Må den der spørger, bruge code mode? — reglen fra Codex' fjernstyring._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `kode_tilladt` | `()` | — | [src](../../../core/identity/kode_adgang.py#L35) |
+| function | `kode_tilladt` | `(session_id=…)` | Må den der spørger bruge code mode — evt. i netop DENNE session? | [src](../../../core/identity/kode_adgang.py#L35) |
+| function | `_session_er_delt` | `(session_id)` | Er sessionen gjort synlig uden for Desk af en klient der selv måtte? Ukendt/uden id → nej. | [src](../../../core/identity/kode_adgang.py#L85) |
+| function | `maa_dele_session` | `()` | Må den der spørger gøre en session synlig uden for Desk (Remote Control)? | [src](../../../core/identity/kode_adgang.py#L94) |
 
 ## `core/identity/owner_resolver.py`
 _Owner-identity resolution for autonomous dispatch._

@@ -3,9 +3,11 @@ import { Lock } from 'lucide-react-native'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 
 /**
- * Code mode er lukket på denne telefon — enheds-reglen (19/9-2026, Codex'
- * fjernstyring): code mode kræver at telefonen er tilføjet i desk. Siger HVOR
- * man gør det, som Codex' fejltekster siger hvad der mangler.
+ * Code mode er lukket på denne telefon — enheds-reglen (19/9-2026, Codex' fjernstyring).
+ *
+ * 22/12-2026: vejen ind er nu Remote Control pr. SESSION i desk, ikke en QR. Banneret vises kun når der ingen
+ * session er åben (se `lib/kodeLaast`), og siger HVOR man gør det. Parring står stadig som den anden vej:
+ * en parret telefon må også oprette nye code-samtaler selv.
  */
 export function KodeLaastBanner({ vis }: { vis: boolean }) {
   const tokens = useTheme()
@@ -15,7 +17,7 @@ export function KodeLaastBanner({ vis }: { vis: boolean }) {
     <View style={styles.banner} testID="kode-laast" accessibilityRole="alert">
       <Lock size={16} color={tokens.color.warn} strokeWidth={2} />
       <Text style={styles.tekst}>
-        Code mode er lukket på denne telefon. Tilføj den i desk på computeren: Indstillinger → Konto → Enheder → «Tilføj telefon», og scan koden igen.
+        Code mode åbner kun sessioner der er delt med telefonen. Slå Remote Control til på sessionen i desk, så dukker den op her. (Vil du oprette nye code-samtaler herfra, tilføjes telefonen under Indstillinger → Konto → Enheder.)
       </Text>
     </View>
   )

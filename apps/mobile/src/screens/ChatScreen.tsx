@@ -44,6 +44,7 @@ import { useFollowupQueue, type FollowupItem } from '../lib/useFollowupQueue'
 import { TilbagespolBanner } from '../components/TilbagespolBanner'
 import { GenoptagelsesBanner } from '../components/GenoptagelsesBanner'
 import { KodeLaastBanner } from '../components/KodeLaastBanner'
+import { erKodeLaast } from '../lib/kodeLaast'
 import { useNyeBeskeder } from '../lib/useNyeBeskeder'
 import { useRoutineUpdates } from '../lib/useRoutineUpdates'
 import { useVisning, type Visning } from '../lib/visning'
@@ -344,13 +345,16 @@ export function ChatScreen({
   // Enheds-reglen (19/9-2026): må DENNE telefon bruge code mode? Spørges når
   // code mode åbnes — så beskeden står der FØR man prøver, ikke først som en
   // fejl efter første besked.
-  const [kodeLaast, setKodeLaast] = useState(false)
+  // 22/12-2026: en DELT session (Remote Control i desk) åbner code mode uden parring, så låsen gælder kun
+  // når der ingen session er åben — se `lib/kodeLaast`.
+  const [enhedsRegelLukker, setEnhedsRegelLukker] = useState(false)
   useEffect(() => {
-    if (!kodeTilstand || !config) { setKodeLaast(false); return }
+    if (!kodeTilstand || !config) { setEnhedsRegelLukker(false); return }
     let aktiv = true
-    void hentKodeAdgang(config).then((r) => { if (aktiv) setKodeLaast(!!r && r.kraevAktivt && !r.kodeTilladt) })
+    void hentKodeAdgang(config).then((r) => { if (aktiv) setEnhedsRegelLukker(!!r && r.kraevAktivt && !r.kodeTilladt) })
     return () => { aktiv = false }
   }, [kodeTilstand, config?.apiBaseUrl, config?.authToken]) // eslint-disable-line react-hooks/exhaustive-deps
+  const kodeLaast = erKodeLaast({ kodeTilstand, enhedsRegelLukker, aktivSessionId: sessions.activeId })
 
   // Spol tilbage + fortryd (Claude Desktop §8). Beskederne arkiveres på
   // serveren; fortryd lukker ved næste besked og ved samtaleskift.
@@ -1141,7 +1145,7 @@ export function ChatScreen({
           pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}
           pasteSendReady={connectivity !== 'offline' && !arbejder && !serverBusy}
           indsaet={indsaet}
-          disabled={!config || pendingAttachments.some((a) => a.status === 'uploading')}
+          disabled={!config || kodeLaast || pendingAttachments.some((a) => a.status === 'uploading')}
           working={stream.state.status === 'working' || serverBusy}
           modelLabel={chatCfg.model?.label ?? modelChoices[0]?.label}
           onSend={ensureSessionAndSend}

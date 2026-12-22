@@ -2,6 +2,7 @@ import { render } from '@testing-library/react-native'
 import { redeemPairingCode, hentKodeAdgang } from './apiClient'
 import { errorDetail } from './streamClient'
 import { KodeLaastBanner } from '../components/KodeLaastBanner'
+import { erKodeLaast } from './kodeLaast'
 
 /** Enheds-reglen på telefonen (19/9-2026). */
 beforeEach(() => { global.fetch = jest.fn() })
@@ -25,9 +26,22 @@ it('hentKodeAdgang læser reglen og om DENNE telefon må — og er «ved ikke» 
   expect(await hentKodeAdgang({ apiBaseUrl: 'https://api.x/', authToken: 't' })).toBeNull()
 })
 
-it('banneret siger hvor man tilføjer telefonen — og vises kun når den er låst', async () => {
+it('banneret siger hvor man deler sessionen — og hvor man parrer telefonen — og vises kun når den er låst', async () => {
   const a = await render(<KodeLaastBanner vis />)
+  expect(a.getByText(/Remote Control til på sessionen i desk/)).toBeTruthy()
   expect(a.getByText(/Indstillinger → Konto → Enheder/)).toBeTruthy()
   const b = await render(<KodeLaastBanner vis={false} />)
   expect(b.queryByTestId('kode-laast')).toBeNull()
+})
+
+
+it.each([
+  ['code mode, reglen lukker, ingen session åben → låst', { kodeTilstand: true, enhedsRegelLukker: true, aktivSessionId: null }, true],
+  ['tom streng tæller som ingen session', { kodeTilstand: true, enhedsRegelLukker: true, aktivSessionId: '  ' }, true],
+  ['en DELT session er åben → ikke låst', { kodeTilstand: true, enhedsRegelLukker: true, aktivSessionId: 's-delt' }, false],
+  ['parret telefon (reglen lukker ikke) → aldrig låst', { kodeTilstand: true, enhedsRegelLukker: false, aktivSessionId: null }, false],
+  ['chat-fladen → aldrig låst', { kodeTilstand: false, enhedsRegelLukker: true, aktivSessionId: null }, false],
+])('erKodeLaast: %s', (_navn, args, ventet) => {
+  // MUTATION: ignorér aktivSessionId → en delt session viser banneret og låser composeren → fejler.
+  expect(erKodeLaast(args)).toBe(ventet)
 })

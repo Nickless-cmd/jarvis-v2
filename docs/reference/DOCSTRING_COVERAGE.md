@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12681/22838 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12684/22840 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -24,7 +24,7 @@ Generated from source. 12681/22838 functions/methods documented (55%). The list 
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 27 | 45 | 60% |
-| `core.identity` | 85 | 175 | 48% |
+| `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1094 | 1912 | 57% |
@@ -47,7 +47,7 @@ Generated from source. 12681/22838 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3168)
+## Undocumented public functions (3167)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -386,7 +386,6 @@ Generated from source. 12681/22838 functions/methods documented (55%). The list 
 - `core/identity/email_verify.py` :: `create_token` (L37)
 - `core/identity/email_verify.py` :: `send_verification_email` (L79)
 - `core/identity/household.py` :: `is_valid_role` (L57)
-- `core/identity/kode_adgang.py` :: `kode_tilladt` (L35)
 - `core/identity/project_context.py` :: `reset_project_root` (L38)
 - `core/identity/runtime_candidates.py` :: `build_runtime_candidate_workflows` (L134)
 - `core/identity/runtime_candidates.py` :: `build_runtime_candidate_write_history` (L264)

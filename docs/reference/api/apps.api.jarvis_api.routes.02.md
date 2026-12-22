@@ -162,11 +162,11 @@ _Session endpoints; chat.py retains the router and monkeypatch facade._
 | class | `RemoteVisibleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L175) |
 | function | `chat_get_remote_visible` | `(session_id, request)` | Er denne session synlig i andre klienter end Desk? | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L180) |
 | function | `chat_set_remote_visible` | `(session_id, request)` | Taend/sluk for synlighed uden for Desk. Standard er slukket. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L193) |
-| function | `chat_session` | `(session_id, request, response)` | Return the authorized session history (route and import kept stable). | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L209) |
-| function | `chat_rename_session` | `(session_id, request)` | Omdøb en chat-session til request.title. 404 hvis sessionen ikke findes; | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L218) |
-| class | `ChatSessionFlagsRequest` | `` | Kun de felter man vil aendre. `None` betyder «roer ikke» — ikke «saet | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L228) |
-| function | `chat_set_session_flags` | `(session_id, request)` | Fastgoer eller arkivér en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L237) |
-| function | `chat_delete_session` | `(session_id)` | Slet en chat-session. 404 hvis den ikke findes; ellers {ok: True, session_id}. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L256) |
+| function | `chat_session` | `(session_id, request, response)` | Return the authorized session history (route and import kept stable). | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L215) |
+| function | `chat_rename_session` | `(session_id, request)` | Omdøb en chat-session til request.title. 404 hvis sessionen ikke findes; | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L224) |
+| class | `ChatSessionFlagsRequest` | `` | Kun de felter man vil aendre. `None` betyder «roer ikke» — ikke «saet | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L234) |
+| function | `chat_set_session_flags` | `(session_id, request)` | Fastgoer eller arkivér en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L243) |
+| function | `chat_delete_session` | `(session_id)` | Slet en chat-session. 404 hvis den ikke findes; ellers {ok: True, session_id}. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L262) |
 
 ## `apps/api/jarvis_api/routes/chat_session_view.py`
 _`GET/PUT /chat/sessions/{id}/view` — samtalens visningstilstand._

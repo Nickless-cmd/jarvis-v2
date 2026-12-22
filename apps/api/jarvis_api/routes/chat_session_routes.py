@@ -198,6 +198,12 @@ def chat_set_remote_visible(session_id: str, request: RemoteVisibleRequest) -> d
     run; det fortsaetter i Desk.
     """
     _chat._kraev_adgang(session_id)
+    # Delingen ER telefonens autorisation til code mode (kode_adgang.kode_tilladt(session_id)), så kun en klient
+    # der selv må — en registreret desk — kan sætte den. Gælder kun TÆNDING: at slukke er altid tilladt.
+    if request.visible:
+        from core.identity.kode_adgang import KODE_NAEGTET, maa_dele_session
+        if not maa_dele_session():
+            raise HTTPException(status_code=403, detail=KODE_NAEGTET)
     from core.services.chat_sessions import set_session_remote_visible
     svar = set_session_remote_visible(session_id, bool(request.visible))
     if svar.get("status") != "ok":

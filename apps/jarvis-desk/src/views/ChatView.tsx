@@ -986,7 +986,6 @@ export function ChatView({
         visKontekstRing={false}
         isOwner={auth?.role === 'owner'}
         onOpenPrivacy={onOpenPrivacy}
-        visProjekter
         indsaet={tilbage.indsaet}
         draftKey="chat"
       />

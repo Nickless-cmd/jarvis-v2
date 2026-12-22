@@ -609,3 +609,25 @@ def test_commit_attributed_er_owner_only():
     assert allowed_tool_names(role="owner", scope="code", all_names=names) == set(names)
     assert not allowed_tool_names(role="member", scope="code", all_names=names)
     assert not allowed_tool_names(role="guest", scope="code", all_names=names)
+
+
+def test_notify_user_og_mark_wakeup_consumed_er_tilladt_i_code_scope():
+    """Målt 22/12-2026: en vækning i code-scope kunne hverken underrette Bjørn
+    eller kvittere sin egen vækning — `load_more_tools` svarede «not permitted
+    in scope 'code'» for begge. De stod i kataloget og i autonome-politikken,
+    men i ingen code-liste.
+
+    Begge er ejerens kanal: medlem/guest må ikke få dem.
+    """
+    from core.tools.load_more_tools import _tool_load_more_tools
+
+    names = ["notify_user", "mark_wakeup_consumed"]
+    allow = allowed_tool_names(role="owner", scope="code", all_names=names)
+    assert set(names) <= allow, f"mangler i code-scope: {set(names) - allow}"
+    assert not allowed_tool_names(role="member", scope="code", all_names=names)
+    assert not allowed_tool_names(role="guest", scope="code", all_names=names)
+
+    with tool_scope("code"):
+        svar = _tool_load_more_tools({"names": names})
+    assert svar.get("status") == "ok", svar
+    assert set(names) <= set(svar.get("added") or [])

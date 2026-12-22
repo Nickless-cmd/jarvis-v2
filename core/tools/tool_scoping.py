@@ -649,6 +649,18 @@ CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     #
     # Den hoerer her og ikke i BASE: en commit skriver i husets historik.
     "commit_attributed",
+    # ── Levering og væknings-kvittering i code mode (målt 22/12-2026) ──────
+    #
+    # `notify_user` og `mark_wakeup_consumed` stod i kataloget og i
+    # `AUTONOMOUS_TOOLS`/`OWNER_ONLY_TOOLS`, men i INGEN code-liste. En
+    # vækning der landede i code-scope kunne derfor hverken underrette Bjørn
+    # eller kvittere sin egen vækning: `load_more_tools` svarede «not
+    # permitted in scope 'code'». Samme døde form som `restart_self` og
+    # `commit_attributed` ovenfor.
+    #
+    # De hører her og ikke i BASE: begge er ejerens kanal — en besked til
+    # ham og kvittering for hans vækning. Medlemmer får dem ikke.
+    "notify_user", "mark_wakeup_consumed",
 })
 
 # Local-exec-ONLY tools: har INGEN server-side executor og kan KUN køre klient-lokalt

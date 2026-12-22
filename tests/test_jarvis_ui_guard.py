@@ -470,17 +470,17 @@ def test_stille_reparationer_rapporteres_til_korrektionsrunden() -> None:
 
 # --- html-typen (2/12-2026, Bjørn: «Giv DIL en html-type som widget kan») ---
 
-def test_html_er_utilgaengelig_ogsaa_for_aeldre_klienter():
-    """CSP forhindrer ikke iframe-navigation; send derfor ikke HTML til klienter."""
+def test_html_fladen_er_aaben_igen_og_pakkes_med_csp():
+    """22/12-2026: netværksbarrieren er målt på plads — html-fladen må ud igen."""
     from core.services.jarvis_ui_guard import normalisér
 
     blok = {"type": "html", "title": "Test", "html": "<div>hej</div>"}
     tekst = "```jarvis-ui\n" + json.dumps(blok) + "\n```"
     ud = normalisér(tekst, run_id="test-html-pak")
 
-    assert 'hej' not in ud
-    assert '<div>' not in ud
-    assert 'jarvis-ui' not in ud
+    assert 'jarvis-ui' in ud
+    assert 'hej' in ud
+    assert "default-src 'none'" in ud
 
 
 def test_html_uden_indhold_er_doed():

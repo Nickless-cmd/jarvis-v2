@@ -81,7 +81,7 @@ def render_session_history(session_id: str, request: Request, response: Response
         fingerprint = hashlib.sha256(json.dumps(session, sort_keys=True, ensure_ascii=False,
                                                  separators=(',', ':')).encode()).hexdigest()
         cache_version = f'{version}:{fingerprint}'
-    cache_version = f'{cache_version}:mcp-disabled-v1:html-disabled-v1'
+    cache_version = f'{cache_version}:mcp-disabled-v1:html-enabled-v2'
     etag = f'W/"{cache_version}{"-projected" if projection else ""}{cache_scope}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})

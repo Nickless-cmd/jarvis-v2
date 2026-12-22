@@ -1,4 +1,4 @@
-"""HTML selection degrades safely while its client network boundary is unavailable."""
+"""HTML-fladen vælges og bygges pakket med CSP (åbnet igen 22/12-2026)."""
 
 from __future__ import annotations
 
@@ -38,14 +38,14 @@ def test_html_uden_fragment_er_prosa() -> None:
     assert "fragment" in str(dom["reason"]), dom
 
 
-def test_exec_vaelg_flade_giver_sikker_prosa_naar_html_er_utilgaengelig() -> None:
+def test_exec_vaelg_flade_bygger_html_blok_naar_fragmentet_foelger_med() -> None:
     ud = _exec_vaelg_flade(
         {"opgave": "html", "indhold": {"title": "Test", "html": FRAGMENT}}
     )
-    assert ud['status'] == 'ok'
-    assert ud['valg'] == 'prosa' and ud['flade'] is None
-    assert 'midlertidigt utilgængelig' in ud['text']
-    assert FRAGMENT not in repr(ud) and 'blok' not in ud
+    assert ud["status"] == "ok", ud
+    assert ud["valg"] == "html" and ud["flade"] == "html", ud
+    assert "jarvis-ui" in ud["text"], ud["text"]
+    assert "default-src 'none'" in ud["text"], ud["text"]
 
 
 def test_exec_uden_fragment_giver_prosa_med_grund() -> None:

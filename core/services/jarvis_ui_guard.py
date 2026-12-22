@@ -1505,9 +1505,9 @@ def _validér(tekst: str) -> tuple[bool, str]:
         return False, "blokken er ikke et JSON-objekt"
     if not data.get("type"):
         return False, "blokken mangler 'type'"
-    from core.services.flade_html_authority import contains_html_or_dynamic_type
-    if contains_html_or_dynamic_type(data):
-        return False, "interaktiv HTML er midlertidigt utilgængelig"
+    from core.services.flade_html_authority import contains_dynamic_type
+    if contains_dynamic_type(data):
+        return False, "dynamiske type-udtryk er ikke tilladt"
     # 25/10-2026 (målt): her stod KUN en comparison-længdekontrol. Rendereren
     # kræver felter for alle seks typer, og en blok der ikke opfylder dem
     # returnerer `null` — den forsvinder sporløst i UI. Guarden sagde «OK» på

@@ -594,12 +594,6 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
             "error": f"kunne ikke afgøre fladen: {str(exc)[:120]}",
         }
 
-    if dom.get("flade") == "html":
-        # CSP does not prevent iframe self-navigation. Keep the tool's
-        # presentation contract honest while the server delivery is disabled.
-        dom = {**dom, "flade": None, "vaerktoej": None, "navn": "prosa",
-               "reason": "HTML-fladen er midlertidigt utilgængelig",
-               "next": "beskriv indholdet som almindelig tekst"}
     praeference_tilpasning: dict[str, Any] | None = None
     valgt_flade = dom.get("flade")
     if valgt_flade:

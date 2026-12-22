@@ -62,8 +62,8 @@ class TextFilter:
                         break
                     complete = self.pending[:len(self.pending) - len(suffix) + len(delimiter)]
                     self.pending = suffix[len(delimiter):]
-                from core.services.flade_html_authority import contains_html_or_dynamic_type
-                safe = isinstance(value, dict) and not contains_html_or_dynamic_type(value)
+                from core.services.flade_html_authority import contains_dynamic_type
+                safe = isinstance(value, dict) and not contains_dynamic_type(value)
                 out += self.mark + complete if safe else _FALLBACK
                 self.in_fence = self.discard = False
             else:
@@ -115,7 +115,7 @@ def redact_tree(value):
         return output
     if isinstance(value, dict):
         kind = value.get('type')
-        if isinstance(kind, str) and (kind.strip() == 'html' or '{' in kind or '}' in kind):
+        if isinstance(kind, str) and ('{' in kind or '}' in kind):
             return {'type': 'text', 'text': _FALLBACK}
         return {key: redact_tree(item) for key, item in value.items()}
     return value

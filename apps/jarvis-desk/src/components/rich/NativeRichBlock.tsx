@@ -184,12 +184,6 @@ export function NativeRichBlock({
       return
     }
     if (!program || program.trunkeret || visning.fallback || !domRef.current?.isConnected) return
-    // The HTML renderer is deliberately unavailable until its network
-    // boundary is enforced; mounting its placeholder is not a render success.
-    if (ny.type === 'html') {
-      ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
-      return
-    }
     const diagnostics = inspectVisualSurface(domRef.current, { data: 'valid' })
     // Unknown geometry does not change the existing mount ACK contract or claim paint success.
     if (diagnostics.outcome === 'render_failed') ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)

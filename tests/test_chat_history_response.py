@@ -54,7 +54,7 @@ def test_missing_session_is_404_after_both_checks(monkeypatch):
 def test_matching_etag_returns_304_without_a_body(monkeypatch):
     from apps.api.jarvis_api.routes.chat_history_response import render_session_history
     _patches(monkeypatch)
-    etag = 'W/"5:mcp-disabled-v1:html-disabled-v1"'
+    etag = 'W/"5:mcp-disabled-v1:html-enabled-v2"'
     resp = render_session_history(
         "s1", _Request({"if-none-match": etag}), Response(),
         access_check=lambda sid: None, remote_check=lambda sid, req: None,
@@ -74,7 +74,7 @@ def test_returns_versioned_json_with_the_session(monkeypatch):
         get_version=lambda sid: 5, get_session=lambda sid: {"id": sid},
     )
     assert resp.status_code == 200
-    assert seen["etag"] == 'W/"5:mcp-disabled-v1:html-disabled-v1"'
+    assert seen["etag"] == 'W/"5:mcp-disabled-v1:html-enabled-v2"'
     assert seen["accept_encoding"] == "gzip"
     assert seen["indhold"]() == {"session": {"id": "s1"}}
 

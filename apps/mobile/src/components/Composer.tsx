@@ -3,6 +3,7 @@ import { nativePasteInsertion } from '../lib/nativePasteInsertion'
 import { largePaste } from '../lib/nativePasteStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  erAcceptMellemrum,
   hentNaesteForslag,
   INTET_FORSLAG,
   HENT_PAUSE_MS,
@@ -179,6 +180,13 @@ export function Composer({
    */
   function skriv(ny: string) {
     if (captureLock.current) return
+    // Touch har ingen Tab: mellemrum i det tomme felt tager imod forslaget (som et tryk på chippen).
+    if (forslag.tekst && erAcceptMellemrum(text, ny)) {
+      meld('accepteret')
+      setText(forslag.tekst)
+      setForslag(INTET_FORSLAG)
+      return
+    }
     setForslag(INTET_FORSLAG)
     const insertion = nativePasteInsertion(text, ny)
     if (!insertion) { setText(ny); void pastes.edit(ny); if (!largePaste(ny)) pastes.clearError(); return }
@@ -425,7 +433,7 @@ export function Composer({
           <Pressable
             testID="composer-forslag"
             accessibilityRole="button"
-            accessibilityLabel={`Forslag: ${forslag.tekst}. Tryk for at bruge det.`}
+            accessibilityLabel={`Forslag: ${forslag.tekst}. Tryk eller tast mellemrum for at bruge det.`}
             onPress={() => {
               meld('accepteret')
               setText(forslag.tekst)
@@ -436,6 +444,7 @@ export function Composer({
           >
             <Text numberOfLines={1} style={styles.forslagTekst}>
               {forslag.tekst}
+              <Text style={styles.forslagHint}>{'  mellemrum'}</Text>
             </Text>
           </Pressable>
         ) : null}
@@ -603,6 +612,11 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   forslagTekst: {
     fontSize: 15,
     color: tokens.color.fg3
+  },
+  forslagHint: {
+    fontSize: 10,
+    color: tokens.color.fg3,
+    opacity: 0.5
   },
   input: {
     minHeight: 28,

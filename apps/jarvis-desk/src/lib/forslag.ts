@@ -37,6 +37,16 @@ export interface Forslag {
 export const INTET_FORSLAG: Forslag = { tekst: '', id: '', kildeBeskedId: '' }
 
 /**
+ * Mellemrum i det TOMME felt tager imod forslaget (22/12-2026, Bjørn): touch har ingen
+ * Tab-tast, så i PWA'ens smalle visning og i mobil-appen er mellemrum vejen ind.
+ * Kun når feltet var tomt og det nye er rent blanktegn — «hej » og et mellemrum midt i
+ * en sætning rammes aldrig.
+ */
+export function erAcceptMellemrum(foer: string, efter: string): boolean {
+  return foer === '' && efter.length > 0 && efter.trim() === ''
+}
+
+/**
  * Absolut sti på api-basen — med ÉN skråstreg.
  *
  * `absolutApiUrl` i `api.ts` gør det samme, men den importeres IKKE her: denne

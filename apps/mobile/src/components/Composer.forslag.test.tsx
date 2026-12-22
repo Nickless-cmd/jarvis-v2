@@ -64,6 +64,30 @@ describe('Composer — forslag', () => {
     expect(screen.getByTestId('composer-input').props.value).toBe('Skal vi teste den?')
   })
 
+  it('mellemrum i det tomme felt tager imod forslaget', async () => {
+    // MUTATION: fjern erAcceptMellemrum-grenen i skriv() → feltet staar paa ' ' → fejler.
+    global.fetch = svarMed({ forslag: 'Skal vi teste den?', forslag_id: 'cj-1' }) as unknown as typeof fetch
+    const screen = await render(
+      <Composer config={cfg} sessionId="s1" onSend={jest.fn()} onStop={jest.fn()} />
+    )
+    await aabn(screen)
+    await waitFor(() => expect(screen.queryByTestId('composer-forslag')).toBeTruthy())
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer-input'), ' ') })
+    expect(screen.getByTestId('composer-input').props.value).toBe('Skal vi teste den?')
+    expect(screen.queryByTestId('composer-forslag')).toBeNull()
+  })
+
+  it('et mellemrum efter tekst tager ikke imod noget', async () => {
+    global.fetch = svarMed({ forslag: 'Skal vi teste den?', forslag_id: 'cj-1' }) as unknown as typeof fetch
+    const screen = await render(
+      <Composer config={cfg} sessionId="s1" onSend={jest.fn()} onStop={jest.fn()} />
+    )
+    await aabn(screen)
+    await waitFor(() => expect(screen.queryByTestId('composer-forslag')).toBeTruthy())
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer-input'), 'hej ') })
+    expect(screen.getByTestId('composer-input').props.value).toBe('hej ')
+  })
+
   it('UDEN config spoerges der slet ikke', async () => {
     // Komponisten skal virke fuldt ud uden forslag — det er en bekvemmelighed,
     // ikke en funktion man kan miste.

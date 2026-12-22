@@ -268,3 +268,49 @@ describe('Composer · auto-forslag', () => {
     expect(screen.queryByText('deploy det til ct105')).toBeNull()
   })
 })
+
+
+describe('Composer · mellemrum tager imod forslaget i smal visning (22/12-2026)', () => {
+  const stilBredde = (smal: boolean) => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: smal && q.includes('max-width: 600px'), media: q,
+      addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false,
+    }))
+  }
+
+  it('smal visning: mellemrum i det tomme felt gør forslaget til tekst og melder ACCEPTERET', async () => {
+    // MUTATION: fjern `smalVisning &&` eller `erAcceptMellemrum` i onInputChange → feltet står på ' ' → fejler.
+    stilBredde(true)
+    const kald = serverForeslaar('kør testene igen')
+    const { felt } = opsæt()
+    await screen.findByText('kør testene igen')
+    expect(screen.getByText('Mellemrum')).toBeInTheDocument()
+    expect(screen.queryByText('Tab')).toBeNull()
+
+    fireEvent.change(felt, { target: { value: ' ' } })
+    await waitFor(() => expect(felt.value).toBe('kør testene igen'))
+    await waitFor(() => expect(meldteSaet(kald)).toContain('accepteret'))
+  })
+
+  it('bred visning: mellemrum er bare et mellemrum, og Tab-hintet står', async () => {
+    stilBredde(false)
+    serverForeslaar('kør testene igen')
+    const { felt } = opsæt()
+    await screen.findByText('kør testene igen')
+    expect(screen.getByText('Tab')).toBeInTheDocument()
+
+    fireEvent.change(felt, { target: { value: ' ' } })
+    expect(felt.value).toBe(' ')
+  })
+
+  it('smal visning: et mellemrum EFTER tekst tager ikke imod noget', async () => {
+    stilBredde(true)
+    serverForeslaar('kør testene igen')
+    const { felt } = opsæt()
+    await screen.findByText('kør testene igen')
+    fireEvent.change(felt, { target: { value: 'hej' } })
+    fireEvent.change(felt, { target: { value: 'hej ' } })
+    expect(felt.value).toBe('hej ')
+  })
+})

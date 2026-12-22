@@ -19,7 +19,8 @@ import { usePermission } from '../../hooks/usePermission'
 import { ProjektVaelger } from '../ProjektVaelger'
 import { useFileMention } from '../../hooks/useFileMention'
 import { useForslag } from '../../hooks/useForslag'
-import { meldValg, type Forslag, type Valg } from '../../lib/forslag'
+import { useSmalVisning } from '../../hooks/useSmalVisning'
+import { erAcceptMellemrum, meldValg, type Forslag, type Valg } from '../../lib/forslag'
 import { SideOpgaveDialog } from '../SideOpgaveDialog'
 
 export interface SentAttachment { id: string; src?: string; name: string; isImage: boolean }
@@ -650,6 +651,7 @@ export function Composer({
   // 28–91 s). Og der er intet at foreslå før svaret er der.
   const tomtFelt = text === ''
   const forslag = useForslag(config, sessionId, tomtFelt && !compacting && !streaming, streaming)
+  const smalVisning = useSmalVisning()
   // Escape afviser forslaget — men kun DET forslag. Kommer der et nyt efter
   // næste svar, er det velkomment.
   const [afvistFor, setAfvistFor] = useState('')
@@ -698,9 +700,21 @@ export function Composer({
   // Bruger-input nulstiller historik-navigationen (man redigerer draften igen).
   const onInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const v = e.target.value
+    // Smal visning (PWA på telefon) har ingen Tab: mellemrum i det tomme felt tager
+    // imod forslaget. Det sker her og ikke i keydown, fordi softkeyboards ofte sender
+    // key «Unidentified» for mellemrum — input-eventet er det der altid kommer.
+    if (smalVisning && ghostAktiv && erAcceptMellemrum(text, v)) {
+      const ta = e.target
+      meld('accepteret')
+      setText(forslag.tekst); setHistIdx(-1)
+      requestAnimationFrame(() => {
+        try { ta.selectionStart = ta.selectionEnd = forslag.tekst.length } catch { /* noop */ }
+      })
+      return
+    }
     setText(v); setHistIdx(-1)
     filnavne.opdater(v, e.target.selectionStart ?? v.length)
-  }, [filnavne])
+  }, [filnavne, smalVisning, ghostAktiv, text, meld, setText, forslag.tekst])
 
   const onInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // Mention-listen skal have tasterne FØR historik og send — ellers
@@ -893,7 +907,7 @@ export function Composer({
         {ghostAktiv && (
           <div className="composer-ghost" aria-hidden="true">
             <span className="ghost-forslag">{forslag.tekst}</span>
-            <span className="ghost-tast">Tab</span>
+            <span className="ghost-tast">{smalVisning ? 'Mellemrum' : 'Tab'}</span>
           </div>
         )}
       </div>

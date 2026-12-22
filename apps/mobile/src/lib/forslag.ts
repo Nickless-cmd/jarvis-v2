@@ -45,6 +45,16 @@ export interface Forslag {
 export const INTET_FORSLAG: Forslag = { tekst: '', id: '', kildeBeskedId: '' }
 
 /**
+ * Mellemrum i det TOMME felt tager imod forslaget (22/12-2026, Bjørn): touch har ingen
+ * Tab-tast, så i PWA'ens smalle visning og i mobil-appen er mellemrum vejen ind.
+ * Kun når feltet var tomt og det nye er rent blanktegn — «hej » og et mellemrum midt i
+ * en sætning rammes aldrig.
+ */
+export function erAcceptMellemrum(foer: string, efter: string): boolean {
+  return foer === '' && efter.length > 0 && efter.trim() === ''
+}
+
+/**
  * Hvor længe der ventes før der spørges.
  *
  * `aktiv` bliver sand i samme øjeblik et svar er færdigt — dér er GPU'en

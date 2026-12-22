@@ -85,6 +85,7 @@ _A conservative veto for answer markers attached to work announcements._
 | method | `AnswerDeclarationStream.feed` | `(self, text)` | Pass ordinary text through; inspect only the opening after a marker. | [src](../../../core/services/answer_declaration.py#L78) |
 | method | `AnswerDeclarationStream.flush` | `(self)` | Release an incomplete candidate at a round or stream boundary. | [src](../../../core/services/answer_declaration.py#L82) |
 | method | `AnswerDeclarationStream.reset_round` | `(self)` | Reset lexical line/fence state, retaining the accepted turn boundary. | [src](../../../core/services/answer_declaration.py#L86) |
+| function | `declares_answer` | `(text)` | True når teksten bærer en accepteret svardeklaration. | [src](../../../core/services/answer_declaration.py#L93) |
 
 ## `core/services/anthropic_identity.py`
 _Build Jarvis identity prefix from a workspace directory._

@@ -2644,6 +2644,25 @@ async def _stream_visible_run(
                         _agentic_top_p = None
                 except Exception:
                     _agentic_temp, _agentic_top_p = 0.3, 0.9
+                # ── Svargrænse-vagt (22/12-2026) ─────────────────────────────
+                # Målt 22/12: markøren blev skrevet i runde 1, og løkken
+                # fortsatte med værktøjskald og tre identiske svarblokke i
+                # hovedfolden. Markøren ER slutningen på turen: erklæret →
+                # ingen flere kald og ingen flere runder. First-pass' egen
+                # tekst tæller også — grænsen kan være sat dér.
+                try:
+                    from core.services.answer_declaration import (
+                        declares_answer as _erklarer_svar,
+                    )
+                except Exception:
+                    def _erklarer_svar(_tekst: str) -> bool:
+                        return False
+                _svar_erklæret = False
+                try:
+                    if _fp_text.text and _erklarer_svar(_fp_text.text):
+                        _svar_erklæret = True
+                except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
+                    pass
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
                     # HVER RUNDE ER SIT EGET FORSØG (7/12-2026): turens
@@ -4129,7 +4148,37 @@ async def _stream_visible_run(
                             except Exception:
                                 pass
 
+                    # ── Svargrænse-vagt (22/12-2026) ─────────────────────────
+                    # Et værktøjskald EFTER en sat svargrænse afvises: markøren
+                    # er slutningen på turen, ikke en deklaration løkken kan
+                    # fortsætte forbi. Uden dette kørte kaldet og svaret igen —
+                    # tre identiske svarblokke i hovedfolden (målt 22/12).
+                    try:
+                        if (not _svar_erklæret and _a_parts
+                                and _erklarer_svar("".join(_a_parts))):
+                            _svar_erklæret = True
+                    except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
+                        pass
+                    if _svar_erklæret and _a_tool_calls:
+                        logger.warning(
+                            "answer-declared-tool-call run_id=%s round=%d afvist=%d "
+                            "— svargrænsen er sat; kaldene udføres ikke",
+                            run.run_id, _agentic_round + 1, len(_a_tool_calls),
+                        )
+                        _update_visible_execution_trace(run, {
+                            "agentic_loop_terminated_reason": "answer-declared-tool-call",
+                            "agentic_loop_rounds_completed": _agentic_round + 1,
+                        })
+                        _a_tool_calls = []
+                        _agentic_loop_exit_reason = "answer-declared-tool-call"
+                        break
                     if not _a_tool_calls:
+                        if _svar_erklæret:
+                            # Svaret er erklæret — turen slutter her. Ingen
+                            # fortsættende gates (suggest-standing, hollow-
+                            # promise, render-correction) må genåbne den og
+                            # skrive svaret igen.
+                            break
                         # Tvungen synthese-pause: tools var fjernet, så manglende
                         # tool-kald betyder "Jarvis opsummerede" — IKKE "færdig". Løft
                         # pausen, nulstil spiral-tælleren og fortsæt med tools igen, så

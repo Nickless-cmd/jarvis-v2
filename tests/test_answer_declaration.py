@@ -1,6 +1,6 @@
 """Observed erroneous opening, checked across every token split."""
 import pytest
-from core.services.answer_declaration import AnswerDeclarationStream
+from core.services.answer_declaration import AnswerDeclarationStream, declares_answer
 from core.services.code_answer_boundary import ANSWER_MARKER, mark_code_answer_start
 
 OPENING = 'Nu skal jeg måle, ikke bygge. Tre ting skal bevises.'

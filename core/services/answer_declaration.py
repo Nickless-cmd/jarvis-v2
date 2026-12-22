@@ -88,3 +88,16 @@ class AnswerDeclarationStream:
         self.marker.line_start = True
         self.marker.line_prefix = ''
         self.marker.fence = ''
+
+
+def declares_answer(text: str) -> bool:
+    """True når teksten bærer en accepteret svardeklaration.
+
+    Samme scanner som wire'en og persisteringen bruger, så vagten og grænsen
+    er enige om hvad der tæller: en citeret eller indhegnet markør er ikke en
+    grænse, og en forkastet arbejdsåbning er det heller ikke.
+    """
+    scanner = AnswerDeclarationStream()
+    scanner.feed(text)
+    scanner.flush()
+    return scanner.accepted

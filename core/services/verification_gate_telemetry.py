@@ -120,6 +120,28 @@ def _event_target(payload: dict[str, Any]) -> str:
     return str(payload.get("path") or payload.get("verify_target") or "")
 
 
+def _scratch_roots() -> tuple[str, ...]:
+    """Absolutte scratch-rødder hvis filer ikke er verificerbare kontrolpunkter."""
+    from core.runtime.config import CACHE_DIR
+
+    roots = [
+        "/tmp",
+        "/var/tmp",
+        os.path.normpath(os.path.expanduser("~/.jarvis-v2/cache")),
+        os.path.normpath(str(CACHE_DIR)),
+    ]
+    jarvis_home = os.environ.get("JARVIS_HOME", "").strip()
+    if jarvis_home:
+        roots.append(
+            os.path.normpath(os.path.join(os.path.expanduser(jarvis_home), "cache"))
+        )
+    return tuple(
+        dict.fromkeys(
+            r.rstrip("/") for r in roots if r and r.startswith("/") and r != "/"
+        )
+    )
+
+
 def _is_recordable_target(target: str) -> bool:
     """Afvis tokens der ikke kan være en fil (``=``, ``tests``, tom streng).
 
@@ -132,9 +154,11 @@ def _is_recordable_target(target: str) -> bool:
         return False
     n = _norm_target(t)
     if n.startswith("/"):
-        # Scratch-stier læses aldrig igen af et verify-kald (målt 21/12-2026:
-        # 58 af 82 målbare advarsler havde kun /tmp-mål, 0 heeded) — umålbare.
-        if n == "/tmp" or n.startswith(("/tmp/", "/var/tmp/")):
+        # Scratch-stier (/tmp, /var/tmp, ~/.jarvis-v2/cache) er mellemled der
+        # aldrig kan verificeres tilbage som kontrolpunkter (målt 21/12-2026:
+        # 58 af 82 målbare advarsler havde kun /tmp-mål, 0 heeded; 22/12-2026:
+        # 3 af 14 opnåelige poster pegede på ~/.jarvis-v2/cache/*) — umålbare.
+        if any(n == root or n.startswith(f"{root}/") for root in _scratch_roots()):
             return False
         # Shell-parse-junk: ét-segment absolutte tokens uden filendelse
         # (/de, /d, /dev).

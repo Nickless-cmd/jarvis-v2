@@ -44,10 +44,11 @@ describe('71: de tre typer lukning-d6 udeladt — tool, html, scene', () => {
     for (const el of Array.from(container.querySelectorAll('[tabindex]'))) expect(Number(el.getAttribute('tabindex'))).toBeLessThanOrEqual(0)
   })
 
-  it('html: ingen iframe at fange fokus i; titlen og en role=status-tilstand er tilgængelige', () => {
+  it('html: sandboxet srcdoc-iframe uden allow-same-origin; titlen er tilgængelig', () => {
     const { container } = vis({ type: 'html', title: 'Rapport', html: '<p>x</p>' })
-    expect(container.querySelector('iframe')).toBeNull()
-    expect(screen.getByRole('status').textContent).toMatch(/utilgængelig/)
+    const frame = container.querySelector('iframe')
+    expect(frame).not.toBeNull()
+    expect(frame!.getAttribute('sandbox')).toBe('allow-scripts')
     expect(container.textContent).toContain('Rapport')
   })
 
@@ -122,6 +123,6 @@ describe('71: tab-navigation mellem værktøj, fail-closed HTML og scene', () =>
     expect(previous).toHaveFocus()
     await user.tab()
     expect(slider).toHaveFocus()
-    expect(within(screen.getByRole('region', { name: 'Rapport' })).getByRole('status')).toHaveTextContent(/utilgængelig/)
+    expect(within(screen.getByRole('region', { name: 'Rapport' })).getByRole('heading')).toHaveTextContent('Rapport')
   })
 })

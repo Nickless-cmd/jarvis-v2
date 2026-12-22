@@ -70,3 +70,21 @@ it('hovedet under arbejdet har det animerede logo foran og INGEN pil — pilen h
   const faerdig = await render(<TurnHeader label="Arbejdet" live={false} open={false} onToggle={() => {}} sekunder={5} />)
   expect(faerdig.queryByTestId('hoved-puls')).toBeNull()
 })
+
+
+import { Animated } from 'react-native'
+
+describe('indgang som i desk (22/12-2026)', () => {
+  afterEach(() => jest.restoreAllMocks())
+  const timing = (spy: jest.SpyInstance) => spy.mock.calls.map((c) => ({ toValue: (c[1] as { toValue: number }).toValue, duration: (c[1] as { duration: number }).duration }))
+
+  it('et LEVENDE hoved fader og glider ind (220 ms) — et gemt hoved står straks', async () => {
+    // MUTATION: sæt startLive til false → intet glid → fejler.
+    const spy = jest.spyOn(Animated, 'timing')
+    await render(<TurnHeader label="Arbejder" live open={false} onToggle={() => {}} />)
+    expect(timing(spy)).toEqual(expect.arrayContaining([{ toValue: 1, duration: 220 }, { toValue: 0, duration: 220 }]))
+    spy.mockClear()
+    await render(<TurnHeader label="Arbejdet" live={false} open={false} onToggle={() => {}} sekunder={5} />)
+    expect(timing(spy).filter((t) => t.duration === 220)).toEqual([])
+  })
+})

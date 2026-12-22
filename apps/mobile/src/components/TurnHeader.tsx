@@ -24,6 +24,18 @@ export const TurnHeader = memo(function TurnHeader({
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
   const caretLight = useRef(new Animated.Value(1)).current
+  // Indgangen (desk `rv-tur-glid-ind`): et LEVENDE hoved fader ind og glider de sidste 6 px op. Gemte hoveder (genindlæsning)
+  // står straks. Startværdien afgøres ved montering, så en gemt tur aldrig blinker.
+  const startLive = useRef(live && !reduced).current
+  const entre = useRef(new Animated.Value(startLive ? 0 : 1)).current
+  const entreGlid = useRef(new Animated.Value(startLive ? 6 : 0)).current
+  useEffect(() => {
+    if (!startLive) return
+    Animated.parallel([
+      Animated.timing(entre, { toValue: 1, duration: 220, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+      Animated.timing(entreGlid, { toValue: 0, duration: 220, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+    ]).start()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const tekst = label
   useEffect(() => {
     if (!live || reduced) {
@@ -39,6 +51,7 @@ export const TurnHeader = memo(function TurnHeader({
     return () => loop.stop()
   }, [caretLight, live, reduced])
   return (
+    <Animated.View style={{ opacity: entre, transform: [{ translateY: entreGlid }] }} testID="turn-header-entre">
     <Pressable
       testID="turn-header"
       accessibilityRole="button"
@@ -72,6 +85,7 @@ export const TurnHeader = memo(function TurnHeader({
         </Animated.View>
       )}
     </Pressable>
+    </Animated.View>
   )
 })
 

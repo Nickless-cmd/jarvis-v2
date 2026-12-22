@@ -175,15 +175,18 @@ export const InlineToolGroup = memo(function InlineToolGroup({
   const summary = summarizeRound(items)
   const sum = summerDiff(items)
 
-  // Entréen — kun når linjen BEGYNDER at arbejde; en genindlæst tråd skal
-  // ikke sende hver linje gennem den.
-  const entre = useRef(new Animated.Value(running && !reduced ? 0 : 1)).current
+  // Entréen — kun når linjen BEGYNDER at arbejde; en genindlæst tråd skal ikke sende hver linje gennem den.
+  // Som desks `rv-runde-glid-ind` (22/12-2026): fade ind og glid de sidste 6 px op, uden død tid. Før stod den usynlig i 129 ms
+  // (30 % af 430 ms) — og fordi hovedet bag den forsvandt straks, var rækken tom i det vindue. Gælder den AKTIVE runde
+  // (`arbejder`), ikke kun et kald der netop kører: runden kan blive monteret mellem to kald.
+  const entre = useRef(new Animated.Value(arbejder && !reduced ? 0 : 1)).current
+  const entreGlid = useRef(new Animated.Value(arbejder && !reduced ? 6 : 0)).current
   const pacingSynlighed = useRef(new Animated.Value(1)).current
   useEffect(() => {
-    if (!running || reduced) return
-    Animated.sequence([
-      Animated.delay(129),                     // 30 % af 430 ms: usynlig
-      Animated.timing(entre, { toValue: 1, duration: 301, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+    if (!arbejder || reduced) return
+    Animated.parallel([
+      Animated.timing(entre, { toValue: 1, duration: 220, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+      Animated.timing(entreGlid, { toValue: 0, duration: 220, easing: Easing.out(Easing.ease), useNativeDriver: true }),
     ]).start()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -223,7 +226,7 @@ export const InlineToolGroup = memo(function InlineToolGroup({
 
   return (
     <Animated.View
-      style={[styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed) }]}
+      style={[styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed), transform: [{ translateY: entreGlid }] }]}
       pointerEvents={pacingSkjult ? 'none' : 'auto'}
       accessibilityElementsHidden={pacingSkjult}
       importantForAccessibility={pacingSkjult ? 'no-hide-descendants' : 'auto'}

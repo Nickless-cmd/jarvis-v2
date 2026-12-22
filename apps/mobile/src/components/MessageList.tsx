@@ -696,6 +696,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   // Turens SAMLEDE tid, frosset når turen slutter, så hovedet kan stå som «Arbejdet · 13s ›» som i desk. Gælder den
   // senest afsluttede tur i denne samtale; ældre ture har kun de tider der ligger i de gemte blokke.
   const turSekFrosset = useRef<number | null>(null)
+  const liveHovedSkjult = useRef(false)
   const turStartRef = useRef<number | null>(turStart ?? null)
   if (turStart != null) turStartRef.current = turStart
   const arbejdedeForrige = useRef(working)
@@ -1075,8 +1076,15 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   // og shimmer, så det separate «Arbejder ⌄ N tokens»-hoved bag den er en dublet og skjules, så snart en runde findes.
   // (Målt på telefonen: to stablede rækker under streaming, og hovedet forsvandt ved turens slut.) Før første runde
   // står hovedet alene som «Arbejder».
-  if (working && !finalAnswerStarted && turnOverrides.stream === undefined
-    && medHoveder.some((r) => r.turnId === 'stream' && (presentation === 'code' ? r.kind === 'tool-group' : r.kind === 'chat-activity'))) {
+  const skjulLiveHoved = working && !finalAnswerStarted && turnOverrides.stream === undefined
+    && medHoveder.some((r) => r.turnId === 'stream' && (presentation === 'code' ? r.kind === 'tool-group' : r.kind === 'chat-activity'))
+  // Hovedet → den aktive rundelinje er ét SKIFT i samme række (desk: titlen krydsfader). LayoutAnimation sættes FØR
+  // commit'en, så det gamle hoved toner ud mens rundelinjen toner ind og glider op på dets plads — ikke et hårdt udskift.
+  if (skjulLiveHoved !== liveHovedSkjult.current) {
+    liveHovedSkjult.current = skjulLiveHoved
+    if (skjulLiveHoved && !reduced) LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'))
+  }
+  if (skjulLiveHoved) {
     medHoveder = medHoveder.filter((r) => !(r.kind === 'turn-header' && r.turnId === 'stream'))
   }
   // Gemte ture: turens tid er tiden fra brugerens besked til assistentens gemte svar. Samme «Arbejdet · 13s ›» som desk —

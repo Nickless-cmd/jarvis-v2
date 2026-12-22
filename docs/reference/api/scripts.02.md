@@ -174,7 +174,7 @@ _Dry-run (standard) og kontrolleret udførelse af indbakkens ejer-id-migrering. 
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L21) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L25) |
 
 ## `scripts/injection_richness_check.py`
 _Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._

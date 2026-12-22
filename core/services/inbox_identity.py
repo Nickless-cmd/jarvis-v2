@@ -17,9 +17,9 @@ ingen ny identitetslogik:
 * alias-bevidst betyder IKKE bredere autorisation: ``er_samme_ejer`` er sand for kanonisk id og verificerede aliaser og for
   ingen andre, og et workspace-navn er aldrig et alias.
 
-Opslaget caches kort (``_TTL_S``), fordi `resolve_canonical_identity` dekrypterer alle brugeres eksterne id'er. Et negativt
-svar caches endnu kortere, saa en nyoprettet identitet hurtigt bliver set. Autorisation ved LAESNING bruger aldrig
-denne cache: visningen kalder resolveren frisk.
+Rev. 2: ``kanonisk_ejer`` og ``er_samme_ejer`` er FRISKE som standard (ingen cache-læsning). Cachen (``_TTL_S``) findes kun
+via ``kanonisk_ejer_cachet`` til ikke-autoritative formål; den har ingen invalidering på tværs af processer og må aldrig
+bære en autorisations-, stempel- eller migrerings-afgørelse. Resolverfejl → ``None`` (fail-closed).
 """
 from __future__ import annotations
 
@@ -42,8 +42,17 @@ def ryd_cache() -> None:
         _cache.clear()
 
 
-def kanonisk_ejer(token: object, *, frisk: bool = False) -> str | None:
-    """Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``."""
+def kanonisk_ejer_cachet(token: object) -> str | None:
+    """Som ``kanonisk_ejer`` men må svare fra den korte cache. KUN til visning/orientering — aldrig til en
+    autorisations-, migrerings- eller stempel-afgørelse (en tilbagekaldt/slettet bruger kan stå i cachen op til ``_TTL_S``)."""
+    return kanonisk_ejer(token, frisk=False)
+
+
+def kanonisk_ejer(token: object, *, frisk: bool = True) -> str | None:
+    """Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``.
+
+    FRISK som standard (rev. 2): en autorisationsbeslutning må ikke bygge på en op til 60 s gammel positiv cache, og
+    cachen er per proces uden invalidering på tværs af jarvis-api/jarvis-runtime. ``frisk=False`` er en bevidst fravalg."""
     t = str(token or "").strip()
     if not t:
         return None
@@ -82,5 +91,5 @@ def verificerede_aliaser(kanonisk: object) -> tuple[str, ...]:
 
 def er_samme_ejer(a: object, b: object) -> bool:
     """Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk."""
-    ka, kb = kanonisk_ejer(a), kanonisk_ejer(b)
+    ka, kb = kanonisk_ejer(a, frisk=True), kanonisk_ejer(b, frisk=True)
     return bool(ka) and ka == kb

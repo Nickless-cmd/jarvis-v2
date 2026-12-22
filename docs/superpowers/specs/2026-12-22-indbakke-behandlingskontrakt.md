@@ -1,4 +1,4 @@
-# Indbakkens behandlingskontrakt — revision og design (rev. 2)
+# Indbakkens behandlingskontrakt — revision og design (rev. 3)
 
 Status: **forslag; intet bygget ud over et skrivebeskyttet revisionsværktøj.** 22/12-2026.
 Bygger på `2026-10-03-indbakke-som-kontrolflade-design.md` (Opgave 1-14) og `inbox-source-decision-contract.md`.
@@ -275,6 +275,18 @@ rutineleverancer, **`digest`**, **`nexus`**, påmindelser, `scheduled`, selv-væ
 (`kraever_handling`/`bloker`, `worktree_decision`). Kun *informerende* må lukkes af tid efter visning. `digest` og
 `nexus` flyttes fra informerende til forpligtende; deres 6-timers-regel udgår for disse typer.
 
+**Digest — to ting der ikke må blandes (rev. 3).** *Ejerorientering*: «dette skete mens du var væk» — informativ, ejerens
+egen overblik, kan efter en afgørelse (4.1) lukkes. *Leveringsforpligtelse*: et pålagt resultat der SKAL behandles eller
+leveres (rutinerapport, agentresultat). Samme kildetype kan bære begge; klassen afgøres af forpligtelsen på den enkelte
+post (binding/afsender/rutine-policy), ikke af navnet `digest`. Indtil en adapter skelner dem pr. post forbliver `digest`
+beskyttet mod tidsfejning (som nu, `FORPLIGTENDE_KILDETYPER`); den fjernes fra listen først når en reviewet adapter kan
+bevise at en given digest-post er ren orientering.
+
+**Eksakt-én ekstern levering (rev. 3).** «Præcis én» må kun påstås hvor der findes verificeret idempotens (en stabil
+leveringsnøgle som modtageren dedupliker på) eller kvitteringsafstemning (leveringen slås op efter en fejl før et nyt
+forsøg). Uden en af dem er den ærlige garanti **mindst én** med synlig dublet-risiko, og posten SKAL bære status «leveret,
+uafstemt». Ingen adapter må love mere end dens kanal kan bevise.
+
 ### 3.5 Gate og forpligtelse skilles
 
 Opgave 8 lader en gatende post **udløbe** (frist 30 dage) så den ikke låser mutationer for evigt. Det er rigtigt for
@@ -311,6 +323,11 @@ sidste er `udsaet`.
   identisk med forrige) og et tidspunkt ≤ 24 t (`_MAX_DELAY_SECONDS`).
 * **Kapacitet:** udsættelser konkurrerer med andre bookinger om `_MAX_PENDING=20` / 30 pr. samtale pr. døgn. De får en
   reserveret kvote (f.eks. 10 af 20), ellers kan et stort efterslæb sulte almindelige selv-vækninger.
+* **`udsaet` lukker aldrig posten** (rev. 3): ingen status ændres, intet `done`/`drop`/`afgjort_*` skrives, og sweeperen og
+  fristudløb rører den ikke. Kun en afgørelse (`done`/`drop`/`afgjort`) eller en dokumenteret kilde-opfyldelse lukker.
+* **Ombooking efter en gennemført udsættelsesvækning** (rev. 3): nøglen får en løbende sekvens `vaek-udsaet:<post_id>:<n>`.
+  Når vækning *n* har fyret (status `fired`/`consumed`), må vækning *n+1* bestilles; mens *n* er `pending` afviser gatewayen
+  (`deduped`). Invariant: højst **én** aktiv vækning pr. post, og tælleren (`udsat k/5`) følger sekvensen, ikke gatewayens dedup.
 * **Gaten tæller `udsaet` som stillingtagen**; den frigiver ikke et mutationsblok der er forfalden (3.5).
 * **Invariant:** en `udsat` post uden levende vækning er en overtrædelse (6).
 
@@ -384,13 +401,46 @@ modelkontekst og bliver claimet af næste tur. Ikke verificeret i dag.
 valg) → udsat (grund, næste punkt, tæller) → leveret (reference) → afsluttet (kode)*, og et «hvorfor ikke vist»-felt. Kilde:
 eksisterende felter og `inbox.*`-events, nu med `run_id`.
 
+## 6b. Migreringen af ejer-id (trin 1a, rev. 2 efter review) — kontrakten
+
+Se `core/services/inbox_owner_migration.py` (docstring er kontrakten). Kort:
+
+* **Planen er kontrakten.** Digesten binder pr. kildeidentitet: ejer + verificerede aliaser, hvert medlems id og en hash over
+  HELE rækken, samt den valgte kollisionsløsning. En ændret kolonne = en anden digest. `anvend` genlæser medlemmerne før
+  hver gruppe og STOPPER (`afbrudt_drift`) ved enhver afvigelse; den vælger aldrig en ny survivor.
+* **Ingen automatisk kollisionsafgørelse.** Rev. 1's `_rang` (åben = 0, alt andet = 1) er fjernet: en droppet/lukket række kan
+  bære en uopfyldt forpligtelse, og en afsluttet kan bære leveringsevidens. Hver kollision kræver en eksplicit `behold`;
+  kasseres en åben række til fordel for en ikke-åben kræves en skriftlig bekræftelse. Ukendt status vinder aldrig.
+* **Kandidater grupperes pr. kildeidentitet** på tværs af ALLE verificerede aliaser og det kanoniske id.
+* **Frisk identitet.** `kanonisk_ejer`/`er_samme_ejer` er friske som standard (den 60 s-positive cache har ingen
+  invalidering på tværs af jarvis-api/jarvis-runtime); cachen findes kun som `kanonisk_ejer_cachet` til ikke-autoritative
+  formål. Identiteten genvalideres ved starten af hver portion og lige før den committes (tilbagekaldt alias, slettet
+  bruger, aliasændring, resolverfejl → stop).
+* **Genoptagelse efter delvis migrering.** Hver portion er én transaktion. Rapporten (`MigreringAfbrudt.rapport`) angiver
+  `committede_portioner`/`committede_raekker`. En ny kørsel laver en NY plan med en NY digest og skal gennemgås igen;
+  **den gamle digest godkender aldrig restplanen**. `forelder_digest` er lineage i loggen, ikke godkendelse.
+* **Samtidighed:** `flock` (`LOCK_NB`); en anden kørsel afvises.
+* **Log:** fuld række (JSON) pr. omskrevet/kasseret række, samme følsomhed og lagring som `inbox_items` (ingen separat
+  kryptering — beskrivelsen er klartekst i kilden), læsbar kun via `laes_log` for den autentificerede ejer, ingen automatisk
+  retention (loggen er lineage), og `slet_log_for(owner)` SKAL kaldes fra erasure-vejen før apply godkendes.
+* **Dry-run** kører på en EGEN `mode=ro` + `query_only`-forbindelse; ingen skema-initialisering.
+* **Referencer til række-id'er (scannet 23/12 på produktion).** Ingen fremmednøgler, triggere eller views. `scheduled_tasks.
+  inbox_kilde_id` og `recurring_tasks.inbox_on_complete` peger på `kilde_id`, ikke række-id (migreringen ændrer kun
+  `bruger_id`); `scheduled_tasks.inbox_receipts` er tekst («accepted:<id>:…») uden række-id'er; `routines.inbox_policy_enc` er
+  krypteret og ikke inspiceret. `db_scheduled_tasks` slår op på `bruger_id = task.owner_id AND kilde_id`, så den læser
+  afhænger af at normaliseringen af producenterne (trin 1b) sker FØR eller sammen med migreringen.
+* **Den ene produktionskollision** (se commit-beskrivelsen): `vaekning:vaek-run_d29e517a…`, række 209728 (legacy, `drop`,
+  leveret til `autonomous-51f7d8e8…` 24/11 15:17:41) og 212469 (kanonisk, `afsluttet_af_kilde`, andet hjem). Ingen af dem er
+  åben, så ingen åben forpligtelse kasseres. Forslag til review (IKKE anvendt): behold 212469 (kildeafslutningen er den
+  autoritative livscyklus) og lad 209728 stå fuldt i loggen med sin leveringsevidens. Ejerens valg.
+
 ## 7. Acceptkriterier og regressionstests
 
 Måles på produktion med `inbox_backlog_audit.py` og eventbussen.
 
 | # | Kriterium | Mål (i dag) |
 |---|---|---|
-| A1 | Åbne poster med terminal kilde uden afslutningskode | 0 (101) |
+| A1 | Åbne poster med terminal kilde uden afslutningskode **og uden en dokumenteret, stadig åben forpligtelse** | 0 (101). En terminal kilde kan efterlade en forpligtelse der ikke er opfyldt (3.3: `fired` uden kvitteret outbox); en sådan post må blive åben, men SKAL bære en navngiven grund og en ejer af forpligtelsen — ellers tæller den |
 | A2 | Åbne forpligtende poster som den scopede visning **ikke** kan se | 0 (221 ubundne, 199 uden hjem, 124 under et andet ejer-id) |
 | A3 | Forpligtende poster lukket udelukkende af tid | 0 efter ændringen |
 | A4 | `udsat` uden levende vækning | 0 |

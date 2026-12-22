@@ -20,18 +20,29 @@ _One stable, role-aware inbox instruction shared by live and warmer prompts._
 | function | `visible_rules_instruction` | `(*, workspace_dir, template_dir, read_section)` | Existing visible rules plus one operational owner, with no inbox/store reads. | [src](../../../core/services/inbox_operational_rules.py#L42) |
 
 ## `core/services/inbox_owner_migration.py`
-_Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id._
+_Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id (rev. 2)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `MigreringAfvist` | `` | Migreringen maa ikke koere (ukendt ejer, ændret plan, …). Intet er skrevet. | [src](../../../core/services/inbox_owner_migration.py#L37) |
-| function | `_rang` | `(status)` | Hvor langt posten er i sin livscyklus. En åben post er 0; alt afgjort/afsluttet er 1. | [src](../../../core/services/inbox_owner_migration.py#L41) |
-| function | `_ens_graense` | `(a, b)` | — | [src](../../../core/services/inbox_owner_migration.py#L46) |
-| function | `planlaeg` | `(owner, *, conn=…)` | Skrivebeskyttet plan. ``owner`` SKAL være et kanonisk id; ellers afvises den. | [src](../../../core/services/inbox_owner_migration.py#L50) |
-| function | `_ensure_log` | `(conn)` | — | [src](../../../core/services/inbox_owner_migration.py#L106) |
-| function | `_log` | `(conn, migrering, owner, handling, row, survivor)` | — | [src](../../../core/services/inbox_owner_migration.py#L114) |
-| function | `anvend` | `(owner, *, forventet_digest, portion=…)` | Udfør PRÆCIS den plan der har ``forventet_digest``. Afbryder uden at skrive hvis planen er ændret. | [src](../../../core/services/inbox_owner_migration.py#L122) |
-| function | `rest` | `(owner)` | Hvor mange rækker ligger stadig under et verificeret legacy-alias (0 = migreringen er færdig). | [src](../../../core/services/inbox_owner_migration.py#L170) |
+| class | `MigreringAfvist` | `` | Migreringen må ikke starte (ukendt ejer, ændret plan, uafklaret kollision, …). INTET er skrevet. | [src](../../../core/services/inbox_owner_migration.py#L77) |
+| class | `MigreringAfbrudt` | `` | Migreringen blev stoppet efter at være begyndt. ``rapport`` viser præcis hvad der allerede er committet. | [src](../../../core/services/inbox_owner_migration.py#L81) |
+| method | `MigreringAfbrudt.__init__` | `(self, status, besked, rapport)` | — | [src](../../../core/services/inbox_owner_migration.py#L84) |
+| function | `_db_sti` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L90) |
+| function | `_laas_sti` | `()` | — | [src](../../../core/services/inbox_owner_migration.py#L97) |
+| function | `raekke_hash` | `(row)` | Hash over ALLE kolonner. Enhver ændring — også i en kolonne vi ikke tænker på — giver en anden hash. | [src](../../../core/services/inbox_owner_migration.py#L102) |
+| function | `_aaben` | `(row)` | — | [src](../../../core/services/inbox_owner_migration.py#L107) |
+| function | `_ro_forbindelse` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L111) |
+| function | `_grupper` | `(conn, kanonisk, legacy)` | Alle kandidater pr. KILDEIDENTITET: rækker under hvert verificeret legacy-alias OG det kanoniske id. | [src](../../../core/services/inbox_owner_migration.py#L118) |
+| function | `_noegle` | `(kt, kilde)` | — | [src](../../../core/services/inbox_owner_migration.py#L133) |
+| function | `planlaeg` | `(owner, *, db_path=…, losninger=…, forelder_digest=…)` | Skrivebeskyttet plan over en EGEN read-only forbindelse. ``owner`` SKAL være et kanonisk id. | [src](../../../core/services/inbox_owner_migration.py#L137) |
+| function | `_ensure_log` | `(conn)` | — | [src](../../../core/services/inbox_owner_migration.py#L208) |
+| function | `_log` | `(conn, plan, portion, handling, row, survivor, bekraeftelse=…)` | — | [src](../../../core/services/inbox_owner_migration.py#L217) |
+| function | `_frisk_identitet_ok` | `(plan)` | Identiteten genvalideres FRISKT: samme kanoniske ejer og PRÆCIS de aliaser planen blev godkendt med. | [src](../../../core/services/inbox_owner_migration.py#L227) |
+| function | `_afbryd` | `(status, besked, ud)` | — | [src](../../../core/services/inbox_owner_migration.py#L233) |
+| function | `anvend` | `(owner, *, forventet_digest, losninger=…, portion=…, uafklarede=…, forelder_digest=…, db_path=…)` | Udfør PRÆCIS den plan der har ``forventet_digest``. Se modulets docstring for kontrakten. | [src](../../../core/services/inbox_owner_migration.py#L237) |
+| function | `rest` | `(owner, *, db_path=…)` | Antal rækker der stadig ligger under et verificeret legacy-alias (0 = ingen rest). | [src](../../../core/services/inbox_owner_migration.py#L312) |
+| function | `laes_log` | `(owner, *, db_path=…)` | Loggen for ``owner`` — KUN for den autentificerede, kanoniske ejer. Alt andet afvises. | [src](../../../core/services/inbox_owner_migration.py#L317) |
+| function | `slet_log_for` | `(owner)` | Slet en ejers logposter (kaldes af erasure-vejen). Kræver et kanonisk id; returnerer antal slettede. | [src](../../../core/services/inbox_owner_migration.py#L337) |
 
 ## `core/services/inbox_prompt_assembly.py`
 _One read-only operational inbox projection at the dynamic prompt boundary._

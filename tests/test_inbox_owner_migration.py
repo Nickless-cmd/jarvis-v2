@@ -1,36 +1,48 @@
-"""Migreringen skal være idempotent, transaktionel, dry-run-først, uden datatab, og kun røre verificerede aliaser."""
+"""Migreringen (rev. 2): planen er kontrakten. Præbetingelser bindes i digesten, kollisioner afgøres aldrig automatisk,
+identiteten er frisk, og dry-run kører over en ægte read-only forbindelse."""
 from __future__ import annotations
 
+import fcntl
 import json
+import shutil
+import sqlite3
+from pathlib import Path
 
 import pytest
 
 from core.services import inbox_identity as ident
 from core.services import inbox_owner_migration as mig
 
-KAN, LEG, ANDEN = "cec46ec0-kanonisk", "1246415163-legacy", "anden-bruger"
+KAN, LEG, LEG2, ANDEN = "cec46ec0-kanonisk", "1246415163-legacy", "legacy-nr-2", "anden-bruger"
 
 
 @pytest.fixture
-def base(isolated_runtime, monkeypatch):
+def katalog(monkeypatch):
+    state = {"tokens": {KAN: KAN, LEG: KAN, ANDEN: ANDEN}, "aliaser": {KAN: (KAN, LEG), ANDEN: (ANDEN,)}}
+    monkeypatch.setattr(ident, "resolve_canonical_identity", lambda t: state["tokens"].get(str(t)))
+    monkeypatch.setattr(ident, "canonical_identity_aliases", lambda k: state["aliaser"].get(str(k), (str(k),)))
+    ident.ryd_cache()
+    yield state
+    ident.ryd_cache()
+
+
+@pytest.fixture
+def base(isolated_runtime, katalog, monkeypatch, tmp_path):
     from core.runtime import db, db_inbox
 
-    monkeypatch.setattr(ident, "resolve_canonical_identity",
-                        lambda t: {KAN: KAN, LEG: KAN, ANDEN: ANDEN}.get(str(t)))
-    monkeypatch.setattr(ident, "canonical_identity_aliases",
-                        lambda k: {KAN: (KAN, LEG), ANDEN: (ANDEN,)}.get(str(k), (str(k),)))
-    ident.ryd_cache()
-    monkeypatch.setattr(db_inbox, "_skema_klar", False)   # skemaet sikres pr. proces; denne test bruger sin egen base
+    monkeypatch.setattr(db_inbox, "_skema_klar", False)
+    monkeypatch.setattr(mig, "_laas_sti", lambda: tmp_path / "mig.lock")
     with db.connect() as conn:
         db_inbox._ensure_skema(conn)
         conn.execute("DROP TABLE IF EXISTS inbox_owner_migration_log")
         conn.execute("DELETE FROM inbox_items")
         conn.execute("DROP TABLE IF EXISTS ref_test")
-        conn.execute("CREATE TABLE ref_test (id TEXT, inbox_kilde_id TEXT)")   # som scheduled_tasks.inbox_kilde_id: nøglet på kilde_id
+        conn.execute("CREATE TABLE ref_test (id TEXT, inbox_kilde_id TEXT)")
     mig._efter_raekke = lambda _i: None
+    mig._efter_plankontrol = lambda: None
     yield db
     mig._efter_raekke = lambda _i: None
-    ident.ryd_cache()
+    mig._efter_plankontrol = lambda: None
     with db.connect() as conn:
         conn.execute("DELETE FROM inbox_items")
         conn.execute("DROP TABLE IF EXISTS inbox_owner_migration_log")
@@ -41,173 +53,372 @@ def _post(db, bruger, kilde, kt="nexus", status="aaben", **extra):
            "beskrivelse": f"besked {kilde}", "oprettende_run_id": "run-1", "importance": "high",
            "binding_json": json.dumps({"x": 1}), **extra}
     with db.connect() as conn:
-        conn.execute(f"INSERT INTO inbox_items ({','.join(kol)}) VALUES ({','.join('?' for _ in kol)})", list(kol.values()))
+        return conn.execute(f"INSERT INTO inbox_items ({','.join(kol)}) VALUES ({','.join('?' for _ in kol)})",
+                            list(kol.values())).lastrowid
+
+
+def _ret(db, row_id, **kol):
+    with db.connect() as conn:
+        conn.execute(f"UPDATE inbox_items SET {','.join(f'{k} = ?' for k in kol)} WHERE id = ?", [*kol.values(), row_id])
 
 
 def _alle(db):
     with db.connect() as conn:
-        return {(r["bruger_id"], r["kildetype"], r["kilde_id"]): dict(r) for r in conn.execute("SELECT * FROM inbox_items")}
+        return {int(r["id"]): dict(r) for r in conn.execute("SELECT * FROM inbox_items")}
 
 
-def _antal_log(db):
+def _log(db):
     with db.connect() as conn:
         try:
-            return conn.execute("SELECT COUNT(*) FROM inbox_owner_migration_log").fetchone()[0]
-        except Exception:
+            return [dict(r) for r in conn.execute("SELECT * FROM inbox_owner_migration_log ORDER BY id")]
+        except sqlite3.OperationalError:
             return None
 
 
-def test_dry_run_skriver_intet_ikke_engang_log_tabellen(base):
-    for i in range(3):
-        _post(base, LEG, f"k{i}")
-    foer = _alle(base)
-    plan = mig.planlaeg(KAN)
-    assert (plan["i_alt"], plan["omskriv"], plan["saml"], plan["aabne"]) == (3, 3, 0, 3)
-    assert _alle(base) == foer and _antal_log(base) is None
+def _los(**ids):
+    return {k: v for k, v in ids.items()}
 
+
+# --- grundlæggende (fra rev. 1, tilpasset) -------------------------------------------------------------------------
 
 def test_kun_verificerede_aliaser_roeres_og_uberoerte_rapporteres(base):
-    _post(base, LEG, "a")
-    _post(base, "bjorn", "b")            # workspace-navn: IKKE et verificeret alias
-    _post(base, ANDEN, "c")              # en anden brugers række
+    a = _post(base, LEG, "a")
+    b = _post(base, "bjorn", "b")
+    c = _post(base, ANDEN, "c")
     plan = mig.planlaeg(KAN)
     assert plan["i_alt"] == 1 and plan["uberoert"] == {"bjorn": 1, ANDEN: 1}
     mig.anvend(KAN, forventet_digest=plan["digest"])
     rows = _alle(base)
-    assert (KAN, "nexus", "a") in rows
-    assert ("bjorn", "nexus", "b") in rows and (ANDEN, "nexus", "c") in rows
+    assert (rows[a]["bruger_id"], rows[b]["bruger_id"], rows[c]["bruger_id"]) == (KAN, "bjorn", ANDEN)
 
 
-def test_alias_eller_ukendt_som_ejer_afvises(base):
-    for owner in (LEG, "ukendt", "bjorn", ""):
-        with pytest.raises(mig.MigreringAfvist):
-            mig.planlaeg(owner)
+@pytest.mark.parametrize("owner", [LEG, "ukendt", "bjorn", ""])
+def test_alias_eller_ukendt_som_ejer_afvises(base, owner):
+    with pytest.raises(mig.MigreringAfvist):
+        mig.planlaeg(owner)
 
 
-def test_anvend_flytter_kun_bruger_id_og_bevarer_alt_andet(base):
-    _post(base, LEG, "k1", status="aaben")
+def test_anvend_flytter_kun_bruger_id_og_er_idempotent(base):
+    _post(base, LEG, "k1")
     _post(base, LEG, "k2", status="done", afgjort_grund="kvitteret")
     foer = _alle(base)
     plan = mig.planlaeg(KAN)
     r = mig.anvend(KAN, forventet_digest=plan["digest"])
-    assert (r["omskrevet"], r["samlet"]) == (2, 0)
-    efter = _alle(base)
-    for (b, kt, k), raekke in foer.items():
-        ny = efter[(KAN, kt, k)]
-        assert {c: v for c, v in ny.items() if c != "bruger_id"} == {c: v for c, v in raekke.items() if c != "bruger_id"}
+    assert (r["omskrevet"], r["samlet"], r["status"]) == (2, 0, "faerdig")
+    for i, raekke in foer.items():
+        assert {c: v for c, v in _alle(base)[i].items() if c != "bruger_id"} == {c: v for c, v in raekke.items() if c != "bruger_id"}
     assert mig.rest(KAN) == 0
-
-
-def test_gentagelse_er_idempotent_uden_dubletter(base):
-    for i in range(4):
-        _post(base, LEG, f"k{i}")
-    plan = mig.planlaeg(KAN)
-    mig.anvend(KAN, forventet_digest=plan["digest"])
-    efter1 = _alle(base)
-    log1 = _antal_log(base)
+    efter, log1 = _alle(base), _log(base)
     ny = mig.planlaeg(KAN)
     assert ny["i_alt"] == 0
-    r2 = mig.anvend(KAN, forventet_digest=ny["digest"])
-    assert (r2["omskrevet"], r2["samlet"]) == (0, 0)
-    assert _alle(base) == efter1 and _antal_log(base) == log1
-    # en GAMMEL plan genafspilles ikke: rækkerne ligger ikke længere under legacy-id'et
-    assert mig.anvend.__name__ == "anvend"
+    assert mig.anvend(KAN, forventet_digest=ny["digest"])["omskrevet"] == 0
+    assert _alle(base) == efter and _log(base) == log1
     with pytest.raises(mig.MigreringAfvist):
-        mig.anvend(KAN, forventet_digest=plan["digest"])
+        mig.anvend(KAN, forventet_digest=plan["digest"])        # en gammel plan genafspilles ikke
 
 
-def test_aendret_plan_afbryder_uden_at_skrive(base):
-    _post(base, LEG, "a")
-    plan = mig.planlaeg(KAN)
-    _post(base, LEG, "b")                 # planen ændres efter dry-run
-    foer = _alle(base)
-    with pytest.raises(mig.MigreringAfvist):
-        mig.anvend(KAN, forventet_digest=plan["digest"])
-    assert _alle(base) == foer and _antal_log(base) is None
-
-
-def test_kollision_samme_status_kanonisk_overlever_og_legacy_gemmes_i_loggen(base):
-    _post(base, KAN, "k", beskrivelse="kanonisk")
-    _post(base, LEG, "k", beskrivelse="legacy")
-    plan = mig.planlaeg(KAN)
-    assert (plan["omskriv"], plan["saml"]) == (0, 1)
-    r = mig.anvend(KAN, forventet_digest=plan["digest"])
-    assert r["samlet"] == 1
-    rows = _alle(base)
-    assert [k for k in rows if k[2] == "k"] == [(KAN, "nexus", "k")] and rows[(KAN, "nexus", "k")]["beskrivelse"] == "kanonisk"
-    with base.connect() as conn:
-        log = [dict(x) for x in conn.execute("SELECT * FROM inbox_owner_migration_log")]
-    assert len(log) == 1 and log[0]["handling"] == "saml-taber"
-    assert json.loads(log[0]["row_json"])["beskrivelse"] == "legacy"       # hele rækken er bevaret
-
-
-def test_kollision_afsluttet_slaar_aaben_og_genaabnes_aldrig(base):
-    _post(base, KAN, "k", status="aaben", beskrivelse="kanonisk-aaben")
-    _post(base, LEG, "k", status="done", afgjort_grund="kvitteret", beskrivelse="legacy-lukket")
-    plan = mig.planlaeg(KAN)
-    mig.anvend(KAN, forventet_digest=plan["digest"])
-    rows = _alle(base)
-    overlever = rows[(KAN, "nexus", "k")]
-    assert overlever["status"] == "done" and overlever["afgjort_grund"] == "kvitteret"
-    with base.connect() as conn:
-        log = [dict(x) for x in conn.execute("SELECT * FROM inbox_owner_migration_log")]
-    assert json.loads(log[0]["row_json"])["status"] == "aaben"            # den åbne er gemt, ikke tabt
-
-
-def test_ingen_raekke_forsvinder_uden_en_logpost(base):
-    for i in range(5):
-        _post(base, LEG, f"k{i}")
-    _post(base, KAN, "k0")
-    _post(base, KAN, "k1", status="done")
-    foer = len(_alle(base))
-    plan = mig.planlaeg(KAN)
-    mig.anvend(KAN, forventet_digest=plan["digest"], portion=2)
-    with base.connect() as conn:
-        tabte = conn.execute("SELECT COUNT(*) FROM inbox_owner_migration_log WHERE handling='saml-taber'").fetchone()[0]
-    assert len(_alle(base)) + tabte == foer
-
-
-def test_processtop_midt_i_en_portion_ruller_portionen_tilbage_og_gentagelse_fuldfoerer(base):
-    for i in range(6):
-        _post(base, LEG, f"k{i}")
-    plan = mig.planlaeg(KAN)
-
-    def doe_ved_raekke_3(i):
-        if i == 3:
-            raise RuntimeError("proces stoppet")
-    mig._efter_raekke = doe_ved_raekke_3
-    with pytest.raises(RuntimeError):
-        mig.anvend(KAN, forventet_digest=plan["digest"], portion=2)       # portion 1 (række 1-2) committet; portion 2 rullet tilbage
-    rows = _alle(base)
-    under_kan = [k for k in rows if k[0] == KAN]
-    under_leg = [k for k in rows if k[0] == LEG]
-    assert len(under_kan) == 2 and len(under_leg) == 4 and len(rows) == 6
-    with base.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM inbox_owner_migration_log").fetchone()[0] == 2   # logposter matcher præcis committede rækker
-    mig._efter_raekke = lambda _i: None
-    ny = mig.planlaeg(KAN)
-    mig.anvend(KAN, forventet_digest=ny["digest"], portion=2)
-    assert mig.rest(KAN) == 0 and len(_alle(base)) == 6 and all(k[0] == KAN for k in _alle(base))
-    with base.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM inbox_owner_migration_log").fetchone()[0] == 6   # hver række logget præcis én gang
-
-
-def test_referencer_paa_kilde_id_er_uaendrede(base):
+def test_referencer_paa_kilde_id_og_logpost_til_overleveren(base):
     _post(base, LEG, "nxm_ref")
     with base.connect() as conn:
         conn.execute("INSERT INTO ref_test VALUES ('t1', 'nxm_ref')")
-    plan = mig.planlaeg(KAN)
-    mig.anvend(KAN, forventet_digest=plan["digest"])
+    mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"])
     with base.connect() as conn:
-        # referencen slaar stadig op i den flyttede række via kilde_id
         assert conn.execute("SELECT i.bruger_id FROM ref_test r JOIN inbox_items i ON i.kilde_id = r.inbox_kilde_id").fetchone()[0] == KAN
 
 
-def test_en_anden_ejers_migrering_roerer_ikke_kanonisk_ejers_raekker(base):
-    _post(base, LEG, "min")
-    _post(base, ANDEN, "hans")
-    plan = mig.planlaeg(ANDEN)
-    assert plan["i_alt"] == 0
-    mig.anvend(ANDEN, forventet_digest=plan["digest"])
+# --- 1-3: ændring efter dry-run -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("kol,vaerdi", [
+    ("status", "done"),                                   # 1 status
+    ("kilde_id", "en-anden-kilde"),                       # 2 kildeidentitet
+    ("binding_json", json.dumps({"x": 2})),               # 3 binding
+    ("expires_at", "2027-01-01T00:00:00"),                # en kolonne ingen har tænkt på
+])
+def test_aendring_efter_dry_run_aendrer_digesten_og_anvend_skriver_intet(base, kol, vaerdi):
+    i = _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    _ret(base, i, **{kol: vaerdi})
+    foer = _alle(base)
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert _alle(base) == foer and _log(base) is None
+
+
+def test_aendring_efter_plankontrollen_stopper_med_drift_og_efterlader_alt_urort(base):
+    i = _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    mig._efter_plankontrol = lambda: _ret(base, i, status="done")          # race: ændret EFTER digest-kontrollen
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert e.value.status == "afbrudt_drift" and e.value.rapport["committede_raekker"] == 0
+    assert _alle(base)[i]["bruger_id"] == LEG and _log(base) == []
+
+
+# --- 4-5: kollision ændres efter plankontrol; survivor ændres aldrig ------------------------------------------------
+
+def test_ny_kanonisk_kollisionspartner_efter_plankontrol_stopper_og_vaelger_ikke_ny_survivor(base):
+    i = _post(base, LEG, "k")
+    plan = mig.planlaeg(KAN)
+    nyt = {}
+    mig._efter_plankontrol = lambda: nyt.setdefault("id", _post(base, KAN, "k", beskrivelse="ny partner"))
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert e.value.status == "afbrudt_drift"
     rows = _alle(base)
-    assert (LEG, "nexus", "min") in rows and (ANDEN, "nexus", "hans") in rows
+    assert rows[i]["bruger_id"] == LEG and rows[nyt["id"]]["beskrivelse"] == "ny partner"      # begge urørt
+
+
+def test_survivoren_i_en_godkendt_kollision_skiftes_aldrig_efter_plankontrol(base):
+    kan = _post(base, KAN, "k", status="done")
+    leg = _post(base, LEG, "k", status="aaben")
+    plan = mig.planlaeg(KAN, losninger={"nexus:k": {"behold": leg}})
+    mig._efter_plankontrol = lambda: _ret(base, kan, status="aaben")         # en tidligere heuristik ville nu vælge anderledes
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"], losninger={"nexus:k": {"behold": leg}})
+    assert e.value.status == "afbrudt_drift" and set(_alle(base)) == {kan, leg} and _log(base) == []
+
+
+# --- 6: flere legacy-aliaser for samme kildeidentitet -----------------------------------------------------------------
+
+def test_flere_verificerede_aliaser_med_samme_kildeidentitet_er_en_gruppe(base, katalog):
+    katalog["tokens"][LEG2] = KAN
+    katalog["aliaser"][KAN] = (KAN, LEG, LEG2)
+    a, b, c = _post(base, LEG, "k"), _post(base, LEG2, "k"), _post(base, KAN, "k")
+    plan = mig.planlaeg(KAN)
+    assert plan["kollisioner"] == 1 and plan["uafklarede"] == 1 and len(plan["handlinger"][0]["medlemmer"]) == 3
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=plan["digest"])                      # uafklaret → afvist, intet skrevet
+    assert set(_alle(base)) == {a, b, c}
+    los = {"nexus:k": {"behold": c}}
+    ny = mig.planlaeg(KAN, losninger=los)
+    mig.anvend(KAN, forventet_digest=ny["digest"], losninger=los)
+    assert set(_alle(base)) == {c} and {r["row_id"] for r in _log(base)} == {a, b}
+
+
+# --- 7-9: frisk identitet -------------------------------------------------------------------------------------------
+
+def test_tilbagekaldt_alias_med_varm_cache_afvises(base, katalog):
+    assert ident.kanonisk_ejer_cachet(LEG) == KAN and ident.er_samme_ejer(LEG, KAN)
+    assert ident.kanonisk_ejer_cachet(LEG) == KAN                            # cachen er varm
+    katalog["tokens"].pop(LEG)                                               # tilbagekaldt
+    assert not ident.er_samme_ejer(LEG, KAN)                                 # FØR noget andet friske opslag rydder cachen
+    assert ident.kanonisk_ejer(LEG) is None
+
+
+def test_slettet_bruger_med_varm_cache_afvises_og_resolverfejl_er_fail_closed(base, katalog, monkeypatch):
+    assert ident.kanonisk_ejer_cachet(KAN) == KAN
+    katalog["tokens"].pop(KAN)
+    assert ident.kanonisk_ejer(KAN) is None
+    with pytest.raises(mig.MigreringAfvist):
+        mig.planlaeg(KAN)
+    katalog["tokens"][KAN] = KAN
+    monkeypatch.setattr(ident, "resolve_canonical_identity", lambda t: (_ for _ in ()).throw(RuntimeError("db nede")))
+    assert ident.kanonisk_ejer(KAN) is None and not ident.er_samme_ejer(KAN, KAN)
+
+
+def test_identiteten_genvalideres_ved_start_af_hver_portion(base, katalog):
+    for i in range(3):
+        _post(base, LEG, f"k{i}")
+    plan = mig.planlaeg(KAN)
+    kald, raekker = [], []
+    orig = mig._frisk_identitet_ok
+
+    def spor(p):
+        ok = orig(p)
+        kald.append(1)
+        if len(kald) == 2:                               # lige efter portion 1's commit-kontrol: aliaset bortfalder
+            katalog["tokens"].pop(LEG)
+            katalog["aliaser"][KAN] = (KAN,)
+        return ok
+    mig._frisk_identitet_ok = spor
+    mig._efter_raekke = raekker.append
+    try:
+        with pytest.raises(mig.MigreringAfbrudt) as e:
+            mig.anvend(KAN, forventet_digest=plan["digest"], portion=1)
+    finally:
+        mig._frisk_identitet_ok = orig
+    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_raekker"] == 1
+    assert raekker == [1]                                # portion 2 blev ALDRIG påbegyndt
+
+
+def test_digesten_binder_den_valgte_loesning(base):
+    kan, leg = _post(base, KAN, "k"), _post(base, LEG, "k")
+    a = {"nexus:k": {"behold": kan}}
+    b = {"nexus:k": {"behold": leg}}
+    da, db_ = mig.planlaeg(KAN, losninger=a)["digest"], mig.planlaeg(KAN, losninger=b)["digest"]
+    assert da != db_
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=da, losninger=b)       # godkendt for én løsning, forsøgt med en anden
+    assert set(_alle(base)) == {kan, leg}
+
+
+def test_alias_aendring_mellem_portioner_stopper_og_ruller_den_aktuelle_portion_tilbage(base, katalog):
+    ids = [_post(base, LEG, f"k{i}") for i in range(3)]
+    plan = mig.planlaeg(KAN)
+
+    def tilbagekald(n):
+        if n == 2:                                       # midt i portion 2 (portion=1): aliaset bortfalder
+            katalog["tokens"].pop(LEG)
+            katalog["aliaser"][KAN] = (KAN,)
+    mig._efter_raekke = tilbagekald
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"], portion=1)
+    assert e.value.status == "afbrudt_identitet"
+    assert (e.value.rapport["committede_portioner"], e.value.rapport["committede_raekker"]) == (1, 1)
+    assert sorted(r["bruger_id"] for r in _alle(base).values()) == sorted([KAN, LEG, LEG])
+    assert len(_log(base)) == 1 and ids
+
+
+# --- 10-12: kollisionssemantik -------------------------------------------------------------------------------------
+
+def test_aaben_forpligtelse_mod_historisk_droppet_dublet_afgoeres_aldrig_automatisk(base):
+    droppet = _post(base, KAN, "k", status="drop", afgjort_grund="duplikat")
+    aaben = _post(base, LEG, "k", status="aaben")
+    plan = mig.planlaeg(KAN)
+    assert plan["uafklarede"] == 1 and plan["handlinger"][0]["handling"] == "kollision_uafklaret"
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    # at kassere den ÅBNE til fordel for den droppede kræver en skriftlig bekræftelse
+    with pytest.raises(mig.MigreringAfvist):
+        mig.planlaeg(KAN, losninger={"nexus:k": {"behold": droppet}})
+    los = {"nexus:k": {"behold": droppet, "bekraeftelse": "forpligtelsen er dækket af run X"}}
+    ok = mig.planlaeg(KAN, losninger=los)
+    mig.anvend(KAN, forventet_digest=ok["digest"], losninger=los)
+    assert set(_alle(base)) == {droppet}
+    assert json.loads(_log(base)[0]["row_json"])["status"] == "aaben" and _log(base)[0]["bekraeftelse"].startswith("forpligtelsen")
+    assert aaben not in _alle(base)
+
+
+def test_ukendt_status_vinder_aldrig_automatisk(base):
+    kan = _post(base, KAN, "k", status="mystisk")
+    leg = _post(base, LEG, "k", status="aaben")
+    plan = mig.planlaeg(KAN)
+    assert plan["uafklarede"] == 1
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    r = mig.anvend(KAN, forventet_digest=plan["digest"], uafklarede="spring_over")       # kun de ukolliderende (ingen her)
+    assert (r["omskrevet"], r["samlet"], r["uafklaret_sprunget_over"]) == (0, 0, 1)
+    assert set(_alle(base)) == {kan, leg} and _log(base) is None
+
+
+def test_loesning_med_ukendt_behold_afvises(base):
+    _post(base, KAN, "k")
+    _post(base, LEG, "k")
+    with pytest.raises(mig.MigreringAfvist):
+        mig.planlaeg(KAN, losninger={"nexus:k": {"behold": 999999}})
+
+
+def test_referencer_til_kasseret_raekke_kan_afstemmes_via_loggen(base):
+    kan = _post(base, KAN, "k")
+    leg = _post(base, LEG, "k", status="done")
+    los = {"nexus:k": {"behold": leg, "bekraeftelse": "den åbne er en dublet af den afsluttede"}}
+    plan = mig.planlaeg(KAN, losninger=los)
+    mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
+    log = {r["row_id"]: r for r in _log(base)}
+    assert log[kan]["survivor_row_id"] == leg and log[kan]["handling"] == "saml-kasseret"
+    assert _alle(base)[leg]["bruger_id"] == KAN and log[leg]["handling"] == "saml-overlever"
+
+
+# --- 13-14: delvis migrering og samtidighed ---------------------------------------------------------------------------
+
+def test_delvis_migrering_kraever_ny_godkendelse_af_restplanen(base):
+    for i in range(3):
+        _post(base, LEG, f"k{i}")
+    gammel = mig.planlaeg(KAN)
+
+    def doe(n):
+        if n == 2:
+            raise RuntimeError("proces stoppet")
+    mig._efter_raekke = doe
+    with pytest.raises(RuntimeError):
+        mig.anvend(KAN, forventet_digest=gammel["digest"], portion=1)
+    mig._efter_raekke = lambda _i: None
+    rest_plan = mig.planlaeg(KAN, forelder_digest=gammel["digest"])
+    assert rest_plan["i_alt"] == 2 and rest_plan["digest"] != gammel["digest"]
+    with pytest.raises(mig.MigreringAfvist):
+        mig.anvend(KAN, forventet_digest=gammel["digest"])                   # den gamle digest godkender ikke resten
+    r = mig.anvend(KAN, forventet_digest=rest_plan["digest"], forelder_digest=gammel["digest"])
+    assert r["omskrevet"] == 2 and mig.rest(KAN) == 0
+    assert {x["forelder_digest"] for x in _log(base)[-2:]} == {gammel["digest"]}
+
+
+def test_samtidige_migreringer_afvises(base, tmp_path):
+    _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    with open(tmp_path / "mig.lock", "a") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(mig.MigreringAfvist, match="kører allerede"):
+            mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert mig.anvend(KAN, forventet_digest=plan["digest"])["omskrevet"] == 1
+
+
+# --- 15: loggens adgang og sletning -------------------------------------------------------------------------------------
+
+def test_migrationsloggen_kan_kun_laeses_af_den_autentificerede_ejer(base):
+    from core.identity import workspace_context as wc
+
+    _post(base, LEG, "a")
+    mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"])
+    try:
+        for bruger in ("", ANDEN, "bjorn"):
+            wc.set_context(workspace_name="x", user_id=bruger, role="member", channel="chat", session_id="")
+            with pytest.raises(PermissionError):
+                mig.laes_log(KAN)
+        wc.set_context(workspace_name="x", user_id=LEG, role="owner", channel="chat", session_id="")   # verificeret alias = ejeren
+        assert len(mig.laes_log(KAN)) == 1
+    finally:
+        wc.set_context(workspace_name="", user_id="", role="", channel="", session_id="")
+    assert mig.slet_log_for(KAN) == 1 and _log(base) == []
+
+
+# --- 16: dry-run er skrivebeskyttet ------------------------------------------------------------------------------------
+
+def test_dry_run_bruger_en_aegte_read_only_forbindelse_og_aendrer_intet(base, monkeypatch, tmp_path):
+    from core.runtime import db_core
+
+    _post(base, LEG, "a")
+    set_ = []
+    orig = mig._ro_forbindelse
+
+    class Probe:
+        def __init__(self, c):
+            self.c = c
+
+        def execute(self, *a):
+            return self.c.execute(*a)
+
+        def close(self):
+            try:
+                self.c.execute("CREATE TABLE skrivning (a)")
+                set_.append("SKREV")
+            except sqlite3.OperationalError:
+                set_.append("afvist")
+            self.c.close()
+    monkeypatch.setattr(mig, "_ro_forbindelse", lambda p: Probe(orig(p)))
+    foer = Path(db_core.DB_PATH).read_bytes() if not Path(str(db_core.DB_PATH) + "-wal").exists() else None
+    schema_foer = _alle(base)
+    plan = mig.planlaeg(KAN)
+    assert plan["i_alt"] == 1 and _log(base) is None and _alle(base) == schema_foer
+    assert set_ == ["afvist"]                                                # planlaegs EGEN forbindelse kan ikke skrive
+    if foer is not None:
+        assert Path(db_core.DB_PATH).read_bytes() == foer
+
+
+def test_dry_run_mod_en_skrivebeskyttet_kopi(base, tmp_path):
+    from core.runtime import db_core
+
+    _post(base, LEG, "a")
+    kopi = tmp_path / "kopi" / "jarvis.db"
+    kopi.parent.mkdir()
+    src = sqlite3.connect(str(db_core.DB_PATH))
+    dst = sqlite3.connect(str(kopi))
+    src.backup(dst)
+    dst.execute("PRAGMA journal_mode=DELETE")
+    dst.close()
+    src.close()
+    kopi.chmod(0o444)
+    plan = mig.planlaeg(KAN, db_path=kopi)
+    assert plan["i_alt"] == 1
+    c = sqlite3.connect(str(kopi))
+    assert c.execute("SELECT name FROM sqlite_master WHERE name = 'inbox_owner_migration_log'").fetchone() is None
+    c.close()

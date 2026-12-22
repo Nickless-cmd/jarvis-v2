@@ -103,15 +103,23 @@ export type AfstemHandling = 'behold' | 'skift' | 'ryd'
  *  Et tomt svar er tvetydigt (`hentVentendeGodkendelseOveralt` svarer også
  *  `null` på en netværksfejl), så ét tomt svar rydder ikke — der skal to i
  *  træk. Rydder vi forkert, finder næste poll kortet igen.
+ *
+ *  22/12-2026: Afstemningen er pr. samtale. Når både det holdte og det fundne
+ *  kort bærer et `sessionId`, og de tilhører FORSKELLIGE samtaler, returneres
+ *  `'behold'` i stedet for `'skift'` — et kort fra session B må aldrig
+ *  erstatte kortet fra session A.
  */
 export function afstemVentendeGodkendelse(
-  holdt: { approvalId: string; kind?: 'tool' | 'agent' } | null,
-  fundet: { approvalId: string } | null,
+  holdt: { approvalId: string; kind?: 'tool' | 'agent'; sessionId?: string } | null,
+  fundet: { approvalId: string; sessionId?: string } | null,
   tommeISnor: number,
 ): { handling: AfstemHandling; tommeISnor: number } {
   if (!holdt) return { handling: fundet ? 'skift' : 'behold', tommeISnor: 0 }
   if (holdt.kind === 'agent') return { handling: 'behold', tommeISnor: 0 }
   if (fundet) {
+    if (holdt.sessionId && fundet.sessionId && holdt.sessionId !== fundet.sessionId) {
+      return { handling: 'behold', tommeISnor: 0 }
+    }
     return fundet.approvalId === holdt.approvalId
       ? { handling: 'behold', tommeISnor: 0 }
       : { handling: 'skift', tommeISnor: 0 }

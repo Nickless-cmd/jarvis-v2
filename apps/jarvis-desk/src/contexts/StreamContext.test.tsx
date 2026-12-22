@@ -442,6 +442,231 @@ describe('StreamContext · opsamling af ventende godkendelse', () => {
   })
 })
 
+/**
+ * Pr.-session pendingApproval-slot (22/12-2026).
+ *
+ * Før boede `pendingApproval` i ÉT globalt useState-slot: et kort fra session B
+ * erstattede kortet fra session A, og send()/message_stop i B ryddede A's kort.
+ * Hver samtale skal beholde sit eget kort, mens agent-kort fortsat vises overalt.
+ */
+describe('StreamContext · pendingApproval pr. session (22/12-2026)', () => {
+  it('bevarer kortet i session A naar session B faar sit eget, og skift mellem dem viser hvert sit kort', async () => {
+    const { SessionContext } = await import('./SessionContext')
+    let activeId: string | null = 'session-a'
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <SessionContext.Provider value={{ activeId } as unknown as import('./SessionContext').SessionContextValue}>
+        <StreamProvider config={cfg}>{children}</StreamProvider>
+      </SessionContext.Provider>
+    )
+    const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+
+    // Session A sender og får sit kort.
+    act(() => { result.current.send('kør i A', { sessionId: 'session-a' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-a', tool: 'bash', message: 'ls A', session_id: 'session-a' },
+      })
+    })
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+
+    // Skift til session B, send og få B's eget kort.
+    activeId = 'session-b'
+    rerender()
+    expect(result.current.pendingApproval).toBeNull()
+
+    act(() => { result.current.send('kør i B', { sessionId: 'session-b' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-b', tool: 'write_file', message: 'skriv B', session_id: 'session-b' },
+      })
+    })
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-b', sessionId: 'session-b' })
+    expect(result.current.pendingApprovals['session-a']).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+    expect(result.current.pendingApprovals['session-b']).toMatchObject({ approvalId: 'ap-b', sessionId: 'session-b' })
+
+    // Skift tilbage til A — A's kort er IKKE forsvundet.
+    activeId = 'session-a'
+    rerender()
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+
+    // Skift tilbage til B — B's kort er der også stadig.
+    activeId = 'session-b'
+    rerender()
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-b', sessionId: 'session-b' })
+    unmount()
+  })
+
+  it('send og message_stop i session B rydder kun B — aldrig A\'s kort', async () => {
+    const { SessionContext } = await import('./SessionContext')
+    let activeId: string | null = 'session-a'
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <SessionContext.Provider value={{ activeId } as unknown as import('./SessionContext').SessionContextValue}>
+        <StreamProvider config={cfg}>{children}</StreamProvider>
+      </SessionContext.Provider>
+    )
+    const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+
+    // Session A får sit kort.
+    act(() => { result.current.send('kør i A', { sessionId: 'session-a' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-a', tool: 'bash', message: 'ls A', session_id: 'session-a' },
+      })
+    })
+
+    // Session B sender (må ikke rydde A), får kort B, og slutter med message_stop (rydder kun B).
+    activeId = 'session-b'
+    rerender()
+    act(() => { result.current.send('første i B', { sessionId: 'session-b' }) })
+    expect(result.current.pendingApprovals['session-a']).toMatchObject({ approvalId: 'ap-a' })
+
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-b', tool: 'bash', message: 'ls B', session_id: 'session-b' },
+      })
+    })
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-b', sessionId: 'session-b' })
+
+    act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
+    expect(result.current.pendingApproval).toBeNull()
+    expect(result.current.pendingApprovals['session-b']).toBeUndefined()
+    expect(result.current.pendingApprovals['session-a']).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+
+    // Et nyt send i B må heller ikke rydde A's kort.
+    act(() => { result.current.send('næste i B', { sessionId: 'session-b' }) })
+    expect(result.current.pendingApprovals['session-a']).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+
+    // Skift tilbage til A — A's kort står urørt.
+    activeId = 'session-a'
+    rerender()
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+    unmount()
+  })
+
+  it('poll der finder et kort i session B erstatter ikke A\'s eksisterende kort', async () => {
+    const { SessionContext } = await import('./SessionContext')
+    const { hentVentendeGodkendelseOveralt } = await import('../lib/api')
+    const { vaagn } = await import('../lib/ro')
+    vaagn()
+    vi.mocked(hentVentendeGodkendelseOveralt).mockResolvedValueOnce({
+      approvalId: 'ap-b-poll', tool: 'bash', action: 'pwd', sessionId: 'session-b', expiresAt: '',
+    })
+
+    let activeId: string | null = 'session-a'
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <SessionContext.Provider value={{ activeId } as unknown as import('./SessionContext').SessionContextValue}>
+        <StreamProvider config={cfg}>{children}</StreamProvider>
+      </SessionContext.Provider>
+    )
+    const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+
+    // Session A har allerede sit kort før poll-svaret for B lander.
+    act(() => { result.current.send('kør i A', { sessionId: 'session-a' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-a', tool: 'bash', message: 'ls A', session_id: 'session-a' },
+      })
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+
+    // Begge kort findes side om side; aktiv session A ser stadig A's kort.
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+    expect(result.current.pendingApprovals['session-b']).toMatchObject({ approvalId: 'ap-b-poll', sessionId: 'session-b' })
+
+    // Skifter brugeren til B, vises B's kort.
+    activeId = 'session-b'
+    rerender()
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-b-poll', sessionId: 'session-b' })
+    unmount()
+  })
+
+  it('approve paa B\'s kort rydder kun B og lader A\'s kort staa', async () => {
+    const { SessionContext } = await import('./SessionContext')
+    const { approveTool } = await import('../lib/api')
+    vi.mocked(approveTool).mockResolvedValue(undefined as never)
+    let activeId: string | null = 'session-a'
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <SessionContext.Provider value={{ activeId } as unknown as import('./SessionContext').SessionContextValue}>
+        <StreamProvider config={cfg}>{children}</StreamProvider>
+      </SessionContext.Provider>
+    )
+    const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+
+    act(() => { result.current.send('A', { sessionId: 'session-a' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-a', tool: 'bash', message: 'ls A', session_id: 'session-a' },
+      })
+    })
+    activeId = 'session-b'
+    rerender()
+    act(() => { result.current.send('B', { sessionId: 'session-b' }) })
+    act(() => {
+      handlersRef.current?.onEvent({
+        type: 'system_event', kind: 'approval_request',
+        payload: { approval_id: 'ap-b', tool: 'bash', message: 'ls B', session_id: 'session-b' },
+      })
+    })
+
+    act(() => { result.current.approve('ap-b') })
+    expect(result.current.pendingApprovals['session-b']).toBeUndefined()
+    expect(result.current.pendingApprovals['session-a']).toMatchObject({ approvalId: 'ap-a' })
+
+    activeId = 'session-a'
+    rerender()
+    expect(result.current.pendingApproval).toMatchObject({ approvalId: 'ap-a', sessionId: 'session-a' })
+    unmount()
+  })
+
+  it('bevarer agent-kort overalt paa tvaers af samtaler og overlever send/message_stop', async () => {
+    const { SessionContext } = await import('./SessionContext')
+    const agentApi = await import('../lib/agentContractApi')
+    const { vaagn } = await import('../lib/ro')
+    vaagn()
+    const spy = vi.spyOn(agentApi, 'hentVentendeAgentGodkendelse').mockResolvedValue({
+      approvalId: 'agent-1', tool: 'exec_command', action: 'pytest', sessionId: 'session-a', digest: 'd1',
+    })
+    try {
+      let activeId: string | null = 'session-b'
+      const wrap = ({ children }: { children: ReactNode }) => (
+        <SessionContext.Provider value={{ activeId } as unknown as import('./SessionContext').SessionContextValue}>
+          <StreamProvider config={cfg}>{children}</StreamProvider>
+        </SessionContext.Provider>
+      )
+      const { result, rerender, unmount } = renderHook(() => useStream(), { wrapper: wrap })
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+
+      // Agent-kortet fra session-a er synligt i session-b (vises overalt med vilje).
+      expect(result.current.pendingApproval).toMatchObject({
+        approvalId: 'agent-1', kind: 'agent', sessionId: 'session-a',
+      })
+
+      // send + message_stop i session-b må ikke rydde agent-kortet.
+      act(() => { result.current.send('hej i B', { sessionId: 'session-b' }) })
+      act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
+      expect(result.current.pendingApproval).toMatchObject({
+        approvalId: 'agent-1', kind: 'agent', sessionId: 'session-a',
+      })
+
+      // Også synligt uden aktiv session.
+      activeId = null
+      rerender()
+      expect(result.current.pendingApproval).toMatchObject({
+        approvalId: 'agent-1', kind: 'agent', sessionId: 'session-a',
+      })
+      unmount()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
 it('refreshes matching active history once for the current pause signal', async () => {
   const { SessionContext } = await import('./SessionContext')
   const refreshMessages = vi.fn().mockResolvedValue(undefined)

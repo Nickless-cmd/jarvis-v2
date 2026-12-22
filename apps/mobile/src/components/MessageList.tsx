@@ -1346,7 +1346,13 @@ const TOP_CLEARANCE = 12
 const makestyles = (tokens: Theme) => StyleSheet.create({
   listeWrap: { flex: 1 },
   content: {
-    // BEGGE sættes dynamisk i contentContainerStyle — se den.
+    // KORTE tråde står øverst og vokser NEDAD (22/12-2026), som i desk og ChatGPT. Listen er inverteret, så `flex-end` her er
+    // visuelt ØVERST. Før stod en kort tråd forankret i bunden: hver vækst af det nyeste svar skubbede den ældre tekst op uden et
+    // scrollområde at glide i (målt på telefonen: første svar i en ny samtale 114 + 48 + 180 px i tre trin). Nu bliver det
+    // ældre indhold stående, og kun det nye vokser. Overskrider tråden skærmen, er `flexGrow` uden virkning.
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    // BEGGE (paddingTop/paddingBottom) sættes dynamisk i contentContainerStyle — se den.
     //
     // Den øverste var FAST (TOP_CLEARANCE = 72) indtil 28/9-2026, og det var
     // en fejl: 72 dp er målt fra skærmens top, men header'en fylder

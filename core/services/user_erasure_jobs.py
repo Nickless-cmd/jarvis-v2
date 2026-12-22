@@ -25,12 +25,12 @@ def block_for_unknown_keys(user_id: str) -> None:
 
 def account_blocked(user_id: str) -> bool:
     """Fresh read of account tombstone and durable erasure job."""
-    import sqlite3
     from core.runtime import db_core
+    from core.runtime.readonly_shared import shared_readonly
     # A pooled connect() could commit an outer transaction on context exit.
-    # Use an independent, strictly read-only connection for token verification.
-    uri = db_core.DB_PATH.resolve().as_uri() + '?mode=ro'
-    conn = sqlite3.connect(uri, uri=True)
+    # Use an independent, strictly read-only connection for token verification — delt pr. traad, saa hver
+    # request ikke betaler 4 ms for at aabne en ny (core/runtime/readonly_shared.py). Laesningen er stadig frisk.
+    conn = shared_readonly(db_core.DB_PATH)
     try:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','user_erasure_jobs')")}
         if 'user_erasure_jobs' in tables and conn.execute(

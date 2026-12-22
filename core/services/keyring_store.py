@@ -20,12 +20,36 @@ import base64
 import hashlib
 import json
 import os
+import threading
+import time
 
 _SERVICE = "jarvis-v2-encryption"
 _PBKDF2_ITERATIONS = 600_000
 _KEY_BYTES = 32
 _KEK_RUNTIME_KEY = "encryption_kek"  # pragma: allowlist secret
 _DEK_DB_PREFIX = "user_dek:"
+
+#: Hvor laenge en udpakket DEK maa genbruges i processen. MAALT 22/12-2026 paa CT105: ``get_user_key`` tog
+#: 12,9 ms (runtime.json laeses og parses, DB-opslag, AES-GCM-unwrap) og blev kaldt pr. routine-raekke, saa en
+#: enkelt routine-liste kostede hundredvis af ms CPU og var den stoerste post i API-profilen. DEK'en er allerede
+#: i processens hukommelse mens den bruges; kortvarig genbrug aendrer ikke hvad processen kan se. Sletning
+#: (GDPR §16.7) rydder cachen i den proces der sletter; en ANDEN proces holder hoejst denne TTL laenger.
+_DEK_TTL_S = 30.0
+_dek_cache: dict[tuple[str, str], tuple[bytes, float]] = {}
+_kek_cache: dict[tuple[str, int], bytes] = {}
+_cache_lock = threading.Lock()
+
+
+def _db_scope() -> str:
+    """Cachen er afgraenset til den aktive database, saa et test-skift af DB_PATH aldrig laekker noegler."""
+    from core.runtime import db_core
+    return str(db_core.DB_PATH)
+
+
+def clear_key_caches() -> None:
+    with _cache_lock:
+        _dek_cache.clear()
+        _kek_cache.clear()
 
 
 #: Hvor længe proben må vente på nøgleringen (en oplåst svarer på millisekunder).
@@ -79,6 +103,27 @@ def _keyring():
 
 # ── Server-side KEK/DEK (headless) ──────────────────────────────────────────
 
+def _kek_key(path: object) -> tuple[str, int] | None:
+    try:
+        return (str(path), os.stat(path).st_mtime_ns)
+    except OSError:  # filen findes ikke (endnu): ingen cache-noegle, saa KEK'en laeses/oprettes som foer
+        return None
+
+
+def _cached_kek(path: object) -> bytes | None:
+    key = _kek_key(path)
+    with _cache_lock:
+        return _kek_cache.get(key) if key else None
+
+
+def _remember_kek(path: object, kek: bytes) -> None:
+    key = _kek_key(path)
+    if key:
+        with _cache_lock:
+            _kek_cache.clear()  # kun den nyeste fil-version er gyldig
+            _kek_cache[key] = kek
+
+
 def _get_or_create_kek() -> bytes:
     """Master-KEK fra runtime.json; genereres + persisteres atomisk ved første brug.
 
@@ -88,13 +133,18 @@ def _get_or_create_kek() -> bytes:
     env = os.environ.get("JARVISX_ENCRYPTION_KEK")
     if env:
         return bytes.fromhex(env)
+    cached = _cached_kek(SETTINGS_FILE)
+    if cached is not None:
+        return cached
     try:
         data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8")) if SETTINGS_FILE.is_file() else {}
     except Exception:
         data = {}
     existing = data.get(_KEK_RUNTIME_KEY)
     if existing:
-        return bytes.fromhex(str(existing))
+        kek = bytes.fromhex(str(existing))
+        _remember_kek(SETTINGS_FILE, kek)
+        return kek
     # Generér + persistér (read-modify-write, bevar andre keys, atomisk).
     kek = os.urandom(_KEY_BYTES)
     data[_KEK_RUNTIME_KEY] = kek.hex()
@@ -110,13 +160,22 @@ def _server_get_dek(user_id: str) -> bytes:
     """Hent (eller generér + wrap) en brugers DEK fra DB, unwrapped med KEK."""
     from core.runtime.db import get_runtime_state_value, set_runtime_state_value
     from core.services.encryption import encrypt, decrypt
+    ckey = (_db_scope(), user_id)
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _dek_cache.get(ckey)
+    if hit is not None and hit[1] > now:
+        return hit[0]
     kek = _get_or_create_kek()
     db_key = _DEK_DB_PREFIX + user_id
     wrapped_b64 = get_runtime_state_value(db_key, "")
     if isinstance(wrapped_b64, str) and wrapped_b64:
-        return decrypt(base64.b64decode(wrapped_b64), kek)
-    dek = os.urandom(_KEY_BYTES)
-    set_runtime_state_value(db_key, base64.b64encode(encrypt(dek, kek)).decode("ascii"))
+        dek = decrypt(base64.b64decode(wrapped_b64), kek)
+    else:
+        dek = os.urandom(_KEY_BYTES)
+        set_runtime_state_value(db_key, base64.b64encode(encrypt(dek, kek)).decode("ascii"))
+    with _cache_lock:
+        _dek_cache[ckey] = (dek, now + _DEK_TTL_S)
     return dek
 
 
@@ -179,7 +238,9 @@ def delete_user_key(user_id: str) -> bool:
             return True
         except Exception:
             return False
-    # Server-side: ryd wrapped DEK fra DB.
+    # Server-side: ryd wrapped DEK fra DB — og fra processens cache, saa den ikke kan genbruges bagefter.
+    with _cache_lock:
+        _dek_cache.pop((_db_scope(), uid), None)
     try:
         from core.runtime.db import get_runtime_state_value, set_runtime_state_value
         db_key = _DEK_DB_PREFIX + uid

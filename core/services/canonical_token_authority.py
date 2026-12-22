@@ -10,8 +10,10 @@ import sqlite3
 
 
 def _connect():
+    # Delt forbindelse pr. traad (se core/runtime/readonly_shared.py): friske laesninger uden 4 ms pr. aabning.
     from core.runtime import db_core
-    return sqlite3.connect(db_core.DB_PATH.resolve().as_uri() + '?mode=ro', uri=True)
+    from core.runtime.readonly_shared import shared_readonly
+    return shared_readonly(db_core.DB_PATH)
 
 
 def writer_enabled() -> bool:

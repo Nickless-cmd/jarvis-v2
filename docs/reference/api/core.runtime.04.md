@@ -155,6 +155,17 @@ _De navngivne profiler — Fase 9 i DeepSeek-harness-spec'en._
 | function | `_normalize_lane` | `(value)` | — | [src](../../../core/runtime/provider_router.py#L597) |
 | function | `_now` | `()` | — | [src](../../../core/runtime/provider_router.py#L604) |
 
+## `core/runtime/readonly_shared.py`
+_Een delt, skrivebeskyttet SQLite-forbindelse pr. traad til friske tjek paa hver request._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_SharedHandle` | `` | Ser ud som en forbindelse; ``close()`` afslutter en evt. aaben transaktion men lukker IKKE forbindelsen, | [src](../../../core/runtime/readonly_shared.py#L19) |
+| method | `_SharedHandle.__init__` | `(self, conn)` | — | [src](../../../core/runtime/readonly_shared.py#L23) |
+| method | `_SharedHandle.__getattr__` | `(self, name)` | — | [src](../../../core/runtime/readonly_shared.py#L26) |
+| method | `_SharedHandle.close` | `(self)` | — | [src](../../../core/runtime/readonly_shared.py#L29) |
+| function | `shared_readonly` | `(db_path)` | — | [src](../../../core/runtime/readonly_shared.py#L36) |
+
 ## `core/runtime/refresh_tokens.py`
 _Refresh-token-rotation (spec §22.6)._
 

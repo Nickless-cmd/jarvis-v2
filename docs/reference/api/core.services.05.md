@@ -194,11 +194,11 @@ _Reader-first account-generation checks for a narrow opt-in login pilot._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_connect` | `()` | — | [src](../../../core/services/canonical_token_authority.py#L12) |
-| function | `writer_enabled` | `()` | — | [src](../../../core/services/canonical_token_authority.py#L17) |
-| function | `require_generation` | `(user_id, generation)` | — | [src](../../../core/services/canonical_token_authority.py#L31) |
-| function | `active_generation` | `(user_id)` | — | [src](../../../core/services/canonical_token_authority.py#L43) |
-| function | `google_binding` | `(email, expected_user)` | Resolve an existing Google link and canonical row in one DB snapshot. | [src](../../../core/services/canonical_token_authority.py#L54) |
-| function | `validate_claim` | `(user_id, claims)` | — | [src](../../../core/services/canonical_token_authority.py#L87) |
+| function | `writer_enabled` | `()` | — | [src](../../../core/services/canonical_token_authority.py#L19) |
+| function | `require_generation` | `(user_id, generation)` | — | [src](../../../core/services/canonical_token_authority.py#L33) |
+| function | `active_generation` | `(user_id)` | — | [src](../../../core/services/canonical_token_authority.py#L45) |
+| function | `google_binding` | `(email, expected_user)` | Resolve an existing Google link and canonical row in one DB snapshot. | [src](../../../core/services/canonical_token_authority.py#L56) |
+| function | `validate_claim` | `(user_id, claims)` | — | [src](../../../core/services/canonical_token_authority.py#L89) |
 
 ## `core/services/capability_measurement.py`
 _Fælles skrivevej for MÅLTE capability-værdier._

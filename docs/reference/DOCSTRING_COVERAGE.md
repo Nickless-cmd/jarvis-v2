@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12705/22877 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12706/22886 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12705/22877 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1095 | 1913 | 57% |
-| `core.services` | 8683 | 15718 | 55% |
+| `core.runtime` | 1095 | 1917 | 57% |
+| `core.services` | 8684 | 15723 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12705/22877 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3171)
+## Undocumented public functions (3173)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -793,6 +793,7 @@ Generated from source. 12705/22877 functions/methods documented (55%). The list 
 - `core/runtime/provider_router.py` :: `provider_router_summary` (L128)
 - `core/runtime/provider_router.py` :: `resolve_provider_router_target` (L265)
 - `core/runtime/provider_router.py` :: `select_main_agent_target` (L203)
+- `core/runtime/readonly_shared.py` :: `shared_readonly` (L36)
 - `core/runtime/secrets.py` :: `mail_config` (L103)
 - `core/runtime/session_generation_live_fence.py` :: `authorize` (L24)
 - `core/runtime/session_generation_live_fence.py` :: `pilot_enabled` (L12)
@@ -1061,10 +1062,10 @@ Generated from source. 12705/22877 functions/methods documented (55%). The list 
 - `core/services/candidate_tracking.py` :: `track_runtime_contract_candidates_from_self_authored_prompt_proposals_for_visible_turn` (L194)
 - `core/services/candidate_tracking.py` :: `track_runtime_contract_candidates_from_selfhood_proposals_for_visible_turn` (L223)
 - `core/services/candidate_tracking.py` :: `track_runtime_contract_candidates_from_user_md_update_proposals_for_visible_turn` (L136)
-- `core/services/canonical_token_authority.py` :: `active_generation` (L43)
-- `core/services/canonical_token_authority.py` :: `require_generation` (L31)
-- `core/services/canonical_token_authority.py` :: `validate_claim` (L87)
-- `core/services/canonical_token_authority.py` :: `writer_enabled` (L17)
+- `core/services/canonical_token_authority.py` :: `active_generation` (L45)
+- `core/services/canonical_token_authority.py` :: `require_generation` (L33)
+- `core/services/canonical_token_authority.py` :: `validate_claim` (L89)
+- `core/services/canonical_token_authority.py` :: `writer_enabled` (L19)
 - `core/services/central_adaptation.py` :: `is_paused` (L230)
 - `core/services/central_agenda.py` :: `is_authoritative` (L42)
 - `core/services/central_analyst.py` :: `build_analyst_surface` (L133)
@@ -1617,6 +1618,7 @@ Generated from source. 12705/22877 functions/methods documented (55%). The list 
 - `core/services/key_backend_provenance.py` :: `create_headless_key` (L73)
 - `core/services/key_erasure_inventory.py` :: `inspect` (L40)
 - `core/services/key_erasure_inventory.py` :: `main` (L94)
+- `core/services/keyring_store.py` :: `clear_key_caches` (L49)
 - `core/services/layer_tension_daemon.py` :: `build_layer_tension_surface` (L194)
 - `core/services/layer_tension_daemon.py` :: `get_active_tensions` (L190)
 - `core/services/learning_policy_engine.py` :: `build_learning_policy_prompt_section` (L130)

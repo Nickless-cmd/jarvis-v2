@@ -31,7 +31,6 @@ def base(isolated_runtime, katalog, monkeypatch, tmp_path):
     from core.runtime import db, db_inbox
 
     monkeypatch.setattr(db_inbox, "_skema_klar", False)
-    monkeypatch.setattr(mig, "_laas_sti", lambda: tmp_path / "mig.lock")
     with db.connect() as conn:
         db_inbox._ensure_skema(conn)
         conn.execute("DROP TABLE IF EXISTS inbox_owner_migration_log")
@@ -40,9 +39,11 @@ def base(isolated_runtime, katalog, monkeypatch, tmp_path):
         conn.execute("CREATE TABLE ref_test (id TEXT, inbox_kilde_id TEXT)")
     mig._efter_raekke = lambda _i: None
     mig._efter_plankontrol = lambda: None
+    mig._efter_laesning = lambda: None
     yield db
     mig._efter_raekke = lambda _i: None
     mig._efter_plankontrol = lambda: None
+    mig._efter_laesning = lambda: None
     with db.connect() as conn:
         conn.execute("DELETE FROM inbox_items")
         conn.execute("DROP TABLE IF EXISTS inbox_owner_migration_log")
@@ -345,7 +346,7 @@ def test_delvis_migrering_kraever_ny_godkendelse_af_restplanen(base):
 def test_samtidige_migreringer_afvises(base, tmp_path):
     _post(base, LEG, "a")
     plan = mig.planlaeg(KAN)
-    with open(tmp_path / "mig.lock", "a") as holder:
+    with open(mig._laas_sti(), "a") as holder:
         fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with pytest.raises(mig.MigreringAfvist, match="kører allerede"):
             mig.anvend(KAN, forventet_digest=plan["digest"])
@@ -422,3 +423,161 @@ def test_dry_run_mod_en_skrivebeskyttet_kopi(base, tmp_path):
     c = sqlite3.connect(str(kopi))
     assert c.execute("SELECT name FROM sqlite_master WHERE name = 'inbox_owner_migration_log'").fetchone() is None
     c.close()
+
+
+def test_migrering_nægtes_for_en_ejer_med_afventende_sletning(base, monkeypatch):
+    from core.services import user_erasure_jobs
+
+    _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    monkeypatch.setattr(user_erasure_jobs, "account_blocked", lambda uid: uid == KAN)
+    with pytest.raises(mig.MigreringAfvist, match="sletning"):
+        mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert _log(base) is None and sorted(r["bruger_id"] for r in _alle(base).values()) == [LEG]
+
+
+def test_sletning_midt_i_en_portion_ruller_portionen_tilbage(base, monkeypatch):
+    from core.services import user_erasure_jobs
+
+    for i in range(2):
+        _post(base, LEG, f"k{i}")
+    plan = mig.planlaeg(KAN)
+    flag = {"blokeret": False}
+    monkeypatch.setattr(user_erasure_jobs, "account_blocked", lambda uid: flag["blokeret"])
+    mig._efter_raekke = lambda n: flag.__setitem__("blokeret", n == 2)    # tombstone lige før commit af portion 2
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"], portion=2)
+    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_raekker"] == 0
+    assert sorted(r["bruger_id"] for r in _alle(base).values()) == [LEG, LEG] and _log(base) == []
+
+
+def test_laasen_er_nøglet_paa_databasefilen_ikke_paa_proces_eller_miljoe(base, tmp_path):
+    import os
+    import subprocess
+    import sys
+    from core.runtime import db_core
+
+    kode = "from core.services import inbox_owner_migration as m; print(m._laas_sti())"
+    env = {**os.environ, "HOME": str(tmp_path / "andet-home"), "JARVIS_HOME": str(tmp_path / "andet-jarvis-home"),
+           "JARVIS_DB_PATH": str(db_core.DB_PATH)}
+    ud = subprocess.run([sys.executable, "-c", kode], capture_output=True, text=True, env=env, cwd=Path(__file__).resolve().parents[1])
+    assert ud.returncode == 0, ud.stderr
+    assert ud.stdout.strip().splitlines()[-1] == str(mig._laas_sti())             # samme lås fra en anden proces/et andet miljø
+
+
+def test_en_laas_holdt_af_en_anden_proces_afviser_migreringen(base):
+    import subprocess
+    import sys
+
+    _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", "import fcntl,sys,time\nf=open(sys.argv[1],'a')\nfcntl.flock(f,fcntl.LOCK_EX)\nprint('laast',flush=True)\ntime.sleep(30)",
+         str(mig._laas_sti())], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "laast"
+        with pytest.raises(mig.MigreringAfvist, match="kører allerede"):
+            mig.anvend(KAN, forventet_digest=plan["digest"])
+    finally:
+        holder.kill()
+        holder.wait()
+    assert mig.anvend(KAN, forventet_digest=plan["digest"])["omskrevet"] == 1
+
+
+def test_en_almindelig_producent_kan_ikke_skrive_mellem_kontrol_og_skrivning(base):
+    """Låsen beskytter mod samtidige migreringer; mod producenter beskytter BEGIN IMMEDIATE: skrivelåsen tages før læsningen."""
+    from core.runtime import db_core
+
+    i = _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    forsog = []
+
+    def producent():
+        c = sqlite3.connect(str(db_core.DB_PATH), timeout=0.2)
+        try:
+            c.execute("INSERT INTO inbox_items (bruger_id, kildetype, kilde_id, status, created_at) VALUES (?,?,?,?,?)",
+                      (KAN, "nexus", "a", "aaben", "2026-12-23T00:00:00"))
+            c.commit()
+            forsog.append("skrev")
+        except sqlite3.OperationalError as exc:
+            forsog.append(str(exc))
+        finally:
+            c.close()
+    mig._efter_laesning = producent
+    r = mig.anvend(KAN, forventet_digest=plan["digest"])
+    assert forsog == ["database is locked"] and r["omskrevet"] == 1
+    assert [x["bruger_id"] for x in _alle(base).values()] == [KAN] and set(_alle(base)) == {i}
+
+
+def test_tilbagekaldelse_kan_ikke_committes_mellem_sidste_identitetskontrol_og_commit(base):
+    """Identitetstilstanden (users-rækken, krypteret ekstern id, DEK-markør) ligger i SAMME database. Skrivelåsen holdes fra
+    BEGIN IMMEDIATE til COMMIT, så en tilbagekaldelse/sletning/aliasændring kan ikke committes i vinduet efter kontrollen;
+    den venter og rammer næste portions kontrol eller migreringens afslutning."""
+    from core.identity import user_db
+    from core.runtime import db_core
+
+    uid = user_db.create_user(email="rev@example.test", name="R", password="pw")["user_id"]
+    _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    forsog = []
+
+    def tilbagekald():
+        c = sqlite3.connect(str(db_core.DB_PATH), timeout=0.2)
+        try:
+            c.execute("UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE user_id = ?", (uid,))
+            c.commit()
+            forsog.append("committet")
+        except sqlite3.OperationalError as exc:
+            forsog.append(str(exc))
+        finally:
+            c.close()
+    mig._efter_raekke = lambda n: tilbagekald()
+    assert mig.anvend(KAN, forventet_digest=plan["digest"])["omskrevet"] == 1
+    assert forsog == ["database is locked"]
+
+
+def test_regnskabet_stemmer_med_det_der_faktisk_skrives(base, katalog):
+    katalog["tokens"][LEG2] = KAN
+    katalog["aliaser"][KAN] = (KAN, LEG, LEG2)
+    for i in range(3):
+        _post(base, LEG, f"e{i}")                                     # 3 enkeltstående legacy-rækker
+    _post(base, LEG2, "e3")                                           # + 1 under det andet alias
+    kan_k, leg_k = _post(base, KAN, "k"), _post(base, LEG, "k")      # kollision 1: legacy + kanonisk partner
+    a, b, c = _post(base, LEG, "t"), _post(base, LEG2, "t"), _post(base, KAN, "t")       # kollision 2: 2 legacy + 1 partner
+    _post(base, KAN, "ren")                                           # kanonisk uden legacy: ikke berørt
+    los = {"nexus:k": {"behold": leg_k}, "nexus:t": {"behold": c}}
+    plan = mig.planlaeg(KAN, losninger=los)
+    assert plan["regnskab"] == {
+        "legacy_raekker": 4 + 1 + 2, "kanoniske_kollisionspartnere": 2, "medlemmer_i_alt": 9, "grupper": 6,
+        "grupper_uden_kollision": 4, "kollisionsgrupper": 2, "forventede_omskrivninger": 5, "forventede_sletninger": 3}
+    assert plan["i_alt"] == plan["regnskab"]["medlemmer_i_alt"]
+    r = mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
+    assert (r["omskrevet"], r["samlet"]) == (5, 3)                    # faktisk = forventet
+    assert set(_alle(base)) - {kan_k, a, b} == set(_alle(base)) and all(x["bruger_id"] == KAN for x in _alle(base).values())
+
+
+def test_kasseret_raekkes_session_lineage_og_leveringsevidens_kan_laeses_via_ejerens_revisionssti(base):
+    """Den konkrete produktionskollision: den legacy-række (drop, leveret) kasseres til fordel for den kanoniske. Begge rækkers
+    lineage SKAL kunne findes bagefter: overleveren i inbox_items, den kasserede fuldt i loggen via laes_log (kun ejeren)."""
+    from core.identity import workspace_context as wc
+
+    kan = _post(base, KAN, "vaek-run_x", kt="vaekning", status="afsluttet_af_kilde", session_id="hjem-kanonisk",
+                binding_json=json.dumps({"hjem": "kanonisk"}))
+    leg = _post(base, LEG, "vaek-run_x", kt="vaekning", status="drop", session_id="hjem-legacy",
+                leveret_til_run_id="autonomous-51f7d8e8", leveret_at="2026-11-24T15:17:41",
+                binding_json=json.dumps({"hjem": "legacy"}))
+    los = {"vaekning:vaek-run_x": {"behold": kan}}
+    plan = mig.planlaeg(KAN, losninger=los)
+    mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
+    overlever = _alle(base)[kan]
+    assert (overlever["bruger_id"], overlever["session_id"], overlever["status"]) == (KAN, "hjem-kanonisk", "afsluttet_af_kilde")
+    try:
+        wc.set_context(workspace_name="x", user_id=KAN, role="owner", channel="chat", session_id="")
+        [post] = mig.laes_log(KAN)
+    finally:
+        wc.set_context(workspace_name="", user_id="", role="", channel="", session_id="")
+    kasseret = json.loads(post["row_json"])
+    assert (post["row_id"], post["survivor_row_id"], post["handling"]) == (leg, kan, "saml-kasseret")
+    assert (kasseret["session_id"], kasseret["leveret_til_run_id"], kasseret["leveret_at"], kasseret["status"]) == (
+        "hjem-legacy", "autonomous-51f7d8e8", "2026-11-24T15:17:41", "drop")
+    assert json.loads(kasseret["binding_json"]) == {"hjem": "legacy"}

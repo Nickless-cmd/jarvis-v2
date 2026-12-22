@@ -434,6 +434,41 @@ Se `core/services/inbox_owner_migration.py` (docstring er kontrakten). Kort:
   åben, så ingen åben forpligtelse kasseres. Forslag til review (IKKE anvendt): behold 212469 (kildeafslutningen er den
   autoritative livscyklus) og lad 209728 stå fuldt i loggen med sin leveringsevidens. Ejerens valg.
 
+
+**Tilføjelser efter anden review (23/12):**
+
+* **Erasure-kæden.** `user_erasure_jobs.cleanup_explicit_owner_rows` sletter nu `inbox_owner_migration_log WHERE owner = <kanonisk id>`
+  i samme `BEGIN IMMEDIATE`/savepoint som de øvrige eksplicit-ejede lagre (kun når tabellen findes; fejl ruller alle lagre tilbage,
+  retry giver 0). Loggen er nøglet på det kanoniske id, så verificerede aliaser dækkes uden resolver (som er utilgængelig efter
+  tombstone). Migreringen nægter at starte/commit'e for en tombstonet ejer. **Fund:** erasure-kæden rører slet ikke `inbox_items`
+  (kolonnen hedder `bruger_id`, ikke `user_id`, og to-lagrene er eksplicitte) — en brugers indbakkeposter bliver altså stående ved
+  hård sletning; det er en eksisterende mangel uden for dette trin og skal afgøres særskilt. **Backups:** rsync-kopierne på
+  Proxmox (`/mnt/backup-ext`) rummer loggen indtil de roterer; sletning når kun den levende database. Retention: ingen automatisk.
+* **Lås og transaktion.** Lås-identiteten er databasefilen (`<db>.inbox-owner-migration.lock`, opløst sti), ikke HOME/cache-mappen;
+  testet på tværs af processer og miljøer. Låsen udelukker kun samtidige migreringer. Mod almindelige producenter beskytter
+  `BEGIN IMMEDIATE` (skrivelås FØR læsning, kontrol og skrivning — Pythons implicitte BEGIN kom ellers først ved første DML);
+  testet: en producent-INSERT og en `users`-tilbagekaldelse under en portion får «database is locked».
+* **Identitet ved commit-grænsen.** Identitetstilstand (users-rækken, krypteret ekstern id, DEK-markør) ligger i samme database; skrivelåsen
+  holdes fra BEGIN til COMMIT, så en tilbagekaldelse/sletning/aliasændring ikke kan committes mellem sidste kontrol og commit — den
+  venter og rammer næste portions kontrol (stop `afbrudt_identitet`) eller migreringens afslutning. Ikke serialiseret: nøglemateriale i
+  keyring (uden for databasen); en nøgle der bliver ulæselig gør aliaset utilgængeligt (fail-closed) men kan slå igennem først ved næste
+  kontrol. En samtidig erasure (`block_for_unknown_keys`, timeout 0,1 s) kan i en portions varighed få «database is locked» og skal prøves igen.
+* **`routines.inbox_policy_enc`.** Læst gennem `read_routine_readonly(decrypt_for=owner)`: 207/207 dekrypteret, 17 nøgle/værdi-par
+  i alt, alle `bool`, ingen indlejrede værdier eller strenge, 0 matcher et række-id/kilde_id. Ingen værdier gengivet.
+* **Regnskab (produktion 23/12).** `i_alt` tæller ALLE medlemmer i berørte grupper: **4.119 legacy-rækker + 1 kanonisk kollisionspartner
+  = 4.120**; **4.119 grupper** = 4.118 uden kollision + 1 kollisionsgruppe; faktiske mutationer hvis kollisionen løses ved at beholde 212469:
+  **4.118 omskrivninger (UPDATE bruger_id) + 1 sletning (209728, fuld kopi i loggen) = 4.119**; uafklaret (som nu): 4.118 + 0. Planen
+  viser tallene som `regnskab`; testen `test_regnskabet_stemmer_med_det_der_faktisk_skrives` afstemmer dem mod `anvend`.
+* **Konkret kollision (212469 beholdes — Bjørns tilbøjelighed, ikke en apply-godkendelse).** Betingelsen: begge rækkers session-lineage og
+  leveringsevidens skal kunne findes bagefter. Den kasserede række (`session_id`, `leveret_til_run_id`, `leveret_at`, `binding_json`,
+  status) står fuldt i `inbox_owner_migration_log.row_json` og kan læses via `laes_log` (kun den autentificerede ejer); overleveren
+  beholder sine felter i `inbox_items`. Testet (`..._laeses_via_ejerens_revisionssti`).
+* **Baseline for de historiske sweeps (rettet).** `scripts/inbox_sweep_baseline.py` (read-only) måler **1.748** sweeps, hvoraf **1.510**
+  (ikke 1.500 som jeg skrev først — jeg summerede forkert) ligger i nu beskyttede typer: digest 848, nexus 561, vaekning 33, scheduled 24,
+  worktree_decision 19, agent_result 17, wakeup 5, routine_event 2, ci_svar 1; 238 i stadig fejede typer. Intet genåbnes. «aldrig leveret
+  til et run» er kun en svag ledetråd (feltet blev først skrevet af alle veje 12/11): digest 848/848, nexus 428/561, øvrige 100 %. Uopfyldte
+  forpligtelser undersøges særskilt pr. kildetype; baselinen ændrer intet.
+
 ## 7. Acceptkriterier og regressionstests
 
 Måles på produktion med `inbox_backlog_audit.py` og eventbussen.

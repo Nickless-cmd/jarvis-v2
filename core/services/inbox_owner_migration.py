@@ -43,7 +43,10 @@ Højst én migrering ad gangen (``flock``, ``LOCK_NB``); en anden afvises med ``
 Indeholder den fulde række (JSON) for hver omskrevet og kasseret række — samme følsomhed som ``inbox_items`` selv, i samme
 database og med samme filrettigheder; ingen separat kryptering (``beskrivelse`` er klartekst i kilden). Adgang: kun
 ``laes_log(owner)`` og kun for den autentificerede, kanoniske ejer. Retention: ingen automatisk sletning (loggen ER lineage);
-ved sletning af en bruger SKAL erasure-vejen kalde ``slet_log_for(owner)`` (krav før apply). ``survivor_row_id`` gør at en
+sletning af en bruger sker i erasure-kæden: ``user_erasure_jobs.cleanup_explicit_owner_rows`` sletter ``owner = <kanonisk id>`` i
+samme `BEGIN IMMEDIATE`-transaktion og savepoint som de øvrige eksplicit-ejede lagre (nøglen ``inbox_owner_migration_log`` i
+resultatet, kun når tabellen findes); migreringen nægter selv at starte/commit'e for en tombstonet ejer. ``slet_log_for`` er
+den manuelle vej. ``survivor_row_id`` gør at en
 reference på række-id kan afstemmes til overleveren.
 
 ## Dry-run
@@ -72,6 +75,7 @@ STATUS_AABEN = "aaben"
 #: Test-kroge. Produktion lader dem være tomme.
 _efter_plankontrol: Callable[[], None] = lambda: None
 _efter_raekke: Callable[[int], None] = lambda _i: None
+_efter_laesning: Callable[[], None] = lambda: None
 
 
 class MigreringAfvist(RuntimeError):
@@ -95,8 +99,12 @@ def _db_sti(db_path: str | Path | None) -> Path:
 
 
 def _laas_sti() -> Path:
-    from core.runtime.config import CACHE_DIR
-    return Path(CACHE_DIR) / "inbox_owner_migration.lock"
+    """Låsidentiteten er DATABASEFILEN (opløst sti) — ikke en proces-, HOME- eller cache-mappe-afhængig sti. Alle processer og
+    entrypoints der skriver til samme database (CLI, jarvis-api, jarvis-runtime) deler dermed den samme lås, uanset deres
+    miljø. Låsen udelukker kun samtidige MIGRERINGER; mod almindelige producenter beskytter ``BEGIN IMMEDIATE`` (se ``anvend``)."""
+    from core.runtime import db_core
+    db = Path(db_core.DB_PATH).resolve()
+    return db.with_name(db.name + ".inbox-owner-migration.lock")
 
 
 def raekke_hash(row: dict[str, Any]) -> str:
@@ -195,6 +203,7 @@ def planlaeg(owner: str, *, db_path: str | Path | None = None, losninger: dict[s
     digest = hashlib.sha256(json.dumps([kanonisk, sorted(legacy), skelet], sort_keys=True).encode()).hexdigest()
     return {
         "owner": kanonisk, "legacy_aliaser": legacy, "i_alt": sum(len(h["medlemmer"]) for h in handlinger),
+        "regnskab": _regnskab(handlinger, kanonisk),
         "omskriv": sum(1 for h in handlinger if h["handling"] == "omskriv"),
         "kollisioner": sum(1 for h in handlinger if h["handling"].startswith("kollision")),
         "uafklarede": sum(1 for h in handlinger if h["handling"] == "kollision_uafklaret"),
@@ -202,6 +211,28 @@ def planlaeg(owner: str, *, db_path: str | Path | None = None, losninger: dict[s
         "aabne": sum(1 for h in handlinger for m in h["medlemmer"] if m["bruger_id"] in legacy and m["status"] == STATUS_AABEN),
         "uberoert": dict(sorted(andre.items(), key=lambda x: -x[1])),
         "forelder_digest": forelder_digest, "handlinger": handlinger, "digest": digest,
+    }
+
+
+def _regnskab(handlinger: list[dict[str, Any]], kanonisk: str) -> dict[str, int]:
+    """Afstemning: ``i_alt`` tæller ALLE medlemmer i berørte grupper, altså legacy-rækker PLUS kanoniske kollisionspartnere.
+    Mutationerne er det der faktisk skrives hvis planen udføres som den står (uafklarede kollisioner skrives aldrig)."""
+    medlemmer = [(h, m) for h in handlinger for m in h["medlemmer"]]
+    legacy_n = sum(1 for _, m in medlemmer if m["bruger_id"] != kanonisk)
+    partnere = sum(1 for _, m in medlemmer if m["bruger_id"] == kanonisk)
+    omskrivninger = sletninger = 0
+    for h in handlinger:
+        if h["handling"] == "omskriv":
+            omskrivninger += 1
+        elif h["handling"] == "kollision_loest":
+            sletninger += len(h["medlemmer"]) - 1
+            if next(m for m in h["medlemmer"] if m["id"] == h["behold"])["bruger_id"] != kanonisk:
+                omskrivninger += 1
+    return {
+        "legacy_raekker": legacy_n, "kanoniske_kollisionspartnere": partnere, "medlemmer_i_alt": legacy_n + partnere,
+        "grupper": len(handlinger), "grupper_uden_kollision": sum(1 for h in handlinger if h["handling"] == "omskriv"),
+        "kollisionsgrupper": sum(1 for h in handlinger if h["handling"].startswith("kollision")),
+        "forventede_omskrivninger": omskrivninger, "forventede_sletninger": sletninger,
     }
 
 
@@ -224,8 +255,20 @@ def _log(conn: Any, plan: dict[str, Any], portion: int, handling: str, row: dict
          row["kilde_id"], survivor, bekraeftelse, json.dumps(row, ensure_ascii=False, default=str)))
 
 
+def _sletning_afventer(owner: str) -> bool:
+    """Ejeren er tombstonet eller har et erasure-job: migreringen må hverken starte eller commit'e (fail-closed)."""
+    try:
+        from core.services.user_erasure_jobs import account_blocked
+        return bool(account_blocked(owner))
+    except Exception:  # kan erasure-tilstanden ikke læses, kan vi ikke vise at ejeren er aktiv
+        logger.warning("inbox_owner_migration: erasure-tilstand kunne ikke læses — stopper", exc_info=True)
+        return True
+
+
 def _frisk_identitet_ok(plan: dict[str, Any]) -> bool:
     """Identiteten genvalideres FRISKT: samme kanoniske ejer og PRÆCIS de aliaser planen blev godkendt med."""
+    if _sletning_afventer(plan["owner"]):
+        return False
     k = inbox_identity.kanonisk_ejer(plan["owner"])
     return k == plan["owner"] and sorted(a for a in inbox_identity.verificerede_aliaser(k) if a != k) == sorted(plan["legacy_aliaser"])
 
@@ -235,7 +278,7 @@ def _afbryd(status: str, besked: str, ud: dict[str, Any]) -> MigreringAfbrudt:
 
 
 def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, Any]] | None = None, portion: int = 200,
-           uafklarede: str = "afvis", forelder_digest: str = "", db_path: str | Path | None = None) -> dict[str, Any]:
+           uafklarede: str = "afvis", forelder_digest: str = "") -> dict[str, Any]:
     """Udfør PRÆCIS den plan der har ``forventet_digest``. Se modulets docstring for kontrakten."""
     from core.runtime import db_inbox
     from core.runtime.db import connect
@@ -251,10 +294,12 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
         except BlockingIOError as exc:
             raise MigreringAfvist("en anden indbakke-migrering kører allerede") from exc
 
-        plan = planlaeg(owner, db_path=db_path, losninger=losninger, forelder_digest=forelder_digest)
+        plan = planlaeg(owner, losninger=losninger, forelder_digest=forelder_digest)
         if plan["digest"] != str(forventet_digest or ""):
             raise MigreringAfvist("planen er ændret siden dry-run (digest afviger) — kør dry-run igen og gennemgå den; "
                                   "en gammel digest godkender aldrig en ny (rest)plan")
+        if _sletning_afventer(plan["owner"]):
+            raise MigreringAfvist("ejeren har en afventende/gennemført sletning — migreringen nægtes")
         if plan["uafklarede"] and uafklarede == "afvis":
             raise MigreringAfvist(f"{plan['uafklarede']} kollision(er) er uafklaret — angiv en eksplicit løsning pr. kollision")
         _efter_plankontrol()
@@ -275,11 +320,18 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
             with connect() as conn:                       # EN transaktion pr. portion; en exception ruller den tilbage
                 db_inbox._ensure_skema(conn)
                 _ensure_log(conn)
+                if conn.in_transaction:
+                    raise MigreringAfvist("forbindelsen er allerede i en transaktion — nægter at committe en andens arbejde")
+                # Skrivelåsen tages FØR læsningen: Pythons sqlite3 åbner ellers først en transaktion ved første DML, og en
+                # producent kunne committe mellem drift-kontrollen og skrivningen. Med BEGIN IMMEDIATE er læsning, kontrol og
+                # skrivning ÉT atomart trin i forhold til alle andre skrivere.
+                conn.execute("BEGIN IMMEDIATE")
                 for h in gruppe:
                     n += 1
                     nu = {int(r["id"]): dict(r) for r in conn.execute(
                         f"SELECT * FROM inbox_items WHERE kildetype = ? AND kilde_id = ? AND bruger_id IN ({marks})",
                         (h["kildetype"], h["kilde_id"], kanonisk, *legacy))}
+                    _efter_laesning()
                     planlagt = {m["id"]: m["hash"] for m in h["medlemmer"]}
                     drift = sorted(set(nu) ^ set(planlagt)) + [i for i in planlagt if i in nu and raekke_hash(nu[i]) != planlagt[i]]
                     if drift:

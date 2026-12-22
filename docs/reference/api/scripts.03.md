@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_bash_kaeder.py`
+_bash→bash-kæder — dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tael_kaeder` | `(runder)` | Tæl én runs runder. Hver runde er listen af værktøjsnavne den kaldte. | [src](../../../scripts/maal_bash_kaeder.py#L44) |
+| function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
+
 ## `scripts/maal_indbakke.py`
 _Virker indbakkens to trin? Og er 2 det rigtige tal?_
 
@@ -404,16 +413,4 @@ _Fase 7 — indsamler svarene._
 | function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase7_collect.py#L80) |
 | function | `_done` | `()` | — | [src](../../../scripts/phase7_collect.py#L92) |
 | function | `main` | `()` | — | [src](../../../scripts/phase7_collect.py#L104) |
-
-## `scripts/phase7_judge.py`
-_Fase 7 — blind bedømmelse af svarene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_call` | `(prompt)` | — | [src](../../../scripts/phase7_judge.py#L71) |
-| function | `parse_verdict` | `(text)` | — | [src](../../../scripts/phase7_judge.py#L80) |
-| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_judge.py#L93) |
-| function | `key` | `(r)` | — | [src](../../../scripts/phase7_judge.py#L99) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_judge.py#L103) |
-| function | `_calibration` | `(probes, items)` | 30 svar til Bjørns blinde bedømmelse — trukket én gang, aldrig igen. | [src](../../../scripts/phase7_judge.py#L148) |
 

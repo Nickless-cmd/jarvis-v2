@@ -49,11 +49,15 @@ def main() -> int:
     if not a.apply:
         print("\nDRY-RUN: intet er skrevet. Udfør med --apply --digest", plan["digest"])
         return 0
+    if a.db_path:
+        print("AFVIST: --apply skriver altid til den aktive database; --db-path er kun til dry-run", file=sys.stderr)
+        return 2
     if not a.digest:
         print("AFVIST: --apply kræver --digest fra dry-run", file=sys.stderr)
         return 2
     try:
-        print(json.dumps(mig.anvend(a.owner, forventet_digest=a.digest, portion=a.portion, uafklarede=a.uafklarede, **kw),
+        print(json.dumps(mig.anvend(a.owner, forventet_digest=a.digest, portion=a.portion, uafklarede=a.uafklarede,
+                                    losninger=los, forelder_digest=a.forelder_digest),
                          ensure_ascii=False, indent=1))
     except mig.MigreringAfvist as exc:
         print(f"AFVIST: {exc}", file=sys.stderr)

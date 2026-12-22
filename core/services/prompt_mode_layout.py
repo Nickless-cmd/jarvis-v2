@@ -157,7 +157,15 @@ def recency_anchor(*, scope: str) -> str | None:
             "(information that directly answers the user). A tool call is not a "
             "prerequisite for answering: the answer may begin before, during or "
             "after the work. "
-            "A short conversational reply is also an answer; keep your natural voice."
+            "A short conversational reply is also an answer; keep your natural voice. "
+            # 22/12-2026: chat-ankeret manglede de tre klausuler code-ankeret har. Målt over 3 døgn havde 54 %
+            # af chat-turene med værktøjer en eksplicit markør mod 63 % i code; uden markør kender runtimen først
+            # svarets begyndelse ved `done`, og hovedet folder da sent. Samme ordlyd som `CODE_ANSWER_PRESENTATION`.
+            "Emit the marker exactly once per turn. An opening acknowledgement, plan or "
+            "promise to look something up is WORK, not the answer, and gets no marker. "
+            "Do not postpone the marker to a final short summary after later tools; their "
+            "syntheses continue the SAME answer. The marker is IRREVOCABLE: a second marker "
+            "never corrects the first, so keep writing in the block you already opened."
         )
     if scope == "code":
         from core.services.prompt_sections.code_mode import CODE_ANSWER_PRESENTATION

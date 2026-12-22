@@ -5,6 +5,8 @@ export interface KoetItem {
   id: number
   text: string
   opts: ComposerSendOpts
+  /** Den session beskeden blev skrevet til. Køen flusher kun mens SAMME session vises. */
+  sessionId: string | null
 }
 
 /**
@@ -26,7 +28,10 @@ export interface KoetItem {
  * KUN køen — aldrig streamen. Det gør `sendNu` midt i et run heller ikke:
  * den bruger serverens steer, der samles op ved næste runde-grænse.
  */
-export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }: {
+export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, sessionId = null }: {
+  /** Den session der vises. Kø-beskeder er bundet til den de blev skrevet i (22/12-2026):
+   *  før valgte `send` session ved LEVERING, så en besked køet i A landede i B ved skift. */
+  sessionId?: string | null
   arbejder: boolean
   online: boolean
   send: (text: string, opts: ComposerSendOpts) => void | Promise<void>
@@ -34,7 +39,9 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }:
   steer?: (text: string) => Promise<void>
   kanSteer?: boolean
 }) {
-  const [items, setItems] = useState<KoetItem[]>([])
+  const [alle, setItems] = useState<KoetItem[]>([])
+  // Kun den viste sessions beskeder er synlige og kan flushes; de andres venter til man er tilbage.
+  const items = alle.filter((i) => i.sessionId === sessionId)
   const [error, setError] = useState('')
   const naesteId = useRef(0)
   // Vagt: én afsendelse ad gangen. Uden den kunne to kø-beskeder sendes i
@@ -43,7 +50,7 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }:
 
   const sendEllerKoe = (text: string, opts: ComposerSendOpts) => {
     if (arbejder || !online) {
-      setItems((k) => [...k, { id: ++naesteId.current, text, opts }])
+      setItems((k) => [...k, { id: ++naesteId.current, text, opts, sessionId }])
       setError('')
     } else void send(text, opts)
   }
@@ -54,7 +61,7 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }:
     if (!online || items.length === 0 || sendt.current) return
     const foerste = items[0]!
     sendt.current = true
-    setItems((k) => k.slice(1))
+    setItems((k) => k.filter((i) => i.id !== foerste.id))
     // Fejlede afsendelsen, er beskeden ikke tabt — den lægges forrest igen.
     const genindsæt = (e: unknown) => {
       sendt.current = false
@@ -70,7 +77,7 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }:
     } catch (e) {
       genindsæt(e)
     }
-  }, [arbejder, online, items]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arbejder, online, alle, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     items,
@@ -79,12 +86,15 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false }:
     fjern: (id: number) => setItems((k) => k.filter((i) => i.id !== id)),
     rediger: (id: number, text: string) => setItems((k) => k.map((i) => (i.id === id ? { ...i, text } : i))),
     flyt: (id: number, retning: -1 | 1) => setItems((k) => {
-      const fra = k.findIndex((i) => i.id === id)
+      // Kun inden for den viste sessions egne beskeder — en nabo fra en anden session er ikke en nabo.
+      const egne = k.map((i, n) => (i.sessionId === sessionId ? n : -1)).filter((n) => n >= 0)
+      const fra = egne.findIndex((n) => k[n]!.id === id)
       if (fra < 0) return k
       const til = fra + retning
-      if (til < 0 || til >= k.length) return k
+      if (til < 0 || til >= egne.length) return k
       const n = [...k]
-      ;[n[fra], n[til]] = [n[til]!, n[fra]!]
+      const a = egne[fra]!, b = egne[til]!
+      ;[n[a], n[b]] = [n[b]!, n[a]!]
       return n
     }),
     sendNu: async (id: number) => {

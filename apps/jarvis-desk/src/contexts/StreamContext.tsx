@@ -177,6 +177,10 @@ export interface StreamContextValue {
   activeLane: string
   /** Session-id for det aktive run (kun mens status==='working'), ellers null. */
   workingSessionId: string | null
+  /** Den session den SIDSTE lokale tur blev sendt i. Til forskel fra `workingSessionId` bliver
+   *  den stående efter turen (blokkene gør også), så viewet kan se at tur-tilstanden tilhører
+   *  en ANDEN session end den der vises. `null` = ingen lokal tur endnu. */
+  turSessionId: string | null
   /** Token-forbrug fra seneste/aktive run (til context-ring #9). */
   /** Tokens — og turens tempo. `ttftMs`/`tokPerSek` er `null` indtil serveren
    *  har maalt dem; de kommer i `message_delta`, altsaa ved turens slutning.
@@ -354,6 +358,7 @@ export function StreamProvider({
   // Hvilken session det aktive run hører til — så Sidebar kan vise en
   // arbejds-indikator på den, også når en ANDEN session er fremme (#8).
   const [workingSessionId, setWorkingSessionId] = useState<string | null>(null)
+  const [turSessionId, setTurSessionId] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   /** Samme post læst gennem en ref: `approve`/`deny` skal kunne se HVILKEN slags kort
    *  der venter, uden at skifte identitet hver gang et kort kommer eller ryger. */
@@ -497,6 +502,7 @@ export function StreamProvider({
     autoContinueRef.current = null
     setAutoContinue(null)
     setWorkingSessionId(opts.sessionId)
+    setTurSessionId(opts.sessionId)
     runIdRef.current = null
     startedAtRef.current = Date.now()
     // Nulstil den synlige tur ved SEND — ikke først når serveren senere har
@@ -924,6 +930,7 @@ export function StreamProvider({
       svarLaast: state.svarLaast,
       arbejdeEfterSvar: state.arbejdeEfterSvar,
       workingSessionId: status === 'working' ? workingSessionId : null,
+      turSessionId,
       usage: state.usage,
       elapsedMs,
       workingStep: state.workingStep,
@@ -953,7 +960,7 @@ export function StreamProvider({
       rydGenoptagelsesVarsel,
       liveReaktioner: state.liveReaktioner,
     }),
-    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, catalogMode, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [selectSurface, selectedSurface, status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, turSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, state.liveReaktioner, error, streamError, catalogMode, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

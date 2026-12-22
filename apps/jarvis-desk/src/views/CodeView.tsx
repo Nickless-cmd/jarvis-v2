@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder, Share2 } from 'lucide-react'
 import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
-import { useStream } from '../hooks/useStream'
+import { useStreamForSession } from '../hooks/useStreamForSession'
 import { usePermission } from '../hooks/usePermission'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
@@ -123,7 +123,7 @@ const MAX_FOLLOW_GENSTART = 5
 export function CodeView({
   sessionId, userName, role = 'owner', onOpenPrivacy,
 }: { sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
-  const stream = useStream()
+  const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
   const { settings } = useSettings()
   const sessions = useSessions()
@@ -532,7 +532,7 @@ export function CodeView({
   const runLever = stream.status === 'working' || stream.status === 'reconnecting' || stream.status === 'hung'
   const steerRunId = stream.activeRunId ?? followState.activeRunId ?? bgRunId
   const koe = useSendeKoe({
-    arbejder: runLever, online, send: (t, o) => doSend(t, o),
+    sessionId: sessionId ?? null, arbejder: runLever, online, send: (t, o) => doSend(t, o),
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {

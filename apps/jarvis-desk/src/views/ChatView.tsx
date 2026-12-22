@@ -29,7 +29,7 @@ import { streamReducer, initialStreamState, liveChatBlokke } from '../lib/stream
 import { varighedFraTider } from '../lib/turTid'
 import { useGenopretEfterBrud } from '../lib/genopretEfterBrud'
 import { useSessions } from '../hooks/useSessions'
-import { useStream } from '../hooks/useStream'
+import { useStreamForSession } from '../hooks/useStreamForSession'
 import { useSettings } from '../hooks/useSettings'
 import { opretFladeLogSender, saetFladeLogSender } from '../lib/fladeLog'
 import { apiFetch } from '../lib/api'
@@ -115,7 +115,7 @@ export function ChatView({
   onOpenPrivacy?: () => void
 }) {
   const sessions = useSessions()
-  const stream = useStream()
+  const stream = useStreamForSession(sessionId)
   const { settings, auth } = useSettings()
   const fladeLogRunId = useRef<string | null>(stream.activeRunId)
   fladeLogRunId.current = stream.activeRunId
@@ -628,7 +628,7 @@ export function ChatView({
   }
 
   const koe = useSendeKoe({
-    arbejder: runLever, online, send: doSend,
+    sessionId: sessionId ?? null, arbejder: runLever, online, send: doSend,
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {

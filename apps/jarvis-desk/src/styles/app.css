@@ -3104,6 +3104,12 @@ button.sidebar-group svg { flex: none; opacity: .7; }
   flex: none; color: var(--fg-1); font-weight: 600;
   font-family: ui-monospace, monospace; font-size: 12px;
 }
+/* Hvor et agent-kort kommer fra, naar det vises i en anden samtale (22/12-2026).
+ * `flex: none` + nurap, saa den ikke skubber resume'en eller knapperne ud. */
+.approvallinje-oprindelse {
+  flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fg-3); font-size: 11px;
+}
 /* Resume'en må ikke skubbe knapperne ud. `min-width: 0` + ellipsis er det der
  * gør linjen stabil når kommandoen er lang. */
 .approvallinje-resume {

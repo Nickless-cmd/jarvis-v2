@@ -167,6 +167,7 @@ async def publish_first_pass_results(
             yield _vr._sse("approval_request", {
                 "type": "approval_request",
                 "approval_id": approval_id,
+                "session_id": str(run.session_id or ""),
                 "tool": sr["tool_name"],
                 "message": sr["result"].get("message", ""),
                 "detail": sr["result"].get("path") or sr["result"].get("command", ""),

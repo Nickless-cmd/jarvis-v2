@@ -1,6 +1,8 @@
+import { useContext } from 'react'
 import { ApprovalCard } from '../rich/ApprovalCard'
 import { useStream } from '../../hooks/useStream'
 import { useSettings } from '../../hooks/useSettings'
+import { SessionContext } from '../../contexts/SessionContext'
 
 /** Godkendelses-kortet, vist over composeren paa den flade han staar paa.
  *
@@ -24,6 +26,7 @@ import { useSettings } from '../../hooks/useSettings'
 export function GodkendelsesKort({ sessionId }: { sessionId: string | null }) {
   const stream = useStream()
   const { auth } = useSettings()
+  const sessionCtx = useContext(SessionContext)
   const p = stream.pendingApproval
   if (!p) return null
 
@@ -48,6 +51,20 @@ export function GodkendelsesKort({ sessionId }: { sessionId: string | null }) {
   // hvem der maa svare — kortet afgoer kun hvor spoergsmaalet kan SES.
   const hoererTilHer = p.kind === 'agent' || (!!sessionId && p.sessionId === sessionId)
   if (!hoererTilHer) return null
+
+  // 22/12-2026: En agent-godkendelse vises med vilje i ALLE samtaler, fordi den
+  // ikke blokerer en stream. Uden en kilde-markering ligner den et kort der
+  // hoerer til den samtale han staar i — Bjoerns «ofte lander approvalcards i
+  // sessioner de ikk hoerer til i». Vis derfor hvor det kom fra, naar det er en
+  // ANDEN samtale end den aabne (eller der ikke er nogen aaben samtale).
+  const fraAndenSamtale = p.kind === 'agent' && !!p.sessionId && p.sessionId !== sessionId
+  const titel = fraAndenSamtale
+    ? sessionCtx?.sessions.find((s) => s.id === p.sessionId)?.title
+    : undefined
+  const oprindelse = fraAndenSamtale
+    ? (titel ? `fra «${titel}»` : 'fra en anden samtale')
+    : undefined
+
   return (
     <ApprovalCard
       approvalId={p.approvalId}
@@ -56,6 +73,7 @@ export function GodkendelsesKort({ sessionId }: { sessionId: string | null }) {
       risk="medium"
       canApprove={auth?.role === 'owner'}
       expiresAt={p.expiresAt}
+      originLabel={oprindelse}
       onApprove={(id) => stream.approve(id)}
       onDeny={(id) => stream.deny(id)}
     />

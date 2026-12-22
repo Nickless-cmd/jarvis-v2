@@ -38,6 +38,7 @@ export function ApprovalCard({
   onApprove,
   onDeny,
   expiresAt,
+  originLabel,
 }: {
   approvalId: string
   tool: string
@@ -49,6 +50,10 @@ export function ApprovalCard({
   /** Serverens frist (ISO-tid). Se `PendingApproval.expiresAt` for hvorfor
    *  den findes: uden den kunne kortet hænge for evigt. */
   expiresAt?: string
+  /** Hvor kortet kommer fra, naar det vises i en ANDEN samtale end sin egen
+   *  (22/12-2026). En agent-godkendelse vises i alle samtaler; uden dette
+   *  ligner den et kort der hoerer til den samtale han staar i. */
+  originLabel?: string
 }) {
   const [nu, setNu] = useState(() => Date.now())
   const [aaben, setAaben] = useState(false)
@@ -80,6 +85,7 @@ export function ApprovalCard({
         >
           <span className="approvallinje-pil" aria-hidden="true">{aaben ? '▾' : '▸'}</span>
           <span className="approvallinje-tool">{tool}</span>
+          {originLabel && <span className="approvallinje-oprindelse">{originLabel}</span>}
           <span className="approvallinje-resume">{resume(action)}</span>
         </button>
 

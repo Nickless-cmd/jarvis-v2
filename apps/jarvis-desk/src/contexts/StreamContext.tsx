@@ -571,13 +571,16 @@ export function StreamProvider({
           // Fang approval_request (code/cowork, permission=ask) → vis ApprovalCard.
           // Serveren blokerer streamen indtil approve/deny; ryd ved næste tur-slut.
           if (e.type === 'system_event' && e.kind === 'approval_request') {
-            const p = (e.payload || {}) as { approval_id?: string; tool?: string; message?: string; detail?: string }
+            const p = (e.payload || {}) as { approval_id?: string; tool?: string; message?: string; detail?: string; session_id?: string }
             if (p.approval_id) {
               setPendingApproval({
                 approvalId: p.approval_id,
                 tool: p.tool || 'tool',
                 action: [p.message, p.detail].filter(Boolean).join('\n') || p.tool || '',
-                sessionId: opts.sessionId,
+                // 22/12-2026: serverens egen session_id vinder over send-opts.
+                // Var senden bundet til en anden samtale end runnet, er det
+                // runnets sandhed der afgoer hvor kortet hoerer til.
+                sessionId: p.session_id || opts.sessionId,
               })
             }
           } else if (e.type === 'system_event' && e.kind === 'app_action_request') {

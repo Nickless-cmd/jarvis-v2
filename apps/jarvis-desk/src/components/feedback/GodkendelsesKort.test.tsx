@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { GodkendelsesKort } from './GodkendelsesKort'
 import * as useStreamHook from '../../hooks/useStream'
 import * as useSettingsHook from '../../hooks/useSettings'
+import { SessionContext, type SessionContextValue } from '../../contexts/SessionContext'
 
 /**
  * Kortet skal staa der hvor han staar.
@@ -85,6 +86,39 @@ describe('GodkendelsesKort', () => {
     // maa ikke dukke op i en samtale det ikke hoerer til.
     const { container } = vis({ ...kort, kind: 'tool' as const }, 'owner', 'session-b')
     expect(container.innerHTML).toBe('')
+  })
+
+  // ── Oprindelse paa agent-kortet (22/12-2026) ──────────────────────────────
+  //
+  // Agent-kortet vises i ALLE samtaler (det blokerer ingen stream). Uden en
+  // kilde-markering ligner det et kort der hoerer til den samtale han staar i
+  // — Bjoerns «ofte lander approvalcards i sessioner de ikk hoerer til i».
+  it('en agent-godkendelse fra en ANDEN samtale viser hvor den kom fra', () => {
+    vis(agentKort, 'owner', 'session-b')
+    expect(screen.getByText(/fra en anden samtale/i)).toBeInTheDocument()
+  })
+
+  it('en agent-godkendelse fra SAMME samtale viser ingen oprindelse', () => {
+    vis(agentKort, 'owner', 'session-a')
+    expect(screen.queryByText(/fra en anden samtale/i)).toBeNull()
+  })
+
+  it('viser oprindelsens titel naar den kendes', () => {
+    vi.spyOn(useStreamHook, 'useStream').mockReturnValue({
+      pendingApproval: agentKort, approve: vi.fn(), deny: vi.fn(),
+    } as unknown as ReturnType<typeof useStreamHook.useStream>)
+    vi.spyOn(useSettingsHook, 'useSettings').mockReturnValue({
+      settings: { apiBaseUrl: 'http://x/', authToken: 't' },
+      auth: { user_id: 'u', display_name: 'B', role: 'owner' },
+    } as unknown as ReturnType<typeof useSettingsHook.useSettings>)
+    render(
+      <SessionContext.Provider value={{
+        sessions: [{ id: 'session-a', title: 'Kode-fejl', updated_at: '' }],
+      } as unknown as SessionContextValue}>
+        <GodkendelsesKort sessionId="session-b" />
+      </SessionContext.Provider>,
+    )
+    expect(screen.getByText(/fra «Kode-fejl»/i)).toBeInTheDocument()
   })
 
   it('ejeren kan svare', () => {

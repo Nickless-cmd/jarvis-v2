@@ -5050,6 +5050,7 @@ async def _stream_visible_run(
                             yield _sse("approval_request", {
                                 "type": "approval_request",
                                 "approval_id": _a_apid,
+                                "session_id": str(run.session_id or ""),
                                 "tool": _a_sr["tool_name"],
                                 "message": _a_sr["result"].get("message", ""),
                                 "detail": (

@@ -557,3 +557,17 @@
 }
 
 .chat-flow-answer--ordered > .chat-flow-runde > .chat-flow-runde-indhold { overflow: hidden; }
+
+/* SENT SVAR GLIDER IND (22/12-2026): sættes imperativt af ChatFlowPresentation i samme layout-fase som svaret
+   dukker op, så højden kan åbnes fra 0 i takt med at folden lukker. `--svar-hoejde` er den målte slutværdi. */
+.chat-flow-answer[data-ankommer] {
+  overflow: clip;
+  animation: chat-svar-ind var(--fold-varighed) var(--fold-kurve) both;
+}
+@keyframes chat-svar-ind {
+  from { max-height: 0; opacity: 0; }
+  to { max-height: var(--svar-hoejde); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-flow-answer[data-ankommer] { animation: none; }
+}

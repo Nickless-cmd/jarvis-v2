@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ApiConfig } from '../../lib/api'
 import { deriveChatFlow } from '../../lib/chatFlowModel'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -96,6 +96,9 @@ const PLADS_MARKOER = /⟦flade:[A-Za-z0-9_.:-]{1,128}⟧/g
 function udenPladsMarkoer(text: string): string {
   return text.replace(PLADS_MARKOER, '')
 }
+
+/** Lavere end to linjer er et svar der begynder med sit første ord, ikke en syntese der flytter sig. */
+const SENT_SVAR_MIN_PX = 48
 
 export function ChatFlowPresentation({
   blocks,
@@ -458,6 +461,29 @@ export function ChatFlowPresentation({
     phase: transportFase, manualOpen: aabenManuelt,
   })
   const aaben = projektion.headOpen
+  // SENT SVAR GLIDER IND (22/12-2026). Mangler modellens svarmarkør, kender runtimen først svarets
+  // begyndelse ved `done`. Teksten har da stået som syntese i den åbne fold, og svaret dukker op under den
+  // i fuld højde på ét billede (målt i desk: +66 px, med teksten tegnet to gange) mens folden glider ned.
+  // Her åbnes svarets højde og opacitet over fold-varigheden, så de to bevægelser mødes. Kun et svar der
+  // KOMMER mens rækken er monteret animeres — en indlæst historik og et svar der begynder med sit første ord
+  // (lav højde) er uberørt.
+  const svarRef = useRef<HTMLDivElement>(null)
+  const svarStartetFoer = useRef(shownAnswerStarted)
+  useLayoutEffect(() => {
+    const foer = svarStartetFoer.current
+    svarStartetFoer.current = shownAnswerStarted
+    const el = svarRef.current
+    if (foer || !shownAnswerStarted || !el) return
+    const hoejde = el.scrollHeight
+    if (hoejde < SENT_SVAR_MIN_PX) return
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    el.style.setProperty('--svar-hoejde', `${hoejde}px`)
+    el.setAttribute('data-ankommer', '')
+    const slut = () => { window.clearTimeout(vagt); el.removeAttribute('data-ankommer'); el.style.removeProperty('--svar-hoejde') }
+    // En skjult fane affyrer ikke animationend; vagten sikrer at mærket aldrig bliver stående.
+    const vagt = window.setTimeout(slut, 1500)
+    el.addEventListener('animationend', slut, { once: true })
+  }, [shownAnswerStarted])
   const turHovedRef = useRef<HTMLButtonElement>(null)
   const huskTurHovedPosition = useFoldPosition(turHovedRef, aaben)
   // Den levende linje er projektionens AKTIVE runde (eller venteren før første runde) —
@@ -658,7 +684,7 @@ export function ChatFlowPresentation({
 
       {/* The same ordered segment tree is used live and in history. */}
       {model.segmenter.some(s => s.slags === 'besvarelse' || s.plassering === 'efter') ? (
-        <div className="chat-flow-answer chat-flow-answer--ordered">
+        <div ref={svarRef} className="chat-flow-answer chat-flow-answer--ordered">
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment, _pos, alle) => segment.slags === 'besvarelse' ? (
               // Besvarelsen nøgles på sin plads blandt besvarelser, ikke på første blok:

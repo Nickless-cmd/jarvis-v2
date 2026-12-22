@@ -13,7 +13,8 @@ audit = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(audit)
 
 KOLONNER = ("id TEXT, kildetype TEXT, origin TEXT, status TEXT, task_id TEXT, vist_at TEXT, leveret_til_run_id TEXT, "
-            "admitted_run_id TEXT, claim_token TEXT, importance TEXT, kraever_handling INT, bloker INT, created_at TEXT")
+            "admitted_run_id TEXT, claim_token TEXT, importance TEXT, kraever_handling INT, bloker INT, created_at TEXT, "
+            "admission_state TEXT")
 
 
 @pytest.fixture
@@ -28,9 +29,10 @@ def db(tmp_path):
     c.close()
 
 
-def _post(c, id, kt="nexus", task="", vist="", leveret="", admitted="", claim="", status="aaben"):
-    c.execute("INSERT INTO inbox_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-              (id, kt, "", status, task, vist, leveret, admitted, claim, "normal", 0, 0, "2026-12-01T00:00:00+00:00"))
+def _post(c, id, kt="nexus", task="", vist="", leveret="", admitted="", claim="", status="aaben",
+          oprettet="2026-12-01T00:00:00+00:00", bundet="unassigned"):
+    c.execute("INSERT INTO inbox_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (id, kt, "", status, task, vist, leveret, admitted, claim, "normal", 0, 0, oprettet, bundet))
     c.commit()
 
 
@@ -86,3 +88,19 @@ def test_kun_aabne_poster_og_intet_skrives(db):
     ro = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
     with pytest.raises(sqlite3.OperationalError):
         ro.execute("UPDATE inbox_items SET status='done'")
+
+
+def test_regnskabet_er_udtoemmende_og_adskiller_observerbar_fra_uobserverbar_ikke_vist(db):
+    p, c = db
+    _post(c, "gammel", oprettet="2026-12-10T00:00:00+00:00")                       # stempling fandtes
+    _post(c, "ny", oprettet="2026-12-22T00:00:00+00:00")                           # stempling var fjernet
+    _post(c, "bundet", oprettet="2026-12-22T00:00:00+00:00", bundet="bound", vist="2026-12-22")
+    rows = audit.revider(sqlite3.connect(f"file:{p}?mode=ro", uri=True))
+    r = audit.regnskab(rows)
+    assert r["i_alt"] == 3 and sum(r[k] for k in audit.KLASSER) == 3
+    assert (r["ikke_vist_og_observerbar"], r["ikke_vist_og_ikke_observerbar"], r["ubundne"]) == (1, 1, 2)
+
+
+def test_regnskabet_kaster_hvis_en_post_falder_uden_for_klasserne():
+    with pytest.raises(AssertionError):
+        audit.regnskab([{"klasse": "ukendt", "bundet": None, "stempling_mulig": True}])

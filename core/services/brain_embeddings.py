@@ -48,42 +48,134 @@ def _brain_embed_model_name() -> str:
     return str(_EMBED_MODEL)
 
 
+#: En enkelt tekst er en SOEGNING midt i en prompt-opbygning: den maa ikke vente 60 s paa en langsom udbyder.
+#: Batches (indeksering) faar den lange grænse.
+#: Over dette antal tekster er det indeksering, ikke en soegning, og cachen springes over.
+_OPENAI_CACHE_MAX_BATCH = 32
+_OPENAI_QUERY_TIMEOUT_S = 8.0
+_OPENAI_BATCH_TIMEOUT_S = 60.0
+#: Efter saa mange fejl i traek holdes OpenAI-kald i ro i ``_OPENAI_BREAKER_OPEN_S`` sekunder, saa en udbyder der
+#: er nede ikke staar og haenger hver eneste traad i prompt-opbygningen.
+_OPENAI_BREAKER_FAILS = 3
+_OPENAI_BREAKER_OPEN_S = 20.0
+_openai_state = {"fails": 0, "open_until": 0.0}
+_openai_state_lock = threading.Lock()
+_openai_session = None
+_openai_session_lock = threading.Lock()
+
+
+def _http_session():
+    """Genbrugt forbindelse (keep-alive): undgaar TLS-haandtryk (ca. 100 ms) ved hvert kald."""
+    global _openai_session
+    with _openai_session_lock:
+        if _openai_session is None:
+            import requests
+            from requests.adapters import HTTPAdapter
+            sess = requests.Session()
+            sess.mount("https://", HTTPAdapter(pool_connections=2, pool_maxsize=8))
+            _openai_session = sess
+        return _openai_session
+
+
+def _breaker_open() -> bool:
+    import time
+    with _openai_state_lock:
+        return time.monotonic() < _openai_state["open_until"]
+
+
+def _breaker_record(ok: bool) -> None:
+    import time
+    with _openai_state_lock:
+        if ok:
+            _openai_state["fails"] = 0
+            return
+        _openai_state["fails"] += 1
+        if _openai_state["fails"] >= _OPENAI_BREAKER_FAILS:
+            _openai_state["open_until"] = time.monotonic() + _OPENAI_BREAKER_OPEN_S
+            _openai_state["fails"] = 0
+            logger.warning(
+                "brain_embeddings: OpenAI-embed fejlede %d gange i traek — holder kald i ro i %.0f s",
+                _OPENAI_BREAKER_FAILS, _OPENAI_BREAKER_OPEN_S,
+            )
+
+
+def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], list[bool]]:
+    """Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en
+    nul-vektor og ``False``, saa kalderen kan nægte at cache den."""
+    if not texts:
+        return [], []
+    from core.runtime.secrets import read_runtime_key
+
+    zero = lambda: np.zeros(_OPENAI_EMBED_DIM, dtype=np.float32)  # noqa: E731
+    key = str(read_runtime_key("openai_api_key") or "").strip()
+    if not key:
+        logger.warning(
+            "brain_embeddings: OpenAI-embedder valgt men openai_api_key mangler "
+            "→ zero-vektorer (søgningen giver nul hits)"
+        )
+        return [zero() for _ in texts], [False] * len(texts)
+    if _breaker_open():
+        return [zero() for _ in texts], [False] * len(texts)
+    timeout = _OPENAI_QUERY_TIMEOUT_S if len(texts) == 1 else _OPENAI_BATCH_TIMEOUT_S
+    out: list[np.ndarray] = []
+    ok: list[bool] = []
+    for i in range(0, len(texts), _OPENAI_BATCH):
+        chunk = texts[i:i + _OPENAI_BATCH]
+        try:
+            r = _http_session().post(
+                _OPENAI_EMBED_URL,
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"model": _OPENAI_EMBED_MODEL, "input": chunk},
+                timeout=(3.05, timeout),
+            )
+            r.raise_for_status()
+            data = r.json()["data"]
+            data.sort(key=lambda d: d["index"])
+            out.extend(np.asarray(d["embedding"], dtype=np.float32) for d in data)
+            ok.extend([True] * len(chunk))
+            _breaker_record(True)
+        except Exception as exc:
+            logger.warning("brain_embeddings: OpenAI-embed fejlede (%s) → zero-vektorer", exc)
+            out.extend(zero() for _ in chunk)
+            ok.extend([False] * len(chunk))
+            _breaker_record(False)
+    return out, ok
+
+
 def _openai_embed_texts(texts: list[str]) -> list[np.ndarray]:
     """Embed via OpenAI `text-embedding-3-large` (3072-dim float32).
 
     Fejler kaldet, returneres zero-vektorer af samme dimension — samme kontrakt
     som `_embed_text` (sorterer sidst i cosinus-rangeringen, kaster ikke).
     """
+    return _openai_embed_texts_checked(texts)[0]
+
+
+def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
+    """OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor.
+
+    Recall embedder samme soegetekst for hjernen, den private hjerne og sansningen; uden en faelles cache er det
+    tre OpenAI-kald pr. tur. Cachen er delt mellem alle flader, for modellen er den samme."""
     if not texts:
         return []
-    import requests
-    from core.runtime.secrets import read_runtime_key
-
-    key = str(read_runtime_key("openai_api_key") or "").strip()
-    if not key:
-        logger.warning(
-            "brain_embeddings: brain_embed_provider=openai men openai_api_key mangler "
-            "→ zero-vektorer (søgningen giver nul hits)"
-        )
-        return [np.zeros(_OPENAI_EMBED_DIM, dtype=np.float32) for _ in texts]
-    out: list[np.ndarray] = []
-    for i in range(0, len(texts), _OPENAI_BATCH):
-        chunk = texts[i:i + _OPENAI_BATCH]
-        try:
-            r = requests.post(
-                _OPENAI_EMBED_URL,
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": _OPENAI_EMBED_MODEL, "input": chunk},
-                timeout=60,
-            )
-            r.raise_for_status()
-            data = r.json()["data"]
-            data.sort(key=lambda d: d["index"])
-            out.extend(np.asarray(d["embedding"], dtype=np.float32) for d in data)
-        except Exception as exc:
-            logger.warning("brain_embeddings: OpenAI-embed fejlede (%s) → zero-vektorer", exc)
-            out.extend(np.zeros(_OPENAI_EMBED_DIM, dtype=np.float32) for _ in chunk)
-    return out
+    if len(texts) > _OPENAI_CACHE_MAX_BATCH:
+        # Indeksering: tusindvis af engangs-tekster maa ikke vaelte soegetekster ud af cachen.
+        return _openai_embed_texts(texts)
+    with _BRAIN_EMBED_CACHE_LOCK:
+        cached: list[np.ndarray | None] = [_BRAIN_EMBED_CACHE.get(t) for t in texts]
+    missing_idx = [i for i, v in enumerate(cached) if v is None]
+    if missing_idx:
+        fresh = _openai_embed_texts([texts[i] for i in missing_idx])
+        with _BRAIN_EMBED_CACHE_LOCK:
+            for i, v in zip(missing_idx, fresh):
+                cached[i] = v
+                if not v.any():
+                    continue  # en fejlet embedding (nul-vektor) maa aldrig huskes
+                if len(_BRAIN_EMBED_CACHE) >= _BRAIN_EMBED_CACHE_MAX:
+                    for k in list(_BRAIN_EMBED_CACHE)[: _BRAIN_EMBED_CACHE_MAX // 2]:
+                        _BRAIN_EMBED_CACHE.pop(k, None)
+                _BRAIN_EMBED_CACHE[texts[i]] = v
+    return [v for v in cached]
 
 
 def _brain_embed_texts(texts: list[str]) -> list[np.ndarray]:
@@ -93,19 +185,7 @@ def _brain_embed_texts(texts: list[str]) -> list[np.ndarray]:
         return []
     if _brain_embed_provider() != "openai":
         return _embed_texts(texts)
-    with _BRAIN_EMBED_CACHE_LOCK:
-        cached: list[np.ndarray | None] = [_BRAIN_EMBED_CACHE.get(t) for t in texts]
-    missing_idx = [i for i, v in enumerate(cached) if v is None]
-    if missing_idx:
-        fresh = _openai_embed_texts([texts[i] for i in missing_idx])
-        with _BRAIN_EMBED_CACHE_LOCK:
-            for i, v in zip(missing_idx, fresh):
-                if len(_BRAIN_EMBED_CACHE) >= _BRAIN_EMBED_CACHE_MAX:
-                    for k in list(_BRAIN_EMBED_CACHE)[: _BRAIN_EMBED_CACHE_MAX // 2]:
-                        _BRAIN_EMBED_CACHE.pop(k, None)
-                _BRAIN_EMBED_CACHE[texts[i]] = v
-                cached[i] = v
-    return [v for v in cached]
+    return _openai_embed_cached(texts)
 
 
 def _brain_embed_text(text: str) -> np.ndarray:

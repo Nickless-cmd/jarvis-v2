@@ -69,8 +69,8 @@ def _memory_embed_text(text: str) -> np.ndarray | None:
     """Embed til memory_embeddings-fladen. OpenAI når provider=openai, ellers nomic."""
     if _memory_embed_provider() != "openai":
         return _embed_ollama(text)
-    from core.services.brain_embeddings import _openai_embed_texts
-    v = _openai_embed_texts([text])[0]
+    from core.services.brain_embeddings import _openai_embed_cached
+    v = _openai_embed_cached([text])[0]
     if float(np.linalg.norm(v)) <= 0.0:
         return None  # zero-vektor = fejlet kald; gem den ikke som en gyldig vektor
     return v

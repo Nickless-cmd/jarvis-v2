@@ -12,6 +12,7 @@ const mockApproveTool = jest.fn()
 const mockDenyTool = jest.fn()
 const mockSelect = jest.fn()
 const mockGetActiveRunSnapshot = jest.fn()
+const mockHentVentendeGodkendelse = jest.fn()
 
 jest.mock('./SessionContext', () => ({
   useSessions: () => ({
@@ -29,7 +30,8 @@ jest.mock('../lib/apiClient', () => ({
   approveTool: (...args: unknown[]) => mockApproveTool(...args),
   cancelRun: (...args: unknown[]) => mockCancelRun(...args),
   denyTool: (...args: unknown[]) => mockDenyTool(...args),
-  getActiveRunSnapshot: (...args: unknown[]) => mockGetActiveRunSnapshot(...args)
+  getActiveRunSnapshot: (...args: unknown[]) => mockGetActiveRunSnapshot(...args),
+  hentVentendeGodkendelse: (...args: unknown[]) => mockHentVentendeGodkendelse(...args)
 }))
 
 const config = {
@@ -38,13 +40,15 @@ const config = {
 }
 
 function Probe() {
-  const { approval, approve, deny, state, send, stop, detachForBackground, restoreResearch, genoptagKoerende, forladSession, ejerSession} = useStream()
+  const { approval, approve, deny, opsamlVentende, state, send, stop, detachForBackground, restoreResearch, genoptagKoerende, forladSession, ejerSession} = useStream()
 
   return (
     <>
       <Text>{state.status}</Text>
       <Text>{state.activeRunId ?? 'no-run'}</Text>
       <Text>{approval?.message ?? 'no-approval'}</Text>
+      <Text>{`approval-session:${approval?.sessionId ?? 'ingen'}`}</Text>
+      <Text onPress={() => void opsamlVentende(config)}>opsaml</Text>
       <Text onPress={() => send(config, 'session-1', 'Hej Jarvis')}>send</Text>
       <Text onPress={() => send(config, 'session-1', 'Hej hurtigt', { thinkingMode: 'fast', approvalMode: 'trust', researchMode: true })}>send-controlled</Text>
       <Text onPress={() => send(config, 'session-1', 'her ser du', { attachmentBlocks: [
@@ -78,6 +82,7 @@ beforeEach(() => {
   mockApproveTool.mockResolvedValue(undefined)
   mockDenyTool.mockResolvedValue(undefined)
   mockSelect.mockResolvedValue(undefined)
+  mockHentVentendeGodkendelse.mockResolvedValue(null)
   mockGetActiveRunSnapshot.mockResolvedValue([])
 })
 
@@ -443,6 +448,53 @@ it('captures approval requests and posts explicit decisions', async () => {
 
   expect(mockApproveTool).toHaveBeenCalledWith(config, 'approval-1')
   expect(screen.getByText('no-approval')).toBeTruthy()
+})
+
+// ── Session-binding paa mobil-approval (22/12-2026) ────────────────────────
+//
+// Foer manglede ApprovalViewModel helt `sessionId`, og `opsamlVentende` smed
+// `k.sessionId` vaek. En godkendelse fra én samtale landede derfor i en anden.
+it('binder approval_request til serverens session_id (med send-session som fallback)', async () => {
+  const { screen, h } = await medAabenStroem()
+  await act(async () => {
+    h()?.onEvent({
+      type: 'system_event',
+      kind: 'approval_request',
+      payload: {
+        approval_id: 'a-srv',
+        tool: 'shell',
+        message: 'Tillad?',
+        session_id: 'session-server'
+      }
+    } satisfies StreamEvent)
+  })
+  expect(screen.getByText('approval-session:session-server')).toBeTruthy()
+
+  await act(async () => {
+    h()?.onEvent({
+      type: 'system_event',
+      kind: 'approval_request',
+      payload: {
+        approval_id: 'a-lokal',
+        tool: 'shell',
+        message: 'Tillad lokal?'
+      }
+    } satisfies StreamEvent)
+  })
+  expect(screen.getByText('approval-session:session-1')).toBeTruthy()
+})
+
+it('opsamlVentende bevarer sessionId fra serveren og opdaterer ved nyt approvalId', async () => {
+  mockHentVentendeGodkendelse
+    .mockResolvedValueOnce({ approvalId: 'a-1', tool: 'bash', detail: 'ls', sessionId: 'session-a' })
+    .mockResolvedValueOnce({ approvalId: 'a-2', tool: 'bash', detail: 'pwd', sessionId: 'session-b' })
+
+  const screen = await render(<StreamProvider><Probe /></StreamProvider>)
+  await act(async () => { await screen.getByText('opsaml').props.onPress() })
+  expect(screen.getByText('approval-session:session-a')).toBeTruthy()
+
+  await act(async () => { await screen.getByText('opsaml').props.onPress() })
+  expect(screen.getByText('approval-session:session-b')).toBeTruthy()
 })
 
 async function medAabenStroem() {

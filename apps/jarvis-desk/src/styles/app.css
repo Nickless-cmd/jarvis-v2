@@ -6473,6 +6473,12 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
   color: var(--error-fg);
   background: color-mix(in srgb, var(--error-fg) 15%, transparent);
 }
+/* Hvor en agent-godkendelse kommer fra, naar toasten vises i en anden samtale
+   (22/12-2026) — samme moenster som .approvallinje-oprindelse. */
+.notif-toast-oprindelse {
+  font-size: 10.5px; color: var(--fg-3); margin: -1px 0 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 /* AgentFeedCardBody tegner sit eget resume og sine egne knapper. Her gores
    knapperne bare lidt mindre end i feedet, saa de passer i toast-skalaen. */
 .notif-toast-agent .ac-kort-aarsag,

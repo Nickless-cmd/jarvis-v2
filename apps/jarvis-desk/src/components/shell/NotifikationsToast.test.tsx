@@ -48,6 +48,7 @@ vi.mock('../../lib/agentContractApi', async () => {
 })
 
 import { NotifikationsToast } from './NotifikationsToast'
+import { SessionContext, type SessionContextValue } from '../../contexts/SessionContext'
 import fixture from '../../lib/__fixtures__/agentContract.json'
 import type { FeedCard } from '../../lib/agentContractApi'
 
@@ -418,6 +419,68 @@ describe('NotifikationsToast', () => {
       await medNyAgentApproval(agentKort())
       fireEvent.click(screen.getByRole('button', { name: 'Godkend' }))
       expect(await screen.findByText('Godkendelsen er allerede afgjort.')).toBeInTheDocument()
+    })
+
+    // ── Oprindelse paa agent-toasten (22/12-2026) ──────────────────────────
+    //
+    // Toasten bor i det globale lag og vises i alle samtaler. Uden kilde-
+    // markering ligner den et kort fra den aabne samtale — samme fejl som
+    // GodkendelsesKort.tsx lukkede med `originLabel`.
+    it('viser oprindelsens titel naar agent-toasten kommer fra en ANDEN kendt samtale', async () => {
+      const kort = agentKort({ origin_session_id: 'sess-1' })
+      kontraktFeed.mockResolvedValueOnce(TOMT_KONTRAKT_FEED).mockResolvedValue(kontraktFeedMed([kort]))
+      render(
+        <SessionContext.Provider value={{
+          activeId: 'sess-2',
+          sessions: [{ id: 'sess-1', title: 'Kode-fejl', updated_at: '' }],
+        } as unknown as SessionContextValue}>
+          <NotifikationsToast config={cfg} />
+        </SessionContext.Provider>,
+      )
+      await waitFor(() => expect(kontraktFeed).toHaveBeenCalledTimes(1))
+      fireEvent(document, new Event('visibilitychange'))
+      await screen.findByText(kort.title)
+      expect(screen.getByText(/fra «Kode-fejl»/i)).toBeInTheDocument()
+    })
+
+    it('viser «fra en anden samtale» naar oprindelsens titel ikke kendes', async () => {
+      const kort = agentKort({ origin_session_id: 'sess-1' })
+      kontraktFeed.mockResolvedValueOnce(TOMT_KONTRAKT_FEED).mockResolvedValue(kontraktFeedMed([kort]))
+      render(
+        <SessionContext.Provider value={{
+          activeId: 'sess-2',
+          sessions: [],
+        } as unknown as SessionContextValue}>
+          <NotifikationsToast config={cfg} />
+        </SessionContext.Provider>,
+      )
+      await waitFor(() => expect(kontraktFeed).toHaveBeenCalledTimes(1))
+      fireEvent(document, new Event('visibilitychange'))
+      await screen.findByText(kort.title)
+      expect(screen.getByText(/fra en anden samtale/i)).toBeInTheDocument()
+    })
+
+    it('viser INGEN oprindelse naar agent-toasten hoerer til den aabne samtale', async () => {
+      const kort = agentKort({ origin_session_id: 'sess-1' })
+      kontraktFeed.mockResolvedValueOnce(TOMT_KONTRAKT_FEED).mockResolvedValue(kontraktFeedMed([kort]))
+      render(
+        <SessionContext.Provider value={{
+          activeId: 'sess-1',
+          sessions: [{ id: 'sess-1', title: 'Kode-fejl', updated_at: '' }],
+        } as unknown as SessionContextValue}>
+          <NotifikationsToast config={cfg} />
+        </SessionContext.Provider>,
+      )
+      await waitFor(() => expect(kontraktFeed).toHaveBeenCalledTimes(1))
+      fireEvent(document, new Event('visibilitychange'))
+      await screen.findByText(kort.title)
+      expect(screen.queryByText(/fra /i)).toBeNull()
+    })
+
+    it('viser INGEN oprindelse naar origin_session_id er tom', async () => {
+      const kort = agentKort({ origin_session_id: '' })
+      await medNyAgentApproval(kort)
+      expect(screen.queryByText(/fra /i)).toBeNull()
     })
   })
 })

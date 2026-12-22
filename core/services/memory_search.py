@@ -23,6 +23,12 @@ logger = logging.getLogger(__name__)
 
 _INDEX_LOCK = threading.Lock()
 _EMBED_MODEL = "nomic-embed-text"
+
+
+def _model_tag() -> str:
+    """Modellen indekset er bygget med: nomic som standard, OpenAI (1024-dim) naar ``memory_search_embed_provider=openai``."""
+    from core.services.embed_surface import model_tag
+    return model_tag("memory_search", _EMBED_MODEL)
 def _ollama_base() -> str:
     """Hvor embeddings skal hen — SAMME sandhed som resten af systemet.
 
@@ -419,6 +425,17 @@ def _embed_ollama(texts: list[str]) -> np.ndarray | None:
 
 
 def _embed_single(text: str) -> np.ndarray | None:
+    """Query-vektor i SAMME rum som memory_search-indekset (OpenAI eller nomic efter flade-nøglen)."""
+    from core.services.embed_surface import embed_query
+    return embed_query("memory_search", text, _embed_single_nomic)
+
+
+def _embed_corpus(texts: list[str]) -> np.ndarray | None:
+    from core.services.embed_surface import embed_corpus
+    return embed_corpus("memory_search", texts, _embed_ollama)
+
+
+def _embed_single_nomic(text: str) -> np.ndarray | None:
     # Delegér til semantic_memory's CACHEDE embedder, så query-embeddet deles med
     # search_brain/private_brain (samme tekst embeddes ellers 4-5× pr. assembly).
     # Samme model/endpoint/output-form; falder tilbage til lokal impl ved fejl.
@@ -548,7 +565,7 @@ def _load_cached_vectors(ws: Path | None = None) -> dict[str, "np.ndarray"]:
             return {}
         with open(cache, "rb") as fh:
             data = pickle.load(fh)
-        if data.get("model") != _EMBED_MODEL:
+        if data.get("model") != _model_tag():
             return {}
         chunks = data.get("chunks") or []
         embs = data.get("embeddings")
@@ -581,7 +598,7 @@ def _load_progress_vectors(ws: Path | None = None) -> dict[str, "np.ndarray"]:
             return {}
         with open(path, "rb") as fh:
             data = pickle.load(fh)
-        if data.get("model") != _EMBED_MODEL:
+        if data.get("model") != _model_tag():
             return {}
         vecs = data.get("vectors")
         return vecs if isinstance(vecs, dict) else {}
@@ -598,7 +615,7 @@ def _save_progress_vectors(vecs: dict[str, "np.ndarray"], ws: Path | None = None
         tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
         try:
             with open(tmp, "wb") as fh:
-                pickle.dump({"model": _EMBED_MODEL, "vectors": vecs,
+                pickle.dump({"model": _model_tag(), "vectors": vecs,
                              "saved_at": datetime.now(UTC).isoformat()}, fh)
                 fh.flush()
                 os.fsync(fh.fileno())
@@ -663,7 +680,7 @@ def _build_and_cache_index(
         nye: dict[str, "np.ndarray"] = {}
         for start in range(0, len(todo), _REBUILD_CHECKPOINT_EVERY):
             portion = [all_chunks[i].text for i in todo[start:start + _REBUILD_CHECKPOINT_EVERY]]
-            arr = _embed_ollama(portion)
+            arr = _embed_corpus(portion)
             if arr is None or len(arr) != len(portion):
                 # Skriv ALDRIG en cache med huller: de huller ville være usøgbare
                 # for evigt, fordi cachen så matcher mtimes og aldrig bygges om.
@@ -709,7 +726,7 @@ def _build_and_cache_index(
             with open(tmp, "wb") as fh:
                 pickle.dump({
                     "chunks": all_chunks, "embeddings": embeddings,
-                    "mtimes": current_mtimes, "model": _EMBED_MODEL,
+                    "mtimes": current_mtimes, "model": _model_tag(),
                     "built_at": datetime.now(UTC).isoformat(),
                 }, fh)
                 fh.flush()
@@ -786,7 +803,7 @@ def _load_or_build_index(
                 with open(cache, "rb") as fh:
                     cached = pickle.load(fh)
                 _MEM_INDEX[key] = {"pkl_mtime": pkl_mtime, "data": cached}
-            if cached.get("mtimes") == current_mtimes and cached.get("model") == _EMBED_MODEL:
+            if cached.get("mtimes") == current_mtimes and cached.get("model") == _model_tag():
                 return cached["chunks"], cached.get("embeddings"), current_mtimes
             # Forældet → server den gamle index straks, genopbyg async.
             _schedule_background_rebuild(files, current_mtimes, ws)

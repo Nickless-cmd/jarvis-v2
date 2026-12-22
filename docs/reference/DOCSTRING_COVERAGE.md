@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12711/22893 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12715/22905 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12711/22893 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1095 | 1917 | 57% |
-| `core.services` | 8689 | 15730 | 55% |
+| `core.services` | 8693 | 15742 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12711/22893 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3173)
+## Undocumented public functions (3176)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1403,6 +1403,9 @@ Generated from source. 12711/22893 functions/methods documented (55%). The list 
 - `core/services/edit_checkpoint.py` :: `clear` (L127)
 - `core/services/edit_checkpoint.py` :: `is_git_repo` (L71)
 - `core/services/edit_checkpoint.py` :: `list_checkpoints` (L100)
+- `core/services/embed_surface.py` :: `embed_query` (L65)
+- `core/services/embed_surface.py` :: `is_openai` (L34)
+- `core/services/embed_surface.py` :: `provider` (L25)
 - `core/services/embodied_presence.py` :: `build_embodied_presence_surface` (L249)
 - `core/services/embodied_state.py` :: `build_embodied_state_from_facts` (L25)
 - `core/services/embodied_state.py` :: `build_embodied_state_prompt_section` (L91)

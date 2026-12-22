@@ -325,7 +325,7 @@ def _score_memories_by_embedding(
     kandidat-narrativerne (nomic-embed-text, GPU) → cosine → {memory_id: 0-1}. Self-safe → {}."""
     try:
         from core.services import memory_search as ms
-        q = ms._embed_single(context_text or "")
+        q = ms._embed_single_nomic(context_text or "")  # kandidaterne embeddes lokalt (nomic) lige nedenfor: samme rum
         if q is None:
             return {}
         mat = ms._embed_ollama([_candidate_text(c) for c in candidates])

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_surface_gate.py`
+_Adapters binding a visible turn's surface gate to its stream payloads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `bind_surface_gate` | `(run, turn, gate)` | Return the feed, round-flush and release-field functions for one turn. | [src](../../../core/services/visible_surface_gate.py#L5) |
+
 ## `core/services/visible_svar_dublet_taeller.py`
 _Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst._
 

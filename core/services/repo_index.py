@@ -64,7 +64,7 @@ from core.services.memory_search import (
     _chunk_markdown,
     _cosine_sim,
     _embed_ollama,
-    _embed_single,
+    _embed_single_nomic,
     _tfidf_search,
 )
 
@@ -72,6 +72,21 @@ logger = logging.getLogger(__name__)
 
 _INDEX_FILENAME = "repo_index.pkl"
 _EMBED_MODEL = "nomic-embed-text"
+
+
+def _model_tag() -> str:
+    from core.services.embed_surface import model_tag
+    return model_tag("repo_index", _EMBED_MODEL)
+
+
+def _embed_single(text: str):
+    from core.services.embed_surface import embed_query
+    return embed_query("repo_index", text, _embed_single_nomic)
+
+
+def _embed_corpus(texts: list[str]):
+    from core.services.embed_surface import embed_corpus
+    return embed_corpus("repo_index", texts, _embed_ollama)
 
 _INDEX_LOCK = threading.Lock()
 _REBUILD_LOCK = threading.Lock()
@@ -171,7 +186,7 @@ def _load_cached_vectors(path: Path) -> dict[str, np.ndarray]:
             return {}
         with open(path, "rb") as fh:
             data = pickle.load(fh)
-        if data.get("model") != _EMBED_MODEL:
+        if data.get("model") != _model_tag():
             return {}
         chunks = data.get("chunks") or []
         embs = data.get("embeddings")
@@ -196,7 +211,7 @@ def build_index(*, root: Path | None = None, force: bool = False) -> dict:
         try:
             with open(path, "rb") as fh:
                 cached = pickle.load(fh)
-            if cached.get("mtimes") == mtimes and cached.get("model") == _EMBED_MODEL:
+            if cached.get("mtimes") == mtimes and cached.get("model") == _model_tag():
                 return {
                     "status": "unchanged",
                     "chunks": len(cached.get("chunks") or []),
@@ -213,11 +228,11 @@ def build_index(*, root: Path | None = None, force: bool = False) -> dict:
     todo = [i for i, c in enumerate(all_chunks) if c.text not in reuse]
     embeddings: np.ndarray | None
     if not reuse:
-        embeddings = _embed_ollama([c.text for c in all_chunks])
+        embeddings = _embed_corpus([c.text for c in all_chunks])
     elif todo:
-        new_vecs = _embed_ollama([all_chunks[i].text for i in todo])
+        new_vecs = _embed_corpus([all_chunks[i].text for i in todo])
         if new_vecs is None:
-            embeddings = _embed_ollama([c.text for c in all_chunks])
+            embeddings = _embed_corpus([c.text for c in all_chunks])
         else:
             dim = len(next(iter(reuse.values())))
             embeddings = np.zeros((len(all_chunks), dim), dtype=np.float32)
@@ -233,7 +248,7 @@ def build_index(*, root: Path | None = None, force: bool = False) -> dict:
                 len(all_chunks) - len(todo), len(todo),
             )
     else:
-        embeddings = _embed_ollama([c.text for c in all_chunks])
+        embeddings = _embed_corpus([c.text for c in all_chunks])
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -242,7 +257,7 @@ def build_index(*, root: Path | None = None, force: bool = False) -> dict:
             "chunks": all_chunks,
             "embeddings": embeddings,
             "mtimes": mtimes,
-            "model": _EMBED_MODEL,
+            "model": _model_tag(),
             "root": str(root),
             "built_at": datetime.now(UTC).isoformat(),
         }, fh)
@@ -296,7 +311,7 @@ def _load_or_build() -> tuple[list[Chunk], np.ndarray | None, dict[str, float]]:
                 with open(path, "rb") as fh:
                     cached = pickle.load(fh)
                 _MEM_INDEX[key] = {"pkl_mtime": pkl_mtime, "data": cached}
-            if cached.get("mtimes") == mtimes and cached.get("model") == _EMBED_MODEL:
+            if cached.get("mtimes") == mtimes and cached.get("model") == _model_tag():
                 return cached["chunks"], cached.get("embeddings"), mtimes
             # Forældet → svar straks med det gamle, byg nyt i baggrunden.
             _schedule_background_build()

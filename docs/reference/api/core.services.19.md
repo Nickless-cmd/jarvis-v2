@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_prompt_assembly.py`
+_One read-only operational inbox projection at the dynamic prompt boundary._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `add_inbox_attention` | `(add, on_error)` | — | [src](../../../core/services/inbox_prompt_assembly.py#L5) |
+
 ## `core/services/inbox_prompt_section.py`
 _Prompt section formatter for the unified inbox (bounded, read-only)._
 
@@ -770,11 +777,4 @@ _Jarvis Brain background daemon — tre uafhængige loops._
 | function | `run_consolidation_pass` | `()` | Single consolidation pass: phase 1 (dedup) + phase 2 (contradictions). | [src](../../../core/services/jarvis_brain_daemon.py#L770) |
 | function | `start_brain_daemon` | `()` | Start the three brain daemon threads. Idempotent. | [src](../../../core/services/jarvis_brain_daemon.py#L789) |
 | function | `stop_brain_daemon` | `()` | Signal stop and wait briefly for threads to exit. Idempotent. | [src](../../../core/services/jarvis_brain_daemon.py#L812) |
-
-## `core/services/jarvis_brain_identity.py`
-_Caller-derived ownership labels for Jarvis Brain writes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `derive_created_by` | `()` | Kalderens identitet som ejer-markering paa en brain-post. | [src](../../../core/services/jarvis_brain_identity.py#L10) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22893 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22905 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -48,32 +48,32 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22893 functions/
 - [`core.services.11`](core.services.11.md) — `copilot_catalogue` … `data_erasure`
 - [`core.services.12`](core.services.12.md) — `day_shape_memory` … `device_tokens`
 - [`core.services.13`](core.services.13.md) — `diagnosis_gate` … `dream_session_lessons`
-- [`core.services.14`](core.services.14.md) — `dreaming_session` … `execution_receipts`
-- [`core.services.15`](core.services.15.md) — `execution_reconciliation` … `flade_layout`
-- [`core.services.16`](core.services.16.md) — `flade_llm_probe` … `gate_override`
-- [`core.services.17`](core.services.17.md) — `gate_pattern_learning` … `heartbeat_curriculum_cadence`
-- [`core.services.18`](core.services.18.md) — `heartbeat_daemon_ticks` … `inbox_prompt_assembly`
-- [`core.services.19`](core.services.19.md) — `inbox_prompt_section` … `jarvis_brain_identity`
-- [`core.services.20`](core.services.20.md) — `jarvis_brain_reflection` … `long_horizon_goals`
-- [`core.services.21`](core.services.21.md) — `longing_signal_daemon` … `mermaid_render`
-- [`core.services.22`](core.services.22.md) — `message_feedback` … `nexus_human_mandate`
-- [`core.services.23`](core.services.23.md) — `nexus_inbox` … `notification_bridge`
-- [`core.services.24`](core.services.24.md) — `notification_router` … `perceptual_event_engine`
-- [`core.services.25`](core.services.25.md) — `periodic_jobs_scheduler` … `producer_novelty`
-- [`core.services.26`](core.services.26.md) — `project_context` … `prompt_section_reevaluation`
-- [`core.services.27`](core.services.27.md) — `prompt_section_stale_cache` … `reasoning_escalation`
-- [`core.services.28`](core.services.28.md) — `reasoning_interceptor` … `research_ledger`
-- [`core.services.29`](core.services.29.md) — `research_orchestrator` … `routine_pause_authority_epoch`
-- [`core.services.30`](core.services.30.md) — `routine_pause_reconciliation` … `runtime_self_knowledge`
-- [`core.services.31`](core.services.31.md) — `runtime_self_model` … `self_mutation_lineage`
-- [`core.services.32`](core.services.32.md) — `self_narrative_continuity_signal_tracking` … `session_tool_pin`
-- [`core.services.33`](core.services.33.md) — `session_tool_scope` … `skill_gate_guard`
-- [`core.services.34`](core.services.34.md) — `skill_relevance_surface` … `telegram_gateway`
-- [`core.services.35`](core.services.35.md) — `telemetry_gate` … `tool_observer`
-- [`core.services.36`](core.services.36.md) — `tool_outcome_memory` … `valence_trajectory`
-- [`core.services.37`](core.services.37.md) — `value_formation` … `visible_outcome_blocks`
-- [`core.services.38`](core.services.38.md) — `visible_outcome_persist` … `visible_surface_gate`
-- [`core.services.39`](core.services.39.md) — `visible_svar_dublet_taeller` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `dreaming_session` … `execution_receipt_context`
+- [`core.services.15`](core.services.15.md) — `execution_receipts` … `flade_late_tickets`
+- [`core.services.16`](core.services.16.md) — `flade_layout` … `gate_mutation`
+- [`core.services.17`](core.services.17.md) — `gate_override` … `heartbeat_boredom_action`
+- [`core.services.18`](core.services.18.md) — `heartbeat_curriculum_cadence` … `inbox_operational_rules`
+- [`core.services.19`](core.services.19.md) — `inbox_prompt_assembly` … `jarvis_brain_daemon`
+- [`core.services.20`](core.services.20.md) — `jarvis_brain_identity` … `long_arc_synthesizer`
+- [`core.services.21`](core.services.21.md) — `long_horizon_goals` … `memory_write_queue`
+- [`core.services.22`](core.services.22.md) — `mermaid_render` … `nexus_delegated_authority`
+- [`core.services.23`](core.services.23.md) — `nexus_human_mandate` … `notes_connector`
+- [`core.services.24`](core.services.24.md) — `notification_bridge` … `peak_varsel_daemon`
+- [`core.services.25`](core.services.25.md) — `perceptual_event_engine` … `process_watcher`
+- [`core.services.26`](core.services.26.md) — `producer_novelty` … `prompt_section_impact`
+- [`core.services.27`](core.services.27.md) — `prompt_section_reevaluation` … `reasoning_detectors`
+- [`core.services.28`](core.services.28.md) — `reasoning_escalation` … `research_evidence_collector`
+- [`core.services.29`](core.services.29.md) — `research_ledger` … `routine_mutation_generation`
+- [`core.services.30`](core.services.30.md) — `routine_pause_authority_epoch` … `runtime_resource_signal`
+- [`core.services.31`](core.services.31.md) — `runtime_self_knowledge` … `self_monitor`
+- [`core.services.32`](core.services.32.md) — `self_mutation_lineage` … `session_titling`
+- [`core.services.33`](core.services.33.md) — `session_tool_pin` … `skill_engine`
+- [`core.services.34`](core.services.34.md) — `skill_gate_guard` … `taste_profile`
+- [`core.services.35`](core.services.35.md) — `telegram_gateway` … `tool_lifecycle_hooks`
+- [`core.services.36`](core.services.36.md) — `tool_observer` … `user_understanding_signal_tracking`
+- [`core.services.37`](core.services.37.md) — `valence_trajectory` … `visible_model_types`
+- [`core.services.38`](core.services.38.md) — `visible_outcome_blocks` … `visible_stream_gate_wrapper`
+- [`core.services.39`](core.services.39.md) — `visible_surface_gate` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

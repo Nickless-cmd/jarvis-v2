@@ -96,6 +96,18 @@ _Egress routing — which network egress a (provider, auth_profile) slot uses._
 | function | `nat64_synthesize` | `(host)` | Resolve ``host`` to a NAT64 synthetic IPv6 address via a DNS64 server. | [src](../../../core/services/egress_routing.py#L182) |
 | function | `proxy_endpoints` | `()` | Return {egress: url|None}. Reads runtime config override if present, else | [src](../../../core/services/egress_routing.py#L223) |
 
+## `core/services/embed_surface.py`
+_Valg af embedder pr. FLADE for de dokument-indekser der selv holder deres vektorer paa disk._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `provider` | `(surface)` | — | [src](../../../core/services/embed_surface.py#L25) |
+| function | `is_openai` | `(surface)` | — | [src](../../../core/services/embed_surface.py#L34) |
+| function | `model_tag` | `(surface, local_tag)` | Navnet pickle'en tagges med — og sammenlignes mod, saa en model skiftet udloeser en genopbygning. | [src](../../../core/services/embed_surface.py#L38) |
+| function | `_shrink` | `(m)` | — | [src](../../../core/services/embed_surface.py#L43) |
+| function | `embed_corpus` | `(surface, texts, local_embed)` | (N, D)-matrix, eller ``None`` hvis NOGEN tekst fejlede — kalderne skriver aldrig en cache med huller. | [src](../../../core/services/embed_surface.py#L48) |
+| function | `embed_query` | `(surface, text, local_embed)` | — | [src](../../../core/services/embed_surface.py#L65) |
+
 ## `core/services/embodied_presence.py`
 _Embodied Presence — situational grounding in the physical now._
 
@@ -629,14 +641,4 @@ _Runtime-owned binding carried from execution-ledger to ``tool.completed``._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
-
-## `core/services/execution_receipts.py`
-_Validation helpers for receipts stored in the existing event source._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `validate_tool_completed_receipt` | `(connect, call_id, operation_key, *, run_id=…)` | Return the one event bound to the exact call and logical operation. | [src](../../../core/services/execution_receipts.py#L15) |
-| function | `validate_dispatched_completed_receipt` | `(connect, call_id, operation_key, *, run_id, tool_name=…)` | Return the one ``tool.completed`` event proving a dispatched call finished. | [src](../../../core/services/execution_receipts.py#L86) |
-| function | `parse_scope` | `(raw_scope)` | Parse a ledger operation scope without inventing missing authority. | [src](../../../core/services/execution_receipts.py#L198) |
-| function | `same_authority` | `(left, right)` | Owner/workspace/world/mandate must all be explicit and identical. | [src](../../../core/services/execution_receipts.py#L209) |
 

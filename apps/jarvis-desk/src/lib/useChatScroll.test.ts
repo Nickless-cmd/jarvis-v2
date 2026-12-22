@@ -677,3 +677,69 @@ describe('useChatScroll — glidende bundfølgning (glid)', () => {
     expect(maal.el.hasAttribute('data-glid')).toBe(false)
   })
 })
+
+describe('useChatScroll — pin-start og til-bund glider (22/12-2026)', () => {
+  // jsdom har ingen billedtaktet rAF; her drives billederne manuelt (16 ms ad gangen).
+  let kø: Array<((t: number) => void) | null> = []
+  let tid = 0
+  beforeEach(() => {
+    kø = []; tid = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: (t: number) => void) => { kø.push(cb); return kø.length })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { kø[id - 1] = null })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  const billede = () => { tid += 16; const nu = kø; kø = []; act(() => { nu.forEach((cb) => cb?.(tid)) }) }
+
+  it('pin-start fra et scrollet-op sted ruller i flere billeder og ender på gulvet — ikke ét spring', () => {
+    // MUTATION: lad melder('pin-start') kalde foelgNu() uanset `glid` → første billede står på gulvet → fejler.
+    const maal = rude(3000)
+    maal.el.scrollTop = 1000
+    const { hook } = opsæt(maal, { arbejder: true, aktiv: true, glid: true })
+    act(() => { hook.result.current.melder('pin-start') })
+    const spor: number[] = []
+    for (let i = 0; i < 40; i++) { billede(); spor.push(maal.top()) }
+    // Første billede sætter kun startstidspunktet; fra det andet glider den.
+    expect(spor[1]).toBeGreaterThan(1000)
+    expect(spor[1]).toBeLessThan(maal.max())
+    for (let i = 1; i < spor.length; i++) expect(spor[i]).toBeGreaterThanOrEqual(spor[i - 1]!)
+    expect(Math.max(...spor.map((v, i) => v - (i ? spor[i - 1]! : 1000)))).toBeLessThan(400)
+    expect(spor[spor.length - 1]).toBe(maal.max())
+  })
+
+  it('en afstand over loftet er en ny samtale og springes', () => {
+    const maal = rude(20000)
+    maal.el.scrollTop = 100
+    const { hook } = opsæt(maal, { arbejder: true, aktiv: true, glid: true })
+    act(() => { hook.result.current.melder('pin-start') })
+    expect(maal.top()).toBe(maal.max())
+  })
+
+  it('ny-session springer altid — der er intet at glide fra', () => {
+    const maal = rude(3000)
+    maal.el.scrollTop = 1000
+    const { hook } = opsæt(maal, { glid: true })
+    act(() => { hook.result.current.melder('ny-session') })
+    expect(maal.top()).toBe(maal.max())
+  })
+
+  it('uden glid er pin-start uændret: straks på gulvet', () => {
+    const maal = rude(3000)
+    maal.el.scrollTop = 1000
+    const { hook } = opsæt(maal, { arbejder: true, aktiv: true })
+    act(() => { hook.result.current.melder('pin-start') })
+    expect(maal.top()).toBe(maal.max())
+  })
+
+  it('en læser der ruller midt i glidningen stopper den', () => {
+    // MUTATION: fjern `if (flyttet) stopPinGlid()` → glidningen trækker hende tilbage → fejler.
+    const maal = rude(3000)
+    maal.el.scrollTop = 1000
+    const { hook } = opsæt(maal, { arbejder: true, aktiv: true, glid: true })
+    act(() => { hook.result.current.melder('pin-start') })
+    billede(); billede()
+    act(() => { maal.el.scrollTop = 200; hook.result.current.onScroll() })
+    const staar = maal.top()
+    for (let i = 0; i < 30; i++) billede()
+    expect(maal.top()).toBe(staar)
+  })
+})

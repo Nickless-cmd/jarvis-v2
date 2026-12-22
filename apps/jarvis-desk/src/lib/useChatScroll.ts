@@ -42,6 +42,13 @@ export const SCROLL_SAMPLE_INTERVAL_MS = 500
 export const GLID_TIDSKONSTANT_MS = 70
 /** Længere afstand end dette (fx en ny session) springes, ikke glides. */
 export const GLID_MAKS_PX = 400
+/**
+ * Pin-start og til-bund-pilen (22/12-2026): et valg om at komme til bunden glider i stedet for at springe. Målt i den kørende
+ * desk: et svar sendt fra et scrollet-op sted rykkede ~970 px i ÉT billede. Varigheden vokser med afstanden (ease-out cubic),
+ * og en afstand over loftet er en ny samtale/indlæsning, som springes.
+ */
+export const PIN_GLID_MAKS_PX = 6000
+export const pinGlidVarighed = (afstandPx: number): number => Math.max(220, Math.min(520, Math.round(200 + afstandPx * 0.12)))
 /** Hvor længe løkken lever efter at arbejdet er slut, så pacingens sidste vækst også glider. */
 export const GLID_EFTERSLAEB_MS = 700
 
@@ -193,6 +200,8 @@ export function useChatScroll(
   // Er den glidende løkke i gang, ejer den bevægelsen mod gulvet: vækst-meldinger
   // og «levering uden læserbevægelse» skal ikke springe forbi den.
   const glidRef = useRef(false)
+  // Den igangværende pin-glidning (rAF-id). Mens den kører, ejer den bevægelsen — følge-løkken holder sig tilbage.
+  const pinGlidRef = useRef<number | null>(null)
 
   /** Ét glid-skridt. Sand hvis der stadig er vej igen. */
   const glidSkridt = useCallback((dtMs: number) => {
@@ -283,14 +292,50 @@ export function useChatScroll(
     skrivTilBund()
   }, [afbrydAfventende, skrivTilBund])
 
+  const stopPinGlid = useCallback(() => {
+    if (pinGlidRef.current !== null) { cancelAnimationFrame(pinGlidRef.current); pinGlidRef.current = null }
+  }, [])
+  useEffect(() => stopPinGlid, [stopPinGlid])
+
+  /** Som `foelgNu`, men glidende: ease-out cubic mod det FRISKE gulv hvert billede (indholdet vokser jo mens vi glider). */
+  const glidTilBund = useCallback(() => {
+    afbrydAfventende()
+    foelgerRef.current = true
+    setAtBottom(true)
+    setUnread(0)
+    const m = maal()
+    if (!m) return
+    const afstand = m.gulv - m.top
+    if (afstand <= 1 || afstand > PIN_GLID_MAKS_PX || typeof requestAnimationFrame === 'undefined') { skrivTilBund(); return }
+    stopPinGlid()
+    const fra = m.top
+    const varighed = pinGlidVarighed(afstand)
+    let start: number | undefined
+    const tik = (nu: number) => {
+      if (start === undefined) start = nu
+      const t = Math.min(1, (nu - start) / varighed)
+      const mm = maal()
+      if (!mm) { pinGlidRef.current = null; return }
+      mm.el.scrollTop = fra + (mm.gulv - fra) * (1 - Math.pow(1 - t, 3))
+      sampletTopRef.current = mm.el.scrollTop
+      if (t < 1) pinGlidRef.current = requestAnimationFrame(tik)
+      else { pinGlidRef.current = null; skrivTilBund() }
+    }
+    pinGlidRef.current = requestAnimationFrame(tik)
+  }, [afbrydAfventende, maal, skrivTilBund, stopPinGlid])
+
   const melder = useCallback((kind: ScrollIntent) => {
     switch (kind) {
       case 'pin-start':
-      case 'ny-session':
       case 'til-bund':
         // Eksplicitte ønsker om bunden. DSH: «Submitting transcript input or
         // steering immediately restores tail following and clears an older
-        // pending reader sample.»
+        // pending reader sample.» Med `glid` glider vi derhen; ellers som før.
+        if (glid) glidTilBund(); else foelgNu()
+        break
+      case 'ny-session':
+        // En ny samtale springer — der er intet at glide FRA.
+        stopPinGlid()
         foelgNu()
         break
       case 'ny-besked':
@@ -317,7 +362,7 @@ export function useChatScroll(
         if (foelgerRef.current) skrivTilBund()
         break
     }
-  }, [foelgNu, skrivTilBund])
+  }, [foelgNu, skrivTilBund, glid, glidTilBund, stopPinGlid])
 
   // ── Læseren ───────────────────────────────────────────────────────────────
   // Den ENESTE der flytter follow-ejerskabet — og den flytter det ikke straks.
@@ -330,6 +375,7 @@ export function useChatScroll(
     // tilskrive, og så er det sikre svar ikke at afgøre noget.
     const flyttet = foer === undefined ? false : Math.abs(m.top - foer) > BEVAEGELSE_EPS
     sampletTopRef.current = m.top
+    if (flyttet) stopPinGlid()
 
     if (!flyttet) {
       // Levering uden læserbevægelse: vores egen skrivning, eller browseren der
@@ -367,7 +413,7 @@ export function useChatScroll(
     }
     afventendeRef.current = true
     sampleTimerRef.current = window.setTimeout(afregn, SCROLL_SAMPLE_INTERVAL_MS)
-  }, [afregn, foelgNu, maal, skrivTilBund])
+  }, [afregn, foelgNu, maal, skrivTilBund, stopPinGlid])
 
   // ── Pin ved overgangen til «arbejder» ─────────────────────────────────────
   // Kun ved OVERGANGEN — ikke hver gang der kommer indhold. Har man scrollet op
@@ -425,7 +471,7 @@ export function useChatScroll(
       if (sidste === undefined) sidste = nu
       const dt = Math.min(64, Math.max(1, nu - sidste))
       sidste = nu
-      if (foelgerRef.current && !afventendeRef.current) glidSkridt(dt)
+      if (foelgerRef.current && !afventendeRef.current && pinGlidRef.current === null) glidSkridt(dt)
       if (!slut) raf = requestAnimationFrame(tik)
       else { glidRef.current = false; container.removeAttribute('data-glid'); setGlidSlut(0) }
     }

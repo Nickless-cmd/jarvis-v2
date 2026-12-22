@@ -1371,6 +1371,30 @@ CHEAP_PROVIDER_DEFAULTS: dict[str, dict[str, object]] = {
             "command-a-free",
         ],
     },
+    # ── sealion (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat (api.sea-lion.ai/v1), bearer. 12 modeller i /models;
+    # 5 er chat-modeller, resten embedding/reranker/guard. MÅLT 200 på
+    # chat-kald 22/12-2026 for alle 5 (Gemma og Nemotron svarede «pong»;
+    # de tre Qwen gav tomt content-felt ved max_tokens=16, men HTTP 200).
+    # Free tier: 10 requests/minut pr. bruger (as of 22/12-2026).
+    "sealion": {
+        "label": "SEA-LION",
+        "priority": 51,
+        "base_url": "https://api.sea-lion.ai/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 10,
+        "daily_limit": 100,
+        "cost_class": "free",
+        "static_models": [
+            "aisingapore/Gemma-SEA-LION-v4-27B-IT",
+            "aisingapore/Nemotron-SEA-LION-v4.8-120B-A12B",
+            "aisingapore/Qwen-SEA-LION-v4.5-27B-IT",
+            "aisingapore/Qwen-SEA-LION-v5-27B",
+            "aisingapore/Qwen-SEA-LION-v5-397B-A17B-Plus-NVFP4",  # pragma: allowlist secret
+        ],
+    },
 }
 
 # Gen-udled openai-compat-sættet FRA protocol (15. jul) — den hardkodede liste

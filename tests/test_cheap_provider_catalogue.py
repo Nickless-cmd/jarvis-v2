@@ -400,3 +400,20 @@ def test_septor_er_koblet_til_noeglen():
         "deepseek-v4.1-flash-free", "glm-5.3-flash-free", "qwen3.8-flash-free",
         "gpt-oss-120b-free", "command-a-free",
     }
+
+
+def test_sealion_er_koblet_til_noeglen():
+    """22/12-2026: SEA-LION — nøglen skal kendes, posten i kataloget og
+    protokollen i openai-compat-sættet, ellers når den aldrig puljen."""
+    from core.services.cheap_provider_runtime_keys import RUNTIME_KEY_PROVIDERS
+    assert RUNTIME_KEY_PROVIDERS["sealion"][0] == "sealion_api_key"
+    assert "sealion" in kat._OPENAI_COMPATIBLE_PROVIDERS
+    assert kat.CHEAP_PROVIDER_DEFAULTS["sealion"]["cost_class"] == "free"
+    assert kat.CHEAP_PROVIDER_DEFAULTS["sealion"]["auth_kind"] == "bearer"
+    assert set(kat.CHEAP_PROVIDER_DEFAULTS["sealion"]["static_models"]) == {
+        "aisingapore/Gemma-SEA-LION-v4-27B-IT",
+        "aisingapore/Nemotron-SEA-LION-v4.8-120B-A12B",
+        "aisingapore/Qwen-SEA-LION-v4.5-27B-IT",
+        "aisingapore/Qwen-SEA-LION-v5-27B",
+        "aisingapore/Qwen-SEA-LION-v5-397B-A17B-Plus-NVFP4",  # pragma: allowlist secret
+    }

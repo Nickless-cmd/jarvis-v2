@@ -192,7 +192,8 @@ def _reflection_candidates(
     visible_active: bool,
     approval_pending: bool,
 ) -> list[RuntimeActionCandidate]:
-    frame_summary = inputs.cognitive_frame.get("summary") or {}
+    raw_frame_summary = inputs.cognitive_frame.get("summary")
+    frame_summary = raw_frame_summary if isinstance(raw_frame_summary, dict) else {}
     current_mode = str(frame_summary.get("current_mode") or inputs.cognitive_frame.get("current_mode") or "watch")
     contradiction_count = int((inputs.operational_memory.get("summary") or {}).get("contradiction_count") or 0)
     if approval_pending or contradiction_count > 0 or current_mode == "clarify":

@@ -1,6 +1,7 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { FlatList, LayoutAnimation, Pressable, StyleSheet, View } from 'react-native'
+import { useBundFoelger } from '../lib/voksGlid'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
 import { denseBlocks } from '../lib/blockHelpers'
@@ -617,6 +618,27 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
+  // Under et fold styrer fold-koden selv skærmens position; så er MVCP slået fra, ellers kompenseres der to gange.
+  const [mvcpPause, setMvcpPause] = useState(false)
+  const bundFoelger = useBundFoelger(
+    useCallback((animeret: boolean) => { flatRef.current?.scrollToOffset({ offset: 0, animated: animeret }) }, []),
+    reduced,
+  )
+  const nulstilFoelger = bundFoelger.nulstil
+  useEffect(() => { nulstilFoelger() }, [sessionId, nulstilFoelger])
+  // Turens SLUT: den levende række afløses af den gemte, og overskriften foldes sammen (målt 22/12-2026:
+  // ±180 px frem og tilbage i to billeder, fordi MVCP kompenserede mod en foldning den ikke kender).
+  // Samme behandling som et fold: MVCP står stille, og overgangen animeres i stedet for at springe.
+  const forrigeWorking = useRef(working)
+  useLayoutEffect(() => {
+    const sluttede = forrigeWorking.current && !working
+    forrigeWorking.current = working
+    if (!sluttede) return
+    if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
+    setMvcpPause(true)
+    const t = setTimeout(() => setMvcpPause(false), 900)
+    return () => clearTimeout(t)
+  }, [working, reduced])
   const codePacedBlocks = usePacedBlocks(blocks, presentation === 'code' && working)
   const chatPacedBlocks = useChatPacedBlocks(blocks, {
     live: presentation === 'chat' && working,
@@ -902,6 +924,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       udloeb: Date.now() + 600,
     }
     if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
+    setMvcpPause(true)
+    setTimeout(() => setMvcpPause(false), 700)
     setTurnOverrides((current) => ({ ...current, [id]: !aaben }))
   })
   const rewindFor = useRaekkeFn((id) => onRewind?.(id))
@@ -1104,6 +1128,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       keyExtractor={(item) => item.key}
       onContentSizeChange={(_w, h) => {
         contentLenRef.current = h
+        // Glidende bund: kun når intet fold venter (folden styrer selv sin position) og læseren står i bunden.
+        if (!foldVenter.current) bundFoelger.maaltHoejde(h, !mvcpPause)
         const venter = foldVenter.current
         if (!venter) return
         if (Date.now() > venter.udloeb) { foldVenter.current = null; return }
@@ -1120,8 +1146,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         // den staar bomstille mens indholdet folder ud under hovedet.
         flatRef.current?.scrollToOffset({ offset: venter.offset + delta, animated: false })
       }}
+      // Bunden følges af `bundFoelger`; MVCP holder det ældre indhold stille i selve layoutpasset.
+      maintainVisibleContentPosition={mvcpPause ? undefined : { minIndexForVisible: 1 }}
+      onScrollBeginDrag={bundFoelger.laeserRoerer}
       onScroll={(e) => {
         scrollTopRef.current = e.nativeEvent.contentOffset.y
+        bundFoelger.offsetMaalt(e.nativeEvent.contentOffset.y)
         onScrollOffset?.(e.nativeEvent.contentOffset.y)
       }}
       scrollEventThrottle={120}

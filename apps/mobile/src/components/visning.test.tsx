@@ -158,7 +158,10 @@ describe('visningerne', () => {
       const s = await render(<MessageList messages={[tur]} blocks={[]} visning="normal" />)
       await act(async () => { fireEvent(s.getByTestId('traad'), 'contentSizeChange', 400, 600) })
       await act(async () => { fireEvent(s.getByTestId('traad'), 'contentSizeChange', 400, 900) })
-      expect(skub).not.toHaveBeenCalled()
+      // Ingen FOLD-kompensation: den forskyder med `animated: false` til venter.offset + delta.
+      expect(skub).not.toHaveBeenCalledWith(expect.objectContaining({ animated: false }))
+      // Væksten i bunden følges derimod blødt (voksGlid): rul til bunden med animation.
+      expect(skub).toHaveBeenCalledWith({ offset: 0, animated: true })
     } finally {
       skub.mockRestore()
     }

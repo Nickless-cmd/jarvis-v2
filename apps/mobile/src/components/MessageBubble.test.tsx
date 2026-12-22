@@ -28,6 +28,25 @@ describe('MessageBubble', () => {
     expect(screen.queryByTestId('msg-reaction-search')).toBeNull()
   })
 
+  it('reaktions-«+» bor i handlingsrækken under assistentens svar — ikke som en løs ＋-knap (som i desk)', async () => {
+    // MUTATION: lad `reaktionIRaekken` være false → den løse ＋ står igen → fejler.
+    const msg = { ...base, role: 'assistant', content: 'Svar' } as ChatMessage
+    const a = await render(<MessageBubble message={msg} onReaction={async () => true} />)
+    expect(a.getByTestId('msg-reaction-open')).toBeTruthy()
+    expect(a.queryByText('＋')).toBeNull()
+    const u = await render(<MessageBubble message={{ ...base, role: 'user', content: 'Hej' } as ChatMessage} onReaction={async () => true} />)
+    expect(u.getByText('＋')).toBeTruthy()   // egne beskeder har ingen handlingsrække: knappen bor fortsat i reaktionsrækken
+  })
+
+  it('en valgt reaktion står som en pille der kan trykkes for at skifte — og «+» i rækken er der stadig', async () => {
+    const onReaction = jest.fn(async () => true)
+    const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} reaction="👍" onReaction={onReaction} />)
+    expect(screen.getByTestId('msg-reaction-badge')).toBeTruthy()
+    await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-badge')) })
+    expect(screen.getByTestId('msg-reaction-search')).toBeTruthy()
+    expect(screen.getByTestId('msg-reaction-open')).toBeTruthy()
+  })
+
   it('keeps the picker open when the server rejects a reaction update', async () => {
     const onReaction = jest.fn(async () => false)
     const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)

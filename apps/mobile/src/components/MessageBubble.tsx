@@ -1,5 +1,5 @@
 import { NativePasteText } from './NativePasteText'
-import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
+import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, Plus, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
 import MarkdownIt from 'markdown-it'
@@ -236,6 +236,8 @@ export const MessageBubble = memo(function MessageBubble({
   const [markering, setMarkering] = useState(false)
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   const [reactionQuery, setReactionQuery] = useState('')
+  // Handlingsrækken findes kun under assistentens færdige svar (se nedenfor) — der bor reaktions-«+» som i desk.
+  const reaktionIRaekken = !!onReaction && !streaming && !isUser && !hideActions
   // Kilderne kommer fra hvad han FAKTISK slog op — tool_use-inputs og
   // tool_result-indhold — ikke fra om han tilfældigvis citerede adressen i
   // svaret. Før dette forsvandt de i det sekund streamen stoppede, fordi den
@@ -348,23 +350,38 @@ export const MessageBubble = memo(function MessageBubble({
 
       {isUser && jarvisReaction ? (
         <View style={styles.reactionRow}>
-          <Text accessibilityLabel={`Jarvis reagerede ${jarvisReaction}`} style={styles.reactionBadge}>{jarvisReaction}</Text>
+          <View accessibilityLabel={`Jarvis reagerede ${jarvisReaction}`} style={styles.reactionBadge}><Text style={styles.reactionBadgeText}>{jarvisReaction}</Text></View>
         </View>
       ) : null}
 
-      {onReaction && !streaming ? (
+      {/* Som i desk (22/12-2026): «+» bor i HANDLINGSRÆKKEN under svaret, og den valgte emoji står som en pille nederst til
+          højre (tryk skifter den). Kun hvor der ingen handlingsrække er — egne beskeder og skjulte handlinger — bærer
+          reaktionsrækken selv «＋»-knappen. */}
+      {onReaction && !streaming && (reaction || !reaktionIRaekken) ? (
         <View style={styles.reactionRow}>
-          {reaction ? <Text accessibilityLabel={`Din reaktion ${reaction}`} style={styles.reactionBadge}>{reaction}</Text> : null}
-          <Pressable
-            testID="msg-reaction-open"
-            accessibilityRole="button"
-            accessibilityLabel={reaction ? 'Skift reaktion' : 'Tilføj reaktion'}
-            accessibilityState={{ expanded: reactionPickerOpen }}
-            onPress={() => setReactionPickerOpen(true)}
-            style={styles.reactionButton}
-          >
-            <Text style={styles.reactionButtonText}>{reaction || '＋'}</Text>
-          </Pressable>
+          {reaction ? (
+            <Pressable
+              testID="msg-reaction-badge"
+              accessibilityRole="button"
+              accessibilityLabel={`Din reaktion ${reaction}. Skift reaktion`}
+              onPress={() => setReactionPickerOpen(true)}
+              style={styles.reactionBadge}
+            >
+              <Text style={styles.reactionBadgeText}>{reaction}</Text>
+            </Pressable>
+          ) : null}
+          {!reaction && !reaktionIRaekken ? (
+            <Pressable
+              testID="msg-reaction-open"
+              accessibilityRole="button"
+              accessibilityLabel="Tilføj reaktion"
+              accessibilityState={{ expanded: reactionPickerOpen }}
+              onPress={() => setReactionPickerOpen(true)}
+              style={styles.reactionButton}
+            >
+              <Text style={styles.reactionButtonText}>＋</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
@@ -448,6 +465,18 @@ export const MessageBubble = memo(function MessageBubble({
           <Pressable accessibilityLabel="Del" hitSlop={10} onPress={share}>
             <Share2 size={ICON} color={tokens.color.fg2} strokeWidth={1.8} />
           </Pressable>
+          {reaktionIRaekken ? (
+            <Pressable
+              testID="msg-reaction-open"
+              accessibilityRole="button"
+              accessibilityLabel={reaction ? 'Skift reaktion' : 'Tilføj reaktion'}
+              accessibilityState={{ expanded: reactionPickerOpen }}
+              hitSlop={10}
+              onPress={() => setReactionPickerOpen(true)}
+            >
+              <Plus size={ICON} color={tokens.color.fg2} strokeWidth={1.8} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityLabel="Flere handlinger"
             hitSlop={10}
@@ -605,7 +634,9 @@ const ICON = 17
 const makestyles = (tokens: Theme) => StyleSheet.create({
   menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   reactionRow: { flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', gap: 6, marginTop: -4, marginBottom: 4 },
-  reactionBadge: { fontSize: 18, overflow: 'hidden', backgroundColor: tokens.color.bg2, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 3 },
+  // Pillen fra desk (`.msg-reaction-cloud`): 36 × 26, tynd kant, afrundet.
+  reactionBadge: { minWidth: 36, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1, borderColor: tokens.color.line, backgroundColor: tokens.color.bg2 },
+  reactionBadgeText: { fontSize: 15, lineHeight: 18 },
   reactionButton: { minWidth: 32, minHeight: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: tokens.color.line, backgroundColor: tokens.color.bg2 },
   reactionButtonText: { color: tokens.color.fg1, fontSize: 17 },
   reactionModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.48)' },

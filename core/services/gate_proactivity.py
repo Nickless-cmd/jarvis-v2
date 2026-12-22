@@ -45,7 +45,13 @@ def proactivity_gate(ctx: dict[str, Any]) -> Verdict:
         # record_surface er opt-in (se verification_gate_section): kun det
         # kaldested der injicerer teksten i prompten maa skrive heed-telemetri.
         # Shadow (post_output) og reasoning_detectors kasserer verdict'et.
-        surface = verification_gate_section(record=bool(ctx.get("record_surface", False)))
+        _attribution = {
+            k: ctx[k] for k in ("actor", "session_id", "origin", "run_id")
+            if ctx.get(k)
+        }
+        surface = verification_gate_section(
+            record=bool(ctx.get("record_surface", False)), **_attribution
+        )
     except Exception:
         surface = None
     if surface:

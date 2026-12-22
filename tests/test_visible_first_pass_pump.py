@@ -5,13 +5,14 @@ from types import SimpleNamespace
 
 
 def test_pump_binds_run_identity_for_prompt_builder(monkeypatch):
+    from core.identity.workspace_context import current_session_id
     from core.services.visible_first_pass_pump import pump_first_pass
     from core.services.run_autonomy_context import current_run_id, is_autonomous
 
     seen = []
 
     def stream(**kwargs):
-        seen.append((current_run_id(), is_autonomous()))
+        seen.append((current_run_id(), is_autonomous(), current_session_id()))
         yield "done"
 
     class Loop:
@@ -34,7 +35,8 @@ def test_pump_binds_run_identity_for_prompt_builder(monkeypatch):
     queue = Queue()
     sentinel = object()
     pump_first_pass(run, controller=None, tool_scope="", loop=Loop(), queue=queue, sentinel=sentinel)
-    assert seen == [("run-abc", True)]
+    assert seen == [("run-abc", True, "session-1")]
+    assert current_session_id() == ""
     assert queue.items == ["done", sentinel]
 
 

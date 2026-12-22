@@ -1324,6 +1324,28 @@ CHEAP_PROVIDER_DEFAULTS: dict[str, dict[str, object]] = {
         "cost_class": "free",
         "static_models": ["gpt-5.6-luna:free", "mistral-medium-3.5:free"],
     },
+    # ── routeway (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat (api.routeway.ai/v1), bearer. 193 modeller i /models;
+    # 6 med `:free`-suffiks (gemma-4-26b-a4b-it-*). MÅLT at svare 200:
+    # chimerax, darksoul, luminous. De tre øvrige (moonlight, musica,
+    # meromero) er ikke testet. Web-siden bag Cloudflare (403 uden UA),
+    # men API'et svarer direkte.
+    "routeway": {
+        "label": "Routeway",
+        "priority": 55,
+        "base_url": "https://api.routeway.ai/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 10,
+        "daily_limit": 200,
+        "cost_class": "free",
+        "static_models": [
+            "gemma-4-26b-a4b-it-chimerax:free",
+            "gemma-4-26b-a4b-it-darksoul:free",
+            "gemma-4-26b-a4b-it-luminous:free",
+        ],
+    },
 }
 
 # Gen-udled openai-compat-sættet FRA protocol (15. jul) — den hardkodede liste

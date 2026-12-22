@@ -57,6 +57,7 @@ RUNTIME_KEY_PROVIDERS: dict[str, tuple[str, str]] = {
     "kenari": ("kenari_api_key", "KENARI_API_KEY"),
     "plugsky": ("plugsky_api_key", "PLUGSKY_API_KEY"),
     "meldport": ("meldport_api_key", "MELDPORT_API_KEY"),
+    "routeway": ("routeway_api_key", "ROUTEWAY_API_KEY"),
 }
 
 

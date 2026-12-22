@@ -1,4 +1,5 @@
 import { act, fireEvent, render, within } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 import { laasAktivRundeNederst, MessageList } from './MessageList'
 import type { ChatMessage } from '../lib/types'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -791,4 +792,16 @@ it('bevarer en gemt fil mellem tekstafsnit uden at duplikere den på slutafsnitt
   expect(after).toBeGreaterThanOrEqual(0)
   expect(fileAt).toBeGreaterThan(after)
   expect(before).toBeGreaterThan(fileAt)
+})
+
+
+describe('korte tråde starter øverst og vokser nedad (22/12-2026)', () => {
+  it('listens indholdsbeholder fylder skærmen og samler indholdet i VISUELT top (inverteret: flex-end)', async () => {
+    // MUTATION: fjern flexGrow/justifyContent fra styles.content → en kort tråd forankres i bunden og skubbes op → fejler.
+    const s = await render(<MessageList messages={[{ id: 'u1', role: 'user', content: 'Hej', created_at: '2026-12-22T10:00:00Z' } as never]} blocks={[]} />)
+    const stil = StyleSheet.flatten(s.getByTestId('traad').props.contentContainerStyle) as Record<string, unknown>
+    expect(stil.flexGrow).toBe(1)
+    expect(stil.justifyContent).toBe('flex-end')
+    expect(s.getByTestId('traad').props.inverted).toBe(true)
+  })
 })

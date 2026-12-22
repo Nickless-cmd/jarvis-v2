@@ -160,10 +160,11 @@ describe('visningerne', () => {
       const s = await render(<MessageList messages={[tur]} blocks={[]} visning="normal" />)
       await act(async () => { fireEvent(s.getByTestId('traad'), 'contentSizeChange', 400, 600) })
       await act(async () => { fireEvent(s.getByTestId('traad'), 'contentSizeChange', 400, 900) })
-      // Ingen FOLD-kompensation: den forskyder med `animated: false` til venter.offset + delta.
-      expect(skub).not.toHaveBeenCalledWith(expect.objectContaining({ animated: false }))
-      // Væksten i bunden følges derimod blødt (voksGlid): rul til bunden med animation.
-      expect(skub).toHaveBeenCalledWith({ offset: 0, animated: true })
+      // Ingen FOLD-kompensation: den skriver PRÆCIS venter.offset + delta (her 0 + 300) med `animated: false`, øjeblikkeligt.
+      // Væksten i bunden følges derimod som en LANDING: en blød nedtrapning fra væksten mod 0 (voksGlid), aldrig et spring til 300.
+      await waitFor(() => expect(skub).toHaveBeenCalled())
+      expect(skub).not.toHaveBeenCalledWith({ offset: 300, animated: false })
+      expect(skub.mock.calls.every((c) => (c[0] as { offset: number }).offset < 300)).toBe(true)
     } finally {
       skub.mockRestore()
     }

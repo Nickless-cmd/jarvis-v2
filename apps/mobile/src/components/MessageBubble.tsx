@@ -238,6 +238,9 @@ export const MessageBubble = memo(function MessageBubble({
   const [reactionQuery, setReactionQuery] = useState('')
   // Handlingsrækken findes kun under assistentens færdige svar (se nedenfor) — der bor reaktions-«+» som i desk.
   const reaktionIRaekken = !!onReaction && !streaming && !isUser && !hideActions
+  // Handlingerne er SKJULT til man trykker på beskeden (22/12-2026, Bjørn) — og ligger UDEN FOR boblen.
+  const [visHandlinger, setVisHandlinger] = useState(false)
+  const skiftHandlinger = () => setVisHandlinger((v) => !v)
   // Kilderne kommer fra hvad han FAKTISK slog op — tool_use-inputs og
   // tool_result-indhold — ikke fra om han tilfældigvis citerede adressen i
   // svaret. Før dette forsvandt de i det sekund streamen stoppede, fordi den
@@ -291,7 +294,7 @@ export const MessageBubble = memo(function MessageBubble({
     <Animated.View
       style={[
         styles.root,
-        isUser ? styles.user : styles.assistant,
+        isUser ? styles.userRod : styles.assistant,
         { opacity: enter, transform: [{ scale: enterScale }] }
       ]}
     >
@@ -311,7 +314,31 @@ export const MessageBubble = memo(function MessageBubble({
         </View>
       ) : null}
 
-      {markering ? (
+      {isUser ? (
+        <Pressable
+          testID="msg-user-bubble"
+          onPress={skiftHandlinger}
+          accessibilityLabel="Tryk for at vise handlinger"
+          style={styles.user}
+        >
+          {markering ? (
+            <View>
+              <Text selectable style={styles.markeringText}>{message.content}</Text>
+              <Pressable
+                testID="msg-select-done"
+                accessibilityRole="button"
+                accessibilityLabel="Færdig med at markere"
+                onPress={() => setMarkering(false)}
+                style={styles.markeringLuk}
+              >
+                <Text style={styles.markeringLukText}>Færdig</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <NativePasteText text={message.content} config={config} style={styles.userText} />
+          )}
+        </Pressable>
+      ) : markering ? (
         <View>
           <Text selectable style={styles.markeringText}>{message.content}</Text>
           <Pressable
@@ -324,17 +351,15 @@ export const MessageBubble = memo(function MessageBubble({
             <Text style={styles.markeringLukText}>Færdig</Text>
           </Pressable>
         </View>
-      ) : isUser ? (
-        <NativePasteText text={message.content} config={config} style={styles.userText} />
       ) : (
-        // Hold inde = markér hele svaret. Den naturlige bevægelse skal gøre
-        // det rigtige; menupunktet «Markér tekst» findes stadig som den
-        // synlige vej for den der ikke gætter gesten.
+        // Tryk = vis/skjul handlinger. Hold inde = markér hele svaret. Den naturlige bevægelse skal gøre
+        // det rigtige; menupunktet «Markér tekst» findes stadig som den synlige vej.
         <Pressable
           testID="msg-body"
+          onPress={skiftHandlinger}
           onLongPress={() => setMarkering(true)}
           delayLongPress={350}
-          accessibilityLabel="Hold inde for at markere hele svaret"
+          accessibilityLabel="Tryk for at vise handlinger. Hold inde for at markere hele svaret"
         >
           {/* Samme blokstruktur-rettelse som desk: modellen skriver tit tabeller
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
@@ -357,7 +382,7 @@ export const MessageBubble = memo(function MessageBubble({
       {/* Som i desk (22/12-2026): «+» bor i HANDLINGSRÆKKEN under svaret, og den valgte emoji står som en pille nederst til
           højre (tryk skifter den). Kun hvor der ingen handlingsrække er — egne beskeder og skjulte handlinger — bærer
           reaktionsrækken selv «＋»-knappen. */}
-      {onReaction && !streaming && (reaction || !reaktionIRaekken) ? (
+      {onReaction && !streaming && (reaction || (!reaktionIRaekken && (!isUser || visHandlinger))) ? (
         <View style={styles.reactionRow}>
           {reaction ? (
             <Pressable
@@ -370,7 +395,7 @@ export const MessageBubble = memo(function MessageBubble({
               <Text style={styles.reactionBadgeText}>{reaction}</Text>
             </Pressable>
           ) : null}
-          {!reaction && !reaktionIRaekken ? (
+          {!reaction && !reaktionIRaekken && (!isUser || visHandlinger) ? (
             <Pressable
               testID="msg-reaction-open"
               accessibilityRole="button"
@@ -449,7 +474,7 @@ export const MessageBubble = memo(function MessageBubble({
           (kopiér, tommel op/ned, oplæsning, del, menu) uden tidsstempel.
           Tidsstemplet er fjernet bevidst: i referencen står der ingenting
           dér, og hver linje man IKKE skriver, er en linje mindre støj. */}
-      {!streaming && !isUser && !hideActions ? (
+      {!streaming && !isUser && !hideActions && visHandlinger ? (
         <View style={styles.actions}>
           {/* Kopiér og tommelfingrene bor under «...» nu. Bjørn bad om det, og
               geometrien giver ham ret: seks ikoner i en række koster seks
@@ -590,7 +615,7 @@ export const MessageBubble = memo(function MessageBubble({
           </View>
         </Modal>
       ) : null}
-      {!streaming && isUser && (onResend || onRewind) ? (
+      {!streaming && isUser && (onResend || onRewind) && visHandlinger ? (
         <View style={styles.userActions}>
           {onRewind ? (
             <Pressable
@@ -664,9 +689,13 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     marginRight: 0,
     backgroundColor: 'transparent'
   },
+  // Yderste beholder til brugerens besked: ingen flade, så handlingsrækken kan ligge UDEN FOR boblen.
+  userRod: {
+    alignSelf: 'flex-end',
+    maxWidth: '82%'
+  },
   user: {
     alignSelf: 'flex-end',
-    maxWidth: '82%',
     backgroundColor: tokens.color.userBubble,
     paddingHorizontal: tokens.spacing.lg,
     paddingVertical: tokens.spacing.md,

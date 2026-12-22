@@ -11,6 +11,7 @@ const m = (id: string, role: 'user' | 'assistant', content: string) =>
 it('din besked har «Spol tilbage hertil», og den sender beskedens id', async () => {
   const onRewind = jest.fn()
   const s = await render(<MessageList messages={[m('m1', 'user', 'Hej'), m('m2', 'assistant', 'Svar')]} blocks={[]} onRewind={onRewind} />)
+  await act(async () => { fireEvent.press(s.getByTestId('msg-user-bubble')) })   // handlinger vises ved tryk på beskeden
   await act(async () => { fireEvent.press(s.getByLabelText('Spol tilbage hertil')) })
   expect(onRewind).toHaveBeenCalledWith('m1')
 })

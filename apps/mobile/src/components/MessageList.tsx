@@ -184,7 +184,7 @@ type Row = (
    * serialiserede transcript (målt 111k tegn).
    */
   | { kind: 'compact-marker'; key: string; content: string }
-  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean }
+  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean; sekunder?: number | null }
   | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
@@ -313,6 +313,23 @@ export function laasAktivRundeNederst<T>(rows: T[], aktivIndex: number): void {
   if (aktivIndex < 0 || aktivIndex === rows.length - 1) return
   const [aktiv] = rows.splice(aktivIndex, 1)
   if (aktiv != null) rows.push(aktiv)
+}
+
+/**
+ * Et gemt tur-hoveds samlede tid: fra brugerens besked til assistentens gemte svar (22/12-2026).
+ * `turnId` er assistent-beskedens id, evt. med `-b<n>` for et afsnit af den. Ukendt/urimeligt → null (så står hovedet uden ur).
+ */
+export function gemtTurSekunder(messages: readonly ChatMessage[], turnId: string): number | null {
+  const id = turnId.replace(/-b\d+$/, '')
+  const i = messages.findIndex((m) => String(m.id) === id)
+  if (i < 0 || messages[i]?.role !== 'assistant') return null
+  for (let j = i - 1; j >= 0; j--) {
+    const m = messages[j]
+    if (m?.role !== 'user') continue
+    const sek = Math.round((Date.parse(String(messages[i]!.created_at)) - Date.parse(String(m.created_at))) / 1000)
+    return Number.isFinite(sek) && sek >= 1 && sek <= 3 * 3600 ? sek : null
+  }
+  return null
 }
 
 /** Hold turens arbejde bag én linje, men lad svaret blive i FlatList som sin
@@ -676,6 +693,20 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))
     setStreamPhaseOpen(false)
   }, [finalAnswerStarted, reduced, streamPhaseOpen])
+  // Turens SAMLEDE tid, frosset når turen slutter, så hovedet kan stå som «Arbejdet · 13s ›» som i desk. Gælder den
+  // senest afsluttede tur i denne samtale; ældre ture har kun de tider der ligger i de gemte blokke.
+  const turSekFrosset = useRef<number | null>(null)
+  const turStartRef = useRef<number | null>(turStart ?? null)
+  if (turStart != null) turStartRef.current = turStart
+  const arbejdedeForrige = useRef(working)
+  useEffect(() => {
+    if (arbejdedeForrige.current && !working && turStartRef.current != null) {
+      turSekFrosset.current = Math.max(0, Math.round((Date.now() - turStartRef.current) / 1000))
+    }
+    if (working && !arbejdedeForrige.current) turSekFrosset.current = null
+    arbejdedeForrige.current = working
+  }, [working])
+  useEffect(() => { turSekFrosset.current = null }, [sessionId])
   // Første render af en ny tur er allerede åben — ingen lukket mellemframe.
   const newStreamStarting = working && !wasWorking.current && !finalAnswerStarted
   const automaticStreamOpen = streamPhaseOpen || newStreamStarting
@@ -959,9 +990,6 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     ?? (id === 'stream' ? automaticStreamOpen : visning === 'verbose')
   const grupperetLive = groupToolRounds([...flade, ...levende])
   const chatHarArbejde = grupperetLive.some((row) => row.work)
-  const chatThinkingSeconds = blocks.reduce((sum, block) => block?.type === 'thinking'
-    ? sum + Math.max(0, Math.floor(((block.sidst ?? block.startet ?? 0)
-      - (block.startet ?? block.sidst ?? 0)) / 1000)) : sum, 0)
   let nyeLive = medTurHoveder(grupperetLive, erAaben)
     .map((row) => row.kind === 'turn-header'
       ? { ...row, live: working && !finalAnswerStarted,
@@ -1033,7 +1061,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     return stabil
   })
   gamleLive.current = naesteLive
-  const medHoveder = [...gemteHoveder, ...liveHoveder]
+  let medHoveder = [...gemteHoveder, ...liveHoveder]
   // En tur starter før første SSE-indholdsblok. Behold samme header-nøgle,
   // så rækken ikke hopper når den første tanke eller det første værktøj lander.
   if (working && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
@@ -1042,6 +1070,37 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       kind: 'turn-header', key: 'turn-stream', turnId: 'stream',
       label: presentation === 'chat' ? 'Tænker' : 'Arbejder', live: working, open: erAaben('stream'),
     })
+  }
+  // Code mode som desk (22/12-2026): under arbejdet er hoved og AKTIV RUNDELINJE ÉN linje — rundelinjen bærer titel, ur
+  // og shimmer, så det separate «Arbejder ⌄ N tokens»-hoved bag den er en dublet og skjules, så snart en runde findes.
+  // (Målt på telefonen: to stablede rækker under streaming, og hovedet forsvandt ved turens slut.) Før første runde
+  // står hovedet alene som «Arbejder».
+  if (working && !finalAnswerStarted && turnOverrides.stream === undefined
+    && medHoveder.some((r) => r.turnId === 'stream' && (presentation === 'code' ? r.kind === 'tool-group' : r.kind === 'chat-activity'))) {
+    medHoveder = medHoveder.filter((r) => !(r.kind === 'turn-header' && r.turnId === 'stream'))
+  }
+  // Gemte ture: turens tid er tiden fra brugerens besked til assistentens gemte svar. Samme «Arbejdet · 13s ›» som desk —
+  // også efter genindlæsning, hvor det frosne tal ikke findes.
+  if (!working || medHoveder.some((r) => r.kind === 'turn-header' && r.turnId !== 'stream')) {
+    medHoveder = medHoveder.map((r) => {
+      if (r.kind !== 'turn-header' || !r.turnId || r.turnId === 'stream' || r.sekunder != null) return r
+      // Chat (desk): «Arbejdet ›» / «Tænkte ›» uden tid; code: «Arbejdet · tid ›».
+      if (presentation === 'chat') return { ...r, label: r.label.startsWith('Tænkte') ? 'Tænkte' : 'Arbejdet' }
+      const sek = gemtTurSekunder(messages, r.turnId)
+      return sek ? { ...r, sekunder: sek, label: 'Arbejdet' } : r
+    })
+  }
+  // Efter turen: SIDSTE hoved bærer turens samlede tid — «Arbejdet · 13s ›», ikke rundens egne «0s».
+  if (!working && turSekFrosset.current && turSekFrosset.current > 0) {
+    let sidste = -1
+    medHoveder.forEach((r, i) => { if (r.kind === 'turn-header') sidste = i })
+    const h = sidste >= 0 ? medHoveder[sidste] : undefined
+    if (h && h.kind === 'turn-header') {
+      medHoveder = medHoveder.slice()
+      medHoveder[sidste] = presentation === 'code'
+        ? { ...h, sekunder: turSekFrosset.current, label: 'Arbejdet' }
+        : { ...h, label: h.label.startsWith('Tænkte') ? 'Tænkte' : 'Arbejdet' }
+    }
   }
   // Skillelinjen over den FØRSTE række der hører til den første nye besked.
   // En besked kan blive til flere rækker (afsnit, runder, tanker), og en
@@ -1162,7 +1221,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       renderItem={({ item }) => {
         if (item.kind === 'turn-header') {
           return <TurnHeader
-            label={item.label} live={item.live} open={item.open}
+            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
           />
@@ -1171,7 +1230,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           return <ChatFlowActivity
             synthesis={item.synthesis}
             round={item.round}
-            thinkingSeconds={chatThinkingSeconds || null}
+            turStart={turStart}
             expandable={item.expandable}
             onExpand={() => {
               if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'))

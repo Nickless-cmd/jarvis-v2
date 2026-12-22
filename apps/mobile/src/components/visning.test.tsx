@@ -51,7 +51,9 @@ describe('visningerne', () => {
     const s = await render(
       <MessageList messages={[]} blocks={arbejde} working finalAnswerStarted={false} />,
     )
-    expect(s.getByTestId('turn-header').props.accessibilityState).toEqual({ expanded: true })
+    // Code mode som desk: under arbejdet er den AKTIVE RUNDELINJE hovedet — der står intet separat «Arbejder ⌄»-hoved bag den.
+    // MUTATION: fjern filteret i MessageList (medHoveder) → hovedet står dobbelt → fejler.
+    expect(s.queryByTestId('turn-header')).toBeNull()
     expect(s.getByText('God idé — jeg undersøger det.')).toBeTruthy()
 
     await act(async () => { s.rerender(<MessageList messages={[]} blocks={[

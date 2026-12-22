@@ -2,6 +2,36 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/reasoning_classifier.py`
+_Reasoning classifier — router that picks fast / reasoning / deep tier._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_score_patterns` | `(text, patterns)` | — | [src](../../../core/services/reasoning_classifier.py#L65) |
+| function | `classify_reasoning_tier` | `(message, *, task_hint=…)` | Pick reasoning tier for a user message (or task description). | [src](../../../core/services/reasoning_classifier.py#L75) |
+| function | `reasoning_tier_section` | `(message)` | Format tier verdict as a prompt-awareness section. None for fast tier | [src](../../../core/services/reasoning_classifier.py#L210) |
+| function | `_exec_reasoning_classify` | `(args)` | — | [src](../../../core/services/reasoning_classifier.py#L227) |
+| function | `build_reasoning_classifier_surface` | `()` | — | [src](../../../core/services/reasoning_classifier.py#L275) |
+| function | `_emit_tier_event` | `(tier, score)` | — | [src](../../../core/services/reasoning_classifier.py#L284) |
+
+## `core/services/reasoning_continuity.py`
+_Reasoning-kontinuitet gennem et forloeb — ét sted, ikke tre kopier._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ContinuityReport` | `` | Hvad der faktisk skete med reasoning-feltet i denne beskedliste. | [src](../../../core/services/reasoning_continuity.py#L115) |
+| method | `ContinuityReport.state` | `(self)` | Den samlede tilstand: det vaerste der skete vinder. | [src](../../../core/services/reasoning_continuity.py#L131) |
+| method | `ContinuityReport.complete` | `(self)` | Er hver eneste assistant-tur baaret af sin egen taenkning? | [src](../../../core/services/reasoning_continuity.py#L145) |
+| method | `ContinuityReport.as_dict` | `(self)` | — | [src](../../../core/services/reasoning_continuity.py#L149) |
+| function | `_thinking_block_info` | `(message)` | Læs native Messages ``thinking``-blokke i ``message["content"]``. | [src](../../../core/services/reasoning_continuity.py#L163) |
+| function | `_reasoning_of` | `(message, *, extra_field=…)` | Turens eget reasoning — alle kendte feltnavne (og profilens eget felt). | [src](../../../core/services/reasoning_continuity.py#L187) |
+| function | `is_placeholder` | `(text)` | Er teksten en kompatibilitets-placeholder frem for reasoning? | [src](../../../core/services/reasoning_continuity.py#L213) |
+| function | `provenance_of` | `(message)` | Den vedvarende markering, hvis den findes og er gyldig. | [src](../../../core/services/reasoning_continuity.py#L218) |
+| function | `classify` | `(message)` | Tilstanden for én assistant-tur — markeringen foerst, indholdet bagefter. | [src](../../../core/services/reasoning_continuity.py#L224) |
+| function | `ensure_continuity` | `(messages, *, model=…, provider=…, translated=…, profile=…, strict_unknown=…)` | Udfyld manglende reasoning-felt ud fra :class:`HarnessProfile`, saet provenance og rapportér. | [src](../../../core/services/reasoning_continuity.py#L248) |
+| function | `mark_translated` | `(messages)` | Markér en genbrugt beskedliste som oversat fra en anden provider. | [src](../../../core/services/reasoning_continuity.py#L361) |
+| function | `carry_provenance` | `(source, rebuilt, *, key=…)` | Baer provenance fra en kilde-liste over i en genopbygget liste. | [src](../../../core/services/reasoning_continuity.py#L387) |
+
 ## `core/services/reasoning_detectors.py`
 _Reasoning detectors for the reasoning-interceptor._
 
@@ -803,29 +833,4 @@ _Separat søgeindeks over repoets DOKUMENTATION — ikke kildekoden._
 | function | `get_stats` | `()` | Indeksets tilstand uden at bygge noget. | [src](../../../core/services/repo_index.py#L474) |
 | function | `invalidate` | `()` | Slet cachen, så næste søgning genopbygger. | [src](../../../core/services/repo_index.py#L512) |
 | function | `_main` | `(argv=…)` | — | [src](../../../core/services/repo_index.py#L522) |
-
-## `core/services/report_claim_guard.py`
-_Efterproev det et barn PAASTAAR — Fase 6._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_opsloegere` | `(context)` | Vaelg den maskine paastanden skal efterproeves PAA. | [src](../../../core/services/report_claim_guard.py#L40) |
-| function | `tjek_rapport` | `(text, *, agent_id=…, role=…, run_id=…, context=…)` | Efterproev en barne-rapports filstier og linjenumre. Kaster ALDRIG. | [src](../../../core/services/report_claim_guard.py#L83) |
-
-## `core/services/research_contract.py`
-_Typed contracts and source normalization for explicit research runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ResearchPolicy` | `` | — | [src](../../../core/services/research_contract.py#L30) |
-| class | `ResearchDecision` | `` | — | [src](../../../core/services/research_contract.py#L44) |
-| class | `ResearchTask` | `` | — | [src](../../../core/services/research_contract.py#L57) |
-| class | `ResearchPlan` | `` | — | [src](../../../core/services/research_contract.py#L64) |
-| class | `ResearchSource` | `` | — | [src](../../../core/services/research_contract.py#L70) |
-| class | `ResearchFinding` | `` | — | [src](../../../core/services/research_contract.py#L83) |
-| class | `ResearchContract` | `` | — | [src](../../../core/services/research_contract.py#L92) |
-| function | `_clean` | `(value)` | — | [src](../../../core/services/research_contract.py#L99) |
-| function | `canonicalize_url` | `(raw)` | — | [src](../../../core/services/research_contract.py#L103) |
-| function | `normalize_source` | `(value)` | — | [src](../../../core/services/research_contract.py#L120) |
-| function | `load_research_contract` | `(query=…)` | Load the canonical skill deterministically; fall back without hiding it. | [src](../../../core/services/research_contract.py#L137) |
 

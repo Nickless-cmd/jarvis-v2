@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/phone_home_auto.py`
+_phone_home_auto — hold phone_adb_address i runtime.json opdateret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ts` | `()` | — | [src](../../../scripts/phone_home_auto.py#L61) |
+| function | `_log` | `(besked)` | — | [src](../../../scripts/phone_home_auto.py#L65) |
+| function | `_skriv_state` | `(**felter)` | Merge felter ind i state-filen — slet ikke dem der ikke sendes med. | [src](../../../scripts/phone_home_auto.py#L76) |
+| function | `_startlinje` | `()` | Skriv én linje hvis loggen er tom eller mangler. | [src](../../../scripts/phone_home_auto.py#L105) |
+| function | `_log_hvis_nyt` | `(besked)` | Log kun naar beskeden aendrer sig — ellers tavst. | [src](../../../scripts/phone_home_auto.py#L121) |
+| function | `_laes_adresse` | `()` | Gemt host:port fra runtime.json ('' hvis ikke sat). | [src](../../../scripts/phone_home_auto.py#L142) |
+| function | `_skriv_adresse` | `(adresse)` | Merge phone_adb_address ind i runtime.json. True hvis ændret. | [src](../../../scripts/phone_home_auto.py#L152) |
+| function | `_koer` | `(argv, timeout_s=…)` | — | [src](../../../scripts/phone_home_auto.py#L174) |
+| function | `_forbundet` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L182) |
+| function | `_connect` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L193) |
+| function | `_ping` | `(ip)` | — | [src](../../../scripts/phone_home_auto.py#L201) |
+| function | `_tcp_aaben` | `(ip, port, timeout_s=…)` | True hvis der sidder noget og lytter paa ip:port. | [src](../../../scripts/phone_home_auto.py#L206) |
+| function | `_svarer` | `(ip, porte)` | Er telefonen til stede? TCP foerst (virker), ping som reserve. | [src](../../../scripts/phone_home_auto.py#L226) |
+| function | `_ip_fra_neigh` | `()` | Match TELEFON_MAC i serverens ARP-tabel (ip neigh). '' hvis ikke set. | [src](../../../scripts/phone_home_auto.py#L233) |
+| function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L246) |
+| function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L280) |
+
 ## `scripts/plan_chat_crypto_rekey.py`
 _Read-only feasibility check for the limited SQLite chat rekey prototype._
 
@@ -460,13 +482,4 @@ _Skraldespærre mod statuspåstande i MEMORY.md der ikke kan efterprøves._
 | function | `fund_i_broedtekst` | `(sti)` | (linjenummer, tekst) for hver brødtekst-linje der er en påstand uden spor. | [src](../../../scripts/verify_memory_status.py#L275) |
 | function | `_navn` | `(sti)` | Kort, entydigt navn til grundlinjen: <workspace>/<fil>. | [src](../../../scripts/verify_memory_status.py#L301) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_memory_status.py#L306) |
-
-## `scripts/verify_notes.py`
-_Vagt: en note skal have en status, en slags, og sine fire overskrifter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `noter` | `()` | Kun noter i den NYE form. Den flade bunke er frosset og røres ikke. | [src](../../../scripts/verify_notes.py#L39) |
-| function | `fejl_i` | `(sti)` | — | [src](../../../scripts/verify_notes.py#L50) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_notes.py#L67) |
 

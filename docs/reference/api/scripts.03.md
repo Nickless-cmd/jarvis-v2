@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_indbakke.py`
+_Virker indbakkens to trin? Og er 2 det rigtige tal?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_iso_graense` | `(dage)` | `strftime`, ikke `datetime('now', …)`. | [src](../../../scripts/maal_indbakke.py#L69) |
+| function | `_haent` | `(dage)` | — | [src](../../../scripts/maal_indbakke.py#L82) |
+| function | `_poster_i` | `(payload)` | Post-id'erne i en hændelse, uanset om den bærer én eller mange. | [src](../../../scripts/maal_indbakke.py#L103) |
+| function | `maal` | `(dage=…)` | — | [src](../../../scripts/maal_indbakke.py#L113) |
+| function | `_taerskel` | `()` | — | [src](../../../scripts/maal_indbakke.py#L187) |
+| function | `_tilstand` | `()` | Hvad STAAR der i tabellen lige nu, uanset hvad sporet siger? | [src](../../../scripts/maal_indbakke.py#L198) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_indbakke.py#L214) |
+| function | `registrer_vindue` | `(timer=…)` | Opgave 7 trin 3: registrér maalevinduet, saa paamindelsen melder. | [src](../../../scripts/maal_indbakke.py#L265) |
+
 ## `scripts/maal_raesonnering_ab.py`
 _A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
 
@@ -402,26 +416,4 @@ _Fase 7 — blind bedømmelse af svarene._
 | function | `key` | `(r)` | — | [src](../../../scripts/phase7_judge.py#L99) |
 | function | `main` | `()` | — | [src](../../../scripts/phase7_judge.py#L103) |
 | function | `_calibration` | `(probes, items)` | 30 svar til Bjørns blinde bedømmelse — trukket én gang, aldrig igen. | [src](../../../scripts/phase7_judge.py#L148) |
-
-## `scripts/phone_home_auto.py`
-_phone_home_auto — hold phone_adb_address i runtime.json opdateret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ts` | `()` | — | [src](../../../scripts/phone_home_auto.py#L61) |
-| function | `_log` | `(besked)` | — | [src](../../../scripts/phone_home_auto.py#L65) |
-| function | `_skriv_state` | `(**felter)` | Merge felter ind i state-filen — slet ikke dem der ikke sendes med. | [src](../../../scripts/phone_home_auto.py#L76) |
-| function | `_startlinje` | `()` | Skriv én linje hvis loggen er tom eller mangler. | [src](../../../scripts/phone_home_auto.py#L105) |
-| function | `_log_hvis_nyt` | `(besked)` | Log kun naar beskeden aendrer sig — ellers tavst. | [src](../../../scripts/phone_home_auto.py#L121) |
-| function | `_laes_adresse` | `()` | Gemt host:port fra runtime.json ('' hvis ikke sat). | [src](../../../scripts/phone_home_auto.py#L142) |
-| function | `_skriv_adresse` | `(adresse)` | Merge phone_adb_address ind i runtime.json. True hvis ændret. | [src](../../../scripts/phone_home_auto.py#L152) |
-| function | `_koer` | `(argv, timeout_s=…)` | — | [src](../../../scripts/phone_home_auto.py#L174) |
-| function | `_forbundet` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L182) |
-| function | `_connect` | `(adresse)` | — | [src](../../../scripts/phone_home_auto.py#L193) |
-| function | `_ping` | `(ip)` | — | [src](../../../scripts/phone_home_auto.py#L201) |
-| function | `_tcp_aaben` | `(ip, port, timeout_s=…)` | True hvis der sidder noget og lytter paa ip:port. | [src](../../../scripts/phone_home_auto.py#L206) |
-| function | `_svarer` | `(ip, porte)` | Er telefonen til stede? TCP foerst (virker), ping som reserve. | [src](../../../scripts/phone_home_auto.py#L226) |
-| function | `_ip_fra_neigh` | `()` | Match TELEFON_MAC i serverens ARP-tabel (ip neigh). '' hvis ikke set. | [src](../../../scripts/phone_home_auto.py#L233) |
-| function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L246) |
-| function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L280) |
 

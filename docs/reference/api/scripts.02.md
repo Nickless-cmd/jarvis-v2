@@ -169,6 +169,13 @@ _Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben po
 | function | `regnskab` | `(rows)` | Udtømmende: hver åben post er i PRÆCIS én klasse. Returnerer summerne og kaster hvis de ikke går op. | [src](../../../scripts/inbox_backlog_audit.py#L89) |
 | function | `main` | `()` | — | [src](../../../scripts/inbox_backlog_audit.py#L100) |
 
+## `scripts/inbox_owner_migration.py`
+_Dry-run (standard) og kontrolleret udførelse af indbakkens ejer-id-migrering. Se core/services/inbox_owner_migration.py._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L21) |
+
 ## `scripts/injection_richness_check.py`
 _Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._
 
@@ -445,18 +452,4 @@ _bash→bash-kæder — dagsserie._
 | function | `tael_kaeder` | `(runder)` | Tæl én runs runder. Hver runde er listen af værktøjsnavne den kaldte. | [src](../../../scripts/maal_bash_kaeder.py#L44) |
 | function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
-
-## `scripts/maal_indbakke.py`
-_Virker indbakkens to trin? Og er 2 det rigtige tal?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_iso_graense` | `(dage)` | `strftime`, ikke `datetime('now', …)`. | [src](../../../scripts/maal_indbakke.py#L69) |
-| function | `_haent` | `(dage)` | — | [src](../../../scripts/maal_indbakke.py#L82) |
-| function | `_poster_i` | `(payload)` | Post-id'erne i en hændelse, uanset om den bærer én eller mange. | [src](../../../scripts/maal_indbakke.py#L103) |
-| function | `maal` | `(dage=…)` | — | [src](../../../scripts/maal_indbakke.py#L113) |
-| function | `_taerskel` | `()` | — | [src](../../../scripts/maal_indbakke.py#L187) |
-| function | `_tilstand` | `()` | Hvad STAAR der i tabellen lige nu, uanset hvad sporet siger? | [src](../../../scripts/maal_indbakke.py#L198) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_indbakke.py#L214) |
-| function | `registrer_vindue` | `(timer=…)` | Opgave 7 trin 3: registrér maalevinduet, saa paamindelsen melder. | [src](../../../scripts/maal_indbakke.py#L265) |
 

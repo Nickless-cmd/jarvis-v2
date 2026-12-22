@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22929 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22941 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -52,28 +52,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22929 functions/
 - [`core.services.15`](core.services.15.md) — `execution_receipt_context` … `flade_late_followup`
 - [`core.services.16`](core.services.16.md) — `flade_late_tickets` … `gate_memory`
 - [`core.services.17`](core.services.17.md) — `gate_mutation` … `heartbeat_action_hints`
-- [`core.services.18`](core.services.18.md) — `heartbeat_boredom_action` … `inbox_legacy_repair`
-- [`core.services.19`](core.services.19.md) — `inbox_operational_rules` … `jarvis_brain`
-- [`core.services.20`](core.services.20.md) — `jarvis_brain_daemon` … `local_tool_broker`
-- [`core.services.21`](core.services.21.md) — `long_arc_synthesizer` … `memory_write_policy`
-- [`core.services.22`](core.services.22.md) — `memory_write_queue` … `nexus_contract_revisions`
-- [`core.services.23`](core.services.23.md) — `nexus_delegated_authority` … `non_visible_rate_cap`
-- [`core.services.24`](core.services.24.md) — `notes_connector` … `peak_hours`
-- [`core.services.25`](core.services.25.md) — `peak_varsel_daemon` … `process_supervisor`
-- [`core.services.26`](core.services.26.md) — `process_watcher` … `prompt_section_accounting`
-- [`core.services.27`](core.services.27.md) — `prompt_section_impact` … `reasoning_continuity`
-- [`core.services.28`](core.services.28.md) — `reasoning_detectors` … `research_contract`
-- [`core.services.29`](core.services.29.md) — `research_evidence_collector` … `routine_inbox_adapter`
-- [`core.services.30`](core.services.30.md) — `routine_mutation_generation` … `runtime_operational_memory`
-- [`core.services.31`](core.services.31.md) — `runtime_resource_signal` … `self_model_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `self_monitor` … `session_spawn`
-- [`core.services.33`](core.services.33.md) — `session_titling` … `skill_contract_registry`
-- [`core.services.34`](core.services.34.md) — `skill_engine` … `task_worker`
-- [`core.services.35`](core.services.35.md) — `taste_profile` … `tool_lexical_match`
-- [`core.services.36`](core.services.36.md) — `tool_lifecycle_hooks` … `user_theory_of_mind`
-- [`core.services.37`](core.services.37.md) — `user_understanding_signal_tracking` … `visible_model_sse`
-- [`core.services.38`](core.services.38.md) — `visible_model_types` … `visible_stream_gate`
-- [`core.services.39`](core.services.39.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
+- [`core.services.18`](core.services.18.md) — `heartbeat_boredom_action` … `inbox_importance`
+- [`core.services.19`](core.services.19.md) — `inbox_legacy_repair` … `invocation_record`
+- [`core.services.20`](core.services.20.md) — `irony_daemon` … `local_intent_gate`
+- [`core.services.21`](core.services.21.md) — `local_small_model` … `memory_state_surface`
+- [`core.services.22`](core.services.22.md) — `memory_tattoos` … `nexus_closed_task_policy`
+- [`core.services.23`](core.services.23.md) — `nexus_collaboration` … `non_visible_fallback`
+- [`core.services.24`](core.services.24.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
+- [`core.services.25`](core.services.25.md) — `pdf_connector` … `procedure_bank_pipeline`
+- [`core.services.26`](core.services.26.md) — `process_identity` … `prompt_relevance_backend`
+- [`core.services.27`](core.services.27.md) — `prompt_request_capture` … `read_before_write_guard`
+- [`core.services.28`](core.services.28.md) — `reasoning_classifier` … `repo_index`
+- [`core.services.29`](core.services.29.md) — `report_claim_guard` … `routine_identity_readonly`
+- [`core.services.30`](core.services.30.md) — `routine_inbox` … `runtime_hooks`
+- [`core.services.31`](core.services.31.md) — `runtime_learning_signals` … `self_model_history`
+- [`core.services.32`](core.services.32.md) — `self_model_predictive` … `session_prewarm`
+- [`core.services.33`](core.services.33.md) — `session_projection_scope` … `simple_tool_executor`
+- [`core.services.34`](core.services.34.md) — `skill_autosurface` … `task_continuation_policy`
+- [`core.services.35`](core.services.35.md) — `task_tool_mapping` … `tool_intent_approval_runtime`
+- [`core.services.36`](core.services.36.md) — `tool_intent_runtime` … `user_temperature_engine`
+- [`core.services.37`](core.services.37.md) — `user_temperature_runtime` … `visible_model_ollama`
+- [`core.services.38`](core.services.38.md) — `visible_model_prompt` … `visible_self_state_summary`
+- [`core.services.39`](core.services.39.md) — `visible_sse_observations` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -94,10 +94,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22929 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
-- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_indbakke`
-- [`scripts.03`](scripts.03.md) — `maal_raesonnering_ab` … `phone_home_auto`
-- [`scripts.04`](scripts.04.md) — `plan_chat_crypto_rekey` … `verify_notes`
-- [`scripts.05`](scripts.05.md) — `verify_persistens` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_bash_kaeder`
+- [`scripts.03`](scripts.03.md) — `maal_indbakke` … `phase7_judge`
+- [`scripts.04`](scripts.04.md) — `phone_home_auto` … `verify_memory_status`
+- [`scripts.05`](scripts.05.md) — `verify_notes` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

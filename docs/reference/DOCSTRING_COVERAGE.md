@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12729/22929 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12736/22941 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12729/22929 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1096 | 1920 | 57% |
-| `core.services` | 8704 | 15757 | 55% |
+| `core.services` | 8711 | 15768 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12729/22929 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 458 | 925 | 49% |
+| `scripts` | 458 | 926 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3182)
+## Undocumented public functions (3184)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1577,6 +1577,7 @@ Generated from source. 12729/22929 functions/methods documented (55%). The list 
 - `core/services/inbox_binding.py` :: `item_in_scope` (L243)
 - `core/services/inbox_binding.py` :: `validate_scope` (L121)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
+- `core/services/inbox_identity.py` :: `ryd_cache` (L40)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
@@ -3029,6 +3030,7 @@ Generated from source. 12729/22929 functions/methods documented (55%). The list 
 - `scripts/inbox_backlog_audit.py` :: `klassificer` (L62)
 - `scripts/inbox_backlog_audit.py` :: `main` (L100)
 - `scripts/inbox_backlog_audit.py` :: `revider` (L83)
+- `scripts/inbox_owner_migration.py` :: `main` (L21)
 - `scripts/injection_richness_check.py` :: `richness_ok` (L14)
 - `scripts/install_git_hooks.py` :: `install` (L133)
 - `scripts/install_git_hooks.py` :: `main` (L197)

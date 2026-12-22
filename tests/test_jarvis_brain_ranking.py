@@ -37,7 +37,7 @@ def _unit(direction: int) -> np.ndarray:
 
 def _write(brain, *, title: str, vec: np.ndarray, bumps: int, importance: float) -> str:
     now = datetime.now(timezone.utc)
-    with patch.object(brain, "_embed_text", return_value=vec):
+    with patch.object(brain, "_brain_embed_text", return_value=vec):
         entry_id = brain.write_entry(
             kind="fakta", visibility="personal", domain="test",
             title=title, content=f"{title} content", importance=importance,
@@ -63,7 +63,7 @@ def test_relevant_entry_beats_runaway_salience(brain):
     a = _write(brain, title="relevant", vec=_unit(0), bumps=0, importance=0.8)
     b = _write(brain, title="runaway", vec=_unit(1), bumps=20_000, importance=0.8)
 
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         results = brain.search_brain(query_text="anything", limit=2, use_temporal_boost=False)
 
     assert [e.id for e in results] == [a, b]
@@ -73,7 +73,7 @@ def test_search_effective_salience_is_capped_by_importance(brain):
     """Even with absurd bumps the salience term can never exceed importance."""
     q = _unit(0)
     _write(brain, title="capped", vec=_unit(0), bumps=50_000, importance=0.3)
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         scored = brain.search_brain_scored(query_text="x", limit=1, use_temporal_boost=False)
     score, _eid = scored[0]
     # cos = 1.0 → COSINE_WEIGHT ; salience ≤ importance 0.3 → 0.3·SALIENCE_WEIGHT
@@ -189,7 +189,7 @@ def test_afskaeringen_giver_SAMME_raekkefoelge_som_uden(brain):
     b = _write(brain, title="langt fra", vec=_unit(5), bumps=0, importance=0.5)
     _kant(brain, b, a, 0.98)          # fuld boost til den dårligste
 
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         med = brain.search_brain(query_text="x", limit=2, use_temporal_boost=True)
         uden = brain.search_brain(query_text="x", limit=2, use_temporal_boost=False)
 
@@ -209,7 +209,7 @@ def test_en_kant_INDEN_FOR_loftet_flytter_stadig_rangeringen(brain):
     # rækkefølgen slet ikke ændre sig, og testen målte ingenting.
     _kant(brain, b, "brn_findes-ikke", 0.98)
 
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         uden = [e.id for e in brain.search_brain(query_text="x", limit=2,
                                                  use_temporal_boost=False)]
         med = [e.id for e in brain.search_brain(query_text="x", limit=2,
@@ -231,7 +231,7 @@ def test_boosten_slaas_kun_op_for_kandidater_der_kan_naa_top_k(brain, monkeypatc
     aegte = brain._compute_search_temporal_boost
     monkeypatch.setattr(brain, "_compute_search_temporal_boost",
                         lambda ids, **kw: set_ids.append(len(ids)) or aegte(ids, **kw))
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         brain.search_brain(query_text="x", limit=1, use_temporal_boost=True)
 
     assert set_ids, "boosten blev slet ikke kaldt"
@@ -258,7 +258,7 @@ def test_afskaeringen_maa_ikke_skaere_en_post_der_KAN_naa_op(brain):
     _write(brain, title="langt vaek", vec=_unit(40), bumps=0, importance=0.5)
     _kant(brain, b, "brn_findes-ikke", 0.98)
 
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         uden = [e.id for e in brain.search_brain(query_text="x", limit=1,
                                                  use_temporal_boost=False)]
         med = [e.id for e in brain.search_brain(query_text="x", limit=1,
@@ -282,7 +282,7 @@ def _vec(cos_to_q0: float) -> np.ndarray:
 
 
 def _top_ids(brain, q, limit):
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         return [eid for _s, eid in brain.search_brain_scored(
             query_text="x", limit=limit, use_temporal_boost=False)]
 
@@ -314,7 +314,7 @@ def test_salience_term_is_smaller_than_realistic_cosine_spread(brain):
     """Hele salience-leddet (importance 0,02..1,0) skal rumme under 0,05."""
     lo = _write(brain, title="lo", vec=_vec(0.60), bumps=0, importance=0.1)
     hi = _write(brain, title="hi", vec=_vec(0.60), bumps=50_000, importance=1.0)
-    with patch.object(brain, "_embed_text", return_value=_unit(0)):
+    with patch.object(brain, "_brain_embed_text", return_value=_unit(0)):
         scored = dict((eid, s) for s, eid in brain.search_brain_scored(
             query_text="x", limit=2, use_temporal_boost=False))
     assert 0.0 < scored[hi] - scored[lo] < 0.05
@@ -348,7 +348,7 @@ def test_titel_ord_slaar_hoejere_cosinus_uden_ordet(brain):
                     vec=_unit(1), bumps=0, importance=0.8)
     stoj = _write(brain, title="Michelle er Bjørns kæreste",
                   vec=_unit(0), bumps=0, importance=0.8)
-    with patch.object(brain, "_embed_text", return_value=q):
+    with patch.object(brain, "_brain_embed_text", return_value=q):
         results = brain.search_brain(
             query_text="hvilken cykle har jeg?", limit=2, use_temporal_boost=False)
     assert [e.id for e in results] == [rigtig, stoj]

@@ -28,6 +28,7 @@ import yaml
 
 from core.services import brain_vector_cache
 from core.services.brain_embeddings import (
+    _brain_embed_text,
     _embed_text,
     _embed_texts,
     _embedding_from_blob,
@@ -889,7 +890,7 @@ def embed_pending_entries() -> int:
                 )
                 continue
             text = f"{title}\n\n{body}"
-            v = _embed_text(text)
+            v = _brain_embed_text(text)
             conn.execute(
                 "UPDATE brain_index SET embedding = ?, embedding_dim = ? WHERE id = ?",
                 (_embedding_to_blob(v), len(v), entry_id),
@@ -959,7 +960,7 @@ def search_brain_scored(
     salience-leddet kan højst give 0,3·importance.
     """
     now = now or datetime.now(timezone.utc)
-    qv = _embed_text(query_text)
+    qv = _brain_embed_text(query_text)
     ceiling_lvl = _VIS_LEVEL[visibility_ceiling]
 
     # Blob-kolonnen er IKKE med. Vektorerne kommer fra `brain_vector_cache`,
@@ -1698,7 +1699,7 @@ def infer_temporal_edges(
     new_created = new_entry.created_at
 
     # Embed the new entry inline (it was just written — no embedding yet)
-    new_vec = _embed_text(new_text)
+    new_vec = _brain_embed_text(new_text)
 
     conn = connect_index()
     try:

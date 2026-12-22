@@ -226,7 +226,7 @@ def _gather_private_brain_quality(
 
     # Get query embedding for quality scoring
     try:
-        qv = jarvis_brain._embed_text(query)
+        qv = jarvis_brain._brain_embed_text(query)
     except Exception:
         # Can't compute quality score without query embedding
         # Fall through to simple score sort

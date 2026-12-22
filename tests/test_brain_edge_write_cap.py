@@ -70,7 +70,7 @@ def _skrevne_konfidenser(antal_kandidater: int, konfidenser, monkeypatch) -> lis
     """Kør `infer_temporal_edges` med kendte konfidenser og se hvad der blev skrevet."""
     _kandidater(antal_kandidater)
     monkeypatch.setattr(jb, "read_entry", lambda eid: _post(eid))
-    monkeypatch.setattr(jb, "_embed_text", lambda t: np.ones(8, dtype=np.float32))
+    monkeypatch.setattr(jb, "_brain_embed_text", lambda t: np.ones(8, dtype=np.float32))
     monkeypatch.setattr(jb, "_extract_text_for_entry",
                         lambda eid, rel_path=None, title=None: "tekst")
     monkeypatch.setattr(msr, "entity_overlap_score", lambda a, b: 0.0)

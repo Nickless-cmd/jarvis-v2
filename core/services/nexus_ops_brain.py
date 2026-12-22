@@ -258,7 +258,7 @@ def brain_search(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
     qn = 0.0
     if query and mode in ("hybrid", "semantic"):
         try:
-            qv = jarvis_brain._embed_text(query)
+            qv = jarvis_brain._brain_embed_text(query)
             qn = float(np.linalg.norm(qv)) if qv is not None else 0.0
             if not math.isfinite(qn):
                 qn = 0.0

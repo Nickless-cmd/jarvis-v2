@@ -46,7 +46,7 @@ def test_reindex_idempotent(isolated):
 def test_reindex_embeds_pending(isolated, monkeypatch):
     import numpy as np
     from core.services.jarvis_brain_daemon import reindex_once
-    monkeypatch.setattr(isolated, "_embed_text",
+    monkeypatch.setattr(isolated, "_brain_embed_text",
                         lambda t: np.array([1.0, 2.0, 3.0], dtype=np.float32))
     isolated.write_entry(kind="fakta", title="X", content="y",
                           visibility="personal", domain="d")
@@ -125,7 +125,7 @@ def test_dedup_detects_high_similarity(isolated, monkeypatch):
             return np.array([0.99, 0.05, 0.0], dtype=np.float32)  # cos~0.997
         return np.array([0.0, 0.0, 1.0], dtype=np.float32)
 
-    monkeypatch.setattr(isolated, "_embed_text", fake)
+    monkeypatch.setattr(isolated, "_brain_embed_text", fake)
     a = isolated.write_entry(kind="fakta", title="Alpha", content="alpha details",
                               visibility="personal", domain="d")
     b = isolated.write_entry(kind="fakta", title="Beta", content="beta details",
@@ -145,7 +145,7 @@ def test_dedup_skips_low_similarity(isolated, monkeypatch):
             return np.array([1.0, 0.0, 0.0], dtype=np.float32)
         return np.array([0.0, 1.0, 0.0], dtype=np.float32)
 
-    monkeypatch.setattr(isolated, "_embed_text", fake)
+    monkeypatch.setattr(isolated, "_brain_embed_text", fake)
     isolated.write_entry(kind="fakta", title="Alpha", content="alpha",
                           visibility="personal", domain="d")
     isolated.write_entry(kind="fakta", title="Beta", content="beta",
@@ -163,7 +163,7 @@ def test_dedup_only_compares_within_target_kinds(isolated, monkeypatch):
     def fake(text):
         return np.array([1.0, 0.0, 0.0], dtype=np.float32)
 
-    monkeypatch.setattr(isolated, "_embed_text", fake)
+    monkeypatch.setattr(isolated, "_brain_embed_text", fake)
     # Two indsigter — should NOT be flagged as dupes by default
     isolated.write_entry(kind="indsigt", title="A", content="a",
                           visibility="personal", domain="d")

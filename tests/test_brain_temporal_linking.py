@@ -667,7 +667,7 @@ def test_yamlerror_paa_en_kandidat_afbryder_ikke_loekken(tmp_path, monkeypatch):
         return "tekst"
 
     with patch.object(JB, "read_entry", return_value=ny), \
-         patch.object(JB, "_embed_text", return_value=vec), \
+         patch.object(JB, "_brain_embed_text", return_value=vec), \
          patch.object(JB, "_extract_text_for_entry", side_effect=_extract):
         JB.infer_temporal_edges("ny", now=now)
 
@@ -692,7 +692,7 @@ def test_valueerror_paa_en_kandidat_afbryder_ikke_loekken(tmp_path, monkeypatch)
         return "tekst"
 
     with patch.object(JB, "read_entry", return_value=ny), \
-         patch.object(JB, "_embed_text", return_value=vec), \
+         patch.object(JB, "_brain_embed_text", return_value=vec), \
          patch.object(JB, "_extract_text_for_entry", side_effect=_extract):
         JB.infer_temporal_edges("ny", now=now)
 

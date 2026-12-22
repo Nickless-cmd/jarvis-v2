@@ -159,6 +159,17 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     """Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`."""
     global _M, _NORMER
 
+    if _M is not None and _M.size and _M.shape[1] != dim:
+        # Embedderen er skiftet (fx 768 → 3072). Den gamle matrix kan ikke
+        # blandes med de nye vektorer i én matmul — ryd og hent forfra.
+        logger.info(
+            "brain_vector_cache: dimension skiftet %s → %s — rydder cachen",
+            _M.shape[1], dim,
+        )
+        _RAEKKE.clear()
+        _M = None
+        _NORMER = None
+
     if len(_RAEKKE) + len(mangler) > _MAKS_RAEKKER:
         logger.info(
             "brain_vector_cache: %s + %s rækker over loftet %s — bygger forfra",

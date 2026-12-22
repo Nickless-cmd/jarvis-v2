@@ -172,7 +172,7 @@ def stubbed_embedder(monkeypatch):
             return np.array([0.0, 1.0, 0.0], dtype=np.float32)
         return np.array([0.0, 0.0, 1.0], dtype=np.float32)
 
-    monkeypatch.setattr(jarvis_brain, "_embed_text", fake)
+    monkeypatch.setattr(jarvis_brain, "_brain_embed_text", fake)
 
 
 def test_search_jarvis_brain_returns_excerpts(isolated_brain, stubbed_embedder):

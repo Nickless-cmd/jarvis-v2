@@ -29,7 +29,7 @@ def e2e(tmp_path, monkeypatch):
         v = np.frombuffer(h, dtype=np.uint8).astype(np.float32) / 255.0
         return v
 
-    monkeypatch.setattr(jarvis_brain, "_embed_text", fake)
+    monkeypatch.setattr(jarvis_brain, "_brain_embed_text", fake)
     # Reset rate-limit counters
     jarvis_brain_tools._turn_counts.clear()
     jarvis_brain_tools._day_counts.clear()

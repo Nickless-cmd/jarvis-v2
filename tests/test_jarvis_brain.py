@@ -344,7 +344,7 @@ def populated_brain(tmp_path, monkeypatch):
         if "beta" in text.lower():
             return np.array([0.0, 1.0, 0.0], dtype=np.float32)
         return np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    monkeypatch.setattr(jarvis_brain, "_embed_text", fake_embed)
+    monkeypatch.setattr(jarvis_brain, "_brain_embed_text", fake_embed)
 
     a = jarvis_brain.write_entry(kind="fakta", title="Alpha thing",
                                   content="alpha details", visibility="personal", domain="x")

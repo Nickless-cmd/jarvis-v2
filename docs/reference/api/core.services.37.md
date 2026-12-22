@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/value_formation.py`
+_Value Formation — emergent ethics from experience._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_value_from_experience` | `(*, action, outcome, reflection)` | — | [src](../../../core/services/value_formation.py#L12) |
+| function | `detect_value_from_outcome` | `(*, action_type, outcome_status, user_mood)` | Detect potential value-forming experiences. | [src](../../../core/services/value_formation.py#L32) |
+| function | `get_crystallized_values` | `(conviction_threshold=…)` | Return values with conviction above threshold — these have become commitments. | [src](../../../core/services/value_formation.py#L54) |
+| function | `build_formed_values_surface` | `()` | — | [src](../../../core/services/value_formation.py#L60) |
+
 ## `core/services/veo_job_store.py`
 _Persistent SQLite job-store for asynkrone Veo-videojobs._
 
@@ -602,12 +612,4 @@ _Helpers for assembling persisted visible-turn blocks._
 | function | `_med_tabt_optakt` | `(tekst, blokke)` | Giv `content` den optakt som blokkene har, men teksten mangler. | [src](../../../core/services/visible_outcome_blocks.py#L242) |
 | function | `_ws` | `(s)` | Samme normalisering som klienternes `assistantNorm`. | [src](../../../core/services/visible_outcome_blocks.py#L299) |
 | function | `_er_kun_reaktion` | `(run, tekst)` | Er turens tekst blot det emoji turen selv satte som reaktion? | [src](../../../core/services/visible_outcome_blocks.py#L305) |
-
-## `core/services/visible_outcome_persist.py`
-_Durable visible-run start and outcome projections._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `persist_visible_run_start` | `(run)` | Skriv en ``running``-række i ``visible_runs`` i det øjeblik runnet starter. | [src](../../../core/services/visible_outcome_persist.py#L7) |
-| function | `_persist_visible_run_outcome` | `(run, *, status, finished_at, text_preview=…, error=…, no_model_call=…)` | — | [src](../../../core/services/visible_outcome_persist.py#L63) |
 

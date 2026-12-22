@@ -33,6 +33,7 @@ from core.runtime.db_embeddings import (
     list_indexed_source_ids,
     upsert_embedding,
 )
+from core.services import semantic_vector_index as _vector_index
 from core.services.scoped_recall_policy import require_private_scope
 
 logger = logging.getLogger(__name__)
@@ -583,6 +584,70 @@ def index_memory(
     return True
 
 
+#: Statusser en privat hjerne-post skal have for at blive fundet (samme som SQL-filteret i den gamle skanning).
+_PRIVATE_STATUSES = ("active", "settling", "fading", "completed")
+
+
+def _private_ids_with_status(ids: list[str]) -> set[str]:
+    """De af ``ids`` hvis post stadig har en status der maa findes. Ét opslag paa primaernoeglen —
+    statussen staar IKKE i indekset, for den aendres efter indekseringen. Resolveren kan ikke bruges:
+    den er afgraenset af den aktuelle bruger-kontekst og giver ``None`` uden den."""
+    if not ids:
+        return set()
+    from core.runtime.db import connect
+
+    placeholders = ",".join("?" for _ in ids)
+    statuses = ",".join("?" for _ in _PRIVATE_STATUSES)
+    with connect() as conn:
+        rows = conn.execute(
+            f"SELECT record_id FROM private_brain_records WHERE record_id IN ({placeholders}) "
+            f"AND status IN ({statuses})", [*ids, *_PRIVATE_STATUSES],
+        ).fetchall()
+    return {str(r["record_id"]) for r in rows}
+
+
+def _search_via_index(
+    q: str, *, modalities: list[str] | None, source_tables: list[str] | None,
+    user_id: str | None, limit: int, min_score: float,
+) -> list[dict[str, Any]] | None:
+    """Soeg i vektorindekset. ``None`` = indekset er ikke klar (eller fejlede): kalderen skanner som foer."""
+    _default_sources_registered()  # resolverne skal findes FOER hits slaas op (ellers er `record` tom)
+    try:
+        idx = _vector_index.get(_memory_model_version())
+        if idx is None:
+            return None
+        q_vec = _memory_embed_text(q)
+        if q_vec is None:
+            return []
+        from core.runtime.db_embeddings import _scope_ids
+
+        owner_ids = _scope_ids(user_id) if user_id else None
+        keep = max(1, limit)
+        # Statusfilteret kendes foerst naar posten er slaaet op, saa der hentes flere kandidater.
+        raw = idx.search(q_vec, source_tables=source_tables, modalities=modalities,
+                         owner_ids=owner_ids, keep=keep * 3 + 10)
+    except Exception:
+        logger.warning("semantic_memory.search: vektorindekset fejlede — skanner i stedet", exc_info=True)
+        return None
+    raw = [h for h in raw if h[0] >= min_score]  # sorteret faldende
+    allowed = _private_ids_with_status(
+        [sid for _s, t, sid, _m, _i in raw if t == "private_brain_records"]
+    ) if user_id else None
+    out: list[dict[str, Any]] = []
+    for score, source_table, source_id, modality, indexed_at in raw:
+        if allowed is not None and source_table == "private_brain_records" and source_id not in allowed:
+            continue  # arkiveret/slettet siden den blev indekseret
+        resolver = _RESOLVERS.get(source_table)
+        record = resolver(source_id) if resolver else None
+        out.append({
+            "score": round(float(score), 4), "source_table": source_table, "source_id": source_id,
+            "modality": modality, "indexed_at": indexed_at, "record": record,
+        })
+        if len(out) >= keep:
+            break
+    return out
+
+
 def search(
     query: str,
     *,
@@ -606,6 +671,13 @@ def search(
     private_sources = {"private_brain_records", "sensory_memories"}
     requested = set(source_tables or ())
     user_id = require_private_scope() if requested & private_sources else None
+    if _vector_index.enabled():
+        indexed = _search_via_index(
+            q, modalities=modalities, source_tables=source_tables, user_id=user_id,
+            limit=limit, min_score=min_score,
+        )
+        if indexed is not None:
+            return indexed
     batches = iter_embedding_batches(
         modalities=modalities,
         source_tables=source_tables,

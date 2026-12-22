@@ -62,7 +62,7 @@ def test_fejlet_bygning_gentages_ikke(mr, monkeypatch) -> None:
 
     import core.services.jarvis_brain as jb
 
-    monkeypatch.setattr(jb, "_embed_texts", _boom)
+    monkeypatch.setattr("core.services.brain_embeddings._brain_embed_texts", _boom)
 
     m._md_line_vecs()
     _vent_til_bygning_faerdig(m)
@@ -94,7 +94,7 @@ def test_nyt_mtime_proever_igen(mr, monkeypatch) -> None:
 
     import core.services.jarvis_brain as jb
 
-    monkeypatch.setattr(jb, "_embed_texts", _boom)
+    monkeypatch.setattr("core.services.brain_embeddings._brain_embed_texts", _boom)
 
     m._md_line_vecs()
     _vent_til_bygning_faerdig(m)

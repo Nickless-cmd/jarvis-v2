@@ -36,6 +36,18 @@ def _brain_embed_provider() -> str:
         return ""
 
 
+def _brain_embed_model_name() -> str:
+    """Navnet på den model brain-embedderen bruger lige nu — til cache-guards.
+
+    MEMORY.md-linjecachen på disk må ikke genbruge vektorer fra en anden
+    model; den sammenligner mod dette navn.
+    """
+    if _brain_embed_provider() == "openai":
+        return _OPENAI_EMBED_MODEL
+    from core.services.semantic_memory import _EMBED_MODEL
+    return str(_EMBED_MODEL)
+
+
 def _openai_embed_texts(texts: list[str]) -> list[np.ndarray]:
     """Embed via OpenAI `text-embedding-3-large` (3072-dim float32).
 

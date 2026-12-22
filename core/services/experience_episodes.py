@@ -57,11 +57,12 @@ _COLLECTION_NAME = "experience_episodes"
 
 
 def _embed_one(text: str) -> list[float]:
-    """Embed one text via the shared ollama-nomic embedder → 768-dim list[float].
-    Self-safe: on failure _embed_texts yields a zero-vector (never raises)."""
-    from core.services.jarvis_brain import _embed_texts
+    """Embed one text via brain-fladens embedder — OpenAI 3072-dim når
+    `brain_embed_provider=openai`, ellers nomic 768-dim. Self-safe: on failure
+    _brain_embed_texts yields a zero-vector (never raises)."""
+    from core.services.brain_embeddings import _brain_embed_texts
 
-    return _embed_texts([text])[0].tolist()
+    return _brain_embed_texts([text])[0].tolist()
 
 
 def _get_chroma_path() -> Path:
@@ -417,9 +418,9 @@ def reindex_experience_chroma(*, batch: int = 128) -> int:
     for i in range(0, len(rows), batch):
         chunk = rows[i:i + batch]
         texts = [str(r["context_text"] or "") for r in chunk]
-        from core.services.jarvis_brain import _embed_texts
+        from core.services.brain_embeddings import _brain_embed_texts
 
-        vecs = [v.tolist() for v in _embed_texts(texts)]
+        vecs = [v.tolist() for v in _brain_embed_texts(texts)]
         collection.upsert(
             ids=[str(r["episode_id"]) for r in chunk],
             embeddings=vecs,

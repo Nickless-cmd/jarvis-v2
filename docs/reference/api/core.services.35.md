@@ -451,18 +451,23 @@ _Tool description embedding cache._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_embed_base` | `()` | — | [src](../../../core/services/tool_embeddings.py#L28) |
-| function | `_connect` | `()` | Egen database (tool_embeddings.sqlite) — IKKE poolen, som peger på jarvis.db. | [src](../../../core/services/tool_embeddings.py#L36) |
-| function | `_pack` | `(vec)` | — | [src](../../../core/services/tool_embeddings.py#L60) |
-| function | `_unpack` | `(blob)` | — | [src](../../../core/services/tool_embeddings.py#L64) |
-| function | `_hash_desc` | `(desc)` | — | [src](../../../core/services/tool_embeddings.py#L69) |
-| function | `_compute_embedding` | `(text, *, timeout_s=…)` | Call Ollama embedding endpoint. Override in tests. | [src](../../../core/services/tool_embeddings.py#L80) |
-| function | `get_embedding` | `(name, description)` | — | [src](../../../core/services/tool_embeddings.py#L99) |
-| function | `invalidate` | `(name)` | — | [src](../../../core/services/tool_embeddings.py#L119) |
-| function | `_cosine` | `(a, b)` | — | [src](../../../core/services/tool_embeddings.py#L125) |
-| function | `top_k_similar` | `(query, k=…, *, timeout_s=…)` | Return (tool_name, similarity) sorted desc by cosine similarity. | [src](../../../core/services/tool_embeddings.py#L136) |
-| function | `warmup_all` | `()` | Compute embeddings for every registered tool. Returns count computed. | [src](../../../core/services/tool_embeddings.py#L157) |
-| function | `build_tool_embeddings_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer har en embedding, og hvor frisk er den? | [src](../../../core/services/tool_embeddings.py#L177) |
+| function | `_tool_embed_provider` | `()` | Hvilken embedder værktøjs-routeren bruger. Tom → nomic via Ollama. | [src](../../../core/services/tool_embeddings.py#L28) |
+| function | `_embed_model_id` | `()` | Model-id i cache-nøglen — et modelskift skal invaliderer gamle vektorer. | [src](../../../core/services/tool_embeddings.py#L44) |
+| function | `_embed_base` | `()` | — | [src](../../../core/services/tool_embeddings.py#L52) |
+| function | `_connect` | `()` | Egen database (tool_embeddings.sqlite) — IKKE poolen, som peger på jarvis.db. | [src](../../../core/services/tool_embeddings.py#L60) |
+| function | `_pack` | `(vec)` | — | [src](../../../core/services/tool_embeddings.py#L84) |
+| function | `_unpack` | `(blob)` | — | [src](../../../core/services/tool_embeddings.py#L88) |
+| function | `_hash_desc` | `(desc)` | — | [src](../../../core/services/tool_embeddings.py#L93) |
+| function | `_openai_embedding` | `(text, *, timeout_s=…)` | Ét OpenAI-embed-kald (text-embedding-3-large). Kaster ved fejl. | [src](../../../core/services/tool_embeddings.py#L104) |
+| function | `_compute_embedding` | `(text, *, timeout_s=…)` | Call the configured embedding endpoint. Override in tests. | [src](../../../core/services/tool_embeddings.py#L124) |
+| function | `get_embedding` | `(name, description)` | — | [src](../../../core/services/tool_embeddings.py#L145) |
+| function | `invalidate` | `(name)` | — | [src](../../../core/services/tool_embeddings.py#L165) |
+| function | `_cosine` | `(a, b)` | — | [src](../../../core/services/tool_embeddings.py#L171) |
+| function | `top_k_similar` | `(query, k=…, *, timeout_s=…)` | Return (tool_name, similarity) sorted desc by cosine similarity. | [src](../../../core/services/tool_embeddings.py#L182) |
+| function | `_openai_embed_batch` | `(texts, *, timeout_s=…)` | Batch-embed til warmup: ét HTTP-kald pr. 256 beskrivelser. | [src](../../../core/services/tool_embeddings.py#L206) |
+| function | `warmup_all` | `()` | Compute embeddings for every registered tool. Returns count computed. | [src](../../../core/services/tool_embeddings.py#L225) |
+| function | `_warmup_all_openai` | `(items)` | Batch-warmup når provider=openai — 485 serielle kald ville tage minutter. | [src](../../../core/services/tool_embeddings.py#L250) |
+| function | `build_tool_embeddings_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer har en embedding, og hvor frisk er den? | [src](../../../core/services/tool_embeddings.py#L283) |
 
 ## `core/services/tool_execution_trace.py`
 _Process-local timing and bounded live-output state for visible tool calls._

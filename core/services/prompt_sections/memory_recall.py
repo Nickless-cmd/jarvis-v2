@@ -67,13 +67,13 @@ def _load_md_vecs_from_disk(user_id: str = "") -> dict:
     Self-safe: enhver fejl → {} (som foer). Model-guard som i memory_search."""
     try:
         import pickle
-        from core.services.semantic_memory import _EMBED_MODEL
+        from core.services.brain_embeddings import _brain_embed_model_name
         path = _md_vecs_cache_path(user_id)
         if path is None or not path.exists():
             return {}
         with open(path, "rb") as fh:
             data = pickle.load(fh)
-        if data.get("model") != _EMBED_MODEL:
+        if data.get("model") != _brain_embed_model_name():
             return {}
         vecs = data.get("vecs")
         return dict(vecs) if isinstance(vecs, dict) else {}
@@ -86,7 +86,7 @@ def _save_md_vecs_to_disk(vecs: dict, user_id: str = "") -> None:
     try:
         import pickle
         from datetime import UTC, datetime
-        from core.services.semantic_memory import _EMBED_MODEL
+        from core.services.brain_embeddings import _brain_embed_model_name
         path = _md_vecs_cache_path(user_id)
         if path is None or not vecs:
             return
@@ -94,7 +94,7 @@ def _save_md_vecs_to_disk(vecs: dict, user_id: str = "") -> None:
         tmp = path.with_suffix(".pkl.tmp")
         with open(tmp, "wb") as fh:
             pickle.dump({
-                "vecs": vecs, "model": _EMBED_MODEL,
+                "vecs": vecs, "model": _brain_embed_model_name(),
                 "built_at": datetime.now(UTC).isoformat(),
             }, fh)
         tmp.replace(path)  # atomisk — en halvskrevet fil kan aldrig laeses
@@ -155,7 +155,7 @@ def _md_line_vecs(user_id: str = "") -> dict:
             vecs: dict = {ln: gamle[ln] for ln in lines if ln in gamle}
             nye = [ln for ln in lines if ln not in gamle]
             if nye:
-                from core.services.jarvis_brain import _embed_texts
+                from core.services.brain_embeddings import _brain_embed_texts as _embed_texts
                 for ln, v in zip(nye, _embed_texts(nye)):
                     vecs[ln] = v
             with _MD_VECS_LOCK:
@@ -239,7 +239,7 @@ def _semantic_dedup_lines(lines: list[str], threshold: float = _CROSS_DEDUP_THRE
         return lines
     try:
         import numpy as np
-        from core.services.jarvis_brain import _embed_texts
+        from core.services.brain_embeddings import _brain_embed_texts as _embed_texts
     except Exception:
         return lines
     # ÉT batch-kald for alle linjer i stedet for N serielle embed-round-trips.
@@ -274,7 +274,7 @@ def _is_semantic_dup_of_memory(text: str, user_id: str = "") -> bool:
     nøgleord (typisk 0-3 linjer), ikke alle ~500 → ingen latency-eksplosion."""
     try:
         import numpy as np
-        from core.services.jarvis_brain import _embed_texts
+        from core.services.brain_embeddings import _brain_embed_texts as _embed_texts
         # Cachede linje-vektorer (baggrund-embeddet pr. mtime). Tom under (gen)bygning
         # → fald tilbage til literalt match (kalderen har allerede tjekket det). Dette
         # dræber per-tur-re-embeddingen af de lange MEMORY.md-linjer (~2s → ~50ms).

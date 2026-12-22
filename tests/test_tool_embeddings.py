@@ -189,3 +189,75 @@ class _TomDb:
     def __exit__(self, *a): return False
     def execute(self, *a, **k): return self
     def fetchall(self): return []
+
+
+# ── OpenAI-switch (22/12-2026) ─────────────────────────────────────────────
+
+
+def test_openai_provider_bruger_openai_endpoint(monkeypatch):
+    """`tool_embed_provider=openai` skal kalde OpenAI, ikke Ollama."""
+    monkeypatch.setattr(
+        "core.runtime.secrets.read_runtime_key",
+        lambda navn, *a, **k: {
+            "tool_embed_provider": "openai",
+            "openai_api_key": "sk-test",  # pragma: allowlist secret
+        }.get(navn),
+    )
+    calls = []
+
+    class _Svar:
+        def raise_for_status(self): ...
+        def json(self): return {"data": [{"index": 0, "embedding": [0.5, 0.5]}]}
+
+    import requests
+    monkeypatch.setattr(
+        requests, "post",
+        lambda url, **kw: (calls.append((url, kw)), _Svar())[1],
+    )
+    te = _frisk()
+    vec = te._compute_embedding("hej")
+    assert vec == [0.5, 0.5]
+    assert calls[0][0] == "https://api.openai.com/v1/embeddings"
+    assert calls[0][1]["json"]["model"] == "text-embedding-3-large"
+
+
+def test_modelskift_invaliderer_tool_cachen(monkeypatch, tmp_path):
+    """Cache-nøglen skal indeholde modellen — ellers genbruges en 768-dim vektor."""
+    te = _frisk()
+    monkeypatch.setattr(te, "_DB_PATH", tmp_path / "tool_embeddings.sqlite")
+    prov = {"v": ""}
+    monkeypatch.setattr(te, "_tool_embed_provider", lambda: prov["v"])
+    calls = {"n": 0}
+
+    def _compute(text, timeout_s=None):
+        calls["n"] += 1
+        return [0.1, 0.2]
+
+    monkeypatch.setattr(te, "_compute_embedding", _compute)
+    te.get_embedding("x", "beskrivelse")
+    te.get_embedding("x", "beskrivelse")
+    assert calls["n"] == 1, "cache-hit skulle ikke kalde embedderen igen"
+    prov["v"] = "openai"
+    te.get_embedding("x", "beskrivelse")
+    assert calls["n"] == 2, "modelskift skulle invalidere den cachede vektor"
+
+
+def test_top_k_springer_forkert_dimension_over(monkeypatch):
+    """En gammel 768-dim række må ikke blande sig i en 3072-dim rangering."""
+    te = _frisk()
+    monkeypatch.setattr(te, "_compute_embedding",
+                        lambda q, timeout_s=None: [1.0, 0.0])
+
+    class _Db:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def execute(self, *a, **k): return self
+        def fetchall(self):
+            return [
+                ("rigtig", te._pack([1.0, 0.0])),
+                ("gammel", te._pack([1.0, 0.0, 0.0])),
+            ]
+
+    monkeypatch.setattr(te, "_connect", lambda: _Db())
+    out = te.top_k_similar("q", k=5)
+    assert [navn for navn, _ in out] == ["rigtig"]

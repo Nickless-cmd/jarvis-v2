@@ -25,6 +25,30 @@ _DB_PATH = Path(
 ) / "tool_embeddings.sqlite"
 
 
+def _tool_embed_provider() -> str:
+    """Hvilken embedder værktøjs-routeren bruger. Tom → nomic via Ollama."""
+    try:
+        from core.runtime.secrets import read_runtime_key
+        return str(read_runtime_key("tool_embed_provider") or "").strip().lower()
+    except Exception as exc:
+        logger.debug(
+            "tool_embeddings: kunne ikke laese tool_embed_provider (%s) → ollama", exc
+        )
+        return ""
+
+
+_OPENAI_EMBED_MODEL = "text-embedding-3-large"
+_OPENAI_EMBED_URL = "https://api.openai.com/v1/embeddings"
+
+
+def _embed_model_id() -> str:
+    """Model-id i cache-nøglen — et modelskift skal invaliderer gamle vektorer."""
+    if _tool_embed_provider() == "openai":
+        return f"openai/{_OPENAI_EMBED_MODEL}"
+    from core.runtime.settings import RuntimeSettings
+    return f"ollama/{RuntimeSettings().tool_router_embedding_model}"
+
+
 def _embed_base() -> str:
     try:
         from core.services.semantic_memory import embed_base_url
@@ -77,8 +101,30 @@ def _hash_desc(desc: str) -> str:
 _DEFAULT_TIMEOUT_S = 15.0
 
 
+def _openai_embedding(text: str, *, timeout_s: float = _DEFAULT_TIMEOUT_S) -> list[float]:
+    """Ét OpenAI-embed-kald (text-embedding-3-large). Kaster ved fejl."""
+    from core.runtime.secrets import read_runtime_key
+    key = str(read_runtime_key("openai_api_key") or "").strip()
+    if not key:
+        raise RuntimeError("tool_embeddings: openai_api_key mangler")
+    import requests
+    r = requests.post(
+        _OPENAI_EMBED_URL,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={"model": _OPENAI_EMBED_MODEL, "input": text},
+        timeout=timeout_s,
+    )
+    r.raise_for_status()
+    data = r.json().get("data") or []
+    if not data:
+        raise RuntimeError("tool_embeddings: tomt OpenAI-embed-svar")
+    return list(data[0].get("embedding") or [])
+
+
 def _compute_embedding(text: str, *, timeout_s: float = _DEFAULT_TIMEOUT_S) -> list[float]:
-    """Call Ollama embedding endpoint. Override in tests."""
+    """Call the configured embedding endpoint. Override in tests."""
+    if _tool_embed_provider() == "openai":
+        return _openai_embedding(text, timeout_s=timeout_s)
     from core.runtime.settings import RuntimeSettings
     s = RuntimeSettings()
     model = s.tool_router_embedding_model
@@ -97,7 +143,7 @@ def _compute_embedding(text: str, *, timeout_s: float = _DEFAULT_TIMEOUT_S) -> l
 
 
 def get_embedding(name: str, description: str) -> list[float]:
-    h = _hash_desc(description)
+    h = _hash_desc(f"{_embed_model_id()}:{description}")
     with _connect() as c:
         row = c.execute(
             "SELECT description_hash, embedding FROM tool_embeddings WHERE name = ?",
@@ -148,28 +194,88 @@ def top_k_similar(query: str, k: int = 30, *,
     with _connect() as c:
         rows = c.execute("SELECT name, embedding FROM tool_embeddings").fetchall()
     for name, blob in rows:
-        sim = _cosine(qv, _unpack(blob))
+        vec = _unpack(blob)
+        if len(vec) != len(qv):
+            continue  # gammel dimension fra en anden model — kan ikke sammenlignes
+        sim = _cosine(qv, vec)
         out.append((name, sim))
     out.sort(key=lambda r: r[1], reverse=True)
     return out[:k]
+
+
+def _openai_embed_batch(texts: list[str], *, timeout_s: float = 60.0) -> list[list[float]]:
+    """Batch-embed til warmup: ét HTTP-kald pr. 256 beskrivelser."""
+    from core.runtime.secrets import read_runtime_key
+    key = str(read_runtime_key("openai_api_key") or "").strip()
+    if not key:
+        raise RuntimeError("tool_embeddings: openai_api_key mangler")
+    import requests
+    r = requests.post(
+        _OPENAI_EMBED_URL,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={"model": _OPENAI_EMBED_MODEL, "input": texts},
+        timeout=timeout_s,
+    )
+    r.raise_for_status()
+    data = r.json().get("data") or []
+    data.sort(key=lambda d: d.get("index", 0))
+    return [list(d.get("embedding") or []) for d in data]
 
 
 def warmup_all() -> int:
     """Compute embeddings for every registered tool. Returns count computed."""
     from core.tools.simple_tools import get_tool_definitions
     defs = get_tool_definitions() or []
-    n = 0
+    items: list[tuple[str, str]] = []
     for d in defs:
         fn = d.get("function") or d
         name = fn.get("name") or ""
         desc = str(fn.get("description") or "").strip()
-        if not name:
-            continue
+        if name:
+            items.append((name, desc))
+    if not items:
+        return 0
+    if _tool_embed_provider() == "openai":
+        return _warmup_all_openai(items)
+    n = 0
+    for name, desc in items:
         try:
             get_embedding(name, desc)
             n += 1
         except Exception as exc:
             logger.warning("tool_embeddings.warmup_all skipped %s: %s", name, exc)
+    return n
+
+
+def _warmup_all_openai(items: list[tuple[str, str]]) -> int:
+    """Batch-warmup når provider=openai — 485 serielle kald ville tage minutter."""
+    model_id = _embed_model_id()
+    hashes = {name: _hash_desc(f"{model_id}:{desc}") for name, desc in items}
+    with _connect() as c:
+        have = {r[0]: r[1] for r in c.execute("SELECT name, description_hash FROM tool_embeddings")}
+    missing = [(n, d) for n, d in items if have.get(n) != hashes[n]]
+    if not missing:
+        return 0
+    n = 0
+    now = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    for i in range(0, len(missing), 256):
+        chunk = missing[i:i + 256]
+        try:
+            vecs = _openai_embed_batch([f"{name}: {desc}" for name, desc in chunk])
+        except Exception as exc:
+            logger.warning("tool_embeddings.warmup_all batch fejlede: %s", exc)
+            continue
+        with _connect() as c:
+            for (name, _desc), vec in zip(chunk, vecs):
+                if not vec:
+                    continue
+                c.execute(
+                    "INSERT OR REPLACE INTO tool_embeddings(name, description_hash, embedding, computed_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (name, hashes[name], _pack(vec), now),
+                )
+                n += 1
+            c.commit()
     return n
 
 

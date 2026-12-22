@@ -17,6 +17,20 @@ def _module():
     )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_brain_embed(monkeypatch):
+    """Tests arver ikke runtime.json's brain_embed_provider=openai → ingen netværk."""
+    import numpy as np
+
+    import core.services.brain_embeddings as be
+
+    monkeypatch.setattr(be, "_brain_embed_provider", lambda: "")
+    monkeypatch.setattr(
+        be, "_brain_embed_texts",
+        lambda texts: [np.zeros(4, dtype=np.float32) for _ in texts],
+    )
+
+
 # ---------------------------------------------------------------------------
 # _clip_line — ren funktion, ingen mocking
 # ---------------------------------------------------------------------------
@@ -423,7 +437,7 @@ def test_md_line_vecs_cached_and_semantic_dup_uses_cache(monkeypatch, tmp_path):
             out.append(v)
         return out
 
-    monkeypatch.setattr("core.services.jarvis_brain._embed_texts", _fake_embed)
+    monkeypatch.setattr("core.services.brain_embeddings._brain_embed_texts", _fake_embed)
     # seed the vector cache directly (skip the background thread / real file)
     lines = ["cluster priority auth loop scheduling fix landed today", "unrelated note about voice mic gain"]
     mr._MD_VECS_CACHE.update(
@@ -471,7 +485,7 @@ def test_md_line_vecs_genbruger_uaendrede_linjer(monkeypatch, tmp_path):
         kaldte.append(list(texts))
         return [np.zeros(4, dtype=np.float32) for _ in texts]
 
-    monkeypatch.setattr("core.services.jarvis_brain._embed_texts", _fake_embed)
+    monkeypatch.setattr("core.services.brain_embeddings._brain_embed_texts", _fake_embed)
 
     md = tmp_path / "MEMORY.md"
     md.write_text("start", encoding="utf-8")
@@ -535,7 +549,7 @@ def test_disk_cachen_goer_at_ny_proces_ikke_embedder_alt(monkeypatch, tmp_path):
 
     kaldte: list[list[str]] = []
     monkeypatch.setattr(
-        "core.services.jarvis_brain._embed_texts",
+        "core.services.brain_embeddings._brain_embed_texts",
         lambda tekster: (kaldte.append(list(tekster)), [[0.1] * 8 for _ in tekster])[1],
     )
 
@@ -547,7 +561,7 @@ def test_disk_cachen_goer_at_ny_proces_ikke_embedder_alt(monkeypatch, tmp_path):
         vecs = {ln: gamle[ln] for ln in lines if ln in gamle}
         nye = [ln for ln in lines if ln not in gamle]
         if nye:
-            from core.services.jarvis_brain import _embed_texts
+            from core.services.brain_embeddings import _brain_embed_texts as _embed_texts
             for ln, v in zip(nye, _embed_texts(nye)):
                 vecs[ln] = v
         mr._save_md_vecs_to_disk(vecs, "")

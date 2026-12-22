@@ -74,3 +74,10 @@ def test_blob_round_trip():
     assert len(blob) == 768 * 4
     back = be._embedding_from_blob(blob, 768)
     assert np.array_equal(back, v)
+
+
+def test_brain_embed_model_name_foelger_provider(monkeypatch):
+    monkeypatch.setattr(be, "_brain_embed_provider", lambda: "openai")
+    assert be._brain_embed_model_name() == be._OPENAI_EMBED_MODEL
+    monkeypatch.setattr(be, "_brain_embed_provider", lambda: "")
+    assert be._brain_embed_model_name() == "nomic-embed-text"

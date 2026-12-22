@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12691/22849 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12697/22855 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12691/22849 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1095 | 1913 | 57% |
-| `core.services` | 8669 | 15690 | 55% |
+| `core.services` | 8675 | 15696 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2639,8 +2639,8 @@ Generated from source. 12691/22849 functions/methods documented (55%). The list 
 - `core/services/tool_contract_shadow.py` :: `pr_vaerktoej` (L41)
 - `core/services/tool_contract_shadow.py` :: `taellere` (L37)
 - `core/services/tool_contract_shadow.py` :: `taellere_fra_cache` (L57)
-- `core/services/tool_embeddings.py` :: `get_embedding` (L99)
-- `core/services/tool_embeddings.py` :: `invalidate` (L119)
+- `core/services/tool_embeddings.py` :: `get_embedding` (L145)
+- `core/services/tool_embeddings.py` :: `invalidate` (L165)
 - `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.drain` (L61)
 - `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.put` (L40)
 - `core/services/tool_execution_trace.py` :: `bind_execution` (L325)

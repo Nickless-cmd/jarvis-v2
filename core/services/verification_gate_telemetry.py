@@ -142,6 +142,18 @@ def _scratch_roots() -> tuple[str, ...]:
     )
 
 
+def _is_scratch_target(target: str) -> bool:
+    """Absolut mål der ikke kan læses tilbage som kontrolpunkt: scratch-rødder
+    (/tmp, /var/tmp, ~/.jarvis-v2/cache) eller shell-parse-junk som /de."""
+    n = _norm_target(str(target or "").strip())
+    if not n.startswith("/"):
+        return False
+    if any(n == root or n.startswith(f"{root}/") for root in _scratch_roots()):
+        return True
+    # Shell-parse-junk: ét-segment absolutte tokens uden filendelse (/de, /d, /dev).
+    return n.count("/") == 1 and "." not in n
+
+
 def _is_recordable_target(target: str) -> bool:
     """Afvis tokens der ikke kan være en fil (``=``, ``tests``, tom streng).
 
@@ -152,19 +164,31 @@ def _is_recordable_target(target: str) -> bool:
     t = str(target or "").strip()
     if not (bool(t) and ("/" in t or "." in t) and not t.startswith("-")):
         return False
-    n = _norm_target(t)
-    if n.startswith("/"):
-        # Scratch-stier (/tmp, /var/tmp, ~/.jarvis-v2/cache) er mellemled der
-        # aldrig kan verificeres tilbage som kontrolpunkter (målt 21/12-2026:
-        # 58 af 82 målbare advarsler havde kun /tmp-mål, 0 heeded; 22/12-2026:
-        # 3 af 14 opnåelige poster pegede på ~/.jarvis-v2/cache/*) — umålbare.
-        if any(n == root or n.startswith(f"{root}/") for root in _scratch_roots()):
-            return False
-        # Shell-parse-junk: ét-segment absolutte tokens uden filendelse
-        # (/de, /d, /dev).
-        if n.count("/") == 1 and "." not in n:
-            return False
-    return True
+    return not _is_scratch_target(t)
+
+
+def _recordable_targets(targets: list[str] | None) -> list[str]:
+    """De mål der kan læses tilbage som kontrolpunkter.
+
+    Samme prædikat som ved registrering (`_is_recordable_target`), så nævneren
+    ikke tæller /tmp-scratch og shell-junk som målbare.
+    """
+    return [
+        str(t) for t in (targets or [])
+        if str(t or "").strip() and _is_recordable_target(str(t))
+    ]
+
+
+def _matchable_targets(targets: list[str] | None) -> list[str]:
+    """Mål heed-matchningen må bruge: ikke scratch, ikke shell-junk.
+
+    Tjenestenavne uden skråstreg (``orders``, ``svc``) er gyldige her — de
+    matches hierarkisk af `_target_at_or_under` og afvises kun ved registrering.
+    """
+    return [
+        str(t) for t in (targets or [])
+        if str(t or "").strip() and not _is_scratch_target(str(t))
+    ]
 
 
 def _target_at_or_under(target: str, warned_target: str) -> bool:
@@ -444,7 +468,7 @@ def record_verify_event(
                 changed = True
             same_target = any(
                 _target_at_or_under(wanted, warned) and _target_at_or_under(warned, wanted)
-                for warned in (s.get("targets") or [])
+                for warned in _matchable_targets(s.get("targets"))
             )
             if need_heed and not s.get("resolved") and same_target:
                 s["resolved"] = True
@@ -486,7 +510,7 @@ def sweep_expired_surfaces() -> int:
             if s_at < cutoff:
                 s["resolved"] = True
                 changed = True
-                if not s.get("targets"):
+                if not _recordable_targets(s.get("targets")):
                     continue
                 s["ignored_at"] = now.isoformat()
                 ignored += 1
@@ -537,7 +561,7 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
         # betød netop «et kald inden for 60 s», altså latens.
         if s.get("reacted_at") or ("targets" not in s and s.get("heeded_by")):
             reacted += 1
-        if not s.get("targets"):
+        if not _recordable_targets(s.get("targets")):
             by_kind[kind]["unmeasurable"] += 1
             continue
         measurable += 1
@@ -646,7 +670,7 @@ def measure_outcome_axis(
                 "heeded": bool(s.get("heeded_by")),
                 "ignored": bool(s.get("ignored_at")),
                 "targets": sorted({
-                    _norm_target(t) for t in (s.get("targets") or []) if t
+                    _norm_target(t) for t in _matchable_targets(s.get("targets"))
                 }),
             }
         )

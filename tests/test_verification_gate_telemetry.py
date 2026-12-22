@@ -220,6 +220,44 @@ def _surface(overrides: dict | None = None) -> dict:
     return base
 
 
+def test_legacy_scratch_only_targets_are_unmeasurable(_fake_state_store):
+    """Historiske poster fra før registrerings-filteret har kun /tmp-mål og må
+    ikke tælle i nævneren — de kan aldrig indfris som kontrolpunkter."""
+    _fake_state_store["r2_verification_gate_telemetry"] = {
+        "surfaces": [
+            _surface({"targets": ["/tmp/kand-merge", "/tmp/ui7.log"]}),
+            _surface({"targets": ["/de"]}),
+        ],
+        "reactions": [],
+    }
+    summary = get_telemetry_summary()
+    assert summary["surfaced_total"] == 2
+    assert summary["measurable_total"] == 0
+    assert summary["unmeasurable_total"] == 2
+    assert summary["effective_heed_rate"] is None
+    assert summary["strict_heed_rate"] is None
+    outcome = vgt.measure_outcome_axis(hours=24)
+    assert outcome["surfaces"] == 2
+    assert outcome["measurable"] == 0
+    assert outcome["rate"] is None
+
+
+def test_scratch_target_cannot_make_warning_heeded(_fake_state_store):
+    """En læsning af samme /tmp-fil er ikke verifikation."""
+    _fake_state_store["r2_verification_gate_telemetry"] = {
+        "surfaces": [_surface({"targets": ["/tmp/probe.py"]})],
+        "reactions": [],
+    }
+    record_verify_event(
+        tool="verify_file_contains",
+        status="ok",
+        verify_kind="strict",
+        target="/tmp/probe.py",
+    )
+    s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+    assert not s.get("heeded_by")
+
+
 # ── record_surface ──────────────────────────────────────────────────────────
 
 

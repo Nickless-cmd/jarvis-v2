@@ -123,3 +123,52 @@ def test_decide_next_action_uden_signaler_giver_noop(engine):
     decision = engine.decide_next_action(inputs)
     assert decision.mode in {"noop", "defer", "propose", "execute"}
     assert decision.action_id
+
+
+def test_reflection_candidates_taaler_streng_summary_i_cognitive_frame(engine):
+    """build_cognitive_frame returnerer summary som en ikke-tom streng — maa
+    ikke kaste AttributeError i _reflection_candidates."""
+    inputs = engine.RuntimeDecisionInput(
+        cognitive_frame={
+            "summary": "[watch] Quiet baseline. Temporal: short.",
+        },
+        operational_memory={"summary": {"recent_outcome_count": 1}},
+        loop_runtime={},
+        initiative_state={},
+        visible_state={"summary": {"active": False}},
+        tool_intent_state={"summary": {"pending_count": 0}},
+        timestamp_iso="2026-12-21T17:36:30+00:00",
+    )
+    candidates = engine._reflection_candidates(
+        inputs,
+        visible_active=False,
+        approval_pending=False,
+    )
+    assert len(candidates) == 1
+    assert candidates[0].action_id == "write_internal_work_note"
+    assert candidates[0].payload["current_mode"] == "watch"
+
+    decision = engine.decide_next_action(inputs)
+    assert decision.action_id == "write_internal_work_note"
+    assert decision.mode == "execute"
+
+    clarify_inputs = engine.RuntimeDecisionInput(
+        cognitive_frame={
+            "summary": "[clarify] Needs clarification.",
+            "current_mode": "clarify",
+        },
+        operational_memory={"summary": {"recent_outcome_count": 1}},
+        loop_runtime={},
+        initiative_state={},
+        visible_state={"summary": {"active": False}},
+        tool_intent_state={"summary": {"pending_count": 0}},
+        timestamp_iso="2026-12-21T17:36:30+00:00",
+    )
+    clarify_candidates = engine._reflection_candidates(
+        clarify_inputs,
+        visible_active=False,
+        approval_pending=False,
+    )
+    assert len(clarify_candidates) == 1
+    assert clarify_candidates[0].action_id == "bounded_self_check"
+    assert clarify_candidates[0].payload["current_mode"] == "clarify"

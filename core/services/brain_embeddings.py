@@ -185,6 +185,11 @@ def _openai_embed_texts(texts: list[str]) -> list[np.ndarray]:
     return _openai_embed_texts_checked(texts)[0]
 
 
+def _persist_enabled() -> bool:
+    from core.services import embed_cache_store
+    return embed_cache_store.enabled()
+
+
 def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
     """OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor.
 
@@ -198,8 +203,23 @@ def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
     with _BRAIN_EMBED_CACHE_LOCK:
         cached: list[np.ndarray | None] = [_BRAIN_EMBED_CACHE.get(t) for t in texts]
     missing_idx = [i for i, v in enumerate(cached) if v is None]
+    persist = bool(missing_idx) and _persist_enabled()
+    if persist:
+        # L2: den delte, vedvarende cache (api + runtime, overlever genstart) foer vi betaler et OpenAI-kald.
+        from core.services import embed_cache_store
+        found = embed_cache_store.get_many(_OPENAI_EMBED_MODEL, [texts[i] for i in missing_idx])
+        if found:
+            with _BRAIN_EMBED_CACHE_LOCK:
+                for i in missing_idx:
+                    v = found.get(texts[i])
+                    if v is not None:
+                        cached[i] = v
+                        _BRAIN_EMBED_CACHE[texts[i]] = v
+            missing_idx = [i for i, v in enumerate(cached) if v is None]
     if missing_idx:
         fresh = _openai_embed_texts([texts[i] for i in missing_idx])
+        if persist:
+            embed_cache_store.put_many(_OPENAI_EMBED_MODEL, {texts[i]: v for i, v in zip(missing_idx, fresh)})
         with _BRAIN_EMBED_CACHE_LOCK:
             for i, v in zip(missing_idx, fresh):
                 cached[i] = v

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_receipt_context.py`
+_Runtime-owned binding carried from execution-ledger to ``tool.completed``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
+
 ## `core/services/execution_receipts.py`
 _Validation helpers for receipts stored in the existing event source._
 
@@ -610,23 +617,4 @@ _Conservative atomic persistence for a scoped late render failure._
 |---|---|---|---|---|
 | function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L26) |
 | function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L101) |
-
-## `core/services/flade_late_tickets.py`
-_Bounded durable evidence for an offered surface after a normal terminal._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `AuthorityStamp` | `` | — | [src](../../../core/services/flade_late_tickets.py#L26) |
-| function | `_connect` | `()` | — | [src](../../../core/services/flade_late_tickets.py#L31) |
-| function | `initialize` | `()` | Install the bounded store and automatic session/account deletion hooks. | [src](../../../core/services/flade_late_tickets.py#L36) |
-| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L83) |
-| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L89) |
-| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L105) |
-| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L123) |
-| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L168) |
-| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L190) |
-| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L213) |
-| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L234) |
-| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L239) |
-| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L248) |
 

@@ -7,9 +7,13 @@ no dependency on chat sessions or their inboxes.
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import json
+import pickle
 import sqlite3
+import threading
+import time
 from contextlib import closing
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -101,6 +105,17 @@ def get_routine(routine_id: str, *, decrypt_for: str | None = None) -> dict[str,
     return None if row is None else _routine_values(row, decrypt_for=decrypt_for)
 
 
+_LIST_CACHE_TTL_S = 30.0
+_LIST_CACHE_MAX = 64
+_LIST_CACHE: dict[tuple, tuple[float, list[dict[str, Any]]]] = {}
+_LIST_CACHE_LOCK = threading.Lock()
+
+
+def clear_list_cache() -> None:
+    with _LIST_CACHE_LOCK:
+        _LIST_CACHE.clear()
+
+
 def list_routines(
     *, owner_user_id: str, include_deleted: bool = False,
     include_legacy_history: bool = False, decrypt_for: str | None = None,
@@ -126,7 +141,25 @@ def list_routines(
     with connect() as conn:
         _ensure_tables(conn)
         rows = conn.execute(query, params).fetchall()
-    return [_routine_values(row, decrypt_for=decrypt_for) for row in rows]
+    if decrypt_for is None:
+        return [_routine_values(row) for row in rows]
+    # MAALT 22/12-2026 (py-spy, 60 s): routine-listen var 16 % af den travle API-tid — hver visning dekrypterede
+    # ni felter pr. rutine. Raekkerne (inkl. de krypterede blobs) afgoer nøjagtigt hvad dekrypteringen giver, saa
+    # samme raa raekker = samme svar: ingen tidsbaseret gaetteri om hvornaar en rutine er aendret. TTL'en er kun
+    # et loft for hvor laenge klartekst maa blive i hukommelsen (samme 30 s som DEK-cachen i keyring_store).
+    digest = hashlib.blake2b(pickle.dumps([tuple(r) for r in rows], protocol=4), digest_size=16).hexdigest()
+    key = (owner_user_id, decrypt_for, include_deleted, include_legacy_history, digest)
+    now = time.monotonic()
+    with _LIST_CACHE_LOCK:
+        hit = _LIST_CACHE.get(key)
+        if hit is not None and now - hit[0] < _LIST_CACHE_TTL_S:
+            return copy.deepcopy(hit[1])
+    values = [_routine_values(row, decrypt_for=decrypt_for) for row in rows]
+    with _LIST_CACHE_LOCK:
+        if len(_LIST_CACHE) >= _LIST_CACHE_MAX:
+            _LIST_CACHE.clear()
+        _LIST_CACHE[key] = (now, copy.deepcopy(values))
+    return values
 
 
 def routine_has_legacy_link(routine_id: str) -> bool:

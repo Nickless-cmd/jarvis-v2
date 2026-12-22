@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12716/22906 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12720/22917 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1095 | 1917 | 57% |
-| `core.services` | 8694 | 15743 | 55% |
+| `core.runtime` | 1096 | 1920 | 57% |
+| `core.services` | 8697 | 15751 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3176)
+## Undocumented public functions (3179)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -671,25 +671,26 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 - `core/runtime/db_routine_preferences.py` :: `get_inbox_preference` (L25)
 - `core/runtime/db_routine_preferences.py` :: `set_inbox_preference` (L6)
 - `core/runtime/db_routine_reconciliation.py` :: `reconcile_expired_runs` (L114)
-- `core/runtime/db_routines.py` :: `append_run_event` (L1023)
-- `core/runtime/db_routines.py` :: `assert_current_run_lease` (L773)
-- `core/runtime/db_routines.py` :: `cancel_run` (L596)
-- `core/runtime/db_routines.py` :: `claim_run` (L687)
-- `core/runtime/db_routines.py` :: `count_runs` (L1174)
-- `core/runtime/db_routines.py` :: `create_run` (L493)
-- `core/runtime/db_routines.py` :: `get_routine` (L97)
-- `core/runtime/db_routines.py` :: `get_run` (L538)
-- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L975)
-- `core/runtime/db_routines.py` :: `list_routines` (L104)
-- `core/runtime/db_routines.py` :: `list_stopped_routines` (L617)
-- `core/runtime/db_routines.py` :: `read_run_events` (L671)
-- `core/runtime/db_routines.py` :: `reclaim_run` (L754)
-- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L892)
-- `core/runtime/db_routines.py` :: `renew_run_lease` (L717)
-- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1190)
-- `core/runtime/db_routines.py` :: `settle_tool_effect` (L933)
-- `core/runtime/db_routines.py` :: `transition_routine` (L178)
-- `core/runtime/db_routines.py` :: `transition_run` (L1056)
+- `core/runtime/db_routines.py` :: `append_run_event` (L1056)
+- `core/runtime/db_routines.py` :: `assert_current_run_lease` (L806)
+- `core/runtime/db_routines.py` :: `cancel_run` (L629)
+- `core/runtime/db_routines.py` :: `claim_run` (L720)
+- `core/runtime/db_routines.py` :: `clear_list_cache` (L114)
+- `core/runtime/db_routines.py` :: `count_runs` (L1207)
+- `core/runtime/db_routines.py` :: `create_run` (L526)
+- `core/runtime/db_routines.py` :: `get_routine` (L101)
+- `core/runtime/db_routines.py` :: `get_run` (L571)
+- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L1008)
+- `core/runtime/db_routines.py` :: `list_routines` (L119)
+- `core/runtime/db_routines.py` :: `list_stopped_routines` (L650)
+- `core/runtime/db_routines.py` :: `read_run_events` (L704)
+- `core/runtime/db_routines.py` :: `reclaim_run` (L787)
+- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L925)
+- `core/runtime/db_routines.py` :: `renew_run_lease` (L750)
+- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1223)
+- `core/runtime/db_routines.py` :: `settle_tool_effect` (L966)
+- `core/runtime/db_routines.py` :: `transition_routine` (L211)
+- `core/runtime/db_routines.py` :: `transition_run` (L1089)
 - `core/runtime/db_runtime_browser.py` :: `ensure_runtime_browser_tables` (L13)
 - `core/runtime/db_runtime_browser.py` :: `get_runtime_browser_body` (L41)
 - `core/runtime/db_runtime_browser.py` :: `list_runtime_browser_bodies` (L149)
@@ -783,6 +784,7 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 - `core/runtime/plugin_lifecycle.py` :: `Registret.afhaend` (L299)
 - `core/runtime/plugin_lifecycle.py` :: `Registret.navne` (L327)
 - `core/runtime/process_lifecycle.py` :: `grund` (L63)
+- `core/runtime/process_lock.py` :: `exclusive_file_lock` (L20)
 - `core/runtime/profiles.py` :: `kendte` (L122)
 - `core/runtime/provider_router.py` :: `configure_provider_router_entry` (L33)
 - `core/runtime/provider_router.py` :: `list_provider_router_targets` (L336)
@@ -1403,6 +1405,7 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 - `core/services/edit_checkpoint.py` :: `clear` (L127)
 - `core/services/edit_checkpoint.py` :: `is_git_repo` (L71)
 - `core/services/edit_checkpoint.py` :: `list_checkpoints` (L100)
+- `core/services/embed_cache_store.py` :: `enabled` (L36)
 - `core/services/embed_surface.py` :: `embed_query` (L65)
 - `core/services/embed_surface.py` :: `is_openai` (L34)
 - `core/services/embed_surface.py` :: `provider` (L25)

@@ -96,6 +96,19 @@ _Egress routing — which network egress a (provider, auth_profile) slot uses._
 | function | `nat64_synthesize` | `(host)` | Resolve ``host`` to a NAT64 synthetic IPv6 address via a DNS64 server. | [src](../../../core/services/egress_routing.py#L182) |
 | function | `proxy_endpoints` | `()` | Return {egress: url|None}. Reads runtime config override if present, else | [src](../../../core/services/egress_routing.py#L223) |
 
+## `core/services/embed_cache_store.py`
+_Vedvarende cache for OpenAI-embeddings af SOEGETEKSTER — delt mellem api og runtime, overlever genstart._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/services/embed_cache_store.py#L36) |
+| function | `_path` | `()` | — | [src](../../../core/services/embed_cache_store.py#L45) |
+| function | `_conn` | `()` | — | [src](../../../core/services/embed_cache_store.py#L50) |
+| function | `_key` | `(model, text)` | — | [src](../../../core/services/embed_cache_store.py#L68) |
+| function | `get_many` | `(model, texts)` | Fundne vektorer (float32) for de af ``texts`` der er cachet. | [src](../../../core/services/embed_cache_store.py#L72) |
+| function | `put_many` | `(model, items)` | Gem ægte (ikke-nul) vektorer. Nul-vektorer — et fejlet kald — gemmes aldrig. | [src](../../../core/services/embed_cache_store.py#L102) |
+| function | `prune` | `(conn=…, max_rows=…)` | Slet de aeldst brugte raekker hvis tabellen er over loftet. Returnerer antal slettede. | [src](../../../core/services/embed_cache_store.py#L127) |
+
 ## `core/services/embed_surface.py`
 _Valg af embedder pr. FLADE for de dokument-indekser der selv holder deres vektorer paa disk._
 
@@ -634,11 +647,4 @@ _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert.
 | function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L245) |
 | function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L371) |
 | function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L413) |
-
-## `core/services/execution_receipt_context.py`
-_Runtime-owned binding carried from execution-ledger to ``tool.completed``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
 

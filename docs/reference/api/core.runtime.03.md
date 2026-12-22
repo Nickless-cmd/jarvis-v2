@@ -56,45 +56,46 @@ _SQLite repository for first-class, owner-scoped Routines._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_sql_values` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L28) |
-| function | `_now` | `()` | — | [src](../../../core/runtime/db_routines.py#L32) |
-| function | `_id` | `(prefix)` | — | [src](../../../core/runtime/db_routines.py#L36) |
-| function | `_json_bytes` | `(value)` | — | [src](../../../core/runtime/db_routines.py#L40) |
-| function | `_open_json` | `(owner_user_id, blob)` | — | [src](../../../core/runtime/db_routines.py#L44) |
-| function | `_definition_snapshot` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L51) |
-| function | `_routine_values` | `(row, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L71) |
-| function | `get_routine` | `(routine_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L97) |
-| function | `list_routines` | `(*, owner_user_id, include_deleted=…, include_legacy_history=…, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L104) |
-| function | `routine_has_legacy_link` | `(routine_id)` | Har rutinen en oprindelig (legacy) kilde der selv styrer dens tidsplan? | [src](../../../core/runtime/db_routines.py#L132) |
-| function | `list_schedulable_routines` | `()` | Alle AKTIVE rutiner med en tids-trigger — på tværs af ALLE ejere. | [src](../../../core/runtime/db_routines.py#L150) |
-| function | `_dedicated_connect` | `()` | — | [src](../../../core/runtime/db_routines.py#L173) |
-| function | `transition_routine` | `(routine_id, *, to_status, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/runtime/db_routines.py#L178) |
-| function | `update_routine_definition` | `(routine_id, *, expected_version, changes, reactivate=…, expected_status=…, mutation_guard=…)` | Atomically write a new immutable definition version. | [src](../../../core/runtime/db_routines.py#L225) |
-| function | `transfer_ownership` | `(routine_id, *, to_owner_user_id)` | Move a Routine and its entire history to another owner. | [src](../../../core/runtime/db_routines.py#L333) |
-| function | `stop_routine` | `(routine_id, *, expected_version=…)` | Stop a definition and revoke/cancel all unfinished work atomically. | [src](../../../core/runtime/db_routines.py#L458) |
-| function | `create_run` | `(*, routine_id, idempotency_key, trigger_source=…, execution_context=…)` | — | [src](../../../core/runtime/db_routines.py#L493) |
-| function | `get_run` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L538) |
-| function | `list_runs` | `(routine_id, *, decrypt_for=…)` | Rutinens kørsler, ældste først. | [src](../../../core/runtime/db_routines.py#L558) |
-| function | `cancel_run` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L596) |
-| function | `list_stopped_routines` | `(*, before)` | — | [src](../../../core/runtime/db_routines.py#L617) |
-| function | `delete_routine_content` | `(routine_id, *, reason_code=…)` | Erase all private material and retain only a content-free audit tombstone. | [src](../../../core/runtime/db_routines.py#L627) |
-| function | `read_run_events` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L671) |
-| function | `claim_run` | `(run_id, *, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L687) |
-| function | `renew_run_lease` | `(run_id, *, holder, expected_generation, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L717) |
-| function | `release_run_claim` | `(run_id, *, holder, expected_generation)` | Return an unstarted dispatch to the queue without changing occurrence identity. | [src](../../../core/runtime/db_routines.py#L735) |
-| function | `reclaim_run` | `(run_id, *, expected_generation, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L754) |
-| function | `assert_current_run_lease` | `(run_id, *, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L773) |
-| function | `list_active_runs` | `(*, owner_user_id, limit=…)` | Kørsler der er i gang LIGE NU for én ejer — på tværs af alle rutiner. | [src](../../../core/runtime/db_routines.py#L793) |
-| function | `list_origin_sessions` | `(origin, *, limit=…)` | De autonome sessioner for én oprindelse, nyeste først. | [src](../../../core/runtime/db_routines.py#L833) |
-| function | `next_queued_run` | `(exclude=…)` | Den aeldste koersel der ikke er sat til side i denne tick. | [src](../../../core/runtime/db_routines.py#L859) |
-| function | `record_tool_effect_started` | `(*, run_id, call_id, tool_name, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L892) |
-| function | `settle_tool_effect` | `(*, run_id, call_id, expected_generation, succeeded, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L933) |
-| function | `list_open_tool_effects` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L975) |
-| function | `append_run_event` | `(*, run_id, kind, payload, terminal=…, event_id=…, expected_generation=…)` | — | [src](../../../core/runtime/db_routines.py#L1023) |
-| function | `transition_run` | `(run_id, *, to_status, expected_generation=…, result=…, diagnostic_code=…)` | — | [src](../../../core/runtime/db_routines.py#L1056) |
-| function | `complete_run_success` | `(run_id, *, expected_generation, result, delivery_channel, transcript=…)` | Atomically persist success, its terminal event, and private outbox row. | [src](../../../core/runtime/db_routines.py#L1085) |
-| function | `count_runs` | `(routine_id)` | — | [src](../../../core/runtime/db_routines.py#L1174) |
-| function | `run_exists_for_trigger` | `(*, routine_id, idempotency_key)` | — | [src](../../../core/runtime/db_routines.py#L1190) |
+| function | `_sql_values` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L32) |
+| function | `_now` | `()` | — | [src](../../../core/runtime/db_routines.py#L36) |
+| function | `_id` | `(prefix)` | — | [src](../../../core/runtime/db_routines.py#L40) |
+| function | `_json_bytes` | `(value)` | — | [src](../../../core/runtime/db_routines.py#L44) |
+| function | `_open_json` | `(owner_user_id, blob)` | — | [src](../../../core/runtime/db_routines.py#L48) |
+| function | `_definition_snapshot` | `(values)` | — | [src](../../../core/runtime/db_routines.py#L55) |
+| function | `_routine_values` | `(row, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L75) |
+| function | `get_routine` | `(routine_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L101) |
+| function | `clear_list_cache` | `()` | — | [src](../../../core/runtime/db_routines.py#L114) |
+| function | `list_routines` | `(*, owner_user_id, include_deleted=…, include_legacy_history=…, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L119) |
+| function | `routine_has_legacy_link` | `(routine_id)` | Har rutinen en oprindelig (legacy) kilde der selv styrer dens tidsplan? | [src](../../../core/runtime/db_routines.py#L165) |
+| function | `list_schedulable_routines` | `()` | Alle AKTIVE rutiner med en tids-trigger — på tværs af ALLE ejere. | [src](../../../core/runtime/db_routines.py#L183) |
+| function | `_dedicated_connect` | `()` | — | [src](../../../core/runtime/db_routines.py#L206) |
+| function | `transition_routine` | `(routine_id, *, to_status, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/runtime/db_routines.py#L211) |
+| function | `update_routine_definition` | `(routine_id, *, expected_version, changes, reactivate=…, expected_status=…, mutation_guard=…)` | Atomically write a new immutable definition version. | [src](../../../core/runtime/db_routines.py#L258) |
+| function | `transfer_ownership` | `(routine_id, *, to_owner_user_id)` | Move a Routine and its entire history to another owner. | [src](../../../core/runtime/db_routines.py#L366) |
+| function | `stop_routine` | `(routine_id, *, expected_version=…)` | Stop a definition and revoke/cancel all unfinished work atomically. | [src](../../../core/runtime/db_routines.py#L491) |
+| function | `create_run` | `(*, routine_id, idempotency_key, trigger_source=…, execution_context=…)` | — | [src](../../../core/runtime/db_routines.py#L526) |
+| function | `get_run` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L571) |
+| function | `list_runs` | `(routine_id, *, decrypt_for=…)` | Rutinens kørsler, ældste først. | [src](../../../core/runtime/db_routines.py#L591) |
+| function | `cancel_run` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L629) |
+| function | `list_stopped_routines` | `(*, before)` | — | [src](../../../core/runtime/db_routines.py#L650) |
+| function | `delete_routine_content` | `(routine_id, *, reason_code=…)` | Erase all private material and retain only a content-free audit tombstone. | [src](../../../core/runtime/db_routines.py#L660) |
+| function | `read_run_events` | `(run_id, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routines.py#L704) |
+| function | `claim_run` | `(run_id, *, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L720) |
+| function | `renew_run_lease` | `(run_id, *, holder, expected_generation, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L750) |
+| function | `release_run_claim` | `(run_id, *, holder, expected_generation)` | Return an unstarted dispatch to the queue without changing occurrence identity. | [src](../../../core/runtime/db_routines.py#L768) |
+| function | `reclaim_run` | `(run_id, *, expected_generation, holder, now=…, lease_seconds=…)` | — | [src](../../../core/runtime/db_routines.py#L787) |
+| function | `assert_current_run_lease` | `(run_id, *, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L806) |
+| function | `list_active_runs` | `(*, owner_user_id, limit=…)` | Kørsler der er i gang LIGE NU for én ejer — på tværs af alle rutiner. | [src](../../../core/runtime/db_routines.py#L826) |
+| function | `list_origin_sessions` | `(origin, *, limit=…)` | De autonome sessioner for én oprindelse, nyeste først. | [src](../../../core/runtime/db_routines.py#L866) |
+| function | `next_queued_run` | `(exclude=…)` | Den aeldste koersel der ikke er sat til side i denne tick. | [src](../../../core/runtime/db_routines.py#L892) |
+| function | `record_tool_effect_started` | `(*, run_id, call_id, tool_name, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L925) |
+| function | `settle_tool_effect` | `(*, run_id, call_id, expected_generation, succeeded, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L966) |
+| function | `list_open_tool_effects` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L1008) |
+| function | `append_run_event` | `(*, run_id, kind, payload, terminal=…, event_id=…, expected_generation=…)` | — | [src](../../../core/runtime/db_routines.py#L1056) |
+| function | `transition_run` | `(run_id, *, to_status, expected_generation=…, result=…, diagnostic_code=…)` | — | [src](../../../core/runtime/db_routines.py#L1089) |
+| function | `complete_run_success` | `(run_id, *, expected_generation, result, delivery_channel, transcript=…)` | Atomically persist success, its terminal event, and private outbox row. | [src](../../../core/runtime/db_routines.py#L1118) |
+| function | `count_runs` | `(routine_id)` | — | [src](../../../core/runtime/db_routines.py#L1207) |
+| function | `run_exists_for_trigger` | `(*, routine_id, idempotency_key)` | — | [src](../../../core/runtime/db_routines.py#L1223) |
 
 ## `core/runtime/db_run_alias.py`
 _Wrapper- og indre run-id for samme tur — den eksisterende relation, gjort varig._

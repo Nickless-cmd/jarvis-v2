@@ -284,7 +284,10 @@ def _schedule_background_build() -> None:
     def _run() -> None:
         global _REBUILD_ACTIVE
         try:
-            build_index()
+            # EN proces ad gangen (se core/runtime/process_lock.py): api og runtime bygger ikke det samme indeks.
+            from core.runtime.process_lock import run_exclusive_rebuild
+            path = _index_path()
+            run_exclusive_rebuild(path.with_name(path.name + ".rebuild.lock"), path, build_index)
         except Exception as exc:
             logger.warning("repo_index: baggrundsbygning fejlede: %s", exc)
         finally:

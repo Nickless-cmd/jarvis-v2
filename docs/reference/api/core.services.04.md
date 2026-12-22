@@ -571,13 +571,14 @@ _Embedding generation and float32 serialization for Jarvis Brain._
 | function | `_retry_delay` | `(resp, attempt)` | Vent efter ``Retry-After`` hvis udbyderen sagde det, ellers 2^forsoeg sekunder — dog højst 30. | [src](../../../core/services/brain_embeddings.py#L105) |
 | function | `_openai_embed_texts_checked` | `(texts)` | Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en | [src](../../../core/services/brain_embeddings.py#L115) |
 | function | `_openai_embed_texts` | `(texts)` | Embed via OpenAI `text-embedding-3-large` (3072-dim float32). | [src](../../../core/services/brain_embeddings.py#L179) |
-| function | `_openai_embed_cached` | `(texts)` | OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor. | [src](../../../core/services/brain_embeddings.py#L188) |
-| function | `_brain_embed_texts` | `(texts)` | Brain-fladens batch-embedder: OpenAI når `brain_embed_provider=openai`, | [src](../../../core/services/brain_embeddings.py#L215) |
-| function | `_brain_embed_text` | `(text)` | — | [src](../../../core/services/brain_embeddings.py#L225) |
-| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L229) |
-| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L244) |
-| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L261) |
-| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L265) |
+| function | `_persist_enabled` | `()` | — | [src](../../../core/services/brain_embeddings.py#L188) |
+| function | `_openai_embed_cached` | `(texts)` | OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor. | [src](../../../core/services/brain_embeddings.py#L193) |
+| function | `_brain_embed_texts` | `(texts)` | Brain-fladens batch-embedder: OpenAI når `brain_embed_provider=openai`, | [src](../../../core/services/brain_embeddings.py#L235) |
+| function | `_brain_embed_text` | `(text)` | — | [src](../../../core/services/brain_embeddings.py#L245) |
+| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L249) |
+| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L264) |
+| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L281) |
+| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L285) |
 
 ## `core/services/brain_file_io.py`
 _Low-level file helpers for Jarvis Brain markdown files._

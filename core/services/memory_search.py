@@ -762,7 +762,14 @@ def _schedule_background_rebuild(
     def _run() -> None:
         global _REBUILD_ACTIVE
         try:
-            _build_and_cache_index(files, current_mtimes, ws)
+            # EN proces ad gangen: api og runtime genopbyggede ellers det samme indeks samtidig (dobbelte
+            # OpenAI-kald og 429'ere). Den anden proces genbruger den foerstes faerdige cache.
+            from core.runtime.process_lock import run_exclusive_rebuild
+            cache = _cache_path(ws) if ws is not None else _cache_path()
+            run_exclusive_rebuild(
+                cache.with_name(cache.name + ".rebuild.lock"), cache,
+                lambda: _build_and_cache_index(files, current_mtimes, ws),
+            )
         except Exception as exc:
             logger.warning("memory_search: background rebuild failed: %s", exc)
         finally:

@@ -89,6 +89,14 @@ _Lukker processen ned? Ét sted der ejer svaret._
 | function | `installer_signalvagt` | `()` | Sæt flaget når SIGNALET ankommer — ikke når lifespan når sin shutdown. | [src](../../../core/runtime/process_lifecycle.py#L68) |
 | function | `nulstil_til_test` | `()` | Kun til tests — en proces vender ikke tilbage fra nedlukning. | [src](../../../core/runtime/process_lifecycle.py#L115) |
 
+## `core/runtime/process_lock.py`
+_Lås på tværs af PROCESSER (api og runtime er to uvicorn-processer paa samme maskine)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `exclusive_file_lock` | `(path)` | — | [src](../../../core/runtime/process_lock.py#L20) |
+| function | `run_exclusive_rebuild` | `(lock_path, artifact, build)` | Kør ``build`` hvis ingen anden proces har bygget ``artifact`` mens vi ventede paa laasen. | [src](../../../core/runtime/process_lock.py#L31) |
+
 ## `core/runtime/profile_composer.py`
 _Profil-komponisten — Fase 9 i DeepSeek-harness-spec'en._
 

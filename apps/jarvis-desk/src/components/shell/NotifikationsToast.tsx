@@ -27,7 +27,7 @@
  * det ville et opstart med 40 aabne poster give 40 toasts i traek. Derefter
  * er det kun id'er vi ikke har set foer der giver en toast.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   AtSign, Bell, CircleAlert, CircleCheck, Flag, Key, MessageCircle,
   Package, Radar, ShieldAlert, ShieldX, X,
@@ -44,6 +44,7 @@ import { AgentFeedCardBody, agentKortIkon } from './AgentFeedCard'
 import { markNotificationsRead } from '../../lib/notificationAttention'
 import { spilToastKlang } from '../../lib/toastLyd'
 import { updatesBridge } from '../../lib/updatesBridge'
+import { SessionContext } from '../../contexts/SessionContext'
 import { beregnNotifBund } from './notifAnker'
 
 /** Samme mapping som NotifikationsFeed — en post skal se ens ud i listen og
@@ -574,6 +575,7 @@ function AgentToastKort({ card, config, onLuk }: {
 }) {
   const [ind, setInd] = useState(false)
   const [fejl, setFejl] = useState('')
+  const sessionCtx = useContext(SessionContext)
 
   // Glider ind i naeste frame — samme grund som ToastKort: uden en
   // «foer»-tilstand at animere fra springer overgangen over.
@@ -583,6 +585,20 @@ function AgentToastKort({ card, config, onLuk }: {
   }, [])
 
   const Ikon = agentKortIkon(card)
+  // 22/12-2026: Toasten bor i det globale lag og vises uanset hvilken samtale
+  // der er aaben. Uden kilde-markering ligner en agent-godkendelse fra en
+  // anden samtale noget der hoerer til den aabne samtale — samme fejl som
+  // GodkendelsesKort.tsx lukkede med `originLabel`. Vis derfor oprindelsen,
+  // naar `origin_session_id` er en ANDEN samtale end den aabne (eller der ikke
+  // er nogen aaben samtale).
+  const activeSessionId = sessionCtx?.activeId ?? null
+  const fraAndenSamtale = !!card.origin_session_id && card.origin_session_id !== activeSessionId
+  const oprindelsesTitel = fraAndenSamtale
+    ? sessionCtx?.sessions.find((s) => s.id === card.origin_session_id)?.title
+    : undefined
+  const originLabel = fraAndenSamtale
+    ? (oprindelsesTitel ? `fra «${oprindelsesTitel}»` : 'fra en anden samtale')
+    : undefined
 
   return (
     <div className={`notif-toast notif-toast-agent${ind ? ' er-ind' : ''}`}
@@ -591,6 +607,7 @@ function AgentToastKort({ card, config, onLuk }: {
       <div className="notif-toast-indhold">
         <div className="notif-toast-slags">godkendelse</div>
         <div className="notif-toast-titel">{card.title}</div>
+        {originLabel && <div className="notif-toast-oprindelse">{originLabel}</div>}
         {/* `onChanged` lukker feltet: er posten afgjort, venter den ikke
             laengere. `onError` VISER fejlen frem for at sluge den — en
             afgoerelse der ikke gik igennem maa ikke se ud som om den gjorde. */}

@@ -62,6 +62,7 @@ _T = "/repo/a.py"
 @pytest.mark.parametrize(("command", "measurable"), [
     ("echo value > =", 0),
     ("echo value > /tmp/result.txt", 0),
+    ("echo value > ~/.jarvis-v2/cache/base-check", 0),
     ("echo value > /repo/result.txt", 1),
 ])
 def test_shell_targets_only_make_real_paths_measurable(command, measurable):
@@ -76,12 +77,122 @@ def test_shell_targets_only_make_real_paths_measurable(command, measurable):
 
 
 @pytest.mark.parametrize("target", [
-    "/tmp/kand-merge", "/tmp/ui7.log", "/var/tmp/x.py", "/tmp", "/de", "/dev", "/d",
+    "/tmp/kand-merge", "/tmp/ui7.log", "/var/tmp/x.py", "/tmp", "/var/tmp",
+    "~/.jarvis-v2/cache/base-check", "~/.jarvis-v2/cache/ui-kand-merge",
+    "~/.jarvis-v2/cache", "~/.jarvis-v2/cache/nested/out.json",
+    "/de", "/dev", "/d",
 ])
 def test_scratch_and_junk_targets_are_not_recorded(target):
     record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
                    verify_count=0, targets=[target, _T])
     assert vgt._load()["surfaces"][-1]["targets"] == [_T]
+
+
+def test_cache_only_warning_is_unmeasurable(monkeypatch):
+    """En advarsel hvis eneste mål ligger under ~/.jarvis-v2/cache/ er umålbar
+    og må heller ikke kunne heedes via en cache-læsning."""
+    monkeypatch.setenv("HOME", "/home/x")
+    record_surface(
+        failed_verify_count=0,
+        unverified_count=1,
+        mutation_count=1,
+        verify_count=0,
+        targets=[
+            "/home/x/.jarvis-v2/cache/base-check",
+            "~/.jarvis-v2/cache/ui-kand-merge",
+        ],
+    )
+    record_verify_event(
+        tool="verify_file_contains",
+        status="ok",
+        verify_kind="strict",
+        target="/home/x/.jarvis-v2/cache/base-check",
+    )
+    assert vgt._load()["surfaces"][-1]["targets"] == []
+    summary = get_telemetry_summary()
+    assert summary["surfaced_total"] == 1
+    assert summary["measurable_total"] == 0
+    assert summary["unmeasurable_total"] == 1
+    assert summary["heeded_total"] == 0
+    _patch_events(
+        monkeypatch,
+        [_verify_row(
+            "verify_file_contains",
+            datetime.now(UTC) + timedelta(seconds=10),
+            target="/home/x/.jarvis-v2/cache/base-check",
+        )],
+    )
+    outcome = vgt.measure_outcome_axis(hours=24)
+    assert outcome["surfaces"] == 1
+    assert outcome["measurable"] == 0
+    assert outcome["unmeasurable"] == 1
+    assert outcome["verified"] == 0
+    assert outcome["rate"] is None
+
+
+def test_cache_only_warning_from_gate_section_is_unmeasurable(monkeypatch):
+    """Ende-til-ende gennem verification_gate_section(record=True)."""
+    from unittest.mock import patch
+    from core.services import verification_gate as vg
+
+    monkeypatch.setenv("HOME", "/home/x")
+    events = [{
+        "kind": "tool.completed",
+        "created_at": datetime.now(UTC).isoformat(),
+        "payload": {
+            "tool": "write_file",
+            "status": "ok",
+            "path": "/home/x/.jarvis-v2/cache/base-check",
+        },
+    }]
+    with patch("core.services.verification_gate._recent_events", return_value=events):
+        section = vg.verification_gate_section(record=True)
+    assert section is not None
+    assert vgt._load()["surfaces"][-1]["targets"] == []
+    summary = get_telemetry_summary()
+    assert summary["surfaced_total"] == 1
+    assert summary["measurable_total"] == 0
+    assert summary["unmeasurable_total"] == 1
+
+
+def test_non_cache_jarvis_home_and_cache_prefix_sibling_remain_measurable(monkeypatch):
+    """Filteret rammer kun cache-mappen selv — ikke config/state eller søstermapper."""
+    monkeypatch.setenv("HOME", "/home/x")
+    keep = [
+        "/home/x/.jarvis-v2/config/runtime.json",
+        "/home/x/.jarvis-v2/cache-backup/file.txt",
+        "~/.jarvis-v2/cache/../config/other.json",
+    ]
+    record_surface(
+        failed_verify_count=0,
+        unverified_count=1,
+        mutation_count=1,
+        verify_count=0,
+        targets=keep + ["/home/x/.jarvis-v2/cache/base-check"],
+    )
+    assert vgt._load()["surfaces"][-1]["targets"] == sorted([
+        "/home/x/.jarvis-v2/cache-backup/file.txt",
+        "/home/x/.jarvis-v2/config/other.json",
+        "/home/x/.jarvis-v2/config/runtime.json",
+    ])
+    summary = get_telemetry_summary()
+    assert summary["measurable_total"] == 1
+    assert summary["unmeasurable_total"] == 0
+
+
+def test_custom_jarvis_home_cache_is_not_recorded(monkeypatch):
+    monkeypatch.setenv("JARVIS_HOME", "/srv/jarvis-runtime")
+    record_surface(
+        failed_verify_count=0,
+        unverified_count=1,
+        mutation_count=1,
+        verify_count=0,
+        targets=["/srv/jarvis-runtime/cache/ui-kand-merge"],
+    )
+    assert vgt._load()["surfaces"][-1]["targets"] == []
+    summary = get_telemetry_summary()
+    assert summary["measurable_total"] == 0
+    assert summary["unmeasurable_total"] == 1
 
 
 def test_tilde_target_is_normalised(monkeypatch):

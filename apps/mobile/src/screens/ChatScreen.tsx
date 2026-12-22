@@ -45,6 +45,7 @@ import { TilbagespolBanner } from '../components/TilbagespolBanner'
 import { GenoptagelsesBanner } from '../components/GenoptagelsesBanner'
 import { KodeLaastBanner } from '../components/KodeLaastBanner'
 import { erKodeLaast } from '../lib/kodeLaast'
+import { erLevendeAfloest } from '../lib/levendeAfloest'
 import { useNyeBeskeder } from '../lib/useNyeBeskeder'
 import { useRoutineUpdates } from '../lib/useRoutineUpdates'
 import { useVisning, type Visning } from '../lib/visning'
@@ -959,7 +960,7 @@ export function ChatScreen({
               outputTokens={stream.state.usage.output}
               topInset={topInset}
               messages={sessions.messages}
-              blocks={withoutPauseAsk(visibleStreamBlocks(stream.state)) ?? []}
+              blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(visibleStreamBlocks(stream.state)) ?? [])}
               // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):
               // serverens «kører»-svar dækker også runnets EFTERSLÆB —
               // `/active-runs` melder først færdig når `mark_done` er kørt til

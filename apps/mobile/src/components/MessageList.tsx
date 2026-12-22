@@ -638,7 +638,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   // Under et fold styrer fold-koden selv skærmens position; så er MVCP slået fra, ellers kompenseres der to gange.
   const [mvcpPause, setMvcpPause] = useState(false)
   const bundFoelger = useBundFoelger(
-    useCallback((animeret: boolean) => { flatRef.current?.scrollToOffset({ offset: 0, animated: animeret }) }, []),
+    useCallback((offset: number, animeret: boolean) => { flatRef.current?.scrollToOffset({ offset, animated: animeret }) }, []),
     reduced,
   )
   const nulstilFoelger = bundFoelger.nulstil
@@ -1140,7 +1140,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
 
   useImperativeHandle(ref, () => ({
     jumpTop: () => flatRef.current?.scrollToEnd({ animated: true }),
-    jumpBottom: () => flatRef.current?.scrollToOffset({ offset: 0, animated: true }),
+    // Glid fra den kendte position (som desks pin-start) — ikke den native rulning, der tog ~400 px på tre billeder.
+    jumpBottom: () => bundFoelger.glidFra(scrollTopRef.current),
     jumpOlderUser: () => {
       const i = nextUserRow(userFlags, visibleRef.current, 1)
       if (i != null) flatRef.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0 })

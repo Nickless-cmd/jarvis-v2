@@ -230,7 +230,7 @@ export function ChatScreen({
     const t = setInterval(hent, arbejder ? 4_000 : 15_000)
     return () => { stoppet = true; clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, arbejder])
+  }, [config, arbejder, sessions.activeId])
 
   const aktivTitel = (sessions.sessions ?? []).find((x) => x.id === sessions.activeId)?.title || ''
   useEffect(() => {
@@ -928,7 +928,17 @@ export function ChatScreen({
     sessions.messages,
     stream.state.status === 'working' ? visibleStreamBlocks(stream.state) : [],
   )
-  const hasCard = canRetry || Boolean(stream.approval && config) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
+  // 22/12-2026: En tool-godkendelse blokerer den stream den kom fra — kun dens
+  // egen samtale maa tegne kortet (samme regel som desk's GodkendelsesKort).
+  // `opsamlVentende` samler stadig ejerens kort paa tvaers af samtaler, saa det
+  // staar klar i det oejeblik han aabner samtalen — men det lander ikke laengere
+  // i en fremmed samtale. Mangler `sessionId` (aeldre event uden feltet), vises
+  // kortet som hidtil.
+  const synligApproval =
+    stream.approval && config && (!stream.approval.sessionId || stream.approval.sessionId === sessions.activeId)
+      ? stream.approval
+      : null
+  const hasCard = canRetry || Boolean(synligApproval) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
   return (
     <View style={styles.root}>
@@ -1069,9 +1079,9 @@ export function ChatScreen({
             />
           )
         ) : null}
-        {stream.approval && config ? (
+        {synligApproval && config ? (
           <ApprovalCard
-            approval={stream.approval}
+            approval={synligApproval}
             onApprove={() => void stream.approve(config)}
             onDeny={() => void stream.deny(config)}
           />
@@ -1455,7 +1465,7 @@ export function ChatScreen({
         problem={voice.problem}
         interrupt={voice.interrupt}
         workingStep={stream.state.workingStep}
-        approval={stream.approval && config ? stream.approval : null}
+        approval={synligApproval}
         onApprove={config ? () => void stream.approve(config) : undefined}
         onDeny={config ? () => void stream.deny(config) : undefined}
         startListening={voice.startListening}

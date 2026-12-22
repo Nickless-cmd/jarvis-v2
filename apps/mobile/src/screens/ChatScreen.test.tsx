@@ -25,6 +25,7 @@ type MockStream = {
     tool: string
     message: string
     detail?: string
+    sessionId?: string
   }
   streamError: null | StreamErrorInfo
   clearError: () => void
@@ -272,6 +273,43 @@ it('renders approval requests and forwards explicit decisions', async () => {
 
   expect(mockApprove).toHaveBeenCalledWith(config)
   expect(mockDeny).toHaveBeenCalledWith(config)
+})
+
+// ── Session-gate paa tool-godkendelseskortet (22/12-2026) ──────────────────
+//
+// `opsamlVentende` samler ejerens ventende kort paa tvaers af samtaler, saa
+// det staar klar naar han skifter samtale. Men en tool-godkendelse fra én
+// samtale maa IKKE tegnes i en anden samtale.
+it('skjuler et godkendelseskort der tilhoerer en ANDEN samtale', async () => {
+  mockStream = {
+    ...mockStream,
+    state: { status: 'idle', blocks: [] },
+    approval: {
+      approvalId: 'approval-fremmed',
+      tool: 'shell',
+      message: 'Tillad i anden samtale?',
+      sessionId: 'session-2'
+    }
+  }
+
+  const screen = await render(<ChatScreen />)
+  expect(screen.queryByText('Tillad i anden samtale?')).toBeNull()
+})
+
+it('viser et godkendelseskort der tilhoerer den AABNE samtale', async () => {
+  mockStream = {
+    ...mockStream,
+    state: { status: 'idle', blocks: [] },
+    approval: {
+      approvalId: 'approval-egen',
+      tool: 'shell',
+      message: 'Tillad i denne samtale?',
+      sessionId: 'session-1'
+    }
+  }
+
+  const screen = await render(<ChatScreen />)
+  await waitFor(() => expect(screen.getByText('Tillad i denne samtale?')).toBeTruthy())
 })
 
 it('viser et ubesvaret pause_and_ask over skrivefeltet og sender valget', async () => {

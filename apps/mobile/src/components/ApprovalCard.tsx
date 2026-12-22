@@ -9,6 +9,10 @@ export interface ApprovalViewModel {
   tool: string
   message: string
   detail?: string
+  /** Samtalen godkendelsen hoerer til (22/12-2026). ChatScreen gater kortet
+   *  paa aktiv samtale, saa en tool-godkendelse fra én samtale ikke lander i
+   *  en anden. */
+  sessionId?: string
 }
 
 // Kortets indhold får et loft, så knapperne aldrig kan skubbes ud af skærmen.

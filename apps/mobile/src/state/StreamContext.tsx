@@ -276,12 +276,17 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         // banneret. setReconnecting(false) er en no-op hvis allerede false.)
         setReconnecting(false)
         if (event.type === 'system_event' && event.kind === 'approval_request') {
+          const eventSid = typeof event.payload.session_id === 'string' ? event.payload.session_id : ''
           setApproval({
             approvalId: String(event.payload.approval_id ?? ''),
             tool: String(event.payload.tool ?? ''),
             message: String(event.payload.message ?? 'Jarvis beder om tilladelse.'),
             detail:
-              typeof event.payload.detail === 'string' ? event.payload.detail : undefined
+              typeof event.payload.detail === 'string' ? event.payload.detail : undefined,
+            // 22/12-2026: serverens egen session_id vinder over send-sessionen,
+            // praecis som i desk's StreamContext — saa kortet bindes til runnets
+            // sandhed og kan gates til sin egen samtale i ChatScreen.
+            sessionId: eventSid || sessionId || ejerRef.current || undefined
           })
         } else if (event.type === 'system_event' && event.kind === 'error') {
           // Unified fejl-system: backendens envelope → struktureret bruger-fejl.
@@ -352,24 +357,32 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       approval,
-      /** Saml et ventende kort op — uanset hvilken samtale det hører til.
+      /** Saml et ventende kort op på tværs af samtaler — og bevar dets
+       *  `sessionId`, så kun den tilhørende samtale tegner det (22/12-2026).
        *
        *  Kortet kom før KUN ud af streamen, så det fandtes udelukkende på den
        *  enhed der tilfældigvis streamede kørslen. Bjørn 20/9-2026: «jeg måtte
        *  tænde testtelefonen for at få det kort som hverken desk eller min egen
        *  mobil viste». Testtelefonen var hægtet på samtalen; hans egen var ikke.
        *
-       *  Har vi allerede et kort, rører vi det ikke: det er dét han står med. */
+       *  Vi beholder et allerede holdt kort med samme `approvalId` (stream-kortet
+       *  bærer den fulde detalje), men skifter hvis serveren melder et andet
+       *  ventende kort — så et skjult kort fra en anden samtale ikke blokerer
+       *  et nyt kort for den åbne samtale. */
       opsamlVentende: async (config: ApiConfig) => {
-        if (approval) return
         const k = await hentVentendeGodkendelse(config)
         if (!k) return
-        setApproval({
-          approvalId: k.approvalId,
-          tool: k.tool,
-          message: 'Jarvis beder om tilladelse.',
-          detail: k.detail || undefined,
-        })
+        setApproval((prev) => (
+          prev && prev.approvalId === k.approvalId
+            ? prev
+            : {
+                approvalId: k.approvalId,
+                tool: k.tool,
+                message: 'Jarvis beder om tilladelse.',
+                detail: k.detail || undefined,
+                sessionId: k.sessionId || undefined,
+              }
+        ))
       },
       lastError,
       streamError,
@@ -545,12 +558,15 @@ export function StreamProvider({ children }: { children: ReactNode }) {
           onEvent: (event) => {
             if (!erAktuel() || skip) return
             if (event.type === 'system_event' && event.kind === 'approval_request') {
+              const eventSid = typeof event.payload.session_id === 'string' ? event.payload.session_id : ''
               setApproval({
                 approvalId: String(event.payload.approval_id ?? ''),
                 tool: String(event.payload.tool ?? ''),
                 message: String(event.payload.message ?? 'Jarvis beder om tilladelse.'),
                 detail:
-                  typeof event.payload.detail === 'string' ? event.payload.detail : undefined
+                  typeof event.payload.detail === 'string' ? event.payload.detail : undefined,
+                // 22/12-2026: serverens egen session_id vinder over fulgt session.
+                sessionId: eventSid || sessionId || undefined
               })
             }
             updateState((prev) => streamReducer(prev, event))

@@ -38,7 +38,9 @@ def test_hollow_promise_is_still_detected_on_the_forced_finalize_round():
     assert "_is_last_round" in block and "is_hollow_promise(" in block
     # Ingen puf (der er ingen runde tilbage) — men runnet skal markeres,
     # udfaldet persisteres og svaret sige det aerligt.
-    assert "_run_degenerated = True" in block
+    # 8/12-2026 (46edda92d): `_run_degenerated = True` blev erstattet af
+    # `RunTrustEvidence` (`_run_trust.mark("pending_tool_intent")`).
+    assert '_run_trust.mark("pending_tool_intent")' in block
     assert '_agentic_loop_exit_reason = "pending-tool-intent"' in block
     assert "note_detected" in block
     # 3/10-2026: selve note-TEKSTEN bor nu i `visible_run_guard_notices`, fordi

@@ -8,11 +8,14 @@ Used by core.services.semantic_memory for cross-surface recall.
 """
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
 from core.runtime.db import connect
+
+logger = logging.getLogger(__name__)
 
 
 def _ensure_memory_embeddings_table(conn: sqlite3.Connection) -> None:
@@ -101,6 +104,29 @@ def delete_embedding(source_table: str, source_id: str) -> None:
         conn.commit()
 
 
+def _scope_ids(user_id: str) -> tuple[str, ...]:
+    """Alle lagrede principaler for én konto — kanonisk id OG dets eksterne login.
+
+    Maalt 22/12-2026: `require_private_scope()` returnerer det kanoniske id
+    (cec46ec0…) mens 368.618 raekker i private_brain_records stadig staar paa
+    Discord-id'et (1246415163603816499). Filtret matchede derfor nul raekker.
+    Samme moenster som db_sensory._scope_ids: resolve foerst, derefter aliases
+    paa det kanoniske — en ulæselig kaede maa aldrig gøre soegningen bredere
+    end den ene identitet vi faktisk har.
+    """
+    try:
+        from core.services.routine_migration import (
+            canonical_identity_aliases,
+            resolve_canonical_identity,
+        )
+
+        canonical = resolve_canonical_identity(user_id) or user_id
+        return canonical_identity_aliases(canonical) or (canonical,)
+    except Exception:
+        logger.debug("db_embeddings: alias-opslag fejlede for user_id", exc_info=True)
+        return (user_id,)
+
+
 def _embedding_filter(
     *,
     modalities: list[str] | None,
@@ -121,6 +147,8 @@ def _embedding_filter(
         where.append(f"source_table IN ({placeholders})")
         params.extend(source_tables)
     if user_id:
+        ids = _scope_ids(user_id)
+        id_placeholders = ",".join("?" for _ in ids)
         requested = set(source_tables or ())
         scoped: list[str] = []
         if "private_brain_records" in requested:
@@ -130,16 +158,16 @@ def _embedding_filter(
                 "(source_table='private_brain_records' AND EXISTS ("
                 "SELECT 1 FROM private_brain_records p "
                 "WHERE p.record_id=memory_embeddings.source_id "
-                f"AND p.user_id=? AND p.status IN ({placeholders})))"
+                f"AND p.user_id IN ({id_placeholders}) AND p.status IN ({placeholders})))"
             )
-            params.extend([user_id, *statuses])
+            params.extend([*ids, *statuses])
         if "sensory_memories" in requested:
             scoped.append(
                 "(source_table='sensory_memories' AND EXISTS ("
                 "SELECT 1 FROM sensory_memories s "
-                "WHERE s.id=memory_embeddings.source_id AND s.user_id=?))"
+                f"WHERE s.id=memory_embeddings.source_id AND s.user_id IN ({id_placeholders})))"
             )
-            params.append(user_id)
+            params.extend(ids)
         # A scoped private query never admits an unregistered source by accident.
         where.append(f"({' OR '.join(scoped)})" if scoped else "0")
     return (f"WHERE {' AND '.join(where)}" if where else ""), params

@@ -39,6 +39,40 @@ logger = logging.getLogger(__name__)
 
 _EMBED_MODEL = "nomic-embed-text"
 _MODEL_VERSION = f"ollama/{_EMBED_MODEL}/v1"
+#: 2026-12-22: memory_embeddings-fladen kan skifte til OpenAI `text-embedding-3-large`
+#: (3072-dim) via runtime-key `memory_embed_provider=openai`. Uden nøglen er alt
+#: uændret nomic (768-dim). `_embed_ollama`/`_embed_ollama_batch` er delt med
+#: experience_episodes' chroma-collection og MEMORY.md-linjecachen, som begge
+#: forudsætter 768-dim — derfor skifter kun denne flades egne kald.
+_MEMORY_OPENAI_MODEL = "text-embedding-3-large"
+_MEMORY_OPENAI_VERSION = f"openai/{_MEMORY_OPENAI_MODEL}/v1"
+
+
+def _memory_embed_provider() -> str:
+    """Hvilken embedder memory_embeddings-fladen bruger. Tom → nomic."""
+    try:
+        from core.runtime.secrets import read_runtime_key
+        return str(read_runtime_key("memory_embed_provider") or "").strip().lower()
+    except Exception as exc:
+        logger.debug(
+            "semantic_memory: kunne ikke laese memory_embed_provider (%s) → nomic", exc
+        )
+        return ""
+
+
+def _memory_model_version() -> str:
+    return _MEMORY_OPENAI_VERSION if _memory_embed_provider() == "openai" else _MODEL_VERSION
+
+
+def _memory_embed_text(text: str) -> np.ndarray | None:
+    """Embed til memory_embeddings-fladen. OpenAI når provider=openai, ellers nomic."""
+    if _memory_embed_provider() != "openai":
+        return _embed_ollama(text)
+    from core.services.brain_embeddings import _openai_embed_texts
+    v = _openai_embed_texts([text])[0]
+    if float(np.linalg.norm(v)) <= 0.0:
+        return None  # zero-vektor = fejlet kald; gem den ikke som en gyldig vektor
+    return v
 #: Raekker pr. blok i search(). 2048 x 768 x 4 B = 6 MB pr. blok i stedet for en matrix paa
 #: hele tabellen (109.549 raekker = 336 MB, MAALT 21/12-2026).
 _SEARCH_BATCH_ROWS = 2048
@@ -531,10 +565,10 @@ def index_memory(
 
     existing = get_embedding(source_table, source_id)
     if existing and existing.get("content_hash") == content_hash \
-            and existing.get("model_version") == _MODEL_VERSION:
+            and existing.get("model_version") == _memory_model_version():
         return True
 
-    vec = _embed_ollama(text)
+    vec = _memory_embed_text(text)
     if vec is None:
         return False
 
@@ -544,7 +578,7 @@ def index_memory(
         modality=modality,
         content_hash=content_hash,
         embedding_bytes=_encode_vector(vec),
-        model_version=_MODEL_VERSION,
+        model_version=_memory_model_version(),
     )
     return True
 
@@ -584,7 +618,7 @@ def search(
         if not first:
             return []
 
-        q_vec = _embed_ollama(q)
+        q_vec = _memory_embed_text(q)
         if q_vec is None:
             return []
         dim = int(q_vec.shape[0])
@@ -776,7 +810,7 @@ def get_stats() -> dict[str, Any]:
     return {
         "total_embeddings": total,
         "by_source_table": by_table,
-        "model_version": _MODEL_VERSION,
+        "model_version": _memory_model_version(),
     }
 
 

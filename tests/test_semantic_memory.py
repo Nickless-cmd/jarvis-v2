@@ -63,10 +63,18 @@ def _fake_embed_fail(_text: str) -> np.ndarray | None:
 
 @pytest.fixture(autouse=True)
 def _patch_embed():
-    """Always mock Ollama so tests run offline."""
+    """Always mock Ollama so tests run offline.
+
+    Provider-switchen tvinges til nomic: uden den arver testene den rigtige
+    runtime-key `memory_embed_provider=openai` og forsøger at nå
+    api.openai.com, som test-vagten blokerer.
+    """
     with patch(
         "core.services.semantic_memory._embed_ollama",
         side_effect=_fake_embed,
+    ), patch(
+        "core.services.semantic_memory._memory_embed_provider",
+        return_value="",
     ):
         yield
 

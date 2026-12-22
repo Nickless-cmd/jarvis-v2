@@ -1053,7 +1053,14 @@ def _observe_verification_decision(*, passed: bool, failed: int, unverified: int
         pass
 
 
-def verification_gate_section(*, record: bool = False) -> str | None:
+def verification_gate_section(
+    *,
+    record: bool = False,
+    actor: str | None = None,
+    session_id: str | None = None,
+    origin: str | None = None,
+    run_id: str | None = None,
+) -> str | None:
     """Format gate signals as a prompt-awareness section, or None.
 
     Uses "effective" unverified count (no strict verify AND no light readback)
@@ -1101,9 +1108,13 @@ def verification_gate_section(*, record: bool = False) -> str | None:
                 mutation_count=int(result.get("mutation_count") or 0),
                 verify_count=int(result.get("strict_verify_count") or 0),
                 targets=result.get("warned_targets") or [],
+                actor=actor,
+                session_id=session_id,
+                origin=origin,
+                run_id=run_id,
             )
-        except Exception:
-            pass
+        except Exception as exc:  # telemetri-fejl må aldrig blokere prompt-sektionen
+            logger.debug("verification_gate: record_surface fejlede: %s", exc)
 
     lines: list[str] = []
     if failed:

@@ -10,6 +10,7 @@ from __future__ import annotations
 def pump_first_pass(
     run, *, controller, tool_scope: str, loop, queue, sentinel, stream_fn=None,
 ) -> None:
+    from core.identity.workspace_context import reset_context, set_session_id
     from core.services.run_autonomy_context import (
         set_autonomous, set_run_identity, set_user_present,
     )
@@ -22,6 +23,9 @@ def pump_first_pass(
 
     set_run_identity(str(run.run_id or ""), str(getattr(run, "origin", "") or ""))
     set_autonomous(bool(getattr(run, "autonomous", False)))
+    session_token = None
+    if getattr(run, "session_id", None):
+        session_token = set_session_id(str(run.session_id))
     # Samme tilstedeværelse som hovedkørslen (19/10-2026): uden den ville
     # første-pass-pumpen sammensætte prompten med det autonome katalog, mens
     # resten af turen havde det fulde sæt — to svar på ét spørgsmål.
@@ -61,6 +65,8 @@ def pump_first_pass(
         set_run_identity("", "")
         set_autonomous(False)
         set_user_present(False)
+        if session_token is not None:
+            reset_context(session_token)
         if local_exec_token is not None:
             reset_local_exec(local_exec_token)
         if scope_token is not None:

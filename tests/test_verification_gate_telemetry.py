@@ -198,8 +198,200 @@ class TestRecordSurface:
         )
         data = _fake_state_store["r2_verification_gate_telemetry"]
         assert len(data["surfaces"]) == 2
-        data = _fake_state_store["r2_verification_gate_telemetry"]
-        assert len(data["surfaces"]) == 2
+
+
+class TestSurfaceAttribution:
+    """Surface-rækker stempler actor/session_id/origin/run_id til per-agent audit."""
+
+    def test_unbound_context_stamps_honest_unknown_defaults(self, _fake_state_store):
+        record_surface(
+            failed_verify_count=0, unverified_count=1, mutation_count=1,
+            verify_count=0, targets=[_T],
+        )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "unknown"
+        assert s["session_id"] == ""
+        assert s["origin"] == ""
+        assert s["run_id"] == ""
+
+    def test_explicit_attribution_fields_are_persisted(self, _fake_state_store):
+        record_surface(
+            failed_verify_count=0, unverified_count=1, mutation_count=1,
+            verify_count=0, targets=[_T],
+            actor="agent:executor-1",
+            session_id="chat-5896c749",
+            origin="delegated",
+            run_id="visible-0cace30f37bb",
+        )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "agent:executor-1"
+        assert s["session_id"] == "chat-5896c749"
+        assert s["origin"] == "delegated"
+        assert s["run_id"] == "visible-0cace30f37bb"
+
+    def test_derives_visible_jarvis_from_run_and_session_context(self, _fake_state_store):
+        from core.identity.workspace_context import reset_context, set_session_id
+        from core.services.run_autonomy_context import run_identity_scope
+
+        tok = set_session_id("chat-5896c749")
+        try:
+            with run_identity_scope("visible-0cace30f37bb", "interactive"):
+                record_surface(
+                    failed_verify_count=0, unverified_count=2, mutation_count=2,
+                    verify_count=0, targets=[_T],
+                )
+        finally:
+            reset_context(tok)
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "visible_jarvis"
+        assert s["session_id"] == "chat-5896c749"
+        assert s["origin"] == "interactive"
+        assert s["run_id"] == "visible-0cace30f37bb"
+
+    def test_derives_visible_origin_fallback_when_run_origin_empty(self, _fake_state_store):
+        from core.identity.workspace_context import reset_context, set_session_id
+        from core.services.run_autonomy_context import run_identity_scope
+
+        tok = set_session_id("chat-5896c749")
+        try:
+            with run_identity_scope("visible-0cace30f37bb", ""):
+                record_surface(
+                    failed_verify_count=0, unverified_count=1, mutation_count=1,
+                    verify_count=0, targets=[_T],
+                )
+        finally:
+            reset_context(tok)
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "visible_jarvis"
+        assert s["session_id"] == "chat-5896c749"
+        assert s["origin"] == "visible"
+        assert s["run_id"] == "visible-0cace30f37bb"
+
+    def test_derives_child_agent_identity_and_session(self, _fake_state_store):
+        from core.services.child_authority import AgentIdentity, agent_identity_scope
+        from core.services.run_autonomy_context import run_identity_scope
+
+        ident = AgentIdentity(agent_id="agent-abc", session_id="chat-agent-1")
+        with agent_identity_scope(ident), run_identity_scope("agent-run-9", "agent"):
+            record_surface(
+                failed_verify_count=0, unverified_count=1, mutation_count=1,
+                verify_count=0, targets=[_T],
+            )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "agent:agent-abc"
+        assert s["session_id"] == "chat-agent-1"
+        assert s["origin"] == "agent"
+        assert s["run_id"] == "agent-run-9"
+
+    def test_derives_external_eventbus_actor(self, _fake_state_store):
+        from core.eventbus.context import with_actor_context
+
+        with with_actor_context({"kind": "events", "principal_id": "nexus-1"}):
+            record_surface(
+                failed_verify_count=1, unverified_count=0, mutation_count=1,
+                verify_count=1, targets=[_T],
+            )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "events:nexus-1"
+        assert s["origin"] == "events"
+        assert s["session_id"] == ""
+        assert s["run_id"] == ""
+
+    def test_derives_autonomous_jarvis_actor(self, _fake_state_store):
+        from core.identity.workspace_context import reset_context, set_session_id
+        from core.services.run_autonomy_context import (
+            reset_autonomous,
+            run_identity_scope,
+            set_autonomous,
+        )
+
+        auto_tok = set_autonomous(True)
+        sess_tok = set_session_id("chat-52d75bf")
+        try:
+            with run_identity_scope("autonomous-deadbeef", "wakeup"):
+                record_surface(
+                    failed_verify_count=0, unverified_count=1, mutation_count=1,
+                    verify_count=0, targets=[_T],
+                )
+        finally:
+            reset_context(sess_tok)
+            reset_autonomous(auto_tok)
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "autonomous_jarvis"
+        assert s["session_id"] == "chat-52d75bf"
+        assert s["origin"] == "wakeup"
+        assert s["run_id"] == "autonomous-deadbeef"
+
+    def test_derives_prewarm_attribution(self, _fake_state_store, monkeypatch):
+        import core.services.assembly_prewarm as apw
+
+        monkeypatch.setattr(apw, "is_prewarm_active", lambda: True)
+        record_surface(
+            failed_verify_count=0, unverified_count=1, mutation_count=1,
+            verify_count=0, targets=[_T],
+        )
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "prewarm"
+        assert s["session_id"] == "__prewarm__"
+        assert s["origin"] == "prewarm"
+        assert s["run_id"] == ""
+
+    def test_explicit_args_override_runtime_context(self, _fake_state_store):
+        from core.identity.workspace_context import reset_context, set_session_id
+        from core.services.run_autonomy_context import run_identity_scope
+
+        tok = set_session_id("chat-ctx")
+        try:
+            with run_identity_scope("visible-ctx", "interactive"):
+                record_surface(
+                    failed_verify_count=0, unverified_count=1, mutation_count=1,
+                    verify_count=0, targets=[_T],
+                    actor="agent:override",
+                    session_id="chat-explicit",
+                    origin="delegated",
+                    run_id="run-explicit",
+                )
+        finally:
+            reset_context(tok)
+        s = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert s["actor"] == "agent:override"
+        assert s["session_id"] == "chat-explicit"
+        assert s["origin"] == "delegated"
+        assert s["run_id"] == "run-explicit"
+
+    def test_gate_section_stamps_attribution_without_changing_heed_matching(
+        self, _fake_state_store, monkeypatch
+    ):
+        from core.identity.workspace_context import reset_context, set_session_id
+        from core.services import verification_gate as vg
+        from core.services.run_autonomy_context import run_identity_scope
+        from core.tools.tool_call_telemetry import byg_completed_payload
+
+        skrivning = byg_completed_payload("write_file", "ok", {"path": _T}, {})
+        monkeypatch.setattr(vg, "_recent_events", lambda minutes=10: [{
+            "kind": "tool.completed",
+            "payload": skrivning,
+            "created_at": datetime.now(UTC).isoformat(),
+        }])
+        monkeypatch.setattr(vg, "_observe_verification_decision", lambda **k: None)
+
+        tok = set_session_id("chat-5896c749")
+        try:
+            with run_identity_scope("visible-0cace30f37bb", "interactive"):
+                assert vg.verification_gate_section(record=True)
+        finally:
+            reset_context(tok)
+
+        surface = _fake_state_store["r2_verification_gate_telemetry"]["surfaces"][0]
+        assert surface["actor"] == "visible_jarvis"
+        assert surface["session_id"] == "chat-5896c749"
+        assert surface["origin"] == "interactive"
+        assert surface["run_id"] == "visible-0cace30f37bb"
+
+        record_verify_event(tool="verify_file_contains", status="ok", target=_T)
+        summary = get_telemetry_summary()
+        assert summary["heeded_strict"] == 1
+        assert summary["heed_rate"] == 1.0
 
 
 # ── record_verify_event ─────────────────────────────────────────────────────

@@ -62,3 +62,29 @@ def test_yellow_passes_record_flag_from_ctx():
         proactivity_gate({"reasoning_tier": "fast"})
         proactivity_gate({"reasoning_tier": "fast", "record_surface": True})
     assert seen == [False, True]
+
+
+def test_yellow_forwards_optional_attribution_from_ctx():
+    seen: list[dict] = []
+
+    def _fake_section(**kw):
+        seen.append(kw)
+        return "Verification gate: 1 unverified mutation"
+
+    with patch("core.services.r2_5_blocking_gate.r2_5_block_section", return_value=None), \
+         patch("core.services.verification_gate.verification_gate_section", _fake_section):
+        proactivity_gate({
+            "reasoning_tier": "fast",
+            "record_surface": True,
+            "actor": "agent:a1",
+            "session_id": "chat-1",
+            "origin": "delegated",
+            "run_id": "visible-1",
+        })
+    assert seen == [{
+        "record": True,
+        "actor": "agent:a1",
+        "session_id": "chat-1",
+        "origin": "delegated",
+        "run_id": "visible-1",
+    }]

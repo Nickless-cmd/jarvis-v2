@@ -869,3 +869,16 @@ describe('snapshot-resync ved relay_gap og projection_omitted (44)', () => {
     expect(streamReducer(a, ev).snapshotResync).toEqual({ kilde: kind, taeller: 2 })
   })
 })
+
+// ── serverens fremdriftsramme (22/12-2026) ───────────────────────────────
+
+it('fremdriftsrammen «forbereder» er et livstegn, IKKE et vaerktoejskald', () => {
+  // MUTATION: fjern `er_vaerktoej: false` fra rammen → «forbereder» bliver en foreloebig
+  // vaerktoejsblok i traaden → fejler. Serveren sender flaget (core/services/stream_progress.py).
+  let s = initialStreamState()
+  s = streamReducer(s, workingStep({
+    action: 'forbereder', detail: 'Samler kontekst…', status: 'running', er_vaerktoej: false, elapsed_s: 3, step: undefined,
+  }) as never)
+  expect(foreloebige(s)).toHaveLength(0)
+  expect(s.workingStep).toBe('Samler kontekst…')
+})

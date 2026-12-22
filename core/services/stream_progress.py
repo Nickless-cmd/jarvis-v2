@@ -48,6 +48,10 @@ def progress_frame(elapsed_s: float) -> str:
         "action": PROGRESS_ACTION,
         "status": "running",
         "detail": PROGRESS_DETAILS[0],
+        # Mobil-reduceren (apps/mobile/src/lib/streamReducer.ts) tæller ellers enhver
+        # working_step med action != "thinking" som et ÆGTE værktøjskald og ville vise
+        # «forbereder» som et værktøjstrin. Serverens eget flag afgør det.
+        "er_vaerktoej": False,
         "elapsed_s": max(0, min(int(elapsed_s), _MAX_ELAPSED_S)),
     }
     data = {"type": "system_event", "kind": "working_step", "payload": payload}
@@ -68,6 +72,7 @@ def is_progress_payload(payload: Any) -> bool:
         and payload.get("status") == "running"
         and payload.get("detail") in PROGRESS_DETAILS
         and payload.get("tool_id") is None
+        and payload.get("er_vaerktoej") is False
         and isinstance(elapsed, int)
         and not isinstance(elapsed, bool)
         and 0 <= elapsed <= _MAX_ELAPSED_S

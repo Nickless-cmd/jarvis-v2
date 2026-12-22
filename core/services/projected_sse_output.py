@@ -110,7 +110,8 @@ def _project(frame: str, trusted_run_id: str = '', stream_capability: object = N
         if trusted_run_id and is_progress_payload(payload):
             safe = {'type': event, 'kind': 'working_step', 'payload': {
                 'action': payload['action'], 'status': 'running',
-                'detail': payload['detail'], 'elapsed_s': payload['elapsed_s']}}
+                'detail': payload['detail'], 'er_vaerktoej': False,
+                'elapsed_s': payload['elapsed_s']}}
     elif event == 'system_event' and value.get('kind') == 'flade_surface_release':
         # A replay frame cannot establish its own provenance.  Only a release
         # bound locally by the producer and translator to this authorised run

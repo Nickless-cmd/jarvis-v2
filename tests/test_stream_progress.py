@@ -187,7 +187,8 @@ def test_projektionen_slipper_en_ægte_fremdriftsramme_igennem():
     d = _ud(f)
     assert d == {"type": "system_event", "kind": "working_step",
                  "payload": {"action": "forbereder", "status": "running",
-                             "detail": sp.PROGRESS_DETAILS[0], "elapsed_s": 7}}
+                             "detail": sp.PROGRESS_DETAILS[0], "er_vaerktoej": False,
+                             "elapsed_s": 7}}
 
 
 def test_projektionen_slipper_ikke_noget_igennem_uden_betroet_run():
@@ -195,7 +196,7 @@ def test_projektionen_slipper_ikke_noget_igennem_uden_betroet_run():
 
 
 _GYLDIG = {"action": "forbereder", "status": "running",
-           "detail": "Samler kontekst…", "elapsed_s": 3}
+           "detail": "Samler kontekst…", "er_vaerktoej": False, "elapsed_s": 3}
 
 
 @pytest.mark.parametrize("aendring", [
@@ -209,6 +210,8 @@ _GYLDIG = {"action": "forbereder", "status": "running",
     {"elapsed_s": True},                              # bool er ikke et tal
     {"elapsed_s": -1},                                # negativt
     {"elapsed_s": None},                              # mangler
+    {"er_vaerktoej": True},                           # mobil ville vise den som et vaerktoejskald
+    {"er_vaerktoej": None},                           # flaget skal vaere eksplicit false
 ])
 def test_alle_andre_working_step_rammer_udelades_stadig(aendring):
     """Hver variant aendrer PRAECIS ét felt i en ellers gyldig ramme, saa kun den ene
@@ -223,9 +226,16 @@ def test_alle_andre_working_step_rammer_udelades_stadig(aendring):
 def test_ekstra_felter_i_fremdriftsrammen_fjernes():
     f = _frame("system_event", {"type": "system_event", "kind": "working_step", "payload": {
         "action": "forbereder", "status": "running", "detail": "Samler kontekst…",
+        "er_vaerktoej": False,
         "elapsed_s": 3, "hemmelighed": "sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx", "tool_id": None}})
     ud = _ud(f)
-    assert set(ud["payload"]) == {"action", "status", "detail", "elapsed_s"}
+    assert set(ud["payload"]) == {"action", "status", "detail", "er_vaerktoej", "elapsed_s"}
+
+
+def test_fremdriftsrammen_er_ikke_et_vaerktoejskald_for_mobil_reduceren():
+    """Mobil tæller enhver working_step med action != "thinking" som et vaerktoejskald,
+    medmindre serveren selv siger er_vaerktoej=false."""
+    assert _ud(sp.progress_frame(2))["payload"]["er_vaerktoej"] is False
 
 
 # --- ledning: relay-stien bruger wrapperen FOER projektionen -------------------------------

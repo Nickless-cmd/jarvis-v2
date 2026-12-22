@@ -2058,7 +2058,7 @@ Generated from source. 12716/22906 functions/methods documented (55%). The list 
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L750)
 - `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L732)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
-- `core/services/recall.py` :: `empty_message` (L299)
+- `core/services/recall.py` :: `empty_message` (L302)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.authoritative_count` (L49)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.conflict_count` (L57)

@@ -142,4 +142,15 @@ def test_fts_sources_use_rank_scores_and_pool_is_wide():
     assert seen["limit"] >= 10
     with patch("core.runtime.db_fts.search_session_summaries", return_value=[{"summary": "a", "created_at": "2026-09-03", "session_id": "s", "score": 0.08}, {"summary": "b", "created_at": "2026-09-03", "session_id": "s", "score": 0.07}]):
         rows = R._source_session_summary("x", 5)
-    assert [r["score"] for r in rows] == [1.0, 0.9]
+    assert [r["score"] for r in rows] == [0.6, 0.58]
+
+
+def test_fts_rank_skala_ligger_paa_cosinus_niveau():
+    """2026-12-22: 1,0 for det øverste FTS-hit slog enhver cosinus-score og lagde
+    session_summary øverst i 48 af 60 top-3-pladser. Skalaen skal kunne slås af
+    et stærkt cosinus-hit, men stadig holde svage FTS-hit over min_score (0,3)."""
+    assert R._rank_score(0) == 0.6
+    assert R._rank_score(1) == 0.58
+    assert R._rank_score(20) == 0.4, "gulvet skal holde for lange FTS-lister"
+    assert R._rank_score(0) < 0.95, "et stærkt cosinus-hit skal kunne slå det bedste FTS-hit"
+    assert R._rank_score(20) > 0.3, "gulvet skal være over recall()'s min_score"

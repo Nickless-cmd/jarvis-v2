@@ -124,12 +124,12 @@ _One recall path over every memory source (memory repair 2026-09-04, R5)._
 | function | `_source_private_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L145) |
 | function | `_source_sensory` | `(query, limit)` | — | [src](../../../core/services/recall.py#L170) |
 | function | `_rank_score` | `(index)` | FTS5 bm25() giver 0,05-0,09 efter 1/(1+|rank|) — aldrig konkurrencedygtig | [src](../../../core/services/recall.py#L188) |
-| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L195) |
-| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L209) |
-| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L225) |
-| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L255) |
-| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L299) |
-| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L303) |
+| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L198) |
+| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L212) |
+| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L228) |
+| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L258) |
+| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L302) |
+| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L306) |
 
 ## `core/services/recall_observability.py`
 _Scalar-only outcome telemetry for scoped recall._

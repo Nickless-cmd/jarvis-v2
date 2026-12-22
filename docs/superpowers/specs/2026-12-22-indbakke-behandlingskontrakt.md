@@ -1,260 +1,407 @@
-# Indbakkens behandlingskontrakt — revision og design
+# Indbakkens behandlingskontrakt — revision og design (rev. 2)
 
-Status: **forslag, intet bygget ud over et skrivebeskyttet revisionsværktøj.** 22/12-2026.
-Bygger på `2026-10-03-indbakke-som-kontrolflade-design.md` (Opgave 1-14) og
-`inbox-source-decision-contract.md`. Den spec er kontrakten for hvordan indbakken virker; dette dokument
-foreslår kun det der mangler **ovenpå den**.
+Status: **forslag; intet bygget ud over et skrivebeskyttet revisionsværktøj.** 22/12-2026.
+Bygger på `2026-10-03-indbakke-som-kontrolflade-design.md` (Opgave 1-14) og `inbox-source-decision-contract.md`.
+Den spec er kontrakten for hvordan indbakken virker; dette dokument foreslår kun det der mangler **ovenpå** den.
+Performance- og telemetriarbejde er holdt ude og ligger i `docs/notes/2026-12-22-api-performance-maaling.md`, så de to
+kan vurderes hver for sig.
 
-**Ingen masseafslutning.** Hver post i efterslæbet afgøres på sit eget bevis (afsnit 8, fase 5). Alder alene
-afslutter ingen forpligtelse.
+**Ingen masseafslutning.** Hver post afgøres på sit eget bevis (afsnit 8, fase 5). Alder alene afslutter ingen forpligtelse.
 
-## 0. Rettelser til min egen første revision
+## 0. Rettelser til mine egne tidligere konklusioner
 
-To påstande i min første, mundtlige revision var forkerte og er rettet her:
+1. «`kraever_handling` er 0 på alle poster, så gaten har intet at håndhæve.» **Forkert** — koden nulstiller flaget ved
+   afslutning. Eventbussen viser at gaten lever (afsnit 1.5).
+2. «Rutinerne leverer ikke til indbakken.» **Halvt forkert**: `routine_event` findes (8 siden oktober) men bærer
+   diagnostik, ikke resultatet.
+3. «123 poster er aldrig vist.» **Delvist uobserverbart.** `vist_at` bliver ikke længere stemplet af nogen (afsnit 1.2),
+   så «ikke vist» er kun en gyldig påstand for poster der kom *før* 21/12 kl. 11:25.
+4. «Autonome referater skrives både som chatbesked og som post.» **Forkert i dag.** Modulets docstring er forældet; koden
+   skriver kun posten (afsnit 1.6). 0 af 532 referater har en chatbesked med samme tekst.
 
-1. «`kraever_handling` er 0 på alle poster, så gaten har intet at håndhæve.» **Forkert.** Koden nulstiller
-   flaget når posten afsluttes (`db_inbox.py` ved hver `UPDATE … kraever_handling = 0`), så 0 i tabellen
-   beviser intet om fortiden. Eventbussen viser at kæden lever: 14 dage, `inbox_gate.blocked` 313,
-   `inbox_gate.reminded` 14, `inbox_gate.fail_open` 91, `inbox.afgjort` 249.
-2. «Rutinerne leverer ikke til indbakken.» **Halvt forkert.** `routine_event`-poster findes (8 siden oktober),
-   men bærer diagnostik/blokeringer, ikke resultatet. Resultatet går til `routine_deliveries`.
+## 1. Evidens
 
-## 1. Evidens — efterslæbet (226 åbne poster, produktionsdatabasen 22/12 ca. 22:00)
+Reproducér med `python scripts/inbox_backlog_audit.py` (skriver aldrig; `tests/test_inbox_backlog_audit.py`).
 
-Reproducér med `python scripts/inbox_backlog_audit.py` (skriver aldrig; tests i
-`tests/test_inbox_backlog_audit.py`).
+### 1.1 Udtømmende regnskab — 227 åbne poster (22/12 ca. 22:30)
 
-| kildetype | antal | klasse | ældste | bevis |
+| kildetype | antal | klasse | ældste | bundet i visningen? |
 |---|---:|---|---:|---|
-| `vaekning` (origin `agent-wake`) | 88 | **kilde terminal, post åben** | 34 t | alle 88 `agent_wait_contracts.status='fired'`; ingen `vist_at`, ingen claim |
-| `scheduled` | 13 | **kilde terminal, post åben** | 113 t | ingen række i `scheduled_tasks` (kilden findes ikke); indholdet er forældede «MÅL OOM igen»-opgaver fra 18/12 |
-| `nexus` | 65 | ikke vist | 119 t | eksterne ChatGPT-opfølgninger til Bjørn, delvis `high`; kilde-tilstand ukendt |
-| `nexus` | 2 | behandlet uden afslutning | 104 t | leveret/claimet til et run, aldrig afgjort |
-| `digest` | 23 | ikke vist | 34 t | autonome referater, alle med `session_id` |
-| `vaekning` (øvrige) | 17 | ikke vist | 400 t | bl.a. «Eftermiddagsmedicin: 50 mg ritalin» (18/12) og et gammelt selv-vækningsløfte (6/12) |
-| `worktree_decision` | 10 | ikke vist | 31 t | |
-| `genstart` | 4 | ikke vist | 406 t | |
-| `run_closure` | 2 | ikke vist | 48 t | |
-| `routine_event`, `wakeup` | 1+1 | ikke vist | 58 / 404 t | |
+| `vaekning` (origin `agent-wake`) | 88 | kilde terminal, post åben | 34 t | nej |
+| `scheduled` | 13 | kilde terminal, post åben | 114 t | nej |
+| `nexus` | 65 | ikke vist | 119 t | nej |
+| `nexus` | 2 | behandlet uden afslutning | 105 t | nej |
+| `digest` | 23 | ikke vist | 34 t | nej |
+| `vaekning` (øvrige) | 18 | ikke vist | 401 t | 6 bundne (3 tilladt, 3 afvist som `unbound`), 12 ubundne |
+| `worktree_decision` | 10 | ikke vist | 31 t | nej |
+| `genstart` | 4 | ikke vist | 406 t | nej |
+| `run_closure` | 2 | ikke vist | 48 t | nej |
+| `routine_event` | 1 | ikke vist | 58 t | nej |
+| `wakeup` | 1 | ikke vist | 405 t | nej |
 
-Tværgående fund på de 226: `vist_at` sat på **0**; `sidste_vaekning_at` og `sidste_paamindelse_at` på **0**; ingen
-`claim_token`/`admitted_run_id`; kun 2 har `leveret_til_run_id`. Ingen ligger som «vist uden stillingtagen».
+Regnskab (værktøjet kaster hvis det ikke går op): **227 = 101 kilde-terminal + 2 behandlet-uden-afslutning + 0
+vist-uden-stillingtagen + 124 ikke-vist.** Af de 124 er 53 **ikke observerbare** (poster oprettet efter at stemplingen
+forsvandt) og 71 observerbare. 221 af 227 er ubundne (`admission_state='unassigned'`).
 
-Hvad dette **beviser**: 101 af 226 har en terminal eller forsvundet kilde mens posten står åben (lukningen
-fra kilden mangler). 123 er aldrig kommet i en prompt.
+De små grupper post for post (så intet gemmer sig i en sum):
 
-Hvad det **ikke** beviser (og må måles før noget lukkes):
+* **`routine_event` (1):** `run_e0778089ef6c8f6f:routine_execution_failed`, 20/12 — en *rutinefejl* (RuntimeError, retry 0,
+  «health unknown»). Det er en forpligtelse, ikke støj.
+* **`wakeup` (1):** `wake-dc5e6c368f`, 6/12 — «Fuld suite er kørt. Læs rapporten … og giv Bjørn den fulde rapport».
+  Et uindfriet selv-løfte på 16 dage. **Samme forpligtelse står også som en åben `vaekning`-post** (400 t): dubleret i
+  to kildetyper uden at de kender hinanden.
+* **`run_closure` (2):** «Run autonomous-c efterlod 4 ucommittede filer …», «… tests/test_semantic_memory.py» — tekniske.
+* **`genstart` (4):** tre «tilbage»-kvitteringer (5/12, 22/12 ×2) og en «Genstart UDSKUDT» (14/12). Orientering.
+* **`worktree_decision` (10):** `asg-18e3a3d3…`, `asg-170b38e4…`, `asg-fcfb9944…`, `asg-bcd5ae07…`, `asg-882a8de0…`,
+  `asg-97500f40…`, `asg-db1a09b8…`, `asg-079aa349…`, `asg-0378325c…`, `asg-c88e66b8…` — 158-290 MB hver.
+  **De gater `bash`** (afsnit 1.5) og venter på «merged / afvist / gem».
 
-* *Hvorfor* de 123 aldrig blev vist. Visningen lukker fra uden for en request (scope-før-optælling,
-  `inbox_view_scope`), så jeg kan ikke bygge den offline. Kandidater: kilde-filtrering/autoritet, cap på 8 linjer
-  pr. sektion med ældste først (Opgave 10), at autonome runs slet ikke får sektionen
-  (`inbox_prompt_section` returnerer `None` når `is_autonomous()`), eller 3500-tegns-loftet.
-* Om de 88 fyrede agentvækninger faktisk blev behandlet af Jarvis. Der er svar i oprindelsessessionerne efter
-  `fired_at`, men det er for svagt (en levende session svarer altid). Kun `leveret_til_run_id`/receipts er bevis.
-* Hvorfor 3 af 30 rutinekørsler (7 dage) ingen levering har.
+### 1.2 Fase 0: hele kæden, autentificeret og scopet (22/12)
 
-Historisk lukning, som er relevant for princippet «alder alene»: 1.706 poster er lukket med grunden
-*«informerende post — vist og udsat efter 6 timer»*. Reglen tæller fra `vist_at` og rører aldrig en post der ikke er
-vist (Bjørn 21/10: «du kan sku da ikk bare feje dem uden og læse dem!»). Den er altså allerede i tråd med
-princippet for det der ikke er vist. Svagheden er den modsatte: en `digest` (autonomt referat) er **ikke**
-bare information — den er en formidlingsforpligtelse over for ejeren — men lukkes som `drop` efter 6 timer uden at
-en stillingtagen er registreret.
+Kørt som en rigtig ejer-tur i PWA'en (rolle `owner`, scope `cec46ec0…`, ny samtale `chat-cdb91e3b…`) og som en
+skrivebeskyttet offline-gentagelse med samme kontekst (`set_context(role='owner', session_id=…)`, `marker_vist` stubbet i
+den egen proces).
 
-Uafhængigt fund: `inbox.registreret` blev skrevet **978.813 gange på 14 dage** (≈70.000/dag). Det er en
-hændelsesflod, ikke trafik, og koster databaseskrivninger. Skal undersøges separat (fase 0).
+| Led | Resultat |
+|---|---|
+| Posten findes og er åben | 227 åbne |
+| **Eligibility** (`inbox_binding.decision_for_item(post, action='read')`) | **221 afvist som `unbound`**: ingen `binding`, `admission_state='unassigned'`. 3 bundne er tilladt, 3 bundne afvises alligevel som `unbound` |
+| Visningen (`inbox_view.byg_indbakke`, scope-før-optælling) | `status ok`, `completeness partial`, **0 poster** — selv om 227 er åbne |
+| Prompt-sektionen | «📥 DIN INDBAKKE — status: delvis … Kald `inbox` for aktuel visning». Ingen poster |
+| Modelkontekst (Jarvis' eget svar i turen) | «Jeg har ingen indbakke i konteksten lige nu … den ligger ikke i prompten denne tur» |
+| `vist_at` efter turen | **uændret** (2.524 stemplede rækker før og efter; seneste stempel 21/12 10:47 UTC) |
+| Registreret afgørelse | umulig: posten kan ikke ses, så den kan ikke afgøres |
+
+Kæden knækker to steder, uafhængigt af hinanden:
+
+1. **Producenterne binder ikke.** Kun wake-poster fra de verificerede adaptere har nogensinde haft binding (41 af 4.305 rækker: 7 `bound`, 34 `terminal`).
+   `nexus`, `digest`, `worktree_decision`, `scheduled`, `genstart`, `run_closure`, `routine_event` oprettes via
+   `registrer_kilde` uden binding og er derfor *usynlige for den scopede visning*. Det gælder også poster oprettet i dag.
+   `inbox_legacy_repair` (bind kun hvis kilden verificeres) findes men **har ingen kaldere uden for tests**.
+2. **«Vist» stemples ikke længere.** Unified inbox rev3 (`4352c412e`, merget 21/12 11:25) fjernede
+   `marker_vist(viste_ids, …)` fra prompt-sektionen og tilføjede testen `test_ingen_marker_vist_sideeffekt_ved_prompt_samling`
+   (prompt-samling skal være skrivebeskyttet). Intet kald erstattede det. `marker_vist` har nul kaldere; kun
+   `claim_high_for_run` (high/critical) stempler stadig. Stemplinger pr. dag: ~70 (8-20/12), 24 (21/12), 0 (22/12) mod
+   75-268 nye poster om dagen. Følgen: den 6-timers fejer der lukker *informerende* poster er gået i tomgang, så
+   `digest` (23) og `nexus` hober sig op.
+
+Gaten ser ikke det visningen ser: blokeringer efter merget rammer `worktree_decision`-poster med
+`admission_state='unassigned'` (8 + 8 åbne, 6 + 6 afsluttet af kilden, 1 + 1 `done`). **Jarvis kan blive nægtet `bash` på
+grund af poster han ikke kan se.**
+
+### 1.3 De 65 (+2) Nexus-poster, besked for besked
+
+Nexus-beskeder lever i `state_store['nexus_messages']` (2.300 poster) med egen livscyklus (`processing_status`,
+`read_by`, `acknowledged`, `processed_evidence`, `response_refs`). Indbakkeposten er et spejl med en kort labelled linje;
+selve teksten ligger i `output_sti`. Afsendere: `external:chatgpt` 48, `external:codex` 14, `external:muse` 3,
+`external:claude` 1, `external:gemini` 1. Prioritet: 40 normal, 25 high, 1 urgent, 1 low. Jarvis har svaret senere i
+tråden for 50 af 67.
+
+Nexus-tilstand for de 67 åbne spejlposter (alle `acknowledged`):
+
+| Nexus-side | antal | tolkning |
+|---|---:|---|
+| `processed` + evidens, **læst** af Jarvis | 45 | spejlet er forældet; kilden er afsluttet med evidens |
+| `processed` + evidens, **ulæst** (`read_status=unread`) | 10 | **mistænkelig**: behandlet uden læsning (batch-markering?) |
+| `pending`, læst af Jarvis | 4 | åben, men Jarvis har set den |
+| `pending`, **ikke læst** af Jarvis | 8 | åben og aldrig læst |
+| `pending`, i alt | 12 | `nxm_d44601673df94d99b13d`, `nxm_e0dbe00ae61b4cef9b14`, `nxm_3e2c6914f97b43cc93a2`, `nxm_be582ec8ec9b4f5ca5d3`, `nxm_14c1a30ffded4ff4a0cf`, `nxm_54777ea95f4a49f0a6fd`, `nxm_f20ef01852474dddbf93`, `nxm_175288f7a3d646819bc6`, `nxm_ef60b84ee7704140b659`, `nxm_6cb504953fad4470895f`, `nxm_411dc1820d0040dbb257`, `nxm_f713b2ad837e464d916e` |
+| processed men ulæst | 10 | `nxm_04120806e34e4a118ed7`, `nxm_45c373a763174cae9876`, `nxm_46081632cdc147bda4ac`, `nxm_f6003a9450334b56b4c2`, `nxm_3ce0efe5c8284b7f96dc`, `nxm_359b61edb5f7421a9556`, `nxm_2936c909c4d64dfc910f`, `nxm_40451e163e0e44728bcd`, `nxm_1fc16207f71b40ee9bd4`, `nxm_759a13fa8afc4f9bb80d` |
+| pending og ulæst | 8 | `nxm_e0dbe00ae61b4cef9b14`, `nxm_be582ec8ec9b4f5ca5d3`, `nxm_54777ea95f4a49f0a6fd`, `nxm_f20ef01852474dddbf93`, `nxm_175288f7a3d646819bc6`, `nxm_ef60b84ee7704140b659`, `nxm_6cb504953fad4470895f`, `nxm_411dc1820d0040dbb257` |
+
+De 12 `pending` er 2026-12-18 til 22/12 21:15 (10 normal, 2 high; chatgpt 6, codex 4, gemini 1, muse 1). Leveringssporet i
+Nexus er `delivery_status` (`stored` / `notification_queued`), ikke inbox-levering.
+
+Til sammenligning har den 6-timers fejer (aktiv indtil 21/12) lukket **561** Nexus-spejlposter: 389 behandlet+læst,
+81 pending+læst, 58 behandlet+ulæst, **33 pending og aldrig læst af Jarvis** (heraf 1 high). Spejlet lukkede, mens
+beskeden i Nexus stadig ventede. «Vist» betyder at den korte linje lå i prompten, ikke at brødteksten er læst.
+
+### 1.4 Efterslæbet fordelt på hvad vi *kan* sige
+
+| Spørgsmål | Svar |
+|---|---|
+| Kilden er terminal og posten åben | 101 (88 fyrede agentvækninger, 13 `scheduled` uden kilderække) |
+| Af de 88: rapporten leveret og kvitteret? | agent-outbox `acknowledged` for **81** af 87 tildelinger; **6** (`integration:appr-…`) står `claimed_by_model_step` — ikke afsluttet. Feed-ref kvitteret kun for 42 af 87 (45 ikke): **to sandhedskilder uenige** |
+| Hvem af de øvrige kunne være set | de 71 «ikke vist, observerbar» (oprettet før 21/12 11:25): 65 `nexus`, 3 `vaekning`, 1 hver `routine_event`, `run_closure`, `wakeup`, 2 `genstart`, … — de var ikke stemplet *mens stemplingen virkede* |
+| Vist uden stillingtagen | 0 (kan ikke måles efter 21/12) |
+
+### 1.5 Gate-blokeringer og afgørelser — korreleret pr. post (8/12-22/12)
+
+Eventbussen: `inbox_gate.blocked` 311, `inbox.afgjort` 248, `inbox_gate.reminded` 14, `inbox_gate.fail_open` 91.
+
+* De 311 blokeringer nævner **521 distinkte post-id'er** (op til 26 pr. blokering). **329 af dem har ingen række i
+  `inbox_items`** — det er agent-tildelinger (`asg-…`) fra agent-gaten (`ukvitteret_agent_fejl` 128,
+  `ukvitteret_agent_resultat` 14), ikke indbakkeposter. Værktøj: `bash` 264, `edit_file` 19, `wait_agents` 10.
+* Af de 192 med indbakkerække: **41 afgjort efter blokeringen** (median 18 s fra første blokering til afgørelse,
+  p90 20 s, max 79 s), **140 lukket af kilden** («kilden meldte exit 0»), 6 `drop` af fejeren, 1 `done`/«kvitteret»
+  uden event, **4 stadig åbne** (alle `worktree_decision`).
+* Differencen mellem 1.196 lukkede poster (tabellen: done 304 + drop 892) og 248 afgørelses-events er forklaret:
+  **988 lukninger uden event** = 869 `drop` af 6-timers-fejeren (nexus 450, digest 356, run_closure 33, vaekning 11,
+  afvist_run 10, worktree 9), 57 `done` («kilden ejer den»), 19 `done` («completed»), 8 `done` («kvitteret», nexus).
+  `inbox.afgjort` skrives kun for eksplicitte afgørelser, og den er altså ikke en tæller for lukninger.
+* **Korrelation pr. run er ikke mulig i dag:** hverken `inbox_gate.blocked` eller `inbox.afgjort` bærer `run_id`, og
+  `actor_json` er tom. Det er et krav i afsnit 7 (A10), ikke en antagelse.
+* `fail_open` (91) har ingen markering på posten; hændelsen findes kun på bussen.
+
+### 1.6 Autonome referater (`digest`) og 6-timers-reglen
+
+* Kun posten skrives (`autonomous_run_digest.registrer_kilde(kildetype='digest', expires_at=+7 d)`); koden er «tavs og
+  self-safe» (fejl logges på debug). Docstringen foroven siger fortsat «skrives direkte som en chat-besked» — forældet.
+* Af 532 referater siden 1/12 har **0** en chatbesked med samme tekst. Referatet når kun ejeren hvis Jarvis formidler det.
+* 509 lukket som `drop`/«informerende post — vist og udsat efter 6 timer», 23 åbne.
+  Typen står i `IKKE_GATENDE_KILDETYPER` og behandles som *informerende*. Der er ingen registreret stillingtagen til hvad
+  der blev integreret, handlet på eller formidlet.
+* Konklusion: et referat er en **formidlingsforpligtelse** og må ikke tælle som informerende.
+
+### 1.7 Hændelsesfloden `inbox.registreret`
+
+Målt (det er telemetri og ikke indbakkelogik; detaljer og tiltag står i performance-notatet):
+980.310 events i alt, **125.584 sidste døgn, 57 unikke poster, 125.538 (99,96 %) fra `worktree_decision`**; hver af de
+åbne worktree-poster re-registreres **15.728 gange i døgnet** (≈ hvert 5,5 s). Producenten er
+`agent_contract_service._surface_worktree_decisions`, kaldt uden drosling fra `supervise()` (kører i begge processer).
+Eventet skrives uanset om posten er ny. `events` har 2,02 mio. rækker.
 
 ## 2. Kortlægning — hvad der findes (genbruges)
 
-| Behov | Findes allerede | Sted |
+| Behov | Findes | Sted |
 |---|---|---|
 | Registrering, idempotens | `registrer_kilde` → `opret_eller_hent` på `(bruger_id, kilde_id)`; `payload_hash` | `inbox_state.py`, `db_inbox.py` |
 | Tilstande | `aaben`, `done`, `drop`, `afsluttet_af_kilde`, `afgjort`, `udloebet`; genåbning `genaabn_af_kilde` | `db_inbox.py` |
-| «Set» | `vist_at` stemples af `marker_vist` for præcis de poster prompten viste | `db_inbox.marker_vist` |
-| Claim/lease/binding | `admission_state` (`unassigned/bound/terminal`), `claim_token`, `claim_epoch`, `claim_expires_at`, `admitted_run_id`, `binding_json`, `source_*_ack` | `inbox_binding.py`, `db_inbox.py` |
-| Levering til run | `leveret_til_run_id`, `leveret_at`, `noter_leveret_til_run` | `db_inbox.py` |
-| Gatende post | `kraever_handling`, `bloker`; opgradering `kraev_laesning`; frist `expires_at` | `db_inbox.py`, `inbox_gate.py` |
-| To-trins gate | trin 1 påmindelse (`paamindelser`), trin 2 nægter mutation; fail-open ved DB-fejl | `inbox_gate.py` |
+| «Set» | `vist_at` via `marker_vist` (**ikke kaldt**); `claim_high_for_run` stempler high/critical | `db_inbox.py` |
+| Eligibility/binding | `binding_json`, `admission_state`, `decision_for_item(action='read')`, scope-før-optælling | `inbox_binding.py`, `inbox_view_scope.py` |
+| Legacy-binding | `inbox_legacy_repair` (binder kun med verificeret kilde, ellers `legacy_unbound:<hvorfor>`) — **ingen kaldere** | `inbox_legacy_repair.py` |
+| Claim/lease | `claim_token/epoch/expires_at`, `admitted_run_id`, `source_*_ack` | `db_inbox_admission.py` |
+| Gatende post | `kraever_handling`, `bloker`, `kraev_laesning`, frist 30 d (`_FRIST_DAGE`) | `db_inbox.py`, `inbox_gate.py` |
+| To-trins gate | påmindelse (`paamindelser`), nægt mutation, fail-open ved DB-fejl | `inbox_gate.py` |
 | Afgørelser | `done`/`drop` under durabel fence, `needs_reconcile` | `inbox_decisions.py` |
-| Vækning | `inbox_idle_waker`, `wake_gateway`, `sidste_vaekning_*`; kun verificerede Jarvis-poster | `inbox_idle_waker.py` |
-| Kilde-adaptere | rutiner, planlagte, tilbagevendende, påmindelser, agentresultater, agentvækninger, Nexus, selv-vækning, baggrundsjob, side-tasks, scout, task-continuation, living-executive, feedback | `core/services/*_inbox_adapter.py` |
-| Autonomt referat | `digest` → chat-besked i sidste aktive samtale **og** indbakkepost; pinger ikke | `autonomous_run_digest.py` |
-| Rutine-leveringshistorik | `routine_deliveries` (kanal `auto`/`desk`, 220 rækker) | `db_routines.py` |
-| Ejer-isolation, lineage | `bruger_id`, `verificeret_ejer`, `oprettende_run_id`, `inbox_binding` | |
-| Observerbarhed | `inbox.registreret`, `inbox.afgjort`, `inbox_gate.*`, MC-visning | `inbox_view*.py` |
+| Vækning | `inbox_idle_waker`, `wake_gateway` (stabil `vaek-<sag>`, status `deduped`), `self_wakeup`: `_MAX_PENDING=20`, `_MAX_PR_SAMTALE_PR_DOEGN=30`, `_MAX_DELAY_SECONDS=86400`, `booking_dedup.find_dublet` | `wake_gateway.py`, `self_wakeup.py` |
+| Adaptere | rutiner, planlagte, tilbagevendende, påmindelser, agentresultater, agentvækninger, Nexus, selv-vækning, baggrundsjob, side-tasks, scout, task-continuation, living-executive, feedback | `core/services/*_inbox_adapter.py` |
+| Rutine-leveringshistorik | `routine_deliveries` (`auto` 195, `desk` 25) | `db_routines.py` |
+| Agent-leverance | `agent_result_outbox.delivery_status` (acknowledged/claimed_by_model_step), `agent_feed_refs` | `agent_*` |
+| Nexus | `nexus_messages`: `read_by`, `processing_status`, `processed_evidence`, `acknowledged` | `nexus_inbox*.py`, `nexus_attention.py` |
+| Observerbarhed | `inbox.registreret/afgjort`, `inbox_gate.*`, MC-visning | `inbox_view*.py` |
 
-Låste beslutninger der gælder videre (fra den eksisterende spec): Opgave 8 (udløb som beregnet tilstand + fejer,
-kun for poster der kan gate), Opgave 9 (indholdsregel nedgraderer ved lukning), Opgave 10 (8 linjer pr. sektion,
-ældste først), Opgave 11 (30 dages læse-retention, ingen sletning), Opgave 13 (prosa-løfter er et navngivet fravalg).
-Og Bjørns regel 5/10-2026: indbakken siger «der er noget nyt» uden at dumpe indhold i chatten.
+Låste beslutninger der gælder videre: Opgave 8 (udløb som beregnet tilstand + fejer, kun for poster der kan gate),
+Opgave 9, Opgave 10 (8 linjer/sektion, ældste først), Opgave 11 (30 dages læse-retention), Opgave 13, og Bjørns regel
+5/10-2026: indbakken siger «der er noget nyt» uden at dumpe indhold i chatten.
 
 ## 3. Behandlingskontrakten
 
-### 3.1 Ingen nye tilstande, men et lukket ordforråd for *hvorfor*
+### 3.1 Synlighed før alt andet (ny, forudsætning for resten)
 
-Statusværdierne bevares. Nyt er et kontrolleret ordforråd i `afgjort_grund` (i dag fri tekst; «kvitteret» 1.068,
-«kilden meldte exit 0» 628, …), som en forpligtelses-post kun må lukkes med:
+Ingen lukkekode, gate eller udsættelse har nogen værdi for en post Jarvis ikke kan se. Derfor:
 
-| Kode (præfiks i `afgjort_grund`) | Betydning | Kræver bevis |
+* **Bind producenterne** (`nexus`, `digest`, `worktree_decision`, `scheduled`, `genstart`, `run_closure`, `routine_event`)
+  via den eksisterende binding-kontrakt, eller registrér dem som en *eksplicit* klasse der vises uden binding (ejeren
+  verificeres fra `bruger_id` + `verificeret_ejer`). Valget er et design-spørgsmål: binding giver authority-opslag ved
+  læsning, men en ren orienterende post har ingen kilde-authority at slå op.
+* **Kør `inbox_legacy_repair`** (binder kun med verificeret kilde; resten får synlig `legacy_unbound:<hvorfor>`).
+* **Stempl «vist» efter afsendelse, ikke under samling.** Prompt-samlingen forbliver skrivebeskyttet (rev3-testen
+  gælder). Samlingen *returnerer* hvilke post-id'er den lagde i prompten; run-pipelinen stempler dem når modelkaldet
+  faktisk er afsendt (samme øjeblik `claim_high_for_run` allerede gør det for high/critical).
+* **Gaten må ikke nægte på det visningen skjuler.** En gatende post skal være synlig for Jarvis, eller gaten
+  nøjes med trin 1 (påmindelse) indtil den er.
+
+### 3.2 Ingen nye tilstande, men et lukket ordforråd for *hvorfor*
+
+Statusværdierne bevares. En forpligtelses-post lukkes kun med en kode i `afgjort_grund` (i dag fri tekst):
+
+| Kode | Betydning | Bevis der kræves |
 |---|---|---|
-| `behandlet:<run_id>` | Jarvis har arbejdet på den | run-id der findes og tilhører ejeren |
-| `leveret:<ref>` | ejeren har fået indholdet | `routine_deliveries.delivery_id`, notifikations-id eller besked-id |
-| `erstattet_af:<post_id>` | en nyere post dækker den | post i samme `lineage` |
-| `irrelevant:<begrundelse>` | Jarvis har vurderet og begrundet | fritekst ≥ 20 tegn, gemmes |
-| `kilde_terminal:<kilde>=<tilstand>` | kilden er afsluttet/væk **og** intet krævede levering | kilde-opslag |
-| `semantisk_udloeb:<bevis>` | indholdet er forældet af en senere kendsgerning, ikke af tid | reference til det der gør den forældet |
+| `behandlet:<run_id>` | Jarvis har arbejdet på den | run der findes og tilhører ejeren |
+| `leveret:<ref>` | ejeren har fået indholdet | `routine_deliveries.delivery_id`, notifikations- eller besked-id |
+| `erstattet_af:<post_id>` | en nyere post dækker den | post i samme lineage |
+| `irrelevant:<begrundelse>` | Jarvis har vurderet og begrundet | ≥ 20 tegn, gemmes |
+| `kilde_afsluttet:<kilde>=<tilstand>` | kilden er afsluttet **og** forpligtelsen er opfyldt eller ophævet | se 3.3 |
+| `semantisk_udloeb:<bevis>` | indholdet er forældet af en senere kendsgerning, ikke af tid | reference til kendsgerningen |
 
-`udloebet` (tid) forbliver kun for poster der **ikke** bærer en leveringsforpligtelse (se 3.3).
+### 3.3 `kilde_afsluttet` — kun når kildens tilstand opfylder eller ophæver forpligtelsen
 
-### 3.2 Forpligtelsesklasser
+Terminal er ikke det samme som opfyldt. Pr. kildetype:
 
-Kildetypen afgør klassen, ikke et nyt felt: **informerende** (orientering, genstart-note), **forpligtende**
-(agentresultater, rutineleverancer, `digest`/referater, `nexus` til ejeren, påmindelser, `scheduled`, selv-vækning),
-**gatende** (`kraever_handling`/`bloker`). Kun *informerende* må lukkes af tid efter visning. Det er allerede
-reglen; ændringen er at `digest` og de øvrige forpligtende typer flyttes ud af «informerende».
+| Kilde | Terminal tilstand | Opfylder/ophæver forpligtelsen? | Bevis |
+|---|---|---|---|
+| agentvækning (`agent_wait_contracts`) | `fired` | **kun hvis** hver tildelings outbox er `acknowledged` (eller `resolved`) | `agent_result_outbox.delivery_status`; `claimed_by_model_step` = *ikke* afsluttet |
+| `scheduled` | ingen kilderække | ophæver kun hvis opgaven er `cancelled`/`done`; en række der **mangler** er uafklaret | `scheduled_tasks.status`; forældreløs = manuel afgørelse med `semantisk_udloeb` hvis indholdet er målt forældet |
+| Nexus | `processing_status='processed'` | kun hvis `processed_evidence` findes **og** beskeden er læst (`read_by`) eller har `response_refs` | `nexus_messages` |
+| `worktree_decision` | worktree ikke længere venter | ja, når beslutningen er registreret (merged/afvist/gem) | `agent_worktrees` |
+| `routine_event` (fejl) | rutinen kørte igen med succes | ophæver fejlen; **ikke** hvis ejeren aldrig fik beskeden | `routine_runs`, `routine_deliveries` |
+| `run_closure` | altid terminal | teknisk; ingen leveringsforpligtelse | — |
 
-### 3.3 Gate og forpligtelse skilles
+Af de 88: **81 er kandidater** (outbox acknowledged), **6 forbliver åbne**. Feed-ref og outbox er uenige for 45; en
+sandhedskilde må vælges (outbox er den med lease og kvittering).
 
-Opgave 8 lader en gatende post **udløbe** (`udloebet`, frist 30 dage, `_FRIST_DAGE`) så den ikke låser mutationer for evigt. Det er rigtigt for
-*gaten* og forkert for *forpligtelsen*: udløbet lukker i dag begge. Forslag: ved fristens udløb **frigives gaten**
-(`kraever_handling=0`, ingen mutationsblok), men posten forbliver `aaben` med mærket «forfalden» og kommer tilbage
-i visningen med forrang. Forpligtelsen lukkes kun med en kode fra 3.1.
+### 3.4 Forpligtelsesklasser
 
-## 4. Obligatorisk stillingtagen — kæden, og hvor den knækker
+Kildetypen afgør klassen: **informerende** (`genstart`, `run_closure`, `afvist_run`), **forpligtende** (agentresultater,
+rutineleverancer, **`digest`**, **`nexus`**, påmindelser, `scheduled`, selv-vækning, rutinefejl), **gatende**
+(`kraever_handling`/`bloker`, `worktree_decision`). Kun *informerende* må lukkes af tid efter visning. `digest` og
+`nexus` flyttes fra informerende til forpligtende; deres 6-timers-regel udgår for disse typer.
+
+### 3.5 Gate og forpligtelse skilles
+
+Opgave 8 lader en gatende post **udløbe** (frist 30 dage) så den ikke låser mutationer for evigt. Det er rigtigt for
+*gaten*; forkert for *forpligtelsen*. Forslag: ved fristens udløb **frigives gaten** (`kraever_handling=0`, ingen
+mutationsblok), men posten forbliver `aaben` mærket «forfalden» og vises med forrang. Forpligtelsen lukkes kun med en
+kode fra 3.2. **Frigivelse af en gate medfører aldrig tab af formidlingsforpligtelsen.**
+
+## 4. Obligatorisk stillingtagen
+
+### 4.1 Kæden
 
 | Led | I dag | Hul |
 |---|---|---|
-| Producent | poster oprettes med `kraever_handling=0`; kun `kraev_laesning` opgraderer, når en vækning ikke kunne starte fordi samtalen var aktiv; `bloker` sættes af enkelte producenter | forpligtende typer (referat, rutinelevering) bliver aldrig gatende af sig selv |
-| Gate | trin 1 påmindelse, trin 2 nægter mutation; `paamindelser` durabelt | fail-open 91 gange / 14 dage: DB-fejl slipper igennem og efterlader intet spor på posten |
-| Prompt | `inbox_prompt_section`: 8 linjer/sektion, 3500 tegn, `decision` udeladt, **intet i autonome runs** | en forpligtende post kan stå ude af visningen uden at nogen tæller det (`_skjult`-tællerne når ikke Mission Control) |
-| Beslutning | `done` eller `drop` | **der findes ingen «udsæt»**. Jarvis må vælge mellem at lukke og at ignorere |
-| Persistens | `paamindelser`, `sidste_paamindelse_*`, `sidste_vaekning_*` | ingen begrundelse og intet næste vurderingspunkt |
-| Genvurdering | idle-waker for verificerede Jarvis-poster | gælder kun poster med `kraever_handling`; ikke-gatende, forpligtende poster vækkes aldrig |
-| Afslutning | `afgoer()` nulstiller flaget | grund er fri tekst |
+| Producent | `kraever_handling=0` ved oprettelse; `kraev_laesning` opgraderer når en vækning ikke kunne starte; `bloker` fra enkelte | forpligtende typer bliver aldrig gatende af sig selv |
+| Eligibility | scopet visning kræver binding | **221/227 usynlige** (1.2) |
+| Gate | trin 1 påmindelse, trin 2 nægt; fail-open ved DB-fejl | nægter på usynlige poster (1.2); `fail_open` uden spor på posten |
+| Prompt | 8 linjer/sektion, 3500 tegn, `decision` udeladt, intet i autonome runs; viser kun «delvis» når intet er synligt | indholdet når ikke modellen |
+| Beslutning | `done`/`drop` | **ingen udsættelse** |
+| Persistens | `paamindelser`, `sidste_paamindelse_*`, `sidste_vaekning_*` | ingen grund, intet næste punkt |
+| Genvurdering | idle-waker, kun verificerede Jarvis-poster med `kraever_handling` | forpligtende ikke-gatende poster vækkes aldrig |
+| Afslutning | `afgoer()` nulstiller flaget; fri tekst | ingen kode |
 
-Forslag:
+### 4.2 `udsaet(post, grund, næste_vurdering)` — persistent, begrænset, deduplikeret
 
-* **Ny beslutningsverbum `udsaet(post, grund, naeste_vurdering)`** ved siden af `done`/`drop`, under samme fence i
-  `inbox_decisions`. Gaten tæller en udsættelse som stillingtagen. *Næste vurderingspunkt* gemmes **uden ny kolonne**
-  som en selv-vækning (`self_wakeup_inbox_adapter`) der refererer posten (lineage), og posten bærer
-  `afgjort_grund='udsat:<grund>'` uden at lukkes. Findes der ikke en levende vækning for en udsat post, er det en
-  invariant-overtrædelse (se 6).
-* **Ikke obligatorisk øjeblikkelig levering.** Stillingtagen er tre valg: *samme tur*, *næste naturlige tur*,
-  *selvstændig vækning* (= `udsaet`). Valget afhænger af den fælles aktivitet; runtime håndhæver kun at der er et valg
-  og en begrundelse.
-* **Producentregel:** forpligtende typer registreres med en `stillingtagen_senest`-semantik via den eksisterende
-  `expires_at`-frist, men **frigiver kun gaten** (3.3). Ellers uændret.
-* **Autonome runs:** de får ikke sektionen i dag. De får i stedet en kort, begrænset liste over forpligtende poster
-  de selv har skabt lineage til, så et run kan se at dets eget resultat er registreret (afsnit 5).
+Stillingtagen er ikke øjeblikkelig levering. Tre valg: *samme tur*, *næste naturlige tur*, *selvstændig vækning*; det
+sidste er `udsaet`.
+
+* **Persistens:** næste vurderingspunkt er en selv-vækning med stabil nøgle `sag = udsaet:<post_id>` →
+  `vaek-udsaet:<post_id>` (`wake_gateway.vaekning_kilde_id`). Gatewayens `deduped` gør at gentagne `udsaet` på samme post
+  er **én** vækning. Posten forbliver `aaben` med `afgjort_grund='udsat:<grund>'` og mærket «udsat til <tid>».
+* **Genvurdering:** når vækningen fyrer, kommer posten tilbage i visningen med forrang og en tæller (`udsat 2/5`).
+* **Beskyttelse mod gentagne udskydelser:** højst **5** udsættelser pr. post og højst **7 dage** samlet; derefter
+  eskaleres den til ejeren (synlig i MC) i stedet for at lukkes. Hver udsættelse kræver en *ny* begrundelse (ikke
+  identisk med forrige) og et tidspunkt ≤ 24 t (`_MAX_DELAY_SECONDS`).
+* **Kapacitet:** udsættelser konkurrerer med andre bookinger om `_MAX_PENDING=20` / 30 pr. samtale pr. døgn. De får en
+  reserveret kvote (f.eks. 10 af 20), ellers kan et stort efterslæb sulte almindelige selv-vækninger.
+* **Gaten tæller `udsaet` som stillingtagen**; den frigiver ikke et mutationsblok der er forfalden (3.5).
+* **Invariant:** en `udsat` post uden levende vækning er en overtrædelse (6).
 
 ## 5. Rutiner og autonome runs som producenter
 
-### 5.1 Workspace-rutiner
+### 5.1 Workspace-rutiner — én livscyklus, to hændelser
 
-Bestilling ved forfald og resultat ved afslutning skal være **to hændelser på samme post**, ikke to forpligtelser:
+`kilde_id = routine:<routine_id>:run:<run_id>`. Bestilling ved forfald oprettes (admission går allerede via indbakken);
+resultatet **opdaterer samme post** og peger på `routine_deliveries.delivery_id`. Lukkes først med `leveret:<id>`,
+`udsat` eller `irrelevant`. `routine_deliveries` bevares som historik. Dobbeltlevering undgås ved at indbakken kun bærer
+«der er noget nyt» + reference; indholdet ligger i leveringen. Rutinefejl (`routine_event`, 1 åben) følger samme livscyklus.
 
-* `kilde_id = routine:<routine_id>:run:<run_id>` (idempotent, eksisterende `opret_eller_hent`).
-* Ved forfald/admission: posten oprettes `aaben` (bestillingen). Den eksisterende rutine-admission («user routines
-  must execute via canonical inbox admission») bruger allerede indbakken — fortsæt dér.
-* Ved afslutning: samme post **opdateres** (ikke en ny): resultatreference = `delivery_id` fra `routine_deliveries`,
-  `importance` efter udfald. Den lukkes først med `leveret:<delivery_id>` eller `udsat`/`irrelevant`.
-* `routine_deliveries` bevares som leveringshistorik. Dobbeltlevering undgås ved at **indbakken kun bærer en
-  «der er noget nyt»-linje med reference**; indholdet ligger som i dag i leveringen (Bjørns regel 5/10).
-  Idempotens: `(run_id, kanal)` findes allerede; indbakkeposten deler `run_id`.
+**Processtop** — hvert skarpt punkt testes ved at dræbe processen og genstarte, og kontrollere invarianterne:
+
+| Stop mellem | Forventet efter genstart |
+|---|---|
+| bestilling oprettet → admission | posten findes præcis én gang; kørslen startes højst én gang (idempotens-nøgle) |
+| admission → udførelse startet | lease udløber; kørsel genoptages eller markeres fejlet; ingen skjult dubletkørsel |
+| udførelse færdig → resultat registreret | resultatet registreres præcis én gang (`run_id`-idempotens); posten er stadig åben |
+| resultat registreret → levering påbegyndt | levering køres; `routine_deliveries` får én række |
+| levering sendt → kvittering skrevet | ingen gen-levering (kvittering afstemmes mod leverandørens `receipt`); posten lukkes `leveret:<id>` |
+| kvittering → post lukket | posten lukkes ved næste afstemning |
+
+Invarianter for alle: **0 tabte, 0 dobbelte leverancer**; owner-isolation uændret (poster og leveringer adresseres på
+`owner_user_id`).
 
 ### 5.2 Autonome producenter (fra kode og data; ikke bevist udtømmende)
 
-| Producent | Skriver i dag | Bærer posten en behandlingsbar leverance? |
+| Producent | Skriver | Bærer posten en behandlingsbar leverance? |
 |---|---|---|
-| heartbeat / autonome sessioner | `run_closure` (168), `digest` (885) | `run_closure`: **nej** — kun «Run X efterlod N ucommittede filer», ingen `output_sti` (alle 168). `digest`: ja, referatet |
-| side-tasks | `side_task`, `vaekning` (origin `side-task-inspect`) | delvis |
-| agenter | `agent_result`, `vaekning` (origin `agent-wake`), `worktree_decision` | resultat ligger i outbox; posten er en vækning |
-| rutiner | `routine_event` (diagnostik) + `routine_deliveries` | resultatet er ikke koblet til posten |
-| baggrundsanalyser / vagter | `background_attention` (266), `baggrundsjob_vagt` | afhænger af producent |
-| drømme, tilbagevendende | `dream` (44), `recurring` (41) | referat |
-| Nexus | `nexus` (787) | ja, ejer-relevant |
+| heartbeat / autonome sessioner | `run_closure` (168), `digest` (885) | `run_closure`: nej (alle 168 «efterlod N ucommittede filer», ingen `output_sti`). `digest`: ja (referatet) |
+| side-tasks | `side_task`, `vaekning` (`side-task-inspect`) | delvis |
+| agenter | `agent_result`, `vaekning` (`agent-wake`), `worktree_decision` | resultat i outbox; posten er en vækning |
+| rutiner | `routine_event` (diagnostik) + `routine_deliveries` | resultat ikke koblet |
+| baggrundsanalyser | `background_attention` (266), `baggrundsjob_vagt` | afhænger af producent |
+| drømme / tilbagevendende | `dream` (44), `recurring` (41) | referat |
+| Nexus | `nexus` (787) | ja |
 | afviste runs | `afvist_run` | teknisk |
 
-`run_closure` er en **teknisk afslutningsregistrering** og skal mærkes sådan (informerende klasse), så den hverken
-tæller som leverance eller støjer. Leverancen er referatet (`digest`). Hul: referatet skrives direkte som chatbesked
-**og** som post, men posten lukkes af tid; der er ingen registreret stillingtagen til hvad der integreres, handles på
-eller formidles.
-
-Runtime-kontrakt (efterprøvelig): *hvert autonomt run der slutter med output eller ændringer har præcis én
-forpligtende post med lineage til run-id*. Mangler den, er det en invariant-overtrædelse (6).
+`run_closure` er en teknisk afslutningsregistrering og skal mærkes sådan. Runtime-kontrakt (efterprøvelig): *hvert
+autonomt run med output eller ændringer har præcis én forpligtende post med lineage til run-id.*
 
 ## 6. Beskyttelse og observerbarhed
 
 | Trussel | Eksisterende værn | Tilføjes |
 |---|---|---|
-| Rekursive sløjfer | autonome runs får ikke sektionen; `oprettende_run_id` | test: behandling af en post må ikke skabe en post med samme lineage (dybde ≤ 1) |
-| Dobbeltlevering | `kilde_id`-idempotens, `payload_hash`, `(run_id, kanal)` | test: samme run leverer via rutinekanal og indbakke → præcis én formidling til ejeren |
-| Sultning af gamle poster | ældste først | **aldersboost** i rangordningen for forpligtende poster; `_skjult`-tæller vist i MC |
-| Ubegrænset kontekst | 8 linjer/sektion, 3500 tegn | uændret; forpligtende forfaldne poster får forrang inden for loftet |
-| Gentagne vækninger | `sidste_vaekning_*`, `paamindelser` | loft pr. post og pr. døgn, logget |
-| Efter svarmarkøren | prompten bygges ved turens start | poster der ankommer efter `final_answer`-markøren persisteres og tages ved næste beslutningspunkt; **test** at en post der registreres midt i en tur ikke ændrer den igangværende turs svar |
-| Fail-open i gaten | slipper igennem ved DB-fejl | skriv et spor på posten (`inbox_gate.fail_open` har i dag kun bus-eventet) |
+| Rekursive sløjfer | autonome runs får ikke sektionen; `oprettende_run_id` | test: behandling af en post skaber ikke post med samme lineage (dybde ≤ 1) |
+| Dobbeltlevering | `kilde_id`-idempotens, `payload_hash`, `(run_id, kanal)` | test: samme run leverer via rutinekanal og indbakke → præcis én formidling |
+| Sultning | ældste først | aldersboost for forpligtende poster; `_skjult`-tæller i MC |
+| Ubegrænset kontekst | 8 linjer/sektion, 3500 tegn | uændret; forfaldne forpligtende poster har forrang inden for loftet |
+| Gentagne vækninger | `sidste_vaekning_*`, `paamindelser` | loft pr. post og døgn, logget; udsættelsesgrænser (4.2) |
+| Owner-isolation | `bruger_id`, `verificeret_ejer`, scope-før-optælling | **uændret**; ingen ny læsesti uden for scopet; test: ejer A ser aldrig B's post, heller ikke via udsættelse, vækning eller MC |
+| **Svargrænsen** | prompten bygges ved turens start | se nedenfor |
+| Fail-open | slipper igennem ved DB-fejl | spor på posten |
 
-**Invarianter** (kontrolleres af en skrivebeskyttet sweeper + MC, aldrig af en lukker):
-1. En åben forpligtende post er enten *vist* inden for N timer, eller dens manglende visning har en registreret årsag
-   (`filtreret`, `cap`, `autonomt_run`, `scope`).
+**Svargrænsen** (`final_answer`-markøren). Kontrakten er at en tur der har erklæret sit afsluttende svar ikke genåbnes.
+Indbakken har to veje ind i en igangværende tur: prompt-samlingen (ved turens start — ingen risiko) og
+`claim_high_for_run` (kaldt fra `agent_result_inbox:169` i en agentisk runde — **ikke bundet til svarmarkøren**).
+Krav: poster der ankommer eller claimes efter markøren persisteres til næste beslutningspunkt og må ikke ændre den
+igangværende turs svar. **Test:** en high/critical post registreret efter `final_answer` påvirker ikke den turs
+modelkontekst og bliver claimet af næste tur. Ikke verificeret i dag.
+
+**Invarianter** (skrivebeskyttet sweeper + MC, aldrig en lukker):
+1. En åben forpligtende post er enten *synlig* (bundet) eller har en registreret årsag til at den ikke er.
 2. En `udsat` post har en levende vækning.
 3. En post hvis kilde er terminal har en afslutningskode eller en åben afvigelsesmarkering.
 4. Hver forpligtende post har lineage til oprindelig session, run og evidens.
+5. En gatende post er synlig for Jarvis.
 
-**Mission Control** viser kæden pr. post: *modtaget → vist (hvilken tur) → stillingtagen (hvem/hvornår/hvilket valg)
-→ udsat (grund, næste punkt) → leveret (reference) → afsluttet (kode)*, og et «hvorfor ikke vist»-felt. Kilden er
-eksisterende felter og `inbox.*`-events; ingen ny sandhed.
+**Mission Control** viser kæden pr. post: *modtaget → synlig (bundet) → vist (hvilken tur) → stillingtagen (hvem/hvornår/
+valg) → udsat (grund, næste punkt, tæller) → leveret (reference) → afsluttet (kode)*, og et «hvorfor ikke vist»-felt. Kilde:
+eksisterende felter og `inbox.*`-events, nu med `run_id`.
 
-## 7. Acceptkriterier (målbare) og regressionstests
+## 7. Acceptkriterier og regressionstests
 
-Kriterierne måles på produktion med `inbox_backlog_audit.py` + eventbussen.
+Måles på produktion med `inbox_backlog_audit.py` og eventbussen.
 
-| # | Kriterium | Mål |
+| # | Kriterium | Mål (i dag) |
 |---|---|---|
-| A1 | Åbne poster med **terminal kilde** | 0 uden afslutningskode (i dag 101) |
-| A2 | Åbne forpligtende poster aldrig vist, ældre end 24 t, **uden registreret årsag** | 0 (i dag ukendt: 123 aldrig vist) |
-| A3 | Forpligtende poster lukket **udelukkende af tid** | 0 (`afgjort_grund` må ikke være `…udsat efter N timer` for forpligtende typer) |
-| A4 | Udsatte poster uden levende vækning | 0 |
-| A5 | Autonome runs med output/ændringer uden forpligtende post | 0 over 7 dage |
-| A6 | Rutinekørsler (7 d) uden kobling mellem post og levering | 0 (i dag 30 kørsler, 8 `routine_event` siden oktober) |
-| A7 | `inbox.registreret`-events pr. døgn | < 5 % af i dag (≈70.000) |
-| A8 | Rekursionsdybde, dobbeltleveringer | 0 / 0 |
-| A9 | Tillægs-API-last pr. tur fra indbakkeoptælling | ≤ 5 ms median (må ikke vokse; målt mod den profil vi lige har rettet) |
+| A1 | Åbne poster med terminal kilde uden afslutningskode | 0 (101) |
+| A2 | Åbne forpligtende poster som den scopede visning **ikke** kan se | 0 (221 ubundne) |
+| A3 | Forpligtende poster lukket udelukkende af tid | 0 efter ændringen |
+| A4 | `udsat` uden levende vækning | 0 |
+| A5 | Autonome runs med output uden forpligtende post | 0 over 7 dage |
+| A6 | Rutinekørsler uden kobling bestilling↔resultat↔levering | 0 (30 kørsler, 3 uden levering) |
+| A7 | Gate-blokeringer på poster der ikke er synlige | 0 (≥ 24 siden merget) |
+| A8 | Rekursionsdybde / dobbeltleveringer / tabte leverancer | 0 / 0 / 0 (processtop-matrix) |
+| A9 | `vist_at` stemples for poster der lå i en afsendt prompt | 100 % (0 siden 21/12) |
+| A10 | `inbox_gate.blocked` og `inbox.afgjort` bærer `run_id` og post-id | ja |
+| A11 | Svargrænse: post efter markøren ændrer ikke igangværende tur | testet |
 
-Regressionstests (hver skal fejle når adfærden slås fra — mutationsprøves):
-`test_inbox_backlog_audit` (findes), `test_lukkekoder_afviser_fri_tekst_for_forpligtende`,
-`test_alder_alene_lukker_ikke_forpligtende`, `test_udloeb_frigiver_gate_men_lukker_ikke_posten`,
-`test_udsaet_kraever_grund_og_vaekning`, `test_gate_taeller_udsaettelse_som_stillingtagen`,
-`test_rutine_bestilling_og_resultat_er_samme_post`, `test_ingen_dobbeltlevering_rutine_og_indbakke`,
+Regressionstests (hver mutationsprøves): `test_inbox_backlog_audit` (findes, 7), `test_regnskabet_er_udtoemmende` (findes),
+`test_prompt_samling_er_skrivebeskyttet` (findes via rev3), `test_viste_poster_stemples_efter_afsendelse`,
+`test_ubundet_forpligtende_post_er_synlig`, `test_gate_naegter_ikke_paa_usynlig_post`,
+`test_lukkekoder_afviser_fri_tekst_for_forpligtende`, `test_alder_alene_lukker_ikke_forpligtende`,
+`test_kilde_afsluttet_kraever_opfyldt_forpligtelse` (agent: acknowledged vs claimed_by_model_step; nexus: processed uden læsning),
+`test_udloeb_frigiver_gate_men_lukker_ikke_posten`, `test_udsaet_er_persistent_dedupet_og_begraenset`
+(5 udsættelser, 7 dage, ny begrundelse, én vækning), `test_gate_taeller_udsaettelse_som_stillingtagen`,
+`test_digest_er_forpligtende_og_lukkes_ikke_af_6_timer`, `test_rutine_bestilling_og_resultat_er_samme_post`,
+`test_processtop_matrix_rutine` (seks stoppunkter), `test_ingen_dobbeltlevering_rutine_og_indbakke`,
 `test_hvert_autonomt_run_med_output_har_en_post`, `test_run_closure_er_informerende`,
-`test_behandling_skaber_ikke_ny_post_med_samme_lineage`, `test_post_efter_svarmarkoeren_persisteres`,
-`test_invariant_sweeper_er_skrivebeskyttet`.
+`test_behandling_skaber_ikke_ny_post_med_samme_lineage`, `test_owner_isolation_gennem_hele_kaeden`,
+`test_claim_efter_svarmarkoeren_aendrer_ikke_turen`, `test_invariant_sweeper_er_skrivebeskyttet`.
 
 ## 8. Faser (hver for sig, hver målt)
 
-0. **Diagnostik, intet skrives.** (a) «hvorfor ikke vist» pr. åben post, målt *inde i* en rigtig visning og logget;
-   (b) find kilden til de 978.813 `inbox.registreret`; (c) hvorfor 3/30 rutinekørsler uden levering;
-   (d) invariant-sweeper som ren rapport. Revisionsværktøjet er første trin og er klart.
-1. **Lukkeordforråd + validator** bag runtime-flag, kun for forpligtende typer; gammel adfærd uændret når flaget er
-   fra. Ingen ændring af eksisterende rækker.
-2. **`udsaet`-verbet** + gate der tæller det + vækning-baseret næste vurderingspunkt. Gate frigives ved frist uden
-   at lukke posten (3.3).
-3. **Rutine-livscyklus**: bestilling og resultat på samme post; reference til `routine_deliveries`.
-4. **Autonome producenter**: `run_closure` mærkes teknisk; forpligtende post pr. run med output; completeness-test
-   mod listen over autonome sessionspræfikser.
-5. **Efterslæbet, post for post, på bevis**:
-   * 88 fyrede agentvækninger: kildens terminal-tilstand + `leveret_til_run_id`/receipt afgør `behandlet:` eller
-     «forblev uleveret» (så leveres den). Kræver at fase 1 findes.
-   * 13 `scheduled`: kilden findes ikke → `kilde_terminal`, men først efter at Jarvis har set dem (de er målopgaver
-     om OOM; indholdet kan være dokumentation).
-   * 65+2 `nexus` til ejeren: **ikke** terminal og ikke forældede; de skal vises og afgøres.
-   * 23 `digest`: formidles/afgøres som referater.
-   * øvrige 17+10+4+2+1+1: individuelt.
+0. **Diagnostik — gennemført for kæden** (afsnit 1). Resterende: «hvorfor ikke vist» som felt i MC; `run_id` på events (A10).
+1. **Genopret synlighed** (forudsætning): bind eller eksplicit-registrér producenterne; kør `inbox_legacy_repair`;
+   gaten nægter ikke på usynlige poster. Måles med A2 og A7. Ingen post lukkes.
+2. **Genopret «vist»**: stempl efter afsendelse (A9). Måles først, så den gamle 6-timers fejer ikke vågner og lukker
+   `digest`/`nexus` før fase 3 har flyttet dem til forpligtende.
+3. **Lukkeordforråd + forpligtelsesklasser** bag runtime-flag; `digest`/`nexus` forpligtende; gate og forpligtelse skilles.
+4. **`udsaet`-verbet** med persistens, loft og dedupe.
+5. **Rutine-livscyklus og processtop-tests**; **autonome producenter** (`run_closure` teknisk; forpligtende post pr. run).
+6. **Efterslæbet, post for post, på bevis** (afsnit 3.3): de 81 kandidater kun efter outbox-kvittering pr. tildeling; de 6 forbliver
+   åbne; de 65+2 Nexus-poster efter beskedens egen tilstand (12 `pending` leveres/afgøres, 10 «processed men ulæst»
+   verificeres først); de 13 `scheduled` efter at Jarvis har set dem; `wake-dc5e6c368f` og den dublerede vækning forenes;
+   rutinefejlen afgøres; 10 worktree-beslutninger er et valg for Bjørn eller Jarvis.
+
+Performance og telemetri (`inbox.registreret`-floden, `supervise`-drosling, skriveforstærkning) er et **separat spor** med egne
+acceptkriterier og ændres uafhængigt af ovenstående.
 
 ## 9. Hvad jeg ikke har verificeret
 
-* Hvorfor de 123 ikke blev vist (kræver måling inde i en request).
-* Om en `wake`-claim/receipt findes for de 88 (felterne `source_*_ack` er sat på alle 226 og kan være standardværdier).
-* Fuldstændigheden af producentlisten (afledt af `kildetype=`-grep og data, ikke af et bevis).
-* `routine_deliveries.status` for de 3 kørsler uden levering.
-* Hændelsesfloden `inbox.registreret`s årsag.
+* Hvorfor 3 af 30 rutinekørsler (7 dage) ingen levering har.
+* Om rev3-binding er tænkt som *kun* for wake-typer, med de øvrige bevidst uden for den scopede visning (så er svaret
+  en eksplicit visning for dem, ikke binding). Beslutningen er designets, ikke min.
+* Svargrænsen for `claim_high_for_run` (testen findes ikke).
+* Om de 10 «processed men ulæst» Nexus-beskeder er batch-markeret uden læsning (kræver `nexus_attention`-sporet).
+* Fuldstændigheden af producentlisten (afledt af `kildetype=`-grep og data).
+* Skriveforstærkningen i databasen (antal UPDATE pr. `registrer_kilde`-kald) — kun eventtallet er målt.

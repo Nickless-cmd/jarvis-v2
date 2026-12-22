@@ -162,11 +162,12 @@ _Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben po
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_tom` | `(v)` | — | [src](../../../scripts/inbox_backlog_audit.py#L30) |
-| function | `kilde_bevis` | `(conn, post)` | (tilstand, bevis). ``tilstand`` er 'terminal' | 'levende' | 'findes_ikke' | 'ukendt'. | [src](../../../scripts/inbox_backlog_audit.py#L34) |
-| function | `klassificer` | `(conn, post)` | — | [src](../../../scripts/inbox_backlog_audit.py#L57) |
-| function | `revider` | `(conn)` | — | [src](../../../scripts/inbox_backlog_audit.py#L73) |
-| function | `main` | `()` | — | [src](../../../scripts/inbox_backlog_audit.py#L79) |
+| function | `_tom` | `(v)` | — | [src](../../../scripts/inbox_backlog_audit.py#L35) |
+| function | `kilde_bevis` | `(conn, post)` | (tilstand, bevis). ``tilstand`` er 'terminal' | 'levende' | 'findes_ikke' | 'ukendt'. | [src](../../../scripts/inbox_backlog_audit.py#L39) |
+| function | `klassificer` | `(conn, post)` | — | [src](../../../scripts/inbox_backlog_audit.py#L62) |
+| function | `revider` | `(conn)` | — | [src](../../../scripts/inbox_backlog_audit.py#L83) |
+| function | `regnskab` | `(rows)` | Udtømmende: hver åben post er i PRÆCIS én klasse. Returnerer summerne og kaster hvis de ikke går op. | [src](../../../scripts/inbox_backlog_audit.py#L89) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_backlog_audit.py#L100) |
 
 ## `scripts/injection_richness_check.py`
 _Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._

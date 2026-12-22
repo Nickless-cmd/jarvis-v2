@@ -90,7 +90,12 @@ class TestChatScope:
             assert "write_file" not in allow
             assert "operator_bash" not in allow
             assert "dispatch_to_claude_code" not in allow
-            assert "schedule_recurring" not in allow
+            # Revision 3: personlig planlægning er en owner-kapabilitet i BEGGE
+            # brugermodes (chat og code). Ikke-owner må stadig ikke booke.
+            if role == "owner":
+                assert "schedule_recurring" in allow
+            else:
+                assert "schedule_recurring" not in allow
 
     def test_empty_role_treated_as_owner_in_chat(self):
         allow = allowed_tool_names(role="", scope="chat", all_names=ALL)
@@ -353,13 +358,19 @@ class TestNyeVaerktoejerErSynlige:
     def _navne(self, scope):
         from core.tools.simple_tools import get_tool_definitions
         from core.tools.tool_scoping import current_tool_scope, set_tool_scope
+        from core.identity.workspace_context import set_context, reset_context
         foer = current_tool_scope()
+        # Uden en bundet rolle er get_tool_definitions fail-closed til 'guest'
+        # (tomt sæt) — conftest binder kun workspace, ikke rolle. Testen måler
+        # owner-kataloget, så den binder rollen selv.
+        token = set_context(workspace_name="bjorn", role="owner")
         try:
             set_tool_scope(scope)
             return {t["function"]["name"] for t in get_tool_definitions()
                     if isinstance(t, dict) and t.get("function")}
         finally:
             set_tool_scope(foer or "")
+            reset_context(token)
 
     def test_task_er_den_eneste_agentoprettelse_i_begge_modes(self, isolated_runtime):
         from core.services.agent_contract_service import set_capability
@@ -415,24 +426,36 @@ def test_load_more_tools_kan_ikke_genoplive_legacy_agentoprettelse(isolated_runt
 
 def test_chat_scope_beholder_find_vejen_til_det_lange_toolkatalog():
     from core.tools.simple_tools import get_tool_definitions
+    from core.identity.workspace_context import set_context, reset_context
 
-    navne = {
-        t["function"]["name"]
-        for t in get_tool_definitions(scope="chat")
-    }
+    # Uden bundet rolle er get_tool_definitions fail-closed til 'guest' (tomt
+    # sæt). Kataloget der måles er owner-chat, så testen binder rollen selv.
+    token = set_context(workspace_name="bjorn", role="owner")
+    try:
+        navne = {
+            t["function"]["name"]
+            for t in get_tool_definitions(scope="chat")
+        }
+    finally:
+        reset_context(token)
     assert "load_more_tools" in navne
 
 
 def test_chat_visible_pool_beholder_begge_veje_til_det_lange_toolkatalog():
     from core.tools.copilot_tool_pruning import select_tools_for_visible
     from core.tools.simple_tools import get_tool_definitions
+    from core.identity.workspace_context import set_context, reset_context
 
-    navne = {
-        (t.get("function") or t).get("name")
-        for t in select_tools_for_visible(
-            get_tool_definitions(scope="chat"), user_message="hej", session_id=None,
-        )
-    }
+    token = set_context(workspace_name="bjorn", role="owner")
+    try:
+        navne = {
+            (t.get("function") or t).get("name")
+            for t in select_tools_for_visible(
+                get_tool_definitions(scope="chat"), user_message="hej", session_id=None,
+            )
+        }
+    finally:
+        reset_context(token)
     assert {"load_more_tools", "call_loaded_tool"} <= navne
 
 

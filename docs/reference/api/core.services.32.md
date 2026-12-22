@@ -510,11 +510,13 @@ _Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke 
 | function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L231) |
 | function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L306) |
 | function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L321) |
-| function | `refresh` | `(idx)` | Hent nye/aendrede raekker. Returnerer True hvis indekset skal bygges forfra. | [src](../../../core/services/semantic_vector_index.py#L353) |
-| function | `_background_build` | `(version)` | — | [src](../../../core/services/semantic_vector_index.py#L416) |
-| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L437) |
-| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L454) |
-| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L475) |
+| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L357) |
+| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L394) |
+| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L426) |
+| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L463) |
+| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L488) |
+| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L507) |
+| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L528) |
 
 ## `core/services/sensory_archive.py`
 _Sansernes Arkiv — service layer for sensory memories._

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12724/22925 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12727/22927 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12724/22925 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1096 | 1920 | 57% |
-| `core.services` | 8700 | 15754 | 55% |
+| `core.services` | 8703 | 15756 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -2483,7 +2483,7 @@ Generated from source. 12724/22925 functions/methods documented (55%). The list 
 - `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L116)
 - `core/services/semantic_vector_index.py` :: `enabled` (L63)
 - `core/services/semantic_vector_index.py` :: `load_snapshot` (L321)
-- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L475)
+- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L528)
 - `core/services/sensory_archive.py` :: `count` (L616)
 - `core/services/sensory_archive.py` :: `get` (L612)
 - `core/services/sensory_archive.py` :: `list_recent` (L591)

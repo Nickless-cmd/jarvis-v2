@@ -159,3 +159,78 @@ def test_filtre_pa_tabel_modalitet_og_ejer(isolated_runtime):
     assert ids(source_tables=["private_brain_records"], owner_ids=["u1"]) == ["mine"]
     assert ids(modalities=["visual"]) == ["syn"]
     assert ids(source_tables=["findes-ikke"]) == []
+
+
+def _gem_raekke(db, record_id, vec, ts):
+    """Skriv en embedding-række DIREKTE med et bestemt indexed_at (upsert_embedding stempler 'nu')."""
+    from core.services import semantic_memory as semantic
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO memory_embeddings (source_table, source_id, modality, content_hash, embedding, "
+            "model_version, indexed_at) VALUES ('private_brain_records', ?, 'inner', ?, ?, ?, ?)",
+            (record_id, record_id, semantic._encode_vector(np.array(vec, np.float32)), VERSION, ts))
+        conn.commit()
+
+
+def test_enkelt_slettet_og_enkelt_manglende_raekke_afstemmes_uden_genopbygning(indeks):
+    db, semantic = indeks
+    _seed(db, [(f"p{i}", "u1", "active", [1.0, i / 10]) for i in range(12)])
+    vi._background_build(VERSION)
+    idx = vi.get(VERSION)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM memory_embeddings WHERE source_id = 'p3'")
+        conn.commit()
+    _gem_raekke(db, "ny", [1.0, 0.0], "2999-01-01T00:00:00")       # ny række: det inkrementelle trin finder den
+    with db.connect() as conn:
+        conn.execute("INSERT INTO private_brain_records (record_id, summary, status, created_at, updated_at, user_id) "
+                     "VALUES ('ny', 'ny', 'active', 't', 't', 'u1')")
+        conn.commit()
+    assert vi.refresh(idx) is False                                  # IKKE en genopbygning
+    ids = {h["source_id"] for h in _soeg(semantic)}
+    assert "ny" in ids and "p3" not in ids
+    assert idx.live_count() == 12                                    # 12 - 1 slettet + 1 ny
+
+
+def test_en_raekke_der_kommer_ind_midt_i_et_tjek_giver_ikke_genopbygning(indeks, monkeypatch):
+    """Selve fejlen fra produktion: antal og rækker aflæses i to forespørgsler, og en post imellem lignede en sletning."""
+    db, semantic = indeks
+    _seed(db, [(f"r{i}", "u1", "active", [1.0, i / 10]) for i in range(12)])
+    vi._background_build(VERSION)
+    idx = vi.get(VERSION)
+    ægte = vi._fresh_rows
+    def _med_indsaettelse(conn, i, rows):
+        ud = ægte(conn, i, rows)
+        _gem_raekke(db, "midt-i", [0.5, 0.5], "1999-01-01T00:00:00")   # lander EFTER række-forespørgslen, FØR optællingen
+        return ud
+    monkeypatch.setattr(vi, "_fresh_rows", _med_indsaettelse)
+    assert vi.refresh(idx) is False
+
+
+def test_stor_afvigelse_giver_stadig_genopbygning(indeks):
+    db, _ = indeks
+    _seed(db, [(f"q{i}", "u1", "active", [1.0, i / 10]) for i in range(10)])
+    vi._background_build(VERSION)
+    idx = vi.get(VERSION)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM memory_embeddings WHERE source_id IN ('q0','q1','q2','q3')")   # 40 %
+        conn.commit()
+    assert vi.refresh(idx) is True
+
+
+def test_genopbygning_serverer_det_gamle_indeks_hele_vejen(indeks, monkeypatch):
+    db, _ = indeks
+    _seed(db, [("a", "u1", "active", [1.0, 0.0])])
+    vi._background_build(VERSION)
+    idx = vi.get(VERSION)
+    startet = []
+
+    class _Traad:
+        def __init__(self, target=None, args=(), kwargs=None, **k):
+            startet.append((target, args, kwargs or {}))
+        def start(self): pass
+    monkeypatch.setattr(vi.threading, "Thread", _Traad)
+    monkeypatch.setattr(vi, "refresh", lambda i: True)
+    monkeypatch.setattr(vi, "_last_rebuild", 0.0)
+    vi._background_refresh(idx)
+    assert vi._current is idx                                        # det gamle indeks staar til det nye er klar
+    assert startet and startet[0][2] == {"fresh": True}              # og det nye bygges uden om snapshotten

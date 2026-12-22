@@ -350,8 +350,82 @@ def load_snapshot(version: str, *, dim: int | None = None, directory: Path) -> S
         return None
 
 
+#: Afviger indekset fra databasen med mere end denne andel af rækkerne, er afstemning ikke den rigtige vej.
+RECONCILE_REBUILD_FRACTION = 0.20
+
+
+def _fresh_rows(conn: sqlite3.Connection, idx: SemanticVectorIndex, rows: list) -> list[tuple]:
+    """Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over."""
+    fresh: list[tuple] = []
+    for r in rows:
+        key = (str(r["source_table"]), str(r["source_id"]))
+        ts = str(r["indexed_at"] or "")
+        old = idx.where.get(key)
+        if old is not None:
+            seg = idx.delta if old[0] else idx.base
+            if seg.indexed_at[old[1]] == ts and not seg.dead[old[1]]:
+                continue  # allerede i indekset
+        v = _decode_row(r["embedding"], idx.dim)
+        if v is None:
+            continue
+        fresh.append((key[0], key[1], str(r["modality"] or ""), ts, _unit(v[None])[0], ""))
+    # Ejere hentes for de nye private raekker i smaa portioner.
+    by_table: dict[str, list[int]] = {}
+    for i, row in enumerate(fresh):
+        if row[0] in PRIVATE_TABLES:
+            by_table.setdefault(row[0], []).append(i)
+    for table, positions in by_table.items():
+        for s0 in range(0, len(positions), _OWNER_BATCH):
+            chunk = positions[s0 : s0 + _OWNER_BATCH]
+            ids = [fresh[i][1] for i in chunk]
+            try:
+                found = {
+                    str(k): str(o or "") for k, o in conn.execute(
+                        _OWNER_BY_IDS_SQL[table].format(ph=",".join("?" for _ in ids)), ids)
+                }
+            except sqlite3.OperationalError:  # kilde-tabellen findes ikke: ingen ejere, saa ingen privat adgang
+                found = {}
+            for i in chunk:
+                t, sid, mod, ts, vec, _ = fresh[i]
+                fresh[i] = (t, sid, mod, ts, vec, found.get(sid, ""))
+    return fresh
+
+
+def _reconcile(conn: sqlite3.Connection, idx: SemanticVectorIndex) -> dict[str, int]:
+    """Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende.
+
+    MAALT 22/12-2026 paa CT105: det foerste udkast sammenlignede kun ANTAL og byggede forfra naar de ikke stemte. Men
+    Jarvis indekserer hele tiden nye rækker, og en række der kommer ind mellem de to forespørgsler gav «forkert
+    antal» — to genopbygninger paa en time (20-42 s CPU i API-processen, og soegningen faldt tilbage til skanningen
+    imens). Afstemning er præcis, tager under et sekund, og serverer hele tiden det eksisterende indeks."""
+    db_keys = {
+        (str(a), str(b)) for a, b in conn.execute(
+            "SELECT source_table, source_id FROM memory_embeddings WHERE model_version = ? AND length(embedding) >= ?",
+            (idx.version, idx.dim * 4))
+    }
+    live = {k for k, (si, i) in idx.where.items() if not (idx.delta if si else idx.base).dead[i]}
+    borte, mangler = live - db_keys, db_keys - live
+    with idx.lock:
+        for k in borte:
+            si, i = idx.where.pop(k)
+            (idx.delta if si else idx.base).dead[i] = True
+    by_table: dict[str, list[str]] = {}
+    for t, sid in mangler:
+        by_table.setdefault(t, []).append(sid)
+    for t, ids in by_table.items():
+        for s0 in range(0, len(ids), 300):
+            chunk = ids[s0 : s0 + 300]
+            rows = conn.execute(
+                "SELECT source_table, source_id, modality, indexed_at, embedding FROM memory_embeddings "
+                f"WHERE model_version = ? AND source_table = ? AND source_id IN ({','.join('?' for _ in chunk)})",
+                (idx.version, t, *chunk)).fetchall()
+            idx.apply(_fresh_rows(conn, idx, rows))
+    return {"borte": len(borte), "manglede": len(mangler), "afvigelse": len(borte) + len(mangler)}
+
+
 def refresh(idx: SemanticVectorIndex) -> bool:
-    """Hent nye/aendrede raekker. Returnerer True hvis indekset skal bygges forfra."""
+    """Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse,
+    eller deltaet er vokset forbi loftet) — ellers er det rettet paa stedet."""
     from core.runtime.db import connect
 
     with connect() as conn:
@@ -359,46 +433,19 @@ def refresh(idx: SemanticVectorIndex) -> bool:
             "SELECT source_table, source_id, modality, indexed_at, embedding FROM memory_embeddings "
             "WHERE model_version = ? AND indexed_at >= ?", (idx.version, idx.max_indexed_at),
         ).fetchall()
-        fresh = []
-        for r in rows:
-            key = (str(r["source_table"]), str(r["source_id"]))
-            ts = str(r["indexed_at"] or "")
-            old = idx.where.get(key)
-            if old is not None:
-                seg = idx.delta if old[0] else idx.base
-                if seg.indexed_at[old[1]] == ts:
-                    continue  # allerede i indekset
-            v = _decode_row(r["embedding"], idx.dim)
-            if v is None:
-                continue
-            fresh.append((key[0], key[1], str(r["modality"] or ""), ts, _unit(v[None])[0], ""))
-        # Ejere hentes for de nye private raekker i smaa portioner.
-        by_table: dict[str, list[int]] = {}
-        for i, row in enumerate(fresh):
-            if row[0] in PRIVATE_TABLES:
-                by_table.setdefault(row[0], []).append(i)
-        for table, positions in by_table.items():
-            for s in range(0, len(positions), _OWNER_BATCH):
-                chunk = positions[s : s + _OWNER_BATCH]
-                ids = [fresh[i][1] for i in chunk]
-                try:
-                    found = {
-                        str(k): str(o or "") for k, o in conn.execute(
-                            _OWNER_BY_IDS_SQL[table].format(ph=",".join("?" for _ in ids)), ids)
-                    }
-                except sqlite3.OperationalError:
-                    found = {}
-                for i in chunk:
-                    t, sid, mod, ts, vec, _ = fresh[i]
-                    fresh[i] = (t, sid, mod, ts, vec, found.get(sid, ""))
-        idx.apply(fresh)
+        idx.apply(_fresh_rows(conn, idx, rows))
         db_count = conn.execute(
             "SELECT COUNT(*) FROM memory_embeddings WHERE model_version = ? AND length(embedding) >= ?",
             (idx.version, idx.dim * 4),
         ).fetchone()[0]
+        stor_afvigelse = False
+        if db_count != idx.live_count():
+            stats = _reconcile(conn, idx)
+            if stats["afvigelse"]:
+                logger.info("semantic_vector_index: afstemt %s", stats)
+            stor_afvigelse = stats["afvigelse"] > RECONCILE_REBUILD_FRACTION * max(idx.live_count(), 1)
     idx.built_at = time.time()
-    # Tal der ikke stemmer betyder slettede (eller sprunget-over) raekker: byg forfra.
-    return db_count != idx.live_count() or idx.delta.n > DELTA_MAX
+    return stor_afvigelse or idx.delta.n > DELTA_MAX
 
 
 # ---- proces-tilstand ------------------------------------------------------------------------------
@@ -413,14 +460,18 @@ _last_rebuild = 0.0
 REBUILD_MIN_GAP_S = 300.0
 
 
-def _background_build(version: str) -> None:
+def _background_build(version: str, *, fresh: bool = False) -> None:
+    """Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig.
+
+    ``_current`` roeres ikke foer det nye indeks er faerdigt — et indeks der skal fornyes serveres hele vejen, saa
+    soegningen aldrig falder tilbage til den langsomme skanning mens vi bygger."""
     global _current, _building
     directory = _cache_dir()
     try:
         directory.mkdir(parents=True, exist_ok=True)
         with open(directory / ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)  # den anden proces venter og indlaeser saa snapshotten
-            idx = load_snapshot(version, directory=directory)
+            idx = None if fresh else load_snapshot(version, directory=directory)
             if idx is None:
                 idx = build(version, directory=directory)
             else:
@@ -435,15 +486,17 @@ def _background_build(version: str) -> None:
 
 
 def _background_refresh(idx: SemanticVectorIndex) -> None:
-    global _refreshing, _current, _last_rebuild
+    global _refreshing, _building, _last_rebuild
     try:
         if refresh(idx) and time.time() - _last_rebuild > REBUILD_MIN_GAP_S:
-            _last_rebuild = time.time()
-            logger.info("semantic_vector_index: antal stemmer ikke / delta fuldt — bygger forfra")
             with _state_lock:
-                _current = None  # sletter faerdig snapshot: den stemmer ikke laengere
-            snap = _cache_dir() / "meta.json"
-            snap.unlink(missing_ok=True)
+                start = not _building
+                _building = True
+            if start:
+                _last_rebuild = time.time()
+                logger.info("semantic_vector_index: stor afvigelse / delta fuldt — bygger nyt indeks i baggrunden")
+                threading.Thread(target=_background_build, args=(idx.version,), kwargs={"fresh": True},
+                                 name="semantic-index-rebuild", daemon=True).start()
     except Exception:
         logger.warning("semantic_vector_index: opdatering fejlede", exc_info=True)
     finally:

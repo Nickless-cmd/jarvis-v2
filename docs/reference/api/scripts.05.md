@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/verify_persistens.py`
+_Vagt: et nyt varigt format skal skrives ind i registret med en dato._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_strengkonstanter` | `(traeet)` | Modul-globale strenge, så `save_json(_NAVN, …)` kan slås op. | [src](../../../scripts/verify_persistens.py#L51) |
+| function | `_jsonl_stier` | `(traeet, konst)` | Filnavne på JSONL-filer der ÅBNES til skrivning i modulet. | [src](../../../scripts/verify_persistens.py#L77) |
+| function | `_filnavn_fra` | `(udtryk, konst)` | Træk det sidste filnavn ud af `_LOG_PATH` eller `dir / "x.jsonl"`. | [src](../../../scripts/verify_persistens.py#L105) |
+| function | `noegler_i_traeet` | `()` | nøgle -> filer der skriver eller læser den. | [src](../../../scripts/verify_persistens.py#L118) |
+| function | `_modulbeskrivelse` | `(rel_sti)` | Første linje af ejerens modul-docstring, eller en UDFYLD-plads. | [src](../../../scripts/verify_persistens.py#L154) |
+| function | `_register` | `()` | — | [src](../../../scripts/verify_persistens.py#L166) |
+| function | `_egne_noder` | `(scope)` | Noderne i et scope uden at gå ind i indlejrede funktioner og klasser. | [src](../../../scripts/verify_persistens.py#L184) |
+| function | `_sql_tekst` | `(udtryk, navne, set_foer=…)` | Den statisk kendte tekst i et SQL-argument. | [src](../../../scripts/verify_persistens.py#L195) |
+| function | `_bindinger` | `(scope)` | navn -> udtryk; ``None`` når navnet ikke har én entydig værdi. | [src](../../../scripts/verify_persistens.py#L212) |
+| function | `_koerte_sql` | `(traeet)` | SQL der gives til et execute-kald, renset for kommentarer og literaler. | [src](../../../scripts/verify_persistens.py#L231) |
+| function | `_bruger_tabellen` | `(sql, tabel)` | Er ``tabel`` — hele navnet — målet for en SQL-operation? | [src](../../../scripts/verify_persistens.py#L247) |
+| function | `_i_ejer_filen` | `(noegle, post)` | Bruger ejer-filen stadig nøglen som tabel i en SQL-operation? | [src](../../../scripts/verify_persistens.py#L258) |
+| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L282) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L292) |
+
 ## `scripts/verify_silent_except.py`
 _Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._
 

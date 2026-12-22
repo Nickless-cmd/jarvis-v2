@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12723/22920 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12724/22925 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12723/22920 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 456 | 919 | 49% |
+| `scripts` | 457 | 924 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3179)
+## Undocumented public functions (3182)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3026,6 +3026,9 @@ Generated from source. 12723/22920 functions/methods documented (55%). The list 
 - `scripts/hollow_verify.py` :: `main` (L179)
 - `scripts/honesty_metrics.py` :: `main` (L45)
 - `scripts/identity_formation_monitor.py` :: `main` (L36)
+- `scripts/inbox_backlog_audit.py` :: `klassificer` (L57)
+- `scripts/inbox_backlog_audit.py` :: `main` (L79)
+- `scripts/inbox_backlog_audit.py` :: `revider` (L73)
 - `scripts/injection_richness_check.py` :: `richness_ok` (L14)
 - `scripts/install_git_hooks.py` :: `install` (L133)
 - `scripts/install_git_hooks.py` :: `main` (L197)

@@ -157,6 +157,17 @@ _Identity formation monitor — daily snapshot of Jarvis' becoming._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/identity_formation_monitor.py#L36) |
 
+## `scripts/inbox_backlog_audit.py`
+_Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben post? Skriver ALDRIG._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tom` | `(v)` | — | [src](../../../scripts/inbox_backlog_audit.py#L30) |
+| function | `kilde_bevis` | `(conn, post)` | (tilstand, bevis). ``tilstand`` er 'terminal' | 'levende' | 'findes_ikke' | 'ukendt'. | [src](../../../scripts/inbox_backlog_audit.py#L34) |
+| function | `klassificer` | `(conn, post)` | — | [src](../../../scripts/inbox_backlog_audit.py#L57) |
+| function | `revider` | `(conn)` | — | [src](../../../scripts/inbox_backlog_audit.py#L73) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_backlog_audit.py#L79) |
+
 ## `scripts/injection_richness_check.py`
 _Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._
 
@@ -447,13 +458,4 @@ _Virker indbakkens to trin? Og er 2 det rigtige tal?_
 | function | `_tilstand` | `()` | Hvad STAAR der i tabellen lige nu, uanset hvad sporet siger? | [src](../../../scripts/maal_indbakke.py#L198) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_indbakke.py#L214) |
 | function | `registrer_vindue` | `(timer=…)` | Opgave 7 trin 3: registrér maalevinduet, saa paamindelsen melder. | [src](../../../scripts/maal_indbakke.py#L265) |
-
-## `scripts/maal_raesonnering_ab.py`
-_A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `armdata` | `(db, *, dage=…, procent=…, siden=…)` | {arm: {ud, raeson, runs, runder, pr_dag}} — kilden BAADE CLI og monitor laeser. | [src](../../../scripts/maal_raesonnering_ab.py#L55) |
-| function | `runder_pr_run_pr_dag` | `(arm, *, min_runs=…)` | Dagsserien for én arm. Dage med for faa runs udelades — én run paa en | [src](../../../scripts/maal_raesonnering_ab.py#L104) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_raesonnering_ab.py#L115) |
 

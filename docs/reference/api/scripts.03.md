@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_raesonnering_ab.py`
+_A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `armdata` | `(db, *, dage=…, procent=…, siden=…)` | {arm: {ud, raeson, runs, runder, pr_dag}} — kilden BAADE CLI og monitor laeser. | [src](../../../scripts/maal_raesonnering_ab.py#L55) |
+| function | `runder_pr_run_pr_dag` | `(arm, *, min_runs=…)` | Dagsserien for én arm. Dage med for faa runs udelades — én run paa en | [src](../../../scripts/maal_raesonnering_ab.py#L104) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_raesonnering_ab.py#L115) |
+
 ## `scripts/maal_synteser.py`
 _Mål formen på mellemregningerne — referat eller beslutning._
 
@@ -415,11 +424,4 @@ _phone_home_auto — hold phone_adb_address i runtime.json opdateret._
 | function | `_ip_fra_neigh` | `()` | Match TELEFON_MAC i serverens ARP-tabel (ip neigh). '' hvis ikke set. | [src](../../../scripts/phone_home_auto.py#L233) |
 | function | `_scan_lan` | `()` | Fyld ARP-tabellen via parallel ping-scan af 10.0.0.0/24, returnér IP. | [src](../../../scripts/phone_home_auto.py#L246) |
 | function | `main` | `()` | — | [src](../../../scripts/phone_home_auto.py#L280) |
-
-## `scripts/plan_chat_crypto_rekey.py`
-_Read-only feasibility check for the limited SQLite chat rekey prototype._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/plan_chat_crypto_rekey.py#L15) |
 

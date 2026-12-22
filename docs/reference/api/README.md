@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22920 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22925 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -94,10 +94,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22920 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
-- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_raesonnering_ab`
-- [`scripts.03`](scripts.03.md) — `maal_synteser` … `plan_chat_crypto_rekey`
-- [`scripts.04`](scripts.04.md) — `primary_cache_warmer` … `verify_persistens`
-- [`scripts.05`](scripts.05.md) — `verify_silent_except` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_indbakke`
+- [`scripts.03`](scripts.03.md) — `maal_raesonnering_ab` … `phone_home_auto`
+- [`scripts.04`](scripts.04.md) — `plan_chat_crypto_rekey` … `verify_notes`
+- [`scripts.05`](scripts.05.md) — `verify_persistens` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

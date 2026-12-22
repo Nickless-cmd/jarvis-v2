@@ -19,6 +19,12 @@ kan vurderes hver for sig.
 4. «Autonome referater skrives både som chatbesked og som post.» **Forkert i dag.** Modulets docstring er forældet; koden
    skriver kun posten (afsnit 1.6). 0 af 532 referater har en chatbesked med samme tekst.
 
+5. «Gaten kan nægte `bash` på grund af poster visningen skjuler» (rev. 2, afsnit 1.2/1.5). **Forkert.** `inbox_gate.blocked`-
+   hændelserne med `ukvitteret_agent_*` kommer fra **agent-kvitteringsgaten** (`_agent_kvittering_gate`), som nægter
+   mutationer indtil afsluttede agentkørslers resultater er kvitteret med `inbox_ack(id)`. Id'erne er tildelings-id'er
+   (`asg-…`) og falder blot sammen med kilde-id'et på `worktree_decision`-posterne. Indbakke-gaten selv (`_gatende_poster`)
+   læser samme scopede visning som alt andet og kan derfor aldrig gate på en ubunden post (den fail-open'er).
+
 ## 1. Evidens
 
 Reproducér med `python scripts/inbox_backlog_audit.py` (skriver aldrig; `tests/test_inbox_backlog_audit.py`).
@@ -72,7 +78,7 @@ den egen proces).
 | `vist_at` efter turen | **uændret** (2.524 stemplede rækker før og efter; seneste stempel 21/12 10:47 UTC) |
 | Registreret afgørelse | umulig: posten kan ikke ses, så den kan ikke afgøres |
 
-Kæden knækker to steder, uafhængigt af hinanden:
+Kæden knækker flere steder, uafhængigt af hinanden (1-4 nedenfor):
 
 1. **Producenterne binder ikke.** Kun wake-poster fra de verificerede adaptere har nogensinde haft binding (41 af 4.305 rækker: 7 `bound`, 34 `terminal`).
    `nexus`, `digest`, `worktree_decision`, `scheduled`, `genstart`, `run_closure`, `routine_event` oprettes via
@@ -85,9 +91,19 @@ Kæden knækker to steder, uafhængigt af hinanden:
    75-268 nye poster om dagen. Følgen: den 6-timers fejer der lukker *informerende* poster er gået i tomgang, så
    `digest` (23) og `nexus` hober sig op.
 
-Gaten ser ikke det visningen ser: blokeringer efter merget rammer `worktree_decision`-poster med
-`admission_state='unassigned'` (8 + 8 åbne, 6 + 6 afsluttet af kilden, 1 + 1 `done`). **Jarvis kan blive nægtet `bash` på
-grund af poster han ikke kan se.**
+Dertil kommer to årsager til usynlighed som jeg først fandt senere (i alt **tre** for synligheden — binding, hjem, ejer-id — plus den manglende stempling):
+
+3. **Visningen er eksakt hjemmehørende.** `scoped_items` vælger kun `WHERE bruger_id = <kanonisk ejer> AND session_id = <den
+   aktuelle session>`. Af de 227 åbne har 199 **intet hjem** (`session_id=''`) og kan derfor ikke vælges af *nogen* sessions-
+   scope; kun 28 er knyttet til en session (23 `digest` til den autonome session de kom fra, 2 `nexus`, 3 `vaekning`).
+4. **Ejer-id er splittet.** 4.118 af 4.305 rækker nogensinde (96 %) ligger under Discord-id'et `1246415163603816499`, kun 137
+   under det kanoniske `cec46ec0…`, 43 under workspace-navnet `bjorn`. Af de 227 åbne: 121 Discord-id, 101 kanonisk, 3
+   `bjorn`, 2 andre. Visningen kræver det kanoniske id, så de 121 + 3 + 2 er usynlige selv hvis de var bundet — og
+   **producenterne skriver stadig Discord-id'et** (nexus og worktree_decision fra i dag).
+
+Dry-run af den eksisterende reparation (`repair_legacy_unbound(owner=<kanonisk>, dry_run=True)`) er kørt: **0 kan bindes**
+(88 `legacy_unbound:unbound` — de fyrede, terminale kilder — og 9 `no_durable_source`); den scanner kun rækker under det
+kanoniske id, så de 121 under Discord-id'et rører den ikke. Reparationen er altså ikke vejen til synlighed.
 
 ### 1.3 De 65 (+2) Nexus-poster, besked for besked
 
@@ -129,7 +145,10 @@ beskeden i Nexus stadig ventede. «Vist» betyder at den korte linje lå i promp
 
 Eventbussen: `inbox_gate.blocked` 311, `inbox.afgjort` 248, `inbox_gate.reminded` 14, `inbox_gate.fail_open` 91.
 
-* De 311 blokeringer nævner **521 distinkte post-id'er** (op til 26 pr. blokering). **329 af dem har ingen række i
+* **Alle 311 blokeringer er agent-kvitteringsgaten** (`ukvitteret_agent_fejl`/`_resultat`, eller samme gate uden årsagsfelt),
+  ikke indbakke-gaten på indbakkeposter; se rettelse 5. Frigives kun af `inbox_ack(id)`. Feed-ref er kvitteret for 42 af 87
+  tildelinger, ikke for 45.
+* De 311 blokeringer nævner **521 distinkte id'er** (op til 26 pr. blokering). **329 af dem har ingen række i
   `inbox_items`** — det er agent-tildelinger (`asg-…`) fra agent-gaten (`ukvitteret_agent_fejl` 128,
   `ukvitteret_agent_resultat` 14), ikke indbakkeposter. Værktøj: `bash` 264, `edit_file` 19, `wait_agents` 10.
 * Af de 192 med indbakkerække: **41 afgjort efter blokeringen** (median 18 s fra første blokering til afgørelse,
@@ -187,20 +206,38 @@ Opgave 9, Opgave 10 (8 linjer/sektion, ældste først), Opgave 11 (30 dages læs
 
 ## 3. Behandlingskontrakten
 
-### 3.1 Synlighed før alt andet (ny, forudsætning for resten)
+### 3.1 Synlighed før alt andet — et designvalg, ikke en fejlrettelse
 
-Ingen lukkekode, gate eller udsættelse har nogen værdi for en post Jarvis ikke kan se. Derfor:
+Ingen lukkekode, gate eller udsættelse har værdi for en post Jarvis ikke kan se. Men synlighed er ikke ét hul der kan
+lappes. Visningen er bygget til **session-hjemmehørende, kilde-verificerede arbejdsposter** (en rutine, en selv-vækning, en
+agentventende vækning, hver med en reviewet adapter der genopbygger authority fra en durabel kilde ved hver læsning).
+De poster der er usynlige er **en anden slags**: ejer-niveau-meddelelser uden session-hjem og uden en kilde-adapter
+(`nexus`-spejl, referater, genstarts-kvitteringer, worktree-beslutninger, `scheduled`, `run_closure`).
 
-* **Bind producenterne** (`nexus`, `digest`, `worktree_decision`, `scheduled`, `genstart`, `run_closure`, `routine_event`)
-  via den eksisterende binding-kontrakt, eller registrér dem som en *eksplicit* klasse der vises uden binding (ejeren
-  verificeres fra `bruger_id` + `verificeret_ejer`). Valget er et design-spørgsmål: binding giver authority-opslag ved
-  læsning, men en ren orienterende post har ingen kilde-authority at slå op.
-* **Kør `inbox_legacy_repair`** (binder kun med verificeret kilde; resten får synlig `legacy_unbound:<hvorfor>`).
-* **Stempl «vist» efter afsendelse, ikke under samling.** Prompt-samlingen forbliver skrivebeskyttet (rev3-testen
-  gælder). Samlingen *returnerer* hvilke post-id'er den lagde i prompten; run-pipelinen stempler dem når modelkaldet
-  faktisk er afsendt (samme øjeblik `claim_high_for_run` allerede gør det for high/critical).
-* **Gaten må ikke nægte på det visningen skjuler.** En gatende post skal være synlig for Jarvis, eller gaten
-  nøjes med trin 1 (påmindelse) indtil den er.
+Tre årsager skal løses sammen, ellers bliver intet synligt:
+
+| Årsag | Løsning |
+|---|---|
+| Ejer-id splittet (Discord-id / kanonisk / `bjorn`) | skriv kanonisk id fra producenterne; læs alias-bevidst (samme mønster som `semantic_memory._scope_ids`); migrér de eksisterende rækker som **én reviewet, idempotent omskrivning** (ikke oprydning) |
+| Ingen binding | se valgene herunder |
+| Intet session-hjem | se valgene herunder |
+
+**Valg (kræver Bjørns/Jarvis' beslutning, fordi det flytter en sikkerhedsgrænse i `inbox_view_scope`):**
+
+* **A. Nye reviewede kildetyper** (`digest`, `worktree_decision`, `genstart`, `run_closure`, `scheduled`) med hver sin adapter og
+  et hjem-regel (f.eks. «ejerens seneste aktive chat-session»). Mest konsekvent med rev3; mest arbejde, og et hjem der
+  skifter betyder at posten flytter sig.
+* **B. En eksplicit, ubunden ejer-niveau-bane**: en reviewet liste af *ikke-gatende, ikke-vækkende* kildetyper vises for den
+  verificerede ejer i alle ejerens chat/code-sessioner i en egen, afgrænset sektion («REFERATER / ORIENTERING»), læst
+  skrivebeskyttet, kun hvis kanonisk(`bruger_id`) = scope.owner_id. Ingen authority følger med (kan hverken gate eller
+  vække), og det er præcis dét `IKKE_GATENDE_KILDETYPER` allerede garanterer. Mindst ændring; en bevidst undtagelse fra
+  «eksakt hjem», begrænset til ejeren.
+* **C. Blandet** *(min anbefaling)*: **B** for de informerende og formidlings-typer (`digest`, `genstart`, `run_closure`,
+  `afvist_run`), **A** for de to der kræver en beslutning eller har en kilde (`nexus` har allerede en adapter og kan bindes;
+  `worktree_decision` og `scheduled` får egne adaptere), så en forpligtelse aldrig ligger i en bane der ikke kan bære den.
+
+**Ikke en del af valget (kan gøres uafhængigt):** at stemple «vist» efter afsendelse (fase 2) og at lade `inbox_legacy_repair` køre (0 kan
+bindes i dag). Prompt-samlingen forbliver skrivebeskyttet.
 
 ### 3.2 Ingen nye tilstande, men et lukket ordforråd for *hvorfor*
 
@@ -253,7 +290,7 @@ kode fra 3.2. **Frigivelse af en gate medfører aldrig tab af formidlingsforplig
 |---|---|---|
 | Producent | `kraever_handling=0` ved oprettelse; `kraev_laesning` opgraderer når en vækning ikke kunne starte; `bloker` fra enkelte | forpligtende typer bliver aldrig gatende af sig selv |
 | Eligibility | scopet visning kræver binding | **221/227 usynlige** (1.2) |
-| Gate | trin 1 påmindelse, trin 2 nægt; fail-open ved DB-fejl | nægter på usynlige poster (1.2); `fail_open` uden spor på posten |
+| Gate | trin 1 påmindelse, trin 2 nægt; fail-open ved DB-fejl; deler visningens eligibility (kan ikke gate på ubundne poster); agent-kvitteringsgate separat | `fail_open` uden spor på posten; 45 agent-feed-refs aldrig kvitteret |
 | Prompt | 8 linjer/sektion, 3500 tegn, `decision` udeladt, intet i autonome runs; viser kun «delvis» når intet er synligt | indholdet når ikke modellen |
 | Beslutning | `done`/`drop` | **ingen udsættelse** |
 | Persistens | `paamindelser`, `sidste_paamindelse_*`, `sidste_vaekning_*` | ingen grund, intet næste punkt |
@@ -341,7 +378,7 @@ modelkontekst og bliver claimet af næste tur. Ikke verificeret i dag.
 2. En `udsat` post har en levende vækning.
 3. En post hvis kilde er terminal har en afslutningskode eller en åben afvigelsesmarkering.
 4. Hver forpligtende post har lineage til oprindelig session, run og evidens.
-5. En gatende post er synlig for Jarvis.
+5. En gatende post er synlig for Jarvis (indbakke-gaten opfylder det allerede, fordi den deler visningens eligibility; agent-kvitteringsgatens id'er skal kunne slås op via `inbox`).
 
 **Mission Control** viser kæden pr. post: *modtaget → synlig (bundet) → vist (hvilken tur) → stillingtagen (hvem/hvornår/
 valg) → udsat (grund, næste punkt, tæller) → leveret (reference) → afsluttet (kode)*, og et «hvorfor ikke vist»-felt. Kilde:
@@ -354,12 +391,12 @@ Måles på produktion med `inbox_backlog_audit.py` og eventbussen.
 | # | Kriterium | Mål (i dag) |
 |---|---|---|
 | A1 | Åbne poster med terminal kilde uden afslutningskode | 0 (101) |
-| A2 | Åbne forpligtende poster som den scopede visning **ikke** kan se | 0 (221 ubundne) |
+| A2 | Åbne forpligtende poster som den scopede visning **ikke** kan se | 0 (221 ubundne, 199 uden hjem, 124 under et andet ejer-id) |
 | A3 | Forpligtende poster lukket udelukkende af tid | 0 efter ændringen |
 | A4 | `udsat` uden levende vækning | 0 |
 | A5 | Autonome runs med output uden forpligtende post | 0 over 7 dage |
 | A6 | Rutinekørsler uden kobling bestilling↔resultat↔levering | 0 (30 kørsler, 3 uden levering) |
-| A7 | Gate-blokeringer på poster der ikke er synlige | 0 (≥ 24 siden merget) |
+| A7 | Agent-kvitteringsgaten: tid fra første blokering til `inbox_ack`; ukvitterede resultater ældre end 24 t | p90 < 5 min (i dag p50 18 s men 45 feed-refs aldrig kvitteret) |
 | A8 | Rekursionsdybde / dobbeltleveringer / tabte leverancer | 0 / 0 / 0 (processtop-matrix) |
 | A9 | `vist_at` stemples for poster der lå i en afsendt prompt | 100 % (0 siden 21/12) |
 | A10 | `inbox_gate.blocked` og `inbox.afgjort` bærer `run_id` og post-id | ja |
@@ -381,8 +418,8 @@ Regressionstests (hver mutationsprøves): `test_inbox_backlog_audit` (findes, 7)
 ## 8. Faser (hver for sig, hver målt)
 
 0. **Diagnostik — gennemført for kæden** (afsnit 1). Resterende: «hvorfor ikke vist» som felt i MC; `run_id` på events (A10).
-1. **Genopret synlighed** (forudsætning): bind eller eksplicit-registrér producenterne; kør `inbox_legacy_repair`;
-   gaten nægter ikke på usynlige poster. Måles med A2 og A7. Ingen post lukkes.
+1. **Synlighed** (forudsætning; **afventer valget A/B/C i 3.1**): ejer-id normaliseres (producenter + alias-bevidst læsning +
+   én reviewet migrering), derefter bane/binding efter valget. Måles med A2. Ingen post lukkes.
 2. **Genopret «vist»**: stempl efter afsendelse (A9). Måles først, så den gamle 6-timers fejer ikke vågner og lukker
    `digest`/`nexus` før fase 3 har flyttet dem til forpligtende.
 3. **Lukkeordforråd + forpligtelsesklasser** bag runtime-flag; `digest`/`nexus` forpligtende; gate og forpligtelse skilles.

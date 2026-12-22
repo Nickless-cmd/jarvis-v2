@@ -244,7 +244,7 @@ def build(version: str, *, dim: int | None = None, directory: Path | None = None
         seg = idx.base
         mm_path = None
         if directory is not None and total:
-            directory.mkdir(parents=True, exist_ok=True)
+            _private_dir(directory)
             mm_path = directory / f"vectors.{os.getpid()}.tmp.npy"
             seg.vecs = np.lib.format.open_memmap(mm_path, mode="w+", dtype=np.float32, shape=(total, dim))
         else:
@@ -303,6 +303,12 @@ def build(version: str, *, dim: int | None = None, directory: Path | None = None
     return idx
 
 
+def _private_dir(directory: Path) -> None:
+    """Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen."""
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(directory, 0o700)
+
+
 def _write_snapshot(idx: SemanticVectorIndex, directory: Path, mm_path: Path) -> None:
     seg = idx.base
     meta = {
@@ -313,6 +319,8 @@ def _write_snapshot(idx: SemanticVectorIndex, directory: Path, mm_path: Path) ->
     }
     tmp_meta = directory / f"meta.{os.getpid()}.tmp.json"
     tmp_meta.write_text(json.dumps(meta), encoding="utf-8")
+    os.chmod(mm_path, 0o600)
+    os.chmod(tmp_meta, 0o600)
     # Vektorerne foerst, saa en laeser der ser ny meta altid finder dens matrix.
     os.replace(mm_path, directory / "vectors.npy")
     os.replace(tmp_meta, directory / "meta.json")
@@ -468,7 +476,7 @@ def _background_build(version: str, *, fresh: bool = False) -> None:
     global _current, _building
     directory = _cache_dir()
     try:
-        directory.mkdir(parents=True, exist_ok=True)
+        _private_dir(directory)
         with open(directory / ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)  # den anden proces venter og indlaeser saa snapshotten
             idx = None if fresh else load_snapshot(version, directory=directory)

@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import logging
+import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Callable
@@ -588,22 +589,37 @@ def index_memory(
 _PRIVATE_STATUSES = ("active", "settling", "fading", "completed")
 
 
-def _private_ids_with_status(ids: list[str]) -> set[str]:
-    """De af ``ids`` hvis post stadig har en status der maa findes. Ét opslag paa primaernoeglen —
-    statussen staar IKKE i indekset, for den aendres efter indekseringen. Resolveren kan ikke bruges:
-    den er afgraenset af den aktuelle bruger-kontekst og giver ``None`` uden den."""
-    if not ids:
+def _authorized_private_ids(table: str, ids: list[str], scope_ids: tuple[str, ...]) -> set[str]:
+    """De af ``ids`` som den aktuelle bruger STADIG maa faa: posten findes, tilhoerer en af ``scope_ids`` og har en
+    tilladt status — alt slaaet op i databasen ved SOEGETIDSPUNKTET.
+
+    Indekset er kun en kandidat-generator. Det er bygget fra et oejebliksbillede og kan vaere forældet: en post kan
+    vaere slettet, have skiftet ejer, vaere arkiveret eller have skiftet status siden. Et forældet indeks maa gerne
+    vaere ufuldstaendigt, men det maa aldrig give en post tilbage som ikke laengere er autoriseret — derfor er
+    databasen autoriteten og ejeren tjekkes HER, ikke kun ud fra den ejer indekset husker. Samme slags opslag som
+    SQL-filteret i den gamle skanning (``db_embeddings._embedding_filter``)."""
+    if not ids or not scope_ids:
         return set()
     from core.runtime.db import connect
 
     placeholders = ",".join("?" for _ in ids)
-    statuses = ",".join("?" for _ in _PRIVATE_STATUSES)
+    scope_ph = ",".join("?" for _ in scope_ids)
+    if table == "private_brain_records":
+        statuses = ",".join("?" for _ in _PRIVATE_STATUSES)
+        sql = (f"SELECT record_id AS k FROM private_brain_records WHERE record_id IN ({placeholders}) "
+               f"AND user_id IN ({scope_ph}) AND status IN ({statuses})")
+        params = [*ids, *scope_ids, *_PRIVATE_STATUSES]
+    elif table == "sensory_memories":
+        sql = f"SELECT id AS k FROM sensory_memories WHERE id IN ({placeholders}) AND user_id IN ({scope_ph})"
+        params = [*ids, *scope_ids]
+    else:
+        return set()  # ukendt privat tabel: aldrig frigivet
     with connect() as conn:
-        rows = conn.execute(
-            f"SELECT record_id FROM private_brain_records WHERE record_id IN ({placeholders}) "
-            f"AND status IN ({statuses})", [*ids, *_PRIVATE_STATUSES],
-        ).fetchall()
-    return {str(r["record_id"]) for r in rows}
+        try:
+            return {str(r["k"]) for r in conn.execute(sql, params).fetchall()}
+        except sqlite3.OperationalError:  # tabellen findes ikke i denne base: intet er autoriseret
+            logger.warning("semantic_memory: autorisationsopslag paa %s fejlede", table, exc_info=True)
+            return set()
 
 
 def _search_via_index(
@@ -630,13 +646,16 @@ def _search_via_index(
         logger.warning("semantic_memory.search: vektorindekset fejlede — skanner i stedet", exc_info=True)
         return None
     raw = [h for h in raw if h[0] >= min_score]  # sorteret faldende
-    allowed = _private_ids_with_status(
-        [sid for _s, t, sid, _m, _i in raw if t == "private_brain_records"]
-    ) if user_id else None
+    # AUTORISATION VED SOEGETIDSPUNKTET (se _authorized_private_ids). Private rækker uden en bruger-scope frigives
+    # aldrig, og alle private kandidater genprøves mod databasen — uanset hvad indekset husker om ejer og status.
+    allowed: dict[str, set[str]] = {}
+    for tabel in {t for _s, t, *_ in raw if t in _vector_index.PRIVATE_TABLES}:
+        allowed[tabel] = _authorized_private_ids(
+            tabel, [sid for _s, t, sid, *_ in raw if t == tabel], tuple(owner_ids or ())) if user_id else set()
     out: list[dict[str, Any]] = []
     for score, source_table, source_id, modality, indexed_at in raw:
-        if allowed is not None and source_table == "private_brain_records" and source_id not in allowed:
-            continue  # arkiveret/slettet siden den blev indekseret
+        if source_table in allowed and source_id not in allowed[source_table]:
+            continue  # slettet, skiftet ejer eller arkiveret siden indekseringen — eller ingen bruger-scope
         resolver = _RESOLVERS.get(source_table)
         record = resolver(source_id) if resolver else None
         out.append({

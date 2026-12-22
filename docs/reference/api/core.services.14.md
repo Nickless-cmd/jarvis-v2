@@ -101,13 +101,13 @@ _Vedvarende cache for OpenAI-embeddings af SOEGETEKSTER — delt mellem api og r
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `enabled` | `()` | — | [src](../../../core/services/embed_cache_store.py#L36) |
-| function | `_path` | `()` | — | [src](../../../core/services/embed_cache_store.py#L45) |
-| function | `_conn` | `()` | — | [src](../../../core/services/embed_cache_store.py#L50) |
-| function | `_key` | `(model, text)` | — | [src](../../../core/services/embed_cache_store.py#L68) |
-| function | `get_many` | `(model, texts)` | Fundne vektorer (float32) for de af ``texts`` der er cachet. | [src](../../../core/services/embed_cache_store.py#L72) |
-| function | `put_many` | `(model, items)` | Gem ægte (ikke-nul) vektorer. Nul-vektorer — et fejlet kald — gemmes aldrig. | [src](../../../core/services/embed_cache_store.py#L102) |
-| function | `prune` | `(conn=…, max_rows=…)` | Slet de aeldst brugte raekker hvis tabellen er over loftet. Returnerer antal slettede. | [src](../../../core/services/embed_cache_store.py#L127) |
+| function | `enabled` | `()` | — | [src](../../../core/services/embed_cache_store.py#L37) |
+| function | `_path` | `()` | — | [src](../../../core/services/embed_cache_store.py#L46) |
+| function | `_conn` | `()` | — | [src](../../../core/services/embed_cache_store.py#L51) |
+| function | `_key` | `(model, text)` | — | [src](../../../core/services/embed_cache_store.py#L75) |
+| function | `get_many` | `(model, texts)` | Fundne vektorer (float32) for de af ``texts`` der er cachet. | [src](../../../core/services/embed_cache_store.py#L79) |
+| function | `put_many` | `(model, items)` | Gem ægte (ikke-nul) vektorer. Nul-vektorer — et fejlet kald — gemmes aldrig. | [src](../../../core/services/embed_cache_store.py#L109) |
+| function | `prune` | `(conn=…, max_rows=…)` | Slet de aeldst brugte raekker hvis tabellen er over loftet. Returnerer antal slettede. | [src](../../../core/services/embed_cache_store.py#L134) |
 
 ## `core/services/embed_surface.py`
 _Valg af embedder pr. FLADE for de dokument-indekser der selv holder deres vektorer paa disk._

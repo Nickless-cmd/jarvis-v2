@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -61,6 +62,12 @@ def _conn() -> sqlite3.Connection:
         "vec BLOB NOT NULL, used_at REAL NOT NULL)"
     )
     conn.commit()
+    # Soegevektorer af private tekster: kun processens ejer (inkl. WAL/SHM, som SQLite opretter med hoved-filens rettigheder).
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.chmod(f"{path}{suffix}", 0o600)
+        except FileNotFoundError:  # WAL/SHM findes foerst naar der er skrevet
+            pass
     _local.conn = (str(path), conn)
     return conn
 

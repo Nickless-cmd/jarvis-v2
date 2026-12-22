@@ -90,3 +90,13 @@ def test_l2_er_slaaet_fra_som_standard(lager, monkeypatch):
     import core.runtime.secrets as secrets
     monkeypatch.setattr(secrets, "read_runtime_key", lambda k, *a, **kw: "")
     assert ecs.enabled() is False
+
+
+def test_cache_filen_er_kun_laesbar_for_ejeren(lager, tmp_path):
+    import os
+    import stat
+    lager.put_many(MODEL, {"x": _v(5)})
+    for suffix in ("", "-wal", "-shm"):
+        fil = f"{tmp_path / 'embed_cache.db'}{suffix}"
+        if os.path.exists(fil):
+            assert stat.S_IMODE(os.stat(fil).st_mode) == 0o600, fil

@@ -234,3 +234,113 @@ def test_genopbygning_serverer_det_gamle_indeks_hele_vejen(indeks, monkeypatch):
     vi._background_refresh(idx)
     assert vi._current is idx                                        # det gamle indeks staar til det nye er klar
     assert startet and startet[0][2] == {"fresh": True}              # og det nye bygges uden om snapshotten
+
+
+# ---- Et forældet indeks maa være ufuldstændigt, men aldrig give noget uautoriseret tilbage -------------------
+
+def _byg_og_frys(db, rows):
+    """Byg indekset og ROER IKKE refresh bagefter: det er netop det forældede indeks vi tester."""
+    _seed(db, rows)
+    vi._background_build(VERSION)
+    assert vi.get(VERSION) is not None
+    monkey_refresh = vi._last_refresh
+    return monkey_refresh
+
+
+@pytest.fixture
+def frossen(indeks, monkeypatch):
+    monkeypatch.setattr(vi, "REFRESH_EVERY_S", 10**9)       # ingen baggrundsopdatering under testen
+    monkeypatch.setattr(vi, "_last_refresh", __import__("time").time())
+    return indeks
+
+
+def test_post_slettet_efter_indekseringen_returneres_ikke(frossen):
+    db, semantic = frossen
+    _byg_og_frys(db, [("mit", "u1", "active", [1.0, 0.0]), ("slettet", "u1", "active", [0.99, 0.1])])
+    with db.connect() as conn:
+        conn.execute("DELETE FROM private_brain_records WHERE record_id = 'slettet'")   # embedding-rækken bliver stående
+        conn.commit()
+    assert [h["source_id"] for h in _soeg(semantic)] == ["mit"]
+
+
+def test_post_der_skifter_ejer_efter_indekseringen_gives_ikke_til_den_gamle_ejer(frossen):
+    db, semantic = frossen
+    _byg_og_frys(db, [("mit", "u1", "active", [1.0, 0.0]), ("flyttet", "u1", "active", [0.99, 0.1])])
+    with db.connect() as conn:
+        conn.execute("UPDATE private_brain_records SET user_id = 'u2' WHERE record_id = 'flyttet'")
+        conn.commit()
+    assert [h["source_id"] for h in _soeg(semantic)] == ["mit"]
+
+
+def test_post_der_arkiveres_efter_indekseringen_returneres_ikke(frossen):
+    db, semantic = frossen
+    _byg_og_frys(db, [("mit", "u1", "active", [1.0, 0.0]), ("arkiv", "u1", "active", [0.99, 0.1])])
+    with db.connect() as conn:
+        conn.execute("UPDATE private_brain_records SET status = 'archived' WHERE record_id = 'arkiv'")
+        conn.commit()
+    assert [h["source_id"] for h in _soeg(semantic)] == ["mit"]
+
+
+def test_sansning_slettet_eller_flyttet_efter_indekseringen_returneres_ikke(frossen):
+    from core.runtime.db_embeddings import upsert_embedding
+    from core.services import semantic_memory as sem
+
+    db, semantic = frossen
+    from core.runtime.db_sensory import _ensure_sensory_memories_table
+    with db.connect() as conn:
+        _ensure_sensory_memories_table(conn)
+        conn.execute("DELETE FROM sensory_memories")
+        conn.executemany(
+            "INSERT INTO sensory_memories (id, timestamp, modality, content, user_id) VALUES (?, 't', 'visual', 'x', ?)",
+            [("s-mit", "u1"), ("s-slet", "u1"), ("s-flyt", "u1")])
+        conn.commit()
+    for sid in ("s-mit", "s-slet", "s-flyt"):
+        upsert_embedding(source_table="sensory_memories", source_id=sid, modality="visual", content_hash=sid,
+                         embedding_bytes=sem._encode_vector(np.array([1.0, 0.0], np.float32)), model_version=VERSION)
+    vi._background_build(VERSION)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM sensory_memories WHERE id='s-slet'")
+        conn.execute("UPDATE sensory_memories SET user_id='u2' WHERE id='s-flyt'")
+        conn.commit()
+    hits = semantic.search("q", source_tables=["sensory_memories"], limit=10, min_score=0)
+    assert [h["source_id"] for h in hits] == ["s-mit"]
+
+
+def test_privat_raekke_uden_bruger_scope_frigives_aldrig(frossen):
+    """Uden source_tables (og dermed uden scope) maa indekset ikke aabne for andres private rækker."""
+    db, semantic = frossen
+    _byg_og_frys(db, [("a", "u1", "active", [1.0, 0.0]), ("b", "u2", "active", [1.0, 0.0])])
+    hits = semantic.search("q", limit=10, min_score=0)             # ingen source_tables
+    assert hits == []
+
+
+def test_en_genopbygning_under_en_aaben_gammel_visning_er_stadig_autoriseret(frossen, monkeypatch):
+    """Mens et nyt indeks bygges serveres det gamle — og det gamle er stadig kun kandidater, ikke autoritet."""
+    db, semantic = frossen
+    _byg_og_frys(db, [("mit", "u1", "active", [1.0, 0.0]), ("faerdig", "u1", "active", [0.9, 0.2])])
+    gamle = vi.get(VERSION)
+
+    class _Traad:
+        def __init__(self, *a, **k): pass
+        def start(self): pass
+    monkeypatch.setattr(vi.threading, "Thread", _Traad)           # genopbygningen "koerer" men bliver aldrig faerdig
+    monkeypatch.setattr(vi, "refresh", lambda i: True)
+    monkeypatch.setattr(vi, "_last_rebuild", 0.0)
+    vi._background_refresh(gamle)
+    with db.connect() as conn:
+        conn.execute("UPDATE private_brain_records SET user_id = 'u2' WHERE record_id = 'faerdig'")
+        conn.commit()
+    assert vi._current is gamle                                     # det gamle indeks serveres stadig
+    assert [h["source_id"] for h in _soeg(semantic)] == ["mit"]
+
+
+def test_snapshot_og_cache_er_kun_laesbare_for_ejeren(indeks, tmp_path):
+    import os
+    import stat
+    db, _ = indeks
+    _seed(db, [("a", "u1", "active", [1.0, 0.0])])
+    vi._background_build(VERSION)
+    mappe = tmp_path / "idx"
+    assert stat.S_IMODE(os.stat(mappe).st_mode) == 0o700
+    for navn in ("vectors.npy", "meta.json"):
+        assert stat.S_IMODE(os.stat(mappe / navn).st_mode) == 0o600

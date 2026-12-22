@@ -386,3 +386,17 @@ def test_kenari_plugsky_meldport_er_koblet_til_noeglerne():
     assert set(kat.CHEAP_PROVIDER_DEFAULTS["meldport"]["static_models"]) == {
         "gpt-5.6-luna:free", "mistral-medium-3.5:free",
     }
+
+
+def test_septor_er_koblet_til_noeglen():
+    """22/12-2026: Septor Labs — nøglen skal kendes, posten i kataloget og
+    protokollen i openai-compat-sættet, ellers når den aldrig puljen."""
+    from core.services.cheap_provider_runtime_keys import RUNTIME_KEY_PROVIDERS
+    assert RUNTIME_KEY_PROVIDERS["septor"][0] == "septor_api_key"
+    assert "septor" in kat._OPENAI_COMPATIBLE_PROVIDERS
+    assert kat.CHEAP_PROVIDER_DEFAULTS["septor"]["cost_class"] == "free"
+    assert kat.CHEAP_PROVIDER_DEFAULTS["septor"]["auth_kind"] == "bearer"
+    assert set(kat.CHEAP_PROVIDER_DEFAULTS["septor"]["static_models"]) == {
+        "deepseek-v4.1-flash-free", "glm-5.3-flash-free", "qwen3.8-flash-free",
+        "gpt-oss-120b-free", "command-a-free",
+    }

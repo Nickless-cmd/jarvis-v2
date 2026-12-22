@@ -1346,6 +1346,31 @@ CHEAP_PROVIDER_DEFAULTS: dict[str, dict[str, object]] = {
             "gemma-4-26b-a4b-it-luminous:free",
         ],
     },
+    # ── septor (22/12-2026, Bjørns konto, nøgle i runtime.json).
+    # OpenAI-compat aggregator (api.septorlabs.com/v1), bearer. 81 modeller i
+    # /models; 30 med `-free`-suffiks. MÅLT at svare «pong» 22/12-2026:
+    # deepseek-v4.1-flash-free, glm-5.3-flash-free, qwen3.8-flash-free,
+    # gpt-oss-120b-free, command-a-free. OmniRoute: 50 kald og 250.000 tokens
+    # pr. dag delt mellem free-modellerne; free-kald går til uafhængige
+    # upstreams der kan beholde prompts (tos: caution).
+    "septor": {
+        "label": "Septor Labs",
+        "priority": 52,
+        "base_url": "https://api.septorlabs.com/v1",
+        "auth_kind": "bearer",
+        "protocol": "openai-chat",
+        "models_endpoint": "/models",
+        "rpm_limit": 10,
+        "daily_limit": 50,
+        "cost_class": "free",
+        "static_models": [
+            "deepseek-v4.1-flash-free",
+            "glm-5.3-flash-free",
+            "qwen3.8-flash-free",
+            "gpt-oss-120b-free",
+            "command-a-free",
+        ],
+    },
 }
 
 # Gen-udled openai-compat-sættet FRA protocol (15. jul) — den hardkodede liste

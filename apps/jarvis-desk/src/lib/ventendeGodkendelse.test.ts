@@ -137,6 +137,20 @@ describe('afstemning af kortet klienten HOLDER mod hvad serveren siger venter', 
   it('et kort uden kind er et tool-kort (alt der kom før feltet fandtes)', () => {
     expect(afstemVentendeGodkendelse({ approvalId: 'a1' }, null, 1)).toEqual({ handling: 'ryd', tommeISnor: 0 })
   })
+
+  it('et kort fra en ANDEN samtale erstatter ikke det holdte kort (22/12-2026)', () => {
+    expect(afstemVentendeGodkendelse(
+      { approvalId: 'a1', kind: 'tool', sessionId: 'session-a' },
+      { approvalId: 'b1', sessionId: 'session-b' },
+      0,
+    )).toEqual({ handling: 'behold', tommeISnor: 0 })
+    // Et nyt kort i SAMME samtale skifter derimod stadig.
+    expect(afstemVentendeGodkendelse(
+      { approvalId: 'a1', kind: 'tool', sessionId: 'session-a' },
+      { approvalId: 'a2', sessionId: 'session-a' },
+      0,
+    )).toEqual({ handling: 'skift', tommeISnor: 0 })
+  })
 })
 
 describe('StreamContext afstemmer det holdte kort mod serveren', () => {

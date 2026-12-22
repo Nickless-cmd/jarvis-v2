@@ -1480,7 +1480,7 @@ export function ChatView({
               nogle godkendelser persisteres slet ikke. Saa længe den mangler,
               bærer dette kort svaret — ellers forsvinder spoergsmaalet, og det
               maalte vi: Bjoern saa intet kort i PWA'en. */}
-          {stream.pendingApproval && (
+          {(stream.pendingApproval || (sessionId && stream.pendingApprovals?.[sessionId])) && (
             <GodkendelsesKort sessionId={sessionId ?? null} />
           )}
           {/* pause_and_ask hører HER, ikke i tråden (9/11-2026). Bjørn: «det er

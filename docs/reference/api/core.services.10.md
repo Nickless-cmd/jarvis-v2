@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/code_answer_boundary.py`
+_Explicit code-answer boundary shared by the stream and persistence paths._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `LineQuoting` | `` | Per-line state shared by the marker readers: is a marker mid-line quoted? | [src](../../../core/services/code_answer_boundary.py#L15) |
+| method | `LineQuoting.__init__` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L25) |
+| method | `LineQuoting.reset` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L28) |
+| method | `LineQuoting.note` | `(self, char)` | — | [src](../../../core/services/code_answer_boundary.py#L33) |
+| method | `LineQuoting.midline_marker_allowed` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L40) |
+| class | `AnswerMarkerStream` | `` | Incremental scanner: (text | answer_start, value), independent of chunks. | [src](../../../core/services/code_answer_boundary.py#L46) |
+| method | `AnswerMarkerStream.__init__` | `(self, *, deduplicate=…)` | — | [src](../../../core/services/code_answer_boundary.py#L49) |
+| method | `AnswerMarkerStream.feed` | `(self, text)` | — | [src](../../../core/services/code_answer_boundary.py#L58) |
+| method | `AnswerMarkerStream.flush` | `(self)` | — | [src](../../../core/services/code_answer_boundary.py#L102) |
+| function | `strip_answer_markers` | `(text)` | — | [src](../../../core/services/code_answer_boundary.py#L110) |
+| function | `mark_code_answer_start` | `(blocks)` | Persist the declared boundary, never infer it from answer length. | [src](../../../core/services/code_answer_boundary.py#L115) |
+
 ## `core/services/cognitive_architecture_surface.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -585,43 +602,4 @@ _Contradiction resolver (spec 2026-07-10)._
 | function | `resolve_contradictions` | `(*, live)` | Resolve modsigelser. ``live=True`` muterer (supersede); ``live=False`` er | [src](../../../core/services/contradiction_resolver.py#L162) |
 | function | `run_resolver_tick` | `()` | Cadence-indgang. Kaldes gennem central().decide saa Centralen ER aktoeren; gate_enforcement | [src](../../../core/services/contradiction_resolver.py#L200) |
 | function | `build_contradiction_resolver_surface` | `(*, limit=…)` | Side-effect-fri read-surface til Central-CLI (jc raw /central/contradictions). | [src](../../../core/services/contradiction_resolver.py#L226) |
-
-## `core/services/conversation_lookback.py`
-_Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Message` | `` | — | [src](../../../core/services/conversation_lookback.py#L122) |
-| class | `OpenLoop` | `` | — | [src](../../../core/services/conversation_lookback.py#L143) |
-| function | `_clean` | `(text, limit=…)` | — | [src](../../../core/services/conversation_lookback.py#L157) |
-| function | `_sentences` | `(text)` | — | [src](../../../core/services/conversation_lookback.py#L164) |
-| function | `_identities` | `(text)` | — | [src](../../../core/services/conversation_lookback.py#L168) |
-| function | `_content_words` | `(text)` | — | [src](../../../core/services/conversation_lookback.py#L177) |
-| function | `_bound_to` | `(source_text, evidence_text)` | Er evidensbeskeden bundet til kildens identitet/objekt? | [src](../../../core/services/conversation_lookback.py#L184) |
-| function | `_pattern_hit_not_negated` | `(text, patterns)` | Mønster-træf hvor negationen er lokal til sætningen FØR træffet. | [src](../../../core/services/conversation_lookback.py#L196) |
-| function | `_fulfilled_later` | `(source, later)` | Identitetsbundet indfrielse senere i samtalen. | [src](../../../core/services/conversation_lookback.py#L210) |
-| function | `_question_answered` | `(index, msgs)` | Svar på et spørgsmål kræver binding, ikke bare efterfølgelse. | [src](../../../core/services/conversation_lookback.py#L231) |
-| function | `_resolve_deadline` | `(msg, now)` | (tekst, ISO-dato) for en frist i beskeden, eller None. | [src](../../../core/services/conversation_lookback.py#L272) |
-| function | `_loop_identity` | `(kind, msg, position, extra=…)` | — | [src](../../../core/services/conversation_lookback.py#L330) |
-| function | `extract_open_loops` | `(messages, *, now=…)` | Løse ender i én samtale, i samtaleorden, dedupliceret på identitet. | [src](../../../core/services/conversation_lookback.py#L338) |
-| function | `build_candidate_text` | `(loops)` | Én kort kandidat-tekst, eller tom streng når der intet er at samle op. | [src](../../../core/services/conversation_lookback.py#L378) |
-| function | `candidate_id_for` | `(loops, *, session_id, user_id, workspace)` | Stabil kandidat-identitet: samme løkker+ejer ⇒ samme id, på tværs | [src](../../../core/services/conversation_lookback.py#L408) |
-| function | `should_look_back` | `(messages, *, now, quiet_minutes=…, last_seen_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L419) |
-| function | `_marker_key` | `(workspace, user_id, session_id, last_message_id=…)` | — | [src](../../../core/services/conversation_lookback.py#L449) |
-| function | `_connect` | `()` | — | [src](../../../core/services/conversation_lookback.py#L453) |
-| function | `_state_value` | `(state, last_message_id, *, now, candidate_id=…, attempts=…, outcome=…)` | — | [src](../../../core/services/conversation_lookback.py#L459) |
-| function | `_parse_state` | `(raw)` | — | [src](../../../core/services/conversation_lookback.py#L476) |
-| function | `_read_state` | `(key)` | Markør-tilstand. Kaster ved DB-fejl: ukendt tilstand må ikke læses | [src](../../../core/services/conversation_lookback.py#L490) |
-| function | `_claim` | `(key, last_message_id, candidate_id, now)` | Atomisk lease-claim. Kun én worker vinder; et udløbet claim eller | [src](../../../core/services/conversation_lookback.py#L501) |
-| function | `_finish_claim` | `(key, last_message_id, candidate_id, now, *, outcome)` | claimed → done, kun for den kandidat der ejer claimet. | [src](../../../core/services/conversation_lookback.py#L546) |
-| function | `_release_claim` | `(key, last_message_id, candidate_id, now)` | claimed → retry med backoff. Afvist enqueue taber ikke løkken, | [src](../../../core/services/conversation_lookback.py#L563) |
-| function | `_write_done` | `(key, last_message_id, now, *, outcome)` | Done uden forudgående claim (ingen løkker). Overtager kun et | [src](../../../core/services/conversation_lookback.py#L580) |
-| function | `_flag_enabled` | `()` | — | [src](../../../core/services/conversation_lookback.py#L619) |
-| function | `_owner_scope` | `()` | Autoritativ ejer + workspace fra identitetslaget. | [src](../../../core/services/conversation_lookback.py#L686) |
-| function | `_load_recent_sessions` | `(limit=…, max_sessions=…, *, now=…, quiet_minutes=…)` | Berettigede stille sessioner — eligibility FØR limit, scopet til ejeren. | [src](../../../core/services/conversation_lookback.py#L708) |
-| function | `_session_last_message_id` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L847) |
-| function | `_enqueue` | `(text, *, session_id, user_id, candidate_id)` | — | [src](../../../core/services/conversation_lookback.py#L857) |
-| function | `_publish` | `(kind, payload)` | Beslutnings-telemetri til eventbus/Centralen. Metadata only: | [src](../../../core/services/conversation_lookback.py#L870) |
-| function | `_session_ref` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L882) |
-| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_state=…, claim=…, finish_claim=…, release_claim=…, write_done=…, revalidate=…, publish=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat, | [src](../../../core/services/conversation_lookback.py#L886) |
 

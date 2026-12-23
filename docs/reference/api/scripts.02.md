@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/eval_research_lane.py`
+_Offline deterministic smoke evaluation for research routing and gates._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
+
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._
 
@@ -431,17 +438,4 @@ _Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
 | function | `find_foraeldede` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L78) |
 | function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
-
-## `scripts/maal_arbejdsdisciplin.py`
-_Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_blokke` | `(raw)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L47) |
-| function | `_lig` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L55) |
-| function | `analyser_besked` | `(blokke)` | Tæl ét assistent-svar. Ren funktion — testbar uden DB. | [src](../../../scripts/maal_arbejdsdisciplin.py#L63) |
-| function | `_pct` | `(n, d)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L97) |
-| function | `sammenfat` | `(raekker, runder, kald_i_runder)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L101) |
-| function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
 

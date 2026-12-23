@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/verify_commit_test_evidence.py`
+_Require named test files when a commit message reports test counts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `has_traceable_test_count` | `(message)` | The file names identify what to rerun; they do not prove the count. | [src](../../../scripts/verify_commit_test_evidence.py#L16) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/verify_commit_test_evidence.py#L21) |
+
 ## `scripts/verify_fase_a.py`
 _Fase A acceptance (kør på containeren). Beviser aldrig-tør-bunden:_
 

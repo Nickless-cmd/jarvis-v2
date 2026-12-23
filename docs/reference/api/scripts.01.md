@@ -249,6 +249,13 @@ _Generate docs/reference/CAPABILITIES.md from the live tool registry. Regenerabl
 | function | `print_entry_paths` | `(signals_list)` | Show, per service reached by a non-import source, WHICH way made it reached. | [src](../../../scripts/capability_audit.py#L763) |
 | function | `main` | `()` | Run the audit, write the report to DOCS_OUTPUT, print the summary; return 0. | [src](../../../scripts/capability_audit.py#L776) |
 
+## `scripts/central_baseline.py`
+_Headless operatør-CLI: print P0.5 Centralen-baseline som JSON (read-only)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/central_baseline.py#L13) |
+
 ## `scripts/central_connectivity_audit.py`
 _central_connectivity_audit.py — HOLDBART kort over hvad der er koblet til Centralen._
 
@@ -505,11 +512,4 @@ _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
 | function | `koer` | `(vaeg, mms, sektioner)` | — | [src](../../../scripts/eval_memory_selection.py#L170) |
 | function | `maal_kaede` | `()` | Den AEGTE kaede: udvaelgelse PLUS `_filter_answer_changing_memory`. | [src](../../../scripts/eval_memory_selection.py#L213) |
 | function | `main` | `()` | — | [src](../../../scripts/eval_memory_selection.py#L266) |
-
-## `scripts/eval_research_lane.py`
-_Offline deterministic smoke evaluation for research routing and gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
 

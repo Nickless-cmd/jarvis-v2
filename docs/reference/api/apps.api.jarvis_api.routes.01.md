@@ -409,6 +409,7 @@ _Central 'flade-projektion' route — read-only operatørprojektion af flade-tel
 |---|---|---|---|---|
 | function | `_require_owner_strict` | `()` | — | [src](../../../apps/api/jarvis_api/routes/central_flade.py#L16) |
 | function | `get_flade_projektion` | `(dage=…)` | Read-only operatørprojektion af flade-tællere, dækning, adoption og ack-status. Kun owner. | [src](../../../apps/api/jarvis_api/routes/central_flade.py#L22) |
+| function | `get_central_baseline` | `(dage=…)` | P0.5: read-only Centralen-baseline — målepunkterne før awareness ændres. Kun owner. | [src](../../../apps/api/jarvis_api/routes/central_flade.py#L29) |
 
 ## `apps/api/jarvis_api/routes/central_governance.py`
 

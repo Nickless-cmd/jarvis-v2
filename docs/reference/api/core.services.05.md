@@ -441,6 +441,28 @@ _The Architect — periodisk selv-arkitekt der foreslår ÉT tungt strukturelt s
 | function | `assess` | `()` | Se hele systemet → ét prioriteret strukturelt snit-forslag. READ-ONLY. Self-safe. | [src](../../../core/services/central_architect.py#L20) |
 | function | `record_architect` | `()` | Månedlig cadence: observér Arkitektens forslag til nerve system/architect. Metadata-only. | [src](../../../core/services/central_architect.py#L52) |
 
+## `core/services/central_baseline.py`
+_P0.5 — Centralen-baseline: read-only måling før awareness ændres._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_dage` | `(dage)` | — | [src](../../../core/services/central_baseline.py#L35) |
+| function | `_vindue` | `(dage)` | — | [src](../../../core/services/central_baseline.py#L43) |
+| function | `_conn` | `()` | Læse-forbindelse med busy_timeout — uvicorn holder DB'en åben. | [src](../../../core/services/central_baseline.py#L47) |
+| function | `_median` | `(tal)` | — | [src](../../../core/services/central_baseline.py#L56) |
+| function | `_percentil` | `(tal, p)` | — | [src](../../../core/services/central_baseline.py#L66) |
+| function | `_synteser_pr_tur` | `(conn, start)` | — | [src](../../../core/services/central_baseline.py#L74) |
+| function | `_runder_pr_run` | `(conn, start)` | — | [src](../../../core/services/central_baseline.py#L117) |
+| function | `_til_dt` | `(tekst)` | — | [src](../../../core/services/central_baseline.py#L138) |
+| function | `_tid_til_terminal` | `(conn, start)` | — | [src](../../../core/services/central_baseline.py#L142) |
+| function | `_ttft` | `(conn, start)` | — | [src](../../../core/services/central_baseline.py#L168) |
+| function | `_verificeret_leverance` | `(conn, start)` | — | [src](../../../core/services/central_baseline.py#L185) |
+| function | `_revisioner` | `(start)` | — | [src](../../../core/services/central_baseline.py#L209) |
+| function | `_flade_og_ack` | `(dage)` | — | [src](../../../core/services/central_baseline.py#L239) |
+| function | `_safe` | `(navn, fn, *args)` | Ét målepunkt der fejler må ikke skjule de øvrige. | [src](../../../core/services/central_baseline.py#L260) |
+| function | `baseline` | `(dage=…)` | De ti P0.5-målepunkter som én read-only projektion. Kaster aldrig. | [src](../../../core/services/central_baseline.py#L290) |
+| function | `gem_snapshot` | `(dage=…)` | Kør `baseline()` og skriv nøgletallene til `central_timeseries`. | [src](../../../core/services/central_baseline.py#L333) |
+
 ## `core/services/central_belief_gap.py`
 _temet nosce — The Belief Gap (BONUS)._
 
@@ -617,27 +639,4 @@ _The Construct — Sentinel's Shadow Self: en sandbox der tester radikale forenk
 | function | `simulate_silence` | `(nerve)` | Projicér effekten af at SLUKKE én nerve i 24t — udelukkende fra optaget data. READ-ONLY. | [src](../../../core/services/central_construct.py#L32) |
 | function | `build_construct_surface` | `()` | Sandbox-oversigt: hvilke nerver kunne jeg slukke uden tab (safe) vs hvilke ser noget (risky). | [src](../../../core/services/central_construct.py#L67) |
 | function | `record_construct` | `()` | Cadence: observér sandbox-fundet til nerve system/construct (metadata-only). Self-safe. | [src](../../../core/services/central_construct.py#L92) |
-
-## `core/services/central_continuity_healer.py`
-_Continuity Healer — så Jarvis vågner som SIG, ikke som et fragment._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_continuity_healer.py#L43) |
-| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_continuity_healer.py#L52) |
-| function | `_now` | `()` | — | [src](../../../core/services/central_continuity_healer.py#L60) |
-| function | `_present` | `(state, dim)` | Er dimensionen faktisk til stede (ikke tom) i en selv-tilstand? | [src](../../../core/services/central_continuity_healer.py#L64) |
-| function | `_present_dims` | `(state)` | — | [src](../../../core/services/central_continuity_healer.py#L99) |
-| function | `_maaleevne` | `(dim)` | Er dimensionen umålbar fordi MODELLEN ikke måler den — eller fordi grundlaget var tomt? | [src](../../../core/services/central_continuity_healer.py#L155) |
-| function | `_felt_sammenlign` | `(snap_state, cur, dim, felter)` | Er de givne felter ens på begge sider af sømmen? Tomme på begge sider tæller som ens. | [src](../../../core/services/central_continuity_healer.py#L166) |
-| function | `_same_content` | `(snap_state, cur, dim)` | Er dimensionens BÆRENDE identitetsindhold det samme på begge sider af sømmen? | [src](../../../core/services/central_continuity_healer.py#L183) |
-| function | `_maalbar` | `(snap_state, dim)` | Kan dimensionens identitetsindhold overhovedet sammenlignes? | [src](../../../core/services/central_continuity_healer.py#L194) |
-| function | `_moved` | `(snap_state, cur, dim)` | Har dimensionens DAGSFORM flyttet sig? Bevægelse — ikke tab, ikke identitetsdrift. | [src](../../../core/services/central_continuity_healer.py#L219) |
-| function | `_snapshot_age_h` | `(snap)` | — | [src](../../../core/services/central_continuity_healer.py#L224) |
-| function | `measure_fidelity` | `()` | continuity_fidelity: hvor meget af mit sidste hele selv er stadig til stede nu. READ-ONLY. | [src](../../../core/services/central_continuity_healer.py#L237) |
-| function | `capture_snapshot` | `()` | Gem det nuværende hele selv som 'sidst kendte mig' — KUN når det er rimeligt helt og IKKE | [src](../../../core/services/central_continuity_healer.py#L288) |
-| function | `heal` | `()` | Merge-forward: bær tomme dimensioner frem fra sidste hele snapshot (aldrig opfundet). Kun | [src](../../../core/services/central_continuity_healer.py#L301) |
-| function | `build_continuity_surface` | `()` | Owner/self-view: fidelity + hvad der gik tabt + følt linje. Self-safe. | [src](../../../core/services/central_continuity_healer.py#L329) |
-| function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_continuity_healer.py#L398) |
-| function | `run_continuity_healer` | `(*, trigger=…, last_visible_at=…)` | Cadence: mål fidelity → hel hvis noget gik tabt (frisk reboot) → ellers fæst et frisk snapshot. | [src](../../../core/services/central_continuity_healer.py#L411) |
 

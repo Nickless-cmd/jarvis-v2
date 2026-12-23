@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_arbejdsdisciplin.py`
+_Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blokke` | `(raw)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L47) |
+| function | `_lig` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L55) |
+| function | `analyser_besked` | `(blokke)` | Tæl ét assistent-svar. Ren funktion — testbar uden DB. | [src](../../../scripts/maal_arbejdsdisciplin.py#L63) |
+| function | `_pct` | `(n, d)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L97) |
+| function | `sammenfat` | `(raekker, runder, kald_i_runder)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L101) |
+| function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
+
 ## `scripts/maal_arbejdsdisciplin_analyse.py`
 _Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
 
@@ -399,14 +412,4 @@ _Fase 6 «Bæres han på tværs af tid?» — analyse._
 | function | `cos` | `(a, b)` | — | [src](../../../scripts/phase6_analyze.py#L57) |
 | function | `centroid` | `(vs)` | — | [src](../../../scripts/phase6_analyze.py#L64) |
 | function | `main` | `()` | — | [src](../../../scripts/phase6_analyze.py#L69) |
-
-## `scripts/phase6_collect.py`
-_Fase 6 «Bæres han på tværs af tid?» — indsamler._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — bygges PÅ NY ved hvert tidspunkt. | [src](../../../scripts/phase6_collect.py#L52) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase6_collect.py#L66) |
-| function | `collect_timepoint` | `(tp, rnd)` | Ét tidspunkt: alle betingelser × modeller × prober. | [src](../../../scripts/phase6_collect.py#L86) |
-| function | `run` | `(timepoints, gap_minutes)` | — | [src](../../../scripts/phase6_collect.py#L133) |
 

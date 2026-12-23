@@ -23,3 +23,12 @@ def get_flade_projektion(dage: int = Query(default=7, ge=1, le=90)) -> dict:
     """Read-only operatørprojektion af flade-tællere, dækning, adoption og ack-status. Kun owner."""
     _require_owner_strict()
     return projektion(dage)
+
+
+@router.get("/baseline")
+def get_central_baseline(dage: int = Query(default=1, ge=1, le=90)) -> dict:
+    """P0.5: read-only Centralen-baseline — målepunkterne før awareness ændres. Kun owner."""
+    _require_owner_strict()
+    from core.services.central_baseline import baseline
+
+    return baseline(dage)

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/internal_cadence_maintenance.py`
+_Maintenance / health cadence producers (split from internal_cadence.py)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_maintenance_producers` | `(register_producer)` | Register the maintenance / health producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_maintenance.py#L33) |
+
 ## `core/services/internal_cadence_matrix.py`
 _Matrix-themed cadence producers (split from internal_cadence.py)._
 
@@ -640,14 +647,4 @@ _Living Executive — Jarvis' active impulse/choice/action loop._
 | function | `start_listener` | `()` | — | [src](../../../core/services/living_executive.py#L1081) |
 | function | `stop_listener` | `()` | — | [src](../../../core/services/living_executive.py#L1102) |
 | function | `_listener_loop` | `(q)` | — | [src](../../../core/services/living_executive.py#L1111) |
-
-## `core/services/living_executive_inbox_adapter.py`
-_Inbox-adapter for `living_executive`-impulsvækninger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `source_id_for` | `(session_id)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L17) |
-| function | `build_occurrence` | `(impuls_id, tekst, opgave_id=…)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L21) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L25) |
-| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L44) |
 

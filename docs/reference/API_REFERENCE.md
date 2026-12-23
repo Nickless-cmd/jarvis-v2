@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-23 from app.routes (live) — 778 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-23 from app.routes (live) — 779 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -202,6 +202,7 @@
 | GET | `/central/attention` | dict | central_absorb_routes |
 | GET | `/central/autonomous` | dict | central_autonomous |
 | GET | `/central/autonomy` | dict | central_absorb_routes |
+| GET | `/central/baseline` | dict | central_flade |
 | GET | `/central/belief-gap` | dict | central_matrix |
 | GET | `/central/body` | dict | central_affect |
 | POST | `/central/breakers/{nerve:path}/reset` | dict | central_breakers |

@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/phase7_collect.py`
+_Fase 7 — indsamler svarene._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load_builder` | `()` | — | [src](../../../scripts/phase7_collect.py#L55) |
+| function | `_check_locked` | `()` | Proberne SKAL være låst i registreringen før første svar. | [src](../../../scripts/phase7_collect.py#L63) |
+| function | `_full_system_prompt` | `(question)` | — | [src](../../../scripts/phase7_collect.py#L71) |
+| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase7_collect.py#L80) |
+| function | `_done` | `()` | — | [src](../../../scripts/phase7_collect.py#L92) |
+| function | `main` | `()` | — | [src](../../../scripts/phase7_collect.py#L104) |
+
 ## `scripts/phase7_judge.py`
 _Fase 7 — blind bedømmelse af svarene._
 
@@ -471,14 +483,4 @@ _Vagt over vagterne: hver hook skal have en test der ser den sige nej._
 | function | `_tester_der_naevner` | `(modul)` | — | [src](../../../scripts/verify_guard_tests.py#L45) |
 | function | `mangler` | `()` | (vagt, årsag) for hver vagt uden en test der ser den afvise. | [src](../../../scripts/verify_guard_tests.py#L56) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_guard_tests.py#L69) |
-
-## `scripts/verify_history_reads.py`
-_Vagt: ingen NYE kaldere der læser en hel samtale-historik synkront._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_navn` | `(node)` | — | [src](../../../scripts/verify_history_reads.py#L49) |
-| function | `fund_i_fil` | `(sti)` | — | [src](../../../scripts/verify_history_reads.py#L54) |
-| function | `_filer` | `(a)` | — | [src](../../../scripts/verify_history_reads.py#L76) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_history_reads.py#L92) |
 

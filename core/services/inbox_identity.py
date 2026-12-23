@@ -35,6 +35,8 @@ _TTL_S = 60.0
 _NEG_TTL_S = 10.0
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, str | None]] = {}
+#: Antal resolverfejl (fail-closed → ukendt). Aflæses som delta af telemetrien (``db_inbox_alias``) så en fejl kan skelnes fra et ægte «ukendt».
+resolver_fejl = 0
 
 
 def ryd_cache() -> None:
@@ -66,6 +68,8 @@ def kanonisk_ejer(token: object, *, frisk: bool = True) -> str | None:
         resolved = resolve_canonical_identity(t)
     except Exception:  # resolveren kan ikke afgoere det: behandles som ukendt — aldrig et gaet
         logger.warning("inbox_identity: opslag fejlede — behandles som ukendt", exc_info=True)
+        global resolver_fejl
+        resolver_fejl += 1
         resolved = None
     with _lock:
         _cache[t] = (now + (_TTL_S if resolved else _NEG_TTL_S), resolved)

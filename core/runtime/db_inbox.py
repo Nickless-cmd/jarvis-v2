@@ -421,6 +421,7 @@ def opret_eller_hent(
                 raise
             # Fencen fra erasure: ingen indbakkedata for en slettet bruger kan genoprettes af en producent — heller ikke via et legacy-id.
             conn.rollback()
+            _alias.tael["afvist_identitet"] += 1
             return {"status": "fejl", "error": "konto_under_sletning"}
         # A source may learn that an existing open finding is more important.
         # Never downgrade: critical/high must not be erased by a later default.

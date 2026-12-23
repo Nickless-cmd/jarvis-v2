@@ -11,6 +11,15 @@ _bash→bash-kæder — dagsserie._
 | function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
 
+## `scripts/maal_inbox_alias_resolver.py`
+_Måler alias-resolverens pris på den RIGTIGE database — read-only (ingen skrivninger; flaget sættes kun i denne proces)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_pct` | `(v, p)` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L22) |
+| function | `_maal` | `(fn, n, conn_trace)` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L27) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L41) |
+
 ## `scripts/maal_indbakke.py`
 _Virker indbakkens to trin? Og er 2 det rigtige tal?_
 
@@ -401,16 +410,4 @@ _Fase 7 — bygger proberne af arkivet._
 | function | `preceding_user` | `(conn, session_id, msg_id)` | — | [src](../../../scripts/phase7_build_probes.py#L142) |
 | function | `reject_reason` | `(p, ident_lower, used_sessions, session_id, type_counts)` | — | [src](../../../scripts/phase7_build_probes.py#L149) |
 | function | `main` | `()` | — | [src](../../../scripts/phase7_build_probes.py#L171) |
-
-## `scripts/phase7_collect.py`
-_Fase 7 — indsamler svarene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load_builder` | `()` | — | [src](../../../scripts/phase7_collect.py#L55) |
-| function | `_check_locked` | `()` | Proberne SKAL være låst i registreringen før første svar. | [src](../../../scripts/phase7_collect.py#L63) |
-| function | `_full_system_prompt` | `(question)` | — | [src](../../../scripts/phase7_collect.py#L71) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase7_collect.py#L80) |
-| function | `_done` | `()` | — | [src](../../../scripts/phase7_collect.py#L92) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_collect.py#L104) |
 

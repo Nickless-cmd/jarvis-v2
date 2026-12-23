@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import deque
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,53 @@ _lock = threading.Lock()
 _flag_cache: dict[str, tuple[float, bool]] = {}
 
 #: Tællere til observation: hvor ofte et alias faktisk blev brugt, hvor ofte et opslag var tvetydigt, og hvad skrivningen gjorde.
-tael: dict[str, int] = {"alias_brugt": 0, "tvetydig": 0, "ukendt_ejer": 0, "skrevet_kanonisk": 0, "skrevet_uaendret": 0}
+tael: dict[str, int] = {"alias_brugt": 0, "tvetydig": 0, "ukendt_ejer": 0, "skrevet_kanonisk": 0, "skrevet_uaendret": 0,
+                        "afvist_identitet": 0, "resolver_fejl": 0, "resolver_kald": 0}
+
+#: Resolverens latens (ms) i det løbende vindue — en lille ring (ikke en event pr. opslag). Se ``flush_telemetri``.
+_lat: deque = deque(maxlen=512)
+_sidste_flush = 0.0
+_flush_baseline: dict[str, int] = {}
+FLUSH_INTERVAL_S = 60.0
+
+
+def _procentil(vaerdier: list[float], p: float) -> float:
+    """Nærmeste-rang-procentil (ingen interpolation); tom liste → 0.0."""
+    if not vaerdier:
+        return 0.0
+    v = sorted(vaerdier)
+    return round(v[min(len(v) - 1, max(0, int(-(-p * len(v) // 100)) - 1))], 3)
+
+
+def flush_telemetri(*, tvungen: bool = False, nu: float | None = None) -> dict[str, Any] | None:
+    """Aggregeret telemetri til Mission Control via den EKSISTERENDE tidsserie (``central_timeseries``): højst ÉN sample pr. vindue
+    (``FLUSH_INTERVAL_S``) med tællerne som delta, resolverens p50/p95/p99 og antal kald — aldrig en event pr. almindeligt opslag.
+    Kaldes opportunistisk fra resolver-stierne (ingen tråd); intet at skrive i et stille vindue. Best-effort, kaster aldrig."""
+    global _sidste_flush
+    t = time.monotonic() if nu is None else nu
+    with _lock:
+        if not tvungen and _sidste_flush == 0.0:
+            _sidste_flush = t                              # vinduet starter ved første aktivitet (ikke ved procesopstart)
+            return None
+        if not tvungen and t - _sidste_flush < FLUSH_INTERVAL_S:
+            return None
+        delta = {k: tael[k] - _flush_baseline.get(k, 0) for k in tael}
+        lat = list(_lat)
+        if not any(delta.values()) and not lat:
+            _sidste_flush = t
+            return None
+        _flush_baseline.update(tael)
+        _lat.clear()
+        _sidste_flush = t
+    sample = {**delta, "resolver_p50_ms": _procentil(lat, 50), "resolver_p95_ms": _procentil(lat, 95),
+              "resolver_p99_ms": _procentil(lat, 99), "resolver_n": len(lat),
+              "flag_laes": bool(aktiv()), "flag_skriv": bool(skriv_aktiv())}
+    try:
+        from core.services.central_timeseries import record
+        record("inbox", "alias_identitet", value=float(delta.get("alias_brugt", 0)), meta=sample)
+    except Exception:  # telemetri må aldrig påvirke indbakken
+        logger.debug("db_inbox_alias: telemetri kunne ikke skrives", exc_info=True)
+    return sample
 
 
 def _flag(navn: str) -> bool:
@@ -75,32 +122,48 @@ def skriv_aktiv() -> bool:
 
 
 def ryd_til_test() -> None:
+    global _sidste_flush
     with _lock:
         _flag_cache.clear()
         for k in tael:
             tael[k] = 0
+        _flush_baseline.clear()
+        _lat.clear()
+        _sidste_flush = 0.0
 
 
 def kandidater(bruger_id: str) -> tuple[str, ...]:
-    """(bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person."""
+    """(bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person.
+
+    Frisk ved hvert kald (ingen cache): en tilbagekaldt/slettet identitet udvider intet. Latens og udfald tælles aggregeret."""
     b = str(bruger_id or "").strip()
     if not b or not aktiv():
         return (b,) if b else ()
+    t0 = time.perf_counter()
     try:
         from core.services import inbox_identity
+        fejl0 = inbox_identity.resolver_fejl
         k = inbox_identity.kanonisk_ejer(b)             # FRISK: en tilbagekaldt/slettet identitet udvider intet
         if not k:
             tael["ukendt_ejer"] += 1
+            if inbox_identity.resolver_fejl != fejl0:   # resolveren FEJLEDE (fail-closed) — skal kunne skelnes fra et ægte «ukendt»
+                tael["resolver_fejl"] += 1
             return (b,)
         alle = inbox_identity.verificerede_aliaser(k)
         if b not in alle:                               # kaldets id slår ikke tilbage til k: tvetydigt → ingen udvidelse
             tael["ukendt_ejer"] += 1
+            tael["afvist_identitet"] += 1
             return (b,)
         return (b, *[a for a in alle if a != b])
     except Exception:  # resolverfejl: ingen udvidelse (fail-closed mod alias, ikke mod kaldets eget id)
         logger.warning("db_inbox_alias: identitetsopslag fejlede — ingen alias", exc_info=True)
         tael["ukendt_ejer"] += 1
+        tael["resolver_fejl"] += 1
         return (b,)
+    finally:
+        _lat.append((time.perf_counter() - t0) * 1000.0)
+        tael["resolver_kald"] += 1
+        flush_telemetri()
 
 
 def _find(conn: Any, b: str, kilde_id: str, kildetype: str | None) -> tuple[str, str]:

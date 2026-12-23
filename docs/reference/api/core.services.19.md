@@ -20,18 +20,33 @@ _One stable, role-aware inbox instruction shared by live and warmer prompts._
 | function | `visible_rules_instruction` | `(*, workspace_dir, template_dir, read_section)` | Existing visible rules plus one operational owner, with no inbox/store reads. | [src](../../../core/services/inbox_operational_rules.py#L42) |
 
 ## `core/services/inbox_owner_migration.py`
-_Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id._
+_Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id (rev. 2)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `MigreringAfvist` | `` | Migreringen maa ikke koere (ukendt ejer, ændret plan, …). Intet er skrevet. | [src](../../../core/services/inbox_owner_migration.py#L37) |
-| function | `_rang` | `(status)` | Hvor langt posten er i sin livscyklus. En åben post er 0; alt afgjort/afsluttet er 1. | [src](../../../core/services/inbox_owner_migration.py#L41) |
-| function | `_ens_graense` | `(a, b)` | — | [src](../../../core/services/inbox_owner_migration.py#L46) |
-| function | `planlaeg` | `(owner, *, conn=…)` | Skrivebeskyttet plan. ``owner`` SKAL være et kanonisk id; ellers afvises den. | [src](../../../core/services/inbox_owner_migration.py#L50) |
-| function | `_ensure_log` | `(conn)` | — | [src](../../../core/services/inbox_owner_migration.py#L106) |
-| function | `_log` | `(conn, migrering, owner, handling, row, survivor)` | — | [src](../../../core/services/inbox_owner_migration.py#L114) |
-| function | `anvend` | `(owner, *, forventet_digest, portion=…)` | Udfør PRÆCIS den plan der har ``forventet_digest``. Afbryder uden at skrive hvis planen er ændret. | [src](../../../core/services/inbox_owner_migration.py#L122) |
-| function | `rest` | `(owner)` | Hvor mange rækker ligger stadig under et verificeret legacy-alias (0 = migreringen er færdig). | [src](../../../core/services/inbox_owner_migration.py#L170) |
+| class | `MigreringAfvist` | `` | Migreringen må ikke starte (ukendt ejer, ændret plan, uafklaret kollision, …). INTET er skrevet. | [src](../../../core/services/inbox_owner_migration.py#L83) |
+| class | `MigreringAfbrudt` | `` | Migreringen blev stoppet efter at være begyndt. ``rapport`` viser præcis hvad der allerede er committet. | [src](../../../core/services/inbox_owner_migration.py#L87) |
+| method | `MigreringAfbrudt.__init__` | `(self, status, besked, rapport)` | — | [src](../../../core/services/inbox_owner_migration.py#L90) |
+| function | `_db_sti` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L96) |
+| function | `_laas_sti` | `()` | Låsidentiteten er DATABASEFILEN (opløst sti) — ikke en proces-, HOME- eller cache-mappe-afhængig sti. Alle processer og | [src](../../../core/services/inbox_owner_migration.py#L103) |
+| function | `raekke_hash` | `(row)` | Hash over ALLE kolonner. Enhver ændring — også i en kolonne vi ikke tænker på — giver en anden hash. | [src](../../../core/services/inbox_owner_migration.py#L112) |
+| function | `_aaben` | `(row)` | — | [src](../../../core/services/inbox_owner_migration.py#L117) |
+| function | `_ro_forbindelse` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L121) |
+| function | `_grupper` | `(conn, kanonisk, legacy)` | Alle kandidater pr. KILDEIDENTITET: rækker under hvert verificeret legacy-alias OG det kanoniske id. | [src](../../../core/services/inbox_owner_migration.py#L128) |
+| function | `_noegle` | `(kt, kilde)` | — | [src](../../../core/services/inbox_owner_migration.py#L143) |
+| function | `planlaeg` | `(owner, *, db_path=…, losninger=…, forelder_digest=…)` | Skrivebeskyttet plan over en EGEN read-only forbindelse. ``owner`` SKAL være et kanonisk id. | [src](../../../core/services/inbox_owner_migration.py#L147) |
+| function | `_regnskab` | `(handlinger, kanonisk)` | Afstemning: ``i_alt`` tæller ALLE medlemmer i berørte grupper, altså legacy-rækker PLUS kanoniske kollisionspartnere. | [src](../../../core/services/inbox_owner_migration.py#L219) |
+| function | `_ensure_log` | `(conn)` | — | [src](../../../core/services/inbox_owner_migration.py#L241) |
+| function | `_log` | `(conn, plan, portion, handling, row, survivor, bekraeftelse=…)` | Dataminimering: ``raekke_hash`` (sha256 over HELE den uændrede række før handlingen) er den verificérbare lineage. For en | [src](../../../core/services/inbox_owner_migration.py#L255) |
+| function | `_sletning_afventer` | `(owner)` | Ejeren er tombstonet eller har et erasure-job: migreringen må hverken starte eller commit'e (fail-closed). | [src](../../../core/services/inbox_owner_migration.py#L269) |
+| function | `_frisk_identitet_ok` | `(plan)` | Identiteten genvalideres FRISKT: samme kanoniske ejer og PRÆCIS de aliaser planen blev godkendt med. | [src](../../../core/services/inbox_owner_migration.py#L279) |
+| function | `_afbryd` | `(status, besked, ud)` | — | [src](../../../core/services/inbox_owner_migration.py#L287) |
+| function | `_portion` | `(vaerdi)` | Portionsstørrelsen: et helt tal >= 1. Nul, negativ, bool, flydende og ugyldig afvises (aldrig stiltiende rettet). | [src](../../../core/services/inbox_owner_migration.py#L291) |
+| function | `anvend` | `(owner, *, forventet_digest, losninger=…, portion=…, uafklarede=…, forelder_digest=…)` | Udfør PRÆCIS den plan der har ``forventet_digest``. Se modulets docstring for kontrakten. | [src](../../../core/services/inbox_owner_migration.py#L298) |
+| function | `rest` | `(owner, *, db_path=…)` | Antal rækker der stadig ligger under et verificeret legacy-alias (0 = ingen rest). | [src](../../../core/services/inbox_owner_migration.py#L383) |
+| function | `_laeseret_afvist` | `(owner)` | Tom streng = tilladt; ellers grunden. Kræver: eksplicit owner-rolle, ikke en ekstern agentkanal, samme KANONISKE identitet | [src](../../../core/services/inbox_owner_migration.py#L393) |
+| function | `laes_log` | `(owner, *, db_path=…)` | Loggen for ``owner`` — KUN for den autentificerede ejer med eksplicit owner-authority. Alt andet afvises. | [src](../../../core/services/inbox_owner_migration.py#L412) |
+| function | `slet_log_for` | `(owner)` | Slet en ejers logposter (kaldes af erasure-vejen). Kræver et kanonisk id; returnerer antal slettede. | [src](../../../core/services/inbox_owner_migration.py#L430) |
 
 ## `core/services/inbox_prompt_assembly.py`
 _One read-only operational inbox projection at the dynamic prompt boundary._
@@ -123,26 +138,26 @@ _Proveniens og bogføring for indbakken._
 | function | `_spor` | `(kind, payload)` | Publicér til eventbussen. Kaster aldrig — se `inbox_gate._spor`. | [src](../../../core/services/inbox_state.py#L69) |
 | function | `kan_dispatch` | `(kildetype)` | Må denne kildetype starte et run når intet kører? Rent opslag. | [src](../../../core/services/inbox_state.py#L188) |
 | function | `_autentificeret_bruger_matcher` | `(bruger_id)` | Er den autentificerede principal netop `bruger_id`? | [src](../../../core/services/inbox_state.py#L193) |
-| function | `_ejer_workspace` | `()` | Ejerens workspace-navn — `workspace_context`'s EGEN standard. | [src](../../../core/services/inbox_state.py#L232) |
-| function | `_ejer_id` | `()` | Ejerens rigtige bruger-id, med workspace-navnet som sidste udvej. | [src](../../../core/services/inbox_state.py#L247) |
-| function | `_advar_om_ubundet_fald` | `(rolle)` | Sig ÉN gang at læsningen kørte uden bundet bruger. | [src](../../../core/services/inbox_state.py#L271) |
-| function | `bruger_for_workspace` | `(navn)` | Oversæt et workspace-NAVN til et bruger-id. Tom streng når det ikke går. | [src](../../../core/services/inbox_state.py#L290) |
-| function | `normaliser_indbakke_bruger` | `(bruger_id)` | Opløs en kendt identitet til den indbakke personen faktisk læses i. | [src](../../../core/services/inbox_state.py#L323) |
-| function | `laese_bruger` | `()` | An explicit bound principal, never the default workspace/implicit owner. | [src](../../../core/services/inbox_state.py#L366) |
-| function | `verificeret_jarvis_run` | `(oprettende_run_id, bruger_id)` | Er dette Jarvis' EGET arbejde, i et run der kører nu, for denne bruger? | [src](../../../core/services/inbox_state.py#L376) |
-| function | `_levende_run_for_bruger` | `(run_id, bruger_id)` | Står dette run i den DELTE journal som levende — for denne bruger? | [src](../../../core/services/inbox_state.py#L414) |
-| function | `_kilde_ejer_kan_loefte` | `(kildetype, kilde_ejer)` | Må KILDENS egen ejer sætte etiketten til `jarvis`? | [src](../../../core/services/inbox_state.py#L442) |
-| function | `registrer_kilde` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, paastaaet_ejer=…, kilde_ejer=…, beskrivelse=…, output_sti=…, output_bytes=…, expires_at=…, afsluttet_ved_registrering=…, bloker=…, session_id=…, importance=…)` | Registrér en kilde i indbakken. Idempotent per (bruger, kildetype, kilde_id). | [src](../../../core/services/inbox_state.py#L457) |
-| function | `flag_fra_bruger` | `(*, bruger_id, titel, beskrivelse=…, bloker=…)` | Et menneske flagger noget. Den FJERDE skriver. | [src](../../../core/services/inbox_state.py#L655) |
-| function | `_luk_kilden` | `(post)` | Kør kildens egen kvitterings-mekanisme, hvis den har én. | [src](../../../core/services/inbox_state.py#L733) |
-| function | `_find_i_kilderne` | `(bruger_id, post_id)` | (kildetype, beskrivelse) for et id visningen VISER men tabellen ikke har. | [src](../../../core/services/inbox_state.py#L806) |
-| function | `_hent_eller_optag` | `(bruger_id, post_id)` | Postens række — og opret den hvis KILDEN findes men rækken ikke gør. | [src](../../../core/services/inbox_state.py#L857) |
-| function | `_afgoer_sideopgave` | `(bruger_id, post_id, *, decision, reason=…, bevis=…)` | Route en sideopgave til dens eget lager; skriv aldrig inbox_items. | [src](../../../core/services/inbox_state.py#L886) |
-| function | `done` | `(bruger_id, post_id, bevis=…)` | Kvittér en ALLEREDE UDFØRT opgave gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L916) |
-| function | `drop` | `(bruger_id, post_id, reason)` | Afvis en åben post med begrundelse gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L922) |
-| function | `afslut_efter_run` | `(bruger_id, post_id, *, udfald, run_id=…, error=…)` | Afregn en post automatisk når det run den vækkede er terminalt. | [src](../../../core/services/inbox_state.py#L928) |
-| function | `afregn_doede_vaekninger` | `(bruger_id=…, *, mindste_alder_s=…)` | Afregn vækninger hvis run døde med processen (12/11-2026). | [src](../../../core/services/inbox_state.py#L1028) |
-| function | `afregn_terminale_claims` | `(bruger_id=…)` | Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``. | [src](../../../core/services/inbox_state.py#L1121) |
+| function | `_ejer_workspace` | `()` | Ejerens workspace-navn — `workspace_context`'s EGEN standard. | [src](../../../core/services/inbox_state.py#L240) |
+| function | `_ejer_id` | `()` | Ejerens rigtige bruger-id, med workspace-navnet som sidste udvej. | [src](../../../core/services/inbox_state.py#L255) |
+| function | `_advar_om_ubundet_fald` | `(rolle)` | Sig ÉN gang at læsningen kørte uden bundet bruger. | [src](../../../core/services/inbox_state.py#L279) |
+| function | `bruger_for_workspace` | `(navn)` | Oversæt et workspace-NAVN til et bruger-id. Tom streng når det ikke går. | [src](../../../core/services/inbox_state.py#L298) |
+| function | `normaliser_indbakke_bruger` | `(bruger_id)` | Opløs en kendt identitet til den indbakke personen faktisk læses i. | [src](../../../core/services/inbox_state.py#L331) |
+| function | `laese_bruger` | `()` | An explicit bound principal, never the default workspace/implicit owner. | [src](../../../core/services/inbox_state.py#L374) |
+| function | `verificeret_jarvis_run` | `(oprettende_run_id, bruger_id)` | Er dette Jarvis' EGET arbejde, i et run der kører nu, for denne bruger? | [src](../../../core/services/inbox_state.py#L384) |
+| function | `_levende_run_for_bruger` | `(run_id, bruger_id)` | Står dette run i den DELTE journal som levende — for denne bruger? | [src](../../../core/services/inbox_state.py#L422) |
+| function | `_kilde_ejer_kan_loefte` | `(kildetype, kilde_ejer)` | Må KILDENS egen ejer sætte etiketten til `jarvis`? | [src](../../../core/services/inbox_state.py#L450) |
+| function | `registrer_kilde` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, paastaaet_ejer=…, kilde_ejer=…, beskrivelse=…, output_sti=…, output_bytes=…, expires_at=…, afsluttet_ved_registrering=…, bloker=…, session_id=…, importance=…)` | Registrér en kilde i indbakken. Idempotent per (bruger, kildetype, kilde_id). | [src](../../../core/services/inbox_state.py#L465) |
+| function | `flag_fra_bruger` | `(*, bruger_id, titel, beskrivelse=…, bloker=…)` | Et menneske flagger noget. Den FJERDE skriver. | [src](../../../core/services/inbox_state.py#L663) |
+| function | `_luk_kilden` | `(post)` | Kør kildens egen kvitterings-mekanisme, hvis den har én. | [src](../../../core/services/inbox_state.py#L741) |
+| function | `_find_i_kilderne` | `(bruger_id, post_id)` | (kildetype, beskrivelse) for et id visningen VISER men tabellen ikke har. | [src](../../../core/services/inbox_state.py#L814) |
+| function | `_hent_eller_optag` | `(bruger_id, post_id)` | Postens række — og opret den hvis KILDEN findes men rækken ikke gør. | [src](../../../core/services/inbox_state.py#L865) |
+| function | `_afgoer_sideopgave` | `(bruger_id, post_id, *, decision, reason=…, bevis=…)` | Route en sideopgave til dens eget lager; skriv aldrig inbox_items. | [src](../../../core/services/inbox_state.py#L894) |
+| function | `done` | `(bruger_id, post_id, bevis=…)` | Kvittér en ALLEREDE UDFØRT opgave gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L924) |
+| function | `drop` | `(bruger_id, post_id, reason)` | Afvis en åben post med begrundelse gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L930) |
+| function | `afslut_efter_run` | `(bruger_id, post_id, *, udfald, run_id=…, error=…)` | Afregn en post automatisk når det run den vækkede er terminalt. | [src](../../../core/services/inbox_state.py#L936) |
+| function | `afregn_doede_vaekninger` | `(bruger_id=…, *, mindste_alder_s=…)` | Afregn vækninger hvis run døde med processen (12/11-2026). | [src](../../../core/services/inbox_state.py#L1036) |
+| function | `afregn_terminale_claims` | `(bruger_id=…)` | Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``. | [src](../../../core/services/inbox_state.py#L1129) |
 
 ## `core/services/inbox_view.py`
 _Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._

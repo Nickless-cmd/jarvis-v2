@@ -412,34 +412,34 @@ _Lageret bag indbakken: `inbox_items`._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_nu` | `()` | — | [src](../../../core/runtime/db_inbox.py#L74) |
-| function | `_ensure_skema` | `(conn)` | DDL ÉN gang pr. proces — se modulets docstring om den eksklusive lås. | [src](../../../core/runtime/db_inbox.py#L78) |
-| function | `_ensure_kolonner` | `(conn)` | Tilføj kolonner der kom senere. Idempotent; kaster ikke på en dublet. | [src](../../../core/runtime/db_inbox.py#L215) |
-| function | `_post_fra_raekke` | `(r)` | Rækken som en typet post. `output_bytes` bevarer sin NULL. | [src](../../../core/runtime/db_inbox.py#L231) |
-| function | `_felt` | `(r, navn)` | Læs en kolonne der måske ikke findes i DENNE række endnu. | [src](../../../core/runtime/db_inbox.py#L306) |
-| function | `opret_eller_hent` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, verificeret_ejer=…, kraever_handling=…, beskrivelse=…, output_sti=…, output_bytes=…, bloker=…, expires_at=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…)` | Idempotent registrering. Findes posten, returneres DEN — urørt. | [src](../../../core/runtime/db_inbox.py#L328) |
-| function | `hent` | `(*, bruger_id, kilde_id)` | Én post for ÉN bruger. Ingen bruger ⇒ None, aldrig en anden brugers. | [src](../../../core/runtime/db_inbox.py#L428) |
-| function | `nyeste_for_kilde` | `(*, bruger_id, kilde_id)` | Nyeste post for en kilde — ogsaa naar den er gemt med generation-suffiks. | [src](../../../core/runtime/db_inbox.py#L443) |
-| function | `liste` | `(*, bruger_id, kun_aabne=…, maks=…)` | Poster for ÉN bruger. Tom bruger ⇒ tom liste, ALDRIG alle brugeres. | [src](../../../core/runtime/db_inbox.py#L481) |
-| function | `afgoer` | `(*, bruger_id, kilde_id, ny_status, grund=…)` | Sæt en terminal status. Idempotent: en allerede afgjort post ændres IKKE. | [src](../../../core/runtime/db_inbox.py#L509) |
-| function | `genaabn_af_kilde` | `(*, bruger_id, kilde_id)` | Genåbn en post der blev UDSAT, når dens kilde stadig melder den aktuel. | [src](../../../core/runtime/db_inbox.py#L568) |
-| function | `opdater_beskrivelse` | `(*, bruger_id, kilde_id, beskrivelse)` | Lad kilden rette TEKSTEN på en post der ikke er afgjort. | [src](../../../core/runtime/db_inbox.py#L641) |
-| function | `noter_paamindelse` | `(*, bruger_id, kilde_id, tur)` | Tæl ÉN leveret påmindelse. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L723) |
-| function | `nulstil_paamindelse` | `(*, bruger_id, kilde_id)` | Ryd påmindelses-sporet, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L764) |
-| function | `noter_vaekning` | `(*, bruger_id, kilde_id, tur)` | Notér at vækkeren har fyret for posten. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L802) |
-| function | `nulstil_vaekning` | `(*, bruger_id, kilde_id)` | Ryd vækningens spor, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L836) |
-| function | `er_udloebet` | `(post, nu=…)` | Er posten udløbet? Beregnet, så den dør uden at et job skal køre. | [src](../../../core/runtime/db_inbox.py#L891) |
-| function | `saet_udloeb` | `(*, bruger_id, kilde_id, expires_at)` | Sæt (eller fjern, med tom streng) en posts frist. | [src](../../../core/runtime/db_inbox.py#L920) |
-| function | `kraev_laesning` | `(*, bruger_id, kilde_id, importance=…)` | Gør en ÅBEN post gatende: «den skal LÆSES, ikke bare ligge». | [src](../../../core/runtime/db_inbox.py#L936) |
-| function | `fej_udloebne` | `(*, maks=…)` | Skriv den terminale tilstand for åbne poster hvis frist er passeret. | [src](../../../core/runtime/db_inbox.py#L984) |
-| function | `marker_vist` | `(poster, *, bruger_id=…)` | Stempl «denne post er nu vist til Jarvis». Idempotent. | [src](../../../core/runtime/db_inbox.py#L1070) |
-| function | `noter_leveret_til_run` | `(*, bruger_id, kilde_id, run_id, session_id=…)` | Bind posten til det run den startede — varigt, ikke kun i hukommelsen. | [src](../../../core/runtime/db_inbox.py#L1104) |
-| function | `vaeknings_forbrug_siden` | `(*, bruger_id, siden_iso)` | Hvad vækningerne har kostet siden et tidspunkt — målt, ikke gættet. | [src](../../../core/runtime/db_inbox.py#L1142) |
-| function | `claim_high_for_run` | `(*, bruger_id, session_id, run_id, maks=…)` | Atomically claim unseen high/critical items for one visible run. | [src](../../../core/runtime/db_inbox.py#L1179) |
-| function | `brugere_med_vaekkespor` | `()` | Brugere der har mindst én åben post med et vækkespor. | [src](../../../core/runtime/db_inbox.py#L1220) |
-| function | `luk_forældede_informerende` | `(*, timer=…, dage=…, maks=…)` | Udsæt informerende poster der har været VIST og er blevet forældede. | [src](../../../core/runtime/db_inbox.py#L1251) |
-| function | `meld_kilde_faerdig` | `(*, bruger_id, kilde_id, exit_kode)` | Kilden melder sig færdig. Nedgradér posten — hvis den gik GODT. | [src](../../../core/runtime/db_inbox.py#L1311) |
-| function | `liste_aktiv` | `(*, bruger_id, maks=…)` | Den AKTIVE visning: åbne poster plus nyligt lukkede. | [src](../../../core/runtime/db_inbox.py#L1372) |
+| function | `_nu` | `()` | — | [src](../../../core/runtime/db_inbox.py#L75) |
+| function | `_ensure_skema` | `(conn)` | DDL ÉN gang pr. proces — se modulets docstring om den eksklusive lås. | [src](../../../core/runtime/db_inbox.py#L79) |
+| function | `_ensure_kolonner` | `(conn)` | Tilføj kolonner der kom senere. Idempotent; kaster ikke på en dublet. | [src](../../../core/runtime/db_inbox.py#L216) |
+| function | `_post_fra_raekke` | `(r)` | Rækken som en typet post. `output_bytes` bevarer sin NULL. | [src](../../../core/runtime/db_inbox.py#L232) |
+| function | `_felt` | `(r, navn)` | Læs en kolonne der måske ikke findes i DENNE række endnu. | [src](../../../core/runtime/db_inbox.py#L307) |
+| function | `opret_eller_hent` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, verificeret_ejer=…, kraever_handling=…, beskrivelse=…, output_sti=…, output_bytes=…, bloker=…, expires_at=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…)` | Idempotent registrering. Findes posten, returneres DEN — urørt. | [src](../../../core/runtime/db_inbox.py#L329) |
+| function | `hent` | `(*, bruger_id, kilde_id)` | Én post for ÉN bruger. Ingen bruger ⇒ None, aldrig en anden brugers. | [src](../../../core/runtime/db_inbox.py#L435) |
+| function | `nyeste_for_kilde` | `(*, bruger_id, kilde_id)` | Nyeste post for en kilde — ogsaa naar den er gemt med generation-suffiks. | [src](../../../core/runtime/db_inbox.py#L451) |
+| function | `liste` | `(*, bruger_id, kun_aabne=…, maks=…)` | Poster for ÉN bruger. Tom bruger ⇒ tom liste, ALDRIG alle brugeres. | [src](../../../core/runtime/db_inbox.py#L490) |
+| function | `afgoer` | `(*, bruger_id, kilde_id, ny_status, grund=…)` | Sæt en terminal status. Idempotent: en allerede afgjort post ændres IKKE. | [src](../../../core/runtime/db_inbox.py#L519) |
+| function | `genaabn_af_kilde` | `(*, bruger_id, kilde_id)` | Genåbn en post der blev UDSAT, når dens kilde stadig melder den aktuel. | [src](../../../core/runtime/db_inbox.py#L579) |
+| function | `opdater_beskrivelse` | `(*, bruger_id, kilde_id, beskrivelse)` | Lad kilden rette TEKSTEN på en post der ikke er afgjort. | [src](../../../core/runtime/db_inbox.py#L653) |
+| function | `noter_paamindelse` | `(*, bruger_id, kilde_id, tur)` | Tæl ÉN leveret påmindelse. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L736) |
+| function | `nulstil_paamindelse` | `(*, bruger_id, kilde_id)` | Ryd påmindelses-sporet, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L778) |
+| function | `noter_vaekning` | `(*, bruger_id, kilde_id, tur)` | Notér at vækkeren har fyret for posten. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L817) |
+| function | `nulstil_vaekning` | `(*, bruger_id, kilde_id)` | Ryd vækningens spor, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L852) |
+| function | `er_udloebet` | `(post, nu=…)` | Er posten udløbet? Beregnet, så den dør uden at et job skal køre. | [src](../../../core/runtime/db_inbox.py#L908) |
+| function | `saet_udloeb` | `(*, bruger_id, kilde_id, expires_at)` | Sæt (eller fjern, med tom streng) en posts frist. | [src](../../../core/runtime/db_inbox.py#L937) |
+| function | `kraev_laesning` | `(*, bruger_id, kilde_id, importance=…)` | Gør en ÅBEN post gatende: «den skal LÆSES, ikke bare ligge». | [src](../../../core/runtime/db_inbox.py#L954) |
+| function | `fej_udloebne` | `(*, maks=…)` | Skriv den terminale tilstand for åbne poster hvis frist er passeret. | [src](../../../core/runtime/db_inbox.py#L1003) |
+| function | `marker_vist` | `(poster, *, bruger_id=…)` | Stempl «denne post er nu vist til Jarvis». Idempotent. | [src](../../../core/runtime/db_inbox.py#L1089) |
+| function | `noter_leveret_til_run` | `(*, bruger_id, kilde_id, run_id, session_id=…)` | Bind posten til det run den startede — varigt, ikke kun i hukommelsen. | [src](../../../core/runtime/db_inbox.py#L1123) |
+| function | `vaeknings_forbrug_siden` | `(*, bruger_id, siden_iso)` | Hvad vækningerne har kostet siden et tidspunkt — målt, ikke gættet. | [src](../../../core/runtime/db_inbox.py#L1162) |
+| function | `claim_high_for_run` | `(*, bruger_id, session_id, run_id, maks=…)` | Atomically claim unseen high/critical items for one visible run. | [src](../../../core/runtime/db_inbox.py#L1199) |
+| function | `brugere_med_vaekkespor` | `()` | Brugere der har mindst én åben post med et vækkespor. | [src](../../../core/runtime/db_inbox.py#L1241) |
+| function | `luk_forældede_informerende` | `(*, timer=…, dage=…, maks=…)` | Udsæt informerende poster der har været VIST og er blevet forældede. | [src](../../../core/runtime/db_inbox.py#L1272) |
+| function | `meld_kilde_faerdig` | `(*, bruger_id, kilde_id, exit_kode)` | Kilden melder sig færdig. Nedgradér posten — hvis den gik GODT. | [src](../../../core/runtime/db_inbox.py#L1332) |
+| function | `liste_aktiv` | `(*, bruger_id, maks=…)` | Den AKTIVE visning: åbne poster plus nyligt lukkede. | [src](../../../core/runtime/db_inbox.py#L1394) |
 
 ## `core/runtime/db_inbox_admission.py`
 _Binding/claim transitions on inbox_items, not a second queue or scheduler._
@@ -461,6 +461,21 @@ _Binding/claim transitions on inbox_items, not a second queue or scheduler._
 | function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L214) |
 | function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L231) |
 | function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L275) |
+
+## `core/runtime/db_inbox_alias.py`
+_Alias-bevidste opslag (del 1, flag ``inbox_alias_laesning``) og kanonisk skrivning (del 2, flag ``inbox_kanonisk_skrivning``, kræver del 1) — begge standard SLUKKET._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_flag` | `(navn)` | Flag læses højst hvert 5. sekund; en læsefejl er «slukket» (uændret adfærd). | [src](../../../core/runtime/db_inbox_alias.py#L39) |
+| function | `aktiv` | `()` | Alias-bevidste opslag (trin 1b del 1). | [src](../../../core/runtime/db_inbox_alias.py#L57) |
+| function | `skriv_aktiv` | `()` | Kanonisk skrivning (trin 1b del 2). Kræver ALTID også alias-bevidste opslag: ellers ville en kanonisk producent oprette en | [src](../../../core/runtime/db_inbox_alias.py#L62) |
+| function | `ryd_til_test` | `()` | — | [src](../../../core/runtime/db_inbox_alias.py#L68) |
+| function | `kandidater` | `(bruger_id)` | (bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person. | [src](../../../core/runtime/db_inbox_alias.py#L75) |
+| function | `_find` | `(conn, b, kilde_id, kildetype)` | (``eget``|``alias``|``tvetydig``|``ingen``, ejer). Se modulets regler. | [src](../../../core/runtime/db_inbox_alias.py#L97) |
+| function | `gemt_ejer` | `(conn, bruger_id, kilde_id, *, kildetype=…)` | Det ``bruger_id`` rækken (kilde_id[, kildetype]) faktisk er gemt under — eller kaldets eget id. | [src](../../../core/runtime/db_inbox_alias.py#L116) |
+| function | `skrivende_ejer` | `(conn, bruger_id, kilde_id, *, kildetype)` | Det ``bruger_id`` en producent skal SKRIVE under (trin 1b del 2, flag ``inbox_kanonisk_skrivning``). | [src](../../../core/runtime/db_inbox_alias.py#L130) |
+| function | `in_klausul` | `(bruger_id)` | (``bruger_id = ?`` | ``bruger_id IN (?,?)``, parametre) til lister. | [src](../../../core/runtime/db_inbox_alias.py#L163) |
 
 ## `core/runtime/db_inbox_decisions.py`
 _Fenced SQLite transactions for bounded inbox done/drop decisions._
@@ -664,35 +679,4 @@ _Routine execution health counters._
 |---|---|---|---|---|
 | function | `update_execution_failure_count` | `(routine_id, *, success)` | — | [src](../../../core/runtime/db_routine_health.py#L5) |
 | function | `get_execution_failure_count` | `(routine_id)` | — | [src](../../../core/runtime/db_routine_health.py#L26) |
-
-## `core/runtime/db_routine_inbox.py`
-_Atomic inbox admission & settlement repository helpers for Routines._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_writer_connection` | `()` | Dedicated writer connection separate from the thread-local reader pool. | [src](../../../core/runtime/db_routine_inbox.py#L21) |
-| function | `_run_values` | `(row, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L28) |
-| function | `_open_json_readonly` | `(owner_user_id, blob, *, key)` | — | [src](../../../core/runtime/db_routine_inbox.py#L43) |
-| function | `_routine_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L49) |
-| function | `_run_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L79) |
-| function | `_routine_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L103) |
-| function | `_run_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L117) |
-| function | `_read_raw_pair` | `(routine_id, run_id)` | — | [src](../../../core/runtime/db_routine_inbox.py#L129) |
-| function | `read_routine_readonly` | `(routine_id, *, decrypt_for=…)` | Pure SELECT read of one routine; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L148) |
-| function | `read_run_readonly` | `(run_id)` | Pure SELECT read of one routine_runs row; never runs DDL or writes. | [src](../../../core/runtime/db_routine_inbox.py#L166) |
-| function | `read_run_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT read of one routine_runs row verified to belong to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L180) |
-| function | `run_exists_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT check that a durable run belongs to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L197) |
-| function | `read_run_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of a routine_runs row strictly by exact visible_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L202) |
-| function | `find_inbox_post_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of an inbox_items row strictly by exact admitted_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L219) |
-| function | `has_failed_delivery_readonly` | `(run_id)` | Pure SELECT check for a durable failed delivery on routine_deliveries. | [src](../../../core/runtime/db_routine_inbox.py#L238) |
-| function | `bind_notify_inbox_item` | `(*, owner_user_id, kilde_id, authority, payload_text)` | Atomically attach verified notify-only SourceAuthority to one routine_event row. | [src](../../../core/runtime/db_routine_inbox.py#L253) |
-| function | `record_fenced_tool_effect_started` | `(*, run_id, routine_id, owner_user_id, session_id, visible_run_id, routine_version, call_id, tool_name, expected_generation, holder, claim_token, claim_epoch, binding_version, expected_binding, validate_live, now=…)` | Atomically validate live routine/version/mandate/claim and insert 'dispatching' effect. | [src](../../../core/runtime/db_routine_inbox.py#L310) |
-| function | `settle_fenced_tool_effect` | `(*, run_id, call_id, expected_generation, holder, visible_run_id, succeeded, now=…)` | Atomically settle a dispatching tool effect on a dedicated writer connection. | [src](../../../core/runtime/db_routine_inbox.py#L397) |
-| function | `read_routine_and_run_readonly` | `(routine_id, run_id, *, decrypt_for=…)` | Pure SELECT read for resolvers; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L445) |
-| function | `has_run_event_readonly` | `(run_id, event_id)` | Pure SELECT existence check on routine_run_events. | [src](../../../core/runtime/db_routine_inbox.py#L484) |
-| function | `find_inbox_post_readonly` | `(owner_user_id, kilde_id)` | Pure SELECT lookup on inbox_items without schema DDL or writer locks. | [src](../../../core/runtime/db_routine_inbox.py#L499) |
-| function | `_verify_canonical_inbox_row` | `(conn, *, owner_user_id, routine_id, run_id, session_id, visible_run_id, claim_token, claim_epoch, binding_version, expected_binding, allowed_states, require_open=…, require_accepted_ack=…, expected_grund=…)` | Verify the current canonical inbox_items row under the active writer TX. | [src](../../../core/runtime/db_routine_inbox.py#L516) |
-| function | `_write_accept_activation` | `(conn, run_id, now_str)` | — | [src](../../../core/runtime/db_routine_inbox.py#L574) |
-| function | `accept_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, receipt_event_id, receipt_payload, validate_snapshot, validate_live, lease_seconds=…, now=…)` | Atomically verify canonical inbox accepting state + bind lease/session/visible/event/activation. | [src](../../../core/runtime/db_routine_inbox.py#L590) |
-| function | `settle_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, expected_grund, outcome, diagnostic_code, booking_revision, receipt_event_id, delivery_id, now=…)` | Atomically settle an inbox-admitted routine run fenced by canonical inbox_items. | [src](../../../core/runtime/db_routine_inbox.py#L735) |
 

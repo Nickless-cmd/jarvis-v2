@@ -527,3 +527,53 @@ def test_auth_and_refresh_fail_closed_when_erasure_state_is_unreadable(isolated_
         refresh_tokens.issue_refresh_token(uid)
     assert refresh_tokens.verify_refresh_token(refresh) is None
     assert token_renewal.renew(bearer)['ok'] is False
+
+
+def _log_raekke(conn, owner, row_id, old_bruger):
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS inbox_owner_migration_log (id INTEGER PRIMARY KEY AUTOINCREMENT, migrering TEXT NOT NULL, "
+        "plan_digest TEXT NOT NULL, forelder_digest TEXT NOT NULL, portion INTEGER NOT NULL, ts TEXT NOT NULL, owner TEXT NOT NULL, "
+        "handling TEXT NOT NULL, row_id INTEGER NOT NULL, old_bruger_id TEXT NOT NULL, kildetype TEXT NOT NULL, kilde_id TEXT NOT NULL, "
+        "survivor_row_id INTEGER NOT NULL, bekraeftelse TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL)")
+    conn.execute(
+        "INSERT INTO inbox_owner_migration_log (migrering, plan_digest, forelder_digest, portion, ts, owner, handling, row_id, "
+        "old_bruger_id, kildetype, kilde_id, survivor_row_id, row_json) VALUES ('m','d','',1,'now',?,?,?,?,?,?,?,?)",
+        (owner, "omskriv", row_id, old_bruger, "nexus", f"k{row_id}", row_id, '{"beskrivelse":"privat"}'))
+
+
+def test_blocked_erasure_sletter_ejerens_migrationslog_men_ingen_andres(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import connectors, keyring_store
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    uid = user_db.create_user(email='logerase@example.test', name='A', password='pw')['user_id']
+    other = user_db.create_user(email='logkeep@example.test', name='B', password='pw')['user_id']
+    with connect() as conn:
+        _log_raekke(conn, uid, 1, "1246415163603816499")      # logrækken bærer det LEGACY id; ejeren er det kanoniske
+        _log_raekke(conn, uid, 2, uid)
+        _log_raekke(conn, other, 3, "andens-legacy")
+    result = de.erase_user(uid, mode='hard')
+    assert result['error'] == 'key_backend_provenance_unknown'
+    assert result['scoped_cleanup'] == {'sensory_memories': 0, 'private_brain_records': 0, 'inbox_owner_migration_log': 2}
+    with connect() as conn:
+        assert [r[0] for r in conn.execute('SELECT owner FROM inbox_owner_migration_log')] == [other]
+    retry = de.erase_user(uid, mode='hard')
+    assert retry['scoped_cleanup'] == {'sensory_memories': 0, 'private_brain_records': 0, 'inbox_owner_migration_log': 0}
+
+
+def test_log_sletning_ruller_med_resten_tilbage_ved_fejl(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.runtime.db_core import connect
+    from core.services import connectors, keyring_store
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    uid = user_db.create_user(email='logrollback@example.test', name='A', password='pw')['user_id']
+    with connect() as conn:
+        _log_raekke(conn, uid, 1, uid)
+        conn.execute("CREATE TRIGGER reject_log_delete BEFORE DELETE ON inbox_owner_migration_log BEGIN SELECT RAISE(ABORT,'fixture'); END")
+    assert de.erase_user(uid, mode='hard')['error'] == 'cleanup_incomplete'
+    with connect() as conn:
+        assert conn.execute('SELECT COUNT(*) FROM inbox_owner_migration_log').fetchone()[0] == 1
+        conn.execute('DROP TRIGGER reject_log_delete')
+    assert de.erase_user(uid, mode='hard')['scoped_cleanup']['inbox_owner_migration_log'] == 1

@@ -76,10 +76,18 @@ def cleanup_explicit_owner_rows(user_id: str) -> dict[str, int]:
                     raise ValueError('erasure writer fence unavailable')
                 if not old:
                     conn.execute(sql)
+        # Indbakkens ejer-migreringslog (core/services/inbox_owner_migration.py) indeholder fulde kopier af inbox-rækker og
+        # er nøglet på det KANONISKE bruger-id i kolonnen `owner` (aldrig på et alias). Tabellen findes først efter en
+        # migrering; er den der ikke, er der intet at slette og nøglen udelades i resultatet.
+        log_present = bool(conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inbox_owner_migration_log'").fetchone())
         conn.execute('SAVEPOINT scoped_cleanup')
         try:
             for table in ('sensory_memories', 'private_brain_records'):
                 counts[table] = conn.execute(f'DELETE FROM {table} WHERE user_id=?', (user_id,)).rowcount if present[table] else 0
+            if log_present:
+                counts['inbox_owner_migration_log'] = conn.execute(
+                    'DELETE FROM inbox_owner_migration_log WHERE owner=?', (user_id,)).rowcount
         except sqlite3.Error:
             conn.execute('ROLLBACK TO scoped_cleanup')
             conn.execute('RELEASE scoped_cleanup')

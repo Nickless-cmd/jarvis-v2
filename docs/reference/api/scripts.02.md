@@ -174,7 +174,15 @@ _Dry-run (standard) og kontrolleret udførelse af indbakkens ejer-id-migrering. 
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L21) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L25) |
+
+## `scripts/inbox_sweep_baseline.py`
+_Skrivebeskyttet BASELINE over indbakkens historiske 6-timers-sweeps (``afgjort_grund LIKE 'informerende post%'``)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `maal` | `(db_path)` | — | [src](../../../scripts/inbox_sweep_baseline.py#L24) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_sweep_baseline.py#L48) |
 
 ## `scripts/injection_richness_check.py`
 _Rigdoms-gate for injektions-migration (spec 2026-07-05 §7)._
@@ -443,13 +451,4 @@ _Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun
 | function | `boot` | `(runs, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L41) |
 | function | `diff` | `(a, b, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L47) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L53) |
-
-## `scripts/maal_bash_kaeder.py`
-_bash→bash-kæder — dagsserie._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tael_kaeder` | `(runder)` | Tæl én runs runder. Hver runde er listen af værktøjsnavne den kaldte. | [src](../../../scripts/maal_bash_kaeder.py#L44) |
-| function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
 

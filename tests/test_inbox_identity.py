@@ -64,7 +64,7 @@ def test_resolverfejl_er_ukendt_og_ikke_et_gaet(katalog, monkeypatch):
 
 
 def test_negativt_svar_caches_kort_og_frisk_omgaar_cachen(katalog):
-    assert ident.kanonisk_ejer("ny-id") is None
+    assert ident.kanonisk_ejer_cachet("ny-id") is None
     katalog["tokens"]["ny-id"] = KAN
-    assert ident.kanonisk_ejer("ny-id") is None                   # stadig cachet
-    assert ident.kanonisk_ejer("ny-id", frisk=True) == KAN        # frisk laeser ser den nye identitet
+    assert ident.kanonisk_ejer_cachet("ny-id") is None            # stadig cachet
+    assert ident.kanonisk_ejer("ny-id") == KAN                    # standard er FRISK: ser den nye identitet

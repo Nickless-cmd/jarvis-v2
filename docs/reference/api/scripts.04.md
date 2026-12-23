@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/phase7_judge.py`
+_Fase 7 — blind bedømmelse af svarene._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_call` | `(prompt)` | — | [src](../../../scripts/phase7_judge.py#L71) |
+| function | `parse_verdict` | `(text)` | — | [src](../../../scripts/phase7_judge.py#L80) |
+| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_judge.py#L93) |
+| function | `key` | `(r)` | — | [src](../../../scripts/phase7_judge.py#L99) |
+| function | `main` | `()` | — | [src](../../../scripts/phase7_judge.py#L103) |
+| function | `_calibration` | `(probes, items)` | 30 svar til Bjørns blinde bedømmelse — trukket én gang, aldrig igen. | [src](../../../scripts/phase7_judge.py#L148) |
+
 ## `scripts/phone_home_auto.py`
 _phone_home_auto — hold phone_adb_address i runtime.json opdateret._
 
@@ -469,17 +481,4 @@ _Vagt: ingen NYE kaldere der læser en hel samtale-historik synkront._
 | function | `fund_i_fil` | `(sti)` | — | [src](../../../scripts/verify_history_reads.py#L54) |
 | function | `_filer` | `(a)` | — | [src](../../../scripts/verify_history_reads.py#L76) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_history_reads.py#L92) |
-
-## `scripts/verify_memory_status.py`
-_Skraldespærre mod statuspåstande i MEMORY.md der ikke kan efterprøves._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_qf_loft` | `()` | Promptens FAKTISKE klip-loft for QUICK_FACTS — læst fra kilden. | [src](../../../scripts/verify_memory_status.py#L164) |
-| function | `quick_facts_brud` | `(sti)` | QUICK_FACTS.md skal være et OPSLAG — ikke en hukommelsesbank. | [src](../../../scripts/verify_memory_status.py#L201) |
-| function | `_filer` | `()` | De vogtede filer — stien løses ved KALDSTID, ikke ved import. | [src](../../../scripts/verify_memory_status.py#L240) |
-| function | `fund_i_fil` | `(sti)` | (linjenummer, tekst) for hver `## `-overskrift der er en påstand uden spor. | [src](../../../scripts/verify_memory_status.py#L263) |
-| function | `fund_i_broedtekst` | `(sti)` | (linjenummer, tekst) for hver brødtekst-linje der er en påstand uden spor. | [src](../../../scripts/verify_memory_status.py#L275) |
-| function | `_navn` | `(sti)` | Kort, entydigt navn til grundlinjen: <workspace>/<fil>. | [src](../../../scripts/verify_memory_status.py#L301) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_memory_status.py#L306) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22948 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22974 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,9 +32,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22948 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
-- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_inbox`
-- [`core.runtime.03`](core.runtime.03.md) — `db_routine_migration` … `ollamafreeapi_provider`
-- [`core.runtime.04`](core.runtime.04.md) — `operational_preference_alignment` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_health`
+- [`core.runtime.03`](core.runtime.03.md) — `db_routine_inbox` … `jarvisx_auth`
+- [`core.runtime.04`](core.runtime.04.md) — `ollamafreeapi_provider` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration`
 - [`core.services.02`](core.services.02.md) — `agent_integration_policy` … `agentic_tool_cache`
 - [`core.services.03`](core.services.03.md) — `agentic_working_conclusions` … `automation_dsl`
@@ -95,10 +95,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22948 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
-- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_bash_kaeder`
-- [`scripts.03`](scripts.03.md) — `maal_indbakke` … `phase7_judge`
-- [`scripts.04`](scripts.04.md) — `phone_home_auto` … `verify_memory_status`
-- [`scripts.05`](scripts.05.md) — `verify_notes` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_arbejdsdisciplin_sammenlign`
+- [`scripts.03`](scripts.03.md) — `maal_bash_kaeder` … `phase7_collect`
+- [`scripts.04`](scripts.04.md) — `phase7_judge` … `verify_history_reads`
+- [`scripts.05`](scripts.05.md) — `verify_memory_status` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

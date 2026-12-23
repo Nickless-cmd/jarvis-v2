@@ -219,7 +219,15 @@ def _autentificeret_bruger_matcher(bruger_id: str) -> bool:
         return False
     uid = str(current_user_id() or "").strip()
     if uid:
-        return uid == bruger_id
+        if uid == bruger_id:
+            return True
+        # Alias-bevidst (flag ``inbox_alias_laesning``, standard slukket): samme PERSON under et verificeret alias. Friskt og
+        # to-vejs verificeret (``er_samme_ejer``); workspace-navne, andre brugere og ukendte identiteter giver aldrig sand.
+        from core.runtime import db_inbox_alias
+        if db_inbox_alias.aktiv():
+            from core.services.inbox_identity import er_samme_ejer
+            return er_samme_ejer(uid, bruger_id)
+        return False
     return str(current_role() or "").strip().lower() == "owner" and \
         str(current_workspace_name() or "").strip() == bruger_id
 

@@ -33,6 +33,36 @@ class TestSlutterMedSpoergsmaal:
         assert sd.slutter_med_spoergsmaal("Skal jeg gøre X? Ja, det gjorde jeg.") is False
 
 
+class TestSemantiskKandidat:
+    def test_nul_vaerktoejskald_er_kandidat_ikke_konklusion(self):
+        assert sd.er_semantisk_kandidat(0) is True
+        assert sd.er_semantisk_kandidat(1) is False
+
+    def test_incident_med_nul_vaerktoejskald_markeres_som_kandidat(self, tmp_path, monkeypatch):
+        _, con = TestScan._scratch(tmp_path)
+        nu = datetime.now(UTC)
+        TestScan._indsæt(con, "u1", "chat-x", "user", "spørgsmål", nu - timedelta(minutes=10))
+        TestScan._indsæt(con, "a1", "chat-x", "assistant", "Skal jeg gøre X?",
+                         nu - timedelta(minutes=9))
+        TestScan._indsæt(con, "u2", "chat-x", "user", "ja", nu - timedelta(minutes=8))
+        fangede = TestScan._fang_incidents(monkeypatch, tmp_path)
+        assert sd.scan(con, (nu - timedelta(hours=24)).isoformat(), sd._Seen()) == 1
+        assert "kandidat til semantisk vurdering" in fangede[0]["message"]
+
+    def test_incident_med_vaerktoejskald_er_ikke_kandidat(self, tmp_path, monkeypatch):
+        _, con = TestScan._scratch(tmp_path)
+        nu = datetime.now(UTC)
+        TestScan._indsæt(con, "u1", "chat-x", "user", "spørgsmål", nu - timedelta(minutes=10))
+        TestScan._indsæt(con, "t1", "chat-x", "tool", "[tool_result:abc]\n[bash]: ok",
+                         nu - timedelta(minutes=9, seconds=30))
+        TestScan._indsæt(con, "a1", "chat-x", "assistant", "Skal jeg gøre X?",
+                         nu - timedelta(minutes=9))
+        TestScan._indsæt(con, "u2", "chat-x", "user", "ja", nu - timedelta(minutes=8))
+        fangede = TestScan._fang_incidents(monkeypatch, tmp_path)
+        assert sd.scan(con, (nu - timedelta(hours=24)).isoformat(), sd._Seen()) == 1
+        assert "kandidat til semantisk vurdering" not in fangede[0]["message"]
+
+
 class TestTure:
     @staticmethod
     def _row(role, content="", message_id="m", created_at="2026-12-23T10:00:00+00:00"):

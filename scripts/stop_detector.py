@@ -83,6 +83,15 @@ def save_seen(seen: set[str]) -> None:
         pass
 
 
+def er_semantisk_kandidat(tools: int) -> bool:
+    """0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt.
+
+    De tre ture 23/12-2026 med 0 værktøjskald er kandidater til semantisk
+    vurdering — ikke en konklusion om at spørgsmålet var reelt.
+    """
+    return int(tools or 0) == 0
+
+
 def slutter_med_spoergsmaal(tekst: object) -> bool:
     """True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn.
 
@@ -161,6 +170,9 @@ def scan(con, cutoff_ts: str, seen: set[str]) -> int:
             tekst = " ".join(str(last_a["content"] or "").split())[:200]
             msg = (f"stop med spørgsmål: turen sluttede med et spørgsmål i stedet for "
                    f"et værktøjskald efter {tools} værktøjskald ({dur}s) — «{tekst}»")
+            if er_semantisk_kandidat(tools):
+                msg += (" — kandidat til semantisk vurdering "
+                        "(0 værktøjskald beviser ikke legitimt spørgsmål)")
             msg = " ".join(msg.split())
             log(f"{sid} :: {msg}")
 

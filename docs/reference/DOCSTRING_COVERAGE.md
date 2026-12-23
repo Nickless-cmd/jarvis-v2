@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12831/23095 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12840/23105 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1123 | 1946 | 57% |
-| `core.services` | 8774 | 15876 | 55% |
+| `core.services` | 8782 | 15885 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,7 +41,7 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 462 | 945 | 48% |
+| `scripts` | 463 | 946 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -1466,7 +1466,7 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L212)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L231)
 - `core/services/flade_adoption.py` :: `noter_widget` (L194)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
@@ -1476,7 +1476,7 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
 - `core/services/flade_media.py` :: `validate_flashcard` (L17)
 - `core/services/flade_projektion.py` :: `projektion` (L21)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L252)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L268)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L91)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L128)
 - `core/services/flade_render_ack_state.py` :: `RenderAckRun.record` (L166)
@@ -2311,8 +2311,8 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 - `core/services/run_event_log.py` :: `subscriber_closed` (L773)
 - `core/services/run_event_log.py` :: `subscriber_opened` (L766)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
-- `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L272)
-- `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L268)
+- `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L291)
+- `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L287)
 - `core/services/runtime_action_executor.py` :: `execute_bounded_self_check` (L770)
 - `core/services/runtime_action_executor.py` :: `execute_follow_open_loop` (L612)
 - `core/services/runtime_action_executor.py` :: `execute_inspect_repo_context` (L660)
@@ -3206,7 +3206,7 @@ Generated from source. 12831/23095 functions/methods documented (55%). The list 
 - `scripts/smoke_test_startup.py` :: `main` (L498)
 - `scripts/stop_detector.py` :: `load_seen` (L67)
 - `scripts/stop_detector.py` :: `log` (L61)
-- `scripts/stop_detector.py` :: `main` (L179)
+- `scripts/stop_detector.py` :: `main` (L191)
 - `scripts/stop_detector.py` :: `save_seen` (L74)
 - `scripts/tag_untagged_skills.py` :: `main` (L155)
 - `scripts/testing/probe_html_sandbox_navigation.py` :: `main` (L81)

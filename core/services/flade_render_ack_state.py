@@ -244,6 +244,22 @@ class RenderAckRun:
                     return sid, surface['revision']
             return None
 
+    def observed_outcomes(self, scope: RunScope, connection_id: str,
+                          surface_ids: set[str]) -> dict[str, tuple[str, int]]:
+        """Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens."""
+        with self._lock:
+            if not self._enabled or self._closed or scope != self._scope or connection_id in self._disconnected:
+                return {}
+            ud: dict[str, tuple[str, int]] = {}
+            for sid in sorted(self._surfaces):
+                if sid not in surface_ids:
+                    continue
+                surface = self._surfaces[sid]
+                offer = surface["offers"].get(connection_id)
+                if offer is not None and offer["status"] in ("rendered", "interactive_ready", "render_failed"):
+                    ud[sid] = (offer["status"], surface["revision"])
+            return ud
+
     def failed_surface(self, scope: RunScope, connection_id: str, surface_ids: set[str]) -> str | None:
         """Evidence only for a live connection and producer-owned identities."""
         found = self.failed_offer(scope, connection_id, surface_ids)

@@ -139,6 +139,25 @@ def observed_render_confirmation(run, turn, *, surface_ids=None) -> tuple[str, i
         return None
 
 
+def observed_render_outcomes(run, turn) -> dict[str, tuple[str, int]]:
+    """Læs per-flade udfald (positiv/fejl) uden at forbruge noget.
+
+    Samme evidensregler som de enkelte læsere: kun en levende, autentificeret
+    forbindelse i denne proces tæller. Manglende eller cross-process evidens
+    er fravær (ukendt), aldrig succes.
+    """
+    from core.services.flade_render_ack_state import enabled
+    ids = getattr(turn, 'render_surface_ids', None)
+    if not enabled() or not isinstance(ids, set) or not ids:
+        return {}
+    try:
+        from core.services.flade_ack_connections import connections
+        return connections.observed_outcomes(_scope(run), ids)
+    except Exception:
+        # Fravær af scopet evidens bliver aldrig til en påstand.
+        return {}
+
+
 def _tekst_uden_flader(round_text: str) -> str:
     """Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ."""
     from core.services.flade_stream_gate import _DEGRADERET

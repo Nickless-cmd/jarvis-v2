@@ -162,6 +162,25 @@ class RundeHale:
             "art": art,
         }
 
+    def fjern_vedvarende(self, noegle: str) -> bool:
+        """Fjern én vedvarende blok. Returnerer om den fandtes.
+
+        Bruges når grundlaget der bar blokken ikke længere gælder (flag slukket,
+        kill-switch, tom projektion): en note der bliver liggende efter sit
+        grundlag er væk, er stale awareness.
+        """
+        kilde = str(noegle or "").strip()
+        post = self._vedvarende_kilder.pop(kilde, None)
+        if post is None:
+            return False
+        idx = post["index"]
+        if 0 <= idx < len(self._vedvarende):
+            del self._vedvarende[idx]
+        for other in self._vedvarende_kilder.values():
+            if other["index"] > idx:
+                other["index"] -= 1
+        return True
+
     def stempl_vedvarende_alder(self, noegle: str, *, runde: int) -> None:
         """Lad en vedvarende blok baere sin egen alder (11/11-2026).
 

@@ -163,6 +163,34 @@ class AckConnections:
                     return found
             return None
 
+    def observed_outcomes(self, scope: RunScope, surface_ids: set[str]) -> dict[str, tuple[str, int]]:
+        """Read per-surface outcomes without consuming anything.
+
+        A newer revision wins over an older one, and for the same revision a
+        positive report beats an earlier failure — old failure evidence must
+        not overshadow a newer success. Missing or cross-process evidence is
+        absent (unknown), never success.
+        """
+        if not isinstance(scope, RunScope) or not isinstance(surface_ids, set) or not surface_ids:
+            return {}
+        with self._lock:
+            self._prune()
+            ud: dict[str, tuple[str, int]] = {}
+            positive = ("rendered", "interactive_ready")
+            for connection, (candidate, state, _) in self._connections.items():
+                if not _same_producer_scope(candidate, scope):
+                    continue
+                found = state.observed_outcomes(candidate, connection, surface_ids)
+                for sid, (outcome, revision) in found.items():
+                    prev = ud.get(sid)
+                    if prev is None:
+                        ud[sid] = (outcome, revision)
+                    elif revision > prev[1]:
+                        ud[sid] = (outcome, revision)
+                    elif revision == prev[1] and outcome in positive and prev[0] == "render_failed":
+                        ud[sid] = (outcome, revision)
+            return ud
+
     def consume_failure(self, scope: RunScope, surface_ids: set[str], *, final: bool = False) -> str | None:
         """Claim at most one authenticated failure for this active run.
 

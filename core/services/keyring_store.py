@@ -65,6 +65,11 @@ def _keyring():
     global _KEYRING_BLOKERET
     if _KEYRING_BLOKERET:
         return None
+    # Test-værn: en testproces må aldrig røre kontoens ÆGTE OS-nøglering (gem/læs-nøgler). Standard er AFVISNING (ingen nøglering → server-KEK/DEK);
+    # kun en eksplicit opt-in (JARVIS_TEST_ALLOW_OS_KEYRING=1) slipper igennem. Manglende variabler giver derfor afvisning, ikke fallback til den rigtige.
+    from core.runtime.config import test_guard_aktiv
+    if test_guard_aktiv() and os.environ.get("JARVIS_TEST_ALLOW_OS_KEYRING") != "1":
+        return None
     try:
         import keyring
     except Exception:

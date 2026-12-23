@@ -55,7 +55,11 @@ _Circadian state — energy level from clock + activity density._
 | function | `_sqlite_target_to_path` | `(candidate)` | Normalisér sti eller SQLite ``file:``-URI til en filsystemsti, eller None for in-memory. | [src](../../../core/runtime/config.py#L117) |
 | function | `points_to_live_db` | `(candidate, *, live_db=…)` | True hvis ``candidate`` opløses til den delte live-DB, dens WAL/SHM-søskende | [src](../../../core/runtime/config.py#L134) |
 | function | `ensure_safe_db_path` | `(db_path, *, project_root=…, cwd=…, live_db=…)` | Fail-closed vagt: nægt at pege på den delte live-DB fra en agent-worktree. | [src](../../../core/runtime/config.py#L155) |
-| function | `resolve_db_path` | `(*, environ=…, state_dir=…, project_root=…, cwd=…, live_db=…)` | Fælles fail-closed DB-sti-resolver (JARVIS_DB_PATH > JARVIS_STATE_DIR > JARVIS_HOME). | [src](../../../core/runtime/config.py#L175) |
+| class | `ProdConfigWriteError` | `` | En test-/worktree-proces forsøgte at skrive i produktionens config-mappe (runtime.json, backups, lås, tmp). | [src](../../../core/runtime/config.py#L175) |
+| function | `test_guard_aktiv` | `(environ=…)` | Test-værnet er aktivt: ``JARVIS_TEST_GUARD=1`` (sat af tests/conftest.py) ELLER pytest's egen markør (arves af børn). Samme regel som db_core. | [src](../../../core/runtime/config.py#L179) |
+| function | `live_config_dir` | `()` | Produktionens config-mappe på denne konto — fra passwd-databasen, IKKE fra HOME/JARVIS_HOME i miljøet (som en test kan have ændret eller glemt). | [src](../../../core/runtime/config.py#L185) |
+| function | `ensure_safe_config_path` | `(path, *, environ=…, project_root=…, cwd=…, live_config=…)` | Fail-closed vagt for runtime.json og alt ved siden af (backups, lås, tmp) — og dermed KEK/auth-secret der bor i filen. | [src](../../../core/runtime/config.py#L190) |
+| function | `resolve_db_path` | `(*, environ=…, state_dir=…, project_root=…, cwd=…, live_db=…)` | Fælles fail-closed DB-sti-resolver (JARVIS_DB_PATH > JARVIS_STATE_DIR > JARVIS_HOME). | [src](../../../core/runtime/config.py#L234) |
 
 ## `core/runtime/db.py`
 _Facade for core.runtime.db submodules._

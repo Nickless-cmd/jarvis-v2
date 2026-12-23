@@ -230,19 +230,24 @@ _Safe read/merge/write helpers for runtime.json._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RuntimeJsonUlaeselig` | `` | runtime.json findes men kan ikke læses som et JSON-objekt: skrivning nægtes (den bærer stadig nøglerne og må ikke overskrives). | [src](../../../core/runtime/runtime_json_io.py#L43) |
-| function | `_sti` | `(path)` | Kalderens egen sti hvis angivet (moduler med egen SETTINGS_FILE, tests), ellers husets runtime.json (opløses ved KALD, ikke ved import). | [src](../../../core/runtime/runtime_json_io.py#L47) |
-| function | `_laas` | `(sti)` | Cross-process-lås om læs-flet-skriv. Selve låsefilen er 0600. | [src](../../../core/runtime/runtime_json_io.py#L53) |
-| function | `read_runtime_raw` | `()` | Return current runtime.json as a plain dict. Empty dict if file missing. | [src](../../../core/runtime/runtime_json_io.py#L67) |
-| function | `_prune_old_backups` | `(mappe=…)` | — | [src](../../../core/runtime/runtime_json_io.py#L77) |
-| function | `_write_backup` | `(payload, mappe=…)` | Backup oprettes 0600 fra første øjeblik (O_EXCL) og overskriver aldrig en eksisterende backup (samme sekund → suffiks). | [src](../../../core/runtime/runtime_json_io.py#L93) |
-| function | `_atomisk_skriv` | `(path, data)` | Unik midlertidig fil (``mkstemp`` → 0600 fra første øjeblik), fsync, atomisk ``os.replace``. Aldrig et fast tmp-navn, aldrig umask. | [src](../../../core/runtime/runtime_json_io.py#L115) |
-| function | `_laes_eksisterende` | `(sti)` | (rå bytes, parset dict). Findes filen men er ulæselig/ikke et objekt → ``RuntimeJsonUlaeselig`` (aldrig stiltiende {} — det ville slette alle nøgler). | [src](../../../core/runtime/runtime_json_io.py#L131) |
-| function | `_audit` | `(foer, efter, hvem)` | Auditspor: KUN nøglenavne (aldrig værdier), proces og kalder. | [src](../../../core/runtime/runtime_json_io.py#L147) |
-| function | `_skriv_flettet` | `(updates, hvem, kun_hvis_fraværende=…, path=…)` | — | [src](../../../core/runtime/runtime_json_io.py#L158) |
-| function | `write_runtime_merged` | `(updates, *, path=…)` | Merge `updates` into runtime.json, writing atomically under an exclusive lock. | [src](../../../core/runtime/runtime_json_io.py#L174) |
-| function | `set_if_absent` | `(key, value, *, path=…)` | Sæt ``key`` KUN hvis den mangler/er tom — under låsen — og returnér den værdi der nu gælder. Til engangsgenerering (KEK, auth-secret): | [src](../../../core/runtime/runtime_json_io.py#L182) |
-| function | `create_if_missing` | `(text, *, path=…)` | Opret runtime.json (0600 fra første øjeblik) hvis den ikke findes. Returnerer True hvis den blev oprettet. | [src](../../../core/runtime/runtime_json_io.py#L189) |
+| class | `RuntimeJsonUlaeselig` | `` | runtime.json findes men er tom/ulæselig/ikke et JSON-objekt: skrivning nægtes (den bærer stadig nøglerne og må ikke overskrives). | [src](../../../core/runtime/runtime_json_io.py#L54) |
+| class | `RuntimeJsonBackupFejl` | `` | Backup af den eksisterende fil kunne ikke gennemføres og verificeres: hovedfilen er IKKE rørt. | [src](../../../core/runtime/runtime_json_io.py#L58) |
+| class | `RuntimeJsonStalePayload` | `` | Updaten ligner et helt (muligvis forældet) dokument i stedet for en ændring. | [src](../../../core/runtime/runtime_json_io.py#L62) |
+| class | `RuntimeJsonKonflikt` | `` | ``forventet`` matcher ikke den nuværende værdi (compare-and-set). | [src](../../../core/runtime/runtime_json_io.py#L66) |
+| function | `_sti` | `(path)` | Kalderens egen sti hvis angivet (moduler med egen SETTINGS_FILE, tests), ellers husets runtime.json (opløses ved KALD, ikke ved import). | [src](../../../core/runtime/runtime_json_io.py#L70) |
+| function | `_laas` | `(sti)` | Cross-process-lås om læs-flet-skriv. Selve låsefilen er 0600. | [src](../../../core/runtime/runtime_json_io.py#L78) |
+| function | `read_runtime_raw` | `()` | Return current runtime.json as a plain dict. Empty dict if file missing (LÆSNING; skrivning nægter ulæselige filer). | [src](../../../core/runtime/runtime_json_io.py#L92) |
+| function | `_fsync_mappe` | `(mappe)` | fsync af den overliggende mappe: uden den kan en omdøbning/oprettelse gå tabt ved strømtab selv om filens indhold er fsync'et. | [src](../../../core/runtime/runtime_json_io.py#L102) |
+| function | `_ryd_gamle_tmp` | `(mappe)` | Fjern efterladte skjulte tmp-filer (afbrudte skrivninger) ældre end en time. Rører aldrig endelige navne (backups/hovedfil). | [src](../../../core/runtime/runtime_json_io.py#L116) |
+| function | `_prune_old_backups` | `(mappe=…)` | Rotation. Kaldes KUN efter en vellykket hovedskrivning — aldrig før (en fejlet skrivning må ikke koste en recovery-mulighed). | [src](../../../core/runtime/runtime_json_io.py#L130) |
+| function | `_skriv_backup` | `(payload, mappe)` | Skriv, fsync, VERIFICÉR og publicér atomisk (hardlink) under det endelige navn. Fejl → ``RuntimeJsonBackupFejl`` (hovedfilen er urørt). | [src](../../../core/runtime/runtime_json_io.py#L147) |
+| function | `_atomisk_skriv` | `(path, data)` | Unik midlertidig fil (``mkstemp`` → 0600 fra første øjeblik), fsync, atomisk ``os.replace``, fsync af mappen. Aldrig et fast tmp-navn, aldrig umask. | [src](../../../core/runtime/runtime_json_io.py#L180) |
+| function | `_laes_eksisterende` | `(sti)` | (rå bytes, parset dict). MANGLER filen → (b"", {}). Findes den men er tom, kun whitespace, ulæselig eller ikke et objekt → ``RuntimeJsonUlaeselig`` | [src](../../../core/runtime/runtime_json_io.py#L197) |
+| function | `_audit` | `(foer, efter, hvem)` | Auditspor: KUN nøglenavne, aldrig værdier. Skelner ny nøgle / ændret / sat til eksplicit null / ny nøgle med null, og registrerer afkortning. | [src](../../../core/runtime/runtime_json_io.py#L214) |
+| function | `_skriv_flettet` | `(updates, hvem, kun_hvis_fraværende=…, path=…, *, forventet=…, tillad_helt_dokument=…)` | — | [src](../../../core/runtime/runtime_json_io.py#L242) |
+| function | `write_runtime_merged` | `(updates, *, path=…, forventet=…, tillad_helt_dokument=…)` | Merge `updates` into runtime.json, writing atomically under an exclusive lock. | [src](../../../core/runtime/runtime_json_io.py#L267) |
+| function | `set_if_absent` | `(key, value, *, path=…)` | Sæt ``key`` KUN hvis den mangler/er tom — under låsen — og returnér den værdi der nu gælder. Til engangsgenerering (KEK, auth-secret): | [src](../../../core/runtime/runtime_json_io.py#L277) |
+| function | `create_if_missing` | `(text, *, path=…)` | Opret runtime.json (0600 fra første øjeblik) hvis den ikke findes (en EKSISTERENDE fil — også en tom — overskrives aldrig). True hvis oprettet. | [src](../../../core/runtime/runtime_json_io.py#L284) |
 
 ## `core/runtime/secrets.py`
 

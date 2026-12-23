@@ -172,6 +172,65 @@ def ensure_safe_db_path(
     return db_path if isinstance(db_path, Path) else Path(db_path)
 
 
+class ProdConfigWriteError(RuntimeError):
+    """En test-/worktree-proces forsøgte at skrive i produktionens config-mappe (runtime.json, backups, lås, tmp)."""
+
+
+def test_guard_aktiv(environ: Mapping[str, str] | None = None) -> bool:
+    """Test-værnet er aktivt: ``JARVIS_TEST_GUARD=1`` (sat af tests/conftest.py) ELLER pytest's egen markør (arves af børn). Samme regel som db_core."""
+    env = os.environ if environ is None else environ
+    return env.get("JARVIS_TEST_GUARD") == "1" or bool(env.get("PYTEST_CURRENT_TEST"))
+
+
+def live_config_dir() -> Path:
+    """Produktionens config-mappe på denne konto — fra passwd-databasen, IKKE fra HOME/JARVIS_HOME i miljøet (som en test kan have ændret eller glemt)."""
+    return (account_home() / ".jarvis-v2" / "config").resolve()
+
+
+def ensure_safe_config_path(
+    path: Path | str,
+    *,
+    environ: Mapping[str, str] | None = None,
+    project_root: Path | None = None,
+    cwd: Path | None = None,
+    live_config: Path | None = None,
+) -> Path:
+    """Fail-closed vagt for runtime.json og alt ved siden af (backups, lås, tmp) — og dermed KEK/auth-secret der bor i filen.
+
+    I en testproces eller agent-worktree afvises enhver sti i produktionens config-mappe. I en testproces kræves desuden BEVIST isolation: stien skal ligge under en
+    eksplicit ``JARVIS_HOME`` eller under systemets tmp-mappe. Mangler testmiljøet sin isolation (variabler glemt → fallback til ``~/.jarvis-v2``), AFVISES skrivningen
+    i stedet for at ramme produktion. I drift (hverken test eller worktree) er værnet inert.
+    """
+    env = os.environ if environ is None else environ
+    sti = Path(path)
+    test = test_guard_aktiv(env)
+    worktree = is_agent_worktree(project_root=project_root, cwd=cwd)
+    if not (test or worktree):
+        return sti
+    try:
+        loest = sti.expanduser().resolve()
+        live = (Path(live_config) if live_config is not None else live_config_dir()).resolve()
+    except OSError as exc:  # uopløselig sti kan ikke bevises isoleret → afvist
+        raise ProdConfigWriteError(f"kan ikke verificere at {sti} er isoleret fra produktionens config ({exc}); skrivning afvist") from exc
+    if loest == live or live in loest.parents:
+        raise ProdConfigWriteError(
+            f"{'test' if test else 'worktree'}-isolation: nægter at skrive i produktionens config-mappe ({live}). "
+            "Sæt JARVIS_HOME til en isoleret mappe uden for produktionen.")
+    if test:
+        import tempfile
+        eksplicit = env.get("JARVIS_HOME")
+        roed = [Path(tempfile.gettempdir()).resolve()]
+        if eksplicit:
+            try:
+                roed.append(Path(eksplicit).expanduser().resolve())
+            except OSError:  # uopløselig JARVIS_HOME tæller ikke som bevis
+                pass
+        if not any(r == loest or r in loest.parents for r in roed):
+            raise ProdConfigWriteError(
+                f"test-isolation: {loest} ligger hverken under en eksplicit JARVIS_HOME eller under tmp — isolationen er ikke bevist (mangler testmiljøet sine variabler?); skrivning afvist.")
+    return sti
+
+
 def resolve_db_path(
     *,
     environ: Mapping[str, str] | None = None,

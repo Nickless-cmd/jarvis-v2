@@ -330,16 +330,16 @@ _Per-bruger nøgle-håndtering (spec §16.3)._
 | function | `_db_scope` | `()` | Cachen er afgraenset til den aktive database, saa et test-skift af DB_PATH aldrig laekker noegler. | [src](../../../core/services/keyring_store.py#L43) |
 | function | `clear_key_caches` | `()` | — | [src](../../../core/services/keyring_store.py#L49) |
 | function | `_keyring` | `()` | — | [src](../../../core/services/keyring_store.py#L64) |
-| function | `_kek_key` | `(path)` | — | [src](../../../core/services/keyring_store.py#L106) |
-| function | `_cached_kek` | `(path)` | — | [src](../../../core/services/keyring_store.py#L113) |
-| function | `_remember_kek` | `(path, kek)` | — | [src](../../../core/services/keyring_store.py#L119) |
-| function | `_get_or_create_kek` | `()` | Master-KEK fra runtime.json; genereres + persisteres atomisk ved første brug. | [src](../../../core/services/keyring_store.py#L127) |
-| function | `_server_get_dek` | `(user_id)` | Hent (eller generér + wrap) en brugers DEK fra DB, unwrapped med KEK. | [src](../../../core/services/keyring_store.py#L158) |
-| function | `get_user_key` | `(user_id)` | Brugerens 256-bit DEK. Prøver OS keyring; ellers server-side KEK/DEK (headless). | [src](../../../core/services/keyring_store.py#L181) |
-| function | `read_existing_headless_user_key` | `(user_id, *, conn, settings_file)` | Read an existing server DEK without creating keys or falling back to OS keyring. | [src](../../../core/services/keyring_store.py#L197) |
-| function | `delete_user_key` | `(user_id)` | Slet en brugers DEK (GDPR §16.7) — krypteret data bliver derefter ulæseligt. | [src](../../../core/services/keyring_store.py#L228) |
-| function | `derive_key_from_password` | `(password, salt)` | PBKDF2-HMAC-SHA256 nøgle-derivation (fallback, §16.3). 600k iterationer. | [src](../../../core/services/keyring_store.py#L254) |
-| function | `new_salt` | `()` | Tilfældigt 16-byte salt (gemmes pr. bruger, ikke hemmeligt). | [src](../../../core/services/keyring_store.py#L262) |
+| function | `_kek_key` | `(path)` | — | [src](../../../core/services/keyring_store.py#L111) |
+| function | `_cached_kek` | `(path)` | — | [src](../../../core/services/keyring_store.py#L118) |
+| function | `_remember_kek` | `(path, kek)` | — | [src](../../../core/services/keyring_store.py#L124) |
+| function | `_get_or_create_kek` | `()` | Master-KEK fra runtime.json; genereres + persisteres atomisk ved første brug. | [src](../../../core/services/keyring_store.py#L132) |
+| function | `_server_get_dek` | `(user_id)` | Hent (eller generér + wrap) en brugers DEK fra DB, unwrapped med KEK. | [src](../../../core/services/keyring_store.py#L163) |
+| function | `get_user_key` | `(user_id)` | Brugerens 256-bit DEK. Prøver OS keyring; ellers server-side KEK/DEK (headless). | [src](../../../core/services/keyring_store.py#L186) |
+| function | `read_existing_headless_user_key` | `(user_id, *, conn, settings_file)` | Read an existing server DEK without creating keys or falling back to OS keyring. | [src](../../../core/services/keyring_store.py#L202) |
+| function | `delete_user_key` | `(user_id)` | Slet en brugers DEK (GDPR §16.7) — krypteret data bliver derefter ulæseligt. | [src](../../../core/services/keyring_store.py#L233) |
+| function | `derive_key_from_password` | `(password, salt)` | PBKDF2-HMAC-SHA256 nøgle-derivation (fallback, §16.3). 600k iterationer. | [src](../../../core/services/keyring_store.py#L259) |
+| function | `new_salt` | `()` | Tilfældigt 16-byte salt (gemmes pr. bruger, ikke hemmeligt). | [src](../../../core/services/keyring_store.py#L267) |
 
 ## `core/services/klient_versioner.py`
 _Hvilken udgave af appen sidder der i den anden ende?_

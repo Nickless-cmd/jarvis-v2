@@ -97,6 +97,7 @@ def test_keyring_probe_accepts_working_backend(monkeypatch) -> None:
             return None  # rigtig backend: ukendt key → None (ingen exception)
 
     monkeypatch.setattr(_kr, "get_keyring", lambda: _OkBackend())
+    monkeypatch.setenv("JARVIS_TEST_ALLOW_OS_KEYRING", "1")              # falsk backend; ellers afvises en testproces fra nøgleringen
     assert ks._keyring() is _kr
 
 
@@ -116,6 +117,8 @@ def _frisk_probe(monkeypatch):
 
     monkeypatch.setattr(ks, "_KEYRING_BLOKERET", False)
     monkeypatch.setattr(ks, "_PROBE_TIMEOUT_S", 0.2)
+    # Disse tests øver PROBE-logikken mod en FALSK backend; en testproces afvises ellers fra den ægte nøglering (eksplicit opt-in, se keyring_store._keyring).
+    monkeypatch.setenv("JARVIS_TEST_ALLOW_OS_KEYRING", "1")
     return ks
 
 

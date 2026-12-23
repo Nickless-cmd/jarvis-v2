@@ -48,5 +48,20 @@ som kun respekterede `VAGT_RUNTIME_JSON` (ikke `JARVIS_HOME`), så den skrev til
 Bekræftet ved gentagelse på en KOPI: rev. 1 + langsom `VAGT_PY` → `SLUKKET_VED_BRUD`, kriterium 1, flag `null`. Slukningen var altså selvforskyldt af min testkørsel, ikke en ekstern aktør.
 Rev. 2 læser/skriver gennem husets config (`JARVIS_HOME`) og logger nøgleændringer pr. tick; testkørsler isoleres nu eksplicit.
 
+## Rev. 2 (afsluttende punkter, 25/12)
+* **Tom/whitespace-only/BOM-only `runtime.json` er fail-closed** (`RuntimeJsonUlaeselig`), ikke «manglende»; `create_if_missing` overskriver aldrig en eksisterende (også tom) fil.
+* **Crash-holdbarhed:** fsync af tmp-filen før `os.replace` OG af den overliggende mappe efter (testet i rækkefølge: fil → replace → mappe; backup: fil → mappe → hovedfil → replace → mappe).
+* **Backupintegritet:** skrives til skjult tmp, fsync'es, verificeres byte for byte og publiceres atomisk (hardlink) — et endeligt `autobackup-*`-navn findes kun for en komplet, verificeret backup.
+  Backup lykkes FØR hovedfilen røres (ellers afbrydes: `RuntimeJsonBackupFejl`); **rotation sker kun efter en vellykket hovedskrivning**. Testet med processtop (`os._exit`) på fire trin og ENOSPC (fsync) på backup og hovedfil.
+  Efterladte tmp ældre end 1 t ryddes; endelige navne rørs aldrig.
+* **Audit** skelner ny / ændret / sat til eksplicit null / ny med null, og registrerer afkortning (`n_i_alt`, `afkortet`, `skjult`) — kun nøglenavne.
+* **Kaldere:** statisk AST-revision af alle `write_runtime_merged`-kald (kun dict-literals ≤ 5 nøgler, plus `settings.py`'s gennemgåede delta); det døde hel-dokument-API `jarvisx_auth._save_settings` er FJERNET;
+  centralt: en update ≥ 20 nøgler og ≥ halvdelen af filen afvises (`RuntimeJsonStalePayload`) medmindre `tillad_helt_dokument`; `forventet` = compare-and-set mod stale enkeltværdier.
+* **Test-isolation (genbrug af husets værn):** `config.ensure_safe_config_path` (samme mønster som `ensure_safe_db_path`/db_core-vagten: `JARVIS_TEST_GUARD`/`PYTEST_CURRENT_TEST`, `is_agent_worktree`) afviser skrivning i produktionens config-mappe (fra
+  passwd, ikke HOME) og kræver BEVIST isolation i en testproces (eksplicit `JARVIS_HOME` eller tmp) — manglende variabler giver afvisning, ikke fallback. Gælder runtime.json, backups, lås, tmp og dermed KEK/auth-secret.
+  OS-nøgleringen afvises i en testproces medmindre `JARVIS_TEST_ALLOW_OS_KEYRING=1` (4 eksisterende tests med falsk backend opt-in'er eksplicit).
+* **Tests:** 53 i `test_runtime_json_io.py` + `test_bootstrap.py`; **15 af 15 mutationer dræbt** (inkl. backup-verifikation og passwd-baseret live-sti, som først overlevede og fik egne tests).
+Godkendelsesplan for deployment/rettigheder/backups: `2026-12-25-godkendelsesplan-runtime-config-sikkerhed.md`.
+
 ## Ikke gjort (kræver særskilt godkendelse)
 Deploy af rettelsen · `chmod 600` af de 15 løse filer (+ de 28 tilgrænsende) · sletning/rotation af backups · rotation af nøgler · `UMask=0077` på tjenesterne · `config/` til 0700.

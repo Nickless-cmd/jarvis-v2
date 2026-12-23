@@ -91,13 +91,6 @@ def _load_settings() -> dict[str, Any]:
     return data
 
 
-def _save_settings(data: dict[str, Any]) -> None:
-    """Bevaret for bagudkompatibilitet; skriver nu gennem husets centrale skriver (0600, lås, unik tmp) og FLETTER, så en stale ``data`` ikke
-    overskriver samtidige ændringer."""
-    from core.runtime.runtime_json_io import write_runtime_merged
-    write_runtime_merged(dict(data), path=_SETTINGS_FILE)
-
-
 def _read_secret() -> str:
     """Read the auth secret, generating one on first use.
 

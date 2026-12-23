@@ -29,18 +29,18 @@ _Leveranceprojektion mellem modelrunder (P2, 23/12-2026)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `enabled` | `()` | Kill-switch har ALTID højeste prioritet; ellers env; ellers runtime-state. | [src](../../../core/services/flade_delivery_projection.py#L68) |
-| function | `_raa_blokke` | `(turn)` | De rå tekstblokke fra content-projektionen. Tom liste uden protokollen. | [src](../../../core/services/flade_delivery_projection.py#L97) |
-| function | `_blokke` | `(raa)` | De udsendte tekstblokke, kompakte. | [src](../../../core/services/flade_delivery_projection.py#L106) |
-| function | `_fence_meta` | `(tekst)` | Type og titel pr. ``jarvis-ui``-fence i blokteksten, i rækkefølge. | [src](../../../core/services/flade_delivery_projection.py#L123) |
-| function | `_bindinger` | `(turn, raa)` | surface_id → autoritativ binding: revision, blok, rækkefølge, type/titel. | [src](../../../core/services/flade_delivery_projection.py#L143) |
-| function | `_flader` | `(turn, run, raa=…)` | Frigivne flader med autoritativ revision, relationer og faktisk ACK-status. | [src](../../../core/services/flade_delivery_projection.py#L192) |
-| function | `_vaelg_blokke` | `(blokke, maks=…)` | Vælg de mest relevante blokke: aktuelle svarblokke først, derefter nyeste. | [src](../../../core/services/flade_delivery_projection.py#L235) |
-| function | `byg` | `(turn, run=…, *, round_index=…)` | Den kompakte projektion af turens hidtidige leverance. Kaster aldrig. | [src](../../../core/services/flade_delivery_projection.py#L251) |
-| function | `_kort_id` | `(tekst)` | — | [src](../../../core/services/flade_delivery_projection.py#L288) |
-| function | `_flade_tekst` | `(f)` | — | [src](../../../core/services/flade_delivery_projection.py#L292) |
-| function | `render_text` | `(proj)` | Kompakt tekstform til modellen. Tom når intet er leveret endnu. | [src](../../../core/services/flade_delivery_projection.py#L312) |
-| function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L351) |
+| function | `enabled` | `()` | Kill-switch har ALTID højeste prioritet; ellers env; ellers runtime-state. | [src](../../../core/services/flade_delivery_projection.py#L84) |
+| function | `_rens` | `(tekst, maks)` | Én linje, uden kontroltegn, højst ``maks`` tegn. | [src](../../../core/services/flade_delivery_projection.py#L113) |
+| function | `_raa_blokke` | `(turn)` | De rå tekstblokke fra content-projektionen. Tom liste uden protokollen. | [src](../../../core/services/flade_delivery_projection.py#L122) |
+| function | `_blokke` | `(raa)` | De udsendte tekstblokke, kompakte. | [src](../../../core/services/flade_delivery_projection.py#L131) |
+| function | `_fence_meta` | `(tekst)` | Type og titel pr. ``jarvis-ui``-fence i blokteksten, i rækkefølge. | [src](../../../core/services/flade_delivery_projection.py#L148) |
+| function | `_bindinger` | `(turn, raa)` | surface_id → autoritativ binding: revision, blok, rækkefølge, type/titel. | [src](../../../core/services/flade_delivery_projection.py#L168) |
+| function | `_flader` | `(turn, run, raa=…)` | Frigivne flader med autoritativ revision, relationer og faktisk ACK-status. | [src](../../../core/services/flade_delivery_projection.py#L217) |
+| function | `_begræns` | `(entries, prioritet, maks)` | Vælg højst ``maks`` poster (vigtigst først) og returnér dem i kildens orden. | [src](../../../core/services/flade_delivery_projection.py#L264) |
+| function | `byg` | `(turn, run=…, *, round_index=…)` | Den kompakte projektion af turens hidtidige leverance. Kaster aldrig. | [src](../../../core/services/flade_delivery_projection.py#L272) |
+| function | `_flade_tekst` | `(f)` | — | [src](../../../core/services/flade_delivery_projection.py#L309) |
+| function | `render_text` | `(proj)` | Kompakt tekstform til modellen, altid ≤ ``_MAX_TEGN``. Tom når intet er leveret. | [src](../../../core/services/flade_delivery_projection.py#L334) |
+| function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L399) |
 
 ## `core/services/flade_guard_incidents.py`
 _Incident registration for UI guard changes._
@@ -160,25 +160,26 @@ _Bounded, process-local state for the default-off client render pilot._
 | function | `_read_flag` | `()` | — | [src](../../../core/services/flade_render_ack_state.py#L22) |
 | function | `enabled` | `()` | The pilot is off unless explicitly enabled; read errors fail closed. | [src](../../../core/services/flade_render_ack_state.py#L31) |
 | function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L40) |
-| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L47) |
-| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L53) |
-| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L59) |
-| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L65) |
-| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L69) |
-| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L76) |
-| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L91) |
-| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L101) |
-| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L119) |
-| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L128) |
-| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L151) |
-| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L166) |
-| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L193) |
-| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L205) |
-| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L227) |
-| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L247) |
-| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L263) |
-| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L268) |
-| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L272) |
+| function | `canonical_principal` | `(raw)` | Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id). | [src](../../../core/services/flade_render_ack_state.py#L46) |
+| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L67) |
+| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L73) |
+| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L79) |
+| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L85) |
+| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L89) |
+| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L96) |
+| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L111) |
+| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L121) |
+| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L139) |
+| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L148) |
+| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L171) |
+| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L186) |
+| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L213) |
+| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L225) |
+| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L247) |
+| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L267) |
+| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L283) |
+| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L288) |
+| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L292) |
 
 ## `core/services/flade_repair.py`
 _Bounded flade-repair for Chat Mode (side-41673c3b7e)._

@@ -43,6 +43,26 @@ def _identifier(value: str) -> str:
     return value
 
 
+def canonical_principal(raw: str) -> str:
+    """Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id).
+
+    ``RunScope.principal`` skal være det kanoniske id: ``chat_sessions.
+    owner_user_id`` er migreret til ``users.user_id``, og ``capture_generation``
+    + ``record_scoped`` joiner på det. Et token der ikke kan henføres til én
+    aktiv konto giver ``""`` (fail-closed) — så afviser kæden selv.
+    """
+    token = str(raw or "").strip()
+    if not token or len(token) > 200:
+        return ""
+    try:
+        from core.services.routine_migration import resolve_canonical_identity
+
+        kanonisk = resolve_canonical_identity(token)
+    except Exception:  # opslag utilgængeligt → ingen principal, aldrig et gæt
+        return ""
+    return str(kanonisk or "").strip() if isinstance(kanonisk, str) else ""
+
+
 @dataclass(frozen=True, slots=True)
 class RunScope:
     principal: str

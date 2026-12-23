@@ -127,7 +127,7 @@ def decision_adherence_section() -> str:
             if r2_rate is not None and dec_id in _R2_LINKED_DECISIONS:
                 score = r2_rate
             else:
-                umalte.append((dec_id, str(directive or ""), str(d.get("created_at") or "")))
+                umalte.append((dec_id, str(directive or ""), str(d.get("directive_revised_at") or d.get("created_at") or "")))
                 continue
         else:
             stored_score = float(raa)

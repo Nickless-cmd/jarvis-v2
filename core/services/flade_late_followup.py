@@ -119,7 +119,9 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
             logger.info('render-ack: deliver afvist grund=authorization_header')
             return 'rejected'
         claims = verify_token(authorization)
-        principal, jti, role, exp = str(claims.get('sub') or ''), str(claims.get('jti') or ''), str(claims.get('role') or ''), claims.get('exp')
+        from core.services.flade_render_ack_state import canonical_principal
+        principal = canonical_principal(str(claims.get('sub') or '')) or str(claims.get('sub') or '').strip()
+        jti, role, exp = str(claims.get('jti') or ''), str(claims.get('role') or ''), claims.get('exp')
         generation = claims.get('canonical_generation')
         if (principal != scope.principal or not jti or not role or type(exp) not in (int, float)
                 or not math.isfinite(exp) or type(generation) is not int or generation <= 0):

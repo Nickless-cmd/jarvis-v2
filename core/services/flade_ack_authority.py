@@ -50,7 +50,8 @@ def _record_scoped_inner(authorization, scope, connection, ticket, outcome, brok
         from core.runtime import db_core
 
         claims = verify_token(authorization)
-        principal = str(claims.get('sub') or '').strip()
+        from core.services.flade_render_ack_state import canonical_principal
+        principal = canonical_principal(str(claims.get('sub') or '')) or str(claims.get('sub') or '').strip()
         jti = str(claims.get('jti') or '').strip()
         role = str(claims.get('role') or '').strip()
         expiry = claims.get('exp')

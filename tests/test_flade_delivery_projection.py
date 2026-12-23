@@ -137,13 +137,16 @@ class TestByg:
         )
         proj = fdp.byg(turn, run=object())
         by_id = {f["surface_id"]: f for f in proj["surfaces"]}
-        assert by_id["surf-a"]["ack"] == "bekraeftet"
+        assert by_id["surf-a"]["ack"] == "rendered"
         assert by_id["surf-a"]["ack_revision"] == 2
+        assert by_id["surf-a"]["ack_current"] is True
         assert by_id["surf-a"]["revision"] == 2
         assert by_id["surf-b"]["ack"] == "render_failed"
         assert by_id["surf-b"]["ack_revision"] == 1
+        assert by_id["surf-b"]["ack_current"] is True
         assert by_id["surf-c"]["ack"] == "ukendt"
         assert by_id["surf-c"]["ack_revision"] is None
+        assert by_id["surf-c"]["ack_current"] is False
 
     def test_ack_læsefejl_efterlader_ukendt(self, monkeypatch):
         from core.services import flade_active_recovery as far
@@ -334,6 +337,74 @@ class TestOpdaterHale:
         turn.delivery_status = "completed"
         assert fdp.opdater_hale(hale, turn, round_index=2) is False
         assert hale.antal_vedvarende == 0
+
+    def test_historisk_ack_for_aeldre_revision_er_ikke_aktuelt(self, monkeypatch):
+        """En bekræftelse af revision 1 må ikke fremstå som bekræftelse af revision 3."""
+        from core.services import flade_active_recovery as far
+        monkeypatch.setattr(
+            far, "observed_render_outcomes",
+            lambda run, turn: {"surf-1": ("rendered", 1)},
+        )
+        turn = FakeTurn(
+            blocks=[_blok("blk_a", _fence(), bindinger=[
+                {"surface_id": "surf-1", "revision": 3, "nr": 0, "blok_id": "blk_a"},
+            ])],
+            surface_ids={"surf-1"},
+        )
+        proj = fdp.byg(turn, run=object())
+        f = proj["surfaces"][0]
+        assert f["revision"] == 3
+        assert f["ack"] == "rendered"
+        assert f["ack_revision"] == 1
+        assert f["ack_current"] is False
+        tekst = fdp.render_text(proj)
+        assert "historisk" in tekst
+        assert "ack=rendered" in tekst
+
+    def test_interactive_ready_bevares_og_blaandes_ikke_med_rendered(self, monkeypatch):
+        from core.services import flade_active_recovery as far
+        monkeypatch.setattr(
+            far, "observed_render_outcomes",
+            lambda run, turn: {"surf-1": ("interactive_ready", 1)},
+        )
+        turn = FakeTurn(
+            blocks=[_blok("blk_a", _fence(), bindinger=[
+                {"surface_id": "surf-1", "revision": 1, "nr": 0, "blok_id": "blk_a"},
+            ])],
+            surface_ids={"surf-1"},
+        )
+        proj = fdp.byg(turn, run=object())
+        f = proj["surfaces"][0]
+        assert f["ack"] == "interactive_ready"
+        assert f["ack_current"] is True
+        assert "ack=interactive_ready" in fdp.render_text(proj)
+
+    def test_teksten_er_altid_under_kontekstbudgettet(self):
+        blocks = [_blok(f"blk_{i}", "x") for i in range(30)]
+        flader = []
+        bindinger = []
+        for i in range(30):
+            bindinger.append({"surface_id": f"s{i}", "revision": 1, "nr": 0, "blok_id": "blk_0"})
+        turn = FakeTurn(blocks=[_blok("blk_0", _fence("table", "T" * 400), bindinger=bindinger)],
+                        surface_ids={f"s{i}" for i in range(30)})
+        tekst = fdp.render_text(fdp.byg(FakeTurn(blocks=blocks + turn._blocks,
+                                                  surface_ids=turn.render_surface_ids)))
+        assert len(tekst) <= fdp._MAX_TEGN
+
+    def test_metadata_renses_for_kontroltegn_og_afkortes(self):
+        lang_titel = "Titel\nmed linjeskift " + "x" * 300
+        turn = FakeTurn(
+            blocks=[_blok("blk_a", _fence("table", lang_titel), bindinger=[
+                {"surface_id": "surf-1", "revision": 1, "nr": 0, "blok_id": "blk_a"},
+            ])],
+            surface_ids={"surf-1"},
+        )
+        f = fdp.byg(turn)["surfaces"][0]
+        assert "\n" not in f["title"]
+        assert len(f["title"]) <= fdp._MAX_TITLE
+        tekst = fdp.render_text(fdp.byg(turn))
+        assert "\n" not in f["title"]
+        assert len(tekst) <= fdp._MAX_TEGN
 
     def test_fjern_vedvarende_bevarer_andre_blokke_og_deres_index(self):
         hale = RundeHale()

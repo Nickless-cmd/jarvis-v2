@@ -6776,7 +6776,7 @@
       ]
     },
     "behavioral_decisions": {
-      "digest": "c5:2b:62:2d:a8:48:ba:3a:52:39:81:8a:da:3e:33:8d:8d:6e:35:5c:18:89:04:dd:ab:1e:fd:11:34:d1:ca:30",
+      "digest": "94:20:c7:54:07:24:e9:fc:16:a2:b9:b5:6f:d5:17:de:f0:32:82:b8:22:33:75:e1:26:34:a5:b3:27:94:7e:08",
       "schema": {
         "columns": [
           {
@@ -6815,6 +6815,14 @@
             "name": "directive",
             "type": "TEXT",
             "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "directive_revised_at",
+            "type": "TEXT",
+            "nullable": true,
             "default": null,
             "pk": 0,
             "hidden": 0

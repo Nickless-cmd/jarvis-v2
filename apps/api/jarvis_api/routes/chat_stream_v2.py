@@ -53,8 +53,12 @@ def _verified_render_scope(request: Request, session_id: str, run_id: str):
         raise HTTPException(status_code=401, detail='Verified authentication required')
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
     kraev_adgang(session_id)
+    from core.services.flade_render_ack_state import canonical_principal
+    principal = canonical_principal(user) or user
+    if not principal:
+        raise HTTPException(status_code=404, detail='Render offer unavailable')
     try:
-        return RunScope(user, current_workspace_name() or '', session_id, run_id)
+        return RunScope(principal, current_workspace_name() or '', session_id, run_id)
     except ValueError:
         raise HTTPException(status_code=404, detail='Render offer unavailable') from None
 

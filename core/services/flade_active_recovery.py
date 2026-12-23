@@ -62,8 +62,10 @@ def _feedback(turn) -> RenderFeedback | None:
 
 def _scope(run):
     from core.identity.workspace_context import current_workspace_name
-    from core.services.flade_render_ack_state import RunScope
-    return RunScope(str(run.user_id or ''), str(current_workspace_name() or ''),
+    from core.services.flade_render_ack_state import RunScope, canonical_principal
+    raa = str(run.user_id or '')
+    principal = canonical_principal(raa) or raa
+    return RunScope(principal, str(current_workspace_name() or ''),
                     str(run.session_id or ''), str(run.run_id or ''))
 
 

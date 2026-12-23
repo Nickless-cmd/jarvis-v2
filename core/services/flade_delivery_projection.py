@@ -21,12 +21,18 @@ og den eksisterende ACK-evidens (`flade_active_recovery`) og skriver intet selv.
   **autoritative revision** kommer fra gatens binding (`flade_bindinger`), ikke
   fra ACK-evidensen: manglende ACK må ikke få en nyere flade til at se ud som
   revision 1. Mangler bindingen, er revisionen ukendt (`None`), ikke 1.
+* **ACK**: `observed_render_outcomes` (per-flade, ikke-destruktiv) — det
+  EKSAKTE udfald pr. flade (`rendered`, `interactive_ready` eller
+  `render_failed`). `rendered` og `interactive_ready` er forskellige løfter og
+  blandes ikke sammen til «bekræftet».
+* **Historisk vs. aktuel ACK**: `ack_revision` er den revision klienten
+  kvitterede for. `ack_current` er kun sand når `ack_revision == revision`:
+  en bekræftelse af revision 1 må ALDRIG fremstå som bekræftelse af revision 3.
 * **Relationer**: type, titel (formål), tilhørende tekstblok og revision læses
   fra bindingen og den frigivne bloks fence-JSON — aldrig fra fladens payload.
-* **ACK**: `observed_render_outcomes` (per-flade, ikke-destruktiv) — positiv
-  kvittering eller eksplicit fejl pr. flade. Manglende eller cross-process
-  evidens er `ukendt`, aldrig succes. Den **observerede ACK-revision** er et
-  separat felt (`ack_revision`), så de to aldrig blandes sammen.
+  Al metadata renses og afkortes før den når konteksten.
+* **Kontekstbudget**: `render_text` er altid ≤ `_MAX_TEGN` tegn inkl. header,
+  tællere og footer. Projektionen er et overblik, ikke en log.
 
 ## Flag
 
@@ -54,10 +60,20 @@ _FALSY = {"0", "false", "no", "off"}
 
 MODE = "flade_delivery_projection_v1"
 
-#: Kompakt: projektionen skal være et overblik, ikke en log. Færre punkter
-#: end loftet vises alle; flere klippes med en tæller.
+#: Kompakt: projektionen skal være et overblik, ikke en log.
 _MAX_BLOKKE = 8
 _MAX_FLADER = 8
+
+#: Hårdt loft over hele den renderede tekst (tegn, inkl. header/footer).
+_MAX_TEGN = 1200
+#: Loft pr. metadata-felt så en model-skrevet titel eller type aldrig kan
+#: fylde konteksten eller injicere flere linjer.
+_MAX_TYPE = 24
+_MAX_TITLE = 80
+_MAX_ID = 48
+
+_KONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+_ACK_UD_FALD = frozenset({"rendered", "interactive_ready", "render_failed"})
 
 #: Leverancetilstande hvor turen er afgjort — awareness ville være stale.
 _TERMINAL_STATUSES = frozenset({"completed", "cancelled", "failed", "interrupted"})
@@ -92,6 +108,15 @@ def enabled() -> bool:
         return bool(get_runtime_state_value(_STATE_KEY, False))
     except Exception:  # flaget kan ikke læses → slukket
         return False
+
+
+def _rens(tekst: Any, maks: int) -> str:
+    """Én linje, uden kontroltegn, højst ``maks`` tegn."""
+    s = _KONTROL.sub(" ", str(tekst or ""))
+    s = " ".join(s.split())
+    if len(s) <= maks:
+        return s
+    return s[: max(0, maks - 1)].rstrip() + "…"
 
 
 def _raa_blokke(turn: Any) -> list[dict[str, Any]]:
@@ -132,8 +157,8 @@ def _fence_meta(tekst: str) -> list[dict[str, str]]:
             continue
         if isinstance(data, dict):
             ud.append({
-                "type": str(data.get("type") or ""),
-                "title": str(data.get("title") or ""),
+                "type": _rens(data.get("type"), _MAX_TYPE),
+                "title": _rens(data.get("title"), _MAX_TITLE),
             })
         else:
             ud.append({})
@@ -209,20 +234,24 @@ def _flader(turn: Any, run: Any, raa: list[dict[str, Any]] | None = None) -> lis
     for raw in ids:
         sid = str(raw)
         bind = bindinger.get(sid) or {}
+        rev = bind.get("revision")
+        rev = int(rev) if isinstance(rev, int) else None
         ack_out = ack_map.get(sid)
         if ack_out:
             outcome, ack_rev = ack_out
-            ack = "bekraeftet" if outcome in ("rendered", "interactive_ready") else "render_failed"
+            ack = outcome if outcome in _ACK_UD_FALD else "ukendt"
             ack_revision = int(ack_rev) if isinstance(ack_rev, int) else None
         else:
             ack = "ukendt"
             ack_revision = None
-        rev = bind.get("revision")
+        # En kvittering for en TIDLIGERE revision bekræfter ikke den aktuelle.
+        ack_current = bool(ack != "ukendt" and rev is not None and ack_revision == rev)
         ud.append({
             "surface_id": sid,
-            "revision": int(rev) if isinstance(rev, int) else None,
+            "revision": rev,
             "ack": ack,
             "ack_revision": ack_revision,
+            "ack_current": ack_current,
             "fallback": sid in fallbacks,
             "block": str(bind.get("blok_id") or ""),
             "type": str(bind.get("type") or ""),
@@ -232,20 +261,12 @@ def _flader(turn: Any, run: Any, raa: list[dict[str, Any]] | None = None) -> lis
     return ud
 
 
-def _vaelg_blokke(blokke: list[dict[str, Any]], maks: int = _MAX_BLOKKE) -> tuple[list[dict[str, Any]], int]:
-    """Vælg de mest relevante blokke: aktuelle svarblokke først, derefter nyeste.
-
-    Returnerer (valgte i kronologisk rækkefølge, antal udeladte).
-    """
-    if len(blokke) <= maks:
-        return list(blokke), 0
-    idx = list(range(len(blokke)))
-    prio = sorted(
-        idx,
-        key=lambda i: (0 if blokke[i].get("phase") == "final_answer" else 1, -i),
-    )
-    valgt = sorted(prio[:maks])
-    return [blokke[i] for i in valgt], len(blokke) - maks
+def _begræns(entries: list[str], prioritet: list[int], maks: int) -> tuple[list[int], int]:
+    """Vælg højst ``maks`` poster (vigtigst først) og returnér dem i kildens orden."""
+    if len(entries) <= maks:
+        return list(range(len(entries))), 0
+    order = sorted(range(len(entries)), key=lambda i: (prioritet[i], -i))
+    return sorted(order[:maks]), len(entries) - maks
 
 
 def byg(turn: Any, run: Any = None, *, round_index: int = 0) -> dict[str, Any]:
@@ -254,9 +275,9 @@ def byg(turn: Any, run: Any = None, *, round_index: int = 0) -> dict[str, Any]:
         raa = _raa_blokke(turn)
         blokke = _blokke(raa)
         flader = _flader(turn, run, raa)
-        # Prioritér uløste fejl, derefter seneste frigivelse og seneste revision.
+        # Uløste (aktuelle) fejl først, derefter seneste frigivelse og revision.
         flader.sort(key=lambda f: (
-            0 if f.get("ack") == "render_failed" else 1,
+            0 if (f.get("ack") == "render_failed" and f.get("ack_current")) else 1,
             -int(f.get("_order") or 0),
             -int(f.get("revision") or 0),
         ))
@@ -285,67 +306,94 @@ def byg(turn: Any, run: Any = None, *, round_index: int = 0) -> dict[str, Any]:
                 "surfaces": [], "terminal": {}, "counts": {}}
 
 
-def _kort_id(tekst: str) -> str:
-    return str(tekst or "")
-
-
 def _flade_tekst(f: dict[str, Any]) -> str:
     rev = f.get("revision")
     rev_txt = str(rev) if isinstance(rev, int) else "?"
-    dele = [f"{f['surface_id']} rev {rev_txt} ack={f['ack']}"]
-    if f.get("ack_revision") is not None:
-        dele.append(f"ack-rev {f['ack_revision']}")
+    ack = str(f.get("ack") or "ukendt")
+    dele = [f"{_rens(f['surface_id'], _MAX_ID)} rev {rev_txt} ack={ack}"]
+    ack_rev = f.get("ack_revision")
+    if ack != "ukendt" and isinstance(ack_rev, int):
+        if f.get("ack_current"):
+            dele.append(f"ack-rev {ack_rev}")
+        else:
+            dele.append(f"ack-rev {ack_rev} (historisk — gælder ikke rev {rev_txt})")
     rel = []
     if f.get("type"):
-        rel.append(str(f["type"]))
+        rel.append(_rens(f["type"], _MAX_TYPE))
     if f.get("title"):
-        rel.append(f"«{f['title']}»")
+        rel.append("«" + _rens(f["title"], _MAX_TITLE) + "»")
     if rel:
         dele.append("[" + ": ".join(rel) + "]")
     if f.get("block"):
-        dele.append(f"blok {f['block']}")
+        dele.append("blok " + _rens(f["block"], _MAX_ID))
     if f.get("fallback"):
         dele.append("fallback")
     return " · ".join(dele)
 
 
 def render_text(proj: dict[str, Any]) -> str:
-    """Kompakt tekstform til modellen. Tom når intet er leveret endnu."""
+    """Kompakt tekstform til modellen, altid ≤ ``_MAX_TEGN``. Tom når intet er leveret."""
     blokke = proj.get("blocks") or []
     flader = proj.get("surfaces") or []
     if not blokke and not flader:
         return ""
-    linjer = [f"LEVERANCEPROJEKTION — runde {int(proj.get('round') or 0)} "
-              "(hvad der allerede er leveret i denne tur):"]
+    header = (f"LEVERANCEPROJEKTION — runde {int(proj.get('round') or 0)} "
+              "(hvad der allerede er leveret i denne tur):")
+    footer = ("ack=ukendt betyder at der ikke findes klient-evidens — ikke at "
+              "fladen fejlede.")
+    # Reelt kontekstbudget: header, tællere og footer reserveres først, så
+    # teksten ikke kan vokse med antallet af blokke/flader.
+    tilbage = max(0, _MAX_TEGN - len(header) - len(footer) - 2 - 12)
+
+    def _linje(prefix: str, entries: list[str], prioritet: list[int], maks: int) -> str | None:
+        nonlocal tilbage
+        if not entries:
+            return None
+        valgt, udeladt = _begræns(entries, prioritet, maks)
+        holdt: list[int] = []
+        for i in valgt:
+            pris = len(entries[i]) + (3 if holdt else 0)
+            if pris <= tilbage:
+                tilbage -= pris
+                holdt.append(i)
+            else:
+                udeladt += 1
+        if not holdt:
+            i = valgt[0]
+            entries = list(entries)
+            entries[i] = _rens(entries[i], max(16, tilbage))
+            holdt = [i]
+            tilbage = 0
+        linje = f"{prefix} ({len(entries)}): " + " · ".join(entries[i] for i in holdt)
+        if udeladt > 0:
+            linje += f" · … +{udeladt}"
+        return linje
+
+    linjer = [header]
     if blokke:
-        viste, rest = _vaelg_blokke(blokke)
-        dele = []
-        for b in viste:
-            mark = "terminal" if b.get("terminal") else b.get("phase", "commentary")
-            dele.append(f"{_kort_id(b['blok_id'])} «{mark}» {b['chars']} tegn")
-        linje = f"- Tekstblokke ({len(blokke)}): " + " · ".join(dele)
-        if rest > 0:
-            linje += f" · … +{rest}"
-        linjer.append(linje)
+        entries, prio = [], []
+        for i, b in enumerate(blokke):
+            mark = "terminal" if b.get("terminal") else str(b.get("phase") or "commentary")
+            entries.append(f"{_rens(b['blok_id'], _MAX_ID)} «{mark}» {int(b.get('chars') or 0)} tegn")
+            prio.append(0 if mark in ("final_answer", "terminal") else 1)
+        linje = _linje("Tekstblokke", entries, prio, _MAX_BLOKKE)
+        if linje:
+            linjer.append("- " + linje)
     if flader:
-        viste = flader[:_MAX_FLADER]
-        dele = [_flade_tekst(f) for f in viste]
-        rest = len(flader) - len(viste)
-        linje = f"- Flader ({len(flader)}): " + " · ".join(dele)
-        if rest > 0:
-            linje += f" · … +{rest}"
-        linjer.append(linje)
+        entries = [_flade_tekst(f) for f in flader]
+        linje = _linje("Flader", entries, list(range(len(flader))), _MAX_FLADER)
+        if linje:
+            linjer.append("- " + linje)
     terminal = proj.get("terminal") or {}
     if terminal.get("status") == "completed" or terminal.get("chars"):
         linjer.append(
-            f"- Terminal levering: {terminal.get('status', 'work')} · "
-            f"{terminal.get('chars', 0)} tegn ({terminal.get('source', 'runtime')})"
+            f"- Terminal levering: {_rens(terminal.get('status', 'work'), _MAX_TYPE)} · "
+            f"{int(terminal.get('chars') or 0)} tegn "
+            f"({_rens(terminal.get('source', 'runtime'), _MAX_TYPE)})"
         )
-    linjer.append(
-        "ack=ukendt betyder at der ikke findes klient-evidens — ikke at fladen "
-        "fejlede."
-    )
-    return "\n".join(linjer)
+    linjer.append(footer)
+    tekst = "\n".join(linjer)
+    return tekst if len(tekst) <= _MAX_TEGN else tekst[:_MAX_TEGN]
 
 
 def opdater_hale(tur_hale: Any, turn: Any, run: Any = None, *, round_index: int = 0) -> bool:

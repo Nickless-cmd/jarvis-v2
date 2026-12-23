@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12840/23105 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12843/23107 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12840/23105 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1123 | 1946 | 57% |
-| `core.services` | 8782 | 15885 | 55% |
+| `core.runtime` | 1124 | 1947 | 57% |
+| `core.services` | 8784 | 15886 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -103,7 +103,7 @@ Generated from source. 12840/23105 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `opret_projekt` (L89)
-- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L80)
+- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L84)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `audit` (L192)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `capacity` (L123)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `control` (L218)
@@ -550,11 +550,11 @@ Generated from source. 12840/23105 functions/methods documented (55%). The list 
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L91)
 - `core/runtime/db_core.py` :: `get_runtime_state_value` (L800)
 - `core/runtime/db_core.py` :: `set_runtime_state_value` (L780)
-- `core/runtime/db_decisions.py` :: `count_decisions` (L597)
-- `core/runtime/db_decisions.py` :: `create_decision` (L140)
-- `core/runtime/db_decisions.py` :: `delete_decision` (L582)
-- `core/runtime/db_decisions.py` :: `get_decision` (L528)
-- `core/runtime/db_decisions.py` :: `list_reviews` (L571)
+- `core/runtime/db_decisions.py` :: `count_decisions` (L644)
+- `core/runtime/db_decisions.py` :: `create_decision` (L146)
+- `core/runtime/db_decisions.py` :: `delete_decision` (L629)
+- `core/runtime/db_decisions.py` :: `get_decision` (L575)
+- `core/runtime/db_decisions.py` :: `list_reviews` (L618)
 - `core/runtime/db_delegated_grants.py` :: `count_direct_children_in_tx` (L140)
 - `core/runtime/db_delegated_grants.py` :: `decode_grant` (L105)
 - `core/runtime/db_delegated_grants.py` :: `ensure_delegated_grant_tables` (L19)
@@ -1466,7 +1466,7 @@ Generated from source. 12840/23105 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L231)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L233)
 - `core/services/flade_adoption.py` :: `noter_widget` (L194)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
@@ -1476,11 +1476,11 @@ Generated from source. 12840/23105 functions/methods documented (55%). The list 
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
 - `core/services/flade_media.py` :: `validate_flashcard` (L17)
 - `core/services/flade_projektion.py` :: `projektion` (L21)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L268)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L91)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L128)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.record` (L166)
-- `core/services/flade_render_ack_state.py` :: `RenderAckRun.revise` (L119)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.close` (L288)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.create_surface` (L111)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.offer` (L148)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.record` (L186)
+- `core/services/flade_render_ack_state.py` :: `RenderAckRun.revise` (L139)
 - `core/services/flade_revision.py` :: `FladeRevision.fra_json` (L122)
 - `core/services/flade_revision.py` :: `FladeRevision.til_json` (L107)
 - `core/services/flade_revision_authority.py` :: `enabled` (L12)

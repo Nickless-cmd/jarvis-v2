@@ -74,6 +74,12 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
     # gaettet grund er vaerre end ingen. NULL betyder «ikke registreret».
     _add_column_if_missing(conn, "behavioral_decisions", "revoked_reason", "TEXT")
     _add_column_if_missing(conn, "behavioral_decisions", "revoked_evidence", "TEXT")
+    # Revision af direktivet (23/12-2026, side-9634aa5628): da en aktiv
+    # beslutning fik en semantisk ny formulering, arvede den den gamle
+    # revisions adherence (0,90) og blev derfor filtreret væk af gaten
+    # (≥ 0,60) uden at den nye instruktion nogensinde nåede prompten.
+    # Tidsstemplet er grænsen: kun domme EFTER revisionen tæller.
+    _add_column_if_missing(conn, "behavioral_decisions", "directive_revised_at", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_decisions_status "
         "ON behavioral_decisions (status, priority DESC, updated_at DESC)"
@@ -238,6 +244,19 @@ _MIN_VERDICTS: int = 3
 _MIN_COVERAGE: float = 0.5
 
 
+def _directive_revised_at(conn: sqlite3.Connection, decision_id: str) -> str | None:
+    """Tidspunktet for den seneste semantiske direktivændring, hvis nogen."""
+    try:
+        row = conn.execute(
+            "SELECT directive_revised_at FROM behavioral_decisions WHERE decision_id = ?",
+            (decision_id,),
+        ).fetchone()
+    except sqlite3.Error:  # ældre skema uden kolonnen → ingen revisionsgrænse
+        return None
+    value = row[0] if row is not None else None
+    return str(value) if value else None
+
+
 def _window_adherence_stats(
     conn: sqlite3.Connection, decision_id: str,
 ) -> dict[str, Any]:
@@ -245,16 +264,33 @@ def _window_adherence_stats(
     # Legacy tolerance for old automatic suspicions, not a current producer.
     # Irrelevante og ugyldige verdicts filtreres i SQL FOER LIMIT, saa de ikke
     # fortraenger taellende/unknown domme ud af 20-vinduet.
-    rows = conn.execute(
-        """
-        SELECT verdict, created_at FROM behavioral_decision_reviews
-         WHERE decision_id = ?
-           AND (note IS NULL OR note NOT LIKE 'Auto-detected breach:%')
-           AND LOWER(TRIM(verdict)) IN ('kept', 'partial', 'broken', 'unknown')
-         ORDER BY created_at DESC, rowid DESC LIMIT 20
-        """,
-        (decision_id,),
-    ).fetchall()
+    #
+    # En dom fra FØR den seneste semantiske direktivændring bedømte en ANDEN
+    # instruktion og må ikke bære den nye revisions adherence. Dommene bliver
+    # liggende (append-only) — de tælles bare ikke i dette vindue.
+    revised_at = _directive_revised_at(conn, decision_id)
+    if revised_at:
+        rows = conn.execute(
+            """
+            SELECT verdict, created_at FROM behavioral_decision_reviews
+             WHERE decision_id = ? AND created_at >= ?
+               AND (note IS NULL OR note NOT LIKE 'Auto-detected breach:%')
+               AND LOWER(TRIM(verdict)) IN ('kept', 'partial', 'broken', 'unknown')
+             ORDER BY created_at DESC, rowid DESC LIMIT 20
+            """,
+            (decision_id, revised_at),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT verdict, created_at FROM behavioral_decision_reviews
+             WHERE decision_id = ?
+               AND (note IS NULL OR note NOT LIKE 'Auto-detected breach:%')
+               AND LOWER(TRIM(verdict)) IN ('kept', 'partial', 'broken', 'unknown')
+             ORDER BY created_at DESC, rowid DESC LIMIT 20
+            """,
+            (decision_id,),
+        ).fetchall()
     values = {"kept": 1.0, "partial": 0.5, "broken": 0.0}
     scored = [values[str(row["verdict"]).lower().strip()]
               for row in rows if str(row["verdict"]).lower().strip() in values]
@@ -442,12 +478,17 @@ def update_decision(
     """
     if status is not None and status not in VALID_STATUSES:
         return None
-    if not get_decision(decision_id):
+    current = get_decision(decision_id)
+    if not current:
         return None
 
     sets: list[str] = []
     params: list[Any] = []
+    revised = False
     if directive is not None:
+        new_norm = " ".join(str(directive).split()).strip().lower()
+        old_norm = " ".join(str(current.get("directive") or "").split()).strip().lower()
+        revised = bool(new_norm) and new_norm != old_norm
         sets.append("directive = ?")
         params.append(str(directive).strip())
     if rationale is not None:
@@ -474,8 +515,14 @@ def update_decision(
     if not sets:
         return get_decision(decision_id)  # nothing to change — return as-is
 
+    now = _now_iso()
+    if revised:
+        # Ny revision arver ikke den gamle revisions adherence-evidens.
+        sets.append("directive_revised_at = ?")
+        params.append(now)
+        sets.append("adherence_score = NULL")
     sets.append("updated_at = ?")
-    params.append(_now_iso())
+    params.append(now)
     params.append(decision_id)
     with connect() as conn:
         _ensure_tables(conn)

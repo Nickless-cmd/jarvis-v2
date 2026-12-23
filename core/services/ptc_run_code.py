@@ -203,12 +203,21 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
     round_key = str(current_round_key() or "").strip()
     if not round_key:
         # Uden en åben runde kan subkaldet ikke bogføres (fail-closed i
-        # `noter_dispatch`). Vi åbner en dedikeret PTC-runde for kørslen.
+        # `noter_dispatch`). Vi åbner en dedikeret PTC-runde for kørslen og
+        # bærer runnets lineage med (fase 1-hul 5c).
         round_key = f"{run_id}:round:ptc"
         try:
-            _eb.aabn_runde(run_id, round_key, bestilt=0)
-        except Exception:  # RundeFindes = runden findes allerede, den oenskelige tilstand
+            _rt = _eb.run_tilstand(run_id)
+            _akw: dict[str, Any] = {"bestilt": 0}
+            if _rt.get("parent_run_id"):
+                _akw["parent_run_id"] = str(_rt["parent_run_id"])
+            if _rt.get("shared_budget_id"):
+                _akw["shared_budget_id"] = str(_rt["shared_budget_id"])
+            _eb.aabn_runde(run_id, round_key, **_akw)
+        except _eb.RundeFindes:  # runden findes allerede — den oenskede tilstand
             pass
+        except Exception:
+            logger.warning("run_code: kunne ikke åbne PTC-runden %s", round_key, exc_info=True)
 
     # Det overordnede kald-id er det der gør subkaldets call_id unikt på tværs af
     # programmer i samme run og runde. Det stempler runtime — modellen kan ikke
@@ -249,13 +258,17 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
 
     tillad_praesentation = bool(user_present()) and not is_autonomous()
 
+    # Mandatet kommer fra runtime-stemplet naar det findes (samme vaerdi som
+    # visible_tool_exec bruger); ellers run-id som fallback.
+    _mandate = str(args.get("_runtime_mandate") or "").strip() or run_id
+
     ctx = _pd.for_run(
         run_id=run_id,
         round_key=round_key,
         session_id=str(caller.session_id or ""),
         tool_scope=str(current_tool_scope() or ""),
         role=str(effective_role() or ""),
-        mandate=run_id,
+        mandate=_mandate,
         target="server:ptc",
         owner=str(caller.user_id or ""),
         workspace=str(caller.workspace_id or ""),
@@ -268,6 +281,17 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
     # eneste kald i drift med «præcis felterne 'code' og 'description' kræves»
     # (målt 8/12-2026: alle PTC-kald i benchmarken blev afvist af den grund).
     rene_args = {"code": args.get("code"), "description": args.get("description")}
+    # Stop-knappen skal nå sandkassen: uden prædikatet kører Node videre og kan
+    # dispatche nye subkald efter brugeren har trykket Stop (fase 1-hul 4a).
+    _er_afbrudt = None
+    try:
+        from core.services.visible_runs import get_visible_run_controller as _gvc
+        _ctl = _gvc(run_id)
+        if _ctl is not None:
+            _er_afbrudt = _ctl.is_cancelled
+    except Exception:
+        logger.warning("run_code: kunne ikke læse afbrydelses-flaget", exc_info=True)
     return run_code(
         rene_args, references=references, caller=caller, dispatch_ctx=ctx,
+        er_afbrudt=_er_afbrudt,
     )

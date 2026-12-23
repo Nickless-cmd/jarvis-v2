@@ -128,7 +128,9 @@ def authorized_bindings(*, role: str, scope: str) -> tuple[str, ...]:
     }
     alle.discard("")
     tilladte = allowed_tool_names(role=role, scope=scope, all_names=alle)
-    return tuple(sorted(n for n in tilladte if n))
+    # Et PTC-program maa ikke kalde run_code: en nested sandkasse ville arve
+    # runden og aabne en ny dybde uden loft. Afvist uanset allow_mutations.
+    return tuple(sorted(n for n in tilladte if n and n != "run_code"))
 
 
 def for_run(
@@ -314,6 +316,69 @@ class _OrderedScheduler:
             self._cond.notify_all()
 
 
+def _mandat_afvisning(ctx: "DispatchContext") -> str:
+    """Live gyldighed for et rigtigt mandat-id (session eller agent).
+
+    ``ctx.mandate`` er for synlige runs run-id'et naar intet mandat findes;
+    det kan ikke verificeres. Et ``man_``- eller ``mnd-``-id kan — og skal —
+    vaere gyldigt NU: et tilbagekaldt eller udloebet mandat maa ikke fortsaette
+    i PTC-subkald.
+    """
+    mid = str(ctx.mandate or "").strip()
+    if mid.startswith("man_"):
+        try:
+            from core.services import session_mandate as _sm
+            ok, why = _sm.verify_valid(mid, session_id=ctx.session_id or "")
+        except Exception:
+            logger.warning("PTC-dispatch: mandat-opslag fejlede", exc_info=True)
+            return "mandatet kunne ikke verificeres"
+        if not ok:
+            return f"mandatet er ikke gyldigt: {why}"
+    elif mid.startswith("mnd-"):
+        try:
+            from core.runtime import db_agent_mandate as _dam
+            _dam.verify_chain(mandate_id=mid)
+        except Exception as exc:  # fail-closed: en kaede der ikke kan verificeres maa afvises
+            return f"mandatkaeden er ikke gyldig: {exc}"
+    return ""
+
+
+def _forudsaetning_afvisning(name: str, args: dict[str, Any], ctx: "DispatchContext") -> str:
+    """Pre-execution gates for et PTC-subkald — samme saet som _prepare_call.
+
+    Returnerer en afvisningstekst, eller "" naar kaldet maa fortsaette.
+    """
+    try:
+        from core.services.plan_mode import tool_allowed as _plan_tool_allowed
+        if not _plan_tool_allowed(name, args, session_id=ctx.session_id or None):
+            return f"Plan mode er read-only; '{name}' blev ikke udført."
+        from core.tools.chat_scope_gate import chat_scope_afvisning as _chat_scope_afvisning
+        _chat = _chat_scope_afvisning(name, args)
+        if _chat is not None:
+            return str(_chat.get("detail") or "chat-scope afviser kaldet")
+        from core.tools.autonomous_tool_policy import is_allowed as _autonom_allowed
+        if not _autonom_allowed(name):
+            return f"Autonom kørsel må ikke bruge værktøjet '{name}'."
+        from core.services.commit_gate_arbiter import evaluate_commit_gates as _evaluate_commit_gates
+        from core.services.run_autonomy_context import user_present as _user_present
+        _cg = _evaluate_commit_gates(
+            name=name, arguments=args, user_message="",
+            session_id=ctx.session_id or "", run_id=ctx.run_id or "",
+            user_present=_user_present(),
+        )
+        if _cg.blocked:
+            return str(_cg.reason or _cg.gate_type or "gate-blokering")
+        from core.services.r2_5_haandhaevelse import afvis_mutation as _afvis_mutation
+        _r25 = _afvis_mutation(name, args, run_id=ctx.run_id or "",
+                               session_id=ctx.session_id or "")
+        if _r25:
+            return str(_r25)
+        return _mandat_afvisning(ctx)
+    except Exception:
+        logger.warning("PTC-dispatch: forudsaetnings-gaten fejlede (fail-closed)", exc_info=True)
+        return "forudsaetningerne kunne ikke afgøres"
+
+
 def build_dispatch(
     ctx: DispatchContext,
     *,
@@ -360,10 +425,21 @@ def build_dispatch(
         if not name:
             return DispatchResult(False, error="kaldet har intet værktøjsnavn")
 
+        if name == "run_code":
+            return DispatchResult(
+                False, error="run_code kan ikke kaldes fra et PTC-program (nested PTC er ikke tilladt)")
+
         # 1. Scope — den autoriserede toolbox, ikke kataloget.
         if not is_tool_allowed(role=ctx.role, scope=ctx.tool_scope, name=name):
             return DispatchResult(
                 False, error=f"værktøjet '{name}' er ikke i den autoriserede toolbox")
+
+        # 1b. Samme forudsaetninger som top-level-kaldet (_prepare_call):
+        # plan-mode, chat-scope, autonomi-politik, commit-gates, R2.5 og
+        # mandatets gyldighed. Subkald gik foer uden om dem (fase 1-hul 5a/5b).
+        _gate_fejl = _forudsaetning_afvisning(name, args, ctx)
+        if _gate_fejl:
+            return DispatchResult(False, error=_gate_fejl)
 
         # 2. Mutationsbarrieren — konservativ: kun beviseligt read_only.
         eff = _eb.effektklasse(name, args)

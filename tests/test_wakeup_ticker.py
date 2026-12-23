@@ -15,27 +15,61 @@ from core.services import self_wakeup as sw
 from core.services import wakeup_ticker as wt
 
 
+T0 = datetime(2026, 12, 23, 12, 0, 0, tzinfo=UTC)
+
+
 def _iso(delta_s: float) -> str:
-    return (datetime.now(UTC) + timedelta(seconds=delta_s)).isoformat()
+    """Tidspunkt RELATIVT til det frosne ur T0 — aldrig til den rigtige tid ved import/indsamling (se nedenfor)."""
+    return (T0 + timedelta(seconds=delta_s)).isoformat()
 
 
 def _post(wid: str, status: str, fire_in_s: float = -5.0, **ekstra) -> dict:
     return {"wakeup_id": wid, "status": status, "fire_at": _iso(fire_in_s), **ekstra}
 
 
-@pytest.mark.parametrize("poster, forventet", [
-    ([_post("a", "pending", -5)], {"a"}),                                  # forfaldent
-    ([_post("a", "pending", +300)], set()),                                # fremtidig
-    ([_post("a", "fired")], {"a"}),                                        # fyret, ikke afleveret
-    ([_post("a", "fired", dispatched=True)], set()),                       # afleveret
-    ([_post("a", "fired", dispatch_skipped=True)], set()),                 # sprunget -> indbakken ejer den
-    ([_post("a", "consumed")], set()),
-    ([_post("a", "cancelled")], set()),
-    ([_post("a", "pending", -5), _post("b", "consumed"), _post("c", "fired")], {"a", "c"}),
+class _FrostetUr(datetime):
+    nu = T0
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.nu if tz is None else cls.nu.astimezone(tz)
+
+
+@pytest.fixture
+def ur(monkeypatch):
+    """Styret ur: self_wakeup læser tiden via ``datetime.now(UTC)``. Testen afhænger ikke af hvornår den kører."""
+    _FrostetUr.nu = T0
+    monkeypatch.setattr(sw, "datetime", _FrostetUr)
+    return _FrostetUr
+
+
+# Poster bygges i TESTEN (fabrikker), ikke ved indsamling. Før lå «fremtidig +300 s» som en parameter beregnet ved import mod den
+# rigtige tid; en lang indsamling-til-kørsel (fuld udvalg: >300 s) gjorde den forfalden, og testen fejlede uden at koden var
+# ændret (målt 23/12-2026: bestod alene, fejlede i en 6-minutters kørsel).
+@pytest.mark.parametrize("fabrik, forventet", [
+    (lambda: [_post("a", "pending", -5)], {"a"}),                                  # forfaldent
+    (lambda: [_post("a", "pending", +300)], set()),                                # fremtidig
+    (lambda: [_post("a", "fired")], {"a"}),                                        # fyret, ikke afleveret
+    (lambda: [_post("a", "fired", dispatched=True)], set()),                       # afleveret
+    (lambda: [_post("a", "fired", dispatch_skipped=True)], set()),                 # sprunget -> indbakken ejer den
+    (lambda: [_post("a", "consumed")], set()),
+    (lambda: [_post("a", "cancelled")], set()),
+    (lambda: [_post("a", "pending", -5), _post("b", "consumed"), _post("c", "fired")], {"a", "c"}),
 ])
-def test_forfaldne_vaekninger_er_praecis_dem_dispatcheren_skal_tage(monkeypatch, poster, forventet):
+def test_forfaldne_vaekninger_er_praecis_dem_dispatcheren_skal_tage(monkeypatch, ur, fabrik, forventet):
+    poster = fabrik()
     monkeypatch.setattr(sw, "_load", lambda: poster)
     assert sw.forfaldne_ider() == forventet
+
+
+def test_en_fremtidig_vaekning_bliver_forfalden_praecis_naar_uret_passerer_den(monkeypatch, ur):
+    """Rodårsagen til flagelsen: «fremtidig» er relativ til uret. Her skubbes uret, ikke testen."""
+    poster = [_post("a", "pending", +300)]
+    monkeypatch.setattr(sw, "_load", lambda: poster)
+    ur.nu = T0 + timedelta(seconds=299)
+    assert sw.forfaldne_ider() == set()
+    ur.nu = T0 + timedelta(seconds=301)
+    assert sw.forfaldne_ider() == {"a"}
 
 
 def test_kan_lageret_ikke_laeses_er_intet_forfaldent_og_traaden_doer_ikke(monkeypatch):

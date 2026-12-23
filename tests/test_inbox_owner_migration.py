@@ -105,7 +105,7 @@ def test_anvend_flytter_kun_bruger_id_og_er_idempotent(base):
     foer = _alle(base)
     plan = mig.planlaeg(KAN)
     r = mig.anvend(KAN, forventet_digest=plan["digest"])
-    assert (r["omskrevet"], r["samlet"], r["status"]) == (2, 0, "faerdig")
+    assert (r["omskrevet"], r["slettet"], r["status"]) == (2, 0, "faerdig")
     for i, raekke in foer.items():
         assert {c: v for c, v in _alle(base)[i].items() if c != "bruger_id"} == {c: v for c, v in raekke.items() if c != "bruger_id"}
     assert mig.rest(KAN) == 0
@@ -151,7 +151,7 @@ def test_aendring_efter_plankontrollen_stopper_med_drift_og_efterlader_alt_urort
     mig._efter_plankontrol = lambda: _ret(base, i, status="done")          # race: ændret EFTER digest-kontrollen
     with pytest.raises(mig.MigreringAfbrudt) as e:
         mig.anvend(KAN, forventet_digest=plan["digest"])
-    assert e.value.status == "afbrudt_drift" and e.value.rapport["committede_raekker"] == 0
+    assert e.value.status == "afbrudt_drift" and e.value.rapport["committede_grupper"] == 0
     assert _alle(base)[i]["bruger_id"] == LEG and _log(base) == []
 
 
@@ -238,7 +238,7 @@ def test_identiteten_genvalideres_ved_start_af_hver_portion(base, katalog):
             mig.anvend(KAN, forventet_digest=plan["digest"], portion=1)
     finally:
         mig._frisk_identitet_ok = orig
-    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_raekker"] == 1
+    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_grupper"] == 1
     assert raekker == [1]                                # portion 2 blev ALDRIG påbegyndt
 
 
@@ -265,7 +265,7 @@ def test_alias_aendring_mellem_portioner_stopper_og_ruller_den_aktuelle_portion_
     with pytest.raises(mig.MigreringAfbrudt) as e:
         mig.anvend(KAN, forventet_digest=plan["digest"], portion=1)
     assert e.value.status == "afbrudt_identitet"
-    assert (e.value.rapport["committede_portioner"], e.value.rapport["committede_raekker"]) == (1, 1)
+    assert (e.value.rapport["committede_portioner"], e.value.rapport["committede_grupper"]) == (1, 1)
     assert sorted(r["bruger_id"] for r in _alle(base).values()) == sorted([KAN, LEG, LEG])
     assert len(_log(base)) == 1 and ids
 
@@ -298,7 +298,7 @@ def test_ukendt_status_vinder_aldrig_automatisk(base):
     with pytest.raises(mig.MigreringAfvist):
         mig.anvend(KAN, forventet_digest=plan["digest"])
     r = mig.anvend(KAN, forventet_digest=plan["digest"], uafklarede="spring_over")       # kun de ukolliderende (ingen her)
-    assert (r["omskrevet"], r["samlet"], r["uafklaret_sprunget_over"]) == (0, 0, 1)
+    assert (r["omskrevet"], r["slettet"], r["uafklaret_sprunget_over"]) == (0, 0, 1)
     assert set(_alle(base)) == {kan, leg} and _log(base) is None
 
 
@@ -447,7 +447,7 @@ def test_sletning_midt_i_en_portion_ruller_portionen_tilbage(base, monkeypatch):
     mig._efter_raekke = lambda n: flag.__setitem__("blokeret", n == 2)    # tombstone lige før commit af portion 2
     with pytest.raises(mig.MigreringAfbrudt) as e:
         mig.anvend(KAN, forventet_digest=plan["digest"], portion=2)
-    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_raekker"] == 0
+    assert e.value.status == "afbrudt_identitet" and e.value.rapport["committede_grupper"] == 0
     assert sorted(r["bruger_id"] for r in _alle(base).values()) == [LEG, LEG] and _log(base) == []
 
 
@@ -552,7 +552,7 @@ def test_regnskabet_stemmer_med_det_der_faktisk_skrives(base, katalog):
         "grupper_uden_kollision": 4, "kollisionsgrupper": 2, "forventede_omskrivninger": 5, "forventede_sletninger": 3}
     assert plan["i_alt"] == plan["regnskab"]["medlemmer_i_alt"]
     r = mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
-    assert (r["omskrevet"], r["samlet"]) == (5, 3)                    # faktisk = forventet
+    assert (r["omskrevet"], r["slettet"]) == (5, 3)                    # faktisk = forventet
     assert set(_alle(base)) - {kan_k, a, b} == set(_alle(base)) and all(x["bruger_id"] == KAN for x in _alle(base).values())
 
 
@@ -581,3 +581,108 @@ def test_kasseret_raekkes_session_lineage_og_leveringsevidens_kan_laeses_via_eje
     assert (kasseret["session_id"], kasseret["leveret_til_run_id"], kasseret["leveret_at"], kasseret["status"]) == (
         "hjem-legacy", "autonomous-51f7d8e8", "2026-11-24T15:17:41", "drop")
     assert json.loads(kasseret["binding_json"]) == {"hjem": "legacy"}
+
+
+# --- rapport, portion, dataminimering, laeseret -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("vaerdi", [0, -1, -200, "5", 2.5, None, True, [1]])
+def test_ugyldig_portionsstoerrelse_afvises_foer_noget_skrives(base, vaerdi):
+    _post(base, LEG, "a")
+    plan = mig.planlaeg(KAN)
+    foer = _alle(base)
+    with pytest.raises(mig.MigreringAfvist, match="portion"):
+        mig.anvend(KAN, forventet_digest=plan["digest"], portion=vaerdi)
+    assert _alle(base) == foer and _log(base) is None
+
+
+def test_portion_1_og_stor_portion_giver_samme_slutresultat_og_samme_portionsantal_pr_grupper(base):
+    for i in range(5):
+        _post(base, LEG, f"k{i}")
+    r = mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"], portion=2)
+    assert (r["committede_portioner"], r["committede_grupper"], r["omskrevet"], r["slettet"]) == (3, 5, 5, 0)
+
+
+def test_rapporten_skelner_grupper_omskrivninger_og_sletninger(base):
+    _post(base, LEG, "a")                                                  # enkelt: 1 gruppe, 1 omskrivning
+    kan, leg = _post(base, KAN, "k"), _post(base, LEG, "k")                # kollision: 1 gruppe, 1 sletning (kanonisk beholdes)
+    los = {"nexus:k": {"behold": kan, "bekraeftelse": "dublet"}}
+    plan = mig.planlaeg(KAN, losninger=los)
+    r = mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
+    assert (r["committede_grupper"], r["omskrevet"], r["slettet"], r["committede_portioner"], r["status"]) == (2, 1, 1, 1, "faerdig")
+    assert leg not in _alle(base)
+
+
+def test_afbrudt_rapport_taeller_kun_committet_arbejde(base, katalog):
+    for i in range(3):
+        _post(base, LEG, f"k{i}")
+    plan = mig.planlaeg(KAN)
+
+    def tilbagekald(n):
+        if n == 3:
+            katalog["tokens"].pop(LEG)
+            katalog["aliaser"][KAN] = (KAN,)
+    mig._efter_raekke = tilbagekald
+    with pytest.raises(mig.MigreringAfbrudt) as e:
+        mig.anvend(KAN, forventet_digest=plan["digest"], portion=2)       # portion 1 (2 grupper) committet; portion 2 rullet tilbage
+    rp = e.value.rapport
+    assert (rp["committede_portioner"], rp["committede_grupper"], rp["omskrevet"], rp["slettet"]) == (1, 2, 2, 0)
+    assert sorted(r["bruger_id"] for r in _alle(base).values()) == sorted([KAN, KAN, LEG])
+
+
+def test_almindelig_omskrivning_logger_kun_metadata_og_en_verificerbar_hash(base):
+    i = _post(base, LEG, "a", beskrivelse="privat indhold")
+    original = _alle(base)[i]
+    mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"])
+    [post] = _log(base)
+    assert post["handling"] == "omskriv" and post["row_json"] == "" and "privat" not in json.dumps(post)
+    nu = _alle(base)[i]
+    assert nu["beskrivelse"] == "privat indhold" and nu["bruger_id"] == KAN                  # rækken står stadig i inbox_items
+    assert mig.raekke_hash({**nu, "bruger_id": post["old_bruger_id"]}) == post["raekke_hash"] == mig.raekke_hash(original)
+
+
+def test_manuel_kollisionsafgoerelse_gemmer_den_kasserede_raekke_fuldt_men_overleveren_kun_som_hash(base):
+    kan, leg = _post(base, KAN, "k", beskrivelse="kanonisk"), _post(base, LEG, "k", beskrivelse="legacy-indhold")
+    los = {"nexus:k": {"behold": leg, "bekraeftelse": "dublet"}}
+    plan = mig.planlaeg(KAN, losninger=los)
+    mig.anvend(KAN, forventet_digest=plan["digest"], losninger=los)
+    log = {x["handling"]: x for x in _log(base)}
+    assert json.loads(log["saml-kasseret"]["row_json"])["beskrivelse"] == "kanonisk" and log["saml-kasseret"]["row_id"] == kan
+    assert log["saml-overlever"]["row_json"] == "" and log["saml-overlever"]["row_id"] == leg
+    assert all(x["raekke_hash"] for x in log.values())
+
+
+@pytest.mark.parametrize("rolle,kanal,bruger,forventet", [
+    ("owner", "mcp", KAN, "ekstern agentkontekst"),                       # ejerens token brugt af en ekstern agent
+    ("owner", "external:codex", KAN, "ekstern agentkontekst"),
+    ("", "webchat", KAN, "owner-rolle"),                                  # ubundet/legacy kontekst
+    ("member", "webchat", KAN, "owner-rolle"),
+    ("owner", "webchat", ANDEN, "ikke ejeren"),
+    ("owner", "webchat", "", "ikke ejeren"),
+])
+def test_laes_log_kraever_eksplicit_owner_authority_ikke_kun_samme_identitet(base, rolle, kanal, bruger, forventet):
+    from core.identity import workspace_context as wc
+
+    _post(base, LEG, "a")
+    mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"])
+    try:
+        wc.set_context(workspace_name="x", user_id=bruger, role=rolle, channel=kanal, session_id="")
+        with pytest.raises(PermissionError, match=forventet):
+            mig.laes_log(KAN)
+    finally:
+        wc.set_context(workspace_name="", user_id="", role="", channel="", session_id="")
+
+
+def test_laes_log_afvises_ved_tombstone_men_tillades_for_ejeren_i_normal_kanal(base, monkeypatch):
+    from core.identity import workspace_context as wc
+    from core.services import user_erasure_jobs
+
+    _post(base, LEG, "a")
+    mig.anvend(KAN, forventet_digest=mig.planlaeg(KAN)["digest"])
+    try:
+        wc.set_context(workspace_name="x", user_id=KAN, role="owner", channel="jarvisx-electron", session_id="")
+        assert len(mig.laes_log(KAN)) == 1
+        monkeypatch.setattr(user_erasure_jobs, "account_blocked", lambda uid: True)
+        with pytest.raises(PermissionError, match="sletning"):
+            mig.laes_log(KAN)
+    finally:
+        wc.set_context(workspace_name="", user_id="", role="", channel="", session_id="")

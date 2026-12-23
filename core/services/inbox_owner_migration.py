@@ -40,8 +40,10 @@ Højst én migrering ad gangen (``flock``, ``LOCK_NB``); en anden afvises med ``
 
 ## Loggen (``inbox_owner_migration_log``)
 
-Indeholder den fulde række (JSON) for hver omskrevet og kasseret række — samme følsomhed som ``inbox_items`` selv, i samme
-database og med samme filrettigheder; ingen separat kryptering (``beskrivelse`` er klartekst i kilden). Adgang: kun
+Dataminimering: ved en almindelig omskrivning (``omskriv``/``saml-overlever``) gemmes KUN revisionsmetadata og ``raekke_hash``
+(rækken bliver jo stående i ``inbox_items``); den fulde række (JSON) gemmes kun for en kasseret kollisionsrække
+(``saml-kasseret``), hvis indhold ellers ville forsvinde. Hashen er lineage: sæt ``old_bruger_id`` på den nuværende række og hash
+den igen. Loggen har samme følsomhed som ``inbox_items`` selv, i samme database og med samme filrettigheder; ingen separat kryptering (``beskrivelse`` er klartekst i kilden). Adgang: kun
 ``laes_log(owner)`` og kun for den autentificerede, kanoniske ejer. Retention: ingen automatisk sletning (loggen ER lineage);
 sletning af en bruger sker i erasure-kæden: ``user_erasure_jobs.cleanup_explicit_owner_rows`` sletter ``owner = <kanonisk id>`` i
 samme `BEGIN IMMEDIATE`-transaktion og savepoint som de øvrige eksplicit-ejede lagre (nøglen ``inbox_owner_migration_log`` i
@@ -242,17 +244,26 @@ def _ensure_log(conn: Any) -> None:
         "id INTEGER PRIMARY KEY AUTOINCREMENT, migrering TEXT NOT NULL, plan_digest TEXT NOT NULL, forelder_digest TEXT NOT NULL, "
         "portion INTEGER NOT NULL, ts TEXT NOT NULL, owner TEXT NOT NULL, handling TEXT NOT NULL, row_id INTEGER NOT NULL, "
         "old_bruger_id TEXT NOT NULL, kildetype TEXT NOT NULL, kilde_id TEXT NOT NULL, survivor_row_id INTEGER NOT NULL, "
-        "bekraeftelse TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL)")
+        "bekraeftelse TEXT NOT NULL DEFAULT '', raekke_hash TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL)")
+
+
+#: Handlinger hvor rækken FJERNES: kun her gemmes hele rækken (ellers ville dens indhold forsvinde). Ved en almindelig omskrivning
+#: bliver rækken stående i ``inbox_items`` med kun ``bruger_id`` ændret, så loggen bærer kun revisionsmetadata + en hash.
+_FULD_RAEKKE = frozenset({"saml-kasseret"})
 
 
 def _log(conn: Any, plan: dict[str, Any], portion: int, handling: str, row: dict[str, Any], survivor: int,
          bekraeftelse: str = "") -> None:
+    """Dataminimering: ``raekke_hash`` (sha256 over HELE den uændrede række før handlingen) er den verificérbare lineage. For en
+    omskrivning kan hashen efterprøves ved at sætte ``old_bruger_id`` tilbage på den nuværende række og hashe den igen."""
+    fuld = json.dumps(row, ensure_ascii=False, default=str) if handling in _FULD_RAEKKE else ""
     conn.execute(
         f"INSERT INTO {LOG_TABEL} (migrering, plan_digest, forelder_digest, portion, ts, owner, handling, row_id, "
-        "old_bruger_id, kildetype, kilde_id, survivor_row_id, bekraeftelse, row_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "old_bruger_id, kildetype, kilde_id, survivor_row_id, bekraeftelse, raekke_hash, row_json) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (f"mig_{plan['digest'][:12]}", plan["digest"], plan.get("forelder_digest") or "", portion,
          datetime.now(UTC).isoformat(), plan["owner"], handling, row["id"], row["bruger_id"], row["kildetype"],
-         row["kilde_id"], survivor, bekraeftelse, json.dumps(row, ensure_ascii=False, default=str)))
+         row["kilde_id"], survivor, bekraeftelse, raekke_hash(row), fuld))
 
 
 def _sletning_afventer(owner: str) -> bool:
@@ -277,6 +288,13 @@ def _afbryd(status: str, besked: str, ud: dict[str, Any]) -> MigreringAfbrudt:
     return MigreringAfbrudt(status, besked, {**ud, "status": status})
 
 
+def _portion(vaerdi: object) -> int:
+    """Portionsstørrelsen: et helt tal >= 1. Nul, negativ, bool, flydende og ugyldig afvises (aldrig stiltiende rettet)."""
+    if isinstance(vaerdi, bool) or not isinstance(vaerdi, int) or vaerdi < 1:
+        raise MigreringAfvist(f"portion skal være et helt tal >= 1 (fik {vaerdi!r})")
+    return vaerdi
+
+
 def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, Any]] | None = None, portion: int = 200,
            uafklarede: str = "afvis", forelder_digest: str = "") -> dict[str, Any]:
     """Udfør PRÆCIS den plan der har ``forventet_digest``. Se modulets docstring for kontrakten."""
@@ -285,6 +303,7 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
 
     if uafklarede not in ("afvis", "spring_over"):
         raise MigreringAfvist("uafklarede skal være 'afvis' eller 'spring_over'")
+    portion = _portion(portion)                           # valideres ÉN gang; den normaliserede værdi bruges overalt
     sti = _laas_sti()
     sti.parent.mkdir(parents=True, exist_ok=True)
     laas = open(sti, "a")
@@ -307,16 +326,16 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
         kanonisk, legacy = plan["owner"], plan["legacy_aliaser"]
         todo = [h for h in plan["handlinger"] if h["handling"] in ("omskriv", "kollision_loest")]
         ud: dict[str, Any] = {
-            "owner": kanonisk, "migrering": f"mig_{plan['digest'][:12]}", "omskrevet": 0, "samlet": 0,
-            "uafklaret_sprunget_over": plan["uafklarede"], "committede_portioner": 0, "committede_raekker": 0,
+            "owner": kanonisk, "migrering": f"mig_{plan['digest'][:12]}", "omskrevet": 0, "slettet": 0,
+            "uafklaret_sprunget_over": plan["uafklarede"], "committede_portioner": 0, "committede_grupper": 0,
             "status": "faerdig"}
         marks = ",".join("?" for _ in [kanonisk, *legacy])
         n = 0
-        for p_nr, start in enumerate(range(0, len(todo), max(1, int(portion))), start=1):
+        for p_nr, start in enumerate(range(0, len(todo), portion), start=1):
             if not _frisk_identitet_ok(plan):
                 raise _afbryd("afbrudt_identitet", "ejerens identitet/aliaser er ændret siden planen blev godkendt", ud)
             gruppe = todo[start:start + portion]
-            omskrevet = samlet = 0
+            omskrevet = slettet = 0
             with connect() as conn:                       # EN transaktion pr. portion; en exception ruller den tilbage
                 db_inbox._ensure_skema(conn)
                 _ensure_log(conn)
@@ -343,7 +362,7 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
                             continue
                         _log(conn, plan, p_nr, "saml-kasseret", medlem, behold["id"], h.get("bekraeftelse", ""))
                         conn.execute("DELETE FROM inbox_items WHERE id = ?", (medlem["id"],))
-                        samlet += 1
+                        slettet += 1
                     if behold["bruger_id"] != kanonisk:
                         _log(conn, plan, p_nr, "omskriv" if h["handling"] == "omskriv" else "saml-overlever", behold, behold["id"])
                         conn.execute("UPDATE inbox_items SET bruger_id = ? WHERE id = ? AND bruger_id = ?",
@@ -352,10 +371,10 @@ def anvend(owner: str, *, forventet_digest: str, losninger: dict[str, dict[str, 
                     _efter_raekke(n)
                 if not _frisk_identitet_ok(plan):         # genvalidér lige FØR commit; en exception ruller portionen tilbage
                     raise _afbryd("afbrudt_identitet", "identiteten ændredes midt i en portion — portionen er rullet tilbage", ud)
-            ud["omskrevet"] += omskrevet
-            ud["samlet"] += samlet
+            ud["omskrevet"] += omskrevet                      # kun efter commit: rapporten viser aldrig det der blev rullet tilbage
+            ud["slettet"] += slettet
             ud["committede_portioner"] += 1
-            ud["committede_raekker"] += len(gruppe)
+            ud["committede_grupper"] += len(gruppe)
         return ud
     finally:
         laas.close()
@@ -366,14 +385,36 @@ def rest(owner: str, *, db_path: str | Path | None = None) -> int:
     return planlaeg(owner, db_path=db_path)["i_alt"]
 
 
-def laes_log(owner: str, *, db_path: str | Path | None = None) -> list[dict[str, Any]]:
-    """Loggen for ``owner`` — KUN for den autentificerede, kanoniske ejer. Alt andet afvises."""
-    from core.identity.workspace_context import current_user_id
+#: Kanaler der er eksterne agenter/transport og ALDRIG må læse loggen, selv med en owner-token (MCP-agenter kører med ejerens
+#: identitet men er ikke ejeren). Samme kanoniske identitet er ikke samme authority.
+_EKSTERNE_KANALER = frozenset({"mcp", "external", "agent"})
 
+
+def _laeseret_afvist(owner: str) -> str:
+    """Tom streng = tilladt; ellers grunden. Kræver: eksplicit owner-rolle, ikke en ekstern agentkanal, samme KANONISKE identitet
+    (friskt), og ingen afventende sletning."""
+    from core.identity.workspace_context import current_channel, current_role, current_user_id
+
+    if current_role() != "owner":
+        return "kræver eksplicit owner-rolle"
+    kanal = current_channel()
+    if kanal in _EKSTERNE_KANALER or kanal.startswith("external"):
+        return "ekstern agentkontekst har ikke ejerens authority over migrationsloggen"
     kanonisk = inbox_identity.kanonisk_ejer(owner)
     afsender = inbox_identity.kanonisk_ejer(current_user_id())
     if not kanonisk or not afsender or kanonisk != afsender:
-        raise PermissionError("migrationsloggen kan kun læses af den autentificerede ejer")
+        return "afsenderen er ikke ejeren"
+    if _sletning_afventer(kanonisk):
+        return "ejeren har en afventende sletning"
+    return ""
+
+
+def laes_log(owner: str, *, db_path: str | Path | None = None) -> list[dict[str, Any]]:
+    """Loggen for ``owner`` — KUN for den autentificerede ejer med eksplicit owner-authority. Alt andet afvises."""
+    grund = _laeseret_afvist(owner)
+    if grund:
+        raise PermissionError(f"migrationsloggen kan ikke læses: {grund}")
+    kanonisk = inbox_identity.kanonisk_ejer(owner)
     sti = _db_sti(db_path)
     if not sti.exists():
         return []

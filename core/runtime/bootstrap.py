@@ -39,7 +39,5 @@ def ensure_settings_file() -> None:
     if SETTINGS_FILE.exists():
         return
 
-    SETTINGS_FILE.write_text(
-        json.dumps(RuntimeSettings().to_dict(), indent=2) + "\n",
-        encoding="utf-8",
-    )
+    from core.runtime.runtime_json_io import create_if_missing
+    create_if_missing(json.dumps(RuntimeSettings().to_dict(), indent=2) + "\n", path=SETTINGS_FILE)   # 0600 fra første øjeblik, under låsen

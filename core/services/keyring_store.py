@@ -145,14 +145,13 @@ def _get_or_create_kek() -> bytes:
         kek = bytes.fromhex(str(existing))
         _remember_kek(SETTINGS_FILE, kek)
         return kek
-    # Generér + persistér (read-modify-write, bevar andre keys, atomisk).
+    # Generér + persistér via husets centrale skriver: lås + «sæt hvis fraværende» (to processer der samtidig genererer ender med SAMME KEK — den
+    # først skrevne — i stedet for at den sidste overskriver den første og efterlader data krypteret med en tabt nøgle), 0600 fra første øjeblik,
+    # unik tmp-fil, backup og auditspor. (Før: læs-hele-filen → skriv-hele-filen med fast tmp-navn og stale indhold.)
+    from core.runtime.runtime_json_io import set_if_absent
     kek = os.urandom(_KEY_BYTES)
-    data[_KEK_RUNTIME_KEY] = kek.hex()
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SETTINGS_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(SETTINGS_FILE)
+    gaeldende = set_if_absent(_KEK_RUNTIME_KEY, kek.hex(), path=SETTINGS_FILE)
+    kek = bytes.fromhex(str(gaeldende))
     return kek
 
 

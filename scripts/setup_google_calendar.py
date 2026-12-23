@@ -39,14 +39,10 @@ def main():
         "scopes": list(creds.scopes),
     }
 
-    # Read existing runtime.json
-    runtime = {}
-    if RUNTIME_JSON.exists():
-        runtime = json.loads(RUNTIME_JSON.read_text(encoding="utf-8"))
-
-    runtime["google_calendar_credentials"] = json.dumps(creds_dict)
-    RUNTIME_JSON.parent.mkdir(parents=True, exist_ok=True)
-    RUNTIME_JSON.write_text(json.dumps(runtime, indent=2), encoding="utf-8")
+    # Gennem husets centrale skriver (lås, atomisk, 0600, backup) — ikke læs-hele-filen/skriv-hele-filen med umask.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from core.runtime.runtime_json_io import write_runtime_merged
+    write_runtime_merged({"google_calendar_credentials": json.dumps(creds_dict)})
 
     print(f"\nCredentials saved to {RUNTIME_JSON}")
     print("Google Calendar tools are now active in Jarvis.")

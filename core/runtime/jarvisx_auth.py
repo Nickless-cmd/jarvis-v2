@@ -92,10 +92,10 @@ def _load_settings() -> dict[str, Any]:
 
 
 def _save_settings(data: dict[str, Any]) -> None:
-    _SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _SETTINGS_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_SETTINGS_FILE)
+    """Bevaret for bagudkompatibilitet; skriver nu gennem husets centrale skriver (0600, lås, unik tmp) og FLETTER, så en stale ``data`` ikke
+    overskriver samtidige ændringer."""
+    from core.runtime.runtime_json_io import write_runtime_merged
+    write_runtime_merged(dict(data), path=_SETTINGS_FILE)
 
 
 def _read_secret() -> str:
@@ -128,9 +128,10 @@ def _read_secret() -> str:
         return secret
     # First-run generation — 32 random bytes, hex-encoded (64 chars)
     secret = _secrets.token_hex(32)
-    data[_SECRET_KEY] = secret
     try:
-        _save_settings(data)
+        # Central skriver: lås + «sæt hvis fraværende» (samtidige første-gangs-genereringer ender med SAMME secret), 0600 fra første øjeblik.
+        from core.runtime.runtime_json_io import set_if_absent
+        secret = str(set_if_absent(_SECRET_KEY, secret, path=_SETTINGS_FILE))
     except Exception as exc:
         # Non-fatal: we'll just regenerate next call. Better than crashing
         # the whole API boot. Logged loudly so it's noticed.

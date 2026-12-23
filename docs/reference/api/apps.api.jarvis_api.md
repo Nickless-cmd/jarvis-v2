@@ -143,8 +143,9 @@ _Select the shared Desk web build and serve its static files with safe caching._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `ui_build_dir` | `(repo_root)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L10) |
-| class | `DeskUiFiles` | `` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L21) |
-| method | `DeskUiFiles.__init__` | `(self, *args, **kwargs)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L22) |
-| method | `DeskUiFiles.get_response` | `(self, path, scope)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L30) |
+| function | `ui_build_dir` | `(repo_root)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L11) |
+| function | `_med_csp_meta` | `(html)` | Web-widgetporten (widgetBridgeGate) kan ikke laese HTTP-headere — den | [src](../../../apps/api/jarvis_api/ui_static.py#L25) |
+| class | `DeskUiFiles` | `` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L37) |
+| method | `DeskUiFiles.__init__` | `(self, *args, **kwargs)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L38) |
+| method | `DeskUiFiles.get_response` | `(self, path, scope)` | — | [src](../../../apps/api/jarvis_api/ui_static.py#L46) |
 

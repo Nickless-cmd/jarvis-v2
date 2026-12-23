@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 
 def ui_build_dir(repo_root: Path) -> Path | None:
@@ -16,6 +17,21 @@ def ui_build_dir(repo_root: Path) -> Path | None:
 
 
 _HASHED_ASSET = re.compile(r"assets/.+-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+\Z")
+
+_CSP_FRAME_SRC = "frame-src blob: https://www.youtube-nocookie.com"
+_CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{_CSP_FRAME_SRC}">'
+
+
+def _med_csp_meta(html: str) -> str:
+    """Web-widgetporten (widgetBridgeGate) kan ikke laese HTTP-headere — den
+    leder efter en meta i DOM'et. Samme politik som headeren, synlig for JS."""
+    if 'http-equiv="content-security-policy"' in html.lower():
+        return html
+    idx = html.lower().find("<head>")
+    if idx < 0:
+        return html
+    skaering = idx + len("<head>")
+    return html[:skaering] + "\n    " + _CSP_META + html[skaering:]
 
 
 class DeskUiFiles(StaticFiles):
@@ -48,4 +64,15 @@ class DeskUiFiles(StaticFiles):
             # Bloker baade ekstern og same-origin iframe-selvnavigation paa
             # web/PWA-vaerten (bevarer srcdoc og FilPreview's blob:-iframes).
             response.headers.setdefault("Content-Security-Policy", "frame-src blob: https://www.youtube-nocookie.com")
+            kilde = getattr(response, "path", None)
+            if kilde and str(kilde).endswith(".html") and getattr(response, "status_code", 200) == 200:
+                try:
+                    html = Path(str(kilde)).read_text(encoding="utf-8")
+                except OSError:  # filen kan ikke læses (fx forsvundet mellem stat og læsning): behold det oprindelige svar
+                    return response
+                nyt = _med_csp_meta(html)
+                if nyt != html:
+                    response = Response(content=nyt, media_type="text/html")
+                    response.headers.setdefault("Content-Security-Policy", "frame-src blob: https://www.youtube-nocookie.com")
+                    response.headers["cache-control"] = "no-cache"
         return response

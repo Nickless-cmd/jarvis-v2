@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 12845/23109 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12846/23110 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 66 | 83 | 79% |
+| `apps.api.jarvis_api` | 67 | 84 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
 | `apps.api.jarvis_api.routes` | 836 | 1212 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -222,8 +222,8 @@ Generated from source. 12845/23109 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/voice_live.py` :: `aabn_samtale` (L86)
 - `apps/api/jarvis_api/routes/widget_delivery_guard.py` :: `blocked_widget` (L6)
 - `apps/api/jarvis_api/routes/workbench.py` :: `operator_channel_close` (L69)
-- `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L30)
-- `apps/api/jarvis_api/ui_static.py` :: `ui_build_dir` (L10)
+- `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L46)
+- `apps/api/jarvis_api/ui_static.py` :: `ui_build_dir` (L11)
 - `apps/central_cli/central_cli/client.py` :: `CentralClient.close` (L70)
 - `apps/central_cli/central_cli/client.py` :: `CentralClient.get_json` (L39)
 - `apps/central_cli/central_cli/client.py` :: `CentralClient.post_json` (L46)

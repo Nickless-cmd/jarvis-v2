@@ -27,6 +27,14 @@ def test_viden_og_git_laesere_er_parallelle():
         assert navn in _PARALLEL_SAFE, navn
 
 
+def test_db_query_er_parallel_og_observerende_ikke():
+    """db_query er ren læsning (kun SELECT/WITH). observe_media skriver en
+    observations-post og run_code går gennem PTC-dispatch — de skal blive ude."""
+    assert "db_query" in _PARALLEL_SAFE
+    assert "observe_media" not in _PARALLEL_SAFE
+    assert "run_code" not in _PARALLEL_SAFE
+
+
 def test_skrivende_og_godkendelsesvaerktoejer_forbliver_ude():
     for navn in ("todo_add", "todo_update_status", "todo_remove", "todo_set",
                  "inbox_ack", "inbox_done", "inbox_drop", "nexus_post",

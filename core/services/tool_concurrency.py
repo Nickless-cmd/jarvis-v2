@@ -36,6 +36,9 @@ _PARALLEL_SAFE: frozenset[str] = frozenset({
     "hf_model_info",
     # Viden- og kode-opslag (rene læsere).
     "recall", "repo_recall", "find_symbol", "find_usages", "calculate",
+    # Database-læsning: afviser alle skrivende nøgleord, kun SELECT/WITH slipper
+    # igennem (db_query_tool._exec_db_query), og row_factory gendannes.
+    "db_query",
     # Git-læsning.
     "git_status", "git_log", "git_diff", "git_branch", "git_blame",
     # Lister og indbakke (læser, kvitterer intet).

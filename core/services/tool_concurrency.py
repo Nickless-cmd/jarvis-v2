@@ -58,6 +58,13 @@ _PARALLEL_SAFE: frozenset[str] = frozenset({
     "geocode", "reverse_geocode", "route_directions", "nearby_search",
     "google_weather", "google_air_quality", "geolocation_lookup",
     "web_scrape", "wolfram_query",
+    # Resten af de rene læsere (23/12-2026, klassificeret én for én):
+    # analyze_image læser et billede og returnerer tekst (ingen skrivning);
+    # resurface_old_memory vælger en overskrift og returnerer den (læser);
+    # operator_bash_output læser NY output fra en shell (read_async);
+    # wait_agents venter på agenter og læser deres resultat.
+    "analyze_image", "resurface_old_memory", "operator_bash_output",
+    "wait_agents",
 })
 
 _MODE_ENV = "JARVIS_TOOL_CONCURRENCY_MODE"

@@ -37,6 +37,13 @@ def test_chat_kernens_laesere_er_parallelle():
         assert navn in _PARALLEL_SAFE, navn
 
 
+def test_resten_af_de_rene_laesere_er_parallelle():
+    """23/12-2026: klassificeret én for én — billede, resurfacing, shell-output, agent-vent."""
+    for navn in ("analyze_image", "resurface_old_memory",
+                 "operator_bash_output", "wait_agents"):
+        assert navn in _PARALLEL_SAFE, navn
+
+
 def test_chat_kernens_skrivere_forbliver_ude():
     """Samme grænse som code: skrivende og handlende chat-værktøjer er ude."""
     for navn in ("decision_create", "decision_update", "decision_revoke",

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12769/22987 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12770/22988 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12769/22987 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 458 | 931 | 49% |
+| `scripts` | 459 | 932 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -620,7 +620,7 @@ Generated from source. 12769/22987 functions/methods documented (55%). The list 
 - `core/runtime/db_inbox_admission.py` :: `occurrence_key` (L30)
 - `core/runtime/db_inbox_admission.py` :: `register_occurrence` (L36)
 - `core/runtime/db_inbox_admission.py` :: `settle_claim` (L255)
-- `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L124)
+- `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L127)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
 - `core/runtime/db_lessons.py` :: `count_lessons` (L213)
 - `core/runtime/db_lessons.py` :: `ensure_lessons_table` (L72)
@@ -3080,7 +3080,7 @@ Generated from source. 12769/22987 functions/methods documented (55%). The list 
 - `scripts/maal_arbejdsdisciplin_sammenlign.py` :: `diff` (L47)
 - `scripts/maal_arbejdsdisciplin_sammenlign.py` :: `main` (L53)
 - `scripts/maal_bash_kaeder.py` :: `main` (L108)
-- `scripts/maal_inbox_alias_resolver.py` :: `main` (L41)
+- `scripts/maal_inbox_alias_resolver.py` :: `main` (L64)
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)
 - `scripts/maal_raesonnering_ab.py` :: `main` (L115)

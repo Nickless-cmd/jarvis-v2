@@ -17,8 +17,9 @@ _Måler alias-resolverens pris på den RIGTIGE database — read-only (ingen skr
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_pct` | `(v, p)` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L22) |
-| function | `_maal` | `(fn, n, conn_trace)` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L27) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L41) |
+| function | `_maal_parallelt` | `(fn, n, traade)` | Samme funktion fra ``traade`` samtidige tråde (hver tråd egen tråd-forbindelse). Vægur pr. kald; CPU måles for hele kørslen. | [src](../../../scripts/maal_inbox_alias_resolver.py#L27) |
+| function | `_maal` | `(fn, n, conn_trace)` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L50) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_inbox_alias_resolver.py#L64) |
 
 ## `scripts/maal_indbakke.py`
 _Virker indbakkens to trin? Og er 2 det rigtige tal?_

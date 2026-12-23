@@ -469,17 +469,17 @@ _Alias-bevidste opslag (del 1, flag ``inbox_alias_laesning``) og kanonisk skrivn
 |---|---|---|---|---|
 | function | `_procentil` | `(vaerdier, p)` | Nærmeste-rang-procentil (ingen interpolation); tom liste → 0.0. | [src](../../../core/runtime/db_inbox_alias.py#L56) |
 | function | `flush_telemetri` | `(*, tvungen=…, nu=…)` | Aggregeret telemetri til Mission Control via den EKSISTERENDE tidsserie (``central_timeseries``): højst ÉN sample pr. vindue | [src](../../../core/runtime/db_inbox_alias.py#L64) |
-| function | `_flag` | `(navn)` | Flag læses højst hvert 5. sekund; en læsefejl er «slukket» (uændret adfærd). | [src](../../../core/runtime/db_inbox_alias.py#L95) |
-| function | `aktiv` | `()` | Alias-bevidste opslag (trin 1b del 1). | [src](../../../core/runtime/db_inbox_alias.py#L113) |
-| function | `skriv_aktiv` | `()` | Kanonisk skrivning (trin 1b del 2). Kræver ALTID også alias-bevidste opslag: ellers ville en kanonisk producent oprette en | [src](../../../core/runtime/db_inbox_alias.py#L118) |
-| function | `ryd_til_test` | `()` | — | [src](../../../core/runtime/db_inbox_alias.py#L124) |
-| function | `kandidater` | `(bruger_id)` | (bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person. | [src](../../../core/runtime/db_inbox_alias.py#L135) |
-| function | `_find` | `(conn, b, kilde_id, kildetype)` | (``eget``|``alias``|``tvetydig``|``ingen``, ejer). Se modulets regler. | [src](../../../core/runtime/db_inbox_alias.py#L169) |
-| function | `gemt_ejer` | `(conn, bruger_id, kilde_id, *, kildetype=…)` | Det ``bruger_id`` rækken (kilde_id[, kildetype]) faktisk er gemt under — eller kaldets eget id. | [src](../../../core/runtime/db_inbox_alias.py#L188) |
-| function | `kanonisk_for_skrivning` | `(bruger_id)` | Det kanoniske id en producent skal skrive under, hvis ``bruger_id`` er et to-vejs-verificeret alias af en aktiv bruger. | [src](../../../core/runtime/db_inbox_alias.py#L202) |
-| function | `aabne_kollision` | `(conn, ejer, kilde_id)` | Række-id'er for ÅBNE poster med samme kilde_id under et ANDET verificeret alias end ``ejer``. | [src](../../../core/runtime/db_inbox_alias.py#L218) |
-| function | `skrivende_ejer` | `(conn, bruger_id, kilde_id, *, kildetype)` | Det ``bruger_id`` en producent skal SKRIVE under (trin 1b del 2, flag ``inbox_kanonisk_skrivning``). | [src](../../../core/runtime/db_inbox_alias.py#L236) |
-| function | `in_klausul` | `(bruger_id)` | (``bruger_id = ?`` | ``bruger_id IN (?,?)``, parametre) til lister. | [src](../../../core/runtime/db_inbox_alias.py#L265) |
+| function | `_flag` | `(navn)` | Flag læses højst hvert 5. sekund; en læsefejl er «slukket» (uændret adfærd). | [src](../../../core/runtime/db_inbox_alias.py#L98) |
+| function | `aktiv` | `()` | Alias-bevidste opslag (trin 1b del 1). | [src](../../../core/runtime/db_inbox_alias.py#L116) |
+| function | `skriv_aktiv` | `()` | Kanonisk skrivning (trin 1b del 2). Kræver ALTID også alias-bevidste opslag: ellers ville en kanonisk producent oprette en | [src](../../../core/runtime/db_inbox_alias.py#L121) |
+| function | `ryd_til_test` | `()` | — | [src](../../../core/runtime/db_inbox_alias.py#L127) |
+| function | `kandidater` | `(bruger_id)` | (bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person. | [src](../../../core/runtime/db_inbox_alias.py#L138) |
+| function | `_find` | `(conn, b, kilde_id, kildetype)` | (``eget``|``alias``|``tvetydig``|``ingen``, ejer). Se modulets regler. | [src](../../../core/runtime/db_inbox_alias.py#L172) |
+| function | `gemt_ejer` | `(conn, bruger_id, kilde_id, *, kildetype=…)` | Det ``bruger_id`` rækken (kilde_id[, kildetype]) faktisk er gemt under — eller kaldets eget id. | [src](../../../core/runtime/db_inbox_alias.py#L191) |
+| function | `kanonisk_for_skrivning` | `(bruger_id)` | Det kanoniske id en producent skal skrive under, hvis ``bruger_id`` er et to-vejs-verificeret alias af en aktiv bruger. | [src](../../../core/runtime/db_inbox_alias.py#L205) |
+| function | `aabne_kollision` | `(conn, ejer, kilde_id)` | Række-id'er for ÅBNE poster med samme kilde_id under et ANDET verificeret alias end ``ejer``. | [src](../../../core/runtime/db_inbox_alias.py#L221) |
+| function | `skrivende_ejer` | `(conn, bruger_id, kilde_id, *, kildetype)` | Det ``bruger_id`` en producent skal SKRIVE under (trin 1b del 2, flag ``inbox_kanonisk_skrivning``). | [src](../../../core/runtime/db_inbox_alias.py#L239) |
+| function | `in_klausul` | `(bruger_id)` | (``bruger_id = ?`` | ``bruger_id IN (?,?)``, parametre) til lister. | [src](../../../core/runtime/db_inbox_alias.py#L268) |
 
 ## `core/runtime/db_inbox_decisions.py`
 _Fenced SQLite transactions for bounded inbox done/drop decisions._

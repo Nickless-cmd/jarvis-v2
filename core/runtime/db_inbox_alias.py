@@ -81,7 +81,10 @@ def flush_telemetri(*, tvungen: bool = False, nu: float | None = None) -> dict[s
         _flush_baseline.update(tael)
         _lat.clear()
         _sidste_flush = t
-    sample = {**delta, "resolver_p50_ms": _procentil(lat, 50), "resolver_p95_ms": _procentil(lat, 95),
+    # Deltaer (dette vindue) OG kumulative totaler siden procesopstart: Mission Controls proces-snapshot viser kun den SENESTE sample, så de
+    # kumulative tal er dem en læser kan summere på tværs af processer; et fald i en total = procesgenstart (tællerne nulstilles).
+    kum = {f"kum_{k}": v for k, v in tael.items()}
+    sample = {**delta, **kum, "resolver_p50_ms": _procentil(lat, 50), "resolver_p95_ms": _procentil(lat, 95),
               "resolver_p99_ms": _procentil(lat, 99), "resolver_n": len(lat),
               "flag_laes": bool(aktiv()), "flag_skriv": bool(skriv_aktiv())}
     try:

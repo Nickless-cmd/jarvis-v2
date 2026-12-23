@@ -31,6 +31,17 @@ Resolveren er billig på DEN data (6 brugere; kun ejeren har en krypteret ekster
   op til `maks=200`) — det er en hypotese, ikke adskilt i måleren.
 * `hent`-miss +0,44 ms p50; p99-outlieren (17 ms) er enkeltstående i 50 prøver og ikke gentaget.
 
+## Under belastning (8 samtidige tråde i ÉN proces, CT105, read-only; syntetisk worst case — kun disse kald, GIL-bundet)
+| sti | flag fra p50/p95/p99 (ms) | flag til p50/p95/p99 (ms) | kald/s fra → til |
+|---|---|---|---|
+| `kandidater(alias)` | — | 6,9 / 8,3 / **76,5** | 981 |
+| `hent` (miss) | 0,11 / 0,27 / 0,51 | **4,9** / 6,3 / 7,6 | 9.254 → 1.470 |
+| `liste_aktiv(kanonisk)` | 104 / 116 / 165 | 154 / 178 / 256 | 75,5 → 50,9 |
+
+Under samtidig belastning er resolverens pris langt fra de 0,2 ms enkelttrådet: `hent`-miss ~45× langsommere p50 (4,9 ms), kandidat-p99 76 ms (én outlier i 400 kald),
+`liste_aktiv` +48 % p50. Tallene er et øvre skøn (8 tråde der kun kalder disse stier), ikke en forudsigelse af produktionsbelastning — men de er
+grundlaget for rollback-kriterierne i aktiveringsplanen, og in situ-målingen (telemetrien) er den der afgør.
+
 ## IKKE målt (ærligt)
 * Prompt-samling og idle-waker-tick ende-til-ende: kræver en levende tur/et run og kunne ikke køres uden at starte dem. Proxy: `liste_aktiv` og
   `decision_for_item` ovenfor. **In situ-målingen kommer fra telemetrien efter aktivering** (`resolver_p50/p95/p99_ms`, `resolver_n` i tidsserien

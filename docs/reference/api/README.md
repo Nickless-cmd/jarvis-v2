@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23009 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23013 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -69,12 +69,12 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23009 functions/
 - [`core.services.32`](core.services.32.md) — `self_model_history` … `session_persistence_flag`
 - [`core.services.33`](core.services.33.md) — `session_prewarm` … `silent_chain_break`
 - [`core.services.34`](core.services.34.md) — `simple_tool_executor` … `task_continuation_inbox_adapter`
-- [`core.services.35`](core.services.35.md) — `task_continuation_policy` … `tool_hunt_nudge`
-- [`core.services.36`](core.services.36.md) — `tool_intent_approval_runtime` … `user_scope`
-- [`core.services.37`](core.services.37.md) — `user_temperature_engine` … `visible_model_observe`
-- [`core.services.38`](core.services.38.md) — `visible_model_ollama` … `visible_runs_watchdog`
-- [`core.services.39`](core.services.39.md) — `visible_self_state_summary` … `world_model_auto_extraction`
-- [`core.services.40`](core.services.40.md) — `world_model_signal_tracking` … `world_model_signal_tracking`
+- [`core.services.35`](core.services.35.md) — `task_continuation_policy` … `tool_failure_surface`
+- [`core.services.36`](core.services.36.md) — `tool_hunt_nudge` … `user_reaction_feedback`
+- [`core.services.37`](core.services.37.md) — `user_scope` … `visible_model_fence_seam`
+- [`core.services.38`](core.services.38.md) — `visible_model_observe` … `visible_runs_sse_v2`
+- [`core.services.39`](core.services.39.md) — `visible_runs_watchdog` … `world_facts`
+- [`core.services.40`](core.services.40.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

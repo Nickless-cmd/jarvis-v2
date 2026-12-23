@@ -16,6 +16,28 @@ def test_allowlist_has_core_readers_not_writers():
     assert "operator_write_file" not in _PARALLEL_SAFE
 
 
+def test_viden_og_git_laesere_er_parallelle():
+    """23/12-2026: udvidet med rene læsere — recall, git-læsning, lister, skærm."""
+    for navn in ("recall", "repo_recall", "find_symbol", "find_usages",
+                 "git_status", "git_log", "git_diff", "git_branch", "git_blame",
+                 "inbox", "list_agents", "list_plans", "list_side_tasks",
+                 "todo_list", "veo_video_status", "video_budget_status",
+                 "operator_glob", "operator_grep", "operator_ocr_region",
+                 "jarvis_browser_read", "jarvis_browser_screenshot"):
+        assert navn in _PARALLEL_SAFE, navn
+
+
+def test_skrivende_og_godkendelsesvaerktoejer_forbliver_ude():
+    for navn in ("todo_add", "todo_update_status", "todo_remove", "todo_set",
+                 "inbox_ack", "inbox_done", "inbox_drop", "nexus_post",
+                 "mcp", "run_code", "load_more_tools", "desk_show_pane",
+                 "jarvis_browser_click", "jarvis_browser_type",
+                 "jarvis_browser_navigate", "Task", "integrate_agent_work",
+                 "review_agent_work", "flag_side_task", "activate_side_task",
+                 "dismiss_side_task", "commit_attributed", "remember_this"):
+        assert navn not in _PARALLEL_SAFE, navn
+
+
 def test_all_safe_two_plus_on_is_parallelizable():
     calls = [_call("read_file"), _call("search_memory")]
     assert is_parallelizable(calls, mode="on") is True

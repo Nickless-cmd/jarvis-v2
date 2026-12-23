@@ -34,6 +34,18 @@ _PARALLEL_SAFE: frozenset[str] = frozenset({
     "calendar_list_events", "drive_search", "docs_read", "sheets_read",
     "slides_read", "pdf_read", "note_list", "note_search", "hf_search_models",
     "hf_model_info",
+    # Viden- og kode-opslag (rene læsere).
+    "recall", "repo_recall", "find_symbol", "find_usages", "calculate",
+    # Git-læsning.
+    "git_status", "git_log", "git_diff", "git_branch", "git_blame",
+    # Lister og indbakke (læser, kvitterer intet).
+    "inbox", "list_agents", "list_plans", "list_side_tasks", "todo_list",
+    "bash_session_list", "operator_bash_session_list", "desk_get_layout",
+    "phone_adb_status", "veo_video_status", "video_budget_status",
+    # Skærm- og fil-læsning (operator).
+    "operator_glob", "operator_grep", "operator_screen_size",
+    "operator_mouse_position", "operator_ocr_region",
+    "jarvis_browser_read", "jarvis_browser_screenshot", "jarvis_browser_tabs",
 })
 
 _MODE_ENV = "JARVIS_TOOL_CONCURRENCY_MODE"

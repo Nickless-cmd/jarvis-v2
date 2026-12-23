@@ -529,9 +529,9 @@ _Tool-concurrency policy (harness Part C)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `concurrency_mode` | `()` | Current mode: 'off' | 'on'. Default 'off'. Env wins over config. Self-safe. | [src](../../../core/services/tool_concurrency.py#L58) |
-| function | `_call_name` | `(tc)` | — | [src](../../../core/services/tool_concurrency.py#L73) |
-| function | `is_parallelizable` | `(tool_calls, *, mode)` | True iff mode=='on' AND >=2 calls AND every call name is in the allowlist. | [src](../../../core/services/tool_concurrency.py#L78) |
+| function | `concurrency_mode` | `()` | Current mode: 'off' | 'on'. Default 'off'. Env wins over config. Self-safe. | [src](../../../core/services/tool_concurrency.py#L67) |
+| function | `_call_name` | `(tc)` | — | [src](../../../core/services/tool_concurrency.py#L82) |
+| function | `is_parallelizable` | `(tool_calls, *, mode)` | True iff mode=='on' AND >=2 calls AND every call name is in the allowlist. | [src](../../../core/services/tool_concurrency.py#L87) |
 
 ## `core/services/tool_contract_shadow.py`
 _Skygge for skema-kontrakten — ville den have afvist noget den ikke burde?_

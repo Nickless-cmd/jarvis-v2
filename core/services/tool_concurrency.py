@@ -49,6 +49,15 @@ _PARALLEL_SAFE: frozenset[str] = frozenset({
     "operator_glob", "operator_grep", "operator_screen_size",
     "operator_mouse_position", "operator_ocr_region",
     "jarvis_browser_read", "jarvis_browser_screenshot", "jarvis_browser_tabs",
+    # Chat-kernens rene læsere (23/12-2026): beslutnings- og hjerneopslag,
+    # geo/vejr-opslag og netværks-GET. Verificeret i koden: ingen skrivninger.
+    # web_scrape kalder _observe_research_result — samme mønster som web_search
+    # og web_fetch, der allerede er på listen.
+    "decision_get", "decision_list", "memory_graph_query",
+    "search_jarvis_brain", "read_brain_entry",
+    "geocode", "reverse_geocode", "route_directions", "nearby_search",
+    "google_weather", "google_air_quality", "geolocation_lookup",
+    "web_scrape", "wolfram_query",
 })
 
 _MODE_ENV = "JARVIS_TOOL_CONCURRENCY_MODE"

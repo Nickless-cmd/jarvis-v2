@@ -27,6 +27,28 @@ def test_viden_og_git_laesere_er_parallelle():
         assert navn in _PARALLEL_SAFE, navn
 
 
+def test_chat_kernens_laesere_er_parallelle():
+    """23/12-2026: chat-kernens rene læsere — beslutninger, hjerne, geo/vejr, GET."""
+    for navn in ("decision_get", "decision_list", "memory_graph_query",
+                 "search_jarvis_brain", "read_brain_entry",
+                 "geocode", "reverse_geocode", "route_directions",
+                 "nearby_search", "google_weather", "google_air_quality",
+                 "geolocation_lookup", "web_scrape", "wolfram_query"):
+        assert navn in _PARALLEL_SAFE, navn
+
+
+def test_chat_kernens_skrivere_forbliver_ude():
+    """Samme grænse som code: skrivende og handlende chat-værktøjer er ude."""
+    for navn in ("decision_create", "decision_update", "decision_revoke",
+                 "remember_this", "memory_upsert_section", "inbox_ack",
+                 "todo_add", "adjust_mood", "speak", "react_to_message",
+                 "send_push_notification", "home_assistant", "central_query",
+                 "publish_file", "pdf_create", "write_handover",
+                 "set_chat_flow_preference", "veo_video_generate",
+                 "veo_video_cancel", "open_ui_panel", "desk_show_pane"):
+        assert navn not in _PARALLEL_SAFE, navn
+
+
 def test_db_query_er_parallel_og_observerende_ikke():
     """db_query er ren læsning (kun SELECT/WITH). observe_media skriver en
     observations-post og run_code går gennem PTC-dispatch — de skal blive ude."""

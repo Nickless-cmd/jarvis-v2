@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12816/23071 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12819/23078 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12816/23071 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1123 | 1946 | 57% |
-| `core.services` | 8762 | 15860 | 55% |
+| `core.services` | 8765 | 15866 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12816/23071 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 459 | 937 | 48% |
+| `scripts` | 459 | 938 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3195)
+## Undocumented public functions (3196)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3121,6 +3121,7 @@ Generated from source. 12816/23071 functions/methods documented (55%). The list 
 - `scripts/memory_probe.py` :: `load_probes` (L24)
 - `scripts/memory_probe.py` :: `main` (L155)
 - `scripts/memory_probe.py` :: `score_probe` (L29)
+- `scripts/migrate_chat_session_owner.py` :: `main` (L17)
 - `scripts/migrate_member_session_titles.py` :: `migrate` (L10)
 - `scripts/migrate_recall_ownership.py` :: `main` (L22)
 - `scripts/migrate_routine_identities.py` :: `main` (L14)

@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/events_retention.py`
+_Events-table retention — bound the unbounded ``events`` telemetry table._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_retention_days` | `()` | — | [src](../../../core/services/events_retention.py#L24) |
+| function | `prune_old_events` | `(*, max_age_days=…, max_delete=…, batch_size=…)` | Delete events older than ``max_age_days`` in batches. Returns {"deleted": N}. | [src](../../../core/services/events_retention.py#L33) |
+| function | `prune_table_by_age` | `(table, ts_column, *, max_age_days, max_delete=…, batch_size=…)` | Delete rows from ``table`` where ``ts_column`` < cutoff, in small capped | [src](../../../core/services/events_retention.py#L50) |
+| function | `prune_stale_contract_candidates` | `()` | Type-bevidst alders-pruning af ``runtime_contract_candidates``. | [src](../../../core/services/events_retention.py#L197) |
+| function | `prune_telemetry_tables` | `()` | Age-prune the safe telemetry tables. Self-safe. Returns per-table deleted counts. | [src](../../../core/services/events_retention.py#L238) |
+| function | `prune_versioned_table` | `(table, version_col, *, keep_latest, max_delete=…, batch_size=…)` | Delete all but the newest ``keep_latest`` versions from a versioned snapshot | [src](../../../core/services/events_retention.py#L288) |
+| function | `prune_versioned_tables` | `()` | Keep-latest-N prune the versioned cognitive snapshot tables. Self-safe. | [src](../../../core/services/events_retention.py#L334) |
+
 ## `core/services/execution_budget.py`
 _Levende execution-budget — Fase 4._
 
@@ -636,26 +649,4 @@ _Bounded chart validation, called by the existing surface guard._
 |---|---|---|---|---|
 | function | `_number` | `(v)` | — | [src](../../../core/services/flade_chart.py#L7) |
 | function | `validate_chart` | `(data)` | Validate the renderer's chart contract; do not rewrite or invent data. | [src](../../../core/services/flade_chart.py#L11) |
-
-## `core/services/flade_deferred_turn.py`
-_Kontrakt for handlende chat-flader og deres indholdsrevision._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DeferredTurnAddress` | `` | — | [src](../../../core/services/flade_deferred_turn.py#L21) |
-| method | `DeferredTurnAddress.public` | `(self)` | — | [src](../../../core/services/flade_deferred_turn.py#L28) |
-| function | `_fejl` | `(adresse, code, message, *, retryable)` | — | [src](../../../core/services/flade_deferred_turn.py#L38) |
-| function | `afslut_tool_resultat` | `(adresse, raw)` | Gør et ægte tool-resultat til en revision af den samme flade. | [src](../../../core/services/flade_deferred_turn.py#L54) |
-| function | `kør_deferred_tool` | `(adresse, *, tool_name, arguments, allowed_tools, execute, register_approval=…)` | Kør gennem en allerede afgjort gate og behold fladens returadresse. | [src](../../../core/services/flade_deferred_turn.py#L83) |
-| function | `aflæs_approval_resultat` | `(adresse, state, *, approval_id=…)` | Projicér approval-runtimens delte state tilbage i den oprindelige flade. | [src](../../../core/services/flade_deferred_turn.py#L124) |
-| function | `_ui_blokke` | `(content)` | Indholdet af beskedens ``jarvis-ui``-hegn, læst linjevis som klienten gør. | [src](../../../core/services/flade_deferred_turn.py#L165) |
-| function | `_objekter` | `(vaerdier, loft)` | De første ``loft`` objekter med deres rå indeks (klientens ``list``). | [src](../../../core/services/flade_deferred_turn.py#L196) |
-| function | `_node_handlinger` | `(node, *, source_message_id, blok_indeks, sti, dybde=…)` | Find kun tool-noder som den native renderer faktisk kan nå. | [src](../../../core/services/flade_deferred_turn.py#L201) |
-| function | `erklaerede_handlinger` | `(content, source_message_id)` | Server-afledte, persistente identiteter for renderbare tool-noder. | [src](../../../core/services/flade_deferred_turn.py#L276) |
-| function | `erklaerede_nodeidentiteter` | `(content, source_message_id, tool, arguments)` | Server-id for HVER vist node med denne handling (tom liste: ingen). | [src](../../../core/services/flade_deferred_turn.py#L300) |
-| function | `erklaeret_handling` | `(content, tool, arguments)` | Står præcis denne handling som en renderbar ``tool``-node? | [src](../../../core/services/flade_deferred_turn.py#L312) |
-| function | `_ens_tal` | `(value)` | ``1.0`` og ``1`` er samme tal: JavaScript sender det første som ``1``. | [src](../../../core/services/flade_deferred_turn.py#L317) |
-| function | `_kanonisk` | `(value)` | — | [src](../../../core/services/flade_deferred_turn.py#L328) |
-| function | `handlings_noegle` | `(source_message_id, node_id)` | Idempotensnøgle for én erklæret node i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L332) |
-| function | `gammel_handlings_noegle` | `(source_message_id, tool, arguments)` | Nøgleformatet fra før nodeidentiteten, delt af alle noder med samme kald. | [src](../../../core/services/flade_deferred_turn.py#L345) |
 

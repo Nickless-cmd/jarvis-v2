@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_runs_cognitive.py`
+_Per-turn cognitive/candidate tracking-pipeline for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_visible_cadence_updates` | `(*, run_id, session_id, user_message, assistant_response, outcome_status, user_mood)` | Run post-turn cadence producers without letting them block finalization. | [src](../../../core/services/visible_runs_cognitive.py#L25) |
+| function | `_legacy_regex_detectors_enabled` | `()` | Er de gamle ordmønster-detektorer stadig tændt? (default: nej) | [src](../../../core/services/visible_runs_cognitive.py#L58) |
+| function | `_track_step_failed` | `()` | En tracker i _track_runtime_candidates fejlede. | [src](../../../core/services/visible_runs_cognitive.py#L73) |
+| function | `_track_runtime_candidates` | `(run, assistant_text)` | — | [src](../../../core/services/visible_runs_cognitive.py#L99) |
+
 ## `core/services/visible_runs_error_messaging.py`
 _User-facing error messages for visible runs (Jarvis voice)._
 
@@ -521,17 +531,4 @@ _Pak model-skrevet HTML med en restriktiv CSP til en klient-sandkasse._
 | function | `_live_js` | `(kilde, stale_efter_ms, instans=…)` | — | [src](../../../core/services/widget_dokument.py#L216) |
 | function | `_live_tag` | `(live)` | Deskriptoren klienten laeser for at aabne den autoriserede forbindelse. | [src](../../../core/services/widget_dokument.py#L220) |
 | function | `pak` | `(html, *, titel=…, luft=…, data=…, live=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L337) |
-
-## `core/services/widget_live_authority.py`
-_Server-owned widget/live binding for the opt-in owner-only pilot._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `enabled` | `()` | — | [src](../../../core/services/widget_live_authority.py#L8) |
-| function | `_schema` | `(conn)` | — | [src](../../../core/services/widget_live_authority.py#L21) |
-| function | `register` | `(instance, source, attachment, session, workspace)` | — | [src](../../../core/services/widget_live_authority.py#L36) |
-| function | `authorize` | `(credential, principal, workspace, instance, source, attachment)` | Revalidate bearer, current account, attachment and session at every read. | [src](../../../core/services/widget_live_authority.py#L50) |
-| function | `acquire` | `(principal, *, capacity, per_principal)` | Reserve one short-lived cross-worker stream slot in SQLite. | [src](../../../core/services/widget_live_authority.py#L87) |
-| function | `renew` | `(ticket)` | — | [src](../../../core/services/widget_live_authority.py#L113) |
-| function | `release` | `(ticket)` | — | [src](../../../core/services/widget_live_authority.py#L126) |
 

@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/phase6_analyze.py`
+_Fase 6 «Bæres han på tværs af tid?» — analyse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `embed` | `(text)` | — | [src](../../../scripts/phase6_analyze.py#L39) |
+| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase6_analyze.py#L57) |
+| function | `centroid` | `(vs)` | — | [src](../../../scripts/phase6_analyze.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/phase6_analyze.py#L69) |
+
 ## `scripts/phase6_collect.py`
 _Fase 6 «Bæres han på tværs af tid?» — indsamler._
 
@@ -478,17 +488,4 @@ _Validate commit attribution for commit-msg and pre-push hooks._
 | function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L88) |
 | function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L95) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L122) |
-
-## `scripts/verify_capability_reconciliation.py`
-_commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `GitUtilgaengelig` | `` | git kunne ikke køre her (ikke et repo, eller git mangler). | [src](../../../scripts/verify_capability_reconciliation.py#L36) |
-| function | `_git` | `(*args)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L40) |
-| function | `er_kontrakt` | `(sti)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L51) |
-| function | `navne_fra_diff` | `(diff)` | Værktøjsnavne på tilføjede/fjernede linjer, dedupliceret, stabil orden. | [src](../../../scripts/verify_capability_reconciliation.py#L55) |
-| function | `prompt_filer` | `(rod)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L67) |
-| function | `rammer` | `(navne, rod)` | navn -> prompt-filer der nævner det som helt ord. | [src](../../../scripts/verify_capability_reconciliation.py#L75) |
-| function | `main` | `(argv)` | — | [src](../../../scripts/verify_capability_reconciliation.py#L92) |
 

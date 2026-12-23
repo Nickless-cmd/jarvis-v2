@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/widget_live_authority.py`
+_Server-owned widget/live binding for the opt-in owner-only pilot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/services/widget_live_authority.py#L8) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/widget_live_authority.py#L21) |
+| function | `register` | `(instance, source, attachment, session, workspace)` | — | [src](../../../core/services/widget_live_authority.py#L36) |
+| function | `authorize` | `(credential, principal, workspace, instance, source, attachment)` | Revalidate bearer, current account, attachment and session at every read. | [src](../../../core/services/widget_live_authority.py#L50) |
+| function | `acquire` | `(principal, *, capacity, per_principal)` | Reserve one short-lived cross-worker stream slot in SQLite. | [src](../../../core/services/widget_live_authority.py#L87) |
+| function | `renew` | `(ticket)` | — | [src](../../../core/services/widget_live_authority.py#L113) |
+| function | `release` | `(ticket)` | — | [src](../../../core/services/widget_live_authority.py#L126) |
+
 ## `core/services/witness_signal_tracking.py`
 
 | Kind | Name | Signature | Summary | Source |

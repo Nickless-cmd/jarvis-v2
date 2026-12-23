@@ -545,6 +545,18 @@ _Scoped chat-session listing and search._
 | function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
 | function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
 
+## `core/services/chat_session_owner_migration.py`
+_Fail-closed owner-id-migration for chat_sessions (P1 i Intelligent UI v2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_connect` | `()` | — | [src](../../../core/services/chat_session_owner_migration.py#L26) |
+| function | `_report_dir` | `()` | — | [src](../../../core/services/chat_session_owner_migration.py#L34) |
+| function | `classify` | `(conn=…)` | Kandidater til migration. Rører intet; bruger kun kanonisk opslag. | [src](../../../core/services/chat_session_owner_migration.py#L40) |
+| function | `_write_report` | `(plan)` | — | [src](../../../core/services/chat_session_owner_migration.py#L70) |
+| function | `apply` | `(conn=…)` | Anvend migrationen i ÉN transaktion. Rowcount pr. række skal være 1. | [src](../../../core/services/chat_session_owner_migration.py#L81) |
+| function | `rollback` | `(report_path, conn=…)` | Gendan de migrerede rækker fra rapporten. Kræver at de stadig bærer new. | [src](../../../core/services/chat_session_owner_migration.py#L116) |
+
 ## `core/services/chat_session_private_metadata.py`
 _Encrypt message-derived session metadata for registered non-owner users._
 
@@ -554,11 +566,4 @@ _Encrypt message-derived session metadata for registered non-owner users._
 | function | `_canonical_session_key` | `(text, session_id, *, conn=…)` | — | [src](../../../core/services/chat_session_private_metadata.py#L25) |
 | function | `decrypt_session_text` | `(text, session_id)` | — | [src](../../../core/services/chat_session_private_metadata.py#L44) |
 | function | `search_member_sessions` | `(query, user_id, limit)` | Search ciphertext-backed member sessions after an indexed user scope. | [src](../../../core/services/chat_session_private_metadata.py#L56) |
-
-## `core/services/chat_session_projection_scope.py`
-_Authorization and cache identity for the projected session endpoint._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `authorized_cache_scope` | `(session_id)` | — | [src](../../../core/services/chat_session_projection_scope.py#L9) |
 

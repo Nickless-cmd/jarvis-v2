@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23071 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23078 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -42,39 +42,39 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23071 functions/
 - [`core.services.05`](core.services.05.md) — `bridge_presence` … `central_construct`
 - [`core.services.06`](core.services.06.md) — `central_continuity_healer` … `central_lexicon`
 - [`core.services.07`](core.services.07.md) — `central_llm_egress` … `central_sentinel`
-- [`core.services.08`](core.services.08.md) — `central_sequence` … `chat_session_projection_scope`
-- [`core.services.09`](core.services.09.md) — `chat_sessions` … `code_aesthetic_daemon`
-- [`core.services.10`](core.services.10.md) — `code_answer_boundary` … `contradiction_resolver`
-- [`core.services.11`](core.services.11.md) — `conversation_lookback` … `daily_journal`
-- [`core.services.12`](core.services.12.md) — `daily_journal_entry` … `developmental_valence`
-- [`core.services.13`](core.services.13.md) — `device_pairing` … `dream_influence_runtime`
-- [`core.services.14`](core.services.14.md) — `dream_insight_daemon` … `events_retention`
-- [`core.services.15`](core.services.15.md) — `execution_budget` … `flade_deferred_turn`
-- [`core.services.16`](core.services.16.md) — `flade_guard_incidents` … `gate_eval`
-- [`core.services.17`](core.services.17.md) — `gate_execution` … `hallucination_guard`
-- [`core.services.18`](core.services.18.md) — `handover_tools` … `inbox_gate`
-- [`core.services.19`](core.services.19.md) — `inbox_gate_effect` … `internal_cadence_inner_life`
-- [`core.services.20`](core.services.20.md) — `internal_cadence_maintenance` … `living_executive`
-- [`core.services.21`](core.services.21.md) — `living_executive_inbox_adapter` … `memory_recall_engine`
-- [`core.services.22`](core.services.22.md) — `memory_recall_provenance` … `nerve_registry`
-- [`core.services.23`](core.services.23.md) — `network_health` … `nexus_shared_links`
-- [`core.services.24`](core.services.24.md) — `nexus_shared_security` … `paradox_tracker`
-- [`core.services.25`](core.services.25.md) — `paradoxes_capture` … `proactive_outbound_substrate`
-- [`core.services.26`](core.services.26.md) — `proactive_presence` … `prompt_mutation_loop`
-- [`core.services.27`](core.services.27.md) — `prompt_observer` … `r2_5_blocking_gate`
-- [`core.services.28`](core.services.28.md) — `r2_5_haandhaevelse` … `reminder_inbox_adapter`
-- [`core.services.29`](core.services.29.md) — `repeated_requests` … `routine_delivery`
-- [`core.services.30`](core.services.30.md) — `routine_diagnostics` … `runtime_cognitive_conductor`
-- [`core.services.31`](core.services.31.md) — `runtime_decision_engine` … `self_dream_state_surface`
-- [`core.services.32`](core.services.32.md) — `self_experiments` … `session_mandate`
-- [`core.services.33`](core.services.33.md) — `session_milestones` … `signal_tracking_framework`
-- [`core.services.34`](core.services.34.md) — `silence_detector` … `svar_tempo`
-- [`core.services.35`](core.services.35.md) — `system_cartographer` … `tool_contract_shadow`
-- [`core.services.36`](core.services.36.md) — `tool_dansk_bro` … `user_erasure_jobs`
-- [`core.services.37`](core.services.37.md) — `user_hensyn` … `visible_lifecycle_stream`
-- [`core.services.38`](core.services.38.md) — `visible_member_prompt` … `visible_runs_cognitive`
-- [`core.services.39`](core.services.39.md) — `visible_runs_error_messaging` … `widget_live_authority`
-- [`core.services.40`](core.services.40.md) — `witness_signal_tracking` … `world_model_signal_tracking`
+- [`core.services.08`](core.services.08.md) — `central_sequence` … `chat_session_private_metadata`
+- [`core.services.09`](core.services.09.md) — `chat_session_projection_scope` … `cluster_family_scheduler`
+- [`core.services.10`](core.services.10.md) — `code_aesthetic_daemon` … `contradiction_engine`
+- [`core.services.11`](core.services.11.md) — `contradiction_resolver` … `daemon_state_surface`
+- [`core.services.12`](core.services.12.md) — `daily_journal` … `development_sense`
+- [`core.services.13`](core.services.13.md) — `developmental_valence` … `dream_influence_proposal_tracking`
+- [`core.services.14`](core.services.14.md) — `dream_influence_runtime` … `eventbus_central_bridge`
+- [`core.services.15`](core.services.15.md) — `events_retention` … `flade_chart`
+- [`core.services.16`](core.services.16.md) — `flade_deferred_turn` … `gate_enforcement`
+- [`core.services.17`](core.services.17.md) — `gate_eval` … `habits_pipeline`
+- [`core.services.18`](core.services.18.md) — `hallucination_guard` … `inbox_decisions`
+- [`core.services.19`](core.services.19.md) — `inbox_gate` … `internal_cadence_core`
+- [`core.services.20`](core.services.20.md) — `internal_cadence_inner_life` … `liveness_registry`
+- [`core.services.21`](core.services.21.md) — `living_executive` … `memory_pruning_daemon`
+- [`core.services.22`](core.services.22.md) — `memory_recall_engine` … `negotiation_pipeline`
+- [`core.services.23`](core.services.23.md) — `nerve_registry` … `nexus_sender_proof`
+- [`core.services.24`](core.services.24.md) — `nexus_shared_links` … `paid_lane_guard`
+- [`core.services.25`](core.services.25.md) — `paradox_tracker` … `proactive_loop_lifecycle_tracking`
+- [`core.services.26`](core.services.26.md) — `proactive_outbound_substrate` … `prompt_mode_layout`
+- [`core.services.27`](core.services.27.md) — `prompt_mutation_loop` … `quota_store`
+- [`core.services.28`](core.services.28.md) — `r2_5_blocking_gate` … `remembered_fact_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `reminder_inbox_adapter` … `routine_crypto`
+- [`core.services.30`](core.services.30.md) — `routine_delivery` … `runtime_browser_body`
+- [`core.services.31`](core.services.31.md) — `runtime_cognitive_conductor` … `self_deception_guard`
+- [`core.services.32`](core.services.32.md) — `self_dream_state_surface` … `session_inbox`
+- [`core.services.33`](core.services.33.md) — `session_mandate` … `signal_surface_router`
+- [`core.services.34`](core.services.34.md) — `signal_tracking_framework` … `sustained_attention`
+- [`core.services.35`](core.services.35.md) — `svar_tempo` … `tool_concurrency`
+- [`core.services.36`](core.services.36.md) — `tool_contract_shadow` … `user_emotional_resonance`
+- [`core.services.37`](core.services.37.md) — `user_erasure_jobs` … `visible_inner_life`
+- [`core.services.38`](core.services.38.md) — `visible_lifecycle_stream` … `visible_runs_capabilities`
+- [`core.services.39`](core.services.39.md) — `visible_runs_cognitive` … `widget_dokument`
+- [`core.services.40`](core.services.40.md) — `widget_live_authority` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -96,9 +96,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23071 functions/
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_memory_selection`
 - [`scripts.02`](scripts.02.md) — `eval_research_lane` … `luk_foraeldede_flows`
-- [`scripts.03`](scripts.03.md) — `maal_arbejdsdisciplin` … `phase6_analyze`
-- [`scripts.04`](scripts.04.md) — `phase6_collect` … `verify_capability_reconciliation`
-- [`scripts.05`](scripts.05.md) — `verify_commit_test_evidence` … `verify_vagt_graenser`
+- [`scripts.03`](scripts.03.md) — `maal_arbejdsdisciplin` … `phase5_collect`
+- [`scripts.04`](scripts.04.md) — `phase6_analyze` … `validate_commit_attribution`
+- [`scripts.05`](scripts.05.md) — `verify_capability_reconciliation` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

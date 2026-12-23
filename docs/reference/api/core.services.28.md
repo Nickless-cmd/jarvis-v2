@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/r2_5_blocking_gate.py`
+_R2.5 — conditional blocking gate._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_live_thresholds` | `()` | Settings-backed tærskler (config uden deploy, 2026-06-22); modul-konstanterne | [src](../../../core/services/r2_5_blocking_gate.py#L71) |
+| function | `_heed_rate_24h` | `()` | — | [src](../../../core/services/r2_5_blocking_gate.py#L99) |
+| function | `_publish_evaluation` | `(*, tier, threshold, unverified_effective, failed, heed_rate, blocked, reason)` | Gør gatens beslutning synlig OGSÅ når den siger nej. | [src](../../../core/services/r2_5_blocking_gate.py#L117) |
+| function | `should_block_for_verification` | `(*, reasoning_tier)` | Decide whether to inject a 'stop and look back' block. | [src](../../../core/services/r2_5_blocking_gate.py#L150) |
+| function | `r2_5_block_section` | `(reasoning_tier)` | Render the block as a high-priority awareness section, or None. | [src](../../../core/services/r2_5_blocking_gate.py#L329) |
+
 ## `core/services/r2_5_haandhaevelse.py`
 _R2.5-håndhævelse — en blok der ikke kan ignoreres._
 
@@ -790,25 +801,4 @@ _Remembered-fact signal tracking — migrated onto signal_tracking_framework._
 | function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L356) |
 | function | `_contains_any` | `(text, needles)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L368) |
 | function | `_rank_confidence` | `(confidence)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L372) |
-
-## `core/services/reminder_inbox_adapter.py`
-_Server-owned inbox source adapter for scheduled reminders (M2/M3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ensure_reminder_authority_registered` | `()` | Ensure reminder resolver is discoverable without shadowing BUILTINS wake_gate. | [src](../../../core/services/reminder_inbox_adapter.py#L45) |
-| function | `_parse_iso_utc` | `(raw)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L58) |
-| function | `_is_expired` | `(expires_at, now=…)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L71) |
-| function | `authority_from_task` | `(task, occurrence_id, *, conn=…)` | Reconstruct immutable SourceAuthority purely from durable scheduled_tasks fields. | [src](../../../core/services/reminder_inbox_adapter.py#L81) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT resolver for reminder authority. Zero DDL, zero writes. | [src](../../../core/services/reminder_inbox_adapter.py#L137) |
-| function | `wake_gate` | `(auth)` | Fail-closed pre-wake source gate using pure SELECT. | [src](../../../core/services/reminder_inbox_adapter.py#L155) |
-| function | `canonical_registration_text` | `(task)` | Immutable canonical registration text for wake_gateway dedup stability. | [src](../../../core/services/reminder_inbox_adapter.py#L185) |
-| function | `deliver_notify_only_reminder` | `(authority, task, *, transport=…)` | Deliver notify_only reminder to exact verified user client; never admits/wakes. | [src](../../../core/services/reminder_inbox_adapter.py#L197) |
-| function | `build_execution_prompt` | `(post)` | Build fresh execution prompt ONLY after exact source authorization. | [src](../../../core/services/reminder_inbox_adapter.py#L285) |
-| function | `view_reader` | `(scope, *, limit=…, offset=…, include_terminal=…)` | Pure-SELECT scoped reminder collector matching M1/M4 ok|partial|unknown contract. | [src](../../../core/services/reminder_inbox_adapter.py#L338) |
-| function | `_classify_canonical_terminal_outcome` | `(irow)` | Classify terminal outcome strictly from canonical inbox_items row under TX. | [src](../../../core/services/reminder_inbox_adapter.py#L470) |
-| function | `_verify_canonical_inbox_claim` | `(conn, *, expected, kilde_id, claim_token, claim_epoch, binding_version, run_id, event)` | SELECT exact current inbox_items row under writer TX and verify claim/binding. | [src](../../../core/services/reminder_inbox_adapter.py#L489) |
-| function | `source_event` | `(post, event)` | Serialized accepted/terminal receipt handler verified against canonical inbox_items under TX. | [src](../../../core/services/reminder_inbox_adapter.py#L536) |
-| function | `_reject` | `(reason, error)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L736) |
-| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Fenced manual done/drop decision per inbox-source-decision-contract.md. | [src](../../../core/services/reminder_inbox_adapter.py#L745) |
 

@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/reminder_inbox_adapter.py`
+_Server-owned inbox source adapter for scheduled reminders (M2/M3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ensure_reminder_authority_registered` | `()` | Ensure reminder resolver is discoverable without shadowing BUILTINS wake_gate. | [src](../../../core/services/reminder_inbox_adapter.py#L45) |
+| function | `_parse_iso_utc` | `(raw)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L58) |
+| function | `_is_expired` | `(expires_at, now=…)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L71) |
+| function | `authority_from_task` | `(task, occurrence_id, *, conn=…)` | Reconstruct immutable SourceAuthority purely from durable scheduled_tasks fields. | [src](../../../core/services/reminder_inbox_adapter.py#L81) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT resolver for reminder authority. Zero DDL, zero writes. | [src](../../../core/services/reminder_inbox_adapter.py#L137) |
+| function | `wake_gate` | `(auth)` | Fail-closed pre-wake source gate using pure SELECT. | [src](../../../core/services/reminder_inbox_adapter.py#L155) |
+| function | `canonical_registration_text` | `(task)` | Immutable canonical registration text for wake_gateway dedup stability. | [src](../../../core/services/reminder_inbox_adapter.py#L185) |
+| function | `deliver_notify_only_reminder` | `(authority, task, *, transport=…)` | Deliver notify_only reminder to exact verified user client; never admits/wakes. | [src](../../../core/services/reminder_inbox_adapter.py#L197) |
+| function | `build_execution_prompt` | `(post)` | Build fresh execution prompt ONLY after exact source authorization. | [src](../../../core/services/reminder_inbox_adapter.py#L285) |
+| function | `view_reader` | `(scope, *, limit=…, offset=…, include_terminal=…)` | Pure-SELECT scoped reminder collector matching M1/M4 ok|partial|unknown contract. | [src](../../../core/services/reminder_inbox_adapter.py#L338) |
+| function | `_classify_canonical_terminal_outcome` | `(irow)` | Classify terminal outcome strictly from canonical inbox_items row under TX. | [src](../../../core/services/reminder_inbox_adapter.py#L470) |
+| function | `_verify_canonical_inbox_claim` | `(conn, *, expected, kilde_id, claim_token, claim_epoch, binding_version, run_id, event)` | SELECT exact current inbox_items row under writer TX and verify claim/binding. | [src](../../../core/services/reminder_inbox_adapter.py#L489) |
+| function | `source_event` | `(post, event)` | Serialized accepted/terminal receipt handler verified against canonical inbox_items under TX. | [src](../../../core/services/reminder_inbox_adapter.py#L536) |
+| function | `_reject` | `(reason, error)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L736) |
+| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Fenced manual done/drop decision per inbox-source-decision-contract.md. | [src](../../../core/services/reminder_inbox_adapter.py#L745) |
+
 ## `core/services/repeated_requests.py`
 _Gentagne anmodninger → regel-forslag (lærings-sløjfe 2026-09-04, blok C)._
 
@@ -509,25 +530,4 @@ _Owner-bound authenticated encryption for Routine content._
 | function | `open_sealed` | `(owner_user_id, blob)` | — | [src](../../../core/services/routine_crypto.py#L31) |
 | function | `_read_existing_owner_key` | `(owner_user_id, *, conn=…)` | Read an existing owner DEK strictly read-only; never creates keys or runs DDL. | [src](../../../core/services/routine_crypto.py#L37) |
 | function | `open_sealed_readonly` | `(owner_user_id, blob, *, conn=…, key=…)` | Decrypt sealed routine content using only an existing key; never creates keys. | [src](../../../core/services/routine_crypto.py#L87) |
-
-## `core/services/routine_delivery.py`
-_Fenced delivery outbox for Routine results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `StaleDeliveryLease` | `` | A worker attempted to settle a delivery it no longer owns. | [src](../../../core/services/routine_delivery.py#L25) |
-| class | `DeliveryClaim` | `` | — | [src](../../../core/services/routine_delivery.py#L30) |
-| class | `DeliveryView` | `` | — | [src](../../../core/services/routine_delivery.py#L41) |
-| class | `_RepositoryView` | `` | — | [src](../../../core/services/routine_delivery.py#L52) |
-| method | `_RepositoryView.count_runs` | `(routine_id)` | — | [src](../../../core/services/routine_delivery.py#L54) |
-| function | `_push_owner` | `(claim)` | Giv ejeren et push naar resultatet ligger klar paa rutinens egen flade. | [src](../../../core/services/routine_delivery.py#L58) |
-| function | `_claim` | `(row)` | — | [src](../../../core/services/routine_delivery.py#L117) |
-| function | `_view` | `(row)` | — | [src](../../../core/services/routine_delivery.py#L129) |
-| class | `RoutineDeliveryService` | `` | — | [src](../../../core/services/routine_delivery.py#L142) |
-| method | `RoutineDeliveryService.__init__` | `(self, *, holder=…)` | — | [src](../../../core/services/routine_delivery.py#L143) |
-| method | `RoutineDeliveryService.claim_for_run` | `(self, run_id, holder)` | — | [src](../../../core/services/routine_delivery.py#L147) |
-| method | `RoutineDeliveryService.claim_next` | `(self)` | — | [src](../../../core/services/routine_delivery.py#L151) |
-| method | `RoutineDeliveryService.deliver_next` | `(self)` | Deliver one due item to its private Routine surface. | [src](../../../core/services/routine_delivery.py#L155) |
-| method | `RoutineDeliveryService.settle` | `(self, delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/services/routine_delivery.py#L190) |
-| method | `RoutineDeliveryService.record_terminal_failure` | `(self, *, run_id)` | Record no execution failure state; delivery owns its retry budget. | [src](../../../core/services/routine_delivery.py#L219) |
 

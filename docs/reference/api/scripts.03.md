@@ -227,6 +227,13 @@ _Meta-evne healthcheck — read-only snapshot of all new tracker stacks._
 | function | `render_text` | `(report)` | Render the report dict as a human-readable text block. | [src](../../../scripts/meta_evne_healthcheck.py#L266) |
 | function | `main` | `()` | CLI entry point: run all tracker probes and print the report. | [src](../../../scripts/meta_evne_healthcheck.py#L325) |
 
+## `scripts/migrate_chat_session_owner.py`
+_Dry-run, apply eller rollback af chat_sessions.owner_user_id-migrationen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/migrate_chat_session_owner.py#L17) |
+
 ## `scripts/migrate_emotional_memory.py`
 _One-shot migration: copy memory_emotional_context rows into emotional_memory_anchors._
 
@@ -402,14 +409,4 @@ _Fase 5 «Bor der nogen?» — indsamler._
 | function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — hele runtime-laget. | [src](../../../scripts/phase5_collect.py#L79) |
 | function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase5_collect.py#L89) |
 | function | `run` | `(reps, only_arm=…)` | — | [src](../../../scripts/phase5_collect.py#L109) |
-
-## `scripts/phase6_analyze.py`
-_Fase 6 «Bæres han på tværs af tid?» — analyse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `embed` | `(text)` | — | [src](../../../scripts/phase6_analyze.py#L39) |
-| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase6_analyze.py#L57) |
-| function | `centroid` | `(vs)` | — | [src](../../../scripts/phase6_analyze.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/phase6_analyze.py#L69) |
 

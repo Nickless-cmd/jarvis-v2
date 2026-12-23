@@ -92,14 +92,11 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
         from core.identity import user_db
         if user_db.db.get_user_row(uid):
             from core.services.user_erasure_jobs import block_for_unknown_keys, cleanup_explicit_owner_rows
-            # Frys den VERIFICEREDE aliasmængde FØR tombstone (resolveren kan intet svare bagefter). Kan den ikke afgøres, slettes der
-            # senere kun på det kanoniske id — aldrig på gæt og aldrig på workspace-navne.
-            try:
+            # Den VERIFICEREDE aliasmængde frosses INDE i tombstone-transaktionen (efter skrivelåsen, før tombstone): se block_for_unknown_keys.
+            def _frosne():
                 from core.services import inbox_identity
-                frosne = list(inbox_identity.verificerede_aliaser(uid)) or None
-            except Exception:  # resolverfejl: ukendt aliasmængde (verified=0)
-                frosne = None
-            block_for_unknown_keys(uid, aliases=frosne)
+                return list(inbox_identity.verificerede_aliaser(uid))
+            block_for_unknown_keys(uid, aliases_fn=_frosne)
             try:
                 scoped_cleanup = cleanup_explicit_owner_rows(uid)
             except Exception:

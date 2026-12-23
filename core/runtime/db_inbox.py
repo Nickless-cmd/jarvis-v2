@@ -120,6 +120,13 @@ def _ensure_skema(conn: sqlite3.Connection) -> None:
             ON inbox_items(bruger_id, status, id DESC)
             """
         )
+        # Erasure-fencen (trigger + bagfyldte tombstone-id'er) følger tabellen: skemaoprettelse efter en sletning, en genoprettet database og
+        # eksisterende tombstones sikres her, ikke kun ved selve sletningen. Intet sker hvis ingen sletning har fundet sted.
+        try:
+            from core.services.user_erasure_jobs import sikr_indbakke_fence
+            sikr_indbakke_fence(conn)
+        except Exception:  # fencen må aldrig vælte skemaoprettelsen
+            logger.warning("db_inbox: erasure-fence kunne ikke sikres", exc_info=True)
         _skema_klar = True
 
 
@@ -383,12 +390,13 @@ def opret_eller_hent(
     from core.services.inbox_importance import normalize_importance
     importance_n = normalize_importance(importance)
     with connect() as conn:
+        _fremmed_tx = bool(conn.in_transaction)       # åben FØR vi gjorde noget: ikke vores at committe eller rulle tilbage
         _ensure_skema(conn)
         # ATOMICITET: UNIQUE(bruger_id, kildetype, kilde_id) beskytter IKKE på tværs af aliaser (Discord-id og kanonisk id er to
         # forskellige nøgler). Slå-op → vælg ejer → INSERT skal derfor være ÉT atomart trin: skrivelåsen tages FØR opslaget, så to
         # samtidige producenter (kanonisk + alias) for samme kildeidentitet serialiseres, og den anden ser den førstes række.
         # En FREMMED transaktion (conn.in_transaction) respekteres: vi begynder, committer og ruller aldrig noget der ikke er vores.
-        if _alias.aktiv() and not conn.in_transaction:
+        if _alias.aktiv() and not _fremmed_tx:
             conn.execute("BEGIN IMMEDIATE")
         # Dedup alias-bevidst: findes (kildetype, kilde_id) allerede under et VERIFICERET alias, genbruges den række — ellers ville en
         # producent der skifter til kanonisk skrivning oprette en dublet af en eksisterende legacy-post. Flere match → ingen genbrug.
@@ -396,6 +404,8 @@ def opret_eller_hent(
         if _ejer is None:
             return {"status": "fejl", "error": "tvetydig_ejer: nøglen findes under flere aliaser for samme ejer"}
         bruger_id = _ejer
+        if _fremmed_tx:
+            conn.execute("SAVEPOINT inbox_opret")          # kun vores INSERT kan rulles tilbage; kalderens transaktion er urørt
         try:
             conn.execute(
                 """
@@ -420,9 +430,16 @@ def opret_eller_hent(
             if "account erasure pending" not in str(exc):
                 raise
             # Fencen fra erasure: ingen indbakkedata for en slettet bruger kan genoprettes af en producent — heller ikke via et legacy-id.
-            conn.rollback()
+            if _fremmed_tx:
+                conn.execute("ROLLBACK TO inbox_opret")    # SAVEPOINT-kontrakten: aldrig conn.rollback() på en fremmed transaktion
+                conn.execute("RELEASE inbox_opret")
+            else:
+                conn.rollback()
             _alias.tael["afvist_identitet"] += 1
             return {"status": "fejl", "error": "konto_under_sletning"}
+        else:
+            if _fremmed_tx:
+                conn.execute("RELEASE inbox_opret")
         # A source may learn that an existing open finding is more important.
         # Never downgrade: critical/high must not be erased by a later default.
         conn.execute(

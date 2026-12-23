@@ -188,6 +188,12 @@ export function NativeRichBlock({
     // Unknown geometry does not change the existing mount ACK contract or claim paint success.
     if (diagnostics.outcome === 'render_failed') ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
     else ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    // Interaktivt håndtag: kun de tre typer der faktisk kan betjenes, og kun
+    // når håndtaget findes i DOM'en. Serveren afviser udfaldet før `rendered`.
+    const interaktiv = visning.spec?.type === 'control' || visning.spec?.type === 'form' || visning.spec?.type === 'scene'
+    if (interaktiv && diagnostics.outcome === 'rendered' && domRef.current?.querySelector('input, select, textarea')) {
+      ack.interactive(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    }
   }, [ack, ackVersion, renderSource?.turn, renderSource?.blockIndex, renderSource?.start, renderSource?.end, code, ny, program, visning.fallback])
   // Ét handtag pr. flade-instans: FladeNode skriver sin «anvend revision»
   // her, og værktøjslinjen kalder det efter en accepteret rollback.

@@ -17,6 +17,26 @@ describe('render ack coordinator', () => {
     expect(JSON.parse(init.body)).toMatchObject({ run_id:'run', session_id:'session', surface_id:'surface', outcome:'rendered' })
   })
 
+  it('reports interactive_ready only as a follow-up after rendered', async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send)
+    c.offer({ type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+      surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 })
+    // Uden et forbrugt tilbud er der intet at rapportere om.
+    c.interactive(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+    c.mounted(2, 5, 10)
+    expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
+    // Serveren accepterer kun interactive_ready EFTER rendered for samme tilbud.
+    c.interactive(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(send.mock.calls[1]![1].body)).toMatchObject({
+      run_id:'run', session_id:'session', surface_id:'surface', outcome:'interactive_ready' })
+    // Tilbuddet er forbrugt — en gentagen melding må ikke sende igen.
+    c.interactive(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
   it('rejects foreign, malformed, mixed-connection and expired offers', () => {
     let now = 0
     const send = vi.fn()

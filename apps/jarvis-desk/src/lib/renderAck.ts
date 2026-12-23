@@ -27,6 +27,10 @@ export class RenderAckCoordinator {
   private retryDeadlineReached = false
   private readonly failures = new Map<string, { body: string; key: string; waiting: boolean; timer?: ReturnType<typeof setTimeout> }>()
   private readonly unavailable = new Set<string>()
+  /** Spans der allerede har fået en positiv `rendered`-kvittering. */
+  private readonly rendered = new Set<string>()
+  /** Det forbrugte tilbud pr. span, så `interactive_ready` kan følge op på samme nonce. */
+  private readonly consumed = new Map<string, RenderOffer>()
   private version = 0
 
   constructor(private readonly baseUrl: string, private readonly token: string,
@@ -69,13 +73,38 @@ export class RenderAckCoordinator {
     this.report(blockIndex, start, end, turn, 'render_failed')
   }
 
-  private report(blockIndex: number, start: number, end: number, turn: string, outcome: 'rendered' | 'render_failed'): void {
+  /**
+   * En flade der kan betjenes er monteret OG dens håndtag findes i DOM'en.
+   * Serveren accepterer kun dette udfald EFTER `rendered` for samme tilbud —
+   * derfor sendes det som en opfølgning, aldrig i stedet for.
+   */
+  interactive(blockIndex: number, start: number, end: number, turn = ''): void {
+    this.report(blockIndex, start, end, turn, 'interactive_ready')
+  }
+
+  private report(blockIndex: number, start: number, end: number, turn: string, outcome: 'rendered' | 'interactive_ready' | 'render_failed'): void {
     if (!this.live || turn !== this.turn || (this.finished && outcome !== 'render_failed')) return
-    const candidates = this.pending.filter(p => p.offer.block_index === blockIndex
-      && p.offer.start === start && p.offer.end === end && this.clock() < p.expires)
-    if (candidates.length !== 1) return
-    const { offer } = candidates[0]!
-    this.pending.splice(this.pending.indexOf(candidates[0]!), 1)
+    // Serveren accepterer kun `interactive_ready` EFTER `rendered` for samme
+    // tilbud. Uden en allerede forbrugt positiv kvittering er der intet at
+    // følge op på — og tilbuddet må ikke forbruges af et for tidligt forsøg.
+    if (outcome === 'interactive_ready' && !this.rendered.has(`${blockIndex}:${start}:${end}`)) return
+    const span = `${blockIndex}:${start}:${end}`
+    let offer: RenderOffer
+    if (outcome === 'interactive_ready') {
+      // Opfølgning på det allerede forbrugte tilbud — samme nonce, samme revision.
+      // Tilbuddet fjernes her, så en gentagen melding ikke sender igen: serveren
+      // afviser den som duplikat, og vi skal ikke bruge et kald på det.
+      const used = this.consumed.get(span)
+      if (!used) return
+      this.consumed.delete(span)
+      offer = used
+    } else {
+      const candidates = this.pending.filter(p => p.offer.block_index === blockIndex
+        && p.offer.start === start && p.offer.end === end && this.clock() < p.expires)
+      if (candidates.length !== 1) return
+      offer = candidates[0]!.offer
+      this.pending.splice(this.pending.indexOf(candidates[0]!), 1)
+    }
     const body = { session_id: offer.session_id, run_id: offer.run_id, connection_id: offer.connection_id,
       surface_id: offer.surface_id, revision: offer.revision, nonce: offer.nonce, outcome }
     if (outcome === 'render_failed') {
@@ -91,6 +120,10 @@ export class RenderAckCoordinator {
         body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
       }).catch(() => { /* loss is unknown; never infer render failure */ })
     } catch { /* loss is unknown */ }
+    if (outcome === 'rendered') {
+      this.rendered.add(span)
+      this.consumed.set(span, offer)
+    }
   }
 
   private sendFailure(nonce: string): void {

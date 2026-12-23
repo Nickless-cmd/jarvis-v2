@@ -850,3 +850,42 @@ def test_compensated_kraever_selvstaendig_policy_reference():
             **base, compensation_policy=policy,
         ),
     ) == 1
+
+
+def test_adaptiv_loft_begraenser_top_level_og_ptc_paa_samme_runde(monkeypatch):
+    """HUL 3: `adaptiv_loft` i ledgeren begrænser både top-level reservationer
+    og PTC-subkald på samme `(run_id, round_key)`, og kan kun sænke ejerens loft."""
+    from core.services import ptc_dispatch as pd
+    from core.services.ptc_bridge import Call
+
+    monkeypatch.setattr(
+        eb, "haarde_graenser",
+        lambda: eb.Graenser(max_dispatched=10, max_concurrent=5, max_attempts=3),
+    )
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+
+    run, rk = _run(), "rk-adaptiv-ptc"
+    eb.aabn_runde(run, rk, bestilt=4, adaptiv=2)
+
+    assert eb.resterende(run, rk) == 2
+    # 1. Top-level kald reserverer 1 af 2.
+    assert eb.reserver(run, rk, "top-1", operation_key="op-top-1", effect_class="read_only") is True
+    assert eb.resterende(run, rk) == 1
+
+    # 2. PTC-subkald på samme runde forbruger 2 af 2.
+    ctx = pd.for_run(
+        run_id=run, round_key=rk, session_id="s-ptc", tool_scope="",
+        role="owner", mandate="m-ptc", target="server:autonomous",
+        owner="bjorn", workspace="bjorn", parent_call_id="top-1",
+    )
+    dispatch = pd.build_dispatch(ctx, execute=lambda _n, _a: {"status": "ok"})
+    first_sub = dispatch(Call(1, "read_file", {"path": "/tmp/p1.txt"}))
+    assert first_sub.ok is True
+    assert eb.resterende(run, rk) == 0
+
+    # 3. Næste PTC-subkald afvises, fordi adaptiv_loft=2 er udtømt.
+    second_sub = dispatch(Call(2, "read_file", {"path": "/tmp/p2.txt"}))
+    assert second_sub.ok is False
+    assert "budgettet" in second_sub.error
+    # Og et ekstra top-level kald afvises ligeledes.
+    assert eb.reserver(run, rk, "top-2", operation_key="op-top-2", effect_class="read_only") is False

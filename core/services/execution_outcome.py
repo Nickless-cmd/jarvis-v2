@@ -141,8 +141,8 @@ _LÆSENDE_KONTRAKT = frozenset({
     # web og data
     "web_fetch", "web_search", "db_query", "drive_search", "slides_read",
     "github_list_issues", "github_list_prs", "github_ci_status",
-    # centralen
-    "central_query", "nexus_post", "video_budget_status",
+    # centralen (`nexus_post` udeladt: `svar`/`laes` muterer, ikke read_only)
+    "central_query", "video_budget_status",
 })
 
 #: Præsentationsværktøjer — de bygger en VISNING, ikke en tilstand.

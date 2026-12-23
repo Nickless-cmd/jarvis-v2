@@ -242,3 +242,77 @@ def test_alle_fem_tilstande_er_forskellige():
     assert set(eo.ALLE) == {
         eo.REJECTED, eo.SUCCEEDED, eo.FAILED_DOCUMENTED, eo.PARTIAL, eo.UNKNOWN
     }
+
+
+# ── HUL 2: nexus_post er IKKE beviseligt read_only ───────────────────────
+def test_nexus_post_er_ikke_read_only_og_fejler_konservativt():
+    """`nexus_post` kan sende svar (`handling='svar'`) og markere som læst
+    (`handling='laes'`). Den må derfor aldrig ligge i `_LÆSENDE_KONTRAKT`."""
+    from core.services import execution_budget as eb
+    from core.tools import tool_definition_v2 as tdv2
+
+    tdv2._cache.pop("nexus_post", None)
+
+    assert "nexus_post" not in eo._LÆSENDE_KONTRAKT
+    for args in (
+        {"handling": "svar", "message_id": "nxm_1", "summary": "s", "body": "b"},
+        {"handling": "laes", "message_id": "nxm_1"},
+        {"handling": "nye"},
+        None,
+    ):
+        eff = eb.effektklasse("nexus_post", args)
+        assert eb.er_laesende(eff) is False, f"nexus_post({args}) må ikke være read_only"
+        assert eff == "unknown"
+
+    desc = tdv2.describe("nexus_post")
+    assert desc is not None
+    assert desc.effect_class != "read_only"
+
+    # Fejl efter dispatch uden evidens må ikke behandles som ufarlig læsefejl.
+    u = eo.klassificér(
+        tool_name="nexus_post",
+        status="error",
+        dispatched=True,
+        client_reported_error=True,
+        arguments={"handling": "svar", "message_id": "nxm_1", "summary": "s", "body": "b"},
+    )
+    assert u.tilstand == eo.UNKNOWN
+    assert u.sikkert_at_gentage is False
+    assert u.kraever_mandat is True
+
+
+def test_nexus_post_blokeres_af_ptc_mutationsbarrieren(monkeypatch):
+    """Uden `allow_mutations=True` skal PTC-mutationsbarrieren afvise `nexus_post`
+    og skjule den fra den læsende toolbox."""
+    from core.services import ptc_dispatch as pd
+    from core.services.ptc_bridge import Call
+
+    assert "nexus_post" not in pd.only_read_only(["nexus_post", "read_file"])
+    assert "nexus_post" not in pd.toolbox_visible(["nexus_post", "read_file"])
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    kaldt: list[str] = []
+    ctx = pd.for_run(
+        run_id="run-nexus-barrier",
+        round_key="round-1",
+        session_id="s-nexus",
+        tool_scope="",
+        role="owner",
+        mandate="m-nexus",
+        target="server:chat",
+        owner="bjorn",
+        workspace="bjorn",
+        parent_call_id="call-nexus-parent",
+        allow_mutations=False,
+    )
+    dispatch = pd.build_dispatch(
+        ctx, execute=lambda n, a: kaldt.append(n) or {"status": "ok"},
+    )
+    result = dispatch(Call(
+        1, "nexus_post",
+        {"handling": "svar", "message_id": "nxm_1", "summary": "s", "body": "b"},
+    ))
+
+    assert result.ok is False
+    assert "read_only" in result.error
+    assert kaldt == []

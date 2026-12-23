@@ -569,16 +569,17 @@ _Embedding generation and float32 serialization for Jarvis Brain._
 | function | `_breaker_open` | `()` | — | [src](../../../core/services/brain_embeddings.py#L83) |
 | function | `_breaker_record` | `(ok)` | — | [src](../../../core/services/brain_embeddings.py#L89) |
 | function | `_retry_delay` | `(resp, attempt)` | Vent efter ``Retry-After`` hvis udbyderen sagde det, ellers 2^forsoeg sekunder — dog højst 30. | [src](../../../core/services/brain_embeddings.py#L105) |
-| function | `_openai_embed_texts_checked` | `(texts)` | Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en | [src](../../../core/services/brain_embeddings.py#L115) |
-| function | `_openai_embed_texts` | `(texts)` | Embed via OpenAI `text-embedding-3-large` (3072-dim float32). | [src](../../../core/services/brain_embeddings.py#L179) |
-| function | `_persist_enabled` | `()` | — | [src](../../../core/services/brain_embeddings.py#L188) |
-| function | `_openai_embed_cached` | `(texts)` | OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor. | [src](../../../core/services/brain_embeddings.py#L193) |
-| function | `_brain_embed_texts` | `(texts)` | Brain-fladens batch-embedder: OpenAI når `brain_embed_provider=openai`, | [src](../../../core/services/brain_embeddings.py#L235) |
-| function | `_brain_embed_text` | `(text)` | — | [src](../../../core/services/brain_embeddings.py#L245) |
-| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L249) |
-| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L264) |
-| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L281) |
-| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L285) |
+| function | `_taell_nulvektorer` | `(antal, aarsag)` | — | [src](../../../core/services/brain_embeddings.py#L122) |
+| function | `_openai_embed_texts_checked` | `(texts)` | Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en | [src](../../../core/services/brain_embeddings.py#L134) |
+| function | `_openai_embed_texts` | `(texts)` | Embed via OpenAI `text-embedding-3-large` (3072-dim float32). | [src](../../../core/services/brain_embeddings.py#L201) |
+| function | `_persist_enabled` | `()` | — | [src](../../../core/services/brain_embeddings.py#L210) |
+| function | `_openai_embed_cached` | `(texts)` | OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor. | [src](../../../core/services/brain_embeddings.py#L215) |
+| function | `_brain_embed_texts` | `(texts)` | Brain-fladens batch-embedder: OpenAI når `brain_embed_provider=openai`, | [src](../../../core/services/brain_embeddings.py#L257) |
+| function | `_brain_embed_text` | `(text)` | — | [src](../../../core/services/brain_embeddings.py#L267) |
+| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L271) |
+| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L286) |
+| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L303) |
+| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L307) |
 
 ## `core/services/brain_file_io.py`
 _Low-level file helpers for Jarvis Brain markdown files._

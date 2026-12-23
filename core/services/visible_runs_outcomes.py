@@ -976,6 +976,11 @@ def set_last_visible_run_outcome(
     # Ét synkront UPDATE lukker vinduet; den tunge projektion bliver i tråden.
     _stemple_afslutning_synkront(
         run.run_id, status=status, finished_at=finished_at, error=error)
+    # Fase 5: verified_delivery-markøren, synkront efter afslutnings-stemplet (self-safe).
+    from core.services.verified_delivery import stamp_verified_delivery
+    stamp_verified_delivery(
+        run.run_id, task=str(getattr(run, "user_message", "") or ""),
+        final_text=str(text_preview or ""), status=status)
     import threading as _t_outcome
     # 14/11-2026: afgøres HER, synkront. Sporet er en global; når tråden kører,
     # kan en senere kørsel have overskrevet det, og så ville målingen svare for

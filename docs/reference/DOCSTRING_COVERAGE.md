@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12804/23037 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12807/23046 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12804/23037 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1123 | 1946 | 57% |
-| `core.services` | 8751 | 15828 | 55% |
+| `core.services` | 8754 | 15837 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -759,10 +759,10 @@ Generated from source. 12804/23037 functions/methods documented (55%). The list 
 - `core/runtime/db_view_requests.py` :: `opret` (L48)
 - `core/runtime/db_view_requests.py` :: `vent_paa_svar` (L94)
 - `core/runtime/db_visible.py` :: `ensure_visible_tables` (L16)
-- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L256)
-- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L304)
-- `core/runtime/db_visible.py` :: `record_visible_work_note` (L346)
-- `core/runtime/db_visible.py` :: `visible_session_continuity` (L460)
+- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L260)
+- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L308)
+- `core/runtime/db_visible.py` :: `record_visible_work_note` (L350)
+- `core/runtime/db_visible.py` :: `visible_session_continuity` (L464)
 - `core/runtime/db_world_self_truth.py` :: `insert_world_fact` (L126)
 - `core/runtime/db_world_self_truth.py` :: `select_conversation_topics` (L109)
 - `core/runtime/db_world_self_truth.py` :: `select_world_facts` (L185)

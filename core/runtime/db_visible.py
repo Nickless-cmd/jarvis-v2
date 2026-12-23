@@ -82,6 +82,10 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
         # genoptagelse registrere TOM brugeradfaerd som om den var maalt.
         # `text_preview` kan ikke genbruges: den overskrives med work-previewet.
         ("user_message_preview", "TEXT NOT NULL DEFAULT ''"),
+        # Fase 5-forudsætning: markøren «verificeret leverance» og dens begrundelse
+        # (JSON pr. betingelse: passed/failed/unmeasured). Se verified_delivery.py.
+        ("verified_delivery", "INTEGER NOT NULL DEFAULT 0"),
+        ("verification_basis", "TEXT NOT NULL DEFAULT ''"),
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")

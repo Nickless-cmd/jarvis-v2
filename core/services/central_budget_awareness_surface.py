@@ -13,10 +13,9 @@ flade der udelukkende læser de eksisterende autoritative kilder:
 Ingen nye tællere, ingen skrivning, ingen ny tabel. Kaster aldrig: et
 manglende datasæt meldes som ``measurable: False`` med en årsag — ikke som nul.
 
-``cost_per_verified_delivery`` er IKKE målbar endnu: ``verified_delivery`` findes
-ikke på ``visible_runs`` (definitionen ligger i fase 1 og implementeres i fase 5).
-Fladen returnerer de rå input (pris, run-antal, median-varighed) så tallet kan
-beregnes uden nye kilder i det øjeblik markøren findes.
+``cost_per_verified_delivery`` er målbar når ``visible_runs.verified_delivery``
+findes i skemaet (``core/services/verified_delivery.py``); ellers meldes
+``measurable: False`` med de rå input (pris, run-antal, median-varighed).
 """
 from __future__ import annotations
 
@@ -236,48 +235,72 @@ def _median(values: list[float]) -> float | None:
     return round((ordered[mid - 1] + ordered[mid]) / 2.0, 1)
 
 
-def _cost_per_verified_delivery(conn, hours: int) -> dict[str, Any]:
-    """Rå input findes; selve markøren ``verified_delivery`` findes IKKE endnu.
+def _verified_marker_exists(conn) -> bool:
+    """Markøren findes kun hvis begge kolonner faktisk er i skemaet."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(visible_runs)")}
+    return {"verified_delivery", "verification_basis"} <= cols
 
-    Definitionen af «verificeret leverance» ligger i fase 1 og implementeres i
-    fase 5. At rapportere et tal uden markøren ville være et gæt, så fladen
-    melder ``measurable: False`` og lægger de to rå størrelser ved.
+
+def _cost_per_verified_delivery(conn, hours: int) -> dict[str, Any]:
+    """Pris og tid pr. verificeret leverance (fase 5).
+
+    Findes ``visible_runs.verified_delivery`` (se ``verified_delivery.py``), er
+    tallet målbart: ``cost_usd_per_verified`` = ALT forbrug i vinduet / antal
+    verificerede runs (ikke-verificerede runs' forbrug er netop prisen for at nå
+    en leverance), og ``median_duration_ms_per_verified`` over de verificerede
+    runs. Findes markøren ikke i skemaet, meldes ``measurable: False``.
     """
     cost = conn.execute(
         "SELECT COALESCE(SUM(cost_usd),0.0), COUNT(*) FROM costs "
         "WHERE julianday(created_at) >= julianday('now', ?)",
         (_window(hours),),
     ).fetchone()
+    marker = _verified_marker_exists(conn)
     durations: list[float] = []
+    verified_durations: list[float] = []
     try:
         from datetime import datetime
 
+        sel = "verified_delivery" if marker else "0"
         rows = conn.execute(
-            "SELECT started_at, finished_at FROM visible_runs "
+            f"SELECT started_at, finished_at, {sel} FROM visible_runs "
             "WHERE status != 'running' AND started_at IS NOT NULL AND started_at != '' "
             "  AND julianday(finished_at) >= julianday('now', ?)",
             (_window(hours),),
         ).fetchall()
-        for started, finished in rows:
+        for started, finished, verified in rows:
             try:
                 a = datetime.fromisoformat(str(started).replace("Z", "+00:00"))
                 b = datetime.fromisoformat(str(finished).replace("Z", "+00:00"))
                 ms = (b - a).total_seconds() * 1000.0
                 if ms >= 0:
                     durations.append(ms)
+                    if int(verified or 0) == 1:
+                        verified_durations.append(ms)
             except ValueError:
                 logger.debug("budget-awareness: fejl slugt")
                 continue
     except Exception as exc:  # noqa: BLE001 — fladen er rådgivning; en fejl må ikke vælte den
         logger.debug("budget-awareness: varighedsberegning fejlede: %s", exc)
-    return {
-        "measurable": False,
-        "reason": "verified_delivery findes ikke paa visible_runs (fase 5)",
-        "cost_usd": round(float(cost[0] or 0.0), 4),
+    total_cost = round(float(cost[0] or 0.0), 4)
+    out: dict[str, Any] = {
+        "cost_usd": total_cost,
         "cost_rows": int(cost[1] or 0),
         "runs": len(durations),
         "median_duration_ms": _median(durations),
     }
+    if not marker:
+        out["measurable"] = False
+        out["reason"] = "verified_delivery findes ikke paa visible_runs"
+        return out
+    n = len(verified_durations)
+    out["measurable"] = True
+    out["verified_runs"] = n
+    out["cost_usd_per_verified"] = round(total_cost / n, 4) if n else None
+    out["median_duration_ms_per_verified"] = _median(verified_durations)
+    if not n:
+        out["note"] = "ingen verificerede runs i vinduet — ingen pris pr. leverance"
+    return out
 
 
 def _safe(fn, *args: Any) -> dict[str, Any]:

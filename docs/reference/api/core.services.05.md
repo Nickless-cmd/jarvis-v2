@@ -499,23 +499,24 @@ _Centralen-flade: budget-awareness-målepunkter (fase 4)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_conn` | `()` | Læse-forbindelse med busy_timeout — uvicorn holder DB'en åben. | [src](../../../core/services/central_budget_awareness_surface.py#L56) |
-| function | `_window` | `(hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L65) |
-| function | `_model_rounds` | `(conn, hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L69) |
-| function | `_tool_calls` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L94) |
-| function | `_ptc_subcalls` | `(conn)` | Subkald identificeres som ``call_id`` = forældrekaldets id + ``-<seq>``. | [src](../../../core/services/central_budget_awareness_surface.py#L118) |
-| function | `_concurrency` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L138) |
-| function | `_cache_savings` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L157) |
-| function | `_failures` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L178) |
-| function | `_retries` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L191) |
-| function | `_budget_depletion` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L208) |
-| function | `_median` | `(values)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L229) |
-| function | `_cost_per_verified_delivery` | `(conn, hours)` | Rå input findes; selve markøren ``verified_delivery`` findes IKKE endnu. | [src](../../../core/services/central_budget_awareness_surface.py#L239) |
-| function | `_safe` | `(fn, *args)` | Ét målepunkt der fejler må ikke skjule de øvrige. | [src](../../../core/services/central_budget_awareness_surface.py#L283) |
-| function | `build_budget_awareness_surface` | `(*, window_hours=…)` | De ni målepunkter som én read-only projektion. Kaster aldrig. | [src](../../../core/services/central_budget_awareness_surface.py#L292) |
-| function | `_record_timeseries` | `(surface)` | Skriv målepunkterne til Centralens tidsserie (cluster ``budget``). | [src](../../../core/services/central_budget_awareness_surface.py#L342) |
-| function | `_run_producer` | `(**_)` | Cadence-producer: mål og læg målepunkterne i tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L369) |
-| function | `register_budget_awareness_producer` | `()` | Registrér den ~5-min cadence-producer der fodrer tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L379) |
+| function | `_conn` | `()` | Læse-forbindelse med busy_timeout — uvicorn holder DB'en åben. | [src](../../../core/services/central_budget_awareness_surface.py#L55) |
+| function | `_window` | `(hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L64) |
+| function | `_model_rounds` | `(conn, hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L68) |
+| function | `_tool_calls` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L93) |
+| function | `_ptc_subcalls` | `(conn)` | Subkald identificeres som ``call_id`` = forældrekaldets id + ``-<seq>``. | [src](../../../core/services/central_budget_awareness_surface.py#L117) |
+| function | `_concurrency` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L137) |
+| function | `_cache_savings` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L156) |
+| function | `_failures` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L177) |
+| function | `_retries` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L190) |
+| function | `_budget_depletion` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L207) |
+| function | `_median` | `(values)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L228) |
+| function | `_verified_marker_exists` | `(conn)` | Markøren findes kun hvis begge kolonner faktisk er i skemaet. | [src](../../../core/services/central_budget_awareness_surface.py#L238) |
+| function | `_cost_per_verified_delivery` | `(conn, hours)` | Pris og tid pr. verificeret leverance (fase 5). | [src](../../../core/services/central_budget_awareness_surface.py#L244) |
+| function | `_safe` | `(fn, *args)` | Ét målepunkt der fejler må ikke skjule de øvrige. | [src](../../../core/services/central_budget_awareness_surface.py#L306) |
+| function | `build_budget_awareness_surface` | `(*, window_hours=…)` | De ni målepunkter som én read-only projektion. Kaster aldrig. | [src](../../../core/services/central_budget_awareness_surface.py#L315) |
+| function | `_record_timeseries` | `(surface)` | Skriv målepunkterne til Centralens tidsserie (cluster ``budget``). | [src](../../../core/services/central_budget_awareness_surface.py#L365) |
+| function | `_run_producer` | `(**_)` | Cadence-producer: mål og læg målepunkterne i tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L392) |
+| function | `register_budget_awareness_producer` | `()` | Registrér den ~5-min cadence-producer der fodrer tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L402) |
 
 ## `core/services/central_cadence_conductor.py`
 _DIASTOLE — det følte åndedræt (LivingNeuron-council, 4. jul)._

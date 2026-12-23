@@ -765,7 +765,22 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
         from core.identity.workspace_context import bind_context_if_unset
         _ejer = owner_user_id()
         if _ejer:
-            _ejer_token = bind_context_if_unset(user_id=_ejer)
+            # Session-id og rolle bindes sammen med ejeren (23/12-2026): uden
+            # dem kunne en system-silo som `auto-heartbeat-*` ikke laese sin
+            # egen indbakke — `capture_authenticated_scope` kraever bade et
+            # session-scope OG en autentificeret rolle. Wakeup-flowet satte
+            # dem allerede (`inbox_idle_waker`); heartbeat gjorde ikke.
+            _rolle = ""
+            try:
+                from core.runtime import db as _db
+                from core.services.inbox_binding import canonical_owner
+                _principal = _db.get_user_row(canonical_owner(_ejer))
+                _rolle = str((_principal or {}).get("role") or "")
+            except Exception:
+                _rolle = ""
+            _ejer_token = bind_context_if_unset(
+                user_id=_ejer, session_id=resolved_session, role=_rolle,
+            )
     except Exception:
         logger.warning("autonomt run: kunne ikke binde ejeren — turen bliver "
                        "usynlig i sessionslisten", exc_info=True)

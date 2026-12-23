@@ -1,6 +1,24 @@
 """Creation of named autonomous chat sessions."""
 from datetime import UTC, datetime
 
+def _system_silo_ejer(session_id: str) -> str:
+    """Kanonisk ejer for en system-silo — '' for alle andre.
+
+    En silo (`auto-*`, `dreaming-*`, `autonomous-*`) er ikke et sted et menneske
+    sidder; der findes ingen anden ejer at hente end den kanoniske. Samme
+    praecedens som `agent_contract_tools._system_silo_ejer`.
+    """
+    try:
+        from core.services.autonomous_sessions import is_system_session
+        if not is_system_session(session_id):
+            return ""
+        from core.identity.owner_resolver import owner_user_id
+        from core.services.inbox_binding import canonical_owner
+        return canonical_owner(str(owner_user_id() or ""))
+    except Exception:  # import/resolver-fejl maa ikke vaelte oprettelsen
+        return ""
+
+
 def get_or_create_named_session(session_id: str, title: str) -> str:
     """Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny).
 
@@ -12,16 +30,21 @@ def get_or_create_named_session(session_id: str, title: str) -> str:
     from core.services import chat_sessions as facade
     now = datetime.now(UTC).isoformat()
     normalized_title = facade._normalize_title(title) or "Autonomous"
+    # System-siloen stemples med den kanoniske ejer (23/12-2026). Uden stemplet
+    # var `owner_user_id` tom, og `inbox_binding._session_scope` afviste den —
+    # heartbeat-sessionen kunne ikke laese sin egen indbakke.
+    owner = _system_silo_ejer(session_id)
     try:
         with facade.connect() as conn:
             _ensure_chat_session_workspace_columns(conn)
+            facade._sikr_flag_kolonner(conn)
             conn.execute(
                 """
                 INSERT INTO chat_sessions
-                    (session_id, title, created_at, updated_at)
-                SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE session_id=?)
+                    (session_id, title, created_at, updated_at, owner_user_id)
+                SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE session_id=?)
                 """,
-                (session_id, normalized_title, now, now, session_id),
+                (session_id, normalized_title, now, now, owner, session_id),
             )
     except Exception:
         pass

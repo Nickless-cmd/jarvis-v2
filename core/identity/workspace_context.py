@@ -256,10 +256,19 @@ def bind_context_if_unset(
     workspace_name: str = "bjorn",
     user_id: str = "",
     user_display_name: str = "",
+    role: str = "",
+    session_id: str = "",
 ) -> contextvars.Token | None:
     """Bind context only if still on default — useful for late-binding
     without overwriting explicit scopes. Returns Token if binding happened
-    (caller must reset), else None."""
+    (caller must reset), else None.
+
+    `role` og `session_id` bindes sammen med ejeren (23/12-2026): uden dem
+    kunne en system-silo som `auto-heartbeat-*` ikke læse sin egen indbakke —
+    `capture_authenticated_scope` kræver både et session-scope og en
+    autentificeret rolle. Wakeup-flowet satte dem allerede; heartbeat gjorde
+    ikke, og derfor svarede `inbox()` `missing_scope` for den.
+    """
     current = _current_state.get()
     if current.workspace_name != "bjorn" or current.user_id:
         return None
@@ -267,6 +276,8 @@ def bind_context_if_unset(
         workspace_name=workspace_name,
         user_id=user_id,
         user_display_name=user_display_name,
+        role=role,
+        session_id=session_id,
     )
 
 

@@ -287,7 +287,7 @@ _Workspace Context — thread-local/async-safe current-user binding._
 | function | `privacy_scoped_user_id` | `()` | user_id til PRIVATLIVS-scopede data-læsninger (session-søgning, chat-historik). | [src](../../../core/identity/workspace_context.py#L190) |
 | function | `reset_context` | `(token)` | — | [src](../../../core/identity/workspace_context.py#L202) |
 | function | `user_context` | `(*, discord_id=…, workspace_override=…, user_display_name_override=…)` | Set workspace context for the duration of a block. | [src](../../../core/identity/workspace_context.py#L207) |
-| function | `bind_context_if_unset` | `(*, workspace_name=…, user_id=…, user_display_name=…)` | Bind context only if still on default — useful for late-binding | [src](../../../core/identity/workspace_context.py#L254) |
-| function | `current_role` | `()` | Return current bearer-token role ("owner"|"member"|"guest"|""). | [src](../../../core/identity/workspace_context.py#L273) |
-| function | `current_channel` | `()` | Return the transport channel the current request came in on. | [src](../../../core/identity/workspace_context.py#L280) |
+| function | `bind_context_if_unset` | `(*, workspace_name=…, user_id=…, user_display_name=…, role=…, session_id=…)` | Bind context only if still on default — useful for late-binding | [src](../../../core/identity/workspace_context.py#L254) |
+| function | `current_role` | `()` | Return current bearer-token role ("owner"|"member"|"guest"|""). | [src](../../../core/identity/workspace_context.py#L284) |
+| function | `current_channel` | `()` | Return the transport channel the current request came in on. | [src](../../../core/identity/workspace_context.py#L291) |
 

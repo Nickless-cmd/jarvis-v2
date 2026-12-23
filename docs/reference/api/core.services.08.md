@@ -435,7 +435,8 @@ _Creation of named autonomous chat sessions._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `get_or_create_named_session` | `(session_id, title)` | Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny). | [src](../../../core/services/chat_named_session.py#L4) |
+| function | `_system_silo_ejer` | `(session_id)` | Kanonisk ejer for en system-silo — '' for alle andre. | [src](../../../core/services/chat_named_session.py#L4) |
+| function | `get_or_create_named_session` | `(session_id, title)` | Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny). | [src](../../../core/services/chat_named_session.py#L22) |
 
 ## `core/services/chat_question_policy.py`
 _Chat Mode B+: ÉT spørgeregelsæt._

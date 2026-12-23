@@ -348,17 +348,18 @@ def test_bootstrap_registers_known_producers(isolated_runtime) -> None:
     names = [p["name"] for p in state["producers"]]
     assert "brain_continuity" in names
     assert "sleep_consolidation" in names
-    assert "witness_daemon" in names
     assert "inner_voice_daemon" in names
     assert "emergent_signal_daemon" in names
     assert "dream_articulation" in names
     assert "prompt_evolution_runtime" in names
+    # witness_daemon er fjernet 23/12-2026: dens indgangsbetingelse kunne
+    # aldrig opfyldes (0 recurrence-rækker, 0 settled reflection).
+    assert "witness_daemon" not in names
 
     # Verify priority ordering
     priorities = {p["name"]: p["priority"] for p in state["producers"]}
     assert priorities["brain_continuity"] < priorities["sleep_consolidation"]
-    assert priorities["sleep_consolidation"] < priorities["witness_daemon"]
-    assert priorities["witness_daemon"] < priorities["inner_voice_daemon"]
+    assert priorities["sleep_consolidation"] < priorities["inner_voice_daemon"]
     assert priorities["inner_voice_daemon"] < priorities["emergent_signal_daemon"]
     assert priorities["emergent_signal_daemon"] < priorities["dream_articulation"]
     assert priorities["dream_articulation"] < priorities["prompt_evolution_runtime"]

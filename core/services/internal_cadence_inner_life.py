@@ -39,21 +39,13 @@ def register_inner_life_producers(register_producer: Callable[[ProducerSpec], No
         depends_on=["brain_continuity"],
     ))
 
-    # Witness daemon
-    def _run_witness(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
-        from core.services.witness_signal_tracking import (
-            run_witness_daemon,
-        )
-        return run_witness_daemon(trigger=trigger, last_visible_at=last_visible_at)
-
-    register_producer(ProducerSpec(
-        name="witness_daemon",
-        cooldown_minutes=5,
-        visible_grace_minutes=1,
-        run_fn=_run_witness,
-        priority=5,
-        depends_on=["brain_continuity"],
-    ))
+    # Witness daemon er fjernet fra cadence-registret 23/12-2026. Dens
+    # indgangsbetingelse (witness_signal_tracking._extract_witness_candidates)
+    # kræver en `softening` temporal recurrence OG en `settled` reflection i
+    # SAMME domæne. Målt 23/12: runtime_temporal_recurrence_signals = 0 rækker
+    # (tom med vilje — fælles domæne-dimension findes ikke), og
+    # runtime_reflection_signals har 0 `settled` (140 active, 45 stale,
+    # 2 superseded). Daemonen kunne derfor aldrig producere noget.
 
     # Inner voice daemon
     def _run_inner_voice(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
@@ -76,7 +68,7 @@ def register_inner_life_producers(register_producer: Callable[[ProducerSpec], No
         visible_grace_minutes=2,
         run_fn=_run_inner_voice,
         priority=10,
-        depends_on=["witness_daemon"],
+        depends_on=["brain_continuity"],
     ))
 
     # Emergent inner signal daemon
@@ -96,7 +88,7 @@ def register_inner_life_producers(register_producer: Callable[[ProducerSpec], No
         visible_grace_minutes=2,
         run_fn=_run_emergent_signals,
         priority=12,
-        depends_on=["witness_daemon"],
+        depends_on=["brain_continuity"],
     ))
 
     def _run_dream_articulation(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:

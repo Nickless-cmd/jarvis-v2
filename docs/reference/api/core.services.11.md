@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/conversation_rhythm.py`
+_Conversation Rhythm — tracks conversation signature patterns._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `classify_conversation` | `(*, turn_count, correction_count, avg_message_length, duration_minutes, outcome_status)` | Classify the conversation rhythm pattern. | [src](../../../core/services/conversation_rhythm.py#L20) |
+| function | `track_conversation_rhythm` | `(*, run_id, session_id=…, turn_count=…, correction_count=…, avg_message_length=…, duration_minutes=…, outcome_status=…)` | Track and classify the conversation rhythm. | [src](../../../core/services/conversation_rhythm.py#L40) |
+| function | `build_conversation_rhythm_surface` | `()` | — | [src](../../../core/services/conversation_rhythm.py#L74) |
+
 ## `core/services/conversation_topics.py`
 _Conversation-continuity topics, deliberately separate from world truth._
 
@@ -598,18 +607,4 @@ _Dagbøger som rigtige brain-poster._
 | function | `_datoer` | `(spec)` | «YYYY-MM-DD» eller «YYYY-MM-DD..YYYY-MM-DD» → datoer. ValueError med en grund. | [src](../../../core/services/daily_journal_entry.py#L115) |
 | function | `_uddrag` | `(content)` | Dagbogens indhold uden de to meta-linjer foran; det er dét der fortæller dagen. | [src](../../../core/services/daily_journal_entry.py#L131) |
 | function | `find_journals` | `(spec, *, ceiling)` | Dagbøgerne for en dato eller et interval. Arkiverede tælles med; `ceiling` er | [src](../../../core/services/daily_journal_entry.py#L139) |
-
-## `core/services/dark_edge_reachability.py`
-_Transitiv nåelighed til cartographer-dark-edge-kriteriet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_module_name` | `(path, repo_root)` | — | [src](../../../core/services/dark_edge_reachability.py#L41) |
-| function | `parse_imports` | `(tree, module, known, *, is_package=…)` | Alle kendte moduler et AST importerer (også lazy imports inde i funktioner og | [src](../../../core/services/dark_edge_reachability.py#L48) |
-| function | `has_route_decorator` | `(tree)` | — | [src](../../../core/services/dark_edge_reachability.py#L81) |
-| function | `ops_service_modules` | `(tree, known)` | Moduler nævnt i `service="modul.funktion"` (ops-registry). | [src](../../../core/services/dark_edge_reachability.py#L96) |
-| function | `daemon_registry_modules` | `(tree, known)` | — | [src](../../../core/services/dark_edge_reachability.py#L109) |
-| function | `classify_reachability` | `(graph, roots, *, event_publishers=…, event_readers=…)` | Ren funktion: mængden af moduler nåelige fra `roots` via `graph` (modul→importerede). | [src](../../../core/services/dark_edge_reachability.py#L123) |
-| function | `classify_dark_candidates` | `(candidates, reached, *, pkg=…)` | Del kandidater (ingen lokal surface + indflydelse) i de tre klasser. | [src](../../../core/services/dark_edge_reachability.py#L156) |
-| function | `build_repo_reachability` | `(repo_root)` | IO-skal: parse repoet, find rødder, returnér {'reached': set, 'roots': set}. | [src](../../../core/services/dark_edge_reachability.py#L171) |
 

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/internal_cadence_matrix.py`
+_Matrix-themed cadence producers (split from internal_cadence.py)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_matrix_producers` | `(register_producer)` | Register the Matrix-themed producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_matrix.py#L18) |
+
 ## `core/services/internal_opposition_signal_tracking.py`
 _Internal-opposition signal tracking — migrated onto signal_tracking_framework._
 
@@ -643,15 +650,4 @@ _Inbox-adapter for `living_executive`-impulsvækninger._
 | function | `build_occurrence` | `(impuls_id, tekst, opgave_id=…)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L21) |
 | function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L25) |
 | function | `wake_gate` | `(auth)` | — | [src](../../../core/services/living_executive_inbox_adapter.py#L44) |
-
-## `core/services/living_heartbeat_cycle.py`
-_Living Heartbeat Cycle — Jarvis' inner life rhythm._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `determine_life_phase` | `(*, hour=…)` | Determine current life phase based on time of day. | [src](../../../core/services/living_heartbeat_cycle.py#L110) |
-| function | `_should_enter_play_mode` | `()` | Return True when internal state calls for unstructured exploration. | [src](../../../core/services/living_heartbeat_cycle.py#L155) |
-| function | `format_life_phase_for_prompt` | `(phase)` | Format life phase info for heartbeat prompt injection. | [src](../../../core/services/living_heartbeat_cycle.py#L175) |
-| function | `build_living_heartbeat_cycle_surface` | `()` | MC surface for living heartbeat cycle. | [src](../../../core/services/living_heartbeat_cycle.py#L192) |
-| function | `_emit_living_heartbeat_cycle_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/living_heartbeat_cycle.py#L203) |
 

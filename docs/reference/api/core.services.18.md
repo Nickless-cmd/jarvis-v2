@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/hardware_body.py`
+_Hardware body — collects CPU/GPU/RAM/VRAM/disk/temp signals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `get_hardware_state` | `()` | Return current hardware state. Cached for 30s. Never raises. | [src](../../../core/services/hardware_body.py#L22) |
+| function | `_collect` | `()` | — | [src](../../../core/services/hardware_body.py#L34) |
+| function | `_somatic_overlay` | `(state)` | — | [src](../../../core/services/hardware_body.py#L98) |
+| function | `_compute_pressure` | `(state)` | Compute overall pressure: low / medium / high / critical. | [src](../../../core/services/hardware_body.py#L121) |
+| function | `_derive_energy_budget` | `(energy_level, drain_score, pressure)` | — | [src](../../../core/services/hardware_body.py#L172) |
+| function | `_derive_circadian_preference` | `(clock_phase)` | — | [src](../../../core/services/hardware_body.py#L189) |
+| function | `_derive_wake_state` | `(clock_phase, energy_level)` | — | [src](../../../core/services/hardware_body.py#L195) |
+| function | `build_hardware_body_surface` | `()` | — | [src](../../../core/services/hardware_body.py#L204) |
+| function | `run_hardware_body_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: Jarvis mærker sin egen krop (rådets #1 — "start med kroppen"). | [src](../../../core/services/hardware_body.py#L213) |
+| function | `register_hardware_body_producer` | `()` | Registrér krop-sansningen som cadence-producer (~hvert 60s — hardware ændrer sig | [src](../../../core/services/hardware_body.py#L270) |
+| function | `_emit_body_event` | `(metric, value)` | — | [src](../../../core/services/hardware_body.py#L283) |
+
 ## `core/services/harness_profile.py`
 _HarnessProfile — versionsstyret capability-lag pr. provider+model (MN-003)._
 
@@ -625,15 +642,4 @@ _Use existing effect classification equally across inbox mutation transports._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `applicable_mutation` | `(name, arguments)` | — | [src](../../../core/services/inbox_gate_effect.py#L7) |
-
-## `core/services/inbox_identity.py`
-_Ejer-identitet for indbakken: ÉN autoritativ vej, fail-closed, og en reviewet migrering af legacy-rækker._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ryd_cache` | `()` | — | [src](../../../core/services/inbox_identity.py#L42) |
-| function | `kanonisk_ejer_cachet` | `(token)` | Som ``kanonisk_ejer`` men må svare fra den korte cache. KUN til visning/orientering — aldrig til en | [src](../../../core/services/inbox_identity.py#L47) |
-| function | `kanonisk_ejer` | `(token, *, frisk=…)` | Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``. | [src](../../../core/services/inbox_identity.py#L53) |
-| function | `verificerede_aliaser` | `(kanonisk)` | Kanonisk id + de aliaser der slaar TILBAGE til det. Et alias der ikke gor det droppes (tvetydigt/uverificeret). | [src](../../../core/services/inbox_identity.py#L79) |
-| function | `er_samme_ejer` | `(a, b)` | Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk. | [src](../../../core/services/inbox_identity.py#L96) |
 

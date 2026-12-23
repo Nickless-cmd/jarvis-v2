@@ -495,6 +495,17 @@ def _age_hours(made_at: str) -> float | None:
     return (datetime.now(UTC) - made).total_seconds() / 3600.0
 
 
+def _window_scores(metric: str, start: datetime, end: datetime) -> list[float]:
+    """Måle-vinduets observationer for en metric (default: tick-kvalitet)."""
+    if metric == "budget.rounds_per_run":
+        try:
+            from core.services.budget_experience_bridge import rounds_per_run_samples
+            return rounds_per_run_samples(start, end)
+        except Exception:  # uden budget-kilde er vinduet tomt → 'insufficient', ikke en dom
+            return []
+    return list(_tick_scores_in_window(start, end))
+
+
 def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]]:
     """Afgør én v2-records skæbne: pending | scored | insufficient | void."""
     made = _parse_iso(p.get("made_at"))
@@ -511,7 +522,7 @@ def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]
     if now < end:
         return "pending", {}
 
-    scores = _tick_scores_in_window(made, end)
+    scores = _window_scores(str(p.get("metric") or ""), made, end)
     if len(scores) < _PRED_MIN_SAMPLES:
         return "insufficient", {"n_window": len(scores)}
 

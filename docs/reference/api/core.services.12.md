@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dark_edge_reachability.py`
+_Transitiv nåelighed til cartographer-dark-edge-kriteriet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_module_name` | `(path, repo_root)` | — | [src](../../../core/services/dark_edge_reachability.py#L41) |
+| function | `parse_imports` | `(tree, module, known, *, is_package=…)` | Alle kendte moduler et AST importerer (også lazy imports inde i funktioner og | [src](../../../core/services/dark_edge_reachability.py#L48) |
+| function | `has_route_decorator` | `(tree)` | — | [src](../../../core/services/dark_edge_reachability.py#L81) |
+| function | `ops_service_modules` | `(tree, known)` | Moduler nævnt i `service="modul.funktion"` (ops-registry). | [src](../../../core/services/dark_edge_reachability.py#L96) |
+| function | `daemon_registry_modules` | `(tree, known)` | — | [src](../../../core/services/dark_edge_reachability.py#L109) |
+| function | `classify_reachability` | `(graph, roots, *, event_publishers=…, event_readers=…)` | Ren funktion: mængden af moduler nåelige fra `roots` via `graph` (modul→importerede). | [src](../../../core/services/dark_edge_reachability.py#L123) |
+| function | `classify_dark_candidates` | `(candidates, reached, *, pkg=…)` | Del kandidater (ingen lokal surface + indflydelse) i de tre klasser. | [src](../../../core/services/dark_edge_reachability.py#L156) |
+| function | `build_repo_reachability` | `(repo_root)` | IO-skal: parse repoet, find rødder, returnér {'reached': set, 'roots': set}. | [src](../../../core/services/dark_edge_reachability.py#L171) |
+
 ## `core/services/data_erasure.py`
 _GDPR Art. 17 (ret til at blive glemt) — orkestrering._
 
@@ -592,24 +606,4 @@ _QR-device-pairing (mobile companion ↔ desktop). Kort-levende engangs-koder._
 | class | `TotpFejl` | `` | Parring afvist: ingen totrinsbekræftelse sat op, forkert kode eller for mange forsøg. | [src](../../../core/services/device_pairing.py#L105) |
 | method | `TotpFejl.__init__` | `(self, besked, kode)` | — | [src](../../../core/services/device_pairing.py#L108) |
 | function | `kraev_totp` | `(user_id, kode)` | Codex kræver MFA for at forbinde en enhed; vi kræver brugerens TOTP. | [src](../../../core/services/device_pairing.py#L113) |
-
-## `core/services/device_presence.py`
-_Device-presence pr. bruger. Lever i hukommelsen — og OVERLEVER en genstart._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DeviceState` | `` | — | [src](../../../core/services/device_presence.py#L63) |
-| function | `is_known_fallback_location` | `(lat, lon)` | — | [src](../../../core/services/device_presence.py#L89) |
-| function | `_gem` | `(*, tving=…)` | Skriv et snapshot med vægurstid. Self-safe — må aldrig vælte et ping. | [src](../../../core/services/device_presence.py#L93) |
-| function | `_indlaes` | `()` | Genskab tilstanden fra disken ved import. Forældede poster droppes. | [src](../../../core/services/device_presence.py#L122) |
-| function | `reset` | `()` | Kun til tests. | [src](../../../core/services/device_presence.py#L159) |
-| function | `record_ping` | `(user_id, device_key, platform, *, foreground, awake, network, interaction=…, location=…, push_token=…, device_name=…, active_session_id=…, battery_saver=…)` | — | [src](../../../core/services/device_presence.py#L166) |
-| function | `_sanitize_location` | `(location)` | Validér og normalisér en indkommen lokation. Returnerer None ved ugyldigt. | [src](../../../core/services/device_presence.py#L228) |
-| class | `RankedDevice` | `` | — | [src](../../../core/services/device_presence.py#L248) |
-| function | `_recency_weight` | `(now, last_interaction_at)` | — | [src](../../../core/services/device_presence.py#L260) |
-| function | `rank` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L267) |
-| function | `prune` | `(user_id=…)` | — | [src](../../../core/services/device_presence.py#L340) |
-| function | `summary` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L353) |
-| function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L395) |
-| function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L415) |
 

@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dream_motif_daemon.py`
+_Dream Motif daemon — periodisk clustering af tankestrøm-fragmenter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_dream_motif_daemon` | `()` | Run weekly dream motif clustering. Writes dream_language.md if motifs found. | [src](../../../core/services/dream_motif_daemon.py#L40) |
+| function | `_load_recent_fragments` | `()` | Load thought-stream fragments from the last 30 days via private_brain_records. | [src](../../../core/services/dream_motif_daemon.py#L78) |
+| function | `_extract_motifs` | `(fragments)` | Simple word-frequency motif extraction across all fragments. | [src](../../../core/services/dream_motif_daemon.py#L96) |
+| function | `_name_motifs_via_llm` | `(motifs, fragments)` | Use LLM to give each recurring word/theme a poetic name and brief description. | [src](../../../core/services/dream_motif_daemon.py#L110) |
+| function | `_write_dream_language_file` | `(motifs, now, fragment_count)` | Write dream_language.md to workspace. Never injected into prompts — read on demand. | [src](../../../core/services/dream_motif_daemon.py#L155) |
+| function | `build_dream_motif_surface` | `()` | — | [src](../../../core/services/dream_motif_daemon.py#L187) |
+| function | `_state` | `()` | — | [src](../../../core/services/dream_motif_daemon.py#L197) |
+| function | `_parse_iso` | `(s)` | — | [src](../../../core/services/dream_motif_daemon.py#L205) |
+
 ## `core/services/dream_session_lessons.py`
 _Drømme-sessionerne skal blive til læring._
 
@@ -639,17 +653,4 @@ _Levende execution-budget — Fase 4._
 | function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1362) |
 | function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1389) |
 | function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1455) |
-
-## `core/services/execution_budget_projection.py`
-_ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `awareness_enabled` | `()` | True kun ved eksplicit tilvalg ('on'/'1'/'true'/'yes'). Default OFF. | [src](../../../core/services/execution_budget_projection.py#L44) |
-| function | `_round_key_for` | `(run_id, round_index)` | Ledgerens runde-nøgle for den runde noten sendes i. | [src](../../../core/services/execution_budget_projection.py#L61) |
-| function | `build_projection` | `(*, run_id, round_key, round_index, max_rounds)` | Ét read-only snapshot mellem modelrunder. Kaster aldrig — fejl giver tomme felter. | [src](../../../core/services/execution_budget_projection.py#L72) |
-| function | `_knap` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L127) |
-| function | `format_note` | `(proj)` | Kompakt, dansk note — én linje tal, og knapheds-politikken kun når det gælder. | [src](../../../core/services/execution_budget_projection.py#L134) |
-| function | `_signatur` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L153) |
-| function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
 

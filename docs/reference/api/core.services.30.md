@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_dispatch.py`
+_Deterministic execution-path routing for queued Routine occurrences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RouteOutcome` | `` | — | [src](../../../core/services/routine_dispatch.py#L23) |
+| function | `_classification` | `(row)` | — | [src](../../../core/services/routine_dispatch.py#L29) |
+| function | `runtime_presence` | `(session_id)` | Return idle/busy/unknown from shared runtime truth and cooldown state. | [src](../../../core/services/routine_dispatch.py#L35) |
+| function | `_note_activation` | `(run_id, state, reason_code, context)` | — | [src](../../../core/services/routine_dispatch.py#L62) |
+| function | `_wait` | `(run_id, reason, *, state, reason_code, context=…)` | — | [src](../../../core/services/routine_dispatch.py#L75) |
+| function | `_context` | `(row, generation)` | — | [src](../../../core/services/routine_dispatch.py#L82) |
+| function | `_activation_state_for_reason` | `(reason)` | — | [src](../../../core/services/routine_dispatch.py#L88) |
+| function | `_route_system_owner` | `(runner, *, run_id, metadata, private, owner)` | — | [src](../../../core/services/routine_dispatch.py#L96) |
+| function | `_route_user_background` | `(runner, *, run_id, metadata, private, owner)` | Kør en user_private baggrundsrutine isoleret — samme adfærd som før rev3. | [src](../../../core/services/routine_dispatch.py#L139) |
+| function | `_register_booked_occurrence` | `(private, *, routine_id, auth)` | — | [src](../../../core/services/routine_dispatch.py#L183) |
+| function | `route_next` | `(runner, *, exclude=…)` | Route one occurrence via verified exact home or authorized system runner. | [src](../../../core/services/routine_dispatch.py#L245) |
+
 ## `core/services/routine_identity.py`
 _Canonical, fail-closed identity resolution for Routine entry points._
 
@@ -721,14 +738,4 @@ _Cognitive conductor — Jarvis' bounded mental state assembler._
 | function | `_signal_weight` | `(signal_stats, signal)` | — | [src](../../../core/services/runtime_decision_engine.py#L546) |
 | function | `_candidate_is_repo_focused` | `(candidate)` | — | [src](../../../core/services/runtime_decision_engine.py#L551) |
 | function | `_candidate_learning_domain` | `(candidate)` | — | [src](../../../core/services/runtime_decision_engine.py#L562) |
-
-## `core/services/runtime_flows.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `create_flow` | `(*, task_id, current_step=…, step_state=…, plan=…, next_action=…)` | — | [src](../../../core/services/runtime_flows.py#L13) |
-| function | `get_flow` | `(flow_id)` | — | [src](../../../core/services/runtime_flows.py#L41) |
-| function | `list_flows` | `(*, status=…, task_id=…, limit=…)` | — | [src](../../../core/services/runtime_flows.py#L48) |
-| function | `update_flow` | `(flow_id, *, status=…, current_step=…, step_state=…, plan=…, next_action=…, last_error=…, attempt_count=…)` | — | [src](../../../core/services/runtime_flows.py#L68) |
-| function | `_decode_flow` | `(flow)` | — | [src](../../../core/services/runtime_flows.py#L103) |
 

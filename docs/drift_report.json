@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T15:04:21.235556+00:00",
+  "generated_at": "2026-12-23T15:07:46.841782+00:00",
   "hard": [],
   "soft": [
     {
@@ -49,11 +49,23 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "CoreFoundation"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "PIL"
     },
     {
       "kind": "requirement_missing",
       "module": "PyQt5"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "Quartz"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "TestMac"
     },
     {
       "kind": "requirement_missing",
@@ -73,7 +85,15 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "badge"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "binance"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "biplist"
     },
     {
       "kind": "requirement_missing",
@@ -82,6 +102,10 @@
     {
       "kind": "requirement_missing",
       "module": "central_cli"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "colors"
     },
     {
       "kind": "requirement_missing",
@@ -106,6 +130,10 @@
     {
       "kind": "requirement_missing",
       "module": "dotenv"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "ds_store"
     },
     {
       "kind": "requirement_missing",
@@ -145,6 +173,10 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "gyp"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "icalendar"
     },
     {
@@ -165,6 +197,10 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "mac_alias"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "markdown_it"
     },
     {
@@ -181,7 +217,19 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "parse_tfm"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "pkg_resources"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "pptx"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "pretty_vcproj"
     },
     {
       "kind": "requirement_missing",
@@ -213,6 +261,10 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "urlparse"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "watchdog"
     },
     {
@@ -222,6 +274,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 52
+    "soft": 65
   }
 }

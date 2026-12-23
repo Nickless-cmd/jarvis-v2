@@ -34,6 +34,18 @@ _Broadcast Daemon — detects emergent coherence across daemons (Experiment 3: G
 | function | `_fire_broadcast` | `(cluster, unique_sources, topic_cluster)` | Persist broadcast event and publish to eventbus. | [src](../../../core/services/broadcast_daemon.py#L169) |
 | function | `_compute_coherence` | `()` | workspace_coherence = broadcast events with 3+ sources / total events (rolling 24h). | [src](../../../core/services/broadcast_daemon.py#L199) |
 
+## `core/services/budget_experience_bridge.py`
+_Fase 6: bro fra budget-awareness-målingerne til erfaring og selvvurdering._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `rounds_per_run_samples` | `(start, end)` | Modelrunder pr. run for runs med runder i ``[start, end]`` (til scoring). | [src](../../../core/services/budget_experience_bridge.py#L33) |
+| function | `_record_prediction` | `(surface)` | — | [src](../../../core/services/budget_experience_bridge.py#L50) |
+| function | `_record_lesson` | `(surface)` | — | [src](../../../core/services/budget_experience_bridge.py#L80) |
+| function | `run_bridge` | `(surface=…)` | Kør broen. Flag OFF → intet. Kaster aldrig. | [src](../../../core/services/budget_experience_bridge.py#L103) |
+| function | `_run_producer` | `(**_)` | — | [src](../../../core/services/budget_experience_bridge.py#L129) |
+| function | `register_budget_experience_producer` | `()` | Registrér broen som cadence-producer (ingen ny daemon; flag OFF → no-op). | [src](../../../core/services/budget_experience_bridge.py#L133) |
+
 ## `core/services/cache_boundary_observer.py`
 _Cache-boundary drift observer (harness Part B, Mechanism A)._
 
@@ -628,20 +640,4 @@ _Continuity Healer — så Jarvis vågner som SIG, ikke som et fragment._
 | function | `build_continuity_surface` | `()` | Owner/self-view: fidelity + hvad der gik tabt + følt linje. Self-safe. | [src](../../../core/services/central_continuity_healer.py#L329) |
 | function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_continuity_healer.py#L398) |
 | function | `run_continuity_healer` | `(*, trigger=…, last_visible_at=…)` | Cadence: mål fidelity → hel hvis noget gik tabt (frisk reboot) → ellers fæst et frisk snapshot. | [src](../../../core/services/central_continuity_healer.py#L411) |
-
-## `core/services/central_convene_judge.py`
-_core/services/central_convene_judge.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reset_reference` | `()` | Glem dommerens forrige aflæsning, så næste kald etablerer en ny reference. | [src](../../../core/services/central_convene_judge.py#L62) |
-| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_convene_judge.py#L76) |
-| function | `current_mode` | `()` | off | shadow — `on` er ikke laengere en tilstand der findes. | [src](../../../core/services/central_convene_judge.py#L85) |
-| function | `_alder_vaegt` | `(tidsstempel, vindue_timer=…)` | Niveau 1.0 for en frisk post, faldende lineært til 0.0 over vinduet. | [src](../../../core/services/central_convene_judge.py#L113) |
-| function | `_movement_from_signal` | `(name, surface)` | Normalise ONE signal surface to a 0..1 'how much is this moving' reading. | [src](../../../core/services/central_convene_judge.py#L145) |
-| function | `_read_flowing_values` | `(surfaces)` | Read the flowing values: signal movement + affective valence + agenda hint. | [src](../../../core/services/central_convene_judge.py#L178) |
-| function | `_mood_to_valence` | `(mood)` | Map a coarse mood word to a signed valence in [-1, 1]. Unknown → 0. | [src](../../../core/services/central_convene_judge.py#L299) |
-| function | `_derive_topic_hint` | `(movement, latest_wonder, agenda_hint, mood)` | Build a short subject hint from what is actually moving — fed to derive_topic. | [src](../../../core/services/central_convene_judge.py#L315) |
-| function | `_observe` | `(verdict, mode)` | — | [src](../../../core/services/central_convene_judge.py#L337) |
-| function | `judge_convene` | `(*, surfaces, top_signals, score, score_override=…)` | Decide whether there is a real reason to convene the council now. | [src](../../../core/services/central_convene_judge.py#L355) |
 

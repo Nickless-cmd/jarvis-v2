@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_budget_projection.py`
+_ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `awareness_enabled` | `()` | True kun ved eksplicit tilvalg ('on'/'1'/'true'/'yes'). Default OFF. | [src](../../../core/services/execution_budget_projection.py#L44) |
+| function | `_round_key_for` | `(run_id, round_index)` | Ledgerens runde-nøgle for den runde noten sendes i. | [src](../../../core/services/execution_budget_projection.py#L61) |
+| function | `build_projection` | `(*, run_id, round_key, round_index, max_rounds)` | Ét read-only snapshot mellem modelrunder. Kaster aldrig — fejl giver tomme felter. | [src](../../../core/services/execution_budget_projection.py#L72) |
+| function | `_knap` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L127) |
+| function | `format_note` | `(proj)` | Kompakt, dansk note — én linje tal, og knapheds-politikken kun når det gælder. | [src](../../../core/services/execution_budget_projection.py#L134) |
+| function | `_signatur` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L153) |
+| function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
+
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
 
@@ -615,12 +628,4 @@ _Incident registration for UI guard changes._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/flade_guard_incidents.py#L9) |
-
-## `core/services/flade_html_authority.py`
-_Conservative native-surface policy for unavailable executable HTML._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L8) |
-| function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L35) |
 

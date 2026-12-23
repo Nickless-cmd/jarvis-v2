@@ -75,6 +75,13 @@ def register_central_wiring_producers() -> None:
     except Exception:  # bevidst tavs: cadence-bootstrap maa ikke vaelte hvis fladen mangler
         pass
 
+    # Fase 6: budget-målingerne → selvvurdering (prædiktion) og erfaring (lesson). Flag-styret.
+    try:
+        from core.services.budget_experience_bridge import register_budget_experience_producer
+        register_budget_experience_producer()
+    except Exception:  # bevidst tavs: cadence-bootstrap maa ikke vaelte hvis broen mangler
+        pass
+
     # Proaktivitets-broen: overflad Jarvis' indre spørgsmål/initiativer til Bjørn (governed,
     # presence-gated, kill-switch default ON). Self-safe.
     try:

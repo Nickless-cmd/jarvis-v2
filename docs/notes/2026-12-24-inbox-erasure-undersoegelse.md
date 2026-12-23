@@ -1,4 +1,6 @@
-# Erasure og `inbox_items.bruger_id` — undersøgelse (24/12-2026; sikkerhedsarbejde, IKKE implementeret)
+# Erasure og `inbox_items.bruger_id` — undersøgelse og rettelse (24-25/12-2026)
+
+**Status 25/12: IMPLEMENTERET** i `user_erasure_jobs` (tabel `user_erasure_aliases`, trigger-fence `erasure_inbox_items_{insert,update}_guard`, sletning kun på eksakte frosne id'er) og `data_erasure` (aliasmængden frosses før tombstone). Tests: `tests/test_inbox_erasure.py` (7; 7 af 7 mutationer dræbt). Udestår: backups (rotation), `scheduled_tasks.inbox_kilde_id`-pegepinde (ryddes af `user_id`-sweepet), og at «bjorn»-rækkerne (43) ikke er et alias og aldrig slettes af en brugers erasure.
 
 ## Fund
 1. **`inbox_items` rammes af ingen del af erasure-kæden.** `data_erasure._user_id_tables` sweeper kun tabeller med kolonnen `user_id`;
@@ -34,7 +36,7 @@
 * **Backups:** dokumentér at rotation er den eneste sletning i kopierne (retention-vindue angives i erasure-svaret); ingen aktiv backup-rewrite.
 * **Migrationsloggen** slettes allerede i samme transaktion (4bc38d75a).
 
-## Hvorfor ikke i denne omgang
+## Hvorfor det var et særskilt spor
 Ændringen rører erasure-kædens kerne (tombstone, DEK, trigger-fence), kræver en skemaændring på `user_erasure_jobs` og et tilbagerullelig
 deploy, og skal reviewes af sikkerhedsmæssigt eget spor. Den hænger ikke sammen med trin 1b's flag; den bør gennemføres FØR
 migrerings-apply, så migreringen ikke flytter rækker ind under et id som erasure endnu ikke kan finde.

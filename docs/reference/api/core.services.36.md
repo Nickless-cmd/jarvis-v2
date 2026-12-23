@@ -497,9 +497,10 @@ _Durable, fail-closed account erasure state for unresolved key provenance._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `block_for_unknown_keys` | `(user_id)` | — | [src](../../../core/services/user_erasure_jobs.py#L5) |
-| function | `account_blocked` | `(user_id)` | Fresh read of account tombstone and durable erasure job. | [src](../../../core/services/user_erasure_jobs.py#L26) |
-| function | `cleanup_explicit_owner_rows` | `(user_id)` | Remove two explicitly scoped stores, without attesting total erasure. | [src](../../../core/services/user_erasure_jobs.py#L47) |
+| function | `_inbox_fence` | `(conn)` | Fence mod producenter (``opret_eller_hent``, ``register_occurrence``, pause-reconciliation, migrering): ingen række kan | [src](../../../core/services/user_erasure_jobs.py#L9) |
+| function | `block_for_unknown_keys` | `(user_id, aliases=…)` | Tombstone + durabelt erasure-job. ``aliases`` er den VERIFICEREDE aliasmængde (kanonisk id + to-vejs-verificerede ekstern-id'er) | [src](../../../core/services/user_erasure_jobs.py#L28) |
+| function | `account_blocked` | `(user_id)` | Fresh read of account tombstone and durable erasure job. | [src](../../../core/services/user_erasure_jobs.py#L62) |
+| function | `cleanup_explicit_owner_rows` | `(user_id)` | Remove two explicitly scoped stores, without attesting total erasure. | [src](../../../core/services/user_erasure_jobs.py#L83) |
 
 ## `core/services/user_hensyn.py`
 _Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid._

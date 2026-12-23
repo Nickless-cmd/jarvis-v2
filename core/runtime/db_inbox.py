@@ -396,25 +396,32 @@ def opret_eller_hent(
         if _ejer is None:
             return {"status": "fejl", "error": "tvetydig_ejer: nøglen findes under flere aliaser for samme ejer"}
         bruger_id = _ejer
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO inbox_items (
-                bruger_id, kildetype, kilde_id, oprettende_run_id,
-                verificeret_ejer, kraever_handling, status, beskrivelse,
-                output_sti, output_bytes, created_at, bloker, expires_at,
-                session_id, importance, task_id, permission_session, origin,
-                max_tool_calls, max_seconds, tool_scope
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (bruger_id, kildetype, kilde_id, str(oprettende_run_id or ""),
-             str(verificeret_ejer or EJER_UKENDT), 1 if kraever_handling else 0,
-             STATUS_AABEN, str(beskrivelse or ""), str(output_sti or ""),
-             output_bytes, _nu(), 1 if bloker else 0, str(expires_at or ""),
-             str(session_id or ""), importance_n, str(task_id or ""),
-             str(permission_session or ""), str(origin or ""),
-             int(max_tool_calls or 0), float(max_seconds or 0.0),
-             str(tool_scope or "")),
-        )
+        try:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO inbox_items (
+                    bruger_id, kildetype, kilde_id, oprettende_run_id,
+                    verificeret_ejer, kraever_handling, status, beskrivelse,
+                    output_sti, output_bytes, created_at, bloker, expires_at,
+                    session_id, importance, task_id, permission_session, origin,
+                    max_tool_calls, max_seconds, tool_scope
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (bruger_id, kildetype, kilde_id, str(oprettende_run_id or ""),
+                 str(verificeret_ejer or EJER_UKENDT), 1 if kraever_handling else 0,
+                 STATUS_AABEN, str(beskrivelse or ""), str(output_sti or ""),
+                 output_bytes, _nu(), 1 if bloker else 0, str(expires_at or ""),
+                 str(session_id or ""), importance_n, str(task_id or ""),
+                 str(permission_session or ""), str(origin or ""),
+                 int(max_tool_calls or 0), float(max_seconds or 0.0),
+                 str(tool_scope or "")),
+            )
+        except sqlite3.IntegrityError as exc:
+            if "account erasure pending" not in str(exc):
+                raise
+            # Fencen fra erasure: ingen indbakkedata for en slettet bruger kan genoprettes af en producent — heller ikke via et legacy-id.
+            conn.rollback()
+            return {"status": "fejl", "error": "konto_under_sletning"}
         # A source may learn that an existing open finding is more important.
         # Never downgrade: critical/high must not be erased by a later default.
         conn.execute(

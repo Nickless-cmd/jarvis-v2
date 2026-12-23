@@ -14,7 +14,10 @@
  * live-data) og lukker straks hvis iframen indlæses mere end én gang.
  */
 
-const TILLADTE_FRAME_SRC = new Set(["'none'", "'self'", 'blob:'])
+// API'ets UI-dokument bærer `frame-src blob: https://www.youtube-nocookie.com`
+// (ui_static.py) så YouTube-embeddet virker. Kilden er en fast, kendt origin —
+// ikke en åbning for vilkårlige iframes.
+const TILLADTE_FRAME_SRC = new Set(["'none'", "'self'", 'blob:', 'https://www.youtube-nocookie.com'])
 
 /** Tjekker om en enkelt CSP-streng har et eksplicit, restriktivt `frame-src`-direktiv. */
 export function erRestriktivFrameSrcCsp(csp: string): boolean {

@@ -112,6 +112,25 @@ def _retry_delay(resp: object, attempt: int) -> float:
     return min(30.0, wait if wait > 0 else float(2 ** attempt))
 
 
+#: Nul-vektor-fallbacken er TAVS (kontrakten er «ingen exception»). Målt 23/12-2026: OpenAI-timeouts/429 gav
+#: nul-vektorer kl. 04-05, 08 og 21, og intet tal fortalte hvor mange. Kumulative tællere pr. aarsag siden
+#: procesopstart (et fald = genstart) + ét sample pr. fejlhaendelse til central_timeseries(memory, embed_nulvektor).
+_NUL_LOCK = threading.Lock()
+nulvektorer: dict[str, int] = {"nogle_mangler": 0, "afbryder_aaben": 0, "kald_fejlede": 0}
+
+
+def _taell_nulvektorer(antal: int, aarsag: str) -> None:
+    with _NUL_LOCK:
+        nulvektorer[aarsag] = nulvektorer.get(aarsag, 0) + antal
+        kum = dict(nulvektorer)
+    try:
+        from core.services.central_timeseries import record
+        record("memory", "embed_nulvektor", value=float(antal),
+               meta={"aarsag": aarsag, **{f"kum_{k}": v for k, v in kum.items()}, "kum_total": sum(kum.values())})
+    except Exception:  # telemetri maa aldrig aendre embedderens kontrakt
+        logger.debug("brain_embeddings: nulvektor-telemetri kunne ikke skrives", exc_info=True)
+
+
 def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], list[bool]]:
     """Som ``_openai_embed_texts``, men siger ogsaa HVILKE vektorer der er aegte. En fejlet tekst faar en
     nul-vektor og ``False``, saa kalderen kan nægte at cache den."""
@@ -126,8 +145,10 @@ def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], lis
             "brain_embeddings: OpenAI-embedder valgt men openai_api_key mangler "
             "→ zero-vektorer (søgningen giver nul hits)"
         )
+        _taell_nulvektorer(len(texts), "nogle_mangler")
         return [zero() for _ in texts], [False] * len(texts)
     if _breaker_open():
+        _taell_nulvektorer(len(texts), "afbryder_aaben")
         return [zero() for _ in texts], [False] * len(texts)
     single = len(texts) == 1
     timeout = _OPENAI_QUERY_TIMEOUT_S if single else _OPENAI_BATCH_TIMEOUT_S
@@ -171,6 +192,7 @@ def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], lis
             logger.warning("brain_embeddings: OpenAI-embed fejlede (%s) → zero-vektorer", last_exc)
             out.extend(zero() for _ in chunk)
             ok.extend([False] * len(chunk))
+            _taell_nulvektorer(len(chunk), "kald_fejlede")
             if single:
                 _breaker_record(False)  # kun soegninger taeller: et mislykket reindeks maa ikke lukke for dem
     return out, ok

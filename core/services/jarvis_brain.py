@@ -891,6 +891,11 @@ def embed_pending_entries() -> int:
                 continue
             text = f"{title}\n\n{body}"
             v = _brain_embed_text(text)
+            if not v.any():
+                # Et fejlet embedder-kald giver en nul-vektor. Gemt som embedding ville rækken forlade
+                # pending-sættet (`embedding IS NULL`) og aldrig blive embeddet igen — og søgningen ville give nul hits.
+                logger.warning("brain: embedding af %s fejlede (nul-vektor) — posten forbliver i pending-saettet", rel_path)
+                continue
             conn.execute(
                 "UPDATE brain_index SET embedding = ?, embedding_dim = ? WHERE id = ?",
                 (_embedding_to_blob(v), len(v), entry_id),

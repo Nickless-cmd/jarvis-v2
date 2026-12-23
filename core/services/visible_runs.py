@@ -2868,6 +2868,20 @@ async def _stream_visible_run(
                     # Halen sendes nu som sin egen liste og haeftes paa EFTER
                     # exchanges, hvor den ikke forskyder noget.
                     _tur_hale.ny_runde()
+                    # ── Leveranceprojektion (P2, 23/12-2026) ──────────────────
+                    # Hvad turen allerede har leveret: tekstblokke, frigivne
+                    # flader, revision og faktisk ACK-status. Read-only og
+                    # RAADGIVNING — den rider med på runden, den kræver ingen.
+                    try:
+                        from core.services.flade_delivery_projection import (
+                            opdater_hale as _opdater_leveranceprojektion,
+                        )
+                        _opdater_leveranceprojektion(
+                            _tur_hale, _turn, run,
+                            round_index=_agentic_round + 1,
+                        )
+                    except Exception:
+                        logger.warning("leveranceprojektion fejlede", exc_info=True)
                     # agent-contract-v1 (B): terminale agent-resultater for netop dette
                     # runs ejer + session claimes foer requesten. Vedvarende, saa
                     # historikken ikke skifter mellem runder (se run_trailing).

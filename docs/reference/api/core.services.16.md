@@ -24,6 +24,19 @@ _Kontrakt for handlende chat-flader og deres indholdsrevision._
 | function | `handlings_noegle` | `(source_message_id, node_id)` | Idempotensnøgle for én erklæret node i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L332) |
 | function | `gammel_handlings_noegle` | `(source_message_id, tool, arguments)` | Nøgleformatet fra før nodeidentiteten, delt af alle noder med samme kald. | [src](../../../core/services/flade_deferred_turn.py#L345) |
 
+## `core/services/flade_delivery_projection.py`
+_Leveranceprojektion mellem modelrunder (P2, 23/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | Default FALSK (pilot). Env vinder; ellers runtime-state. | [src](../../../core/services/flade_delivery_projection.py#L54) |
+| function | `_blokke` | `(turn)` | De udsendte tekstblokke, kompakte. Tom liste hvis protokollen er slået fra. | [src](../../../core/services/flade_delivery_projection.py#L79) |
+| function | `_flader` | `(turn, run)` | Frigivne flader med revision og faktisk ACK-status. Read-only. | [src](../../../core/services/flade_delivery_projection.py#L102) |
+| function | `byg` | `(turn, run=…, *, round_index=…)` | Den kompakte projektion af turens hidtidige leverance. Kaster aldrig. | [src](../../../core/services/flade_delivery_projection.py#L140) |
+| function | `_kort_id` | `(tekst)` | — | [src](../../../core/services/flade_delivery_projection.py#L168) |
+| function | `render_text` | `(proj)` | Kompakt tekstform til modellen. Tom når intet er leveret endnu. | [src](../../../core/services/flade_delivery_projection.py#L172) |
+| function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L214) |
+
 ## `core/services/flade_guard_incidents.py`
 _Incident registration for UI guard changes._
 
@@ -499,12 +512,4 @@ _Commit-cluster gate (beslutnings-disciplin)._
 |---|---|---|---|---|
 | function | `commit_gate` | `(ctx)` | Kør Commit-clusterens decision-conflict-check og returnér ét GRADERET Verdict. | [src](../../../core/services/gate_commit.py#L18) |
 | function | `veto_gate` | `(ctx)` | Commit-cluster: affektiv bruger-pushback gater tool-eksekvering. | [src](../../../core/services/gate_commit.py#L44) |
-
-## `core/services/gate_enforcement.py`
-_Governed per-gate enforce-kill-switch for PRE-eksekverings-gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_enforced` | `(nerve, klass)` | True hvis gatens håndhævelse er aktiv. | [src](../../../core/services/gate_enforcement.py#L32) |
-| function | `note_suppressed_block` | `(nerve, cluster, reason, *, detected_text=…, trigger_pattern=…, source_file=…, source_line=…, session_id=…, run_id=…)` | En gate ville have blokeret, men håndhævelsen er governed-OFF → registrér det som | [src](../../../core/services/gate_enforcement.py#L47) |
 

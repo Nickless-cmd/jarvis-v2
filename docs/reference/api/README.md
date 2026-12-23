@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22964 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22969 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,9 +32,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22964 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
-- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_inbox`
-- [`core.runtime.03`](core.runtime.03.md) — `db_routine_migration` … `ollamafreeapi_provider`
-- [`core.runtime.04`](core.runtime.04.md) — `operational_preference_alignment` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_health`
+- [`core.runtime.03`](core.runtime.03.md) — `db_routine_inbox` … `jarvisx_auth`
+- [`core.runtime.04`](core.runtime.04.md) — `ollamafreeapi_provider` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration`
 - [`core.services.02`](core.services.02.md) — `agent_integration_policy` … `agentic_tool_cache`
 - [`core.services.03`](core.services.03.md) — `agentic_working_conclusions` … `automation_dsl`

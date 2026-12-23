@@ -1,0 +1,123 @@
+"""Alias-bevidste opslag for indbakken (trin 1b, del 1) — bag flaget ``inbox_alias_laesning`` (standard: SLUKKET).
+
+Hvorfor: producenterne skriver ejerens Discord-id, de kanoniske læsere kræver det kanoniske id. Så længe rækkerne endnu ikke er
+migreret skal et opslag på det ene id finde rækken under det andet — ellers melder ``afgoer`` «ukendt» for en post der findes, og
+en producent der går over til kanonisk skrivning opretter en dublet af en eksisterende legacy-post.
+
+Reglerne (ingen af dem udvider authority):
+
+* **Kandidatmængden er kun de VERIFICEREDE aliaser for den kaldende identitets kanoniske bruger** (``inbox_identity``: friskt, to-vejs
+  verificeret, fail-closed). Ukendt, tvetydig, slettet eller uverificeret identitet → kun kaldens eget id (uændret adfærd).
+  Workspace-navne («bjorn») og andre brugeres id'er er aldrig kandidater.
+* **Præcist match vinder altid.** Findes rækken under kaldets eget id, bruges den; aliaser konsulteres kun ved et miss.
+* **Flere match vælges aldrig vilkårligt.** Findes nøglen under mere end ét alias (og ikke under kaldets eget id), er opslaget
+  TVETYDIGT: det behandles som «ikke fundet», logges og tælles — hverken en mutation eller en dedup rammer nogen af dem.
+* **Kun opslag/nøgle-oversættelse.** Modulet ændrer ikke hvem der må hvad: scope, binding, session, ``verificeret_ejer`` og gates er
+  uændrede og afgøres stadig af kalderen. Den scopede visning (``inbox_binding.scoped_items``) berøres ikke.
+* **Lister** (``liste``/``liste_aktiv``/``claim_high_for_run``) udvides til ``bruger_id IN (kandidater)``; rækkefølge og grænser
+  er uændrede.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+_FLAG = "inbox_alias_laesning"
+_FLAG_TTL_S = 5.0
+_lock = threading.Lock()
+_flag_cache: tuple[float, bool] = (0.0, False)
+
+#: Tællere til observation: hvor ofte et alias faktisk blev brugt, og hvor ofte et opslag var tvetydigt.
+tael: dict[str, int] = {"alias_brugt": 0, "tvetydig": 0, "ukendt_ejer": 0}
+
+
+def aktiv() -> bool:
+    """Flaget læses højst hvert 5. sekund; en læsefejl er «slukket» (uændret adfærd)."""
+    global _flag_cache
+    nu = time.monotonic()
+    with _lock:
+        if _flag_cache[0] > nu:
+            return _flag_cache[1]
+    try:
+        from core.runtime.secrets import read_runtime_key
+        v = str(read_runtime_key(_FLAG) or "").strip().lower() in ("on", "1", "true", "yes")
+    except Exception:  # ingen runtime.json/nøgle: slukket
+        logger.debug("db_inbox_alias: kunne ikke læse %s", _FLAG, exc_info=True)
+        v = False
+    with _lock:
+        _flag_cache = (nu + _FLAG_TTL_S, v)
+    return v
+
+
+def ryd_til_test() -> None:
+    global _flag_cache
+    with _lock:
+        _flag_cache = (0.0, False)
+        for k in tael:
+            tael[k] = 0
+
+
+def kandidater(bruger_id: str) -> tuple[str, ...]:
+    """(bruger_id, *verificerede aliaser af samme kanoniske bruger). Aldrig bredere end kaldets egen person."""
+    b = str(bruger_id or "").strip()
+    if not b or not aktiv():
+        return (b,) if b else ()
+    try:
+        from core.services import inbox_identity
+        k = inbox_identity.kanonisk_ejer(b)             # FRISK: en tilbagekaldt/slettet identitet udvider intet
+        if not k:
+            tael["ukendt_ejer"] += 1
+            return (b,)
+        alle = inbox_identity.verificerede_aliaser(k)
+        if b not in alle:                               # kaldets id slår ikke tilbage til k: tvetydigt → ingen udvidelse
+            tael["ukendt_ejer"] += 1
+            return (b,)
+        return (b, *[a for a in alle if a != b])
+    except Exception:  # resolverfejl: ingen udvidelse (fail-closed mod alias, ikke mod kaldets eget id)
+        logger.warning("db_inbox_alias: identitetsopslag fejlede — ingen alias", exc_info=True)
+        tael["ukendt_ejer"] += 1
+        return (b,)
+
+
+def gemt_ejer(conn: Any, bruger_id: str, kilde_id: str, *, kildetype: str | None = None) -> str:
+    """Det ``bruger_id`` rækken (kilde_id[, kildetype]) faktisk er gemt under — eller kaldets eget id.
+
+    Eget id findes → eget id. Ellers præcis ÉN kandidat har rækken → den. Flere → tvetydigt: kaldets eget id (= «ikke fundet»).
+    """
+    b = str(bruger_id or "").strip()
+    if not b or not aktiv():
+        return b
+    sql = "SELECT 1 FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?"
+    args: tuple[Any, ...] = (b, kilde_id)
+    if kildetype is not None:
+        sql += " AND kildetype = ?"
+        args += (kildetype,)
+    if conn.execute(sql, args).fetchone():
+        return b
+    kand = [c for c in kandidater(b) if c != b]
+    if not kand:
+        return b
+    ramt = []
+    for c in kand:
+        a = (c, *args[1:])
+        if conn.execute(sql, a).fetchone():
+            ramt.append(c)
+    if len(ramt) == 1:
+        tael["alias_brugt"] += 1
+        return ramt[0]
+    if len(ramt) > 1:
+        tael["tvetydig"] += 1
+        logger.warning("db_inbox_alias: %s findes under %d aliaser for samme ejer — behandles som ikke fundet", kilde_id, len(ramt))
+    return b
+
+
+def in_klausul(bruger_id: str) -> tuple[str, tuple[str, ...]]:
+    """(``bruger_id = ?`` | ``bruger_id IN (?,?)``, parametre) til lister."""
+    k = kandidater(bruger_id)
+    if len(k) <= 1:
+        return "bruger_id = ?", k
+    return f"bruger_id IN ({','.join('?' for _ in k)})", k

@@ -33,6 +33,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from core.runtime import db_inbox_alias as _alias
 from core.runtime.db_core import connect
 
 logger = logging.getLogger(__name__)
@@ -383,6 +384,9 @@ def opret_eller_hent(
     importance_n = normalize_importance(importance)
     with connect() as conn:
         _ensure_skema(conn)
+        # Dedup alias-bevidst: findes (kildetype, kilde_id) allerede under et VERIFICERET alias, genbruges den række — ellers ville en
+        # producent der skifter til kanonisk skrivning oprette en dublet af en eksisterende legacy-post. Flere match → ingen genbrug.
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id, kildetype=kildetype)
         conn.execute(
             """
             INSERT OR IGNORE INTO inbox_items (
@@ -433,6 +437,7 @@ def hent(*, bruger_id: str, kilde_id: str) -> dict[str, Any] | None:
         return None
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         r = conn.execute(
             "SELECT * FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?",
             (bruger_id, kilde_id),
@@ -469,11 +474,12 @@ def nyeste_for_kilde(*, bruger_id: str, kilde_id: str) -> dict[str, Any] | None:
     )
     with connect() as conn:
         _ensure_skema(conn)
+        klausul, ejere = _alias.in_klausul(bruger_id)
         r = conn.execute(
-            "SELECT * FROM inbox_items WHERE bruger_id = ? "
+            f"SELECT * FROM inbox_items WHERE {klausul} "
             "AND (kilde_id = ? OR kilde_id LIKE ? ESCAPE '\\') "
             "ORDER BY id DESC LIMIT 1",
-            (bruger_id, kilde_id, f"{prefix}-%"),
+            (*ejere, kilde_id, f"{prefix}-%"),
         ).fetchone()
     return None if r is None else _post_fra_raekke(r)
 
@@ -493,8 +499,9 @@ def liste(
     bruger_id = str(bruger_id or "").strip()
     if not bruger_id:
         return []
-    sql = "SELECT * FROM inbox_items WHERE bruger_id = ?"
-    p: list[Any] = [bruger_id]
+    klausul, ejere = _alias.in_klausul(bruger_id)
+    sql = f"SELECT * FROM inbox_items WHERE {klausul}"
+    p: list[Any] = [*ejere]
     if kun_aabne:
         sql += " AND status = ?"
         p.append(STATUS_AABEN)
@@ -529,6 +536,7 @@ def afgoer(
         return {"status": "fejl", "error": "bruger_id og kilde_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         r = conn.execute(
             "SELECT * FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?",
             (bruger_id, kilde_id),
@@ -599,6 +607,7 @@ def genaabn_af_kilde(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
         return {"status": "fejl", "error": "bruger_id og kilde_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         # `status IN (…)` i WHERE gør skrivningen atomar mod en samtidig
         # afgørelse: rammer vi nul rækker, var posten ikke til at genåbne.
         cur = conn.execute(
@@ -688,6 +697,7 @@ def opdater_beskrivelse(
         return {"status": "allerede", "id": kilde_id, "grund": "tom beskrivelse"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         # `beskrivelse != ?` gør skrivningen idempotent: uændret tekst rører nul
         # rækker, så en kilde der melder det samme hvert tick er gratis.
         cur = conn.execute(
@@ -735,6 +745,7 @@ def noter_paamindelse(*, bruger_id: str, kilde_id: str, tur: str) -> dict[str, A
         return {"status": "fejl", "error": "bruger_id, kilde_id og tur kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET paamindelser = paamindelser + 1, "
             "sidste_paamindelse_at = ?, sidste_paamindelse_tur = ? "
@@ -775,6 +786,7 @@ def nulstil_paamindelse(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
         return {"status": "fejl", "error": "bruger_id og kilde_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET sidste_paamindelse_at = '', "
             "sidste_paamindelse_tur = '' "
@@ -813,6 +825,7 @@ def noter_vaekning(*, bruger_id: str, kilde_id: str, tur: str) -> dict[str, Any]
         return {"status": "fejl", "error": "bruger_id, kilde_id og tur kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET sidste_vaekning_at = ?, "
             "sidste_vaekning_tur = ? "
@@ -846,6 +859,7 @@ def nulstil_vaekning(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
         return {"status": "fejl", "error": "bruger_id og kilde_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET sidste_vaekning_at = '', "
             "sidste_vaekning_tur = '' "
@@ -925,6 +939,7 @@ def saet_udloeb(*, bruger_id: str, kilde_id: str, expires_at: str) -> dict[str, 
         return {"status": "fejl", "error": "bruger_id og kilde_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET expires_at = ? WHERE bruger_id = ? AND kilde_id = ?",
             (str(expires_at or ""), bruger_id, kilde_id))
@@ -965,6 +980,7 @@ def kraev_laesning(
     frist = (datetime.now(UTC) + timedelta(days=_FRIST_DAGE)).isoformat()
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET kraever_handling = 1, "
             "importance = CASE WHEN CASE importance "
@@ -1091,7 +1107,7 @@ def marker_vist(poster: list[str], *, bruger_id: str = "") -> int:
                 cur = conn.execute(
                     "UPDATE inbox_items SET vist_at = ? "
                     "WHERE kilde_id = ? AND bruger_id = ? AND vist_at = ''",
-                    (nu, kilde_id, bruger_id))
+                    (nu, kilde_id, _alias.gemt_ejer(conn, bruger_id, kilde_id)))
             else:
                 cur = conn.execute(
                     "UPDATE inbox_items SET vist_at = ? "
@@ -1128,6 +1144,7 @@ def noter_leveret_til_run(
         return {"status": "fejl", "error": "bruger_id, kilde_id og run_id kraeves"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET leveret_til_run_id = ?, leveret_at = ?, "
             "session_id = CASE WHEN session_id = '' THEN ? ELSE session_id END "
@@ -1192,13 +1209,14 @@ def claim_high_for_run(
         return []
     with connect() as conn:
         _ensure_skema(conn)
+        _klausul, _ejere = _alias.in_klausul(bruger)
         rows = conn.execute(
-            "SELECT * FROM inbox_items WHERE bruger_id = ? AND status = ? "
+            f"SELECT * FROM inbox_items WHERE {_klausul} AND status = ? "
             "AND importance IN ('high','critical') AND vist_at = '' "
             "AND (session_id = '' OR session_id = ?) "
             "ORDER BY CASE importance WHEN 'critical' THEN 0 ELSE 1 END, id ASC "
             "LIMIT ?",
-            (bruger, STATUS_AABEN, session, max(1, int(maks))),
+            (*_ejere, STATUS_AABEN, session, max(1, int(maks))),
         ).fetchall()
         claimed: list[dict[str, Any]] = []
         now = _nu()
@@ -1337,6 +1355,7 @@ def meld_kilde_faerdig(
                 "grund": f"exit {int(exit_kode)} — en fejlet opgave kraever handling"}
     with connect() as conn:
         _ensure_skema(conn)
+        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
         cur = conn.execute(
             "UPDATE inbox_items SET status = ?, kraever_handling = 0, "
             "afgjort_at = ?, afgjort_grund = ? "
@@ -1388,8 +1407,9 @@ def liste_aktiv(*, bruger_id: str, maks: int = 500) -> list[dict[str, Any]]:
         return []
     with connect() as conn:
         _ensure_skema(conn)
+        _klausul, _ejere = _alias.in_klausul(bruger_id)
         rows = conn.execute(
-            f"SELECT * FROM inbox_items WHERE bruger_id = ? AND ("
+            f"SELECT * FROM inbox_items WHERE {_klausul} AND ("
             f"  status = ?"
             f"  OR afgjort_at = ''"
             f"  OR afgjort_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-{_RETENTION_DAGE} days')"
@@ -1404,5 +1424,5 @@ def liste_aktiv(*, bruger_id: str, maks: int = 500) -> list[dict[str, Any]]:
             # kan se det skriveren skrev. En åben post må aldrig forsvinde
             # fordi noget gammelt og AFGJORT kom først.
             f" ORDER BY (status = ?) DESC, id ASC LIMIT ?",
-            (bruger_id, STATUS_AABEN, STATUS_AABEN, max(int(maks), 1))).fetchall()
+            (*_ejere, STATUS_AABEN, STATUS_AABEN, max(int(maks), 1))).fetchall()
     return [_post_fra_raekke(r) for r in rows]

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12750/22964 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12754/22969 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 12750/22964 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1096 | 1920 | 57% |
+| `core.runtime` | 1100 | 1925 | 57% |
 | `core.services` | 8725 | 15789 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -47,7 +47,7 @@ Generated from source. 12750/22964 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3188)
+## Undocumented public functions (3189)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -620,6 +620,7 @@ Generated from source. 12750/22964 functions/methods documented (55%). The list 
 - `core/runtime/db_inbox_admission.py` :: `occurrence_key` (L30)
 - `core/runtime/db_inbox_admission.py` :: `register_occurrence` (L36)
 - `core/runtime/db_inbox_admission.py` :: `settle_claim` (L231)
+- `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L56)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
 - `core/runtime/db_lessons.py` :: `count_lessons` (L213)
 - `core/runtime/db_lessons.py` :: `ensure_lessons_table` (L72)

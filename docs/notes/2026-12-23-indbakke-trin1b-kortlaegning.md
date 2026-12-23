@@ -107,9 +107,38 @@ Hvorfor ikke 2 før 1: en producent der skriver kanonisk mens en eksisterende le
 alias-bevidst, opretter en dublet (UNIQUE er pr. bruger_id) — det ville SKABE de kollisioner migreringen bagefter skal afgøre.
 Hvorfor ikke 4 før 2: producenterne ville bare fortsætte med at skrive nye legacy-rækker.
 
-## 6. Åbne punkter (ikke afgjort her)
-* 43 rækker under workspace-navnet «bjorn» er ikke et verificeret alias og røres ikke; de kræver en separat beslutning.
-* `ci_status_watch`/`central_agent_smith` (`laese_bruger()`), `routine_pause_reconciliation` (`claims[0]`), `scout_inbox_delivery`
-  og `scheduled_inbox`-kalderne er ikke fulgt til bunds; de skal spores før trin 2.
-* `inbox_state._ejer_id()` har workspace-navnet som sidste udvej (fald der skabte «en anden indbakke»); trin 2 skal beholde
-  det som ukendt-ejer-tæller, ikke som normaliseret skrivning.
+## 6. De tidligere ikke-sporede kaldesteder — nu fulgt til bunds (24/12, ingen antagelser om ejeridentitet)
+
+| Kaldested | `bruger_id` er | Bevis (kode) | Konsekvens |
+|---|---|---|---|
+| `ci_status_watch` (ci_svar, ci_alarm), `central_agent_smith` (agent_smith) | `laese_bruger()` = **`canonical_owner(current_user_id())`**, ellers `''` | `inbox_state.laese_bruger` (l. 366) | **Kanonisk allerede.** Ingen principal → `''` → ingen post (ikke et gæt). Blandt de 137 kanoniske rækker. |
+| `routine_pause_reconciliation` | `claims[0]` = JWT-`sub`, krævet lig `current_user_id()` OG lig `intent.principal` og `event.owner_user_id`, med `canonical_generation > 0` | `routine_pause_transaction._claims` | Principalen i et verificeret HTTP-token; den bærer en canonical_generation, dvs. et kanonisk bruger-id. **Ikke antaget, men læst**: ingen normalisering nødvendig, men det er den eneste INSERT der kører i en fremmed transaktion (`INSERT OR IGNORE`, BEGIN IMMEDIATE) — alias-dedup må ikke tilføjes her uden at holde transaktionen. |
+| `scout_inbox_delivery` (agent_result) | `surface.context["user_id"]` = **rå `current_user_id()` fanget ved spawn** | `agent_runtime_spawn` l. 221-228 | **Blandet**: kan være Discord-id (kanal) eller kanonisk (token). Kun for `legacy_unscoped` runs (kontraktbundne leverer via outbox). Kandidat til skrive-normalisering. |
+| `scheduled_inbox.registrer_fyret_opgave` | kalderens `bruger_id` | **ingen produktionskaldere** (kun `tests/test_scheduled_inbox.py`, `test_scheduled_tasks.py`) | Død sti i produktion; de 24 historiske `scheduled`-sweeps kom fra `reminder_inbox_adapter`/admission (kanonisk). Ingen normalisering nødvendig, men må ikke genindføres uden. |
+| `restart_self_tools._genstart_bruger_id` | fanget `user_id`, ellers `bruger_for_workspace(current_workspace_name())`, ellers `bruger_for_workspace("bjorn")` | l. 424-438 | **Kan blive Discord-id eller tom**; workspace-navn oversættes til `_ejer_id()` (Discord) — ikke aldrig workspace-navnet. Skrive-normalisering påkrævet. |
+| `inbox_state` (3 INSERT-veje) | tool-principalens id | `_autentificeret_bruger_matcher` | Rå `current_user_id()` — hvad tokenet bærer. |
+
+Lærdom: «Discord-strømmen» er snævrere end jeg skrev i afsnit 2: CI/Agent Smith og adapterne er allerede kanoniske. Den legacy-strøm
+der skal normaliseres er `_ejer_id()`-producenterne (`run_guard`, `run_closure_gate`, `dreaming_session`, `autonomous_run_digest`,
+nexus, `routine_diagnostics`/`routine_runner`, `memory_hygiene`, genstart) plus scout/genstart-faldene.
+
+## 7. Status for trin 1b (24/12)
+
+**Del 1 — alias-bevidste opslag: BYGGET, flag `inbox_alias_laesning`, standard SLUKKET** (`core/runtime/db_inbox_alias.py`).
+Dækker i `db_inbox`: lookup (`hent`, `nyeste_for_kilde`), dedup (`opret_eller_hent`), mutation (`afgoer`, `genaabn_af_kilde`,
+`opdater_beskrivelse`, `noter_paamindelse`/`nulstil_*`, `noter_vaekning`/`nulstil_vaekning`, `saet_udloeb`, `kraev_laesning`,
+`noter_leveret_til_run`, `meld_kilde_faerdig`, `marker_vist`), lister/claim (`liste`, `liste_aktiv`, `claim_high_for_run`) og
+ejerskabsbeviset i `inbox_state`. Regler: præcist match vinder; kandidater er kun fersk, to-vejs-verificerede aliaser af samme
+person; flere match = «ikke fundet» (logges/tælles), aldrig et valg; workspace-navne, andre brugere og tilbagekaldte/slettede/ukendte
+identiteter udvider intet; ingen scope-, binding- eller sessionregel er rørt.
+
+**Claim/ack bruger rækkens egen ejer.** `claim_item`/`_ack`/`_read`/`deliver` (admission, source_lifecycle, decisions) arbejder på en
+claim/post-dict hvis `bruger_id` er læst FRA rækken; de tager ikke kaldets identitet og er derfor ikke udvidet. Alias-bevidstheden sker
+ved opslaget af posten, ikke ved claim/ack — så den kan ikke vælge en anden række end den kalderen allerede har fundet.
+
+**Ikke dækket i del 1 (bevidst):** den scopede visning (`inbox_binding.scoped_items`) og gaten (de skal ikke se ubundne legacy-poster
+før ejerbanen/migreringen), `brugere_med_vaekkespor`/idle-waker-poll, `db_scheduled_tasks` (owner_id-opslag), `register_occurrence`
+(nøglen indeholder ejeren, så ingen kollision), `routine_pause_reconciliation`.
+
+**Åbent:** kost af resolveren pr. miss er ikke målt på produktion (kun ved aktivering); «ukendt ejer»-tælleren (`db_inbox_alias.tael`) er
+ikke eksponeret i Mission Control endnu; 43 rækker under «bjorn» er ikke et alias og røres ikke.

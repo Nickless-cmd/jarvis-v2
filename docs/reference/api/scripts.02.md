@@ -157,6 +157,13 @@ _Identity formation monitor — daily snapshot of Jarvis' becoming._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/identity_formation_monitor.py#L36) |
 
+## `scripts/inbox_alias_negative_kontroller.py`
+_Negative kontroller for owner-isolation ved alias-læsning — READ-ONLY (ingen skrivning; flaget sættes kun i denne proces)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/inbox_alias_negative_kontroller.py#L20) |
+
 ## `scripts/inbox_backlog_audit.py`
 _Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben post? Skriver ALDRIG._
 
@@ -441,14 +448,4 @@ _Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
 | function | `analyser` | `(r, costs=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L130) |
 | function | `aggreger` | `(raekker)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L249) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L278) |
-
-## `scripts/maal_arbejdsdisciplin_sammenlign.py`
-_Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun gennemsnit._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_syn` | `(runs)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L20) |
-| function | `boot` | `(runs, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L41) |
-| function | `diff` | `(a, b, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L47) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L53) |
 

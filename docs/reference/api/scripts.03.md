@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_arbejdsdisciplin_sammenlign.py`
+_Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun gennemsnit._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_syn` | `(runs)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L20) |
+| function | `boot` | `(runs, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L41) |
+| function | `diff` | `(a, b, f, n=…, rng=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L47) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_sammenlign.py#L53) |
+
 ## `scripts/maal_bash_kaeder.py`
 _bash→bash-kæder — dagsserie._
 
@@ -397,18 +407,4 @@ _Fase 7 — analyse, præcis som forhåndsregistreret._
 | function | `bootstrap_low` | `(diffs, rnd)` | — | [src](../../../scripts/phase7_analyze.py#L53) |
 | function | `analyze` | `(out_dir=…)` | — | [src](../../../scripts/phase7_analyze.py#L61) |
 | function | `_v4` | `(out_dir, scores)` | — | [src](../../../scripts/phase7_analyze.py#L115) |
-
-## `scripts/phase7_build_probes.py`
-_Fase 7 — bygger proberne af arkivet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_owner` | `()` | — | [src](../../../scripts/phase7_build_probes.py#L85) |
-| function | `identity_text` | `(ws)` | — | [src](../../../scripts/phase7_build_probes.py#L98) |
-| function | `_call` | `(system_user)` | — | [src](../../../scripts/phase7_build_probes.py#L106) |
-| function | `_parse` | `(text)` | — | [src](../../../scripts/phase7_build_probes.py#L115) |
-| function | `candidates` | `(conn, uid, now, lo, hi)` | Jarvis' svar i ejerens egne (ikke-autonome) samtaler, i spandens vindue. | [src](../../../scripts/phase7_build_probes.py#L125) |
-| function | `preceding_user` | `(conn, session_id, msg_id)` | — | [src](../../../scripts/phase7_build_probes.py#L142) |
-| function | `reject_reason` | `(p, ident_lower, used_sessions, session_id, type_counts)` | — | [src](../../../scripts/phase7_build_probes.py#L149) |
-| function | `main` | `()` | — | [src](../../../scripts/phase7_build_probes.py#L171) |
 

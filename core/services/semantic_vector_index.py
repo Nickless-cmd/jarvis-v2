@@ -199,7 +199,7 @@ class SemanticVectorIndex:
     def _grow(seg: _Segment, cap: int) -> None:
         def grown(a: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
             b = np.zeros(shape, a.dtype)
-            b[: a.shape[0]] = a[: seg.n]
+            b[: seg.n] = a[: seg.n]
             return b
         seg.vecs = grown(seg.vecs, (cap, seg.vecs.shape[1]))
         seg.table = grown(seg.table, (cap,))

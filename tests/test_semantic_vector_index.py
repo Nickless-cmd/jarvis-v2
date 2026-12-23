@@ -142,6 +142,20 @@ def test_vektorer_afkortes_og_renormaliseres(isolated_runtime):
     assert score == pytest.approx(1.0, abs=1e-6)
 
 
+def test_delta_kan_vokse_over_sin_kapacitet_og_beholder_raekkerne(isolated_runtime):
+    """Delta-segmentet starter paa kapacitet 1024 med seg.n < kapacitet; en vaekst skal kopiere de n brugte raekker."""
+    idx = vi.SemanticVectorIndex(version=VERSION, dim=2)
+    ens = np.array([1.0, 0.0], np.float32)
+    foerste = [("t", f"a{i}", "m", "2026", ens, "") for i in range(1018)]
+    idx.apply(foerste)
+    anden = [("t", f"b{i}", "m", "2026", ens, "") for i in range(30)]
+    idx.apply(anden)  # 1048 > 1024 → _grow med seg.n=1018 != kapacitet
+    assert idx.delta.n == 1048
+    assert idx.delta.vecs.shape[0] >= 1048
+    assert ("t", "a0") in idx.where and ("t", "b29") in idx.where
+    assert float(idx.delta.vecs[1017][0]) == 1.0 and float(idx.delta.vecs[1047][0]) == 1.0
+
+
 def test_filtre_pa_tabel_modalitet_og_ejer(isolated_runtime):
     idx = vi.SemanticVectorIndex(version=VERSION, dim=2)
     v = np.array([1.0, 0.0], np.float32)

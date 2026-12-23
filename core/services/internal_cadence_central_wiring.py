@@ -348,3 +348,10 @@ def register_central_wiring_producers() -> None:
         register_hardware_body_producer()
     except Exception:
         pass
+
+    # TRAAD-INVENTAR (23/12-2026): hvilke traade vokser i runtime? Read-only, ~hvert 10. minut.
+    try:
+        from core.services.thread_inventory import register_thread_inventory_producer
+        register_thread_inventory_producer()
+    except Exception:  # best-effort wiring som resten af filen: en manglende producent maa ikke vaelte opstarten
+        pass

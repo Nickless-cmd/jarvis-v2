@@ -142,3 +142,24 @@ før ejerbanen/migreringen), `brugere_med_vaekkespor`/idle-waker-poll, `db_sched
 
 **Åbent:** kost af resolveren pr. miss er ikke målt på produktion (kun ved aktivering); «ukendt ejer»-tælleren (`db_inbox_alias.tael`) er
 ikke eksponeret i Mission Control endnu; 43 rækker under «bjorn» er ikke et alias og røres ikke.
+
+## 8. Del 2 — kanonisk skrivning (24/12): BYGGET, flag `inbox_kanonisk_skrivning`, standard SLUKKET
+
+Ét sted: `db_inbox.opret_eller_hent` → `db_inbox_alias.skrivende_ejer`. Virker KUN når `inbox_alias_laesning` også er tændt.
+1. Findes posten (eget id eller ét verificeret alias) → den eksisterende ejer (dedup). 2. Tvetydig (flere aliaser, ikke eget id) → **ingen
+række oprettes**; typet fejl `tvetydig_ejer`. 3. Ny post og kaldets id er et to-vejs-verificeret alias af en aktiv kanonisk bruger → det
+kanoniske id. 4. Alt andet (workspace-navn, ukendt, tilbagekaldt, ensrettet alias, andre brugere) → uændret og talt (`ukendt_ejer`,
+`skrevet_uaendret`); en systempost afvises aldrig, og ejeren gættes aldrig. De to øvrige INSERT-steder er allerede kanoniske (admission)
+eller kører i en fremmed transaktion med et token-bundet kanonisk id (pause-reconciliation) og er bevidst urørt.
+
+**Rollback/recovery (testet, `tests/test_db_inbox_kanonisk_skrivning.py`):**
+* **Rækkefølge: skrivning slukkes FØR læsning.** Efter `skriv=off, laes=on` ser både legacy- og kanoniske læsere alle rækker, nye nøgler skrives
+  igen under legacy-id'et, eksisterende nøgler dedupliceres (ingen dubletter), og en forpligtelse lukkes præcis én gang uanset hvem der lukker.
+* **Forkert rækkefølge (læsning slukket efter kanonisk skrivning)** giver et dokumenteret *synlighedstab*, ikke et datatab: rækker skrevet kanonisk
+  kan en ren legacy-læser ikke se; kanoniske læsere ser dem; en genskrivning fra en legacy-producent uden alias-dedup opretter en dublet. Tændes
+  begge flag igen, er dubletten en eksplicit kollision som migreringen afgør — ikke en stille skade. Konsekvens for driften: slå aldrig
+  `inbox_alias_laesning` fra så længe der findes kanonisk skrevne rækker, før migreringen er gennemført eller rækkerne er migreret tilbage.
+* Normalisering udvider ikke authority: andre brugeres id'er er uændrede, og en bruger ser aldrig en andens række via normaliseringen.
+
+**Observation (trin 3):** `db_inbox_alias.tael` tæller `alias_brugt`, `tvetydig`, `ukendt_ejer`, `skrevet_kanonisk`, `skrevet_uaendret`. De er
+procesinterne og ikke endnu eksponeret i Mission Control — det skal på plads før aktivering, ellers har observationstrinnet intet at måle på.

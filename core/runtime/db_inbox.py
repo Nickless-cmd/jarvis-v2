@@ -386,7 +386,10 @@ def opret_eller_hent(
         _ensure_skema(conn)
         # Dedup alias-bevidst: findes (kildetype, kilde_id) allerede under et VERIFICERET alias, genbruges den række — ellers ville en
         # producent der skifter til kanonisk skrivning oprette en dublet af en eksisterende legacy-post. Flere match → ingen genbrug.
-        bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id, kildetype=kildetype)
+        _ejer = _alias.skrivende_ejer(conn, bruger_id, kilde_id, kildetype=kildetype)
+        if _ejer is None:
+            return {"status": "fejl", "error": "tvetydig_ejer: nøglen findes under flere aliaser for samme ejer"}
+        bruger_id = _ejer
         conn.execute(
             """
             INSERT OR IGNORE INTO inbox_items (

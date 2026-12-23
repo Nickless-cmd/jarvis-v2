@@ -529,9 +529,11 @@ _Tool-concurrency policy (harness Part C)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `concurrency_mode` | `()` | Current mode: 'off' | 'on'. Default 'off'. Env wins over config. Self-safe. | [src](../../../core/services/tool_concurrency.py#L74) |
-| function | `_call_name` | `(tc)` | — | [src](../../../core/services/tool_concurrency.py#L89) |
-| function | `is_parallelizable` | `(tool_calls, *, mode)` | True iff mode=='on' AND >=2 calls AND every call name is in the allowlist. | [src](../../../core/services/tool_concurrency.py#L94) |
+| function | `concurrency_mode` | `()` | Current mode: 'off' | 'on'. Default 'off'. Env wins over config. Self-safe. | [src](../../../core/services/tool_concurrency.py#L79) |
+| function | `_call_name` | `(tc)` | — | [src](../../../core/services/tool_concurrency.py#L94) |
+| function | `is_parallelizable` | `(tool_calls, *, mode)` | True iff mode=='on' AND >=2 calls AND every call name is in the allowlist. | [src](../../../core/services/tool_concurrency.py#L99) |
+| function | `call_is_parallel_safe` | `(tc, *, mode)` | True iff mode=='on' AND this ONE call is a known read-only tool. | [src](../../../core/services/tool_concurrency.py#L120) |
+| function | `parallel_groups` | `(tool_calls, *, mode)` | Segment a round into execution groups, DSH-style. | [src](../../../core/services/tool_concurrency.py#L134) |
 
 ## `core/services/tool_contract_shadow.py`
 _Skygge for skema-kontrakten — ville den have afvist noget den ikke burde?_

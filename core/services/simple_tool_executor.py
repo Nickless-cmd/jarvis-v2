@@ -667,7 +667,7 @@ def _execute_simple_tool_calls(
     """
     from core.services.visible_runs import get_visible_run_controller, _MAX_CAPABILITIES_PER_TURN
     from core.tools.simple_tools import execute_tool, execute_tool_force, format_tool_result_for_model
-    from core.services.tool_concurrency import is_parallelizable, concurrency_mode, _MAX_CONCURRENCY
+    from core.services.tool_concurrency import parallel_groups, concurrency_mode, _MAX_CONCURRENCY
 
     _exec = execute_tool_force if force else execute_tool
     from core.services.tool_execution_trace import (
@@ -741,13 +741,14 @@ def _execute_simple_tool_calls(
     # det kan ikke forurene hans historik. Rent traae → no-op.
     _tag_checkpoint_hvis_redigering(calls, session_id)
 
-    _parallel = False
+    _groups: list[list[int]] = []
     try:
-        _parallel = is_parallelizable(calls, mode=concurrency_mode())
+        _groups = parallel_groups(calls, mode=concurrency_mode())
     except Exception:
-        _parallel = False
+        _groups = []
+    _has_parallel = any(len(g) >= 2 for g in _groups)
 
-    if not _parallel:
+    if not _has_parallel:
         # ── Sequential path (default; behaviour-identical to pre-Part-C) ──
         if prepared is not None:
             _prep_plan, _prep_ctrl = prepared
@@ -798,8 +799,11 @@ def _execute_simple_tool_calls(
                                           exec_fmt=format_tool_result_for_model))
         return results
 
-    # ── Parallel path (read-only rounds only) ──
-    # Prepare all (single-thread, in order) → plan of (idx, kind, payload).
+    # ── Mixed path: pool pr. kald (DSH-modellen) ──
+    # Forberedelse sker fortsat single-thread i afgivelsesrækkefølge. Derefter
+    # grupperer parallel_groups runden: sammenhængende rene læsere deler én
+    # pool, og et eksklusivt kald er kun en barriere for sig selv — det stopper
+    # ikke læserne der kommer efter det.
     plan: list[tuple[int, str, object]] = []
     if prepared is not None:
         _prep_plan, _prep_ctrl = prepared
@@ -820,30 +824,66 @@ def _execute_simple_tool_calls(
         if (_kind == "result" and isinstance(_payload, dict)
                 and not _payload.get("call_id")):
             _payload["call_id"] = str(calls[_idx].get("id") or "")
-    run_items = [(idx, p) for (idx, kind, p) in plan if kind == "run"]
+
+    kind_by_idx = {idx: kind for (idx, kind, _payload) in plan}
+    payload_by_idx = {idx: payload for (idx, _kind, payload) in plan}
     raw_by_idx: dict[int, dict] = {}
     cancelled_idxs: set[int] = set()
-    if run_items:
-        with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENCY, len(run_items))) as pool:
+    parallel_pools = 0
+    widest_pool = 0
+
+    for group in _groups:
+        run_idxs = [i for i in group if kind_by_idx.get(i) == "run"]
+        if not run_idxs:
+            continue
+        if len(run_idxs) == 1:
+            # Eksklusivt kald (eller en læser der stod alene): kør inline med
+            # samme stop-tjek og undo-snapshot som den rene sekventielle vej.
+            i = run_idxs[0]
+            payload = payload_by_idx[i]
+            cid = str(calls[i].get("id") or "")
+            if er_afbrudt is not None and er_afbrudt():
+                cancelled_idxs.add(i)
+                continue
+            undo_before = None
+            try:
+                from core.undo.message_edits import capture_before
+                undo_before = capture_before(session_id, cid,
+                                             payload["name"], payload["arguments"])
+            except Exception:
+                logger.warning("edit_message_undo: before-snapshot failed", exc_info=True)
+            raw_by_idx[i] = _invoke(payload, cid)
+            if undo_before is not None:
+                try:
+                    from core.undo.message_edits import capture_after
+                    capture_after(undo_before, raw_by_idx[i])
+                except Exception:
+                    logger.warning("edit_message_undo: after-snapshot failed", exc_info=True)
+            continue
+
+        parallel_pools += 1
+        widest_pool = max(widest_pool, len(run_idxs))
+        with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENCY, len(run_idxs))) as pool:
             fut_to_idx = {}
-            for idx, p in run_items:
+            for i in run_idxs:
                 if er_afbrudt is not None and er_afbrudt():
-                    cancelled_idxs.add(idx)
+                    cancelled_idxs.add(i)
                     continue
                 # Per-task ContextVar snapshot: this thread already runs inside
                 # _ctx_for_agentic_exec (correct role/scope/override). copy_context()
                 # per task so each worker re-enters its OWN copy — a single Context
                 # cannot be .run() concurrently from multiple threads.
                 ctx_i = copy_context()
-                tool_use_id = str(calls[idx].get("id") or "")
-                fut = pool.submit(ctx_i.run, _invoke, p, tool_use_id)
-                fut_to_idx[fut] = idx
+                tool_use_id = str(calls[i].get("id") or "")
+                fut = pool.submit(ctx_i.run, _invoke, payload_by_idx[i], tool_use_id)
+                fut_to_idx[fut] = i
             for fut in as_completed(fut_to_idx):
-                idx = fut_to_idx[fut]
+                i = fut_to_idx[fut]
                 try:
-                    raw_by_idx[idx] = fut.result()
+                    raw_by_idx[i] = fut.result()
                 except Exception as exc:
-                    raw_by_idx[idx] = {"status": "error", "message": str(exc)}
+                    raw_by_idx[i] = {"status": "error", "message": str(exc)}
+
     # Finalize in emission order (single-thread) → deterministic result list.
     for (idx, kind, payload) in plan:
         if kind == "skip":
@@ -862,9 +902,9 @@ def _execute_simple_tool_calls(
     # Observability: how often / how wide concurrency fired.
     try:
         from core.services import central_timeseries as _cts_conc
-        _cts_conc.record("tool", "concurrency", float(len(run_items)),
-                         meta={"run_id": run_id, "n": len(run_items),
-                               "cap": _MAX_CONCURRENCY})
+        _cts_conc.record("tool", "concurrency", float(parallel_pools),
+                         meta={"run_id": run_id, "n": parallel_pools,
+                               "cap": _MAX_CONCURRENCY, "widest": widest_pool})
     except Exception:  # event-publicering er telemetri
         pass
     return results

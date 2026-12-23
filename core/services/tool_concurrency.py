@@ -1,9 +1,14 @@
 """Tool-concurrency policy (harness Part C).
 
-Decides whether a round's tool calls may execute concurrently. ALLOWLIST +
-ALL-OR-NOTHING: a round parallelizes only if EVERY call is a known read-only,
-side-effect-free tool. Anything unlisted/new/mutating → the whole round runs
-sequentially (fail-safe). Default mode is off (byte-identical to today).
+Decides which of a round's tool calls may execute concurrently. POOL PER CALL
+(23/12-2026, modelled on deepseek-harness `packages/core/tools/src/batch.ts`):
+consecutive concurrency-safe calls form ONE bounded pool, and an exclusive call
+is a barrier for ITSELF only — it runs alone, and the calls after it may again
+run in parallel. Before this, the rule was ALL-OR-NOTHING: one unlisted call
+made the whole round sequential, which made 85 % of multi-call rounds serial.
+
+Anything unlisted/new/mutating is exclusive (fail-safe). Default mode is off
+(byte-identical to today).
 
 This module only CLASSIFIES — it never executes. The executor
 (simple_tool_executor.py) enforces the safe-invocation mechanics.
@@ -12,7 +17,7 @@ from __future__ import annotations
 
 import os
 
-_MAX_CONCURRENCY = 6  # IO-bound reads; fixed (model-tiering the cap is a later lever)
+_MAX_CONCURRENCY = 10  # samtidige læsere pr. pool (DSH's default: 10)
 
 # Curated read-only allowlist. Every entry is side-effect-free (reads/searches/
 # list/status/network-GET). Writes, operator_bash*, click/type/key, mutations,
@@ -93,7 +98,11 @@ def _call_name(tc: dict) -> str:
 
 def is_parallelizable(tool_calls: list[dict], *, mode: str) -> bool:
     """True iff mode=='on' AND >=2 calls AND every call name is in the allowlist.
-    All-or-nothing: any unlisted/unnamed call → False. Never raises."""
+    All-or-nothing: any unlisted/unnamed call → False. Never raises.
+
+    Kept for callers that want the strict "can this WHOLE round run in one
+    pool" answer. The executor now uses ``parallel_groups`` instead.
+    """
     try:
         if mode != "on":
             return False
@@ -106,3 +115,49 @@ def is_parallelizable(tool_calls: list[dict], *, mode: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def call_is_parallel_safe(tc: dict, *, mode: str) -> bool:
+    """True iff mode=='on' AND this ONE call is a known read-only tool.
+
+    Per-call classification: a mutating call does not make its neighbours
+    exclusive. Never raises."""
+    if mode != "on":
+        return False
+    try:
+        name = _call_name(tc)
+    except Exception:  # formloes call kan ikke klassificeres — den er eksklusiv
+        return False
+    return bool(name) and name in _PARALLEL_SAFE
+
+
+def parallel_groups(tool_calls: list[dict], *, mode: str) -> list[list[int]]:
+    """Segment a round into execution groups, DSH-style.
+
+    Consecutive concurrency-safe calls form ONE parallel group (a bounded
+    pool). An exclusive call is a barrier for itself only: it becomes its own
+    single-element group, and the calls after it may again form a pool.
+
+    Returns index groups in emission order. With mode != 'on' every call is
+    its own group (pure sequential). Never raises."""
+    if not tool_calls:
+        return []
+    if mode != "on":
+        return [[i] for i in range(len(tool_calls))]
+    try:
+        safe = [call_is_parallel_safe(tc, mode=mode) for tc in tool_calls]
+    except Exception:  # kan klassificeringen ikke gennemfoeres, er runden sekventiel
+        return [[i] for i in range(len(tool_calls))]
+    groups: list[list[int]] = []
+    current: list[int] = []
+    for i, is_safe in enumerate(safe):
+        if is_safe:
+            current.append(i)
+        else:
+            if current:
+                groups.append(current)
+                current = []
+            groups.append([i])
+    if current:
+        groups.append(current)
+    return groups

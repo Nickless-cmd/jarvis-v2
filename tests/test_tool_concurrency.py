@@ -1,6 +1,7 @@
 # tests/test_tool_concurrency.py
 from core.services.tool_concurrency import (
-    is_parallelizable, concurrency_mode, _PARALLEL_SAFE, _MAX_CONCURRENCY,
+    is_parallelizable, concurrency_mode, parallel_groups,
+    call_is_parallel_safe, _PARALLEL_SAFE, _MAX_CONCURRENCY,
 )
 
 
@@ -118,3 +119,35 @@ def test_concurrency_mode_env_wins(monkeypatch):
 
 def test_max_concurrency_is_positive():
     assert _MAX_CONCURRENCY >= 2
+
+
+# ── Gruppe-modellen (DSH: pool pr. kald, barriere kun for det eksklusive) ──
+
+def test_parallel_groups_consecutive_readers_form_one_pool():
+    calls = [_call("read_file"), _call("search_memory"), _call("git_status")]
+    assert parallel_groups(calls, mode="on") == [[0, 1, 2]]
+
+
+def test_exclusive_call_is_barrier_for_itself_only():
+    """Ét skrivende kald stopper ikke læserne efter det — de får deres egen pool."""
+    calls = [
+        _call("read_file"), _call("search_memory"),
+        _call("write_file"),
+        _call("read_file"), _call("git_log"),
+    ]
+    assert parallel_groups(calls, mode="on") == [[0, 1], [2], [3, 4]]
+
+
+def test_parallel_groups_mode_off_is_sequential():
+    calls = [_call("read_file"), _call("search_memory")]
+    assert parallel_groups(calls, mode="off") == [[0], [1]]
+
+
+def test_parallel_groups_empty():
+    assert parallel_groups([], mode="on") == []
+
+
+def test_call_is_parallel_safe_per_call():
+    assert call_is_parallel_safe(_call("read_file"), mode="on") is True
+    assert call_is_parallel_safe(_call("write_file"), mode="on") is False
+    assert call_is_parallel_safe(_call("read_file"), mode="off") is False

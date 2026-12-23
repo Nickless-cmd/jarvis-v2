@@ -245,3 +245,56 @@ def test_nameless_call_gets_a_terminal_result_in_its_own_slot(monkeypatch):
     assert paired["c_nameless"].status == "error" and "no name" in paired["c_nameless"].content
     assert paired["c0"].status != "error" and "/nl/0.txt" in paired["c0"].content
     assert paired["c2"].status != "error" and "/nl/2.txt" in paired["c2"].content     # its OWN result, under its OWN id
+
+
+def test_exclusive_call_mid_round_is_a_barrier_for_itself_only(monkeypatch):
+    """DSH-modellen (23/12-2026): ét eksklusivt kald midt i runden stopper ikke
+    læserne efter det. Under den gamle all-or-nothing-regel ville hele runden
+    være kørt serielt (max samtidige = 1)."""
+    import threading
+
+    monkeypatch.setattr(
+        ste, "_prepare_call",
+        lambda tc, **_kw: ("run", {
+            "name": tc["function"]["name"],
+            "arguments": tc["function"].get("arguments") or {},
+            "signature": tc["id"], "soft_warn": "", "run_id": "", "inbox_varsel": "",
+        }),
+    )
+    monkeypatch.setattr(
+        ste, "_finalize_call",
+        lambda token, raw, **_kw: {"tool_name": token["name"], "status": "ok", "raw": raw},
+    )
+    monkeypatch.setattr(tool_concurrency, "concurrency_mode", lambda: "on")
+    monkeypatch.setattr(ste, "_tag_checkpoint_hvis_redigering", lambda *_a: None)
+
+    lock = threading.Lock()
+    in_flight: set = set()
+    write_overlapped: list = []
+    peak = {"n": 0}
+
+    def fake_exec(name, args):
+        i = args.get("i")
+        with lock:
+            if name == "write_file" and in_flight:
+                write_overlapped.append(set(in_flight))
+            in_flight.add(i)
+            peak["n"] = max(peak["n"], len(in_flight))
+        time.sleep(0.05)
+        with lock:
+            in_flight.discard(i)
+        return {"status": "ok", "output": name}
+
+    monkeypatch.setattr("core.tools.simple_tools.execute_tool", fake_exec)
+    monkeypatch.setattr("core.tools.simple_tools.format_tool_result_for_model",
+                        lambda name, result: str(result.get("output") or ""))
+
+    names = ["read_file", "search_memory", "write_file", "read_file", "git_log"]
+    calls = [
+        {"id": f"c{i}", "function": {"name": n, "arguments": {"i": i}}}
+        for i, n in enumerate(names)
+    ]
+    out = ste._execute_simple_tool_calls(calls)
+    assert [r["tool_name"] for r in out] == names
+    assert peak["n"] == 2            # to pools á 2 læsere — ikke seriel
+    assert write_overlapped == []    # write_file kørte alene bag sin egen barriere

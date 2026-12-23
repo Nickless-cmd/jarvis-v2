@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 22989 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 22992 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -95,10 +95,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 22989 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_research_lane`
-- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_arbejdsdisciplin_analyse`
-- [`scripts.03`](scripts.03.md) — `maal_arbejdsdisciplin_sammenlign` … `phase7_analyze`
-- [`scripts.04`](scripts.04.md) — `phase7_build_probes` … `verify_fase_a`
-- [`scripts.05`](scripts.05.md) — `verify_guard_tests` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `find_tidsbomber` … `maal_arbejdsdisciplin`
+- [`scripts.03`](scripts.03.md) — `maal_arbejdsdisciplin_analyse` … `phase6_collect`
+- [`scripts.04`](scripts.04.md) — `phase7_analyze` … `verify_commit_test_evidence`
+- [`scripts.05`](scripts.05.md) — `verify_fase_a` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

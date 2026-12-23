@@ -164,6 +164,15 @@ _Negative kontroller for owner-isolation ved alias-læsning — READ-ONLY (ingen
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/inbox_alias_negative_kontroller.py#L20) |
 
+## `scripts/inbox_alias_snapshot.py`
+_Read-only snapshot/diff af de felter en alias-resolveret mutation kan ændre — til at gøre en tilbagerulning af alias-læsning ÅRLIG._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `laes` | `(db)` | — | [src](../../../scripts/inbox_alias_snapshot.py#L23) |
+| function | `diff` | `(foer, nu)` | — | [src](../../../scripts/inbox_alias_snapshot.py#L33) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_alias_snapshot.py#L41) |
+
 ## `scripts/inbox_backlog_audit.py`
 _Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben post? Skriver ALDRIG._
 
@@ -435,17 +444,4 @@ _Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
 | function | `sammenfat` | `(raekker, runder, kald_i_runder)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L101) |
 | function | `_hent` | `(siden, til, mode)` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L125) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin.py#L171) |
-
-## `scripts/maal_arbejdsdisciplin_analyse.py`
-_Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_blokke` | `(v2)` | Saml v2 content blocks til [{index,type,t,name,text}] i startrækkefølge. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L35) |
-| function | `_marker` | `(legacy)` | Svarmarkørens FAKTISKE placering i den rå strøm — med repoets egen scanner. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L58) |
-| function | `_faser` | `(legacy)` | Runtimens EGEN klassifikation: ``commentary`` vs ``final_answer`` pr. delta. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L82) |
-| function | `_sim` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L126) |
-| function | `analyser` | `(r, costs=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L130) |
-| function | `aggreger` | `(raekker)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L249) |
-| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L278) |
 

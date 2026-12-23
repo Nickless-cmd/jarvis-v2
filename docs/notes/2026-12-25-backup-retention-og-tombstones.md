@@ -1,5 +1,8 @@
 # Backup-retention og tombstones ved restore (25/12-2026)
 
+> **SÆRSKILT SIKKERHEDSSPOR — ÅBENT.** Restore-begrænsningen (en backup ældre end en tombstone genopretter slettede data uden fence) er IKKE løst og er ikke en del af alias-læsepiloten.
+> Den må ikke glemmes: ejer = Bjørn; udløser = enhver restore, og enhver ny erasure-forespørgsel hvor backupkopier findes. Et backup-redesign er bevidst uden for scope.
+
 **Ingen påstand om fuldstændig fysisk sletning.** Erasure (`erase_user`, hård) fjerner en brugers data fra den LEVENDE database og fencer mod
 genskrivning. Så længe backupkopier eksisterer, findes de slettede data fysisk stadig i dem. Det følgende er målt/læst 25/12-2026 (read-only).
 

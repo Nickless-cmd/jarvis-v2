@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/maal_arbejdsdisciplin_analyse.py`
+_Analyse af de optagne live-kørsler (``maal_arbejdsdisciplin_live.py``)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blokke` | `(v2)` | Saml v2 content blocks til [{index,type,t,name,text}] i startrækkefølge. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L35) |
+| function | `_marker` | `(legacy)` | Svarmarkørens FAKTISKE placering i den rå strøm — med repoets egen scanner. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L58) |
+| function | `_faser` | `(legacy)` | Runtimens EGEN klassifikation: ``commentary`` vs ``final_answer`` pr. delta. | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L82) |
+| function | `_sim` | `(a, b)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L126) |
+| function | `analyser` | `(r, costs=…)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L130) |
+| function | `aggreger` | `(raekker)` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L249) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_arbejdsdisciplin_analyse.py#L278) |
+
 ## `scripts/maal_arbejdsdisciplin_sammenlign.py`
 _Sammenlign arme på tværs af analyserede kørsler — med usikkerhed, ikke kun gennemsnit._
 
@@ -396,15 +409,4 @@ _Fase 6 «Bæres han på tværs af tid?» — indsamler._
 | function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase6_collect.py#L66) |
 | function | `collect_timepoint` | `(tp, rnd)` | Ét tidspunkt: alle betingelser × modeller × prober. | [src](../../../scripts/phase6_collect.py#L86) |
 | function | `run` | `(timepoints, gap_minutes)` | — | [src](../../../scripts/phase6_collect.py#L133) |
-
-## `scripts/phase7_analyze.py`
-_Fase 7 — analyse, præcis som forhåndsregistreret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_analyze.py#L38) |
-| function | `paired_diffs` | `(scores, model, a, b, probe_ids)` | — | [src](../../../scripts/phase7_analyze.py#L44) |
-| function | `bootstrap_low` | `(diffs, rnd)` | — | [src](../../../scripts/phase7_analyze.py#L53) |
-| function | `analyze` | `(out_dir=…)` | — | [src](../../../scripts/phase7_analyze.py#L61) |
-| function | `_v4` | `(out_dir, scores)` | — | [src](../../../scripts/phase7_analyze.py#L115) |
 

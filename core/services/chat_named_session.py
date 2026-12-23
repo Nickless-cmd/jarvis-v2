@@ -37,15 +37,22 @@ def get_or_create_named_session(session_id: str, title: str) -> str:
     try:
         with facade.connect() as conn:
             _ensure_chat_session_workspace_columns(conn)
-            facade._sikr_flag_kolonner(conn)
-            conn.execute(
-                """
+            sql = """
                 INSERT INTO chat_sessions
                     (session_id, title, created_at, updated_at, owner_user_id)
                 SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE session_id=?)
-                """,
-                (session_id, normalized_title, now, now, owner, session_id),
-            )
+                """
+            args = (session_id, normalized_title, now, now, owner, session_id)
+            try:
+                conn.execute(sql, args)
+            except Exception as exc:
+                # `owner_user_id` kommer fra den dovne migration `_sikr_flag_kolonner`, som migrerer ved at PRØVE ALTER og sluge «duplicate
+                # column» (seks fejlede forsøg pr. kald). Den køres derfor KUN når INSERT'en viser at kolonnen mangler — ikke ved hvert kald
+                # (heartbeat-siloerne kalder dette løbende, og det gjorde `test_named_session_reuse_has_no_conflicting_insert` rød).
+                if "owner_user_id" not in str(exc):
+                    raise
+                facade._sikr_flag_kolonner(conn)
+                conn.execute(sql, args)
     except Exception:
         pass
     return session_id

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/phase7_analyze.py`
+_Fase 7 — analyse, præcis som forhåndsregistreret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_jsonl` | `(path)` | — | [src](../../../scripts/phase7_analyze.py#L38) |
+| function | `paired_diffs` | `(scores, model, a, b, probe_ids)` | — | [src](../../../scripts/phase7_analyze.py#L44) |
+| function | `bootstrap_low` | `(diffs, rnd)` | — | [src](../../../scripts/phase7_analyze.py#L53) |
+| function | `analyze` | `(out_dir=…)` | — | [src](../../../scripts/phase7_analyze.py#L61) |
+| function | `_v4` | `(out_dir, scores)` | — | [src](../../../scripts/phase7_analyze.py#L115) |
+
 ## `scripts/phase7_build_probes.py`
 _Fase 7 — bygger proberne af arkivet._
 
@@ -478,13 +489,4 @@ _Require named test files when a commit message reports test counts._
 |---|---|---|---|---|
 | function | `has_traceable_test_count` | `(message)` | The file names identify what to rerun; they do not prove the count. | [src](../../../scripts/verify_commit_test_evidence.py#L16) |
 | function | `main` | `(argv)` | — | [src](../../../scripts/verify_commit_test_evidence.py#L21) |
-
-## `scripts/verify_fase_a.py`
-_Fase A acceptance (kør på containeren). Beviser aldrig-tør-bunden:_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `check_selection_floor_no_raise` | `()` | — | [src](../../../scripts/verify_fase_a.py#L9) |
-| function | `check_balancer_floor_no_raise` | `()` | — | [src](../../../scripts/verify_fase_a.py#L21) |
-| function | `check_central_visibility` | `()` | — | [src](../../../scripts/verify_fase_a.py#L33) |
 

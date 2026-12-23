@@ -132,5 +132,21 @@ if [ "$RUNNING" != "$COMMIT_FULL" ]; then
   exit 3
 fi
 
-echo "$(date -Is) FAERDIG — $COMMIT_SHORT er levende" >> "$LOG"
+# Trin 4b: BEGGE enheder. jarvis-api (8080) og jarvis-runtime (8011) kører samme app og læser hver deres BOOT_COMMIT ved processtart; en
+# blandet tilstand (den ene på ny kode, den anden på gammel) er målt 23/12-2026 (api på 758ef7dda, runtime på b06e89acb). Begge skal måles.
+RUNTIME_HEALTH_URL="${RUNTIME_HEALTH_URL:-http://127.0.0.1:8011/health}"
+RUNNING_RT=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  RUNNING_RT=$(curl -fsS --max-time 3 "$RUNTIME_HEALTH_URL" 2>/dev/null \
+    | "$PY" -c 'import sys,json; print(json.load(sys.stdin).get("commit_full",""))' 2>/dev/null || true)
+  [ -n "$RUNNING_RT" ] && break
+  sleep 2
+done
+echo "$(date -Is) kodeidentitet runtime: koerende=${RUNNING_RT:-<ukendt>} forventet=$COMMIT_FULL" >> "$LOG"
+if [ "$RUNNING_RT" != "$COMMIT_FULL" ]; then
+  echo "$(date -Is) ADVARSEL — jarvis-runtime koerer ${RUNNING_RT:-<ukendt>}, ikke $COMMIT_SHORT. BLANDET kodeidentitet." >> "$LOG"
+  exit 3
+fi
+
+echo "$(date -Is) FAERDIG — $COMMIT_SHORT er levende i BEGGE enheder" >> "$LOG"
 exit 0

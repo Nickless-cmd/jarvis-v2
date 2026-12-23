@@ -41,7 +41,7 @@ def test_health_eksponerer_boot_commit(monkeypatch):
     assert r.commit_full == "a" * 40 and r.commit == "a" * 7
 
 
-def _kør(tmp_path, reported):
+def _kør(tmp_path, reported, reported_rt="samme"):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     _git(repo, "init", "-q")
@@ -54,29 +54,46 @@ def _kør(tmp_path, reported):
     sc = bin_ / "systemctl"
     sc.write_text("#!/bin/sh\necho 'Tue 2099-01-01 00:00:00 UTC'\n")
     sc.chmod(0o755)
-    body = json.dumps({"commit_full": head if reported == "head" else reported}).encode()
+    def _server(rapporteret):
+        body = json.dumps({"commit_full": head if rapporteret == "head" else rapporteret}).encode()
 
-    class H(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200); self.end_headers(); self.wfile.write(body)
-        def log_message(self, *a): pass
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        s = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
 
-    srv = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv = _server(reported)
+    srv_rt = _server(reported if reported_rt == "samme" else reported_rt)
     log = tmp_path / "deploy.log"
     env = {**os.environ, "REPO": str(repo), "LOG": str(log), "PY": "python3",
            "PATH": f"{bin_}:{os.environ['PATH']}",
-           "HEALTH_URL": f"http://127.0.0.1:{srv.server_port}/health"}
+           "HEALTH_URL": f"http://127.0.0.1:{srv.server_port}/health",
+           "RUNTIME_HEALTH_URL": f"http://127.0.0.1:{srv_rt.server_port}/health"}
     try:
         p = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, timeout=60)
     finally:
         srv.shutdown()
+        srv_rt.shutdown()
     return p.returncode, log.read_text()
 
 
 def test_script_ok_naar_koerende_commit_matcher(tmp_path):
     rc, log = _kør(tmp_path, "head")
     assert rc == 0 and "FAERDIG" in log
+
+
+def test_script_fejler_naar_runtime_koerer_en_anden_kode_end_api(tmp_path):
+    """Blandet kodeidentitet (målt 23/12-2026: api 758ef7dda, runtime b06e89acb) skal fejle, selv når api'en er på den nye commit."""
+    rc, log = _kør(tmp_path, "head", reported_rt="c" * 40)
+    assert rc == 3 and "BLANDET" in log and "FAERDIG" not in log
+
+
+def test_script_fejler_naar_api_er_gammel_men_runtime_er_ny(tmp_path):
+    rc, log = _kør(tmp_path, "d" * 40, reported_rt="head")
+    assert rc == 3 and "FAERDIG" not in log
 
 
 def test_script_fejler_naar_koerende_commit_er_en_anden(tmp_path):
@@ -111,7 +128,7 @@ def test_default_health_url_peger_paa_8080_ikke_80(tmp_path):
     fake_curl = bin_ / "curl"
     fake_curl.write_text(
         "#!/bin/sh\n"
-        f'printf "%s\\n" "$*" > "{captured_url}"\n'
+        f'printf "%s\\n" "$*" >> "{captured_url}"\n'
         f'printf \'{{"commit_full":"%s"}}\\n\' "{head}"\n'
     )
     fake_curl.chmod(0o755)
@@ -129,5 +146,5 @@ def test_default_health_url_peger_paa_8080_ikke_80(tmp_path):
     p = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, timeout=60)
     assert p.returncode == 0, log.read_text()
     curl_args = captured_url.read_text().strip()
-    assert "http://127.0.0.1:8080/health" in curl_args
+    assert "http://127.0.0.1:8080/health" in curl_args and "http://127.0.0.1:8011/health" in curl_args   # BEGGE enheder måles
     assert ":80/health" not in curl_args

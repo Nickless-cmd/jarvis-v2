@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12770/22989 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12770/22992 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12770/22989 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 459 | 933 | 49% |
+| `scripts` | 459 | 936 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3190)
+## Undocumented public functions (3193)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3030,6 +3030,9 @@ Generated from source. 12770/22989 functions/methods documented (55%). The list 
 - `scripts/honesty_metrics.py` :: `main` (L45)
 - `scripts/identity_formation_monitor.py` :: `main` (L36)
 - `scripts/inbox_alias_negative_kontroller.py` :: `main` (L20)
+- `scripts/inbox_alias_snapshot.py` :: `diff` (L33)
+- `scripts/inbox_alias_snapshot.py` :: `laes` (L23)
+- `scripts/inbox_alias_snapshot.py` :: `main` (L41)
 - `scripts/inbox_backlog_audit.py` :: `klassificer` (L62)
 - `scripts/inbox_backlog_audit.py` :: `main` (L100)
 - `scripts/inbox_backlog_audit.py` :: `revider` (L83)

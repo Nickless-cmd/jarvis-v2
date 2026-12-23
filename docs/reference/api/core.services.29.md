@@ -2,6 +2,33 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/remembered_fact_signal_tracking.py`
+_Remembered-fact signal tracking — migrated onto signal_tracking_framework._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_runtime_remembered_fact_signals_for_visible_turn` | `(*, session_id, run_id, user_message)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L42) |
+| function | `refresh_runtime_remembered_fact_signal_statuses` | `()` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L84) |
+| function | `build_runtime_remembered_fact_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L88) |
+| function | `_extract_remembered_fact_candidates` | `(*, user_message, session_id)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L92) |
+| function | `_explicit_user_name_fact` | `(messages)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L125) |
+| function | `_explicit_project_anchor_fact` | `(messages)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L155) |
+| function | `_explicit_working_context_fact` | `(messages)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L184) |
+| function | `_with_runtime_view` | `(item, signal)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L214) |
+| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L223) |
+| function | `_remembered_fact_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L232) |
+| function | `_recent_user_messages` | `(*, session_id, current_message)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L244) |
+| function | `_extract_name_value` | `(message)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L268) |
+| function | `_is_project_anchor_fact` | `(message)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L281) |
+| function | `_is_working_context_fact` | `(message)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L294) |
+| function | `_dimension_from_canonical_key` | `(canonical_key)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L328) |
+| function | `_source_anchor` | `(text)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L335) |
+| function | `_source_anchor_from_support_summary` | `(summary)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L340) |
+| function | `_quote` | `(text, *, limit=…)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L347) |
+| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L356) |
+| function | `_contains_any` | `(text, needles)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L368) |
+| function | `_rank_confidence` | `(confidence)` | — | [src](../../../core/services/remembered_fact_signal_tracking.py#L372) |
+
 ## `core/services/reminder_inbox_adapter.py`
 _Server-owned inbox source adapter for scheduled reminders (M2/M3)._
 
@@ -518,16 +545,4 @@ _Experimental response envelope; history/export reauthorize existing envelopes._
 | function | `_key` | `(owner_key)` | — | [src](../../../core/services/routine_classified_response.py#L22) |
 | function | `seal` | `(source, text)` | — | [src](../../../core/services/routine_classified_response.py#L26) |
 | function | `read` | `(envelope, *, session_id)` | — | [src](../../../core/services/routine_classified_response.py#L41) |
-
-## `core/services/routine_crypto.py`
-_Owner-bound authenticated encryption for Routine content._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RoutineKeyUnavailableError` | `` | Existing owner encryption key is missing or unreadable in read-only mode. | [src](../../../core/services/routine_crypto.py#L11) |
-| function | `_owner_key` | `(owner_user_id)` | — | [src](../../../core/services/routine_crypto.py#L15) |
-| function | `seal` | `(owner_user_id, payload)` | — | [src](../../../core/services/routine_crypto.py#L25) |
-| function | `open_sealed` | `(owner_user_id, blob)` | — | [src](../../../core/services/routine_crypto.py#L31) |
-| function | `_read_existing_owner_key` | `(owner_user_id, *, conn=…)` | Read an existing owner DEK strictly read-only; never creates keys or runs DDL. | [src](../../../core/services/routine_crypto.py#L37) |
-| function | `open_sealed_readonly` | `(owner_user_id, blob, *, conn=…, key=…)` | Decrypt sealed routine content using only an existing key; never creates keys. | [src](../../../core/services/routine_crypto.py#L87) |
 

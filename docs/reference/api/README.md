@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23085 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23088 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -59,22 +59,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23085 functions/
 - [`core.services.22`](core.services.22.md) — `memory_recall_engine` … `negotiation_pipeline`
 - [`core.services.23`](core.services.23.md) — `nerve_registry` … `nexus_sender_proof`
 - [`core.services.24`](core.services.24.md) — `nexus_shared_links` … `paid_lane_guard`
-- [`core.services.25`](core.services.25.md) — `paradox_tracker` … `proactive_loop_lifecycle_tracking`
-- [`core.services.26`](core.services.26.md) — `proactive_outbound_substrate` … `prompt_mode_layout`
-- [`core.services.27`](core.services.27.md) — `prompt_mutation_loop` … `quota_store`
-- [`core.services.28`](core.services.28.md) — `r2_5_blocking_gate` … `remembered_fact_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `reminder_inbox_adapter` … `routine_crypto`
-- [`core.services.30`](core.services.30.md) — `routine_delivery` … `runtime_browser_body`
-- [`core.services.31`](core.services.31.md) — `runtime_cognitive_conductor` … `self_deception_guard`
-- [`core.services.32`](core.services.32.md) — `self_dream_state_surface` … `session_inbox`
-- [`core.services.33`](core.services.33.md) — `session_mandate` … `signal_surface_router`
-- [`core.services.34`](core.services.34.md) — `signal_tracking_framework` … `sustained_attention`
-- [`core.services.35`](core.services.35.md) — `svar_tempo` … `tool_concurrency`
-- [`core.services.36`](core.services.36.md) — `tool_contract_shadow` … `user_emotional_resonance`
-- [`core.services.37`](core.services.37.md) — `user_erasure_jobs` … `visible_inner_life`
-- [`core.services.38`](core.services.38.md) — `visible_lifecycle_stream` … `visible_runs_capabilities`
-- [`core.services.39`](core.services.39.md) — `visible_runs_cognitive` … `widget_dokument`
-- [`core.services.40`](core.services.40.md) — `widget_live_authority` … `world_model_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `paradox_tracker` … `proactive_context_governor`
+- [`core.services.26`](core.services.26.md) — `proactive_loop_lifecycle_tracking` … `prompt_meta_learning`
+- [`core.services.27`](core.services.27.md) — `prompt_mode_layout` … `query_language_bridge`
+- [`core.services.28`](core.services.28.md) — `quota_store` … `release_marker_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `remembered_fact_signal_tracking` … `routine_classified_response`
+- [`core.services.30`](core.services.30.md) — `routine_crypto` … `runtime_awareness_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `runtime_browser_body` … `self_critique_runtime`
+- [`core.services.32`](core.services.32.md) — `self_deception_guard` … `session_header`
+- [`core.services.33`](core.services.33.md) — `session_inbox` … `signal_surface_gc`
+- [`core.services.34`](core.services.34.md) — `signal_surface_router` … `surprise_detector`
+- [`core.services.35`](core.services.35.md) — `sustained_attention` … `tool_client_projection`
+- [`core.services.36`](core.services.36.md) — `tool_concurrency` … `user_contradiction_tracker`
+- [`core.services.37`](core.services.37.md) — `user_emotional_resonance` … `visible_followup_results`
+- [`core.services.38`](core.services.38.md) — `visible_inner_life` … `visible_runs_approvals`
+- [`core.services.39`](core.services.39.md) — `visible_runs_capabilities` … `weighted_slot_health`
+- [`core.services.40`](core.services.40.md) — `widget_dokument` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

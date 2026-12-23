@@ -4557,6 +4557,43 @@ async def _stream_visible_run(
                         except Exception:
                             logger.warning("render-feedback fejlede", exc_info=True)
 
+                        # ── Premature-stop (23/12-2026) ──────────────────────────
+                        # Modellen sluttede med prosa uden værktøjskald og
+                        # finish_reason=stop midt i arbejdet. Exit-grunden blev
+                        # «completed» — samme ord som en færdig tur. Vagten gør
+                        # grunden ærlig og skriver en incident til Centralen.
+                        try:
+                            from core.services.premature_stop_guard import (
+                                er_premature_stop, premature_stop_guard_enabled,
+                                record_premature_stop,
+                            )
+                            _ps_tekst = "".join(_a_parts)
+                            _ps_kald = sum(
+                                len(getattr(_ex, "tool_calls", []) or [])
+                                for _ex in _followup_exchanges)
+                            if premature_stop_guard_enabled() and er_premature_stop(
+                                finish_reason=_a_finish_reason,
+                                final_text=_ps_tekst,
+                                tool_calls_in_turn=_ps_kald,
+                                is_last_round=bool(_is_last_round),
+                            ):
+                                _agentic_loop_exit_reason = "premature-stop"
+                                record_premature_stop(
+                                    run_id=str(run.run_id or ""),
+                                    session_id=str(run.session_id or ""),
+                                    provider=str(_active_provider or ""),
+                                    model=str(_active_model or ""),
+                                    text=_ps_tekst,
+                                    tool_calls_in_turn=_ps_kald,
+                                    round_index=_agentic_round + 1,
+                                )
+                                logger.info(
+                                    "premature-stop run_id=%s round=%d tegn=%d",
+                                    run.run_id, _agentic_round + 1, len(_ps_tekst),
+                                )
+                        except Exception:
+                            logger.warning("premature-stop-vagt fejlede", exc_info=True)
+
                         # No more tool calls — this round produced the final response.
                         break
 

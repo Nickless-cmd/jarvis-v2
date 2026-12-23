@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_quick_facts.py`
+_Read and budget the stable QUICK_FACTS prompt block._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_quick_facts_sections` | `(text)` | Return (title, start, length) for each Markdown heading section. | [src](../../../core/services/prompt_quick_facts.py#L19) |
+| function | `compact_quick_facts_evidence` | `(text)` | Drop only dated, long evidence narratives; retain facts and structure. | [src](../../../core/services/prompt_quick_facts.py#L46) |
+| function | `_is_chat_code_only` | `(title)` | Match på præfiks — `_quick_facts_sections` trunkerer titler til 60 tegn. | [src](../../../core/services/prompt_quick_facts.py#L77) |
+| function | `drop_code_only_sections_for_chat` | `(text)` | Drop whole QUICK_FACTS sections that only describe code-lane mechanics. | [src](../../../core/services/prompt_quick_facts.py#L83) |
+| function | `_report_quick_facts_pressure` | `(msg, severity)` | Record a capacity incident on state changes only; never notify the owner. | [src](../../../core/services/prompt_quick_facts.py#L96) |
+| function | `_quick_facts_capacity_notice` | `(text, *, max_chars, cut_at, reporter=…)` | Return a deterministic capacity notice or None below the warning threshold. | [src](../../../core/services/prompt_quick_facts.py#L113) |
+| function | `quick_facts_section` | `(*, workspace_dir, max_chars=…, reporter=…, mode=…)` | Build the legacy secret-redacted QUICK_FACTS block byte-for-byte. | [src](../../../core/services/prompt_quick_facts.py#L158) |
+
 ## `core/services/prompt_relevance_backend.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -642,16 +655,4 @@ _core/services/raw_provider_capture.py_
 | function | `afslut_kald` | `()` | Flush skemaet ved kald-slut, så en kort stream ikke efterlader det tomt. | [src](../../../core/services/raw_provider_capture.py#L247) |
 | function | `skema_rapport` | `()` | Læs det akkumulerede skema fra disk (til diagnose uden for streamen). | [src](../../../core/services/raw_provider_capture.py#L256) |
 | function | `nulstil` | `()` | Ryd skema og capture. Til brug i tests og ved en ny målerunde. | [src](../../../core/services/raw_provider_capture.py#L268) |
-
-## `core/services/reaction_review.py`
-_Scoped, retractable reaction review on the existing self-review cadence/store._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `collect_evidence` | `(user_id, session_id)` | Resolve consent and exact ownership before reading bounded conversation. | [src](../../../core/services/reaction_review.py#L20) |
-| function | `candidate` | `()` | At most one eligible scope replaces the ordinary scheduled review call. | [src](../../../core/services/reaction_review.py#L75) |
-| function | `review_prompt` | `(evidence)` | Contextual interpretation without treating emojis as reward/authority. | [src](../../../core/services/reaction_review.py#L96) |
-| function | `run_review` | `(evidence, *, min_hours_between=…)` | Reuse one scheduled review budget; revalidate before encrypted persistence. | [src](../../../core/services/reaction_review.py#L114) |
-| function | `read_reviews` | `(user_id, session_id)` | No stale/opted-out/deleted evidence reaches a consumer, even after restart. | [src](../../../core/services/reaction_review.py#L157) |
-| function | `prompt_section` | `(user_id, session_id)` | Read live feedback and private review without inference or cached consent. | [src](../../../core/services/reaction_review.py#L189) |
 

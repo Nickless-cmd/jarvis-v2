@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_action_hints.py`
+_Hvornår er en indre-livs-handling det rigtige valg? Vink til heartbeat-beslutningen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/heartbeat_action_hints.py#L34) |
+| function | `chronicle_days_stale` | `()` | Døgn siden seneste kronik-post. ``None`` hvis ukendt. Self-safe. | [src](../../../core/services/heartbeat_action_hints.py#L45) |
+| function | `chronicle_period_covered` | `()` | True når seneste kronik-post allerede dækker indeværende ISO-uge. | [src](../../../core/services/heartbeat_action_hints.py#L61) |
+| function | `chronicle_hint` | `()` | Vink om at skrive kronik — kun når handlingen FAKTISK ville skrive noget. | [src](../../../core/services/heartbeat_action_hints.py#L83) |
+| function | `inner_life_hints` | `()` | Alle aktive vink for indre-livs-handlinger. Tom liste når intet er forfaldent. | [src](../../../core/services/heartbeat_action_hints.py#L111) |
+| function | `open_loop_backlog` | `()` | Antal åbne loops og den ældste post. ``None`` når lageret ikke kan læses. | [src](../../../core/services/heartbeat_action_hints.py#L156) |
+| function | `open_loop_hint` | `()` | Vink om at følge et åbent loop op — kun når der er en reel ophobning. | [src](../../../core/services/heartbeat_action_hints.py#L178) |
+
 ## `core/services/heartbeat_boredom_action.py`
 _Boredom-action input collection extracted from heartbeat_runtime.py._
 
@@ -628,13 +641,4 @@ _One automatic user-turn boundary: verified exact-home inbox admissions._
 | function | `_publicer_vaekning_startet` | `(post, kilde_id)` | Udgiv `self_wakeup.dispatched` NÅR runnet er startet — ikke før. | [src](../../../core/services/inbox_idle_waker.py#L606) |
 | function | `_reconcile_sources` | `(bruger_id)` | — | [src](../../../core/services/inbox_idle_waker.py#L640) |
 | function | `vaek_paa_aabne_poster` | `(*, bruger_id)` | Admit exact-home occurrences independently; unknown occupancy queues. | [src](../../../core/services/inbox_idle_waker.py#L696) |
-
-## `core/services/inbox_importance.py`
-_Shared importance and delivery policy for Jarvis' inbox surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `normalize_importance` | `(value, *, default=…)` | — | [src](../../../core/services/inbox_importance.py#L11) |
-| function | `is_round_worthy` | `(value)` | — | [src](../../../core/services/inbox_importance.py#L16) |
-| function | `prompt_order` | `(item)` | Unseen always wins, then importance, then durable creation order. | [src](../../../core/services/inbox_importance.py#L20) |
 

@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_model_fence_seam.py`
+_Bounded seam connecting visible_model / turens_vaerktoejer to routine_visible_fence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `assert_request_allowed` | `(*, session_id=…)` | Validate the live routine fence immediately before an actual provider request. | [src](../../../core/services/visible_model_fence_seam.py#L19) |
+| function | `has_active_routine_fence` | `(*, session_id=…)` | Return True iff the current trusted run is routine-fenced; raises if invalid. | [src](../../../core/services/visible_model_fence_seam.py#L24) |
+| function | `filter_returned_tools` | `(definitions, *, session_id=…)` | Validate live routine fence (raising RoutineFenceDenied if invalid), then intersect. | [src](../../../core/services/visible_model_fence_seam.py#L32) |
+
 ## `core/services/visible_model_observe.py`
 _Central-observe helpers + thinking-delimiter cleanup for the visible lane._
 
@@ -491,11 +500,4 @@ _Persistence + terminal outcome for visible runs (fail/cancel forbliver i main).
 | function | `visible_run_findes` | `(run_id)` | Findes ``run_id`` som en reel række i ``visible_runs``? | [src](../../../core/services/visible_runs_outcomes.py#L1030) |
 | function | `stamp_visible_run_interrupted` | `(run_id, *, reason=…)` | Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører. | [src](../../../core/services/visible_runs_outcomes.py#L1051) |
 | function | `stamp_visible_run_superseded` | `(run_id, *, reason=…)` | Luk en afløst række hvis genoptagelse skete under et andet run_id. | [src](../../../core/services/visible_runs_outcomes.py#L1143) |
-
-## `core/services/visible_runs_sse_v2.py`
-_Translator: legacy SSE-events → Anthropic-style v2-protokol._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `translate_to_v2` | `(legacy_iter, *, run_id=…, model=…, provider=…, lane=…, session_id=…, origin=…, ping_interval_s=…, terminal_origin=…)` | Konverter legacy SSE-stream til Anthropic-style v2 protokol. | [src](../../../core/services/visible_runs_sse_v2.py#L90) |
 

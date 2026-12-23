@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/gate_memory.py`
+_Memory-cluster gate — promotion til identitets-filer, GRADERET._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_candidate_text` | `(candidate)` | — | [src](../../../core/services/gate_memory.py#L25) |
+| function | `memory_promotion_gate` | `(ctx)` | ctx: {candidate, kind: 'user_md'|'memory_md'}. Returnér ét GRADERET Verdict. | [src](../../../core/services/gate_memory.py#L32) |
+
 ## `core/services/gate_mutation.py`
 _Mutation-cluster gate 🔒 — én graderet SECURITY-gate + ÉN kanonisk kilde for de_
 
@@ -568,17 +576,4 @@ _HarnessProfile — versionsstyret capability-lag pr. provider+model (MN-003)._
 | function | `_max_context` | `(provider, model)` | — | [src](../../../core/services/harness_profile.py#L257) |
 | function | `resolve` | `(provider, model)` | Slå profilen op for en route. Ren laesning — ingen bivirkning. | [src](../../../core/services/harness_profile.py#L266) |
 | function | `build_harness_profile_surface` | `()` | Mission Control-surface: hvilke routes kender vi, og hvad ved vi ikke? | [src](../../../core/services/harness_profile.py#L317) |
-
-## `core/services/heartbeat_action_hints.py`
-_Hvornår er en indre-livs-handling det rigtige valg? Vink til heartbeat-beslutningen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/heartbeat_action_hints.py#L34) |
-| function | `chronicle_days_stale` | `()` | Døgn siden seneste kronik-post. ``None`` hvis ukendt. Self-safe. | [src](../../../core/services/heartbeat_action_hints.py#L45) |
-| function | `chronicle_period_covered` | `()` | True når seneste kronik-post allerede dækker indeværende ISO-uge. | [src](../../../core/services/heartbeat_action_hints.py#L61) |
-| function | `chronicle_hint` | `()` | Vink om at skrive kronik — kun når handlingen FAKTISK ville skrive noget. | [src](../../../core/services/heartbeat_action_hints.py#L83) |
-| function | `inner_life_hints` | `()` | Alle aktive vink for indre-livs-handlinger. Tom liste når intet er forfaldent. | [src](../../../core/services/heartbeat_action_hints.py#L111) |
-| function | `open_loop_backlog` | `()` | Antal åbne loops og den ældste post. ``None`` når lageret ikke kan læses. | [src](../../../core/services/heartbeat_action_hints.py#L156) |
-| function | `open_loop_hint` | `()` | Vink om at følge et åbent loop op — kun når der er en reel ophobning. | [src](../../../core/services/heartbeat_action_hints.py#L178) |
 

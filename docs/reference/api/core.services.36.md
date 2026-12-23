@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/tool_failure_surface.py`
+_Turn raw tool failures into short, actionable text for visible surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_field` | `(raw_result, name)` | — | [src](../../../core/services/tool_failure_surface.py#L7) |
+| function | `normalise_tool_failure` | `(status, result_text, raw_result, *, timeout_s=…)` | Keep existing detail, otherwise derive a concrete cause from raw output. | [src](../../../core/services/tool_failure_surface.py#L11) |
+
 ## `core/services/tool_hunt_nudge.py`
 _Han leder efter et værktøj med bash — og værktøjet findes allerede._
 
@@ -601,14 +609,4 @@ _User model daemon — Theory of Mind: a living model of the user's state and pa
 | function | `_detect_communication_style` | `(messages)` | — | [src](../../../core/services/user_model_daemon.py#L185) |
 | function | `_generate_model_summary` | `(messages, model)` | — | [src](../../../core/services/user_model_daemon.py#L196) |
 | function | `_store_model` | `(summary, now)` | — | [src](../../../core/services/user_model_daemon.py#L224) |
-
-## `core/services/user_reaction_feedback.py`
-_Læse-vejen: brugerens reaktioner på mine svar, ind i prompten._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_excerpt` | `(text)` | Første meningsfulde linje, renset for markdown — eller tom streng. | [src](../../../core/services/user_reaction_feedback.py#L47) |
-| function | `_session_owner` | `(session_id)` | — | [src](../../../core/services/user_reaction_feedback.py#L60) |
-| function | `_assistant_replies` | `(session_id, message_ids)` | Målrettet opslag: kun de svar der faktisk har en reaktion. | [src](../../../core/services/user_reaction_feedback.py#L71) |
-| function | `user_reaction_line` | `(session_id)` | Én linje om brugerens reaktioner på mine seneste svar — eller ``None``. | [src](../../../core/services/user_reaction_feedback.py#L94) |
 

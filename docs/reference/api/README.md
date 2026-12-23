@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23013 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23020 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -48,33 +48,33 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23013 functions/
 - [`core.services.11`](core.services.11.md) — `copilot_catalogue` … `data_erasure`
 - [`core.services.12`](core.services.12.md) — `day_shape_memory` … `device_tokens`
 - [`core.services.13`](core.services.13.md) — `diagnosis_gate` … `dream_session_lessons`
-- [`core.services.14`](core.services.14.md) — `dreaming_session` … `execution_outcome`
-- [`core.services.15`](core.services.15.md) — `execution_receipt_context` … `flade_late_followup`
-- [`core.services.16`](core.services.16.md) — `flade_late_tickets` … `gate_memory`
-- [`core.services.17`](core.services.17.md) — `gate_mutation` … `heartbeat_action_hints`
-- [`core.services.18`](core.services.18.md) — `heartbeat_boredom_action` … `inbox_importance`
-- [`core.services.19`](core.services.19.md) — `inbox_legacy_repair` … `interruption_notice`
-- [`core.services.20`](core.services.20.md) — `invocation_record` … `llm_pricing`
-- [`core.services.21`](core.services.21.md) — `local_intent_gate` … `memory_search`
-- [`core.services.22`](core.services.22.md) — `memory_state_surface` … `nexus_central_gateway`
-- [`core.services.23`](core.services.23.md) — `nexus_closed_task_policy` … `nexus_task_comment_store`
-- [`core.services.24`](core.services.24.md) — `non_visible_fallback` … `paste_store`
-- [`core.services.25`](core.services.25.md) — `pattern_counterfactual_daemon` … `procedure_bank`
-- [`core.services.26`](core.services.26.md) — `procedure_bank_pipeline` … `prompt_quick_facts`
-- [`core.services.27`](core.services.27.md) — `prompt_relevance_backend` … `reaction_review`
-- [`core.services.28`](core.services.28.md) — `read_before_write_guard` … `repo_change_coordination`
-- [`core.services.29`](core.services.29.md) — `repo_index` … `routine_identity_migration`
-- [`core.services.30`](core.services.30.md) — `routine_identity_readonly` … `runtime_hook_runtime`
-- [`core.services.31`](core.services.31.md) — `runtime_hooks` … `self_model_distiller`
-- [`core.services.32`](core.services.32.md) — `self_model_history` … `session_persistence_flag`
-- [`core.services.33`](core.services.33.md) — `session_prewarm` … `silent_chain_break`
-- [`core.services.34`](core.services.34.md) — `simple_tool_executor` … `task_continuation_inbox_adapter`
-- [`core.services.35`](core.services.35.md) — `task_continuation_policy` … `tool_failure_surface`
-- [`core.services.36`](core.services.36.md) — `tool_hunt_nudge` … `user_reaction_feedback`
-- [`core.services.37`](core.services.37.md) — `user_scope` … `visible_model_fence_seam`
-- [`core.services.38`](core.services.38.md) — `visible_model_observe` … `visible_runs_sse_v2`
-- [`core.services.39`](core.services.39.md) — `visible_runs_watchdog` … `world_facts`
-- [`core.services.40`](core.services.40.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `dreaming_session` … `execution_limits`
+- [`core.services.15`](core.services.15.md) — `execution_outcome` … `flade_korrektion`
+- [`core.services.16`](core.services.16.md) — `flade_late_followup` … `gate_loop`
+- [`core.services.17`](core.services.17.md) — `gate_memory` … `harness_profile`
+- [`core.services.18`](core.services.18.md) — `heartbeat_action_hints` … `inbox_idle_waker`
+- [`core.services.19`](core.services.19.md) — `inbox_importance` … `internal_opposition_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `interruption_notice` … `llm_json`
+- [`core.services.21`](core.services.21.md) — `llm_pricing` … `memory_resurfacing`
+- [`core.services.22`](core.services.22.md) — `memory_search` … `nexus_brain_readonly`
+- [`core.services.23`](core.services.23.md) — `nexus_central_gateway` … `nexus_shared_transfer`
+- [`core.services.24`](core.services.24.md) — `nexus_task_comment_store` … `past_context_router`
+- [`core.services.25`](core.services.25.md) — `paste_store` … `proactivity_bridge`
+- [`core.services.26`](core.services.26.md) — `procedure_bank` … `prompt_protected_sections`
+- [`core.services.27`](core.services.27.md) — `prompt_quick_facts` … `raw_provider_capture`
+- [`core.services.28`](core.services.28.md) — `reaction_review` … `reply_decision`
+- [`core.services.29`](core.services.29.md) — `repo_change_coordination` … `routine_identity`
+- [`core.services.30`](core.services.30.md) — `routine_identity_migration` … `runtime_guard`
+- [`core.services.31`](core.services.31.md) — `runtime_hook_runtime` … `self_model_blind_spots`
+- [`core.services.32`](core.services.32.md) — `self_model_distiller` … `session_permission`
+- [`core.services.33`](core.services.33.md) — `session_persistence_flag` … `silence_patterns`
+- [`core.services.34`](core.services.34.md) — `silent_chain_break` … `task_continuation`
+- [`core.services.35`](core.services.35.md) — `task_continuation_inbox_adapter` … `tool_execution_trace`
+- [`core.services.36`](core.services.36.md) — `tool_failure_surface` … `user_model_daemon`
+- [`core.services.37`](core.services.37.md) — `user_reaction_feedback` … `visible_model_adapters`
+- [`core.services.38`](core.services.38.md) — `visible_model_fence_seam` … `visible_runs_outcomes`
+- [`core.services.39`](core.services.39.md) — `visible_runs_sse_v2` … `workspace_trust`
+- [`core.services.40`](core.services.40.md) — `world_facts` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/silent_chain_break.py`
+_Detektor: en bash-kæde der brød tavst ved et ``&&``-led._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_led` | `(command)` | Split i (operator, led) på top-niveau. Første led har operator ''. | [src](../../../core/services/silent_chain_break.py#L63) |
+| function | `_kort` | `(led, max_len=…)` | Ét led som én læsbar linje — nok til at genkende kommandoen, ikke mere. | [src](../../../core/services/silent_chain_break.py#L117) |
+| function | `silent_chain_break` | `(command, exit_code)` | Ren detektor. Fund-dict hvis en REN ``&&``-kæde brød, ellers None. | [src](../../../core/services/silent_chain_break.py#L127) |
+| function | `_record` | `(fund)` | Fød fundet ind i `lessons` — kilden Smiths fejl-detektor læser. | [src](../../../core/services/silent_chain_break.py#L172) |
+| function | `observe` | `(tool_name, arguments, result)` | Kaldes fra `execute_tool` efter hvert kald. Self-safe → None. | [src](../../../core/services/silent_chain_break.py#L213) |
+| function | `_observe_impl` | `(tool_name, arguments, result)` | — | [src](../../../core/services/silent_chain_break.py#L228) |
+
 ## `core/services/simple_tool_executor.py`
 _Native tool_calls executor (extracted from visible_runs.py, Boy-Scout 2026-07-08)._
 
@@ -625,20 +637,4 @@ _In-session continuation of an open, authorised multi-step task after a run ende
 | function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L503) |
 | function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L513) |
 | function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L526) |
-
-## `core/services/task_continuation_inbox_adapter.py`
-_M2 `task_continuation` source adapter (Code/System only; Chat denied even if latest)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_wave_lineage` | `(*, side_task_id, wave, owner_id, session_id, authorised_by, authorised_at, parent_run_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L37) |
-| function | `capture_task_scope` | `(*, task, session_id, actor_user_id)` | Verify durable session scope for task continuation; deny Chat even if latest. | [src](../../../core/services/task_continuation_inbox_adapter.py#L50) |
-| function | `_parse_task_bound_scope` | `(task)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L91) |
-| function | `verify_task_binding` | `(*, task, krav)` | Fresh read-only recheck of bound scope, policy, role, and wake record. | [src](../../../core/services/task_continuation_inbox_adapter.py#L109) |
-| function | `build_wave_authority` | `(*, task, wave, parent_run_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L125) |
-| function | `register_wave_wake` | `(task_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L156) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `task_continuation`. | [src](../../../core/services/task_continuation_inbox_adapter.py#L172) |
-| function | `wake_gate` | `(auth)` | Pure read-only M1 wake gate rechecking preflight, mandate, and user activity. | [src](../../../core/services/task_continuation_inbox_adapter.py#L227) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L253) |
-| function | `source_event` | `(post, event)` | Canonical M1 lifecycle callback (`accepted` and `terminal`) for `task_continuation`. | [src](../../../core/services/task_continuation_inbox_adapter.py#L277) |
 

@@ -84,6 +84,17 @@ def laeg_rundens_noter(
     if varsel:
         tur_hale.tilfoej_runde(varsel)
 
+    try:
+        from core.services.execution_budget_projection import note_for_round
+        proj_note = note_for_round(
+            run_id=run_id, round_index=round_index, max_rounds=max_rounds,
+        )
+    except Exception as exc:  # noqa: BLE001 — projektionen er rådgivning, aldrig en fejl i turen
+        logger.warning("round_advisory_notes: budgetprojektionen kunne ikke bygges for %s: %s", run_id, exc)
+        proj_note = ""
+    if proj_note:
+        tur_hale.tilfoej_runde(proj_note)
+
     if str(tool_scope or "").strip().lower() != "code" or not run_id:
         return
     try:

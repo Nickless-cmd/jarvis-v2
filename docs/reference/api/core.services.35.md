@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/task_continuation_inbox_adapter.py`
+_M2 `task_continuation` source adapter (Code/System only; Chat denied even if latest)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_wave_lineage` | `(*, side_task_id, wave, owner_id, session_id, authorised_by, authorised_at, parent_run_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L37) |
+| function | `capture_task_scope` | `(*, task, session_id, actor_user_id)` | Verify durable session scope for task continuation; deny Chat even if latest. | [src](../../../core/services/task_continuation_inbox_adapter.py#L50) |
+| function | `_parse_task_bound_scope` | `(task)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L91) |
+| function | `verify_task_binding` | `(*, task, krav)` | Fresh read-only recheck of bound scope, policy, role, and wake record. | [src](../../../core/services/task_continuation_inbox_adapter.py#L109) |
+| function | `build_wave_authority` | `(*, task, wave, parent_run_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L125) |
+| function | `register_wave_wake` | `(task_id)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L156) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `task_continuation`. | [src](../../../core/services/task_continuation_inbox_adapter.py#L172) |
+| function | `wake_gate` | `(auth)` | Pure read-only M1 wake gate rechecking preflight, mandate, and user activity. | [src](../../../core/services/task_continuation_inbox_adapter.py#L227) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/task_continuation_inbox_adapter.py#L253) |
+| function | `source_event` | `(post, event)` | Canonical M1 lifecycle callback (`accepted` and `terminal`) for `task_continuation`. | [src](../../../core/services/task_continuation_inbox_adapter.py#L277) |
+
 ## `core/services/task_continuation_policy.py`
 _Pure decision: may an open, authorised multi-step task continue in the same conversation after a run ended?_
 
@@ -617,12 +633,4 @@ _Process-local timing and bounded live-output state for visible tool calls._
 | function | `cancel_call` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L320) |
 | function | `bind_execution` | `(tool_use_id, output_buffer, *, run_id=…, session_id=…, tool_name=…)` | — | [src](../../../core/services/tool_execution_trace.py#L325) |
 | function | `emit_current_output` | `(stream, chunk, seq=…, truncated=…)` | — | [src](../../../core/services/tool_execution_trace.py#L348) |
-
-## `core/services/tool_failure_surface.py`
-_Turn raw tool failures into short, actionable text for visible surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_field` | `(raw_result, name)` | — | [src](../../../core/services/tool_failure_surface.py#L7) |
-| function | `normalise_tool_failure` | `(status, result_text, raw_result, *, timeout_s=…)` | Keep existing detail, otherwise derive a concrete cause from raw output. | [src](../../../core/services/tool_failure_surface.py#L11) |
 

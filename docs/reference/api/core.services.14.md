@@ -625,6 +625,19 @@ _Levende execution-budget — Fase 4._
 | function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1389) |
 | function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1455) |
 
+## `core/services/execution_budget_projection.py`
+_ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `awareness_enabled` | `()` | True kun ved eksplicit tilvalg ('on'/'1'/'true'/'yes'). Default OFF. | [src](../../../core/services/execution_budget_projection.py#L44) |
+| function | `_round_key_for` | `(run_id, round_index)` | Ledgerens runde-nøgle for den runde noten sendes i. | [src](../../../core/services/execution_budget_projection.py#L61) |
+| function | `build_projection` | `(*, run_id, round_key, round_index, max_rounds)` | Ét read-only snapshot mellem modelrunder. Kaster aldrig — fejl giver tomme felter. | [src](../../../core/services/execution_budget_projection.py#L72) |
+| function | `_knap` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L127) |
+| function | `format_note` | `(proj)` | Kompakt, dansk note — én linje tal, og knapheds-politikken kun når det gælder. | [src](../../../core/services/execution_budget_projection.py#L134) |
+| function | `_signatur` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L153) |
+| function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
+
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
 
@@ -633,18 +646,4 @@ _Model-facing wording of the runtime's execution limits — derived, never hard-
 | function | `max_calls_per_round` | `()` | The executor's per-round call limit, or None when it cannot be read (the prompt then names no number). | [src](../../../core/services/execution_limits.py#L17) |
 | function | `round_limit_sentence` | `()` | One sentence for the batching rules. States the real limit; promises nothing beyond it. | [src](../../../core/services/execution_limits.py#L28) |
 | function | `round_limit_short` | `()` | — | [src](../../../core/services/execution_limits.py#L38) |
-
-## `core/services/execution_outcome.py`
-_De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Evidens` | `` | Hvad vi FAKTISK ved om kaldets virkning — ikke hvad status-strengen antyder. | [src](../../../core/services/execution_outcome.py#L75) |
-| class | `Udfald` | `` | — | [src](../../../core/services/execution_outcome.py#L104) |
-| function | `_kommando_er_læsende` | `(kommando)` | Er HELE kommandoen beviseligt en læsning? Konservativ: tvivl = nej. | [src](../../../core/services/execution_outcome.py#L194) |
-| function | `_effekt` | `(tool_name, arguments=…)` | Værktøjets effekt-klasse — udledt af kontrakt og argumenter. | [src](../../../core/services/execution_outcome.py#L214) |
-| function | `_er_beviseligt_uskadeligt` | `(tool_name, arguments=…)` | Kun `read_only` — og kun når den er ERKLÆRET eller argument-bevist. | [src](../../../core/services/execution_outcome.py#L240) |
-| function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L245) |
-| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L371) |
-| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L413) |
 

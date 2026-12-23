@@ -546,9 +546,10 @@ _Exact inbox homes and closed source policy, backed by existing identity/state._
 | function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L166) |
 | function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L172) |
 | function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L176) |
-| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L231) |
-| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L243) |
-| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L248) |
+| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L231) |
+| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L244) |
+| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L256) |
+| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L261) |
 
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._

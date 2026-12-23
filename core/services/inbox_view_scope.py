@@ -466,7 +466,7 @@ def _read_default_poster(scope: inbox_binding.InboxScope) -> _SourceReadResult:
             continue
         if (
             auth.scope != scope
-            or row.get("bruger_id") != scope.owner_id
+            or not inbox_binding.ejer_matcher(row.get("bruger_id"), scope.owner_id)
             or row.get("session_id", "") != scope.session_id
         ):
             extra_unresolved = True

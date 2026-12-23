@@ -56,6 +56,12 @@ _EXTRA_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
+
+def _ejere(owner_id) -> tuple:
+    """(ejer, *verificerede aliaser) når flaget ``inbox_alias_laesning`` er tændt; ellers kun ejeren (uændret adfærd)."""
+    from core.runtime import db_inbox_alias
+    return db_inbox_alias.kandidater(str(owner_id or "")) or (owner_id,)
+
 def _dedicated_connection() -> sqlite3.Connection:
     """Dedicated non-pooled connection for writer fences and isolated reads."""
     from core.runtime.db_core import ClosingConnection, _make_connection
@@ -352,17 +358,19 @@ def _inspect_inbox_claim_fence(
         if canonical_kid not in kilde_ids:
             kilde_ids.append(canonical_kid)
     try:
+        _ej = _ejere(owner_id)                      # ÉN friskt opløst mængde pr. kald (placeholders og parametre skal stemme)
+        _ph = ",".join("?" for _ in _ej)
         if kilde_ids:
             placeholders = ", ".join("?" for _ in kilde_ids)
             rows = conn.execute(
-                f"SELECT * FROM inbox_items WHERE bruger_id = ? "
+                f"SELECT * FROM inbox_items WHERE bruger_id IN ({_ph}) "
                 f"AND (kilde_id IN ({placeholders}) OR task_id = ?)",
-                (owner_id, *kilde_ids, task_id),
+                (*_ej, *kilde_ids, task_id),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM inbox_items WHERE bruger_id = ? AND task_id = ?",
-                (owner_id, task_id),
+                f"SELECT * FROM inbox_items WHERE bruger_id IN ({_ph}) AND task_id = ?",
+                (*_ej, task_id),
             ).fetchall()
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc).lower():
@@ -648,13 +656,18 @@ def mark_scheduled_task_registered(
             conn.rollback()
             return False
         try:
-            irow = conn.execute(
-                "SELECT admission_state, binding_json FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?",
-                (task["owner_id"], kilde_id),
-            ).fetchone()
+            _ej = _ejere(task["owner_id"])
+            irows = conn.execute(
+                f"SELECT admission_state, binding_json FROM inbox_items WHERE bruger_id IN ({','.join('?' for _ in _ej)}) AND kilde_id = ?",
+                (*_ej, kilde_id),
+            ).fetchall()
         except sqlite3.Error:
             conn.rollback()
             return False
+        if len(irows) > 1:                       # tvetydigt på tværs af aliaser: aldrig et valg — fail-closed
+            conn.rollback()
+            return False
+        irow = irows[0] if irows else None
         if irow is None:
             conn.rollback()
             return False

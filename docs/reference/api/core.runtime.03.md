@@ -730,40 +730,41 @@ _Scheduled tasks — durable one-shot reminder store with Unified Inbox M2/M3 bi
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_dedicated_connection` | `()` | Dedicated non-pooled connection for writer fences and isolated reads. | [src](../../../core/runtime/db_scheduled_tasks.py#L59) |
-| function | `_ensure_scheduled_tasks_table` | `(conn)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L68) |
-| function | `_row_get` | `(row, key, default=…)` | Safe column access — returns default if column missing from row. | [src](../../../core/runtime/db_scheduled_tasks.py#L130) |
-| function | `_parse_receipts` | `(raw)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L138) |
-| function | `_scheduled_task_from_row` | `(row)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L152) |
-| function | `_is_valid_aware_iso` | `(value)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L200) |
-| function | `is_bound_reminder_row` | `(task)` | Return True iff row carries complete durable M2/M3 home + authority fields. | [src](../../../core/runtime/db_scheduled_tasks.py#L210) |
-| function | `read_scheduled_task_readonly` | `(task_id, conn=…)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L237) |
-| function | `_verify_durable_scope_on_conn` | `(conn, scope, durable_role)` | Re-verify durable user, role, workspace, and session on the active connection. | [src](../../../core/runtime/db_scheduled_tasks.py#L262) |
-| function | `_task_matches_exact_scope` | `(task, scope, durable_role)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L302) |
-| function | `_scope_from_task` | `(task)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L319) |
-| function | `_inspect_inbox_claim_fence` | `(conn, *, owner_id, task_id, occurrence_id=…, inbox_kilde_id=…)` | Pure-SELECT inbox fence lookup scoped strictly to this reminder's keys/task_id. | [src](../../../core/runtime/db_scheduled_tasks.py#L332) |
-| function | `_has_blocking_inbox_claim` | `(rows, now_iso)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L400) |
-| function | `create_scheduled_task` | `(*, task_id, focus, source=…, run_at, created_at, updated_at, session_id=…)` | Legacy compatibility insert (leaves M2/M3 binding fields unset/unbound). | [src](../../../core/runtime/db_scheduled_tasks.py#L424) |
-| function | `create_bound_scheduled_task` | `(*, task_id, focus, source, run_at, expires_at, due_timezone, created_at, updated_at, scope, durable_role, delivery_mode, occurrence_id, authority_ref, lineage, mirror_opt_in=…, max_pending=…)` | Atomically validate scope/dedup/cap and persist an immutable bound reminder. | [src](../../../core/runtime/db_scheduled_tasks.py#L448) |
-| function | `get_scheduled_task` | `(task_id)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L592) |
-| function | `get_due_scheduled_tasks` | `(now_iso)` | DDL-free pure-SELECT poller read of due pending reminders. | [src](../../../core/runtime/db_scheduled_tasks.py#L597) |
-| function | `mark_scheduled_task_registered` | `(task_id, *, occurrence_id, revision, inbox_kilde_id, registered_at, updated_at)` | Fence registration under BEGIN IMMEDIATE with fresh live scope + inbox row proof. | [src](../../../core/runtime/db_scheduled_tasks.py#L616) |
-| function | `reserve_notify_inflight` | `(task_id, *, occurrence_id, revision, now_iso)` | Atomically reserve occurrence-specific notify_inflight before external send. | [src](../../../core/runtime/db_scheduled_tasks.py#L696) |
-| function | `finalize_notify_inflight` | `(task_id, *, occurrence_id, revision, attempt_key, outcome, reason=…, now_iso, max_no_effect_retries=…)` | Finalize notify_inflight under fresh live authority; unknown outcomes park needs_reconcile. | [src](../../../core/runtime/db_scheduled_tasks.py#L760) |
-| function | `mark_scheduled_task_needs_reconcile` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L872) |
-| function | `record_scheduled_task_dispatch_error` | `(task_id, *, occurrence_id, revision, dispatch_state, error, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L904) |
-| function | `mark_scheduled_task_parked` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L936) |
-| function | `mark_scheduled_task_expired` | `(task_id, *, occurrence_id, revision, expired_at, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L973) |
-| function | `update_scheduled_task_mirror_status` | `(task_id, *, mirror_status, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1015) |
-| function | `mark_scheduled_task_fired` | `(task_id, fired_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1036) |
-| function | `mark_scheduled_task_cancelled` | `(task_id, cancelled_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1056) |
-| function | `cancel_bound_scheduled_task` | `(task_id, *, scope, durable_role, cancelled_at)` | Atomically cancel a reminder within exact home/role while enforcing claim fences. | [src](../../../core/runtime/db_scheduled_tasks.py#L1077) |
-| function | `edit_bound_scheduled_task` | `(task_id, *, scope, durable_role, focus=…, run_at=…, expires_at=…, delivery_mode=…, due_timezone=…, updated_at)` | Edit a pending un-registered reminder with explicit revision/authority update. | [src](../../../core/runtime/db_scheduled_tasks.py#L1224) |
-| function | `update_scheduled_task` | `(task_id, *, focus=…, run_at=…, updated_at)` | Legacy compatibility wrapper — delegates to verified scoped revision edit. | [src](../../../core/runtime/db_scheduled_tasks.py#L1401) |
-| function | `list_scheduled_tasks_for_scope` | `(scope, *, limit=…, status=…, statuses=…)` | List bound scheduled tasks strictly for one exact verified Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1425) |
-| function | `count_scheduled_tasks_for_scope` | `(scope, status=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1470) |
-| function | `list_scheduled_tasks` | `(limit=…, status=…)` | List scheduled tasks strictly scoped to the verified current Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1502) |
-| function | `count_scheduled_tasks` | `(status=…)` | Count scheduled tasks, optionally filtered by status. Observability helper. | [src](../../../core/runtime/db_scheduled_tasks.py#L1516) |
+| function | `_ejere` | `(owner_id)` | (ejer, *verificerede aliaser) når flaget ``inbox_alias_laesning`` er tændt; ellers kun ejeren (uændret adfærd). | [src](../../../core/runtime/db_scheduled_tasks.py#L60) |
+| function | `_dedicated_connection` | `()` | Dedicated non-pooled connection for writer fences and isolated reads. | [src](../../../core/runtime/db_scheduled_tasks.py#L65) |
+| function | `_ensure_scheduled_tasks_table` | `(conn)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L74) |
+| function | `_row_get` | `(row, key, default=…)` | Safe column access — returns default if column missing from row. | [src](../../../core/runtime/db_scheduled_tasks.py#L136) |
+| function | `_parse_receipts` | `(raw)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L144) |
+| function | `_scheduled_task_from_row` | `(row)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L158) |
+| function | `_is_valid_aware_iso` | `(value)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L206) |
+| function | `is_bound_reminder_row` | `(task)` | Return True iff row carries complete durable M2/M3 home + authority fields. | [src](../../../core/runtime/db_scheduled_tasks.py#L216) |
+| function | `read_scheduled_task_readonly` | `(task_id, conn=…)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L243) |
+| function | `_verify_durable_scope_on_conn` | `(conn, scope, durable_role)` | Re-verify durable user, role, workspace, and session on the active connection. | [src](../../../core/runtime/db_scheduled_tasks.py#L268) |
+| function | `_task_matches_exact_scope` | `(task, scope, durable_role)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L308) |
+| function | `_scope_from_task` | `(task)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L325) |
+| function | `_inspect_inbox_claim_fence` | `(conn, *, owner_id, task_id, occurrence_id=…, inbox_kilde_id=…)` | Pure-SELECT inbox fence lookup scoped strictly to this reminder's keys/task_id. | [src](../../../core/runtime/db_scheduled_tasks.py#L338) |
+| function | `_has_blocking_inbox_claim` | `(rows, now_iso)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L408) |
+| function | `create_scheduled_task` | `(*, task_id, focus, source=…, run_at, created_at, updated_at, session_id=…)` | Legacy compatibility insert (leaves M2/M3 binding fields unset/unbound). | [src](../../../core/runtime/db_scheduled_tasks.py#L432) |
+| function | `create_bound_scheduled_task` | `(*, task_id, focus, source, run_at, expires_at, due_timezone, created_at, updated_at, scope, durable_role, delivery_mode, occurrence_id, authority_ref, lineage, mirror_opt_in=…, max_pending=…)` | Atomically validate scope/dedup/cap and persist an immutable bound reminder. | [src](../../../core/runtime/db_scheduled_tasks.py#L456) |
+| function | `get_scheduled_task` | `(task_id)` | Pure-SELECT task lookup. Zero DDL and zero writes. | [src](../../../core/runtime/db_scheduled_tasks.py#L600) |
+| function | `get_due_scheduled_tasks` | `(now_iso)` | DDL-free pure-SELECT poller read of due pending reminders. | [src](../../../core/runtime/db_scheduled_tasks.py#L605) |
+| function | `mark_scheduled_task_registered` | `(task_id, *, occurrence_id, revision, inbox_kilde_id, registered_at, updated_at)` | Fence registration under BEGIN IMMEDIATE with fresh live scope + inbox row proof. | [src](../../../core/runtime/db_scheduled_tasks.py#L624) |
+| function | `reserve_notify_inflight` | `(task_id, *, occurrence_id, revision, now_iso)` | Atomically reserve occurrence-specific notify_inflight before external send. | [src](../../../core/runtime/db_scheduled_tasks.py#L709) |
+| function | `finalize_notify_inflight` | `(task_id, *, occurrence_id, revision, attempt_key, outcome, reason=…, now_iso, max_no_effect_retries=…)` | Finalize notify_inflight under fresh live authority; unknown outcomes park needs_reconcile. | [src](../../../core/runtime/db_scheduled_tasks.py#L773) |
+| function | `mark_scheduled_task_needs_reconcile` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L885) |
+| function | `record_scheduled_task_dispatch_error` | `(task_id, *, occurrence_id, revision, dispatch_state, error, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L917) |
+| function | `mark_scheduled_task_parked` | `(task_id, *, occurrence_id, revision, reason, updated_at, expected_statuses=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L949) |
+| function | `mark_scheduled_task_expired` | `(task_id, *, occurrence_id, revision, expired_at, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L986) |
+| function | `update_scheduled_task_mirror_status` | `(task_id, *, mirror_status, updated_at)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1028) |
+| function | `mark_scheduled_task_fired` | `(task_id, fired_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1049) |
+| function | `mark_scheduled_task_cancelled` | `(task_id, cancelled_at, updated_at)` | Fenced legacy writer: can only affect unbound legacy pending rows (revision=0). | [src](../../../core/runtime/db_scheduled_tasks.py#L1069) |
+| function | `cancel_bound_scheduled_task` | `(task_id, *, scope, durable_role, cancelled_at)` | Atomically cancel a reminder within exact home/role while enforcing claim fences. | [src](../../../core/runtime/db_scheduled_tasks.py#L1090) |
+| function | `edit_bound_scheduled_task` | `(task_id, *, scope, durable_role, focus=…, run_at=…, expires_at=…, delivery_mode=…, due_timezone=…, updated_at)` | Edit a pending un-registered reminder with explicit revision/authority update. | [src](../../../core/runtime/db_scheduled_tasks.py#L1237) |
+| function | `update_scheduled_task` | `(task_id, *, focus=…, run_at=…, updated_at)` | Legacy compatibility wrapper — delegates to verified scoped revision edit. | [src](../../../core/runtime/db_scheduled_tasks.py#L1414) |
+| function | `list_scheduled_tasks_for_scope` | `(scope, *, limit=…, status=…, statuses=…)` | List bound scheduled tasks strictly for one exact verified Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1438) |
+| function | `count_scheduled_tasks_for_scope` | `(scope, status=…)` | — | [src](../../../core/runtime/db_scheduled_tasks.py#L1483) |
+| function | `list_scheduled_tasks` | `(limit=…, status=…)` | List scheduled tasks strictly scoped to the verified current Chat/Code home. | [src](../../../core/runtime/db_scheduled_tasks.py#L1515) |
+| function | `count_scheduled_tasks` | `(status=…)` | Count scheduled tasks, optionally filtered by status. Observability helper. | [src](../../../core/runtime/db_scheduled_tasks.py#L1529) |
 
 ## `core/runtime/db_schema.py`
 _Schema layer for core.runtime.db — init_db + all _ensure_*/_migrate_* helpers._

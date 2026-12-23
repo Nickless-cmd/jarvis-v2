@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12763/22977 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12765/22979 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12763/22977 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1106 | 1931 | 57% |
-| `core.services` | 8728 | 15791 | 55% |
+| `core.runtime` | 1107 | 1932 | 57% |
+| `core.services` | 8729 | 15792 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -728,12 +728,12 @@ Generated from source. 12763/22977 functions/methods documented (55%). The list 
 - `core/runtime/db_runtime_tasks.py` :: `lease_expiry_from` (L74)
 - `core/runtime/db_runtime_tasks.py` :: `list_runtime_tasks` (L254)
 - `core/runtime/db_runtime_tasks.py` :: `update_runtime_task` (L301)
-- `core/runtime/db_scheduled_tasks.py` :: `count_scheduled_tasks_for_scope` (L1470)
-- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_expired` (L973)
-- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_needs_reconcile` (L872)
-- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_parked` (L936)
-- `core/runtime/db_scheduled_tasks.py` :: `record_scheduled_task_dispatch_error` (L904)
-- `core/runtime/db_scheduled_tasks.py` :: `update_scheduled_task_mirror_status` (L1015)
+- `core/runtime/db_scheduled_tasks.py` :: `count_scheduled_tasks_for_scope` (L1483)
+- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_expired` (L986)
+- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_needs_reconcile` (L885)
+- `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_parked` (L949)
+- `core/runtime/db_scheduled_tasks.py` :: `record_scheduled_task_dispatch_error` (L917)
+- `core/runtime/db_scheduled_tasks.py` :: `update_scheduled_task_mirror_status` (L1028)
 - `core/runtime/db_schema.py` :: `init_db` (L488)
 - `core/runtime/db_self_repair.py` :: `count_recent_attempts` (L287)
 - `core/runtime/db_self_repair.py` :: `delete_self_repair_pattern` (L247)
@@ -1573,9 +1573,9 @@ Generated from source. 12763/22977 functions/methods documented (55%). The list 
 - `core/services/inbox_binding.py` :: `authority_from_dict` (L166)
 - `core/services/inbox_binding.py` :: `canonical_owner` (L76)
 - `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L128)
-- `core/services/inbox_binding.py` :: `decision_for_item` (L231)
+- `core/services/inbox_binding.py` :: `decision_for_item` (L244)
 - `core/services/inbox_binding.py` :: `evaluate_authority` (L176)
-- `core/services/inbox_binding.py` :: `item_in_scope` (L243)
+- `core/services/inbox_binding.py` :: `item_in_scope` (L256)
 - `core/services/inbox_binding.py` :: `validate_scope` (L121)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
 - `core/services/inbox_identity.py` :: `ryd_cache` (L40)

@@ -695,7 +695,7 @@ def _reconcile_sources(bruger_id: str) -> None:
 
 def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     """Admit exact-home occurrences independently; unknown occupancy queues."""
-    from core.runtime import db_inbox, db_inbox_admission as admissions
+    from core.runtime import db_inbox, db_inbox_admission as admissions, db_inbox_alias
     from core.services.inbox_binding import canonical_owner
     try:
         owner = canonical_owner(bruger_id)
@@ -704,10 +704,11 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         _reconcile_sources(owner)
         with db_inbox.connect() as conn:
             db_inbox._ensure_skema(conn)
-            rows = conn.execute("SELECT * FROM inbox_items WHERE bruger_id=? "
+            _ejere = db_inbox_alias.kandidater(owner) or (owner,)
+            rows = conn.execute(f"SELECT * FROM inbox_items WHERE bruger_id IN ({','.join('?' for _ in _ejere)}) "
                                 "AND status='aaben' AND binding_version>0 "
                                 "AND admission_state IN ('bound','claimed') ORDER BY id",
-                                (owner,)).fetchall()
+                                _ejere).fetchall()
         posts = [db_inbox._post_fra_raekke(row) for row in rows]
     except Exception:  # self-safe: autoritetsdatabasen kan ikke læses → vækker ingen (authority_unavailable), aldrig et gæt
         return {'status': 'ok', 'vaekket': 0, 'aarsag': 'authority_unavailable'}

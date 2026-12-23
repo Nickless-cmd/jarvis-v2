@@ -228,10 +228,23 @@ def evaluate_authority(kind: str, source_id: str, occurrence_id: str, *,
         return AdmissionDecision(False, 'authority_unavailable')
 
 
+def ejer_matcher(row_owner: object, scope_owner: object) -> bool:
+    """Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et
+    FRISKT, to-vejs-verificeret alias af netop ``scope_owner``. Ukendt/tvetydigt/tilbagekaldt/slettet/workspace-navn → falsk. Slås kun op ved
+    et ikke-præcist match, så en række der allerede matcher aldrig koster en resolver (og ingen cache erstatter den friske kontrol)."""
+    r, o = str(row_owner or ''), str(scope_owner or '')
+    if r and r == o:
+        return True
+    if not r or not o:
+        return False
+    from core.runtime import db_inbox_alias
+    return db_inbox_alias.aktiv() and r in db_inbox_alias.kandidater(o)
+
+
 def decision_for_item(post: dict, *, action: str = 'wake') -> AdmissionDecision:
     try:
         auth = authority_from_dict(post.get('binding') or {})
-        if (post.get('bruger_id') != auth.scope.owner_id
+        if (not ejer_matcher(post.get('bruger_id'), auth.scope.owner_id)
                 or post.get('session_id', '') != auth.scope.session_id):
             return AdmissionDecision(False, 'binding_mismatch')
         return evaluate_authority(auth.source_kind, auth.source_id, auth.occurrence_id,
@@ -259,9 +272,11 @@ def scoped_items(scope: InboxScope | None, *, limit: int | None = 50, offset: in
             if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='inbox_items'").fetchone():
                 return {'status': 'ok', 'items': [], 'total': 0, 'known_total': 0,
                         'unresolved': 0, 'count_exact': True}
+            from core.runtime import db_inbox_alias
+            _ejere = db_inbox_alias.kandidater(scope.owner_id) or (scope.owner_id,)
             rows = conn.execute(
-                "SELECT * FROM inbox_items WHERE bruger_id=? AND status='aaben' "
-                'AND session_id=? ORDER BY id', (scope.owner_id, scope.session_id),
+                f"SELECT * FROM inbox_items WHERE bruger_id IN ({','.join('?' for _ in _ejere)}) AND status='aaben' "
+                'AND session_id=? ORDER BY id', (*_ejere, scope.session_id),
             ).fetchall()
         selected, unresolved = [], 0
         for row in rows:

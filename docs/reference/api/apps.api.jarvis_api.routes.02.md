@@ -142,10 +142,10 @@ _Active-run discovery and replayable SSE follow routes._
 | function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L78) |
 | function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L142) |
 | function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L147) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L204) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L210) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L222) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L266) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L219) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L225) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L237) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L281) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._
@@ -363,8 +363,9 @@ _Per-subscriber private render offers, never appended to the run replay log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L17) |
-| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L30) |
+| function | `_note_render_ack` | `(event, reason, scope, **detail)` | En afvist release-frame forsvinder ikke lydløst: journal + Centralen. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L17) |
+| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L43) |
+| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L56) |
 
 ## `apps/api/jarvis_api/routes/flade_deferred_turn.py`
 _Chat-fladers direkte, adresserede tool-turns._

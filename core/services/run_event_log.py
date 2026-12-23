@@ -311,6 +311,48 @@ def alias(extern_id: str, log_id: str) -> None:
             _ALIASER_OMVENDT[lid] = ext
 
 
+def log_run_id(run_id: str, *, session_id: str = "") -> str | None:
+    """Log-id'et for et klient-id — eller None når bindingen ikke kan bevises.
+
+    Spejler ``klient_run_id``: den ene gaar log -> klient, denne klient -> log.
+    Uden den projicerer en abonnent paa runnets eget id mod et id som
+    flade-frigivelsen (bundet under log-id'et) aldrig baerer.
+
+    Fail-closed: ukendt id, tvetydig relation (to eksterne id'er mod samme
+    log), fremmed session og stale alias (loggen findes ikke laengere) giver
+    None — en abonnent maa ikke projicere mod et gaettet id. En varig replay
+    efter genstart er det eneste bevis uden for processen: replay-lagerets
+    ``run_id`` og ``session_id`` skal matche begge.
+    """
+    rid = (run_id or "").strip()
+    sid = (session_id or "").strip()
+    if not rid or not sid:
+        return None
+    with _lock:
+        if rid in _RUNS:
+            if str(_RUNS[rid].get("session_id") or "") != sid:
+                return None
+            return rid
+        lid = _ALIASER.get(rid)
+        if lid is not None:
+            st = _RUNS.get(lid)
+            if st is None:
+                return None  # stale alias: loggen er væk
+            if _ALIASER_OMVENDT.get(lid) != rid:
+                return None  # tvetydig: flere eksterne id'er mod samme log
+            if str(st.get("session_id") or "") != sid:
+                return None
+            return lid
+    snapshot = _durable_snapshot(rid)
+    if (
+        snapshot is not None
+        and str(snapshot.get("run_id") or "") == rid
+        and str(snapshot.get("session_id") or "") == sid
+    ):
+        return rid
+    return None
+
+
 def klient_run_id(run_id: str) -> str:
     """Det id KLIENTEN kender for dette run — aliaset hvis der findes et.
 

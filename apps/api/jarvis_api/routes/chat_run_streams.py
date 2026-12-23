@@ -152,14 +152,29 @@ async def subscribe_authorized(
     """Authorize and resolve one stream without inventing completion."""
     if location.session_id:
         kraev_adgang(location.session_id)
-    def offers(source):
+    def offers(source, *, run_id: str = ""):
         if request is None or not location.session_id:
             return source
         from apps.api.jarvis_api.routes.chat_stream_v2 import _render_offer_stream
-        return _render_offer_stream(source, request, location.session_id, location.run_id)
+        from core.services.flade_terminal_provenance import detached_origin
+        wire_run = run_id or location.run_id
+        origin = detached_origin(location.run_id, location.session_id)
+        subscriber = object() if origin is not None else None
+        return _render_offer_stream(source, request, location.session_id, wire_run,
+                                    terminal_subscriber=subscriber, terminal_origin=origin)
     if location.local_available:
+        # Flade-frigivelsen er bundet under log-id'et (det id translate_to_v2
+        # fik). Abonnerer klienten på runnets eget id, er det et alias for den
+        # samme log — projektion og offer-scope skal bruge log-id'et, ellers
+        # afvises rammen som fremmed og provenance.verify fejler. Kan
+        # bindingen ikke bevises (ukendt, tvetydig, fremmed, stale), afvises
+        # abonnementet frem for at projicere mod et gættet id.
+        from core.services import run_event_log as _rel
+        wire_run = _rel.log_run_id(location.run_id, session_id=location.session_id)
+        if wire_run is None:
+            raise stream_error(404, "run_unknown", run_id=location.run_id)
         return StreamingResponse(
-            offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=location.run_id, trusted_session_id=location.session_id, client_catalog=_katalog(request))),
+            offers(project_sse_stream(local_frame_generator(location.run_id, from_idx), trusted_run_id=wire_run, trusted_session_id=location.session_id, client_catalog=_katalog(request)), run_id=wire_run),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Run-Id": location.run_id, **_katalog_svar(request)},
         )

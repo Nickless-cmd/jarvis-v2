@@ -14,6 +14,32 @@ from core.services.flade_render_ack_state import RunScope
 logger = logging.getLogger(__name__)
 
 
+def _note_render_ack(event: str, reason: str, scope: RunScope, **detail: object) -> None:
+    """En afvist release-frame forsvinder ikke lydløst: journal + Centralen.
+
+    Journal-linjen bærer den konkrete årsag; Centralen faar samme grund paa
+    den eksisterende observe-kanal, saa en brudt feedback-kontrakt kan ses
+    uden at grave i logfiler. Self-safe: observabilitet maa ikke aendre
+    streamens udfald.
+    """
+    tekst = ' '.join(f'{navn}={vaerdi}' for navn, vaerdi in detail.items())
+    logger.info('render-ack: %s grund=%s run=%s %s', event, reason, scope.run, tekst)
+    try:
+        from core.services.central_core import central
+        central().observe({
+            'cluster': 'flade_ack',
+            'nerve': 'render_ack',
+            'run_id': scope.run,
+            'session_id': scope.session,
+            'event': event,
+            'reason': reason,
+            **{navn: vaerdi for navn, vaerdi in detail.items()
+               if isinstance(vaerdi, (str, int, float, bool))},
+        })
+    except Exception as exc:  # en observe-fejl maa ikke aendre streamens udfald
+        logger.debug('render-ack: Centralen-observe fejlede for %s=%s: %s', event, reason, exc)
+
+
 async def with_deferred_private_offers(source: AsyncIterator[str], scope: RunScope,
                                        broker: AckConnections, *, stream_capability: object = None) -> AsyncIterator[str]:
     """Forward unbound streams without claiming an authenticated offer.
@@ -53,7 +79,10 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
             gate = 'klar' if store_ready else 'generation'
         except Exception as exc:  # The active stream stays available; late state is unknown.
             gate = f'generation:{type(exc).__name__}'
-    logger.info('render-ack: gate=%s run=%s session=%s ts=%.3f', gate, scope.run, scope.session, time.time())
+    if gate == 'klar':
+        logger.info('render-ack: gate=%s run=%s session=%s ts=%.3f', gate, scope.run, scope.session, time.time())
+    else:
+        _note_render_ack('gate', gate, scope)
     try:
         next_frame = None
         while True:
@@ -86,9 +115,9 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
             if exhausted:
                 break
             if 'flade_surface_release' in frame and (not store_ready or connection is None or len(frame) > 16000):
-                logger.info('render-ack: release afvist grund=%s bytes=%d run=%s',
-                            'lag_ikke_klar' if not store_ready else ('forbindelse' if connection is None else 'ramme_for_stor'),
-                            len(frame), scope.run)
+                _note_render_ack('release afvist',
+                                 'lag_ikke_klar' if not store_ready else ('forbindelse' if connection is None else 'ramme_for_stor'),
+                                 scope, bytes=len(frame))
                 continue
             if not store_ready or connection is None or 'flade_surface_release' not in frame or len(frame) > 16000:
                 continue
@@ -100,13 +129,12 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                 if (event.get('type') != 'system_event' or event.get('kind') != 'flade_surface_release'
                         or payload.get('run_id') != scope.run or not isinstance(surfaces, list)
                         or not 0 < len(surfaces) <= 32):
-                    logger.info('render-ack: release afvist grund=event_form run=%s type=%s kind=%s',
-                                scope.run, event.get('type'), event.get('kind'))
+                    _note_render_ack('release afvist', 'event_form', scope,
+                                     type=str(event.get('type')), kind=str(event.get('kind')))
                     continue
                 from core.services.flade_surface_provenance import provenance
                 if not provenance.verify(scope.run, surfaces):
-                    logger.info('render-ack: release afvist grund=provenance run=%s antal=%d',
-                                scope.run, len(surfaces))
+                    _note_render_ack('release afvist', 'provenance', scope, antal=len(surfaces))
                     continue
                 for item in surfaces:
                     if not isinstance(item, dict):
@@ -114,26 +142,24 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                     index, start, end = item.get('block_index'), item.get('start'), item.get('end')
                     if (type(index) is not int or index < 0 or type(start) is not int or start < 0
                             or type(end) is not int or end <= start):
-                        logger.info('render-ack: release afvist grund=item_koordinat run=%s', scope.run)
+                        _note_render_ack('release afvist', 'item_koordinat', scope)
                         continue
                     producer_run = getattr(terminal_origin, 'producer_run', '') or scope.run
                     digest = provenance.verified_digest(scope.run, item, producer_run=producer_run) if terminal_origin is not None else None
                     if terminal_origin is not None and not digest:
-                        logger.info('render-ack: release afvist grund=digest run=%s producer_run=%s',
-                                    scope.run, producer_run)
+                        _note_render_ack('release afvist', 'digest', scope, producer_run=producer_run)
                         continue
                     ticket = broker.offer(connection, item.get('surface_id'), item.get('revision'))
                     if ticket is None:
-                        logger.info('render-ack: release afvist grund=broker_offer run=%s rev=%s',
-                                    scope.run, item.get('revision'))
+                        _note_render_ack('release afvist', 'broker_offer', scope, rev=str(item.get('revision')))
                         continue
                     from core.services.flade_late_tickets import issue
                     issued = await asyncio.to_thread(issue, scope, connection, ticket, digest,
                                                      producer_run=producer_run, expected_generation=generation)
                     if not issued:
-                        logger.info('render-ack: release afvist grund=issue run=%s gen=%s epoch=%s',
-                                    scope.run, getattr(generation, 'generation', None),
-                                    getattr(generation, 'epoch', None))
+                        _note_render_ack('release afvist', 'issue', scope,
+                                         gen=str(getattr(generation, 'generation', None)),
+                                         epoch=str(getattr(generation, 'epoch', None)))
                         continue
                     logger.info('render-ack: offer udstedt run=%s surface=%s rev=%s ts=%.3f', scope.run,
                                 ticket.surface_id, ticket.revision, time.time())
@@ -143,7 +169,8 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                         'revision': ticket.revision, 'nonce': ticket.nonce,
                         'block_index': index, 'start': start, 'end': end,
                     })
-            except (StopIteration, TypeError, ValueError, json.JSONDecodeError):  # en ramme der ikke kan læses som release er ikke et tilbud: spring den over og læs videre
+            except (StopIteration, TypeError, ValueError, json.JSONDecodeError) as exc:  # en ramme der ikke kan læses som release er ikke et tilbud: spring den over og læs videre
+                _note_render_ack('release afvist', 'parse', scope, fejl=type(exc).__name__)
                 continue
     finally:
         try:

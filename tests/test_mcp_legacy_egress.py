@@ -52,6 +52,8 @@ def test_actual_replay_and_follow_http(monkeypatch, enabled):
     from core.services import run_follow
     monkeypatch.setattr(tool_client_projection, '_enabled', lambda: enabled)
     monkeypatch.setattr(chat_run_streams, 'kraev_adgang', lambda _: None)
+    from core.services import run_event_log as rel
+    rel.create('r', 's')
     monkeypatch.setattr(chat_run_streams, 'locate_run', lambda _: SimpleNamespace(session_id='s', local_available=True, run_id='r'))
     event = 'event: content_block_start\ndata: ' + json.dumps({'type': 'content_block_start', 'index': 0, 'content_block': BLOCK}) + '\n\n'
     stop = 'event: message_stop\ndata: {"type":"message_stop"}\n\n'

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12843/23107 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12845/23109 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12843/23107 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 83 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 835 | 1211 | 68% |
+| `apps.api.jarvis_api.routes` | 836 | 1212 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12843/23107 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1124 | 1947 | 57% |
-| `core.services` | 8784 | 15886 | 55% |
+| `core.services` | 8785 | 15887 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -119,7 +119,7 @@ Generated from source. 12843/23107 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `delete_connector` (L46)
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
-- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L30)
+- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L56)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L218)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L473)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L373)
@@ -2302,14 +2302,14 @@ Generated from source. 12843/23107 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L623)
-- `core/services/run_event_log.py` :: `append` (L393)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L665)
+- `core/services/run_event_log.py` :: `append` (L435)
 - `core/services/run_event_log.py` :: `create` (L254)
-- `core/services/run_event_log.py` :: `is_live` (L634)
-- `core/services/run_event_log.py` :: `live_run_ids` (L676)
-- `core/services/run_event_log.py` :: `session_for_run` (L735)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L773)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L766)
+- `core/services/run_event_log.py` :: `is_live` (L676)
+- `core/services/run_event_log.py` :: `live_run_ids` (L718)
+- `core/services/run_event_log.py` :: `session_for_run` (L777)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L815)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L808)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L291)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L287)

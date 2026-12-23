@@ -82,6 +82,8 @@ def test_replay_and_follow_filter_old_frames_at_http_boundary(monkeypatch, on):
     from core.services import tool_client_projection, run_follow
     monkeypatch.setattr(tool_client_projection, '_enabled', lambda: on)
     monkeypatch.setattr(chat_run_streams, 'kraev_adgang', lambda _: None)
+    from core.services import run_event_log as rel
+    rel.create('run', 'session')
     monkeypatch.setattr(chat_run_streams, 'locate_run', lambda _: SimpleNamespace(
         session_id='session', local_available=True, run_id='run'))
     original = frame('tool_call', {'arguments': {'secret': 'OLD_FRAME_SECRET'}})

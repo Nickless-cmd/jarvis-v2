@@ -10,7 +10,9 @@ from core.services.run_stream_locator import RunStreamLocation
 @pytest.mark.parametrize('local', [True, False])
 def test_reconnect_wraps_projected_local_and_proxy_frames(monkeypatch, local):
     from apps.api.jarvis_api.routes import chat_run_streams as route, chat_stream_v2
+    from core.services import run_event_log as rel
     location = RunStreamLocation('run', 'session', 'running', 'runtime', local, 'running')
+    rel.create('run', 'session')
     monkeypatch.setattr(route, 'kraev_adgang', lambda _: None)
     observed = []
     request = SimpleNamespace(headers={'X-Jarvis-Render-Ack': 'v1'})
@@ -20,7 +22,7 @@ def test_reconnect_wraps_projected_local_and_proxy_frames(monkeypatch, local):
         return StreamingResponse(frames())
     monkeypatch.setattr(route, 'local_frame_generator', frames)
     monkeypatch.setattr(route, 'proxy_owner_stream', proxy)
-    def wrapped(source, req, session, run):
+    def wrapped(source, req, session, run, **kwargs):
         observed.append((req, session, run))
         return source
     monkeypatch.setattr(chat_stream_v2, '_render_offer_stream', wrapped)

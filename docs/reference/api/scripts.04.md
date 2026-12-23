@@ -400,6 +400,19 @@ _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 | function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
 | function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
 
+## `scripts/stop_detector.py`
+_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
+| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
+| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
+| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L86) |
+| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L96) |
+| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L112) |
+| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L179) |
+
 ## `scripts/tag_untagged_skills.py`
 _Batch-tag untagged skills for C2 — Skills meta-tags._
 
@@ -474,18 +487,4 @@ _Boot-vagt paa pve i9: klassificér hver boot som REN eller CUT._
 | function | `gem_state` | `(sti, kendte)` | — | [src](../../../scripts/vaert_boot_vagt.py#L180) |
 | function | `rapport` | `(boots, nye)` | — | [src](../../../scripts/vaert_boot_vagt.py#L190) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L219) |
-
-## `scripts/validate_commit_attribution.py`
-_Validate commit attribution for commit-msg and pre-push hooks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L20) |
-| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L29) |
-| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L39) |
-| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L47) |
-| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L68) |
-| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L88) |
-| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L95) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L122) |
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Stop-med-spørgsmål scan (oneshot; inactive mellem timer-kørsler)
+Documentation=https://github.com/Nickless-cmd/jarvis-v2
+
+[Service]
+Type=oneshot
+User=bs
+Environment=PYTHONPATH=/media/projects/jarvis-v2
+ExecStart=/media/projects/jarvis-v2/scripts/stop_detector.py
+Nice=15

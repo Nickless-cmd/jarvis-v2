@@ -1,0 +1,11 @@
+[Unit]
+Description=Aktiv timer for stop-med-spørgsmål (service hviler inactive mellem scans)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=20s
+Unit=jarvis-stop-detector.service
+
+[Install]
+WantedBy=timers.target

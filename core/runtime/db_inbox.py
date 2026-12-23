@@ -384,6 +384,12 @@ def opret_eller_hent(
     importance_n = normalize_importance(importance)
     with connect() as conn:
         _ensure_skema(conn)
+        # ATOMICITET: UNIQUE(bruger_id, kildetype, kilde_id) beskytter IKKE på tværs af aliaser (Discord-id og kanonisk id er to
+        # forskellige nøgler). Slå-op → vælg ejer → INSERT skal derfor være ÉT atomart trin: skrivelåsen tages FØR opslaget, så to
+        # samtidige producenter (kanonisk + alias) for samme kildeidentitet serialiseres, og den anden ser den førstes række.
+        # En FREMMED transaktion (conn.in_transaction) respekteres: vi begynder, committer og ruller aldrig noget der ikke er vores.
+        if _alias.aktiv() and not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
         # Dedup alias-bevidst: findes (kildetype, kilde_id) allerede under et VERIFICERET alias, genbruges den række — ellers ville en
         # producent der skifter til kanonisk skrivning oprette en dublet af en eksisterende legacy-post. Flere match → ingen genbrug.
         _ejer = _alias.skrivende_ejer(conn, bruger_id, kilde_id, kildetype=kildetype)
@@ -540,6 +546,9 @@ def afgoer(
     with connect() as conn:
         _ensure_skema(conn)
         bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
+        _skjult = _alias.aabne_kollision(conn, bruger_id, kilde_id)
+        if _skjult:
+            return {"status": "kollision", "id": kilde_id, "aabne_under_alias": _skjult}
         r = conn.execute(
             "SELECT * FROM inbox_items WHERE bruger_id = ? AND kilde_id = ?",
             (bruger_id, kilde_id),
@@ -611,6 +620,9 @@ def genaabn_af_kilde(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
     with connect() as conn:
         _ensure_skema(conn)
         bruger_id = _alias.gemt_ejer(conn, bruger_id, kilde_id)   # alias-bevidst nøgle (flag; se db_inbox_alias)
+        _skjult = _alias.aabne_kollision(conn, bruger_id, kilde_id)
+        if _skjult:
+            return {"status": "kollision", "id": kilde_id, "aabne_under_alias": _skjult}
         # `status IN (…)` i WHERE gør skrivningen atomar mod en samtidig
         # afgørelse: rammer vi nul rækker, var posten ikke til at genåbne.
         cur = conn.execute(

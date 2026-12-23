@@ -97,9 +97,15 @@ def test_praecist_match_vinder_over_alias(db):
     with db_inbox.connect() as c:                                        # fremprovokér begge (som efter en gammel kollision)
         c.execute("INSERT INTO inbox_items (bruger_id,kildetype,kilde_id,status,created_at) VALUES (?,?,?,?,?)",
                   (KAN, "nexus", "k", "aaben", "2026-12-23T00:00:00"))
+    # En ÅBEN alias-række må ikke skjules af et præcist match: statusskift afvises typet indtil kollisionen er løst eksplicit.
+    assert db_inbox.afgoer(bruger_id=KAN, kilde_id="k", ny_status="done")["status"] == "kollision"
+    assert {r["bruger_id"]: r["status"] for r in _raekker()} == {LEG: "aaben", KAN: "aaben"}
+    # Er alias-rækken allerede lukket, vinder det præcise match og lukkes af kaldets egen identitet.
+    assert db_inbox.afgoer(bruger_id=LEG, kilde_id="k", ny_status="drop")["status"] == "kollision"          # symmetrisk: også alias-kalderen
+    with db_inbox.connect() as c:
+        c.execute("UPDATE inbox_items SET status='drop' WHERE bruger_id = ?", (LEG,))
     assert db_inbox.afgoer(bruger_id=KAN, kilde_id="k", ny_status="done")["status"] == "ok"
-    st = {r["bruger_id"]: r["status"] for r in _raekker()}
-    assert st == {LEG: "aaben", KAN: "done"}                             # kaldets EGEN række blev ramt, aliasset ikke
+    assert {r["bruger_id"]: r["status"] for r in _raekker()} == {LEG: "drop", KAN: "done"}      # kaldets EGEN række blev ramt
 
 
 def test_flere_alias_match_er_tvetydige_og_vaelges_aldrig(db, katalog):
@@ -111,7 +117,7 @@ def test_flere_alias_match_er_tvetydige_og_vaelges_aldrig(db, katalog):
                   (LEG2, "nexus", "k", "aaben", "2026-12-23T00:00:00"))
     foer = _raekker()
     assert db_inbox.hent(bruger_id=KAN, kilde_id="k") is None
-    assert db_inbox.afgoer(bruger_id=KAN, kilde_id="k", ny_status="done") == {"status": "ukendt", "id": "k"}
+    assert db_inbox.afgoer(bruger_id=KAN, kilde_id="k", ny_status="done")["status"] == "kollision"      # typet afvisning, intet valgt
     assert db_inbox.opdater_beskrivelse(bruger_id=KAN, kilde_id="k", beskrivelse="x")["status"] != "ok"
     assert _raekker() == foer                                            # ingen af dem er rørt
     assert db_inbox_alias.tael["tvetydig"] >= 1

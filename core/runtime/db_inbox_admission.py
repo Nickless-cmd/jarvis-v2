@@ -37,19 +37,43 @@ def register_occurrence(*, owner: str, kind: str, source_id: str, occurrence: st
                         payload: dict, authority=None, reason='unbound') -> dict:
     from core.runtime import db_inbox as db
     from core.services.inbox_binding import authority_dict
-    kid = occurrence_key(owner, kind, source_id, occurrence)
     binding = authority_dict(authority) if authority is not None else {}
     fingerprint = hashlib.sha256(_json([payload, binding]).encode()).hexdigest()
     with db.connect() as conn:
         db._ensure_skema(conn)
         conn.execute('BEGIN IMMEDIATE')
-        previous = conn.execute('SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?',
-                                (owner, kid)).fetchone()
-        if previous is not None:
+        # Nøglen indeholder ejeren, så UNIQUE beskytter IKKE på tværs af aliaser. Med flaget tændt slås forekomsten derfor op under
+        # HVER verificeret kandidat (samme invarianter som db_inbox.opret_eller_hent): præcist match vinder, flere match = konflikt,
+        # og en ny forekomst skrives under det kanoniske id når kanonisk skrivning er tændt.
+        from core.runtime import db_inbox_alias as alias
+        eff_owner = owner
+        found = []
+        if alias.aktiv():
+            kand = list(alias.kandidater(owner))
+            if alias.skriv_aktiv():
+                eff_owner = alias.kanonisk_for_skrivning(owner) or owner
+            for c in dict.fromkeys([owner, *kand, eff_owner]):
+                kc = occurrence_key(c, kind, source_id, occurrence)
+                row = conn.execute('SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?', (c, kc)).fetchone()
+                if row is not None:
+                    found.append((c, kc, row))
+        else:
+            kc = occurrence_key(owner, kind, source_id, occurrence)
+            row = conn.execute('SELECT * FROM inbox_items WHERE bruger_id=? AND kilde_id=?', (owner, kc)).fetchone()
+            if row is not None:
+                found.append((owner, kc, row))
+        exact = [f for f in found if f[0] == owner]
+        if len(found) > 1 and not exact:
+            alias.tael["tvetydig"] += 1
+            return {'status': 'conflict', 'reason': 'tvetydig_ejer', 'kilde_id': found[0][1]}
+        if found:
+            _c, kid, previous = (exact or found)[0]
             if previous['payload_hash'] != fingerprint:
                 return {'status': 'conflict', 'reason': 'occurrence_changed', 'kilde_id': kid}
             return {'status': 'deduped', 'reason': previous['admission_reason'], 'kilde_id': kid,
                     'post': db._post_fra_raekke(previous)}
+        owner = eff_owner
+        kid = occurrence_key(owner, kind, source_id, occurrence)
         conn.execute(
             'INSERT INTO inbox_items (bruger_id,kildetype,kilde_id,created_at,beskrivelse,'
             'session_id,verificeret_ejer,origin,task_id,permission_session,tool_scope,'

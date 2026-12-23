@@ -65,14 +65,20 @@ def _project_locked(conn, intent, claims, routine, key, authority_valid):
                        else f'Rutinehændelse [{importance}]: paused')
         # INSERT OR IGNORE never reopens an item the user has dismissed.
         # Missing or outdated inbox schema fails the whole transaction.
-        conn.execute('''INSERT OR IGNORE INTO inbox_items
-            (bruger_id,kildetype,kilde_id,verificeret_ejer,kraever_handling,status,
-             beskrivelse,created_at,bloker,importance)
-            VALUES (?, 'routine_event', ?, 'jarvis', 0, 'aaben', ?, ?, 0, ?)''',
-            (claims[0], event['event_id'], description, datetime.now(UTC).isoformat(), importance))
-        if not conn.execute('SELECT 1 FROM inbox_items WHERE bruger_id=? AND kildetype=? AND kilde_id=?',
-                            (claims[0], 'routine_event', event['event_id'])).fetchone():
-            raise RuntimeError('event projection unavailable')
+        # Samme identitets-/dedup-invarianter som db_inbox.opret_eller_hent, MEN i den fremmede transaktion (BEGIN IMMEDIATE ejes af
+        # kalderen: vi begynder/committer/ruller intet). Findes hændelsen allerede under et verificeret alias, genbruges den;
+        # er nøglen tvetydig (``None``) findes posten allerede under aliaser, og intet indsættes.
+        from core.runtime import db_inbox_alias
+        owner = db_inbox_alias.skrivende_ejer(conn, claims[0], event['event_id'], kildetype='routine_event')
+        if owner is not None:
+            conn.execute('''INSERT OR IGNORE INTO inbox_items
+                (bruger_id,kildetype,kilde_id,verificeret_ejer,kraever_handling,status,
+                 beskrivelse,created_at,bloker,importance)
+                VALUES (?, 'routine_event', ?, 'jarvis', 0, 'aaben', ?, ?, 0, ?)''',
+                (owner, event['event_id'], description, datetime.now(UTC).isoformat(), importance))
+            if not conn.execute('SELECT 1 FROM inbox_items WHERE bruger_id=? AND kildetype=? AND kilde_id=?',
+                                (owner, 'routine_event', event['event_id'])).fetchone():
+                raise RuntimeError('event projection unavailable')
         outcome = 'projected'
     conn.execute('INSERT INTO routine_pause_event_receipts VALUES (?,?,?)',
                  (approval_id, event['event_id'], outcome))

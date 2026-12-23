@@ -14,6 +14,15 @@ Reglerne (ingen af dem udvider authority):
   TVETYDIGT: det behandles som «ikke fundet», logges og tælles — hverken en mutation eller en dedup rammer nogen af dem.
 * **Kun opslag/nøgle-oversættelse.** Modulet ændrer ikke hvem der må hvad: scope, binding, session, ``verificeret_ejer`` og gates er
   uændrede og afgøres stadig af kalderen. Den scopede visning (``inbox_binding.scoped_items``) berøres ikke.
+* **Identitetskontrakt (rev. 24/12):**
+  - *ukendt* → ingen alias-udvidelse, ingen authority; en producent skriver uændret under sit eget id (aldrig til ejeren);
+  - *tvetydig* (nøgle under flere aliaser) → ikke fundet; mutation afvises; ny post oprettes IKKE (``tvetydig_ejer``);
+  - *tilbagekaldt/ensrettet alias* → udvider intet og normaliseres ikke (frisk, to-vejs verifikation ved hvert opslag);
+  - *præcist match + åben post under et andet alias* → ``afgoer``/``genaabn_af_kilde`` returnerer ``kollision`` (intet lukkes) indtil
+    kollisionen er løst eksplicit; listerne viser begge;
+  - *tombstonet* → se erasure-commit (frossen aliasmængde + trigger-fence på ``inbox_items``).
+* **Atomicitet:** ``opret_eller_hent`` tager skrivelåsen (``BEGIN IMMEDIATE``) FØR opslaget, ``register_occurrence`` gør det allerede; en
+  FREMMED transaktion (pause-reconciliation, ydre kalder) respekteres — modulet begynder, committer og ruller den aldrig tilbage.
 * **Lister** (``liste``/``liste_aktiv``/``claim_high_for_run``) udvides til ``bruger_id IN (kandidater)``; rækkefølge og grænser
   er uændrede.
 """
@@ -127,6 +136,40 @@ def gemt_ejer(conn: Any, bruger_id: str, kilde_id: str, *, kildetype: str | None
     return ejer
 
 
+def kanonisk_for_skrivning(bruger_id: str) -> str | None:
+    """Det kanoniske id en producent skal skrive under, hvis ``bruger_id`` er et to-vejs-verificeret alias af en aktiv bruger.
+    Ellers ``None`` (ukendt/tvetydig/tilbagekaldt/workspace-navn): kalderen skriver uændret. Aldrig et gæt."""
+    b = str(bruger_id or "").strip()
+    if not b:
+        return None
+    try:
+        from core.services import inbox_identity
+        k = inbox_identity.kanonisk_ejer(b)
+        if k and b in inbox_identity.verificerede_aliaser(k):
+            return k
+    except Exception:  # resolverfejl: ingen kanonisering
+        logger.warning("db_inbox_alias: kanonisering fejlede", exc_info=True)
+    return None
+
+
+def aabne_kollision(conn: Any, ejer: str, kilde_id: str) -> list[int]:
+    """Række-id'er for ÅBNE poster med samme kilde_id under et ANDET verificeret alias end ``ejer``.
+
+    Et præcist match skjuler ellers en anden aktiv forpligtelse: lukker man den ene, ser den anden stadig åben ud for ingen. Statusskift
+    (``afgoer``/``genaabn_af_kilde``) afviser derfor med en typet ``kollision`` indtil kollisionen er løst eksplicit (migreringens
+    kollisionsløsning). Tom liste når flaget er slukket eller der ikke er nogen."""
+    if not aktiv():
+        return []
+    andre = [c for c in kandidater(ejer) if c != ejer]
+    ud: list[int] = []
+    for c in andre:
+        for r in conn.execute("SELECT id FROM inbox_items WHERE bruger_id = ? AND kilde_id = ? AND status = 'aaben'", (c, kilde_id)):
+            ud.append(int(r[0]))
+    if ud:
+        tael["tvetydig"] += 1
+    return ud
+
+
 def skrivende_ejer(conn: Any, bruger_id: str, kilde_id: str, *, kildetype: str) -> str | None:
     """Det ``bruger_id`` en producent skal SKRIVE under (trin 1b del 2, flag ``inbox_kanonisk_skrivning``).
 
@@ -147,15 +190,11 @@ def skrivende_ejer(conn: Any, bruger_id: str, kilde_id: str, *, kildetype: str) 
         return None
     if hvad == "eget" or not skriv_aktiv():
         return b
-    try:
-        from core.services import inbox_identity
-        k = inbox_identity.kanonisk_ejer(b)
-        if k and b in inbox_identity.verificerede_aliaser(k):
-            if k != b:
-                tael["skrevet_kanonisk"] += 1
-            return k
-    except Exception:  # resolverfejl: uændret (aldrig et gæt)
-        logger.warning("db_inbox_alias: kanonisering fejlede — skriver uændret", exc_info=True)
+    k = kanonisk_for_skrivning(b)
+    if k:
+        if k != b:
+            tael["skrevet_kanonisk"] += 1
+        return k
     tael["skrevet_uaendret"] += 1                      # ``ukendt_ejer`` er allerede talt af ``kandidater``
     return b
 

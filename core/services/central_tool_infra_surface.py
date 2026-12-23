@@ -35,6 +35,9 @@ _PRODUCERS: list[tuple[str, str, str]] = [
     ("tool_router_runtime", "core.services.tool_router_runtime", "build_tool_router_runtime_surface"),
     ("tool_tagger", "core.services.tool_tagger", "build_tool_tagger_surface"),
     ("tool_usage_store", "core.services.tool_usage_store", "build_tool_usage_store_surface"),
+    # Fase 4: budget-awareness-målepunkterne (modelrunder, kald, PTC-subkald,
+    # samtidighed, kontekstbesparelse, fejl, retries, udtømning, pris/tid).
+    ("budget_awareness", "core.services.central_budget_awareness_surface", "build_budget_awareness_surface"),
 ]
 
 

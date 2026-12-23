@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_limits.py`
+_Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `max_calls_per_round` | `()` | The executor's per-round call limit, or None when it cannot be read (the prompt then names no number). | [src](../../../core/services/execution_limits.py#L17) |
+| function | `round_limit_sentence` | `()` | One sentence for the batching rules. States the real limit; promises nothing beyond it. | [src](../../../core/services/execution_limits.py#L28) |
+| function | `round_limit_short` | `()` | — | [src](../../../core/services/execution_limits.py#L38) |
+
 ## `core/services/execution_outcome.py`
 _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._
 
@@ -614,13 +623,4 @@ _Conservative native-surface policy for unavailable executable HTML._
 |---|---|---|---|---|
 | function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L8) |
 | function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L35) |
-
-## `core/services/flade_korrektion.py`
-_Ret en ødelagt ``jarvis-ui``-blok FØR svaret vises — ikke efter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_mekanisk_reparation` | `(tekst)` | Ret det der kan rettes uden at spørge en model. | [src](../../../core/services/flade_korrektion.py#L72) |
-| function | `_blok_vinduer` | `(tekst)` | Uddrag af teksten omkring hver ``jarvis-ui``-blok. | [src](../../../core/services/flade_korrektion.py#L110) |
-| function | `korriger_flader` | `(tekst, fejl, *, stream_followup, provider, model, base_messages, run_id=…, session_id=…, skema=…)` | Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst. | [src](../../../core/services/flade_korrektion.py#L129) |
 

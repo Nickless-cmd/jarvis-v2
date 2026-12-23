@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12796/23020 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12804/23037 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12796/23020 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1123 | 1946 | 57% |
-| `core.services` | 8743 | 15811 | 55% |
+| `core.services` | 8751 | 15828 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1786,9 +1786,9 @@ Generated from source. 12796/23020 functions/methods documented (55%). The list 
 - `core/services/nexus_brain_readonly.py` :: `sha256_text` (L275)
 - `core/services/nexus_brain_readonly.py` :: `utc_now_iso` (L71)
 - `core/services/nexus_brain_readonly.py` :: `validate_params_dict` (L149)
-- `core/services/nexus_central_gateway.py` :: `discover` (L240)
-- `core/services/nexus_central_gateway.py` :: `message` (L273)
-- `core/services/nexus_central_gateway.py` :: `read` (L249)
+- `core/services/nexus_central_gateway.py` :: `discover` (L242)
+- `core/services/nexus_central_gateway.py` :: `message` (L275)
+- `core/services/nexus_central_gateway.py` :: `read` (L251)
 - `core/services/nexus_delegated_authority.py` :: `delegate_grant_for_caller` (L909)
 - `core/services/nexus_delegated_authority.py` :: `list_grants_for_caller` (L873)
 - `core/services/nexus_delegated_authority.py` :: `read_grant_for_caller` (L879)

@@ -494,6 +494,29 @@ _core/services/central_brain_link.py_
 | function | `register_brain_link_producer` | `()` | Registrér Tråd 5 som cadence-producer (~hvert 60 min). | [src](../../../core/services/central_brain_link.py#L164) |
 | function | `build_brain_link_surface` | `()` | Mission Control surface — read-only: hvor mange central-læringer bor i hjernen. | [src](../../../core/services/central_brain_link.py#L176) |
 
+## `core/services/central_budget_awareness_surface.py`
+_Centralen-flade: budget-awareness-målepunkter (fase 4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_conn` | `()` | Læse-forbindelse med busy_timeout — uvicorn holder DB'en åben. | [src](../../../core/services/central_budget_awareness_surface.py#L56) |
+| function | `_window` | `(hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L65) |
+| function | `_model_rounds` | `(conn, hours)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L69) |
+| function | `_tool_calls` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L94) |
+| function | `_ptc_subcalls` | `(conn)` | Subkald identificeres som ``call_id`` = forældrekaldets id + ``-<seq>``. | [src](../../../core/services/central_budget_awareness_surface.py#L118) |
+| function | `_concurrency` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L138) |
+| function | `_cache_savings` | `()` | — | [src](../../../core/services/central_budget_awareness_surface.py#L157) |
+| function | `_failures` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L178) |
+| function | `_retries` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L191) |
+| function | `_budget_depletion` | `(conn)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L208) |
+| function | `_median` | `(values)` | — | [src](../../../core/services/central_budget_awareness_surface.py#L229) |
+| function | `_cost_per_verified_delivery` | `(conn, hours)` | Rå input findes; selve markøren ``verified_delivery`` findes IKKE endnu. | [src](../../../core/services/central_budget_awareness_surface.py#L239) |
+| function | `_safe` | `(fn, *args)` | Ét målepunkt der fejler må ikke skjule de øvrige. | [src](../../../core/services/central_budget_awareness_surface.py#L283) |
+| function | `build_budget_awareness_surface` | `(*, window_hours=…)` | De ni målepunkter som én read-only projektion. Kaster aldrig. | [src](../../../core/services/central_budget_awareness_surface.py#L292) |
+| function | `_record_timeseries` | `(surface)` | Skriv målepunkterne til Centralens tidsserie (cluster ``budget``). | [src](../../../core/services/central_budget_awareness_surface.py#L342) |
+| function | `_run_producer` | `(**_)` | Cadence-producer: mål og læg målepunkterne i tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L369) |
+| function | `register_budget_awareness_producer` | `()` | Registrér den ~5-min cadence-producer der fodrer tidsserien. | [src](../../../core/services/central_budget_awareness_surface.py#L379) |
+
 ## `core/services/central_cadence_conductor.py`
 _DIASTOLE — det følte åndedræt (LivingNeuron-council, 4. jul)._
 
@@ -620,24 +643,4 @@ _core/services/central_convene_judge.py_
 | function | `_derive_topic_hint` | `(movement, latest_wonder, agenda_hint, mood)` | Build a short subject hint from what is actually moving — fed to derive_topic. | [src](../../../core/services/central_convene_judge.py#L315) |
 | function | `_observe` | `(verdict, mode)` | — | [src](../../../core/services/central_convene_judge.py#L337) |
 | function | `judge_convene` | `(*, surfaces, top_signals, score, score_override=…)` | Decide whether there is a real reason to convene the council now. | [src](../../../core/services/central_convene_judge.py#L355) |
-
-## `core/services/central_core.py`
-_Den Intelligente Central — facade (§3.1). Komponerer gate_kernel (decide-motor)_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_default_emit` | `(kind, payload)` | — | [src](../../../core/services/central_core.py#L13) |
-| function | `_egress_safe` | `(payload)` | §24.4 privatlags-membran. observe() skriver FULD payload til den lokale | [src](../../../core/services/central_core.py#L21) |
-| function | `_coerce_verdict` | `(nerve, raw, klass)` | Normalisér en nerve-returværdi til Verdict (genbruger kernens parser). | [src](../../../core/services/central_core.py#L36) |
-| class | `Central` | `` | — | [src](../../../core/services/central_core.py#L43) |
-| method | `Central.__init__` | `(self, *, k=…, sink=…, breaker=…, emit=…)` | — | [src](../../../core/services/central_core.py#L44) |
-| method | `Central.observe` | `(self, event, *, emit=…)` | Best-effort telemetri. Kaster ALDRIG (§10.3). | [src](../../../core/services/central_core.py#L57) |
-| method | `Central._fail_verdict` | `(self, nerve, klass, reason)` | — | [src](../../../core/services/central_core.py#L106) |
-| method | `Central._isolated_verdict` | `(self, nerve, klass)` | — | [src](../../../core/services/central_core.py#L114) |
-| method | `Central._record_error` | `(self, err, *, severe=…)` | — | [src](../../../core/services/central_core.py#L119) |
-| method | `Central.decide` | `(self, nerve, ctx, fn, *, cluster=…, klass=…)` | Kør én nerve med live-switch + boundary-capture + circuit-breaker + trace. | [src](../../../core/services/central_core.py#L163) |
-| method | `Central._maybe_flag_drift` | `(self, nerve, cluster, *, is_error, is_red)` | §7 flag-on-change: opdatér drift-monitor; hvis nervens fejl-/red-rate netop drev | [src](../../../core/services/central_core.py#L220) |
-| method | `Central.self_diagnose` | `(self)` | Meta-helbreds-check: virker Centralen SELV? Probe decide+observe, rapportér åbne | [src](../../../core/services/central_core.py#L240) |
-| method | `Central.register` | `(self, name, phase, fn, *, klass=…, timeout_ms=…, flag_key=…)` | — | [src](../../../core/services/central_core.py#L271) |
-| function | `central` | `()` | — | [src](../../../core/services/central_core.py#L281) |
 

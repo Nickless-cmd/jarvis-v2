@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/task_continuation.py`
+_In-session continuation of an open, authorised multi-step task after a run ended voluntarily._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | Kill switch: env `JARVIS_TASK_CONTINUATION` wins, then settings.extra `task_continuation_enabled` (default on). | [src](../../../core/services/task_continuation.py#L45) |
+| function | `_now` | `()` | — | [src](../../../core/services/task_continuation.py#L63) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/task_continuation.py#L67) |
+| function | `wake_task_id` | `(side_task_id, wave)` | — | [src](../../../core/services/task_continuation.py#L75) |
+| function | `parse_wake_task_id` | `(task_id)` | `taskcont-<side_task_id>-<wave>` -> (side_task_id, wave); anything else -> None. | [src](../../../core/services/task_continuation.py#L79) |
+| function | `_wake_task_id_for_run` | `(run_id)` | — | [src](../../../core/services/task_continuation.py#L92) |
+| function | `_is_wave_run` | `(run_id)` | Was this run started by one of OUR wakes? | [src](../../../core/services/task_continuation.py#L108) |
+| function | `enable` | `(side_task_id, *, session_id, actor_user_id, scope=…, max_waves=…, via_run_id=…)` | Switch continuation on for a task THIS conversation is working on. Never raises; returns {status: ok|error, ...}. | [src](../../../core/services/task_continuation.py#L117) |
+| function | `disable` | `(side_task_id, *, reason=…)` | — | [src](../../../core/services/task_continuation.py#L171) |
+| function | `_owner_user_id` | `()` | — | [src](../../../core/services/task_continuation.py#L185) |
+| function | `_mutation_tool_names` | `()` | The tools that change the world by NAME (the shell tools carry their own per-command `mutating` flag in the event payload). | [src](../../../core/services/task_continuation.py#L197) |
+| function | `_is_mutating` | `(payload, names)` | The shell tools carry a per-COMMAND `mutating` flag, and when it is present it wins (a read-only command in a shell tool is not a | [src](../../../core/services/task_continuation.py#L207) |
+| function | `run_tool_facts` | `(run_id)` | Facts about the tools a run executed, from `tool.completed` events (they carry run_id, status and `mutating`). | [src](../../../core/services/task_continuation.py#L215) |
+| function | `_run_started_at` | `(run_id)` | — | [src](../../../core/services/task_continuation.py#L254) |
+| function | `_user_wrote_after` | `(session_id, since)` | Conservative: if we cannot tell, assume the user is active (a missed continuation is cheap, a raced one is not). | [src](../../../core/services/task_continuation.py#L265) |
+| function | `_wake_pending` | `(session_id, own_task_id=…)` | Is a wake for this conversation staged or running? One at a time, never two. | [src](../../../core/services/task_continuation.py#L277) |
+| function | `_build_inputs` | `(*, task, run_id, session_id, exit_reason, terminal_state, recovery_task_id, check_user_activity=…)` | — | [src](../../../core/services/task_continuation.py#L296) |
+| function | `build_message` | `(task, wave)` | — | [src](../../../core/services/task_continuation.py#L324) |
+| function | `consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id=…)` | Called when a segment has been settled. Stages at most one continuation wake. Never raises, never blocks a run's exit. | [src](../../../core/services/task_continuation.py#L341) |
+| function | `consider_text_only_wave` | `(*, run_id, session_id)` | A wave that answered without any tool call ends outside the segment exit, so it is settled here. Never raises. | [src](../../../core/services/task_continuation.py#L351) |
+| function | `_consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id)` | — | [src](../../../core/services/task_continuation.py#L366) |
+| function | `_apply` | `(task, decision, inputs, *, run_id, session_id, facts)` | — | [src](../../../core/services/task_continuation.py#L378) |
+| function | `_record` | `(side_task_id, decision, *, wave)` | — | [src](../../../core/services/task_continuation.py#L435) |
+| function | `preflight` | `(krav)` | Re-check authority and state at the moment the dispatcher is about to start the wave. Returns '' to proceed, or the stop reason. | [src](../../../core/services/task_continuation.py#L451) |
+| function | `on_wave_started` | `(krav, run_id)` | Re-link the task to the wave's run so tool heartbeats update the task (best effort; never raises). | [src](../../../core/services/task_continuation.py#L488) |
+| function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L503) |
+| function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L513) |
+| function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L526) |
+
 ## `core/services/task_continuation_inbox_adapter.py`
 _M2 `task_continuation` source adapter (Code/System only; Chat denied even if latest)._
 
@@ -604,33 +638,4 @@ _Tool description embedding cache._
 | function | `warmup_all` | `()` | Compute embeddings for every registered tool. Returns count computed. | [src](../../../core/services/tool_embeddings.py#L225) |
 | function | `_warmup_all_openai` | `(items)` | Batch-warmup når provider=openai — 485 serielle kald ville tage minutter. | [src](../../../core/services/tool_embeddings.py#L250) |
 | function | `build_tool_embeddings_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer har en embedding, og hvor frisk er den? | [src](../../../core/services/tool_embeddings.py#L283) |
-
-## `core/services/tool_execution_trace.py`
-_Process-local timing and bounded live-output state for visible tool calls._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OutputDelta` | `` | — | [src](../../../core/services/tool_execution_trace.py#L20) |
-| class | `BoundedOutputBuffer` | `` | Thread-safe non-blocking queue that drops oldest output under pressure. | [src](../../../core/services/tool_execution_trace.py#L28) |
-| method | `BoundedOutputBuffer.__init__` | `(self, max_frames=…, max_pending_chars=…)` | — | [src](../../../core/services/tool_execution_trace.py#L31) |
-| method | `BoundedOutputBuffer.put` | `(self, delta)` | — | [src](../../../core/services/tool_execution_trace.py#L40) |
-| method | `BoundedOutputBuffer.drain` | `(self)` | — | [src](../../../core/services/tool_execution_trace.py#L61) |
-| class | `_ExecutionBinding` | `` | — | [src](../../../core/services/tool_execution_trace.py#L70) |
-| class | `_CallTrace` | `` | — | [src](../../../core/services/tool_execution_trace.py#L81) |
-| function | `current_execution_scope` | `()` | Return the server-bound call identity, never requester-supplied arguments. | [src](../../../core/services/tool_execution_trace.py#L104) |
-| function | `_timing_enabled` | `()` | — | [src](../../../core/services/tool_execution_trace.py#L112) |
-| function | `_milliseconds` | `(start, end)` | — | [src](../../../core/services/tool_execution_trace.py#L123) |
-| function | `start_call` | `(tool_use_id, *, tool, run_id, session_id=…, title=…, command=…, announced_at=…)` | — | [src](../../../core/services/tool_execution_trace.py#L129) |
-| function | `_tool_source` | `(tool_name)` | — | [src](../../../core/services/tool_execution_trace.py#L165) |
-| function | `_publish_job_event` | `(event_type, item, payload)` | — | [src](../../../core/services/tool_execution_trace.py#L169) |
-| function | `mark_dispatch` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L184) |
-| function | `mark_execution_complete` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L191) |
-| function | `mark_approval_wait` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L198) |
-| function | `mark_approved_dispatch` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L205) |
-| function | `note_executor_timing` | `(tool_use_id, timing)` | — | [src](../../../core/services/tool_execution_trace.py#L212) |
-| function | `_finish` | `(tool_use_id, *, status, exit_code, now, result_text=…, raw_result=…, timeout_s=…)` | — | [src](../../../core/services/tool_execution_trace.py#L229) |
-| function | `surface_result` | `(tool_use_id, *, status, exit_code=…, now=…, result_text=…, raw_result=…, timeout_s=…)` | — | [src](../../../core/services/tool_execution_trace.py#L299) |
-| function | `cancel_call` | `(tool_use_id, *, now=…)` | — | [src](../../../core/services/tool_execution_trace.py#L320) |
-| function | `bind_execution` | `(tool_use_id, output_buffer, *, run_id=…, session_id=…, tool_name=…)` | — | [src](../../../core/services/tool_execution_trace.py#L325) |
-| function | `emit_current_output` | `(stream, chunk, seq=…, truncated=…)` | — | [src](../../../core/services/tool_execution_trace.py#L348) |
 

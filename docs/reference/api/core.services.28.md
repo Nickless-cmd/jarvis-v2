@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/raw_provider_capture.py`
+_core/services/raw_provider_capture.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_advarsel_én_gang` | `(exc)` | Sig det ÉN gang hvis capture ikke kan skrive. | [src](../../../core/services/raw_provider_capture.py#L110) |
+| function | `armeret` | `()` | Er capture tændt? Kaldes ÉN gang pr. stream, ikke pr. linje. | [src](../../../core/services/raw_provider_capture.py#L135) |
+| function | `_rediger` | `(tekst)` | — | [src](../../../core/services/raw_provider_capture.py#L143) |
+| function | `_walk` | `(obj, sti=…, dybde=…)` | Yield (nøglesti, typenavn) for hver nøgle i et parset event. | [src](../../../core/services/raw_provider_capture.py#L149) |
+| function | `_roter_hvis_stor` | `()` | — | [src](../../../core/services/raw_provider_capture.py#L168) |
+| function | `noter_linje` | `(*, provider, model, linje, linje_nr)` | Skriv én rå SSE-linje, som udbyderen sendte den. | [src](../../../core/services/raw_provider_capture.py#L177) |
+| function | `noter_event` | `(*, provider, model, event)` | Registrér nøglestierne i et parset event i skema-indekset. | [src](../../../core/services/raw_provider_capture.py#L213) |
+| function | `_skriv_skema` | `()` | Skriv det akkumulerede skema. Kaldes under _lock. | [src](../../../core/services/raw_provider_capture.py#L237) |
+| function | `afslut_kald` | `()` | Flush skemaet ved kald-slut, så en kort stream ikke efterlader det tomt. | [src](../../../core/services/raw_provider_capture.py#L247) |
+| function | `skema_rapport` | `()` | Læs det akkumulerede skema fra disk (til diagnose uden for streamen). | [src](../../../core/services/raw_provider_capture.py#L256) |
+| function | `nulstil` | `()` | Ryd skema og capture. Til brug i tests og ved en ny målerunde. | [src](../../../core/services/raw_provider_capture.py#L268) |
+
 ## `core/services/reaction_review.py`
 _Scoped, retractable reaction review on the existing self-review cadence/store._
 
@@ -801,23 +818,4 @@ _Gentagelses-vagt (5/11-2026) — fang "sagde det samme igen, intet er ændret".
 | function | `previous_assistant_texts` | `(session_id, limit=…)` | Jarvis' seneste svar i sessionen, ældste først. Self-safe → [] ved fejl. | [src](../../../core/services/repetition_guard.py#L103) |
 | function | `should_nudge` | `(final_text, session_id)` | Produktions-indgangen: flag + sessionens seneste svar + is_repetition. | [src](../../../core/services/repetition_guard.py#L113) |
 | function | `repetition_guard_enabled` | `()` | Default TRUE. Env `JARVIS_REPETITION_GUARD` vinder; ellers runtime-state | [src](../../../core/services/repetition_guard.py#L119) |
-
-## `core/services/reply_decision.py`
-_Reply decision — Jarvis må vælge IKKE at svare._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ReplyDecision` | `` | Udfaldet af svar-beslutningen for én indkommende besked. | [src](../../../core/services/reply_decision.py#L89) |
-| class | `SvarKontekst` | `` | Det minimale, autoriserede billede af sessionens ventende tilstand. | [src](../../../core/services/reply_decision.py#L153) |
-| method | `SvarKontekst.ingen_ventende` | `(cls, session_id=…)` | Test-/nødkontekst: alle opslag lykkedes, intet venter. | [src](../../../core/services/reply_decision.py#L197) |
-| method | `SvarKontekst.veto_aarsag` | `(self)` | Første veto-begrundelse, eller ``None`` hvis intet venter. | [src](../../../core/services/reply_decision.py#L205) |
-| function | `reply_skip_enabled` | `()` | Settings-flag for skip-reply. Ved enhver fejl: slået fra (svar). | [src](../../../core/services/reply_decision.py#L233) |
-| function | `reaktion_er_tillaadt` | `(user_id)` | Må Jarvis kvittere med en reaktion for denne bruger? | [src](../../../core/services/reply_decision.py#L242) |
-| function | `decide_reply` | `(text, *, has_attachments=…, enabled=…, context=…)` | Afgør om en indkommende besked kræver et svar. ERSTATTER v1. | [src](../../../core/services/reply_decision.py#L271) |
-| function | `spring_er_garanteret` | `(reaktion, *, reaktioner_tillaadt, registreret)` | Må springet ske? Kun når stilheden efterlader et spor (Bjørn 10/12-2026). | [src](../../../core/services/reply_decision.py#L343) |
-| function | `_normalisér` | `(text)` | Små bogstaver, samlet whitespace, tegnsætning i slutningen væk. | [src](../../../core/services/reply_decision.py#L369) |
-| function | `_kun_emoji` | `(text)` | Returnér emojien hvis teksten kun er ét understøttet emoji, ellers None. | [src](../../../core/services/reply_decision.py#L375) |
-| function | `samle_svar_kontekst` | `(session_id, *, user_id=…, message_id=…)` | Samle sessionens ventende tilstand i ét billigt, afgrænset opslag. | [src](../../../core/services/reply_decision.py#L393) |
-| function | `_sidste_assistent_tur` | `(session_id, *, message_id)` | Den sidste assistent-tur før den indkommende besked: spørgsmål? | [src](../../../core/services/reply_decision.py#L565) |
-| function | `_toolraekke_er_pause_and_ask` | `(indhold)` | Er denne tool-række et pause_and_ask-resultat? | [src](../../../core/services/reply_decision.py#L685) |
 

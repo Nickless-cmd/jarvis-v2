@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/harness_profile.py`
+_HarnessProfile — versionsstyret capability-lag pr. provider+model (MN-003)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `HarnessProfile` | `` | En routes capability. ``unknown`` er en gyldig og hyppig værdi. | [src](../../../core/services/harness_profile.py#L100) |
+| method | `HarnessProfile.as_dict` | `(self)` | Logbar form — det der skrives ved request-dump og route-trace. | [src](../../../core/services/harness_profile.py#L127) |
+| method | `HarnessProfile.unresolved_for` | `(self, *fields)` | Returnér de udpegede capability-felter som profilen ikke kan afgoere. | [src](../../../core/services/harness_profile.py#L131) |
+| function | `_protocol_for` | `(provider)` | (protocol, kilde) for provideren — katalogets eller runtime-adapterens angivelse. | [src](../../../core/services/harness_profile.py#L141) |
+| function | `_router_base_url` | `(provider)` | Base-URL fra provider-routerens registry — hvis provideren staar der. | [src](../../../core/services/harness_profile.py#L162) |
+| function | `_reasoning_continuity` | `(provider, model)` | Bevarer route provider-native reasoning gennem tool-udvekslinger? | [src](../../../core/services/harness_profile.py#L177) |
+| function | `_reasoning_replay_and_field` | `(provider, model, protocol, api_family, reasoning_continuity)` | Afgoer (requires_reasoning_replay, reasoning_field) fra verificeret metadata. | [src](../../../core/services/harness_profile.py#L194) |
+| function | `_prompt_cache_and_usage` | `(provider, protocol, api_family)` | Afgoer (prompt_cache, usage_in_stream) ud fra maalte egenskaber. | [src](../../../core/services/harness_profile.py#L234) |
+| function | `_tool_choice_none_honored` | `(provider, protocol)` | Afgoer om ``tool_choice='none'`` er maalt til at blive adlydt. | [src](../../../core/services/harness_profile.py#L243) |
+| function | `_max_context` | `(provider, model)` | — | [src](../../../core/services/harness_profile.py#L257) |
+| function | `resolve` | `(provider, model)` | Slå profilen op for en route. Ren laesning — ingen bivirkning. | [src](../../../core/services/harness_profile.py#L266) |
+| function | `build_harness_profile_surface` | `()` | Mission Control-surface: hvilke routes kender vi, og hvad ved vi ikke? | [src](../../../core/services/harness_profile.py#L317) |
+
 ## `core/services/heartbeat_action_hints.py`
 _Hvornår er en indre-livs-handling det rigtige valg? Vink til heartbeat-beslutningen._
 
@@ -618,27 +636,4 @@ _Ejer-identitet for indbakken: ÉN autoritativ vej, fail-closed, og en reviewet 
 | function | `kanonisk_ejer` | `(token, *, frisk=…)` | Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``. | [src](../../../core/services/inbox_identity.py#L53) |
 | function | `verificerede_aliaser` | `(kanonisk)` | Kanonisk id + de aliaser der slaar TILBAGE til det. Et alias der ikke gor det droppes (tvetydigt/uverificeret). | [src](../../../core/services/inbox_identity.py#L79) |
 | function | `er_samme_ejer` | `(a, b)` | Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk. | [src](../../../core/services/inbox_identity.py#L96) |
-
-## `core/services/inbox_idle_waker.py`
-_One automatic user-turn boundary: verified exact-home inbox admissions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_wakeup_records` | `()` | Fyrede, sprangte vækninger — nøglet på `wakeup_id`. | [src](../../../core/services/inbox_idle_waker.py#L25) |
-| function | `_er_moden` | `(post, *, vaekninger)` | Er en dispatchbar post MODEN — melder kilden selv at den er klar? | [src](../../../core/services/inbox_idle_waker.py#L42) |
-| function | `_task_id_fra_kilde` | `(kilde_id)` | Udtræk opgave-id'et fra en recurring-posts `kilde_id`. | [src](../../../core/services/inbox_idle_waker.py#L101) |
-| function | `kandidater` | `(bruger_id)` | Åbne, gatende poster for brugeren — dem der må starte et run. | [src](../../../core/services/inbox_idle_waker.py#L112) |
-| function | `_noget_koerer` | `()` | Kører der et run lige nu? Sensorfejl blokerer konservativt en vækning. | [src](../../../core/services/inbox_idle_waker.py#L192) |
-| function | `_session_er_aktiv` | `(session_id)` | Tjek den konkrete målsamtale, ikke kun ejerens aktuelle standardsession. | [src](../../../core/services/inbox_idle_waker.py#L210) |
-| function | `_alder_minutter` | `(post, *, nu=…)` | Hvor længe posten har været AKTUEL — ikke hvor længe rækken har eksisteret. | [src](../../../core/services/inbox_idle_waker.py#L242) |
-| function | `_peer_vaek_session` | `()` | Den faste fælles samtale — oprettet idempotent, så der ALTID er en modtager. | [src](../../../core/services/inbox_idle_waker.py#L295) |
-| function | `_maal_session` | `(post)` | Only the verified persisted home. No resolver may substitute a session. | [src](../../../core/services/inbox_idle_waker.py#L313) |
-| function | `_kilde_maa_vaekke_chat` | `(post)` | — | [src](../../../core/services/inbox_idle_waker.py#L322) |
-| function | `_exact_terminal_outcome` | `(run_id, callback_outcome)` | The autonomous wrapper can say completed for a cancelled visible run. | [src](../../../core/services/inbox_idle_waker.py#L328) |
-| function | `_start_run` | `(tekst, *, session_id, user_id, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…, kilde_id=…, kildetype=…, ekstra_kilde_ids=…, afregn=…, admission_claim=…)` | Start only a durable claimed occurrence in its verified home. | [src](../../../core/services/inbox_idle_waker.py#L352) |
-| function | `_direktiv` | `(post)` | — | [src](../../../core/services/inbox_idle_waker.py#L540) |
-| function | `_dispatch_tekst` | `(post)` | Run-direktivet for posten. | [src](../../../core/services/inbox_idle_waker.py#L557) |
-| function | `_publicer_vaekning_startet` | `(post, kilde_id)` | Udgiv `self_wakeup.dispatched` NÅR runnet er startet — ikke før. | [src](../../../core/services/inbox_idle_waker.py#L606) |
-| function | `_reconcile_sources` | `(bruger_id)` | — | [src](../../../core/services/inbox_idle_waker.py#L640) |
-| function | `vaek_paa_aabne_poster` | `(*, bruger_id)` | Admit exact-home occurrences independently; unknown occupancy queues. | [src](../../../core/services/inbox_idle_waker.py#L696) |
 

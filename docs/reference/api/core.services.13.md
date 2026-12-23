@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/device_tokens.py`
+_Per-bruger FCM device-tokens. Egen tabel — rører ikke db.py's 33k linjer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_table` | `()` | — | [src](../../../core/services/device_tokens.py#L11) |
+| function | `register` | `(user_id, token, platform=…)` | — | [src](../../../core/services/device_tokens.py#L28) |
+| function | `list_for_user` | `(user_id)` | — | [src](../../../core/services/device_tokens.py#L45) |
+| function | `delete` | `(token)` | — | [src](../../../core/services/device_tokens.py#L57) |
+
 ## `core/services/diagnosis_gate.py`
 _Diagnosis-gate (spec 2026-06-14) — fanger uverificerede diagnostiske konklusioner._
 
@@ -688,19 +698,4 @@ _Dream Motif daemon — periodisk clustering af tankestrøm-fragmenter._
 | function | `build_dream_motif_surface` | `()` | — | [src](../../../core/services/dream_motif_daemon.py#L187) |
 | function | `_state` | `()` | — | [src](../../../core/services/dream_motif_daemon.py#L197) |
 | function | `_parse_iso` | `(s)` | — | [src](../../../core/services/dream_motif_daemon.py#L205) |
-
-## `core/services/dream_session_lessons.py`
-_Drømme-sessionerne skal blive til læring._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Afsnit` | `` | — | [src](../../../core/services/dream_session_lessons.py#L68) |
-| method | `Afsnit.kilde_maerke` | `(self)` | Hvilken NOTE afsnittet kom fra. | [src](../../../core/services/dream_session_lessons.py#L73) |
-| method | `Afsnit.signatur` | `(self)` | Første sætning, kortet ned — nok til at genkende det samme igen. | [src](../../../core/services/dream_session_lessons.py#L85) |
-| function | `_afsnit_fra` | `(sti)` | — | [src](../../../core/services/dream_session_lessons.py#L107) |
-| function | `laes_noter` | `(mappe=…, *, antal=…)` | Afsnit fra de nyeste drømme-noter, nyeste først. | [src](../../../core/services/dream_session_lessons.py#L124) |
-| function | `er_en_lektie` | `(a)` | Fejler lukket: uden en dom er svaret nej. | [src](../../../core/services/dream_session_lessons.py#L144) |
-| function | `gem` | `(a)` | Skriv lektien. Returnerer udfaldet fra ``upsert_lesson`` ('' ved fejl). | [src](../../../core/services/dream_session_lessons.py#L154) |
-| function | `_allerede_hoestet` | `(a)` | Er dette afsnit hoestet fra den SAMME note foer? | [src](../../../core/services/dream_session_lessons.py#L178) |
-| function | `koer_hoest` | `(*, mappe=…, antal=…)` | Læs de nyeste drømme-noter og gem det der er lektier. | [src](../../../core/services/dream_session_lessons.py#L199) |
 

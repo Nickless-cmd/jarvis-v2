@@ -102,6 +102,8 @@ AREAS: dict[str, Area] = {
         "core.services.central_moltbook", "build_moltbook_surface")),
     "excess": Area("Codebase excess telemetry", lambda: _call(
         "core.services.central_excess", "build_excess_surface")),
+    "budget-awareness": Area("Execution budget awareness measurements", lambda: _call(
+        "core.services.central_budget_awareness_surface", "build_budget_awareness_surface")),
     "decentralization": Area("Central chokepoint analysis", lambda: _call(
         "core.services.central_decentralization", "analyze_chokepoint")),
     "keys": Area("Autonomy key status, never credential material", lambda: _call(

@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_identity.py`
+_Canonical, fail-closed identity resolution for Routine entry points._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `UnresolvedRoutinePrincipal` | `` | No active canonical account owns the supplied identity token. | [src](../../../core/services/routine_identity.py#L8) |
+| function | `resolve_principal` | `(raw_user_id, role_hint=…)` | Resolve a canonical user ID first, then an encrypted Discord mapping. | [src](../../../core/services/routine_identity.py#L12) |
+
 ## `core/services/routine_identity_migration.py`
 _Explicit users.json -> canonical account cutover for Routine ownership._
 
@@ -723,36 +731,4 @@ _Cognitive conductor — Jarvis' bounded mental state assembler._
 | function | `list_flows` | `(*, status=…, task_id=…, limit=…)` | — | [src](../../../core/services/runtime_flows.py#L48) |
 | function | `update_flow` | `(flow_id, *, status=…, current_step=…, step_state=…, plan=…, next_action=…, last_error=…, attempt_count=…)` | — | [src](../../../core/services/runtime_flows.py#L68) |
 | function | `_decode_flow` | `(flow)` | — | [src](../../../core/services/runtime_flows.py#L103) |
-
-## `core/services/runtime_guard.py`
-_Vagt: rejs `jarvis-runtime` når den er død._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `laes_anon_bytes` | `(service=…)` | Læs `anon` fra service-cgroup'ens memory.stat — None hvis den ikke kan læses. | [src](../../../core/services/runtime_guard.py#L128) |
-| function | `_registrér_memgenstart` | `(*, anon_bytes, health_after)` | Skriv den forebyggende genstart til Central, så den kan tælles over tid. | [src](../../../core/services/runtime_guard.py#L157) |
-| function | `_haandter_memtryk` | `(state)` | Forebyggende genstart når anon nærmer sig cgroup-loftet. | [src](../../../core/services/runtime_guard.py#L174) |
-| function | `_nu` | `()` | — | [src](../../../core/services/runtime_guard.py#L257) |
-| function | `_parse_int` | `(vaerdi)` | — | [src](../../../core/services/runtime_guard.py#L261) |
-| function | `_parse_journal_ts` | `(raat)` | Konvertér journalctl's `__REALTIME_TIMESTAMP` (mikrosekunder) til ISO UTC. | [src](../../../core/services/runtime_guard.py#L273) |
-| function | `probe_health` | `(port=…, timeout=…)` | Svarer runtime'ens `/health`? Netværksfejl betyder NEJ, ikke «ved det ikke». | [src](../../../core/services/runtime_guard.py#L284) |
-| function | `systemd_tilstand` | `(service=…)` | `active`, `inactive`, `activating`, `deactivating` eller `unknown`. | [src](../../../core/services/runtime_guard.py#L300) |
-| function | `laes_systemd_status` | `(service=…)` | Læs `Result`, `NRestarts`, `ExecMainStatus` (og `InvocationID`) fra systemd. | [src](../../../core/services/runtime_guard.py#L318) |
-| function | `_er_systemd_oom_entry` | `(entry)` | — | [src](../../../core/services/runtime_guard.py#L366) |
-| function | `laes_systemd_oom_journal` | `(service=…, *, siden_cursor=…, siden_sekunder=…)` | Læs systemd PID 1's egne livscyklus-linjer for enheden fra journalen. | [src](../../../core/services/runtime_guard.py#L381) |
-| function | `_er_kernel_oom_linje` | `(linje)` | — | [src](../../../core/services/runtime_guard.py#L478) |
-| function | `laes_kernel_oom_journal` | `(*, siden_sekunder=…)` | Læs kernens OOM-kill-linjer via `journalctl -k` (best-effort). | [src](../../../core/services/runtime_guard.py#L493) |
-| function | `vurder_oom` | `(systemd_status, *, tidligere_n_restarts=…, systemd_journal=…, kernel_oom_linjer=…)` | Ren OOM-klassificering uden I/O — skelner `oom-kill` fra `success`/`signal`. | [src](../../../core/services/runtime_guard.py#L517) |
-| function | `_format_status_del` | `(oom)` | Kort, maskinlæsbar statusdel til loglinjen — skelner `oom-kill` fra `success`/`signal`. | [src](../../../core/services/runtime_guard.py#L596) |
-| function | `beslut` | `(aktiv, sund)` | Ren beslutningsfunktion — ingen I/O, så den kan testes uden systemd. | [src](../../../core/services/runtime_guard.py#L610) |
-| function | `_laes_state` | `()` | — | [src](../../../core/services/runtime_guard.py#L636) |
-| function | `_skriv_state` | `(state)` | — | [src](../../../core/services/runtime_guard.py#L643) |
-| function | `_log` | `(linje)` | Skriv ALTID en linje — også ved «alt er fint». | [src](../../../core/services/runtime_guard.py#L653) |
-| function | `_varsl` | `(besked, titel, *, state, noegle, tags=…)` | Send til Bjørns telefon — men ikke oftere end cooldown tillader. | [src](../../../core/services/runtime_guard.py#L667) |
-| function | `_publicer_oom_event` | `(oom, *, service=…)` | Skriv `runtime.oom_kill_detected` til eventbussen og flush før oneshot afslutter. | [src](../../../core/services/runtime_guard.py#L701) |
-| function | `_haandter_oom` | `(oom, *, state, tør_handle, service=…)` | Log, skriv event og varsl ved OOM-kill. Returnerer ``(event_skrevet, varslet)``. | [src](../../../core/services/runtime_guard.py#L732) |
-| function | `_rejs` | `(handling, service=…)` | Kør systemctl. `sudo -n` fordi oneshot-servicen ikke må hænge på en prompt. | [src](../../../core/services/runtime_guard.py#L788) |
-| function | `_rapportér_hængt_restart` | `(*, detected_at, recovered_at, health_after)` | Record an external guard restart after acting; never delay the restart itself. | [src](../../../core/services/runtime_guard.py#L804) |
-| function | `tjek_og_rejs` | `(*, tør_handle=…)` | Én kørsel af vagten. Returnerer hvad den så og hvad den gjorde. | [src](../../../core/services/runtime_guard.py#L835) |
-| function | `main` | `()` | Entry point for oneshot-servicen. Exit 0 uanset — en vagt må ikke crashe. | [src](../../../core/services/runtime_guard.py#L1023) |
 

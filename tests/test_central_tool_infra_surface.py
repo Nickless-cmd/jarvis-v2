@@ -12,11 +12,11 @@ from core.services import central_tool_infra_surface as agg
 
 
 def test_surface_calls_every_registered_producer():
-    """Alle 12 producenter skal have et resultat — ikke 11 og en tavs."""
+    """Alle registrerede producenter skal have et resultat — ikke én færre og en tavs."""
     out = agg.build_tool_infra_surface()
     assert out["mode"] == "tool-infra-v1"
     assert set(out["surfaces"]) == set(agg.producer_names())
-    assert len(out["surfaces"]) == 12
+    assert len(out["surfaces"]) == len(agg.producer_names())
 
 
 def test_every_producer_is_actually_invoked(monkeypatch):
@@ -47,8 +47,8 @@ def test_failing_producer_is_isolated_not_fatal(monkeypatch):
     assert "tagger exploded" in out["surfaces"]["tool_tagger"]["reason"]
     assert "tool_tagger" in out["silent"]
     # de øvrige skal stadig være kaldt
-    assert len(out["surfaces"]) == 12
-    assert len([n for n in out["surfaces"] if n != "tool_tagger"]) == 11
+    assert len(out["surfaces"]) == len(agg.producer_names())
+    assert len([n for n in out["surfaces"] if n != "tool_tagger"]) == len(agg.producer_names()) - 1
 
 
 def test_summary_names_the_silent_layers():

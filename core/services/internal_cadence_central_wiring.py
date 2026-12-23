@@ -68,6 +68,13 @@ def register_central_wiring_producers() -> None:
     except Exception:
         pass
 
+    # Fase 4: budget-awareness-målepunkterne → Centralens tidsserie (cluster budget).
+    try:
+        from core.services.central_budget_awareness_surface import register_budget_awareness_producer
+        register_budget_awareness_producer()
+    except Exception:  # bevidst tavs: cadence-bootstrap maa ikke vaelte hvis fladen mangler
+        pass
+
     # Proaktivitets-broen: overflad Jarvis' indre spørgsmål/initiativer til Bjørn (governed,
     # presence-gated, kill-switch default ON). Self-safe.
     try:

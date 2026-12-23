@@ -21,4 +21,7 @@ pilotvagt rev. 1 uden `VAGT_UNDER_TEST`; rev. 1 respekterede kun `VAGT_RUNTIME_J
 ## Kørsel 2 — genoptaget 09:32:59 (nyt T0, udløb 24/12 10:02:59)
 Baseline før tænding: åbne 236 (K103/L131 + nye), 1 gruppe, rækker K142/L4138, 0 legacy-admission-spor, snapshot 4.333 rækker (`t0.json`), negative kontroller bestået før og efter.
 Pilotvagt rev. 2 (cron, hvert 5. min; 36 kontrakttests) · heartbeat · `ok` ved seq 6–8 (09:35–09:45), 0 brud, 0 ukendt, 0 persistente mutationer.
-Genoptagelsen afslørede en separat fejl: husets skriver gav `runtime.json` mode 0664 → eget sikkerhedsspor (commit `1c44b4a64`, ikke deployet).
+Genoptagelsen afslørede en separat fejl: husets skriver gav `runtime.json` mode 0664 → eget sikkerhedsspor (commit `1c44b4a64`; deployet 23/12 12:22, se nedenfor).
+
+### Deploy midt i kørsel 2 — 23/12 12:22 (Bjørns udtrykkelige godkendelse)
+Begge enheder genstartet fra `713a9ca9c` til `e071957ba` (kodeidentitet verificeret i BEGGE). Indhold ud over pilotens kode: vektorindeks-rettelsen `5e32cf568` (`_grow`), runtime-config-skriveren rev. 2 (`1c44b4a64`, `77966d660`; **ikke** en del af den observerede kode før dette punkt), Jarvis' witness_daemon-fix (`e071957ba`, genanvendt fra lokal `4c1655137`) og evidensdokumenter. Ingen inbox-kode ændret. Flag uændrede (kun `inbox_alias_laesning`). Vagten tikkede `ok` kl. 12:20 (seq 39) og 12:25 (seq 40), 0 brud. Observationer før/efter 12:22 skal i slutrapporten læses som to delvinduer; skriveren har ikke været med i T0..T+2h50m.

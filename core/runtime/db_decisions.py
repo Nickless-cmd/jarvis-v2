@@ -125,10 +125,17 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             verdict TEXT NOT NULL,
             note TEXT,
             evidence TEXT,
+            revision_at TEXT,
             FOREIGN KEY (decision_id) REFERENCES behavioral_decisions(decision_id)
         )
         """
     )
+    # Revisionen en dom bedømmer (23/12-2026, GPT-review): tidsstemplet alene
+    # kunne ikke skelne en FORSINKET dom (skrevet efter revisionen om adfærd
+    # fra før) fra en dom der gælder den nye instruktion. `revision_at` er den
+    # aktive revision ved skrivetidspunktet — kun domme med samme revision som
+    # beslutningen tæller i adherence.
+    _add_column_if_missing(conn, "behavioral_decision_reviews", "revision_at", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_decision_reviews_decision "
         "ON behavioral_decision_reviews (decision_id, created_at DESC)"
@@ -202,11 +209,13 @@ def append_review(
     now = _now_iso()
     with connect() as conn:
         _ensure_tables(conn)
+        revised_at = _directive_revised_at(conn, decision_id) or ""
         conn.execute(
             """
             INSERT INTO behavioral_decision_reviews (
-                review_id, decision_id, created_at, verdict, note, evidence
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                review_id, decision_id, created_at, verdict, note, evidence,
+                revision_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 review_id,
@@ -215,11 +224,14 @@ def append_review(
                 verdict.strip(),
                 (note or "").strip() or None,
                 (evidence or "").strip() or None,
+                revised_at or None,
             ),
         )
         # Legacy per-turn LLM suspicions were written as broken reviews.
         # Only independently assessed reviews belong in the adherence score.
         adherence, _, _ = _verified_adherence(conn, decision_id)
+        # Compare-and-set: en samtidig direktivrevision må ikke overskrives
+        # med en score der blev regnet før revisionen.
         conn.execute(
             """
             UPDATE behavioral_decisions
@@ -227,8 +239,9 @@ def append_review(
                    adherence_score = ?,
                    updated_at = ?
              WHERE decision_id = ?
+               AND COALESCE(directive_revised_at, '') = ?
             """,
-            (now, adherence, now, decision_id),
+            (now, adherence, now, decision_id, revised_at),
         )
         conn.commit()
     return get_decision(decision_id)
@@ -274,11 +287,12 @@ def _window_adherence_stats(
             """
             SELECT verdict, created_at FROM behavioral_decision_reviews
              WHERE decision_id = ? AND created_at >= ?
+               AND COALESCE(revision_at, '') = ?
                AND (note IS NULL OR note NOT LIKE 'Auto-detected breach:%')
                AND LOWER(TRIM(verdict)) IN ('kept', 'partial', 'broken', 'unknown')
              ORDER BY created_at DESC, rowid DESC LIMIT 20
             """,
-            (decision_id, revised_at),
+            (decision_id, revised_at, revised_at),
         ).fetchall()
     else:
         rows = conn.execute(

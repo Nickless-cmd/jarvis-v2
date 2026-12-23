@@ -155,23 +155,23 @@ _Behavioral decisions store — commitments Jarvis makes to himself._
 |---|---|---|---|---|
 | function | `_add_column_if_missing` | `(conn, table, column, ddl_type)` | Idempotent ALTER TABLE — _ensure_tables kaldes ved HVERT opslag. | [src](../../../core/runtime/db_decisions.py#L28) |
 | function | `_ensure_tables` | `(conn)` | — | [src](../../../core/runtime/db_decisions.py#L42) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_decisions.py#L138) |
-| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_decisions.py#L142) |
-| function | `create_decision` | `(*, directive, rationale=…, trigger_cue=…, priority=…, source_record_id=…, source_type=…, created_by=…)` | — | [src](../../../core/runtime/db_decisions.py#L146) |
-| function | `append_review` | `(*, decision_id, verdict, note=…, evidence=…)` | Record a self-assessment: how am I doing on this? | [src](../../../core/runtime/db_decisions.py#L185) |
-| function | `_directive_revised_at` | `(conn, decision_id)` | Tidspunktet for den seneste semantiske direktivændring, hvis nogen. | [src](../../../core/runtime/db_decisions.py#L247) |
-| function | `_window_adherence_stats` | `(conn, decision_id)` | Compute rolling 20-review adherence score, coverage, and exclusion reason. | [src](../../../core/runtime/db_decisions.py#L260) |
-| function | `_verified_adherence` | `(conn, decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L337) |
-| function | `decision_adherence_coverage` | `(decision_ids)` | Compute adherence coverage and unknown-dilution breakdown for decisions. | [src](../../../core/runtime/db_decisions.py#L344) |
-| function | `format_adherence_coverage_summary` | `(*, score, reviewed, total, excluded_unknown, insufficient_verdicts=…, never_reviewed=…)` | Render an explicit coverage line so the denominator cannot be read as the fleet. | [src](../../../core/runtime/db_decisions.py#L411) |
-| function | `repair_legacy_auto_adherence` | `()` | Rebuild stored scores after legacy automatic suspicions polluted them. | [src](../../../core/runtime/db_decisions.py#L436) |
-| function | `update_decision` | `(decision_id, *, directive=…, rationale=…, trigger_cue=…, trigger_name=…, priority=…, status=…, revoked_reason=…, revoked_evidence=…)` | Update mutable fields on a decision. | [src](../../../core/runtime/db_decisions.py#L457) |
-| function | `set_status` | `(decision_id, new_status, *, reason=…, evidence=…)` | Sæt status. Ved 'revoked' SKAL reason følge med og persisteres. | [src](../../../core/runtime/db_decisions.py#L538) |
-| function | `get_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L575) |
-| function | `list_decisions` | `(*, status=…, limit=…)` | List decisions, newest priority first. | [src](../../../core/runtime/db_decisions.py#L587) |
-| function | `list_reviews` | `(decision_id, *, limit=…)` | — | [src](../../../core/runtime/db_decisions.py#L618) |
-| function | `delete_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L629) |
-| function | `count_decisions` | `(*, status=…)` | — | [src](../../../core/runtime/db_decisions.py#L644) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_decisions.py#L145) |
+| function | `_new_id` | `(prefix)` | — | [src](../../../core/runtime/db_decisions.py#L149) |
+| function | `create_decision` | `(*, directive, rationale=…, trigger_cue=…, priority=…, source_record_id=…, source_type=…, created_by=…)` | — | [src](../../../core/runtime/db_decisions.py#L153) |
+| function | `append_review` | `(*, decision_id, verdict, note=…, evidence=…)` | Record a self-assessment: how am I doing on this? | [src](../../../core/runtime/db_decisions.py#L192) |
+| function | `_directive_revised_at` | `(conn, decision_id)` | Tidspunktet for den seneste semantiske direktivændring, hvis nogen. | [src](../../../core/runtime/db_decisions.py#L260) |
+| function | `_window_adherence_stats` | `(conn, decision_id)` | Compute rolling 20-review adherence score, coverage, and exclusion reason. | [src](../../../core/runtime/db_decisions.py#L273) |
+| function | `_verified_adherence` | `(conn, decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L351) |
+| function | `decision_adherence_coverage` | `(decision_ids)` | Compute adherence coverage and unknown-dilution breakdown for decisions. | [src](../../../core/runtime/db_decisions.py#L358) |
+| function | `format_adherence_coverage_summary` | `(*, score, reviewed, total, excluded_unknown, insufficient_verdicts=…, never_reviewed=…)` | Render an explicit coverage line so the denominator cannot be read as the fleet. | [src](../../../core/runtime/db_decisions.py#L425) |
+| function | `repair_legacy_auto_adherence` | `()` | Rebuild stored scores after legacy automatic suspicions polluted them. | [src](../../../core/runtime/db_decisions.py#L450) |
+| function | `update_decision` | `(decision_id, *, directive=…, rationale=…, trigger_cue=…, trigger_name=…, priority=…, status=…, revoked_reason=…, revoked_evidence=…)` | Update mutable fields on a decision. | [src](../../../core/runtime/db_decisions.py#L471) |
+| function | `set_status` | `(decision_id, new_status, *, reason=…, evidence=…)` | Sæt status. Ved 'revoked' SKAL reason følge med og persisteres. | [src](../../../core/runtime/db_decisions.py#L552) |
+| function | `get_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L589) |
+| function | `list_decisions` | `(*, status=…, limit=…)` | List decisions, newest priority first. | [src](../../../core/runtime/db_decisions.py#L601) |
+| function | `list_reviews` | `(decision_id, *, limit=…)` | — | [src](../../../core/runtime/db_decisions.py#L632) |
+| function | `delete_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L643) |
+| function | `count_decisions` | `(*, status=…)` | — | [src](../../../core/runtime/db_decisions.py#L658) |
 
 ## `core/runtime/db_delegated_grants.py`
 _Durable SQLite persistence for versioned Nexus delegated authority grants._

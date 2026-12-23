@@ -64,6 +64,52 @@ def test_whitespace_og_case_er_ikke_en_semantisk_aendring(tmp_db):
     assert not u.get("directive_revised_at")
 
 
+def test_forsinket_dom_med_gammel_revision_taeller_ikke(tmp_db):
+    """En dom skrevet EFTER revisionen om adfærd fra FØR bærer den gamle
+    revision og må ikke påvirke den nye score (GPT-review 23/12)."""
+    d = tmp_db.create_decision(directive="Gammel regel.")
+    did = d["decision_id"]
+    tmp_db.update_decision(did, directive="Ny regel.")
+    # Forsinket dom: indsat nu, men bundet til den gamle revision.
+    with tmp_db.connect() as conn:
+        conn.execute(
+            "INSERT INTO behavioral_decision_reviews "
+            "(review_id, decision_id, created_at, verdict, revision_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("rev_late_1", did, tmp_db._now_iso(), "kept", None),
+        )
+        conn.commit()
+    assert tmp_db.get_decision(did)["adherence_score"] is None
+
+
+def test_samtidig_revision_overskrives_ikke_af_gl_beregnet_score(tmp_db, monkeypatch):
+    """Compare-and-set: en revision der sker mellem læs og skriv må ikke få
+    sin adherence_score overskrevet med en score regnet før revisionen."""
+    d = tmp_db.create_decision(directive="Gammel regel.")
+    did = d["decision_id"]
+    for _ in range(3):
+        tmp_db.append_review(decision_id=did, verdict="kept")
+    assert tmp_db.get_decision(did)["adherence_score"] == 1.0
+
+    original = tmp_db._verified_adherence
+
+    def concurrent_revision(conn, decision_id):
+        score, last, unknown = original(conn, decision_id)
+        # En anden proces reviderer direktivet lige efter vi har læst scoren.
+        conn.execute(
+            "UPDATE behavioral_decisions SET directive_revised_at = ?, adherence_score = NULL "
+            "WHERE decision_id = ?",
+            ("2099-01-01T00:00:00+00:00", decision_id),
+        )
+        return score, last, unknown
+
+    monkeypatch.setattr(tmp_db, "_verified_adherence", concurrent_revision)
+    tmp_db.append_review(decision_id=did, verdict="kept")
+    after = tmp_db.get_decision(did)
+    assert after["directive_revised_at"]
+    assert after["adherence_score"] is None
+
+
 def test_gaten_viser_revideret_direktiv_som_nyt_umalt(tmp_db, monkeypatch):
     from core.services import decision_adherence_gate as gate
 

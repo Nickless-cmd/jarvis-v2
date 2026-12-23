@@ -236,6 +236,19 @@ def review_pending_decisions(*, max_reviews: int | None = None) -> dict[str, Any
         # døgn hvis den aldrig er anmeldt. Det er dette, og ikke modellens
         # hukommelse, dommen skal holdes op mod.
         vindue_start = _last_review_time(full) or (now - timedelta(hours=_REVIEW_INTERVAL_HOURS))
+        # En dom der dækker adfærd fra FØR en semantisk direktivrevision må
+        # ikke bedømme den nye instruktion: vinduet starter tidligst ved
+        # revisionen (23/12-2026, GPT-review).
+        revised_raw = str(full.get("directive_revised_at") or "").strip()
+        if revised_raw:
+            try:
+                revised = datetime.fromisoformat(revised_raw)
+                if revised.tzinfo is None:
+                    revised = revised.replace(tzinfo=UTC)
+                if revised > vindue_start:
+                    vindue_start = revised
+            except ValueError as exc:
+                logger.debug("decision_review: ugyldigt directive_revised_at %r: %s", revised_raw, exc)
         try:
             evidence = gather_evidence(since=vindue_start, until=now)
         except Exception as exc:

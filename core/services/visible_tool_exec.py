@@ -741,6 +741,12 @@ async def run_tool_batch(
                 _aabn_kw["parent_run_id"] = _prid
             if _sbid:
                 _aabn_kw["shared_budget_id"] = _sbid
+            # Kun autonome kørsler må arve det autonome adaptiv-loft fra
+            # `run_autonomy_context` — ikke-autonome runs må aldrig påvirkes.
+            if bool(getattr(run, "autonomous", False)):
+                _adaptiv_kald, _ = _eb.autonom_justering()
+                if _adaptiv_kald is not None and _adaptiv_kald > 0:
+                    _aabn_kw["adaptiv"] = _adaptiv_kald
             try:
                 try:
                     _eb.aabn_runde(run.run_id, _rk, **_aabn_kw)
@@ -1004,13 +1010,14 @@ async def run_tool_batch(
                             # `tool.completed`-payload. Prepared-tokenet er den
                             # faktiske server-gateway-input; originalens
                             # modelargumenter røres ikke.
-                            if isinstance(_pp, dict):
+                            _pk_r, _pp_r = _plan_by_id.get(id(_tc_r), ("run", None))
+                            if _pk_r == "run" and isinstance(_pp_r, dict):
                                 from core.services.execution_receipt_context import (
                                     stamp_receipt_context as _stamp_receipt_context,
                                 )
-                                _pp["arguments"] = _stamp_receipt_context(
-                                    _pp.get("arguments")
-                                    if isinstance(_pp.get("arguments"), dict) else {},
+                                _pp_r["arguments"] = _stamp_receipt_context(
+                                    _pp_r.get("arguments")
+                                    if isinstance(_pp_r.get("arguments"), dict) else {},
                                     call_id=_cid_r,
                                     operation_key=_op_r,
                                     owner=_scope_r.get("owner", ""),

@@ -50,8 +50,8 @@ describe('render ack coordinator', () => {
     c.offer(offer)
     c.offer({ ...offer, connection_id:'other', surface_id:'other' })
     now = 2000
-    c.finish()                         // tilbuddet følger præsentationen mens kørslen er live; efter terminal får det en kort nåde
-    now = 4001
+    c.finish()                         // tilbuddet følger præsentationen; efter terminal lever det ticketens levetid (120 s)
+    now = 2000 + 120_001
     c.mounted(2, 5, 10)
     expect(send).not.toHaveBeenCalled()
     c.close()
@@ -72,7 +72,6 @@ it('allows only a timely failed report after terminal, then clears the offer', (
     vi.advanceTimersByTime(1000)
     c.finish()
     c.offer({ ...offer, surface_id:'new', block_index:3 })
-    c.mounted(2, 5, 10, 'turn')
     c.failed(2, 5, 10, 'wrong-turn')
     expect(send).not.toHaveBeenCalled()
     c.failed(2, 5, 10, 'turn')
@@ -85,7 +84,7 @@ it('allows only a timely failed report after terminal, then clears the offer', (
     expired.offer(offer)
     vi.advanceTimersByTime(1500)
     expired.finish()
-    vi.advanceTimersByTime(2500)                 // nåden efter terminal er brugt
+    vi.advanceTimersByTime(121_000)              // ticketens levetid efter terminal er brugt
     expired.failed(2, 5, 10, 'turn')
     expect(send).toHaveBeenCalledTimes(1)
   } finally { vi.useRealTimers() }
@@ -207,14 +206,43 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
     expect(c.status(2, 5, 10, 'turn')).toBe('monteret')
   })
 
-  it('en flade der aldrig præsenteres (foldet) bliver ukendt efter terminal — og melder ALDRIG render_failed', () => {
+  it('kvitterer positivt EFTER runtime-terminal når fladen først præsenteres senere (inden ticketens levetid), og interactive_ready følger op', () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+      const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+      c.offer(offer)
+      c.finish()                                         // runtime-terminal
+      vi.advanceTimersByTime(12_000)                     // præsentationen er først færdig 12 s senere
+      c.mounted(2, 5, 10, 'turn')
+      c.interactive(2, 5, 10, 'turn')
+      c.mounted(2, 5, 10, 'turn')                        // duplikat
+      expect(send.mock.calls.map(x => JSON.parse(x[1].body).outcome)).toEqual(['rendered', 'interactive_ready'])
+    } finally { vi.useRealTimers() }
+  })
+
+  it('efter ticketens levetid er tilbuddet udløbet: ingen sen kvittering', () => {
     vi.useFakeTimers()
     try {
       const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
       const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
       c.offer(offer)
       c.finish()
-      vi.advanceTimersByTime(2500)
+      vi.advanceTimersByTime(121_000)
+      c.mounted(2, 5, 10, 'turn')
+      expect(send).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('en flade der aldrig præsenteres (foldet) bliver ukendt EFTER ticketens levetid — og melder ALDRIG render_failed', () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+      const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+      c.offer(offer)
+      c.finish()
+      expect(c.status(2, 5, 10, 'turn')).toBe('afventer_praesentation')            // terminal alene gør den ikke ukendt
+      vi.advanceTimersByTime(121_000)
       expect(c.status(2, 5, 10, 'turn')).toBe('ukendt')
       expect(send).not.toHaveBeenCalled()
     } finally { vi.useRealTimers() }

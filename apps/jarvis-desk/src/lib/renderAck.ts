@@ -14,8 +14,12 @@ export interface RenderOffer {
 
 type Pending = { offer: RenderOffer; expires: number }
 
-/** Efter `finish()` (terminal) får en allerede modtaget flade så lang tid til at blive præsenteret og kvitteret. Tidligere gjaldt tallet fra MODTAGELSEN. */
-const EFTER_TERMINAL_NAAD_MS = 2000
+/**
+ * Efter `finish()` (runtime-terminal) lever et modtaget tilbud videre, indtil præsentationen er færdig eller ticketens levetid er gået — den samme
+ * levetid serveren giver en terminal ticket (`flade_late_tickets._TERMINAL_SECONDS` = 120 s). Terminal er ikke slutningen på PRÆSENTATIONEN: teksten pacés
+ * ud i klienten, så en flade monteres typisk 4–17 s efter terminal. Serveren registrerer en sen positiv kvittering (`flade_late_positive`).
+ */
+const TICKET_LEVETID_EFTER_TERMINAL_MS = 120_000
 
 /** Hvor et tilbud står: afventer endnu præsentation (hverken monteret eller fejlet), monteret (positiv kvittering sendt), fejlet (render_failed meldt) eller ukendt. */
 export type TilbudsStatus = 'afventer_praesentation' | 'monteret' | 'fejlet' | 'ukendt'
@@ -105,7 +109,7 @@ export class RenderAckCoordinator {
   }
 
   private report(blockIndex: number, start: number, end: number, turn: string, outcome: 'rendered' | 'interactive_ready' | 'render_failed'): void {
-    if (!this.live || turn !== this.turn || (this.finished && outcome !== 'render_failed')) return
+    if (!this.live || turn !== this.turn) return
     // Serveren accepterer kun `interactive_ready` EFTER `rendered` for samme
     // tilbud. Uden en allerede forbrugt positiv kvittering er der intet at
     // følge op på — og tilbuddet må ikke forbruges af et for tidligt forsøg.
@@ -200,7 +204,7 @@ export class RenderAckCoordinator {
   finish(): void {
     if (!this.live || this.finished) return
     this.finished = true
-    for (const p of this.pending) p.expires = this.clock() + EFTER_TERMINAL_NAAD_MS
+    for (const p of this.pending) p.expires = this.clock() + TICKET_LEVETID_EFTER_TERMINAL_MS
     const remaining = Math.max(this.failures.size ? 2000 : 0, ...this.pending.map(p => p.expires - this.clock()))
     if (remaining === 0) { this.close(false); return }
     this.expiryTimer = setTimeout(() => {

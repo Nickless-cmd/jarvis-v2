@@ -140,7 +140,7 @@ it('a work-lane surface folded away once the final answer started is not mounted
     expect(view.container.querySelector('[class*="flade"]')).toBeNull()          // foldet væk: intet at montere
     expect(c.status(1, 17, text.length, 'turn-a')).toBe('afventer_praesentation')
     c.finish()
-    vi.advanceTimersByTime(2500)
+    vi.advanceTimersByTime(121_000)
     expect(c.status(1, 17, text.length, 'turn-a')).toBe('ukendt')
     expect(send).not.toHaveBeenCalled()                                           // hverken rendered eller render_failed
   } finally { vi.useRealTimers() }

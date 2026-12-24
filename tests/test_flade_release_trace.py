@@ -162,3 +162,13 @@ def test_streamen_kalder_sporet_pr_delta_og_afslutter_det_i_finally():
     finally_afslut = any(isinstance(n, ast.Try) and any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "afslut"
                                                        for st in n.finalbody for c in ast.walk(st)) for n in ast.walk(traer))
     assert finally_afslut, "sporet skal afsluttes i generatorens finally, ellers mistes opsummeringen ved afbrudte runs"
+
+
+def test_maaling_kan_ikke_vaelte_streamen(monkeypatch):
+    """En fejl inde i målingen giver fallback, ikke en undtagelse i svarets varme sti."""
+    from core.services import flade_release_trace as t
+
+    monkeypatch.setattr(t, "_RUNS", None)  # enhver brug af tilstanden kaster nu
+    assert t.taell_delta("r") == 0
+    assert t.noter_kandidat(run="r", stadie="flag_fra", delta=1) is None
+    assert t.afslut("r") is None

@@ -33,6 +33,21 @@ _RUNS: dict[str, dict] = {}
 _MAX_RUNS = 256
 
 
+def _selvsikker(fallback):
+    """Måling i streamens varme sti må aldrig kunne vælte et svar: enhver undtagelse bliver ``fallback``."""
+    def dekorator(fn):
+        def indpakket(*a, **k):
+            try:
+                return fn(*a, **k)
+            except Exception:  # noqa: BLE001
+                logger.debug("flade_release_trace.%s fejlede", fn.__name__, exc_info=True)
+                return fallback
+        indpakket.__name__ = fn.__name__
+        indpakket.__doc__ = fn.__doc__
+        return indpakket
+    return dekorator
+
+
 def kandidat(kilde: object, payload: object) -> bool:
     """Er dette delta en mulig flade-leverance? (fence-markør eller gate-metadata)."""
     p = payload if isinstance(payload, dict) else {}
@@ -61,6 +76,7 @@ def foerste_brudte(*, flag: bool, kilde: object, payload: object, marker_clean: 
         return "ukendt_fejl_i_maalingen"
 
 
+@_selvsikker(None)
 def noter_kandidat(*, run: str, producer_run: str = "", stadie: str, delta: int, **detalje: object) -> None:
     """Journal + Centralen (samme observe-kanal som `flade_ack_stream._note_render_ack`). Self-safe."""
     tilstand = _RUNS.setdefault(run, {"deltaer": 0, "kandidater": 0, "foerste_brudte": "", "udsendt": False})
@@ -77,6 +93,7 @@ def noter_kandidat(*, run: str, producer_run: str = "", stadie: str, delta: int,
     _observe(run, "release-spor", stadie, producer_run=producer_run, delta=delta, **detalje)
 
 
+@_selvsikker(0)
 def taell_delta(run: str) -> int:
     """Delta-indeks pr. run (1-baseret). Kaldes for HVERT tekst-delta, så indekset kan sammenholdes med kandidat-deltaer."""
     tilstand = _RUNS.setdefault(run, {"deltaer": 0, "kandidater": 0, "foerste_brudte": "", "udsendt": False})
@@ -84,6 +101,7 @@ def taell_delta(run: str) -> int:
     return tilstand["deltaer"]
 
 
+@_selvsikker(None)
 def afslut(run: str) -> None:
     """Opsummering ved run-slut: kandidater, om en release blev udsendt, og den første brudte invariant. Kun for runs med kandidater."""
     tilstand = _RUNS.pop(run, None)

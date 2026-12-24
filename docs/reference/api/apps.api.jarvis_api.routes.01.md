@@ -185,7 +185,7 @@ _Attachment upload and serve endpoints._
 | function | `list_images` | `(request, limit=…, session_id=…)` | Galleri-liste (#6): billed-attachments, user-scopet. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L384) |
 | function | `serve_media_from_db` | `(attachment_id, request)` | Samme fil, medie-agnostisk navn — til video og alt andet Jarvis laver. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L402) |
 | function | `serve_image_from_db` | `(attachment_id, request)` | Serve et billede fra DB'ens local_path (virker for historiske billeder | [src](../../../apps/api/jarvis_api/routes/attachments.py#L415) |
-| function | `serve_attachment` | `(attachment_id, request, session_id=…)` | Serve an uploaded file for browser display. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L449) |
+| function | `serve_attachment` | `(attachment_id, request, session_id=…)` | Serve an uploaded file for browser display. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L446) |
 
 ## `apps/api/jarvis_api/routes/auth.py`
 _Auth-routes (spec 2026-06-15 §5): register / verify-email / login._

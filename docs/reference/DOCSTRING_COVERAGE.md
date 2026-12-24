@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12846/23110 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12849/23111 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 67 | 84 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 836 | 1212 | 68% |
+| `apps.api.jarvis_api.routes` | 836 | 1211 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1124 | 1947 | 57% |
-| `core.services` | 8785 | 15887 | 55% |
+| `core.services` | 8788 | 15889 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3200)
+## Undocumented public functions (3199)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -179,8 +179,8 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/presence.py` :: `presence_debug` (L146)
 - `apps/api/jarvis_api/routes/presence.py` :: `presence_opening` (L212)
 - `apps/api/jarvis_api/routes/presence.py` :: `presence_ping` (L57)
-- `apps/api/jarvis_api/routes/protected_attachment_stream.py` :: `open_checked_chunks` (L121)
-- `apps/api/jarvis_api/routes/protected_attachment_stream.py` :: `protected_attachment` (L127)
+- `apps/api/jarvis_api/routes/protected_attachment_stream.py` :: `open_checked_chunks` (L118)
+- `apps/api/jarvis_api/routes/protected_attachment_stream.py` :: `protected_attachment` (L124)
 - `apps/api/jarvis_api/routes/push.py` :: `register` (L27)
 - `apps/api/jarvis_api/routes/push.py` :: `unregister` (L36)
 - `apps/api/jarvis_api/routes/push.py` :: `web_subscribe` (L59)
@@ -220,7 +220,6 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/users.py` :: `patch_one` (L48)
 - `apps/api/jarvis_api/routes/visning.py` :: `vis_billede` (L104)
 - `apps/api/jarvis_api/routes/voice_live.py` :: `aabn_samtale` (L86)
-- `apps/api/jarvis_api/routes/widget_delivery_guard.py` :: `blocked_widget` (L6)
 - `apps/api/jarvis_api/routes/workbench.py` :: `operator_channel_close` (L69)
 - `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L46)
 - `apps/api/jarvis_api/ui_static.py` :: `ui_build_dir` (L11)
@@ -1294,8 +1293,8 @@ Generated from source. 12846/23110 functions/methods documented (55%). The list 
 - `core/services/curiosity_budget.py` :: `idle_window_open` (L197)
 - `core/services/curiosity_budget.py` :: `remaining_today` (L121)
 - `core/services/curiosity_consolidation.py` :: `ensure_schema` (L27)
-- `core/services/curiosity_daemon.py` :: `build_curiosity_surface` (L136)
-- `core/services/curiosity_daemon.py` :: `get_latest_curiosity` (L132)
+- `core/services/curiosity_daemon.py` :: `build_curiosity_surface` (L172)
+- `core/services/curiosity_daemon.py` :: `get_latest_curiosity` (L168)
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_prompt_section` (L113)
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_surface` (L100)
 - `core/services/curiosity_hypothesis_debt.py` :: `register_hypothesis_debt` (L16)

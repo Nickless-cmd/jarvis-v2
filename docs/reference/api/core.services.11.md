@@ -503,12 +503,14 @@ _Curiosity daemon — detects gaps in Jarvis' thought stream and generates curio
 |---|---|---|---|---|
 | function | `_persist_open_questions` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L22) |
 | function | `tick_curiosity_daemon` | `(fragments)` | Scan thought stream fragments for gaps. fragments: recent fragment buffer (latest first). | [src](../../../core/services/curiosity_daemon.py#L36) |
-| function | `_detect_gap` | `(fragments)` | — | [src](../../../core/services/curiosity_daemon.py#L58) |
-| function | `_generate_curiosity_signal` | `(topic, gap_type)` | Compose a short curiosity-signal label from the detected gap. | [src](../../../core/services/curiosity_daemon.py#L68) |
-| function | `_curiosity_cue` | `(*, topic, gap_type)` | — | [src](../../../core/services/curiosity_daemon.py#L82) |
-| function | `_store_curiosity` | `(signal)` | — | [src](../../../core/services/curiosity_daemon.py#L99) |
-| function | `get_latest_curiosity` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L132) |
-| function | `build_curiosity_surface` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L136) |
+| function | `_detect_gap` | `(fragments)` | Return the FULL source fragment (not clipped) so the signal can point | [src](../../../core/services/curiosity_daemon.py#L58) |
+| function | `_clip_topic` | `(text, limit=…)` | Clip the topic label at a word boundary — never mid-word. | [src](../../../core/services/curiosity_daemon.py#L69) |
+| function | `_generate_curiosity_signal` | `(topic, gap_type)` | Compose a short curiosity-signal label from the detected gap. | [src](../../../core/services/curiosity_daemon.py#L81) |
+| function | `_curiosity_cue` | `(*, topic, gap_type)` | — | [src](../../../core/services/curiosity_daemon.py#L95) |
+| function | `_source_fragment_ref` | `(source_fragment)` | Resolve the thought-stream record_id for the fragment the signal came from. | [src](../../../core/services/curiosity_daemon.py#L112) |
+| function | `_store_curiosity` | `(signal, source_fragment=…)` | — | [src](../../../core/services/curiosity_daemon.py#L133) |
+| function | `get_latest_curiosity` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L168) |
+| function | `build_curiosity_surface` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L172) |
 
 ## `core/services/curiosity_hypothesis_debt.py`
 _Active curiosity with hypothesis debt._

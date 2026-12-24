@@ -319,10 +319,12 @@ def test_stream_rejects_account_recreated_between_verification_and_snapshot(stre
 
 
 @pytest.mark.parametrize('attachment_pilot', [True, False])
-def test_generated_widget_html_is_unavailable_through_all_attachment_routes(stream_client, attachment_pilot):
+def test_generated_widget_html_is_served_through_all_attachment_routes(stream_client, attachment_pilot):
+    """Spærren mod genererede HTML-widgets blev løftet 24/12-2026 (Bjørns beslutning):
+    alle tre leveringsruter serverer nu filen i stedet for 403."""
     from core.runtime.db_core import connect
     from core.runtime.db import set_runtime_state_value
-    client, aid, sid, token, _, _ = stream_client
+    client, aid, sid, token, _, data = stream_client
     set_runtime_state_value('attachment_scope_pilot', attachment_pilot)
     with connect() as conn:
         conn.execute("UPDATE channel_attachments SET channel_type='generated', mime_type='text/html' WHERE attachment_id=?", (aid,))
@@ -331,4 +333,13 @@ def test_generated_widget_html_is_unavailable_through_all_attachment_routes(stre
     if attachment_pilot:
         urls.append(f'/attachments/protected/{aid}')
     for url in urls:
-        assert client.get(url, headers=headers).status_code == 403, url
+        response = client.get(url, headers=headers)
+        if attachment_pilot:
+            assert response.status_code == 200, f'{url} → {response.status_code}'
+            assert response.content == data, url
+        else:
+            # Pilot slukket: den ældre synlighedsvej (uden bruger-kontekst i denne
+            # test) afviser med «Access denied» — men widget-spærrens besked må
+            # ikke længere optræde på nogen rute.
+            assert 'midlertidigt utilgængelig' not in response.text, url
+            assert response.status_code in (200, 403), url

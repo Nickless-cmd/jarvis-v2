@@ -45,24 +45,37 @@ def tick_curiosity_daemon(fragments: list[str]) -> dict[str, object]:
     if not gap:
         return {"generated": False}
 
-    topic, gap_type = gap
-    signal = _generate_curiosity_signal(topic, gap_type)
+    source_fragment, gap_type = gap
+    signal = _generate_curiosity_signal(source_fragment, gap_type)
     if not signal:
         return {"generated": False}
 
-    _store_curiosity(signal)
+    _store_curiosity(signal, source_fragment=source_fragment)
     _last_tick_at = datetime.now(UTC)
     return {"generated": True, "curiosity": signal, "gap_type": gap_type}
 
 
 def _detect_gap(fragments: list[str]) -> tuple[str, str] | None:
+    """Return the FULL source fragment (not clipped) so the signal can point
+    back at the text it was derived from."""
     for fragment in fragments:
         fl = fragment.lower()
         for gap_type, pattern in _GAP_PATTERNS:
             if pattern in fl:
-                topic = fragment[:60].strip()
-                return (topic, gap_type)
+                return (fragment.strip(), gap_type)
     return None
+
+
+def _clip_topic(text: str, limit: int = 60) -> str:
+    """Clip the topic label at a word boundary — never mid-word."""
+    t = str(text or "").strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit]
+    space = cut.rfind(" ")
+    if space > 0:
+        cut = cut[:space]
+    return cut.rstrip(" —–-,;:") or t[:limit].rstrip()
 
 
 def _generate_curiosity_signal(topic: str, gap_type: str) -> str:
@@ -76,7 +89,7 @@ def _generate_curiosity_signal(topic: str, gap_type: str) -> str:
     is the real agency surface for that).
     """
     cue = _curiosity_cue(topic=topic, gap_type=gap_type)
-    return f"gap_type={gap_type}; topic={topic[:60]}; cue={cue[:80]}"
+    return f"gap_type={gap_type}; topic={_clip_topic(topic)}; cue={cue[:80]}"
 
 
 def _curiosity_cue(*, topic: str, gap_type: str) -> str:
@@ -96,7 +109,28 @@ def _curiosity_cue(*, topic: str, gap_type: str) -> str:
     return f"generic-{gap_type}"
 
 
-def _store_curiosity(signal: str) -> None:
+def _source_fragment_ref(source_fragment: str) -> str:
+    """Resolve the thought-stream record_id for the fragment the signal came from.
+
+    The thought-stream daemon stores each fragment as its own private-brain
+    record (summary == fragment text), but the fragment buffer carries only
+    strings — so the pointer is the most recent matching record. Empty when
+    the source is unknown (no record or DB unavailable)."""
+    if not source_fragment:
+        return ""
+    try:
+        from core.runtime.db import list_private_brain_records
+        for rec in list_private_brain_records(limit=20, record_type="thought-stream-fragment"):
+            if str(rec.get("summary") or "").strip() == source_fragment:
+                rid = str(rec.get("record_id") or "")
+                if rid:
+                    return f"curiosity-daemon:thought-stream:{rid}"
+    except Exception:  # DB/opslag utilgængelig — referencen udelades, detaljen bærer kilden
+        return ""
+    return ""
+
+
+def _store_curiosity(signal: str, source_fragment: str = "") -> None:
     global _cached_curiosity, _open_questions
     _cached_curiosity = signal
     _open_questions.insert(0, signal)
@@ -104,6 +138,8 @@ def _store_curiosity(signal: str) -> None:
         _open_questions = _open_questions[:_OPEN_MAX]
     _persist_open_questions()
     now_iso = datetime.now(UTC).isoformat()
+    detail = str(source_fragment or "").strip()
+    source_ref = _source_fragment_ref(detail) or "curiosity-daemon:thought-stream"
     try:
         insert_private_brain_record(
             record_id=f"pb-curiosity-{uuid4().hex[:12]}",
@@ -113,12 +149,12 @@ def _store_curiosity(signal: str) -> None:
             run_id=f"curiosity-daemon-{uuid4().hex[:12]}",
             focus="nysgerrighed",
             summary=signal,
-            detail="",
-            source_signals="curiosity-daemon:thought-stream",
+            detail=detail,
+            source_signals=source_ref,
             confidence="medium",
             created_at=now_iso,
         )
-    except Exception:
+    except Exception:  # DB-skrivning kan fejle i en travl heartbeat — signalet er allerede i bufferen
         pass
     try:
         event_bus.publish(

@@ -79,9 +79,6 @@ def _binding(attachment_id: str, bearer: str) -> _Binding:
             conn.close()
         if not row:
             raise StreamAuthorityLost()
-        from .widget_delivery_guard import blocked_widget
-        if blocked_widget(row[5], row[6]):
-            raise StreamAuthorityLost()
         session, path, generation = str(row[0] or ''), str(row[1] or ''), int(row[2])
         require_session_attachments(session, principal, [attachment_id])
         info = os.stat(path, follow_symlinks=False)

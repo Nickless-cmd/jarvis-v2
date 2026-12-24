@@ -97,3 +97,56 @@ def test_generate_curiosity_signal_returns_structured_cue():
     assert result.startswith("gap_type=question;")
     assert "topic=Hvad sker der egentlig?" in result
     assert "cue=open-question" in result
+
+
+def test_signal_carries_full_source_fragment_in_detail():
+    """Signalet peger på kildefragmentet: hele fragmentet i detail, ikke klippet."""
+    _reset()
+    full = "Forpligtelsen til kæden skaber spænding mod kilden — skal jeg lytte eller handle nu?"
+    assert len(full) > 60
+    captured = {}
+    def fake_insert(**kwargs):
+        captured.update(kwargs)
+        return {}
+    with patch("core.services.curiosity_daemon.insert_private_brain_record", side_effect=fake_insert):
+        with patch("core.services.curiosity_daemon.event_bus"):
+            with patch.object(cd, "_source_fragment_ref", return_value="curiosity-daemon:thought-stream:pb-thought-abc123"):
+                result = cd.tick_curiosity_daemon([full])
+    assert result["generated"] is True
+    assert captured["detail"] == full
+    assert captured["source_signals"] == "curiosity-daemon:thought-stream:pb-thought-abc123"
+
+
+def test_detail_is_empty_when_source_is_unknown():
+    """Ukendt kilde → detail er tom; der opfindes ingen kilde-reference."""
+    _reset()
+    captured = {}
+    def fake_insert(**kwargs):
+        captured.update(kwargs)
+        return {}
+    with patch("core.services.curiosity_daemon.insert_private_brain_record", side_effect=fake_insert):
+        with patch("core.services.curiosity_daemon.event_bus"):
+            with patch.object(cd, "_source_fragment_ref", return_value=""):
+                cd._store_curiosity("gap_type=question; topic=x; cue=open-question", source_fragment="")
+    assert captured["detail"] == ""
+    assert captured["source_signals"] == "curiosity-daemon:thought-stream"
+
+
+def test_topic_is_clipped_at_word_boundary():
+    """Emnet klippes ved ordgrænse, ikke midt i ordet."""
+    _reset()
+    full = "Forpligtelsen til kæden skaber spænding mod kilden — skal jeg lytte eller handle nu?"
+    label = cd._generate_curiosity_signal(full, "question")
+    topic = label.split("topic=", 1)[1].split("; cue=", 1)[0]
+    assert len(topic) <= 60
+    assert full.startswith(topic)
+    assert full[len(topic):len(topic) + 1] in (" ", "")
+
+
+def test_source_fragment_ref_returns_empty_when_no_match():
+    """Referencen resolves kun ved et matchende thought-fragment — ellers tom."""
+    with patch("core.runtime.db.list_private_brain_records", return_value=[
+        {"record_id": "pb-thought-other", "summary": "en helt anden tanke"},
+    ]):
+        assert cd._source_fragment_ref("noget fragment") == ""
+    assert cd._source_fragment_ref("") == ""

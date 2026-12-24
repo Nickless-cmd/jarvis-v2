@@ -135,13 +135,6 @@ _POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC
 | function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L70) |
 | function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L86) |
 
-## `apps/api/jarvis_api/routes/widget_delivery_guard.py`
-_Temporary block for documented generated HTML widgets._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `blocked_widget` | `(channel_type, mime_type)` | — | [src](../../../apps/api/jarvis_api/routes/widget_delivery_guard.py#L6) |
-
 ## `apps/api/jarvis_api/routes/widgets_live.py`
 _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet._
 

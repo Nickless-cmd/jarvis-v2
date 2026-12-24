@@ -432,9 +432,6 @@ async def serve_image_from_db(attachment_id: str, request: Request) -> FileRespo
     row = get_attachment(attachment_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
-    from .widget_delivery_guard import blocked_widget
-    if blocked_widget(row.get("channel_type"), row.get("mime_type")):
-        raise HTTPException(status_code=403, detail="Widget er midlertidigt utilgængelig")
     local_path = str(row.get("local_path") or "")
     if not local_path or not Path(local_path).exists():
         raise HTTPException(status_code=404, detail="File missing from disk")
@@ -485,11 +482,6 @@ async def serve_attachment(attachment_id: str, request: Request, session_id: str
         # A freshly created session can have no message yet. Only a verified,
         # explicitly stamped owner can use that fallback.
         require_session_attachments(session_id, verified_principal(request), [attachment_id])
-    from core.services.attachment_service import get_attachment as get_durable_attachment
-    from .widget_delivery_guard import blocked_widget
-    row = get_durable_attachment(attachment_id)
-    if row and blocked_widget(row.get("channel_type"), row.get("mime_type")):
-        raise HTTPException(status_code=403, detail="Widget er midlertidigt utilgængelig")
     if not Path(meta.server_path).exists():
         raise HTTPException(status_code=404, detail="File missing from disk")
     return FileResponse(

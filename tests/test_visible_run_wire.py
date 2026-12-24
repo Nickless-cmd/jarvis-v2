@@ -105,3 +105,18 @@ async def test_release_peger_aldrig_forkert_naar_markoeren_ligger_i_fladen():
     for p in actual:
         for r in p.get('flade_release', []):
             assert p['delta'][r['start']:r['end']] == kilde[0:len(kilde)][: r['end'] - r['start']]
+
+
+@pytest.mark.asyncio
+async def test_release_flyttes_naar_scanneren_frigiver_holdt_tekst_foran_fladen():
+    """Produktionsmønstret (24/12): markør + åbning holdes som kandidat; det næste delta er KUN fladen, og scanneren sender den holdte tekst med foran."""
+    @explicit_answer_stream
+    async def source():
+        yield _sse('delta', {'run_id': 'r', 'delta': ANSWER_MARKER + '\nJeg kalder'})
+        yield _sse('delta', {'run_id': 'r', 'delta': FENCE, 'flade_release': [{'surface_id': 's', 'revision': 1, 'start': 0, 'end': len(FENCE)}]})
+        yield _sse('done', {'run_id': 'r'})
+    payloads = [json.loads(c.split('data: ')[1]) for c in [c async for c in source()] if c.startswith('event: delta\n')]
+    med = [p for p in payloads if 'flade_release' in p]
+    assert len(med) == 1
+    r = med[0]['flade_release'][0]
+    assert med[0]['delta'][r['start']:r['end']] == FENCE

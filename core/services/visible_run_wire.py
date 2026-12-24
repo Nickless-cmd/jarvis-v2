@@ -43,17 +43,19 @@ def round_start(run_id: str, round_key: str, index: int) -> str:
 def _flyt_release(source_text: str, parts, releases):
     """``flade_release`` omregnet til den tekst der faktisk sendes videre, eller ``None`` hvis det ikke kan gøres sikkert.
 
-    Uændret tekst (én ``text``-del, evt. foran en ``answer_start``) → uændrede offsets. Er KUN svarmarkøren fjernet, flyttes hvert offset med
-    de markørtegn der ligger foran det; ligger en markør inde i en flade (eller er teksten ændret på anden vis) → ``None`` (releasen droppes).
+    Scanneren kan (a) fjerne svarmarkøren ``[[jarvis:answer]]`` og (b) frigive tekst den har holdt tilbage FORAN dette delta (kandidat efter en markør).
+    Begge flytter offsets. Her accepteres kun: præcis én ``text``-del der ENDER med kilden uden markør; hvert offset flyttes med de markørtegn der lå
+    foran det plus det foranstillede stykke, og hver flade VERIFICERES ved indholdssammenligning (``sendt[start:slut] == kilde[start:slut]``) —
+    stemmer den ikke, droppes releasen. Aldrig en release der peger på forkert tekst.
     """
     from core.services.code_answer_boundary import ANSWER_MARKER
     if sum(1 for k, _ in parts if k == 'text') != 1:
         return None                                           # flere tekstdele: offsets kan ikke knyttes til én ramme
-    udsendt = ''.join(v for k, v in parts if k == 'text')
-    if udsendt == source_text:
-        return releases
-    if udsendt != source_text.replace(ANSWER_MARKER, ''):
+    sendt = ''.join(v for k, v in parts if k == 'text')
+    renset = source_text.replace(ANSWER_MARKER, '')
+    if not sendt.endswith(renset):
         return None
+    foran = len(sendt) - len(renset)
     marker_pos = []
     i = source_text.find(ANSWER_MARKER)
     while i != -1:
@@ -66,9 +68,12 @@ def _flyt_release(source_text: str, parts, releases):
         except Exception:  # noqa: BLE001
             return None
         if any(start < m + len(ANSWER_MARKER) and m < slut for m in marker_pos):
-            return None                                   # markøren ligger inde i fladen
-        flyt = sum(len(ANSWER_MARKER) for m in marker_pos if m + len(ANSWER_MARKER) <= start)
-        ud.append({**r, 'start': start - flyt, 'end': slut - flyt})
+            return None                                       # markøren ligger inde i fladen
+        fjernet = sum(len(ANSWER_MARKER) for m in marker_pos if m + len(ANSWER_MARKER) <= start)
+        ny_start, ny_slut = start - fjernet + foran, slut - fjernet + foran
+        if sendt[ny_start:ny_slut] != source_text[start:slut]:
+            return None                                       # indholdet stemmer ikke: aldrig en forkert release
+        ud.append({**r, 'start': ny_start, 'end': ny_slut})
     return ud
 
 

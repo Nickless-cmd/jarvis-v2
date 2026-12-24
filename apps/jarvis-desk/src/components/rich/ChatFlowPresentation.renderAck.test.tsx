@@ -125,16 +125,23 @@ it('a surface that is not yet presented (paced, or folded in work) is pending/un
   expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
 })
 
-it('a surface in the work lane after the final answer started (wrongly demoted answer surface) is still presented and acknowledged, not hidden', async () => {
-  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
-  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
-  offerFor(c, 1, 17, text.length)
-  const blocks: ContentBlock[] = [
-    { type:'tool_use', id:'t0', name:'vaelg_flade', input:{}, status:'done', roundKey:'r:round:0' },
-    { type:'text', text, phase:'commentary', roundKey:'r:round:1', ackTurn:'turn-a', streamIndex:1 },
-    { type:'text', text:'Fladen ligger ovenfor.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:2' },
-  ]
-  const view = mount(c, blocks, { finalAnswerStarted: true })
-  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-  expect(view.container.querySelector('[class*="flade"]')).not.toBeNull()
+it('a work-lane surface folded away once the final answer started is not mounted: pending, then unknown — never render_failed (visibility ACK is a later extension)', () => {
+  vi.useFakeTimers()
+  try {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => Date.now(), 'turn-a')
+    offerFor(c, 1, 17, text.length)
+    const blocks: ContentBlock[] = [
+      { type:'tool_use', id:'t0', name:'vaelg_flade', input:{}, status:'done', roundKey:'r:round:0' },
+      { type:'text', text, phase:'commentary', roundKey:'r:round:1', ackTurn:'turn-a', streamIndex:1 },
+      { type:'text', text:'Fladen ligger ovenfor.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:2' },
+    ]
+    const view = mount(c, blocks, { finalAnswerStarted: true })
+    expect(view.container.querySelector('[class*="flade"]')).toBeNull()          // foldet væk: intet at montere
+    expect(c.status(1, 17, text.length, 'turn-a')).toBe('afventer_praesentation')
+    c.finish()
+    vi.advanceTimersByTime(2500)
+    expect(c.status(1, 17, text.length, 'turn-a')).toBe('ukendt')
+    expect(send).not.toHaveBeenCalled()                                           // hverken rendered eller render_failed
+  } finally { vi.useRealTimers() }
 })

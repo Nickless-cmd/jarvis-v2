@@ -85,7 +85,7 @@ it('allows only a timely failed report after terminal, then clears the offer', (
     expired.offer(offer)
     vi.advanceTimersByTime(1500)
     expired.finish()
-    vi.advanceTimersByTime(500)
+    vi.advanceTimersByTime(2500)                 // nåden efter terminal er brugt
     expired.failed(2, 5, 10, 'turn')
     expect(send).toHaveBeenCalledTimes(1)
   } finally { vi.useRealTimers() }

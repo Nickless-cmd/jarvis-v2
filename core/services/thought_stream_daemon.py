@@ -1,8 +1,11 @@
 """Thought stream daemon — continuous associative fragment stream for Jarvis."""
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
+
+logger = logging.getLogger(__name__)
 
 from core.eventbus.bus import event_bus
 from core.runtime.db import insert_private_brain_record
@@ -15,6 +18,12 @@ _last_fragment: str = ""
 _last_fragment_at: datetime | None = None
 _fragment_buffer: list[str] = []
 _cached_fragment: str = ""
+# Fragmenter uden egen private-brain-række: genfundne minder (dubletter af
+# allerede gemte) og fragmenter hvor DB-skrivningen fejlede. Kortet giver dem
+# en eksplicit kilde-reference i stedet for at falde tilbage til den bare
+# curiosity-daemon:thought-stream-konstant.
+_BUFFER_ONLY_REF: str = "curiosity-daemon:thought-stream:buffer-only"
+_buffer_only_sources: dict[str, str] = {}
 _prior_cursor: int = 0
 _SIM_THRESHOLD: float = 0.8
 _TOPIC_OVERLAP_THRESHOLD: float = 0.5
@@ -177,6 +186,13 @@ def _generate_fragment(
     return out
 
 
+def _prune_buffer_only_sources() -> None:
+    keep = set(_fragment_buffer)
+    for frag in list(_buffer_only_sources):
+        if frag not in keep:
+            del _buffer_only_sources[frag]
+
+
 def _store_fragment(fragment: str) -> None:
     global _last_fragment, _cached_fragment, _fragment_buffer
     _last_fragment = fragment
@@ -184,6 +200,8 @@ def _store_fragment(fragment: str) -> None:
     _fragment_buffer.insert(0, fragment)
     if len(_fragment_buffer) > _BUFFER_MAX:
         _fragment_buffer = _fragment_buffer[:_BUFFER_MAX]
+    _buffer_only_sources.pop(fragment, None)
+    _prune_buffer_only_sources()
     now_iso = datetime.now(UTC).isoformat()
     try:
         insert_private_brain_record(
@@ -199,8 +217,13 @@ def _store_fragment(fragment: str) -> None:
             confidence="low",
             created_at=now_iso,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        # Fragmentet lever nu kun i bufferen — markér det, så curiosity-signalet
+        # peger ærligt i stedet for at lyve med den bare konstant.
+        logger.warning(
+            "thought_stream: DB-skrivning fejlede (%s) — fragmentet er buffer-only", exc,
+        )
+        _buffer_only_sources[fragment] = _BUFFER_ONLY_REF
     try:
         event_bus.publish(
             "thought_stream.fragment_generated",
@@ -214,14 +237,31 @@ def get_latest_thought_fragment() -> str:
     return _cached_fragment
 
 
-def inject_rediscovery_fragment(summary: str) -> None:
-    """Inject a re-discovered memory as a thought fragment."""
+def inject_rediscovery_fragment(summary: str, record_id: str = "") -> None:
+    """Inject a re-discovered memory as a thought fragment.
+
+    Genfundne minder er dubletter af allerede gemte private-brain-rækker og
+    persisteres derfor ikke igen. Kildereferencen peger på det oprindelige
+    minde når kaldestederne kender record_id'et; ellers markeres fragmentet
+    eksplicit som buffer-only."""
     global _cached_fragment, _fragment_buffer
     fragment = f"[genfundet minde] {summary[:120]}"
     _cached_fragment = fragment
     _fragment_buffer.insert(0, fragment)
     if len(_fragment_buffer) > _BUFFER_MAX:
         _fragment_buffer = _fragment_buffer[:_BUFFER_MAX]
+    rid = str(record_id or "").strip()
+    _buffer_only_sources[fragment] = (
+        f"curiosity-daemon:rediscovered:{rid}" if rid else _BUFFER_ONLY_REF
+    )
+    _prune_buffer_only_sources()
+
+
+def fragment_source_ref(fragment: str) -> str:
+    """Eksplicit kilde-reference for et buffer-only fragment — "" hvis ukendt."""
+    if not fragment or fragment not in _fragment_buffer:
+        return ""
+    return _buffer_only_sources.get(fragment, "")
 
 
 def build_thought_stream_surface() -> dict:

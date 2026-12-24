@@ -223,15 +223,16 @@ def test_members_self_throttle_when_cadence_not_elapsed():
 
 def test_rediscovery_fragment_injected_when_decay_surfaces_one():
     """memory_decay member: when maybe_rediscover surfaces a near-forgotten record,
-    it is injected into the thought stream and echoed in the member output."""
+    it is injected into the thought stream with its source record_id and echoed
+    in the member output."""
     with ExitStack() as stack:
         stack.enter_context(patch("core.services.memory_decay_daemon.tick_memory_decay_daemon", return_value={"decayed": True}))
-        stack.enter_context(patch("core.services.memory_decay_daemon.maybe_rediscover", return_value={"summary": "en gammel tanke"}))
+        stack.enter_context(patch("core.services.memory_decay_daemon.maybe_rediscover", return_value={"summary": "en gammel tanke", "record_id": "pb-old-7"}))
         inject = MagicMock()
         stack.enter_context(patch("core.services.thought_stream_daemon.inject_rediscovery_fragment", inject))
         out = cdmf._mem_decay_live({})
 
-    inject.assert_called_once_with("en gammel tanke")
+    inject.assert_called_once_with("en gammel tanke", "pb-old-7")
     assert out.get("rediscovered") == "en gammel tanke"
 
 

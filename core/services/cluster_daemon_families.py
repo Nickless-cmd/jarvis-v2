@@ -155,7 +155,9 @@ def _mem_decay_live(_snap: dict) -> dict[str, Any]:
         rediscovered = maybe_rediscover()
         if rediscovered and rediscovered.get("summary"):
             from core.services.thought_stream_daemon import inject_rediscovery_fragment
-            inject_rediscovery_fragment(rediscovered["summary"])
+            inject_rediscovery_fragment(
+                rediscovered["summary"], str(rediscovered.get("record_id") or "")
+            )
             if isinstance(out, dict):
                 out = {**out, "rediscovered": rediscovered.get("summary")}
     except Exception:

@@ -150,3 +150,85 @@ def test_source_fragment_ref_returns_empty_when_no_match():
     ]):
         assert cd._source_fragment_ref("noget fragment") == ""
     assert cd._source_fragment_ref("") == ""
+
+
+def test_source_fragment_ref_finder_den_rigtige_record(isolated_runtime):
+    """Positiv opslagsvej: en gemt thought-stream-fragment-række giver præcis sit record_id."""
+    from core.runtime.db import insert_private_brain_record
+
+    insert_private_brain_record(
+        record_id="pb-thought-kilde01",
+        record_type="thought-stream-fragment",
+        layer="private_brain",
+        session_id="heartbeat",
+        run_id="thought-stream-daemon-test",
+        focus="tankestrøm",
+        summary="Hvad sker der egentlig i den tråd her?",
+        detail="",
+        source_signals="thought-stream-daemon:heartbeat",
+        confidence="low",
+        created_at=datetime.now(UTC).isoformat(),
+    )
+    assert cd._source_fragment_ref("Hvad sker der egentlig i den tråd her?") == (
+        "curiosity-daemon:thought-stream:pb-thought-kilde01"
+    )
+
+
+def test_source_fragment_ref_giver_tom_uden_for_de_nyeste_20(isolated_runtime):
+    """En record der er skubbet ud af de nyeste 20 må give "" — ikke et forkert id."""
+    from core.runtime.db import insert_private_brain_record
+
+    def _ins(rid: str, summary: str) -> None:
+        insert_private_brain_record(
+            record_id=rid, record_type="thought-stream-fragment", layer="private_brain",
+            session_id="heartbeat", run_id="r", focus="tankestrøm", summary=summary,
+            detail="", source_signals="thought-stream-daemon:heartbeat", confidence="low",
+            created_at=datetime.now(UTC).isoformat(),
+        )
+
+    _ins("pb-thought-gammel", "En gammel tanke der blev skubbet ud")
+    for i in range(20):
+        _ins(f"pb-thought-ny{i}", f"En ny tanke nummer {i}")
+    assert cd._source_fragment_ref("En gammel tanke der blev skubbet ud") == ""
+
+
+def test_genfundet_fragment_peger_paa_det_oprindelige_minde():
+    """Genfundne minder persisteres ikke igen — pegeren går til det oprindelige minde."""
+    import core.services.thought_stream_daemon as ts
+
+    ts._fragment_buffer.clear()
+    ts._buffer_only_sources.clear()
+    ts.inject_rediscovery_fragment("Et gammelt minde om lyset", record_id="pb-old-42")
+    fragment = ts._fragment_buffer[0]
+    with patch("core.runtime.db.list_private_brain_records", return_value=[]):
+        assert cd._source_fragment_ref(fragment) == "curiosity-daemon:rediscovered:pb-old-42"
+
+
+def test_genfundet_fragment_uden_record_id_markeres_buffer_only():
+    """Uden record_id markeres fragmentet eksplicit — ikke den bare konstant."""
+    import core.services.thought_stream_daemon as ts
+
+    ts._fragment_buffer.clear()
+    ts._buffer_only_sources.clear()
+    ts.inject_rediscovery_fragment("Et gammelt minde uden id")
+    fragment = ts._fragment_buffer[0]
+    with patch("core.runtime.db.list_private_brain_records", return_value=[]):
+        assert cd._source_fragment_ref(fragment) == "curiosity-daemon:thought-stream:buffer-only"
+
+
+def test_fejlet_db_skrivning_markeres_buffer_only_og_logges(caplog):
+    """Fejler DB-skrivningen, lever fragmentet kun i bufferen — og det markeres og logges."""
+    import core.services.thought_stream_daemon as ts
+
+    ts._fragment_buffer.clear()
+    ts._buffer_only_sources.clear()
+    fragment = "En tanke der ikke kunne gemmes?"
+    with caplog.at_level("WARNING"):
+        with patch(
+            "core.services.thought_stream_daemon.insert_private_brain_record",
+            side_effect=RuntimeError("database is locked"),
+        ):
+            with patch("core.services.thought_stream_daemon.event_bus"):
+                ts._store_fragment(fragment)
+    assert ts.fragment_source_ref(fragment) == "curiosity-daemon:thought-stream:buffer-only"
+    assert any("buffer-only" in r.getMessage() for r in caplog.records)

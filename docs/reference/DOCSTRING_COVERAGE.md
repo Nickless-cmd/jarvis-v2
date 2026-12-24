@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12852/23114 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12853/23116 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12852/23114 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1124 | 1947 | 57% |
-| `core.services` | 8791 | 15892 | 55% |
+| `core.services` | 8792 | 15894 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -1200,11 +1200,11 @@ Generated from source. 12852/23114 functions/methods documented (55%). The list 
 - `core/services/cluster_daemon.py` :: `innervoice_family` (L899)
 - `core/services/cluster_daemon.py` :: `narrative_family` (L1388)
 - `core/services/cluster_daemon.py` :: `somatic_family` (L498)
-- `core/services/cluster_daemon_families.py` :: `aesthetic_family` (L427)
-- `core/services/cluster_daemon_families.py` :: `infra_family` (L1146)
+- `core/services/cluster_daemon_families.py` :: `aesthetic_family` (L429)
+- `core/services/cluster_daemon_families.py` :: `infra_family` (L1148)
 - `core/services/cluster_daemon_families.py` :: `memory_family` (L136)
-- `core/services/cluster_daemon_families.py` :: `projects_family` (L864)
-- `core/services/cluster_daemon_families.py` :: `relation_family` (L663)
+- `core/services/cluster_daemon_families.py` :: `projects_family` (L866)
+- `core/services/cluster_daemon_families.py` :: `relation_family` (L665)
 - `core/services/cluster_family_scheduler.py` :: `stop` (L267)
 - `core/services/cluster_family_scheduler.py` :: `stop_event` (L86)
 - `core/services/code_aesthetic_daemon.py` :: `build_code_aesthetic_surface` (L68)
@@ -1293,8 +1293,8 @@ Generated from source. 12852/23114 functions/methods documented (55%). The list 
 - `core/services/curiosity_budget.py` :: `idle_window_open` (L197)
 - `core/services/curiosity_budget.py` :: `remaining_today` (L121)
 - `core/services/curiosity_consolidation.py` :: `ensure_schema` (L27)
-- `core/services/curiosity_daemon.py` :: `build_curiosity_surface` (L172)
-- `core/services/curiosity_daemon.py` :: `get_latest_curiosity` (L168)
+- `core/services/curiosity_daemon.py` :: `build_curiosity_surface` (L178)
+- `core/services/curiosity_daemon.py` :: `get_latest_curiosity` (L174)
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_prompt_section` (L113)
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_surface` (L100)
 - `core/services/curiosity_hypothesis_debt.py` :: `register_hypothesis_debt` (L16)
@@ -2644,9 +2644,9 @@ Generated from source. 12852/23114 functions/methods documented (55%). The list 
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)
-- `core/services/thought_stream_daemon.py` :: `build_thought_stream_surface` (L227)
-- `core/services/thought_stream_daemon.py` :: `get_latest_thought_fragment` (L213)
-- `core/services/thought_stream_daemon.py` :: `tick_thought_stream_daemon` (L54)
+- `core/services/thought_stream_daemon.py` :: `build_thought_stream_surface` (L267)
+- `core/services/thought_stream_daemon.py` :: `get_latest_thought_fragment` (L236)
+- `core/services/thought_stream_daemon.py` :: `tick_thought_stream_daemon` (L63)
 - `core/services/thought_thread.py` :: `build_thought_thread_surface` (L193)
 - `core/services/thread_inventory.py` :: `gruppe` (L22)
 - `core/services/tiny_webchat_execution_pilot.py` :: `build_runtime_webchat_execution_pilot_surface` (L161)

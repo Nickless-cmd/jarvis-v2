@@ -1092,7 +1092,9 @@ def _build_influence_trace(
             _dm.record_daemon_tick("memory_decay", _md_result or {})
             _rediscovered = maybe_rediscover()
             if _rediscovered and _rediscovered.get("summary"):
-                inject_rediscovery_fragment(_rediscovered["summary"])
+                inject_rediscovery_fragment(
+                    _rediscovered["summary"], str(_rediscovered.get("record_id") or "")
+                )
         except Exception:
             pass
 

@@ -110,12 +110,14 @@ def _curiosity_cue(*, topic: str, gap_type: str) -> str:
 
 
 def _source_fragment_ref(source_fragment: str) -> str:
-    """Resolve the thought-stream record_id for the fragment the signal came from.
+    """Resolve the source reference for the fragment the signal came from.
 
     The thought-stream daemon stores each fragment as its own private-brain
     record (summary == fragment text), but the fragment buffer carries only
-    strings — so the pointer is the most recent matching record. Empty when
-    the source is unknown (no record or DB unavailable)."""
+    strings — so the pointer is the most recent matching record. Rediscovered
+    fragments and fragments whose DB write failed have no record of their own:
+    they resolve to an explicit buffer-only/rediscovered marker instead of
+    falling back to the bare constant. Empty when the source is unknown."""
     if not source_fragment:
         return ""
     try:
@@ -125,9 +127,13 @@ def _source_fragment_ref(source_fragment: str) -> str:
                 rid = str(rec.get("record_id") or "")
                 if rid:
                     return f"curiosity-daemon:thought-stream:{rid}"
-    except Exception:  # DB/opslag utilgængelig — referencen udelades, detaljen bærer kilden
+    except Exception:  # DB/opslag utilgængelig — prøv buffer-markeringen nedenfor
+        pass
+    try:
+        from core.services.thought_stream_daemon import fragment_source_ref
+        return fragment_source_ref(source_fragment)
+    except Exception:
         return ""
-    return ""
 
 
 def _store_curiosity(signal: str, source_fragment: str = "") -> None:

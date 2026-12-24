@@ -13,6 +13,7 @@ def _reset():
     ts._last_fragment_at = None
     ts._fragment_buffer.clear()
     ts._cached_fragment = ""
+    ts._buffer_only_sources.clear()
 
 
 def test_no_fragment_before_cadence():

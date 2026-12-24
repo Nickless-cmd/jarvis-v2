@@ -234,6 +234,19 @@ def _ejer_fra_session(session: str) -> str:
         return ""
     ejer = str(row["owner_user_id"] or "").strip() if row else ""
     if ejer:
+        # Assignments gemmes med den EKSTERNE identitet (Discord-id'et) — det
+        # `current_user_id()` giver i en interaktiv tur — mens chat_sessions
+        # bærer det kanoniske bruger-id. Uden denne mapping slog opslaget i
+        # `dispatch_review` tomt op fra en vækning: «ukendt builder-assignment»
+        # (målt 24/12-2026). Tvetydige aliaser giver det kanoniske id.
+        try:
+            from core.services.routine_migration import canonical_identity_aliases
+
+            eksterne = [a for a in canonical_identity_aliases(ejer) if a != ejer]
+            if len(eksterne) == 1:
+                return eksterne[0]
+        except Exception:  # kan identiteten ikke laeses, er det kanoniske id det sikre svar
+            pass
         return ejer
     # System-silo uden ejer-stempel (11/12-2026).
     #

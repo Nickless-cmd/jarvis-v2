@@ -50,6 +50,9 @@ def work_content_stream(function):
                     ):
                         # A buffered or changed source loses exact provenance;
                         # never copy its offsets to another or partial delta.
+                        from core.services import flade_release_trace as _rt
+                        _rt.noter_fjernet(run_id, 'lifecycle', pending_foer=pending_before, pending_efter=bool(scanner.pending),
+                                          dele=len(parts), uaendret=(len(parts) == 1 and parts[0][1] == source_text))
                         payload = {key: value for key, value in payload.items() if key != 'flade_release'}
                     if payload.get('phase') in ('commentary', 'final_answer'):
                         parts = [(payload['phase'], text) for _, text in parts]

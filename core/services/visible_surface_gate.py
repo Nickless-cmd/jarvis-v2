@@ -20,6 +20,8 @@ def bind_surface_gate(run, turn, gate):
 
     def _surface_fields(surfaces, degradations, text):
         fields = {}
+        from core.services import flade_release_trace as _rt
+        _rt.noter_gate_ud(str(run.run_id or ''), text, surfaces, degradations)
         # Blokkens identitet følger teksten til streamen, som stempler den på sin
         # wire-blok; så er den samme blok den der persisteres og senere rettes.
         if _blok_id := turn.tekst_blok_id():

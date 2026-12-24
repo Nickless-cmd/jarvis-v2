@@ -172,3 +172,17 @@ def test_maaling_kan_ikke_vaelte_streamen(monkeypatch):
     assert t.taell_delta("r") == 0
     assert t.noter_kandidat(run="r", stadie="flag_fra", delta=1) is None
     assert t.afslut("r") is None
+
+
+def test_gate_ud_og_fjernet_logger_og_kan_ikke_vaelte(caplog):
+    import logging
+    from core.services import flade_release_trace as t
+
+    with caplog.at_level(logging.INFO):
+        t.noter_gate_ud("r1", "```jarvis-ui\n{}\n```", [object()], [])
+        t.noter_gate_ud("r1", "almindelig tekst", [], [])          # hverken markør eller afgivelse: intet
+        t.noter_fjernet("r1", "wire", pending_foer=False, pending_efter=True, dele=2, uaendret=False)
+    tekst = caplog.text
+    assert "gate-ud run=r1 surfaces=1 degradations=0" in tekst and tekst.count("gate-ud") == 1
+    assert "release-fjernet sted=wire run=r1 pending_foer=False pending_efter=True dele=2 uaendret=False" in tekst
+    assert t.noter_gate_ud("r1", None, None, None) is None          # tomme input vælter ikke

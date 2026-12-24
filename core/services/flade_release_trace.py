@@ -123,3 +123,20 @@ def _observe(run: str, event: str, grund: str, **detalje: object) -> None:
         })
     except Exception as exc:  # observe-fejl må ikke ændre streamens udfald
         logger.debug("release-spor: Centralen-observe fejlede for %s=%s: %s", event, grund, exc)
+
+
+@_selvsikker(None)
+def noter_gate_ud(run: str, text: object, surfaces: object, degradations: object) -> None:
+    """Hvad gaten FAKTISK afgav for et tekststykke (kun når stykket bærer markøren eller gaten afgav noget): ``surfaces``/``degradations`` pr. kald.
+    Skiller «gaten frigav intet» fra «gaten frigav, men feltet forsvandt nedstrøms» (24/12-2026, Desk-tur: hooken i SSE-laget så aldrig et release)."""
+    t = str(text or "")
+    n_s, n_d = len(surfaces or ()), len(degradations or ())
+    if _MARKOER in t or n_s or n_d:
+        logger.info("render-ack: gate-ud run=%s surfaces=%s degradations=%s tegn=%s markoer=%s", run, n_s, n_d, len(t), _MARKOER in t)
+
+
+@_selvsikker(None)
+def noter_fjernet(run: str, sted: str, *, pending_foer: bool, pending_efter: bool, dele: int, uaendret: bool) -> None:
+    """Et nedstrøms lag fjernede ``flade_release`` fra et delta (proveniens kan ikke bevares). ``sted`` = lifecycle | wire."""
+    logger.info("render-ack: release-fjernet sted=%s run=%s pending_foer=%s pending_efter=%s dele=%s uaendret=%s",
+                sted, run, pending_foer, pending_efter, dele, uaendret)

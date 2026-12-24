@@ -83,6 +83,9 @@ def explicit_answer_stream(function):
                     ):
                         # Offsets belong to the exact source frame, not text
                         # buffered or rewritten by the declaration scanner.
+                        from core.services import flade_release_trace as _rt
+                        _rt.noter_fjernet(run_id, 'wire', pending_foer=False, pending_efter=bool(getattr(scanner, 'pending', False)),
+                                          dele=len(parts), uaendret=(len(parts) == 1 and parts[0] == ('text', source_text)))
                         payload = {key: value for key, value in payload.items() if key != 'flade_release'}
                     for part in encode(parts, payload):
                         yield part

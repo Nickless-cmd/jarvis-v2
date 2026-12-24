@@ -2,6 +2,8 @@
 
 Specifikationen ligger i docs/specs/ (autoritativt implementeringsgrundlag).
 Corpora ligger i tests/fixtures/contextual_resolution/ med verificerede hashes.
+Vagterne dokumenterer corpusintegritet og specifikationskrav — ikke funktionel
+Contextual Resolution eller faktisk retrieval-isolation.
 Retrieval-isolation er et eksplicit negativt testkrav (L4 §6) — eksisterende
 scope-kontrol i kaldskæden er positiv evidens, men erstatter ikke isolationstests.
 """
@@ -9,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -49,13 +52,14 @@ def test_longitudinalt_corpus_sha256_matcher_indholdet():
     assert len(data["threads"]) == 9
     for besked in data["messages"]:
         assert hashlib.sha256(besked["content"].encode()).hexdigest() == besked["sha256"]
-    assert data["corpus_sha256"] == "0034c224937600d5"  # pragma: allowlist secret
+    assert data["corpus_sha256"] == "8359bc1af18cb3c8"  # pragma: allowlist secret
 
 
-def test_ingen_private_stedsnavne_i_corpora():
+def test_corpora_er_anonymiserede_uden_identiteter():
     for path in (CORPUS, LONGITUDINAL):
         text = path.read_text(encoding="utf-8")
-        assert "Svendborg" not in text
+        assert "en dansk by" in text
+        assert not re.search(r"\b\d{17,19}\b", text), "Discord-id-lignende identifikator i corpus"
 
 
 def test_retrieval_isolation_er_eksplicit_negativt_krav():

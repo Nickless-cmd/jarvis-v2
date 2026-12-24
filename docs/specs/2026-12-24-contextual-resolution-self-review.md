@@ -32,14 +32,14 @@ tidligere note.
 
 - Live DB: `~/.jarvis-v2/state/jarvis.db` (11.271.315.456 bytes, 24/12 18:25). `PRAGMA table_info(chat_sessions)`
   viser **24 kolonner inkl. `owner_user_id`**.
-- Fordeling: 1.221 rækker · 628 med ejer: 611 `cec46ec07fe35533beae2066ead70002` (kanonisk), 593 tomme,
-  6 `3668ffdc…`, 6 `28ef63fb…`, 4 `system`, 1 `1246415163603816499` (Discord-id).
+- Fordeling: 1.221 rækker · 628 med ejer: 611 `K1` (kanonisk), 593 tomme,
+  6 `K2`, 6 `K3`, 4 `system`, 1 `K` (Discord-id).
 - Skema: `core/runtime/db_schema.py:320` (`ALTER TABLE chat_sessions ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''`).
 - Service: `core/services/chat_session_owner_migration.py` (141 linjer) + `scripts/migrate_chat_session_owner.py`;
   commit `28edc48ac` (23/12 18:17 +0100).
 - Migreringsrapporter:
   - `20261223T171704Z-0f00.json`: **193 moves**, skips `tom 593`, `allerede_kanonisk 427`, `kan_ikke_henfoeres 4`.
-  - `20261224T153202Z-b900.json`: **1 move** (`chat-9f26d357…`), skips `tom 593`, `allerede_kanonisk 621`, `kan_ikke_henfoeres 4`.
+  - `20261224T153202Z-b900.json`: **1 move** (`chat-S2…`), skips `tom 593`, `allerede_kanonisk 621`, `kan_ikke_henfoeres 4`.
 - **Opus' dokumenterede arbejde er bekræftet: kolonnen findes, 193 sessioner er migreret, og dagens session er med.**
 
 **Konsekvens:** min tidligere måling var forkert. Ejerbeslutning 1 (skal `chat_sessions` få en ejer-kolonne
@@ -49,8 +49,8 @@ Det reelle hul står uændret: `session_milestones._user_turns` (`session_milest
 
 ### F1b — dagens session har Discord-id som ejer (åben)
 
-`chat-52a56fbda5704063ac04383ecd636fe2` er oprettet 24/12 16:12 UTC — efter migreringen kl. 15:32 UTC — og har
-`owner_user_id = 1246415163603816499` (Discord-id, ikke kanonisk `cec46ec0…`). Ny-session-stien
+`chat-S1…` er oprettet 24/12 16:12 UTC — efter migreringen kl. 15:32 UTC — og har
+`owner_user_id = K` (Discord-id, ikke kanonisk `K1`). Ny-session-stien
 (`chat_sessions.py:100` INSERT … `owner_user_id`) skriver altså ikke altid kanonisk id. Kræver ejerbeslutning.
 
 ### F2 — `conversation_lookback_enabled` (målt live)
@@ -140,7 +140,7 @@ var i runtime-kv var en fejllæsning (flaget står i `runtime.json`, kv'en har 1
    tal nu).
 4. **`conversation_lookback`:** flag forbliver `True` (uændret nu); beslutning om at beholde/slukke efter
    isoleret evaluering (3 kandidater, 1 pending siden 19/12, 100 retry).
-5. **Nye sessioner med Discord-id** (`chat-52a56…`): skal ny-session-stien skrive kanonisk ejer-id?
+5. **Nye sessioner med Discord-id** (`chat-S1…`): skal ny-session-stien skrive kanonisk ejer-id?
 6. **Longitudinelt corpus:** godkend som frosset regressionsgrundlag (65 beskeder / 9 spor) eller ønskes
    flere beskeder/spor?
 

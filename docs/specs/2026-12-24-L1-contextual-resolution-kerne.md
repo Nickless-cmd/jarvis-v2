@@ -141,12 +141,12 @@ oprindelige afsender.
    `GET /session-milestones?session_id=…` (`apps/api/jarvis_api/routes/chat.py:835`) — som har
    **ingen ejer-gate** (ingen `current_user_id()`, ingen `require_private_scope`).
 3. **Rettet 24/12 (self-review F1):** `chat_sessions` **har** `owner_user_id` (målt i live-DB:
-   1.221 rækker, 628 med ejer — 611 kanonisk `cec46ec0…`, 593 tomme, 4 `system`, 1 Discord-id).
+   1.221 rækker, 628 med ejer — 611 kanonisk `K1`, 593 tomme, 4 `system`, 1 Discord-id).
    Kolonnen er i `db_schema.py:320`; migreret via `chat_session_owner_migration.py` + commit
    `28edc48ac` (23/12 17:17: **193 moves**; 24/12 15:32: 1 move). Ejerskabet ligger også i
    `chat_messages.user_id` + `workspace_name` (270.609 rækker; 7+ værdier, Bjørn 227.940).
-   **Ingen ny kolonne/migration — kolonnen findes.** Resterende: dagens session `chat-52a56…` har
-   Discord-id `1246415163603816499` (oprettet efter migreringen).
+   **Ingen ny kolonne/migration — kolonnen findes.** Resterende: dagens session `chat-S1…` har
+   Discord-id `K` (syntetisk markør; oprettet efter migreringen).
 
 **Konsekvens:** kender nogen en fremmed `session_id`, kan milepæle (titler på brugerens beskeder)
 læses uden ejer-kontrol. Ingen konstateret udnyttelse er ikke bevis for sikker isolation

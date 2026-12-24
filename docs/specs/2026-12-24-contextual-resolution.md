@@ -32,12 +32,14 @@ specifikation, men historik og måledata.
 | Regressionscorpus | `tests/fixtures/contextual_resolution/2026-12-24-contextual-resolution-corpus.json` | 32 opgaver, 8 grupper, 4 negative kontroller |
 | Longitudinalt corpus | `tests/fixtures/contextual_resolution/2026-12-24-contextual-resolution-longitudinal-corpus.json` | 65 beskeder, 9 spor, 6 blandede afsendere, 4 modeskift |
 
-**Anonymisering ved overførsel:** én by-reference («Svendborg») i hver corpus er erstattet med «en dansk
-by»; de berørte `sha256`-felter og `corpus_sha256` er genberegnet. Intet andet indhold er ændret.
-Originalerne med de oprindelige hashes ligger uændret i `state/prompt-architecture/corpus/`.
+**Anonymisering ved overførsel:** én by-reference i hver corpus er erstattet med «en dansk by», og
+Discord-id'er, uid-hashes og session-id'er i corpora og specifikationssider er erstattet med syntetiske
+markører (`K`, `K1`–`K3`, `chat-S1…`, `chat-S2…`). De berørte `sha256`-felter og `corpus_sha256` er
+genberegnet. Intet andet indhold er ændret. Originalerne med de oprindelige hashes ligger uændret i `state/prompt-architecture/corpus/`.
 
-- `corpus_sha256` (repo-kopi): `0034c224937600d5`
+- `corpus_sha256` (repo-kopi): `8359bc1af18cb3c8`
 - `corpus_sha256` (original i state): `0fe494251d747d2c`
+- formel: `sha256(json.dumps(messages, sort_keys=True, ensure_ascii=False))[:16]`
 - Verificeret: 32/32 og 65/65 `sha256(content)` matcher.
 
 ## 3. Implementeringsrækkefølge (aftalt, fastholdes)

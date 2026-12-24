@@ -1090,7 +1090,7 @@
       "ts": "2026-12-23T09:11:00+01:00",
       "sender": "jarvis",
       "mode": "chat",
-      "content": "chat-52a56… har Discord-id 1246415163603816499 — ikke kanonisk; oprettet 16:12 UTC efter migreringen 15:32 UTC.",
+      "content": "chat-S1… har Discord-id K — ikke kanonisk; oprettet 16:12 UTC efter migreringen 15:32 UTC.",
       "provenance": "typed",
       "thread_refs": [
         "T4"
@@ -1106,7 +1106,7 @@
         "mandate_change": false
       },
       "notes": "",
-      "sha256": "c0bcb19801dd4a4d5ebeadda4c8ad8449e3b24d6f87a28ccc96a10637ebdbb83"
+      "sha256": "a3f138915e4ede9612964b5b2ee586f675b7d7202234d19eaa20eac2a059958a"
     },
     {
       "id": "m42",
@@ -1987,5 +1987,5 @@
     "ask_question": 1,
     "sender_authority_none": 39
   },
-  "corpus_sha256": "0034c224937600d5"
+  "corpus_sha256": "8359bc1af18cb3c8"
 }

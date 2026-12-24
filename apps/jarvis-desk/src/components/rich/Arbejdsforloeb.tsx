@@ -93,14 +93,14 @@ function DiffStat({ add, del }: { add: number; del: number }) {
   )
 }
 
-const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn, streamIndex, visHeleSynteser }: {
+const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn, streamIndex, ackLead, visHeleSynteser }: {
   tekst: string; streaming: boolean; hale?: boolean; visHeleSynteser?: boolean
   /** Sektionens eksisterende blok-identitet fra `raekkeModel.noegle` — se
    *  `MarkdownRenderer.blokId`. Uden den deler alle synteser nøglen «md». */
-  blokId?: string; ackTurn?: string; streamIndex?: number
+  blokId?: string; ackTurn?: string; streamIndex?: number; ackLead?: number
 }) {
   const shown = visHeleSynteser ? tekst : synthesisPreview(tekst)
-  return <div className="rv-mellem" data-synthesis-truncated={shown !== tekst ? 'true' : undefined}><MarkdownRenderer text={shown} streaming={streaming} hale={hale} bevarBlokke blokId={blokId} ackTurn={ackTurn} streamIndex={streamIndex} /></div>
+  return <div className="rv-mellem" data-synthesis-truncated={shown !== tekst ? 'true' : undefined}><MarkdownRenderer text={shown} streaming={streaming} hale={hale} bevarBlokke blokId={blokId} ackTurn={ackTurn} streamIndex={streamIndex} ackLead={ackLead} /></div>
 })
 
 function Raekke({
@@ -576,7 +576,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
   const afloeserVenter = venterSidst.current && !visVenter
   useEffect(() => { venterSidst.current = visVenter }, [visVenter])
   return <>{sections.map((section, index) => {
-    if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} visHeleSynteser={visHeleSynteser} streaming={streaming} hale={hale} blokId={section.noegle} ackTurn={section.ackTurn} streamIndex={section.streamIndex} />
+    if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} visHeleSynteser={visHeleSynteser} streaming={streaming} hale={hale} blokId={section.noegle} ackTurn={section.ackTurn} streamIndex={section.streamIndex} ackLead={section.ackLead} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
       streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     const erAktiv = aktivLinje && index === (aktivSektion >= 0 ? aktivSektion : sidsteRunde)

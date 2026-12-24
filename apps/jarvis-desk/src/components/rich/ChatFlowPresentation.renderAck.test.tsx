@@ -55,3 +55,23 @@ it('acknowledges a commentary surface in its actual work-round position', async 
   render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
 })
+
+it('acknowledges a surface after leading whitespace, with the server offsets of the raw block text (24/12-2026: answer marker leaves a newline)', async () => {
+  const shown = `\n${text}`
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:0,start:18,end:shown.length})
+  const blocks: ContentBlock[] = [{ type:'text', text:shown, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+})
+
+it('does not acknowledge leading-whitespace text when the offer ignores the shift', () => {
+  const shown = `\n${text}`
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:'s',revision:1,nonce:'n',block_index:0,start:17,end:text.length})
+  const blocks: ContentBlock[] = [{ type:'text', text:shown, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  expect(send).not.toHaveBeenCalled()
+})

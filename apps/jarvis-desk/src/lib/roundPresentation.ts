@@ -376,7 +376,7 @@ export function projectRounds(input: RoundPresentationInput): RoundPresentation 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
   | { slags: 'blok'; blok: ContentBlock; noegle?: string }
-  | { slags: 'mellemsvar'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number }
+  | { slags: 'mellemsvar'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number; ackLead?: number }
   /**
    * Et SPOR af progress-blokke, ikke én række pr. blok. Bjørn 23/9-2026:
    * «burde det ikk bare være en linje der opdater status? og så kan man
@@ -389,7 +389,7 @@ export type ArbejdsElement =
 type ProgressBlok = Extract<ContentBlock, { type: 'progress' }>
 
 export type ArbejdsSektion =
-  | { slags: 'syntese'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number }
+  | { slags: 'syntese'; tekst: string; noegle?: string; ackTurn?: string; streamIndex?: number; ackLead?: number }
   | { slags: 'enkelt'; element: ArbejdsElement }
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
@@ -475,8 +475,11 @@ function groupBlocks(blokke: readonly ContentBlock[], nodes: readonly Presentati
     if (b.type === 'text') {
       // Tomme tekstblokke opstår under streaming, før den første delta — de bliver ikke til et tomt mellemsvar.
       const tekst = b.text.trim()
+      // Serverens offsets gælder blokkens RÅ tekst. At fjerne indledende blanktegn flytter dem, så attributionen bevares med forskydningen
+      // (`ackLead`) i stedet for at droppes — ellers får en flade efter markørens linjeskift aldrig sin render-kvittering (24/12-2026).
+      const lead = b.text.length - b.text.trimStart().length
       if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...noegleFor(b, 'tekst', i),
-        ...(tekst === b.text.trimEnd() ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex } : {}) })
+        ...(b.ackTurn ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex, ...(lead > 0 ? { ackLead: lead } : {}) } : {}) })
       continue
     }
     if (b.type === 'progress') {
@@ -531,7 +534,7 @@ function grupperArbejdsLinjer(arbejde: readonly ArbejdsElement[], faerdig: boole
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
       afslut()
-      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex })
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex, ackLead: e.ackLead })
     } else {
       if (starterNyRunde(elementer, e)) {
         // Tænkeblokke der kom EFTER forrige rundes sidste kald hører til DEN
@@ -812,7 +815,7 @@ function arbejdsLinjerEfterRundeidentitet(arbejde: readonly ArbejdsElement[], fa
   }
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
-      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex })
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle, ackTurn: e.ackTurn, streamIndex: e.streamIndex, ackLead: e.ackLead })
       continue
     }
     const key = rundeNoegleAf(e)

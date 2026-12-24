@@ -75,7 +75,7 @@ const FladeStreamingContext = createContext(false)
 const FladeBlokContext = createContext<string | undefined>(undefined)
 /** Positionsbaseret id pr. blok — kun til flade-stemmer (række 83) når `blokId` mangler. */
 const FladeStemmeBlokContext = createContext<string | undefined>(undefined)
-type RenderSource = { turn: string; blockIndex: number; base: number; text: string }
+type RenderSource = { turn: string; blockIndex: number; base: number; text: string; lead?: number }
 const RenderSourceContext = createContext<RenderSource | null>(null)
 
 /** Render markdown sikkert. INGEN rehype-raw → rå HTML renderes aldrig
@@ -199,7 +199,7 @@ function Pre({ children, node }: {
     const end = node?.position?.end?.offset
     const renderSource = source && typeof start === 'number' && typeof end === 'number'
       && start >= 0 && end > start && source.base + end <= source.text.length
-      ? { turn: source.turn, blockIndex: source.blockIndex, start: source.base + start, end: source.base + end }
+      ? { turn: source.turn, blockIndex: source.blockIndex, start: source.base + (source.lead ?? 0) + start, end: source.base + (source.lead ?? 0) + end }
       : undefined
     return (
       <NativeRichBlock
@@ -589,7 +589,7 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId, fladeStemmeFallback, ackTurn, streamIndex }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId, fladeStemmeFallback, ackTurn, streamIndex, ackLead }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
@@ -610,6 +610,8 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   /** Positionsbaseret id der KUN må bære flade-stemmen (række 83), aldrig revisioner. */
   fladeStemmeFallback?: string
   ackTurn?: string
+  /** Antal indledende blanktegn der er fjernet fra `text` før visning: serverens offsets gælder den rå tekst. */
+  ackLead?: number
   streamIndex?: number
 }) {
   // Afvikling: hale true→false i samme instans. Afledt tilstand under
@@ -674,7 +676,7 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   // remain exact for a node entirely inside the unchanged prefix; the node
   // boundary check below excludes every added character and altered surface.
   const source = ackTurn && Number.isSafeInteger(streamIndex) && streamIndex! >= 0 && md.startsWith(text)
-    ? { turn: ackTurn, blockIndex: streamIndex!, base: 0, text } : null
+    ? { turn: ackTurn, blockIndex: streamIndex!, base: 0, text, lead: ackLead ?? 0 } : null
   // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
   if (bevarBlokke) {
     return (

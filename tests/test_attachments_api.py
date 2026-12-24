@@ -29,6 +29,10 @@ def clear_registry():
 
 @pytest.fixture(autouse=True)
 def mock_session_and_dir(tmp_path, monkeypatch):
+    # Sandkassen for udpakkede arkiver er en modul-konstant i upload_sandbox;
+    # uden den isoleres den til ~/.jarvis-v2/uploads/_sandbox (read-only i test).
+    import core.services.upload_sandbox as _upload_sandbox
+    monkeypatch.setattr(_upload_sandbox, "_SANDBOX_ROOT", tmp_path / "sandbox")
     monkeypatch.setattr(
         "apps.api.jarvis_api.routes.attachments.get_chat_session",
         lambda sid: {"id": sid} if sid == FAKE_SESSION else None,

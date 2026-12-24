@@ -124,6 +124,13 @@ async def chat_render_ack(request: Request) -> Response:
         if not forwarded:
             if _late_positive_ack_for_terminal_run(location, scope, body.outcome):
                 import time
+                # Q (24/12-2026): en ægte, uudløbet terminal-ticket registrerer observationen (monotont, uden at genåbne turen eller
+                # udløse et modelkald). Alt andet er uændret: kvitteret 204 og kasseret.
+                from core.services.flade_late_positive import record as _record_late_positive
+                late = await asyncio.to_thread(_record_late_positive, request.headers.get('authorization', ''),
+                                               scope, body.connection_id, ticket, body.outcome)
+                if late in ('accepted', 'duplicate'):
+                    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
                 logger.info('render-ack: sen positiv kvittering ignoreret outcome=%s lifecycle=%s ts=%.3f',
                             body.outcome, location.lifecycle, time.time())
                 return Response(status_code=204, headers={'Cache-Control': 'no-store'})

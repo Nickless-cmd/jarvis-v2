@@ -2,6 +2,45 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/relation_dynamics.py`
+_Relation Dynamics — pattern-recognition on people, not just facts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/relation_dynamics.py#L32) |
+| function | `_load` | `()` | — | [src](../../../core/services/relation_dynamics.py#L37) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/relation_dynamics.py#L51) |
+| function | `_recent_runs` | `(days=…, limit=…)` | Kørsler for den relation profilen beskriver — ikke alle brugeres. | [src](../../../core/services/relation_dynamics.py#L63) |
+| function | `_time_patterns` | `(runs)` | — | [src](../../../core/services/relation_dynamics.py#L93) |
+| function | `_topic_patterns` | `(runs)` | — | [src](../../../core/services/relation_dynamics.py#L129) |
+| function | `_message_length_stats` | `(runs)` | — | [src](../../../core/services/relation_dynamics.py#L141) |
+| function | `_engagement_trend` | `(runs)` | Compare last-week run count vs previous-week. | [src](../../../core/services/relation_dynamics.py#L161) |
+| function | `_warmth_from_sources` | `()` | Pull trust-trajectory tail from relationship_texture as warmth proxy. | [src](../../../core/services/relation_dynamics.py#L191) |
+| function | `_vibe_from_recent` | `(runs)` | — | [src](../../../core/services/relation_dynamics.py#L206) |
+| function | `_recompute` | `()` | — | [src](../../../core/services/relation_dynamics.py#L233) |
+| function | `get_relation_dynamics` | `()` | — | [src](../../../core/services/relation_dynamics.py#L250) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/relation_dynamics.py#L263) |
+| function | `build_relation_dynamics_surface` | `()` | — | [src](../../../core/services/relation_dynamics.py#L271) |
+| function | `_surface_summary` | `(r)` | — | [src](../../../core/services/relation_dynamics.py#L292) |
+| function | `build_relation_dynamics_prompt_section` | `()` | Surface only when trend is noteworthy (rising, cooling, dormant). | [src](../../../core/services/relation_dynamics.py#L313) |
+
+## `core/services/relation_map.py`
+_Relation map — multi-tenant user theory of mind._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `get_relation_map` | `()` | Return full relation map. Auto-initializes primary user on first call. | [src](../../../core/services/relation_map.py#L59) |
+| function | `ensure_primary_user` | `(*, user_id=…, display_name=…)` | Ensure primary user entry exists in relation map. | [src](../../../core/services/relation_map.py#L69) |
+| function | `register_secondary_user` | `(*, user_id, display_name)` | Register a new secondary user in the relation map. | [src](../../../core/services/relation_map.py#L87) |
+| function | `update_secondary_user_tom` | `(*, user_id, tom_snapshot)` | Update theory-of-mind snapshot for a secondary user. | [src](../../../core/services/relation_map.py#L118) |
+| function | `get_user_theory_of_mind` | `(user_id)` | Return theory-of-mind for a user. | [src](../../../core/services/relation_map.py#L140) |
+| function | `list_users` | `()` | Return all users in the relation map. Auto-initializes primary user. | [src](../../../core/services/relation_map.py#L164) |
+| function | `build_relation_map_surface` | `()` | MC observability surface. | [src](../../../core/services/relation_map.py#L182) |
+| function | `tick_relation_map_refresh` | `(*, trigger=…, last_visible_at=…)` | Periodisk opdatering af relation map. | [src](../../../core/services/relation_map.py#L197) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/relation_map.py#L280) |
+| function | `_save_state` | `(state)` | — | [src](../../../core/services/relation_map.py#L285) |
+| function | `_users` | `(state)` | — | [src](../../../core/services/relation_map.py#L289) |
+
 ## `core/services/relation_state_signal_tracking.py`
 _Relation-state signal tracking — migrated onto signal_tracking_framework._
 
@@ -572,26 +611,4 @@ _Producent for rutine create/edit-succeskort (acceptrække 01/03/04)._
 |---|---|---|---|---|
 | function | `build_result` | `(view, *, readback=…, read_back_attempted=…)` | Rapporteret udfald → registerets enum-konvolut. Fail-closed: manglende view → status error. | [src](../../../core/services/routine_change_card.py#L16) |
 | function | `present_routine_change` | `(view, *, actor=…)` | Læs tilbage via RoutineService, byg resultat og aflever til kortvejen. Returnerer resultatet. | [src](../../../core/services/routine_change_card.py#L34) |
-
-## `core/services/routine_classification.py`
-_Klassifikation af en rutine ved oprettelsen — valget, ikke gættet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parse_execution_mode` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L57) |
-| function | `_parse_importance` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L72) |
-| function | `classify_routine` | `(*, execution_mode=…, importance=…)` | Validér valget og udled de felter indbakken og runneren læser. | [src](../../../core/services/routine_classification.py#L85) |
-
-## `core/services/routine_classified_fields.py`
-_Experimental, revocable source references for two routine fields._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_visible` | `(conn, routine)` | — | [src](../../../core/services/routine_classified_fields.py#L23) |
-| function | `_proof` | `(key, source)` | — | [src](../../../core/services/routine_classified_fields.py#L32) |
-| function | `_require_source_enabled` | `(conn)` | — | [src](../../../core/services/routine_classified_fields.py#L38) |
-| function | `capture` | `(session_id, routine_id)` | Capture only server-derived scope and generation; no values are stored. | [src](../../../core/services/routine_classified_fields.py#L47) |
-| function | `_validate` | `(source)` | — | [src](../../../core/services/routine_classified_fields.py#L69) |
-| function | `_checked` | `(conn, claims, source)` | — | [src](../../../core/services/routine_classified_fields.py#L78) |
-| function | `resolve` | `(source)` | Return only name/status after fresh identity, source and generation checks. | [src](../../../core/services/routine_classified_fields.py#L94) |
 

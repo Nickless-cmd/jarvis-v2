@@ -2882,6 +2882,12 @@ async def _stream_visible_run(
                         )
                     except Exception:
                         logger.warning("leveranceprojektion fejlede", exc_info=True)
+                    # Sene klient-kvitteringer fra TIDLIGERE ture (Q): evidens, ikke closed-loop i denne tur.
+                    try:
+                        from core.services.flade_sene_kvitteringer import opdater_hale as _sene_kvitteringer
+                        _sene_kvitteringer(_tur_hale, run)
+                    except Exception:
+                        logger.debug("sene fladekvitteringer fejlede", exc_info=True)
                     # agent-contract-v1 (B): terminale agent-resultater for netop dette
                     # runs ejer + session claimes foer requesten. Vedvarende, saa
                     # historikken ikke skifter mellem runder (se run_trailing).

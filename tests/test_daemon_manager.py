@@ -234,7 +234,8 @@ def test_set_interval_requires_minutes_param(tmp_path):
 # At listen er tom er en gyldig tilstand: det betyder at hver pensioneret daemon
 # har navngivet sin efterfoelger. Bliver den tom OG en daemon staar uden hjem,
 # faar `test_hver_pensioneret_daemon_har_en_efterfoelger` fat i den.
-_BEVIDST_SLUKKEDE: set[str] = set()
+# agentring_wake: slukket efter review 24/12-2026 (se daemon_manager.py) til binding-stien er koblet og vækningens rolle/tillid er rettet.
+_BEVIDST_SLUKKEDE: set[str] = {"agentring_wake"}
 
 
 def test_raads_daemonerne_er_HELT_ude_af_registret():

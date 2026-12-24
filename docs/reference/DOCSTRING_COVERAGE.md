@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12886/23161 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12889/23164 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12886/23161 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8818 | 15932 | 55% |
+| `core.services` | 8821 | 15935 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1298,8 +1298,8 @@ Generated from source. 12886/23161 functions/methods documented (55%). The list 
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_surface` (L100)
 - `core/services/curiosity_hypothesis_debt.py` :: `register_hypothesis_debt` (L16)
 - `core/services/current_pull.py` :: `build_current_pull_surface` (L360)
-- `core/services/daemon_manager.py` :: `get_daemon_names` (L816)
-- `core/services/daemon_manager.py` :: `set_daemon_enabled` (L863)
+- `core/services/daemon_manager.py` :: `get_daemon_names` (L818)
+- `core/services/daemon_manager.py` :: `set_daemon_enabled` (L865)
 - `core/services/daily_journal.py` :: `stop_daily_journal_daemon` (L311)
 - `core/services/dark_edge_reachability.py` :: `daemon_registry_modules` (L109)
 - `core/services/dark_edge_reachability.py` :: `has_route_decorator` (L81)
@@ -2788,14 +2788,14 @@ Generated from source. 12886/23161 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7743)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7768)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7806)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7802)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7739)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7701)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7823)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7754)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7749)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7774)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7812)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7808)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7745)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7707)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7829)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7760)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L928)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

@@ -187,22 +187,22 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `_verified_render_scope` | `(request, session_id, run_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L46) |
 | function | `_late_positive_ack_for_terminal_run` | `(location, scope, outcome)` | En positiv kvittering for et run der allerede er terminalt. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L69) |
 | function | `chat_render_ack` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L84) |
-| function | `_render_offer_stream` | `(source, request, session_id, run_id, *, terminal_subscriber=…, terminal_origin=…)` | Opt in only a verified, authorized client; capability is not identity. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L134) |
-| function | `_deferred_render_offer_stream` | `(source, request, session_id, *, stream_capability=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L147) |
-| function | `udled_tool_scope` | `(mode, kind)` | Mode + samtalens art → tool-scope. Ren funktion, så reglen kan testes. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L159) |
-| function | `_ollama_model_tags` | `()` | Set of model names ollama currently serves. Cached 120s; fail-open (empty set). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L200) |
-| function | `_resolve_ollama_model_name` | `(model)` | Resolve a (possibly bare) ollama model name to an actually-served tag. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L227) |
-| class | `_ToolResultItem` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L247) |
-| class | `_ToolResultsBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L259) |
-| function | `chat_tool_results` | `(body)` | Client submits locally-executed tool results; resolve the paused visible run. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L265) |
-| class | `_WarmBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L288) |
-| function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L296) |
-| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L330) |
-| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L350) |
-| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L382) |
-| function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L429) |
-| function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L435) |
-| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L442) |
+| function | `_render_offer_stream` | `(source, request, session_id, run_id, *, terminal_subscriber=…, terminal_origin=…)` | Opt in only a verified, authorized client; capability is not identity. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L141) |
+| function | `_deferred_render_offer_stream` | `(source, request, session_id, *, stream_capability=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L154) |
+| function | `udled_tool_scope` | `(mode, kind)` | Mode + samtalens art → tool-scope. Ren funktion, så reglen kan testes. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L166) |
+| function | `_ollama_model_tags` | `()` | Set of model names ollama currently serves. Cached 120s; fail-open (empty set). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L207) |
+| function | `_resolve_ollama_model_name` | `(model)` | Resolve a (possibly bare) ollama model name to an actually-served tag. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L234) |
+| class | `_ToolResultItem` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L254) |
+| class | `_ToolResultsBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L266) |
+| function | `chat_tool_results` | `(body)` | Client submits locally-executed tool results; resolve the paused visible run. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L272) |
+| class | `_WarmBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L295) |
+| function | `chat_warm` | `(body)` | Varm den aktive sessions prefix i DeepSeeks cache (prewarm-on-return). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L303) |
+| function | `maybe_handle_override` | `(text, session_id)` | Owner-override (§6.3) i webchat/desk-kanalen: `!override <TOTP>` / | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L337) |
+| function | `_override_v2_response` | `(reply, *, session_id, model, provider, lane)` | Byg et minimalt men protokol-korrekt v2-SSE-svar for en override-kvittering, | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L357) |
+| function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L389) |
+| function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L436) |
+| function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L442) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L449) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._

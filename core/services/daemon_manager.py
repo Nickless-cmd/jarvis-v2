@@ -565,10 +565,12 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "reset_var": "_unused_reset_marker",
         "reset_value": None,
         "default_cadence_minutes": 1,
-        # Sikkert at auto-køre: læser kun get_replies (wait_s=0) og vækker
-        # udelukkende den session der sendte beskeden svaret peger på.
-        "default_enabled": True,
-        "description": "agentring SMS-svar fra telefonen → self-wakeup i sessionen der sendte beskeden",
+        # Slukket som standard efter review 24/12-2026 (Opus): (1) `send_message`, der skaber bindingen msg_id→session, er ikke koblet til nogen
+        # kalder, så intet svar kan vække nogen; (2) daemonen forbruger `get_replies` (hvert svar leveres kun ÉN gang) og stjæler dem fra enhver anden
+        # læser; (3) vækningen bruger role="owner" uanset bindingens bruger; (4) svarteksten fra telefonen er ukendt, ikke-betroet indhold i et prompt.
+        # Tænd først når (1)-(4) er rettet og afprøvet.
+        "default_enabled": False,
+        "description": "DEAKTIVERET (review 24/12-2026): agentring SMS-svar fra telefonen → self-wakeup i sessionen der sendte beskeden",
     },
     "cluster_somatic": {
         "module": "core.services.cluster_daemon",

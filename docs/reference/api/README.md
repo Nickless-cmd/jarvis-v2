@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23161 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23164 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,31 +50,31 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23161 functions/
 - [`core.services.13`](core.services.13.md) — `development_sense` … `dream_hypothesis_signal_tracking`
 - [`core.services.14`](core.services.14.md) — `dream_influence_proposal_tracking` … `event_trigger_shadow`
 - [`core.services.15`](core.services.15.md) — `eventbus_central_bridge` … `flade_adoption`
-- [`core.services.16`](core.services.16.md) — `flade_chart` … `gate_adapters`
-- [`core.services.17`](core.services.17.md) — `gate_auth` … `gut_calibration`
-- [`core.services.18`](core.services.18.md) — `gut_engine` … `in_flight_runs`
-- [`core.services.19`](core.services.19.md) — `inbox_agent_results_view` … `interlanguage_practice`
-- [`core.services.20`](core.services.20.md) — `internal_cadence` … `lifecycle_hooks`
-- [`core.services.21`](core.services.21.md) — `live_job_events` … `memory_hygiene`
-- [`core.services.22`](core.services.22.md) — `memory_maintenance_daemon` … `narrative_identity`
-- [`core.services.23`](core.services.23.md) — `narrative_summary_daemon` … `nexus_peer_rooms`
-- [`core.services.24`](core.services.24.md) — `nexus_response_gate` … `outreach_composer`
-- [`core.services.25`](core.services.25.md) — `override_command` … `private_temporal_curiosity_state_tracking`
-- [`core.services.26`](core.services.26.md) — `private_temporal_promotion_signal_tracking` … `prompt_future_resolution`
-- [`core.services.27`](core.services.27.md) — `prompt_heartbeat_self_knowledge` … `published_files`
-- [`core.services.28`](core.services.28.md) — `push_dispatcher` … `relation_map`
-- [`core.services.29`](core.services.29.md) — `relation_state_signal_tracking` … `routine_classified_fields`
-- [`core.services.30`](core.services.30.md) — `routine_classified_model` … `run_trailing`
-- [`core.services.31`](core.services.31.md) — `runtime_action_executor` … `selective_consolidation_daemon`
-- [`core.services.32`](core.services.32.md) — `selective_forgetting_candidate_tracking` … `session_boot_reconciler`
-- [`core.services.33`](core.services.33.md) — `session_context_resolve` … `signal_decay_daemon`
-- [`core.services.34`](core.services.34.md) — `signal_delta_trigger` … `subagent_digest`
-- [`core.services.35`](core.services.35.md) — `subagent_ecology` … `tiny_webchat_execution_pilot`
-- [`core.services.36`](core.services.36.md) — `tool_call_outcome` … `unconscious_temperature_field`
-- [`core.services.37`](core.services.37.md) — `unfinished_intent` … `visible_followup_adapters`
-- [`core.services.38`](core.services.38.md) — `visible_followup_codex_adapter` … `visible_run_trace`
-- [`core.services.39`](core.services.39.md) — `visible_run_trust` … `wakeup_ticker`
-- [`core.services.40`](core.services.40.md) — `wall_guard` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `flade_chart` … `forgetting_engine`
+- [`core.services.17`](core.services.17.md) — `forgetting_runtime` … `grounded_capability_followup`
+- [`core.services.18`](core.services.18.md) — `guided_learning_runtime` … `import_head_guard`
+- [`core.services.19`](core.services.19.md) — `impulse_executor` … `integration_authorization`
+- [`core.services.20`](core.services.20.md) — `integration_recovery` … `life_milestones`
+- [`core.services.21`](core.services.21.md) — `life_projects` … `memory_graph`
+- [`core.services.22`](core.services.22.md) — `memory_hierarchy` … `multi_signal_retrieval`
+- [`core.services.23`](core.services.23.md) — `my_projects` … `nexus_ops_workspace`
+- [`core.services.24`](core.services.24.md) — `nexus_peer_messaging` … `outcome_payload_trim`
+- [`core.services.25`](core.services.25.md) — `outcome_projector` … `private_inner_note_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `private_state_snapshot_tracking` … `prompt_evolution_runtime`
+- [`core.services.27`](core.services.27.md) — `prompt_feedback_tail` … `ptc_runtime`
+- [`core.services.28`](core.services.28.md) — `ptc_sdk` … `relation_creative_state_surface`
+- [`core.services.29`](core.services.29.md) — `relation_dynamics` … `routine_change_card`
+- [`core.services.30`](core.services.30.md) — `routine_classification` … `run_stream_proxy`
+- [`core.services.31`](core.services.31.md) — `run_stream_replay_store` … `selected_surface_ref`
+- [`core.services.32`](core.services.32.md) — `selective_attention` … `sensory_source`
+- [`core.services.33`](core.services.33.md) — `session_binding` … `side_tasks`
+- [`core.services.34`](core.services.34.md) — `signal_baseline` … `streaming_capability`
+- [`core.services.35`](core.services.35.md) — `structured_content_flag` … `thread_inventory`
+- [`core.services.36`](core.services.36.md) — `tick_cache` … `ui_panel_store`
+- [`core.services.37`](core.services.37.md) — `unconscious_modulation` … `visible_followup`
+- [`core.services.38`](core.services.38.md) — `visible_followup_adapter_utils` … `visible_run_steers`
+- [`core.services.39`](core.services.39.md) — `visible_run_terminal_recovery` … `wakeup_dispatcher`
+- [`core.services.40`](core.services.40.md) — `wakeup_staleness` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`

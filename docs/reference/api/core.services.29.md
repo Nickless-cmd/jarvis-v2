@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/relational_warmth.py`
+_Relational Warmth — felt quality of who I'm talking to._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/relational_warmth.py#L55) |
+| function | `_load` | `()` | — | [src](../../../core/services/relational_warmth.py#L60) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/relational_warmth.py#L106) |
+| function | `_has_cue` | `(text, cues)` | — | [src](../../../core/services/relational_warmth.py#L118) |
+| function | `observe_incoming_text` | `(text, *, relation_id=…)` | Register an incoming text from the user. Returns signal breakdown. | [src](../../../core/services/relational_warmth.py#L123) |
+| function | `observe_outgoing_text` | `(text, *, relation_id=…)` | Register an outgoing text from Jarvis. Detects care signals. | [src](../../../core/services/relational_warmth.py#L155) |
+| function | `_decay_over_time` | `(rel)` | Slowly decay playfulness and trust if no recent interaction. | [src](../../../core/services/relational_warmth.py#L176) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/relational_warmth.py#L194) |
+| function | `get_relation` | `(relation_id=…)` | — | [src](../../../core/services/relational_warmth.py#L209) |
+| function | `build_relational_warmth_surface` | `()` | — | [src](../../../core/services/relational_warmth.py#L214) |
+| function | `_surface_summary` | `(rel)` | — | [src](../../../core/services/relational_warmth.py#L229) |
+| function | `build_relational_warmth_prompt_section` | `()` | Surface register-shaping hint only when it should change tone. | [src](../../../core/services/relational_warmth.py#L237) |
+
 ## `core/services/relationship_texture.py`
 _Relationship Texture — tracks the quality of the relationship over time._
 
@@ -551,20 +569,4 @@ _Experimental tool-free model step; not connected to chat or event streams._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `generate` | `(source, *, run_id, session_id, provider, model)` | — | [src](../../../core/services/routine_classified_model.py#L12) |
-
-## `core/services/routine_classified_producer.py`
-_Process-local, bounded handoff of one native routine field source._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_NativeResult` | `` | The native result supports a weak, occurrence-specific handoff. | [src](../../../core/services/routine_classified_producer.py#L26) |
-| class | `_BoundSource` | `` | Opaque identity for one occurrence; source data stays in the registry. | [src](../../../core/services/routine_classified_producer.py#L30) |
-| function | `prepare_result` | `(result)` | — | [src](../../../core/services/routine_classified_producer.py#L34) |
-| function | `_binding` | `()` | — | [src](../../../core/services/routine_classified_producer.py#L41) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/routine_classified_producer.py#L54) |
-| function | `_fingerprint` | `(result)` | — | [src](../../../core/services/routine_classified_producer.py#L64) |
-| function | `remember` | `(routine_id, result)` | — | [src](../../../core/services/routine_classified_producer.py#L69) |
-| function | `current_source` | `(*, result)` | — | [src](../../../core/services/routine_classified_producer.py#L98) |
-| function | `take_source` | `(*, session_id, run_id, call_id, result)` | Consume only a handoff made in this exact process-local stream. | [src](../../../core/services/routine_classified_producer.py#L121) |
-| function | `claim_bound_source` | `(source, *, session_id, run_id)` | Consume a proven handoff only in the same live stream capability. | [src](../../../core/services/routine_classified_producer.py#L162) |
 

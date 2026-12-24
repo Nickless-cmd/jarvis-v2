@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23133 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23141 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,31 +50,31 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23133 functions/
 - [`core.services.13`](core.services.13.md) — `developmental_valence` … `dream_influence_proposal_tracking`
 - [`core.services.14`](core.services.14.md) — `dream_influence_runtime` … `eventbus_central_bridge`
 - [`core.services.15`](core.services.15.md) — `events_retention` … `flade_chart`
-- [`core.services.16`](core.services.16.md) — `flade_deferred_turn` … `gate_commit`
-- [`core.services.17`](core.services.17.md) — `gate_enforcement` … `habit_tracker`
-- [`core.services.18`](core.services.18.md) — `habits_pipeline` … `inbox_binding`
-- [`core.services.19`](core.services.19.md) — `inbox_decisions` … `internal_cadence_central_wiring`
-- [`core.services.20`](core.services.20.md) — `internal_cadence_core` … `live_job_sources`
-- [`core.services.21`](core.services.21.md) — `liveness_registry` … `memory_md_update_proposal_tracking`
-- [`core.services.22`](core.services.22.md) — `memory_pruning_daemon` … `negotiation_engine`
-- [`core.services.23`](core.services.23.md) — `negotiation_pipeline` … `nexus_review_store`
-- [`core.services.24`](core.services.24.md) — `nexus_sender_proof` … `override_store`
-- [`core.services.25`](core.services.25.md) — `paid_lane_guard` … `proactive_candidates`
-- [`core.services.26`](core.services.26.md) — `proactive_context_governor` … `prompt_memory_recall`
-- [`core.services.27`](core.services.27.md) — `prompt_meta_learning` … `pushback`
-- [`core.services.28`](core.services.28.md) — `query_language_bridge` … `relational_warmth`
-- [`core.services.29`](core.services.29.md) — `relationship_texture` … `routine_classified_producer`
-- [`core.services.30`](core.services.30.md) — `routine_classified_provider_scope` … `runtime_action_outcome_tracking`
-- [`core.services.31`](core.services.31.md) — `runtime_action_registry` … `self_authored_prompt_proposal_tracking`
-- [`core.services.32`](core.services.32.md) — `self_compassion` … `session_continuity`
-- [`core.services.33`](core.services.33.md) — `session_distillation` … `signal_noise_guard`
-- [`core.services.34`](core.services.34.md) — `signal_pressure_accumulator` … `suggest_standing_guard`
-- [`core.services.35`](core.services.35.md) — `surprise_daemon` … `tool_catalog`
-- [`core.services.36`](core.services.36.md) — `tool_chip_payload` … `upload_sandbox`
-- [`core.services.37`](core.services.37.md) — `user_activity` … `visible_followup_lean`
-- [`core.services.38`](core.services.38.md) — `visible_followup_request` … `visible_run_wire`
-- [`core.services.39`](core.services.39.md) — `visible_runs` … `web_push_subscriptions`
-- [`core.services.40`](core.services.40.md) — `weekly_manifest` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `flade_deferred_turn` … `gate_auth`
+- [`core.services.17`](core.services.17.md) — `gate_commit` … `gut_engine`
+- [`core.services.18`](core.services.18.md) — `habit_tracker` … `inbox_agent_results_view`
+- [`core.services.19`](core.services.19.md) — `inbox_binding` … `internal_cadence`
+- [`core.services.20`](core.services.20.md) — `internal_cadence_central_wiring` … `live_job_events`
+- [`core.services.21`](core.services.21.md) — `live_job_sources` … `memory_maintenance_daemon`
+- [`core.services.22`](core.services.22.md) — `memory_md_update_proposal_tracking` … `narrative_summary_daemon`
+- [`core.services.23`](core.services.23.md) — `negotiation_engine` … `nexus_response_gate`
+- [`core.services.24`](core.services.24.md) — `nexus_review_store` … `override_command`
+- [`core.services.25`](core.services.25.md) — `override_store` … `private_temporal_promotion_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `proactive_candidates` … `prompt_heartbeat_self_knowledge`
+- [`core.services.27`](core.services.27.md) — `prompt_memory_recall` … `push_dispatcher`
+- [`core.services.28`](core.services.28.md) — `pushback` … `relation_state_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `relational_warmth` … `routine_classified_model`
+- [`core.services.30`](core.services.30.md) — `routine_classified_producer` … `runtime_action_executor`
+- [`core.services.31`](core.services.31.md) — `runtime_action_outcome_tracking` … `selective_forgetting_candidate_tracking`
+- [`core.services.32`](core.services.32.md) — `self_authored_prompt_proposal_tracking` … `session_context_resolve`
+- [`core.services.33`](core.services.33.md) — `session_continuity` … `signal_network_visualizer`
+- [`core.services.34`](core.services.34.md) — `signal_noise_guard` … `subjective_time`
+- [`core.services.35`](core.services.35.md) — `suggest_standing_guard` … `tool_calling_evidence`
+- [`core.services.36`](core.services.36.md) — `tool_catalog` … `untrusted_fencing`
+- [`core.services.37`](core.services.37.md) — `upload_sandbox` … `visible_followup_events`
+- [`core.services.38`](core.services.38.md) — `visible_followup_lean` … `visible_run_types`
+- [`core.services.39`](core.services.39.md) — `visible_run_wire` … `web_push_gateway`
+- [`core.services.40`](core.services.40.md) — `web_push_subscriptions` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`

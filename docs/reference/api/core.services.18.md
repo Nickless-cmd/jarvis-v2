@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/habit_tracker.py`
+_Habit Tracker — detects recurring patterns and friction points._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_habit_from_run` | `(*, run_id, task_signature, outcome_status, attempt_count=…)` | Track habit pattern and friction from a visible run. | [src](../../../core/services/habit_tracker.py#L24) |
+| function | `build_habit_surface` | `()` | — | [src](../../../core/services/habit_tracker.py#L69) |
+| function | `_normalize_signature` | `(text)` | Create a stable signature from task description. | [src](../../../core/services/habit_tracker.py#L83) |
+
 ## `core/services/habits_pipeline.py`
 _Habits Pipeline — detect → track → suggest automation._
 
@@ -618,27 +627,4 @@ _Read-only projection of scoped agent results into the canonical inbox collector
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `read_agent_results` | `(scope)` | — | [src](../../../core/services/inbox_agent_results_view.py#L5) |
-
-## `core/services/inbox_binding.py`
-_Exact inbox homes and closed source policy, backed by existing identity/state._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InboxScope` | `` | — | [src](../../../core/services/inbox_binding.py#L33) |
-| class | `SourceAuthority` | `` | — | [src](../../../core/services/inbox_binding.py#L43) |
-| class | `AdmissionDecision` | `` | — | [src](../../../core/services/inbox_binding.py#L58) |
-| function | `register_source_authority` | `(kind, resolver)` | Install a reviewed source adapter; this cannot expand the source policy. | [src](../../../core/services/inbox_binding.py#L67) |
-| function | `canonical_owner` | `(value)` | — | [src](../../../core/services/inbox_binding.py#L76) |
-| function | `_session_scope` | `(owner, session)` | Only a durable session creation owner is binding evidence. | [src](../../../core/services/inbox_binding.py#L81) |
-| function | `_validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L110) |
-| function | `validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L121) |
-| function | `capture_authenticated_scope` | `()` | — | [src](../../../core/services/inbox_binding.py#L128) |
-| function | `capture_booking_scope` | `(origin_session_id=…)` | Validate an explicit authenticated booking address; never change read scope. | [src](../../../core/services/inbox_binding.py#L144) |
-| function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L166) |
-| function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L172) |
-| function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L176) |
-| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L231) |
-| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L244) |
-| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L256) |
-| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L261) |
 

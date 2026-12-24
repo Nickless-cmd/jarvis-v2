@@ -386,3 +386,56 @@ async def test_cancel_mid_render_closes_connection_and_rejects_late_record(isola
         await task
     assert broker._connections == {}
     assert broker.record(scope, offer['connection_id'], ticket, 'rendered') == 'rejected'
+
+
+# ---- event_form-falsk-positiven (24/12-2026): kun en RIGTIG release-ramme kan blive «afvist» ------------------------------------------------
+
+def _afvisninger(monkeypatch):
+    import apps.api.jarvis_api.routes.flade_ack_stream as m
+    noter = []
+    monkeypatch.setattr(m, '_note_render_ack', lambda event, reason, scope, **kw: noter.append((event, reason, kw)))
+    return noter
+
+
+async def _kør(rammer, scope=None):
+    scope = scope or RunScope('user', 'ws', 'session', 'run')            # ikke kanonisk: lag ikke klar (gate=generation)
+    async def upstream():
+        for r in rammer:
+            yield r
+    return [x async for x in with_private_offers(upstream(), scope, AckConnections())]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('type_,kind', [
+    ('system_event', 'tool_result'), ('system_event', 'tool_output_delta'), ('system_event', 'working_step'),
+])
+async def test_en_ramme_der_blot_omtaler_ordet_er_ikke_en_afvist_release(monkeypatch, type_, kind):
+    noter = _afvisninger(monkeypatch)
+    omtale = ('event: system_event\ndata: ' + json.dumps({'type': type_, 'kind': kind, 'payload': {'text': 'grep flade_surface_release i core/'}}) + '\n\n')
+    assert await _kør([omtale]) == [omtale]                                  # rammen sendes uændret videre
+    assert [n for n in noter if n[0] == 'release afvist'] == []             # og tælles ikke som afvist release
+
+
+@pytest.mark.asyncio
+async def test_modeltekst_der_omtaler_ordet_er_heller_ikke_en_release(monkeypatch):
+    noter = _afvisninger(monkeypatch)
+    tekst = 'event: content_block_delta\ndata: ' + json.dumps({'type': 'content_block_delta', 'delta': {'text': 'kind flade_surface_release'}}) + '\n\n'
+    await _kør([tekst])
+    assert [n for n in noter if n[0] == 'release afvist'] == []
+
+
+@pytest.mark.asyncio
+async def test_en_rigtig_release_uden_klar_gate_afvises_stadig_med_aarsag(monkeypatch):
+    noter = _afvisninger(monkeypatch)
+    release = frame('flade_surface_release', {'run_id': 'run', 'surfaces': [{'surface_id': 's', 'revision': 1, 'block_index': 0, 'start': 0, 'end': 4}]})
+    await _kør([release])
+    assert ('release afvist', 'lag_ikke_klar') in [(n[0], n[1]) for n in noter]
+
+
+@pytest.mark.asyncio
+async def test_en_overstor_rigtig_release_uden_klar_gate_afvises_og_en_overstor_omtale_ignoreres(monkeypatch):
+    noter = _afvisninger(monkeypatch)
+    stor_release = frame('flade_surface_release', {'run_id': 'run', 'surfaces': [], 'fyld': 'x' * 20000})
+    stor_omtale = 'event: system_event\ndata: ' + json.dumps({'type': 'system_event', 'kind': 'tool_result', 'payload': {'t': 'flade_surface_release ' * 2000}}) + '\n\n'
+    await _kør([stor_release, stor_omtale])
+    assert [(n[0], n[1]) for n in noter if n[0] == 'release afvist'] == [('release afvist', 'lag_ikke_klar')]   # kun den rigtige release

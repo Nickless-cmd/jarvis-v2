@@ -406,6 +406,14 @@ _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 |---|---|---|---|---|
 | function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
 
+## `core/services/prompt_sections/shared_workflow.py`
+_Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `shared_workflow_contract_enabled` | `()` | Return whether the shared chat+code workflow contract is active. | [src](../../../core/services/prompt_sections/shared_workflow.py#L43) |
+| function | `shared_workflow_section` | `()` | Return the contract text, or an empty string when the flag is off. | [src](../../../core/services/prompt_sections/shared_workflow.py#L60) |
+
 ## `core/services/prompt_sections/support_signals_section.py`
 _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
 
@@ -432,32 +440,4 @@ _Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
-
-## `core/services/prompt_sections/tool_discovery_nudge.py`
-_Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikke ved findes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_enabled` | `()` | Kill-switch. **Default OFF** — se maalingen nedenfor. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L48) |
-| function | `_skygge` | `()` | Skygge-tilstand: REGN nudgen ud og LOG den, men injicér den ikke. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L88) |
-| function | `_er_auto_session` | `(session_id)` | Er dette mit eget maskineri frem for en samtale med Bjørn? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L132) |
-| function | `_er_prewarm` | `(session_id)` | Prewarm-ture varmer cachen — de skal ikke koste et embedding-kald. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L160) |
-| function | `_er_internt` | `(beskrivelse)` | Handler vaerktoejet om HANS indre maskineri frem for Bjoerns verden? | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L223) |
-| function | `_er_social` | `(besked)` | Kort OG socialt. Laengden alene raekker ikke — «send en mail til bjorn og | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L229) |
-| function | `_har_handleverbum` | `(besked)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L247) |
-| function | `_registrerede_navne` | `()` | Navne der FAKTISK findes lige nu. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L252) |
-| function | `_katalog_tekst` | `()` | Katalogets klartekst. Tom streng hvis den ikke kan laeses. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L275) |
-| function | `_staar_i_katalog` | `(navn, katalog)` | Staar NAVNET i klartekst i kataloget? Saa behoever han intet nudge. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L285) |
-| function | `_kernens_navne` | `()` | De vaerktoejer der FAKTISK blev sendt — dem behoever han intet nudge om. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L305) |
-| function | `_undertrykt` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L366) |
-| function | `_husk_nudge` | `(session_id, navn)` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L376) |
-| function | `_log_nudge` | `(navn, session_id, score, *, gate=…)` | Fase-1-logging. Uden den kan vi ikke maale om nudgen virker — hverken | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L388) |
-| function | `_korpus` | `()` | Leksikalsk korpus over vaerktoejerne, bygget én gang pr. vaerktoejssaet. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L409) |
-| function | `_matches` | `(besked, kandidater=…)` | Bedste leksikalske bud blandt ``kandidater``, eller ``None``. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L433) |
-| function | `_brugerens_hyppige_ord` | `()` | Ord han bruger hele tiden — spaerret uanset hvor saerkende de er. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L464) |
-| function | `_intent_gate` | `(besked, navn)` | Modellens dom, eller ``False`` hvis den ikke kunne afgives. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L510) |
-| function | `tool_discovery_nudge_section` | `(user_message, session_id=…)` | Prompt-sektion der peger paa ET relevant vaerktoej uden for hans kasse. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L526) |
-| function | `_GULV` | `()` | Laeses ved kaldet, ikke ved import — saa fladen ikke fryser en gammel vaerdi. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L625) |
-| function | `_FAKTOR` | `()` | — | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L631) |
-| function | `build_tool_discovery_nudge_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad nudgen ville sige om denne besked. | [src](../../../core/services/prompt_sections/tool_discovery_nudge.py#L636) |
 

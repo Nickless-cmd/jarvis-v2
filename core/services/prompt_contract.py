@@ -550,6 +550,17 @@ def build_visible_stable_prefix(
     # Identisk bump skal laves i build_visible_chat_prompt_assembly nedenfor
     # — ellers matcher prefix'erne ikke længere byte-for-byte.
     for filename in ("SOUL.md", "IDENTITY.md", "STANDING_ORDERS.md", "USER.md"):
+        if filename == "USER.md":
+            # Fælles arbejdsgangskontrakt (sektion D, 24/12-2026): efter
+            # identitet/autoritet, før de scoped guidelines. Byte-identisk
+            # placering med live-stien; flaget er en ren kill-switch.
+            from core.services.prompt_sections.shared_workflow import (
+                shared_workflow_section,
+            )
+
+            _shared_workflow = shared_workflow_section()
+            if _shared_workflow:
+                parts.append(_shared_workflow)
         section = _workspace_file_section(
             workspace_dir / filename,
             label=filename,
@@ -1072,6 +1083,18 @@ def _build_visible_chat_prompt_assembly_impl(
     # matcher prefix'erne ikke længere og DeepSeek cache-hitratio rasler ned
     # i stedet for at stige. Hvis du ændrer her, ændr også der.
     for filename in ("SOUL.md", "IDENTITY.md", "STANDING_ORDERS.md", "USER.md"):
+        if filename == "USER.md":
+            # Fælles arbejdsgangskontrakt (sektion D, 24/12-2026): efter
+            # identitet/autoritet, før de scoped guidelines. Byte-identisk
+            # placering med warmer-stien; flaget er en ren kill-switch.
+            from core.services.prompt_sections.shared_workflow import (
+                shared_workflow_section,
+            )
+
+            _shared_workflow = shared_workflow_section()
+            if _shared_workflow:
+                parts.append(_shared_workflow)
+                derived_inputs.append("shared workflow contract")
         section = _workspace_file_section(
             workspace_dir / filename,
             label=filename,

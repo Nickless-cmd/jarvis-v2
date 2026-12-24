@@ -36,3 +36,14 @@ Delvinduer: 09:33–12:22 (`713a9ca9c`), 12:22–14:51 (`e071957ba`, skriveren t
 
 ### Observation: persistent mutation på post 851337 (fra seq 63, 14:20)
 `background_attention` / `background-oauth-expiry-watch-refresh-token-udloeb`, bruger_id = Discord-id (det id producenterne skriver). Status `drop` → `aaben`, `afgjort_at`/`vist_at` ryddet, beskrivelse `[critical/failed]` → `[high/failed]`. Kun én række findes for kilden (ingen dublet under kanonisk id). Det stemmer med husets regel om at en droppet post genåbnes, når dens kilde registrerer den igen, og vagten tæller den ikke som brud. **Ikke bevist:** at alias-læsningen ikke har været involveret (et opslag på nøjagtigt id ville også have fundet rækken); skal efterprøves mod koden før slutrapporten.
+
+### Deploy nr. 4 midt i kørsel 2 — 24/12 06:01 (Opus, Bjørns instruktion «tag de 3 rettelser»)
+Begge enheder genstartet 06:01 fra blandet tilstand til `56e171c4d`, kodeidentitet verificeret på begge porte (deferred restart, 0 kørende runs). Indhold: runtime-guard venter på idle mellem 4,0 og 4,6 GiB anon (`61c3822aa`), premature-stop-skub i agentløkken (`38db046c2`; 11 linjer i `visible_runs.py`) og varig deploy-historik (`56e171c4d`, `~/.jarvis-v2/logs/deploy-historik.log`). **Ingen inbox-, alias-, identitets-, binding- eller runtime_json-kode ændret.** Flag uændrede (kun `inbox_alias_laesning`), vagten `ok`/`ok_med_huller` uden brud (seq 250–251).
+
+Vinduer: …16:14– (`f752beb55`), derefter flere genstarter 23/12 aften (se nedenfor), 24/12 06:01– (`56e171c4d`).
+
+**Observation: blandet kodeidentitet mellem 05:35 og 06:01.** Vagtens seq 250 (05:55) målte `8080 = b6bdf4988` og `8011 = d1335bbd8`. Runtime-guardens forebyggende genstart (05:35:46, anon 4,27 GiB) starter runtime på den kode, der ligger i CT105-arbejdstræet NU, så en guard-genstart kan i tavshed flytte runtime til en anden commit end api'et kører. Det gælder alle guard-genstarter 23/12 22:09 – 24/12 05:35. Ingen af commits i spændet rørte inbox-koden (kontrolleres i slutrapporten med diff pr. vindue).
+
+**Observation: genstarter 23/12 aften (20:02–23:27) var ikke piloten og ikke Opus.** `sudo systemctl restart` fra pts/4 kl. 21:50, 21:59, 22:42 og 23:13 (api, derefter runtime) lå alle mellem to afsluttede kørsler (21:50:18, 21:59:19) eller uden kørsler; alle kørsler i vinduet endte `completed`. De uden terminal (22:09, 23:27, 02:17, 03:48, 05:35) er runtime-guardens. Før 06:01 findes ingen varig deploy-log, så afsenderen kan ikke bevises; den er fra nu af i `deploy-historik.log`.
+
+**Observation: guarden genstartede runtime én gang til 06:01:57**, 1 sekund efter at deployet var færdigmålt (porten var usund under de ca. 20 s opstart). Samme genstart-ved-usund-adfærd findes i guardens tidligere log; den er ikke ændret her.

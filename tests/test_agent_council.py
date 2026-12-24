@@ -298,7 +298,6 @@ def test_a_builder_without_a_diff_artifact_is_reported_as_unverifiable(rv):
 @pytest.mark.parametrize("mut,code", [
     (lambda rv, b: dict(builder_assignment_id="asg-findes-ikke"), "INVALID_SCOPE"),
     (lambda rv, b: dict(owner_user_id="u2"), "INVALID_SCOPE"),
-    (lambda rv, b: dict(origin_session_id="anden-session"), "INVALID_SCOPE"),
     (lambda rv, b: dict(requirements="  "), "INVALID_SCOPE"),
 ])
 def test_a_review_of_an_unknown_or_foreign_builder_or_without_requirements_is_refused(rv, mut, code):
@@ -946,7 +945,22 @@ def test_a_review_key_from_another_session_cannot_cross_the_builders_session(rv)
     a1 = rv.review(b["assignment_id"], idempotency_key="rev-cross")
     assert a1["status"] == "accepted"
     out = rv.review(b["assignment_id"], idempotency_key="rev-cross", origin_session_id="s2")
-    assert out["status"] == "error" and out["code"] == "INVALID_SCOPE"
+    # 24/12-2026: sessionen er ikke laengere adgangskontrol, men noeglen er stadig
+    # session-scopet: den maa ikke give et replay af det foerste review.
+    assert out.get("assignment_id") != a1["assignment_id"] and not out.get("replayed")
+
+
+def test_review_from_another_session_of_the_same_owner_succeeds(rv):
+    """24/12-2026: selv-vaekning (anden session, samme ejer) kan dispatche review."""
+    b = rv.builder()
+    out = rv.review(b["assignment_id"], origin_session_id="chat-vaekning")
+    assert out["status"] == "accepted" and out["reviews_assignment_id"] == b["assignment_id"]
+
+
+def test_review_from_another_session_still_refuses_another_owners_builder(rv):
+    b = rv.builder()
+    out = rv.review(b["assignment_id"], owner_user_id="u2", origin_session_id="chat-vaekning")
+    assert (out["status"], out["code"]) == ("error", "INVALID_SCOPE") and "ukendt builder" in out["error"]
 
 
 def test_review_uses_fresh_worktree_diff_and_binds_its_full_tail(rv, tmp_path, monkeypatch):

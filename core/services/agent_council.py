@@ -1128,7 +1128,11 @@ def dispatch_review(*, owner_user_id: str, origin_session_id: str, builder_assig
             model = REVIEW_MODEL
     from core.runtime import db_agent_contract as c
     b = c.get_assignment(assignment_id=(builder_assignment_id or "").strip(), owner_user_id=owner_user_id)
-    if b is None or b["origin_session_id"] != origin_session_id:
+    # 24/12-2026: adgangskontrollen er ejer-opslaget (get_assignment filtrerer paa ejerens
+    # former). En selv-vaekning koerer i en ANDEN session end den interaktive tur der
+    # startede builderen; at kraeve identisk origin_session_id afviste derfor ejerens eget
+    # arbejde. En anden ejers assignment er stadig usynligt (b is None).
+    if b is None:
         return _err("INVALID_SCOPE", "ukendt builder-assignment")
     if b["status"] not in ASSIGNMENT_TERMINAL:
         return _err("INVALID_TRANSITION", f"builderen er ikke faerdig ({b['status']})")

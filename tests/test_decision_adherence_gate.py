@@ -323,6 +323,10 @@ def test_en_informerende_beslutningspost_kan_ikke_genaabnes(monkeypatch, tmp_pat
 
     Derfor registreres spejlet som ``done``. Et senere ``drop`` må hverken
     ændre eller genåbne det, og en ny registrering skal forblive terminal.
+
+    Siden 21/12-2026 kræver den bundne beslutningsgrænse verificeret binding og
+    autentificeret scope. Spejlet er legacy_unbound og informerende, så drop
+    afvises fail-closed — og posten bliver stående som ``done``.
     """
     from unittest.mock import patch
 
@@ -335,7 +339,8 @@ def test_en_informerende_beslutningspost_kan_ikke_genaabnes(monkeypatch, tmp_pat
                return_value=beslutninger), \
          patch("core.services.behavioral_decisions.count_decisions", return_value=5):
         g.registrer_i_indbakken("bjorn")
-        assert inbox_state.drop("bjorn", "dec_krit", "ikke nu")["status"] == "ok"
+        drop_svar = inbox_state.drop("bjorn", "dec_krit", "ikke nu")
+        assert drop_svar["status"] != "ok", f"drop fik {drop_svar}"
         assert dbi.hent(bruger_id="bjorn",
                         kilde_id="dec_krit")["status"] == dbi.STATUS_DONE
         # KILDEN er uberoert — beslutningen staar stadig under taersklen.

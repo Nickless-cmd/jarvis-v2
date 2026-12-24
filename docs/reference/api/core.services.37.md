@@ -318,22 +318,22 @@ _R2 verification gate telemetry — track whether warnings get heeded._
 | function | `_shell_read_target` | `(payload)` | Infer only simple successful absolute-path reads; never execute commands. | [src](../../../core/services/verification_gate_telemetry.py#L218) |
 | function | `_resolve_surface_attribution` | `(*, actor=…, session_id=…, origin=…, run_id=…)` | Udled aktør, session, oprindelse og run_id for en gate-surface. | [src](../../../core/services/verification_gate_telemetry.py#L242) |
 | function | `record_surface` | `(*, failed_verify_count, unverified_count, mutation_count, verify_count, targets=…, actor=…, session_id=…, origin=…, run_id=…)` | Called by verification_gate_section when it returns a non-None section. | [src](../../../core/services/verification_gate_telemetry.py#L365) |
-| function | `record_verify_event` | `(*, tool, status, at=…, verify_kind=…, target=…)` | Called by the telemetry listener for tool.completed events. | [src](../../../core/services/verification_gate_telemetry.py#L428) |
-| function | `sweep_expired_surfaces` | `()` | Close surfaces past the heed horizon. Those with targets are 'ignored'; | [src](../../../core/services/verification_gate_telemetry.py#L493) |
-| function | `get_telemetry_summary` | `(*, hours=…)` | Aggregate counts + heed rates over the lookback window. | [src](../../../core/services/verification_gate_telemetry.py#L528) |
-| function | `measure_outcome_axis` | `(*, hours=…, horizons_minutes=…)` | Mål om advarslen blev fulgt af et strict verify-kald inden for en horisont. | [src](../../../core/services/verification_gate_telemetry.py#L613) |
-| function | `_reset_outcome_cache` | `()` | Ryd cachen. Bruges af tests, så én tests tal ikke lækker ind i den næste. | [src](../../../core/services/verification_gate_telemetry.py#L847) |
-| function | `_cached_outcome_axis` | `(*, hours=…)` | Cacher `measure_outcome_axis`. Fejler den, viser sektionen bare ikke | [src](../../../core/services/verification_gate_telemetry.py#L853) |
-| function | `telemetry_section` | `()` | Render telemetry as a prompt-awareness section. Only shows when there's | [src](../../../core/services/verification_gate_telemetry.py#L873) |
-| function | `_poll_db_for_verify_events` | `()` | Poll the events table for new tool.completed verify_* events. | [src](../../../core/services/verification_gate_telemetry.py#L933) |
-| function | `subscribe` | `()` | Start the DB-polling telemetry listener. Idempotent per process. | [src](../../../core/services/verification_gate_telemetry.py#L1014) |
-| function | `_run_stratum` | `(run_id)` | Hvilken slags koersel en haendelse hoerer til. `other` = ukendt ophav. | [src](../../../core/services/verification_gate_telemetry.py#L1055) |
-| function | `_same_path` | `(a, b)` | To stier peger paa samme fil — absolut vs relativ tælles som samme. | [src](../../../core/services/verification_gate_telemetry.py#L1064) |
-| function | `_parse_ts` | `(raw)` | Tidsstempel eller None. Et utolkeligt tidsstempel kan ikke tidsmaales. | [src](../../../core/services/verification_gate_telemetry.py#L1069) |
-| function | `_readback_rate` | `(events, *, window_minutes=…)` | Ren funktion: hvor mange GENNEMFOERTE filmutationer blev laest tilbage. | [src](../../../core/services/verification_gate_telemetry.py#L1077) |
-| function | `_final_state_rate` | `(events, *, window_minutes=…)` | Ren funktion: blev filens SLUTVERSION verificeret — ikke en mellemtilstand. | [src](../../../core/services/verification_gate_telemetry.py#L1208) |
-| function | `measure_readback_axis` | `(*, hours=…)` | Maal om aendrede filer blev laest tilbage paa samme sti inden for vinduet. | [src](../../../core/services/verification_gate_telemetry.py#L1282) |
-| function | `measure_derivable_verify` | `(*, hours=…, horizon_minutes=…)` | Hvor mange fil-mutationer ville faa et strict verify hvis det blev | [src](../../../core/services/verification_gate_telemetry.py#L1355) |
+| function | `record_verify_event` | `(*, tool, status, at=…, verify_kind=…, target=…, run_id=…)` | Called by the telemetry listener for tool.completed events. | [src](../../../core/services/verification_gate_telemetry.py#L428) |
+| function | `sweep_expired_surfaces` | `()` | Close surfaces past the heed horizon. Those with targets are 'ignored'; | [src](../../../core/services/verification_gate_telemetry.py#L496) |
+| function | `get_telemetry_summary` | `(*, hours=…)` | Aggregate counts + heed rates over the lookback window. | [src](../../../core/services/verification_gate_telemetry.py#L531) |
+| function | `measure_outcome_axis` | `(*, hours=…, horizons_minutes=…)` | Mål om advarslen blev fulgt af et strict verify-kald inden for en horisont. | [src](../../../core/services/verification_gate_telemetry.py#L616) |
+| function | `_reset_outcome_cache` | `()` | Ryd cachen. Bruges af tests, så én tests tal ikke lækker ind i den næste. | [src](../../../core/services/verification_gate_telemetry.py#L850) |
+| function | `_cached_outcome_axis` | `(*, hours=…)` | Cacher `measure_outcome_axis`. Fejler den, viser sektionen bare ikke | [src](../../../core/services/verification_gate_telemetry.py#L856) |
+| function | `telemetry_section` | `()` | Render telemetry as a prompt-awareness section. Only shows when there's | [src](../../../core/services/verification_gate_telemetry.py#L876) |
+| function | `_poll_db_for_verify_events` | `()` | Poll the events table for new tool.completed verify_* events. | [src](../../../core/services/verification_gate_telemetry.py#L936) |
+| function | `subscribe` | `()` | Start the DB-polling telemetry listener. Idempotent per process. | [src](../../../core/services/verification_gate_telemetry.py#L1018) |
+| function | `_run_stratum` | `(run_id)` | Hvilken slags koersel en haendelse hoerer til. `other` = ukendt ophav. | [src](../../../core/services/verification_gate_telemetry.py#L1059) |
+| function | `_same_path` | `(a, b)` | To stier peger paa samme fil — absolut vs relativ tælles som samme. | [src](../../../core/services/verification_gate_telemetry.py#L1068) |
+| function | `_parse_ts` | `(raw)` | Tidsstempel eller None. Et utolkeligt tidsstempel kan ikke tidsmaales. | [src](../../../core/services/verification_gate_telemetry.py#L1073) |
+| function | `_readback_rate` | `(events, *, window_minutes=…)` | Ren funktion: hvor mange GENNEMFOERTE filmutationer blev laest tilbage. | [src](../../../core/services/verification_gate_telemetry.py#L1081) |
+| function | `_final_state_rate` | `(events, *, window_minutes=…)` | Ren funktion: blev filens SLUTVERSION verificeret — ikke en mellemtilstand. | [src](../../../core/services/verification_gate_telemetry.py#L1212) |
+| function | `measure_readback_axis` | `(*, hours=…)` | Maal om aendrede filer blev laest tilbage paa samme sti inden for vinduet. | [src](../../../core/services/verification_gate_telemetry.py#L1286) |
+| function | `measure_derivable_verify` | `(*, hours=…, horizon_minutes=…)` | Hvor mange fil-mutationer ville faa et strict verify hvis det blev | [src](../../../core/services/verification_gate_telemetry.py#L1359) |
 
 ## `core/services/verified_delivery.py`
 _``verified_delivery``-markøren (fase 5-forudsætning)._

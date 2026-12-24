@@ -427,7 +427,7 @@ def record_surface(
 
 def record_verify_event(
     *, tool: str, status: str, at: datetime | None = None, verify_kind: str = "strict",
-    target: str = "",
+    target: str = "", run_id: str = "",
 ) -> None:
     """Called by the telemetry listener for tool.completed events.
 
@@ -475,6 +475,9 @@ def record_verify_event(
                 s["heeded_by"] = tool
                 s["heeded_at"] = now.isoformat()
                 s["heeded_kind"] = verify_kind
+                # Hvilket run heedede — uden det kan dækningen ikke skelne
+                # efterlevelse fra et heed i samme run som anbefalingen.
+                s["heeded_run_id"] = str(run_id or "").strip()
                 need_heed = False
                 changed = True
                 data.setdefault("reactions", []).append({
@@ -1005,6 +1008,7 @@ def _poll_db_for_verify_events() -> None:
                 record_verify_event(
                     tool=tool, status=status, at=event_at, verify_kind=verify_kind,
                     target=_event_target(payload),
+                    run_id=str(payload.get("run_id") or ""),
                 )
         except Exception as exc:
             logger.debug("r2_telemetry: poll cycle failed: %s", exc)

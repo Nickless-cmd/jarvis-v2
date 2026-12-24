@@ -170,7 +170,11 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
     # dem er advarslen ikke målbar, og heed-raten bliver None frem for 0/1.
     state[vgt._TELEMETRY_KEY] = {
         "surfaces": [
-            {"at": warned_at.isoformat(), "kind": "unverified", "targets": ["/tmp/goal-test.py"]}
+            {
+                "at": warned_at.isoformat(),
+                "kind": "unverified",
+                "targets": ["core/services/goal_reporter.py"],
+            }
         ],
         "reactions": [],
     }
@@ -188,7 +192,13 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
                 "INSERT INTO events (kind, payload_json, created_at) VALUES (?, ?, ?)",
                 (
                     "tool.completed",
-                    json.dumps({"tool": "verify_file_contains", "status": "ok", "path": "/tmp/goal-test.py"}),
+                    json.dumps(
+                        {
+                            "tool": "verify_file_contains",
+                            "status": "ok",
+                            "path": "core/services/goal_reporter.py",
+                        }
+                    ),
                     (warned_at + timedelta(minutes=verified_after_minutes)).isoformat(),
                 ),
             )
@@ -232,15 +242,21 @@ def test_heed_paa_maal_aksen_giver_fuld_daekning(isolated_runtime, monkeypatch):
     warned_at = datetime.now(UTC) - timedelta(minutes=5)
     state[vgt._TELEMETRY_KEY] = {
         "surfaces": [
-            {"at": warned_at.isoformat(), "kind": "unverified", "targets": ["read_file"]}
+            {
+                "at": warned_at.isoformat(),
+                "kind": "unverified",
+                "targets": ["core/services/goal_reporter.py"],
+                "run_id": "visible-1",
+            }
         ],
         "reactions": [],
     }
     vgt.record_verify_event(
-        tool="read_file",
+        tool="verify_file_contains",
         status="ok",
-        target="read_file",
+        target="core/services/goal_reporter.py",
         verify_kind="strict",
+        run_id="visible-2",
         at=warned_at + timedelta(seconds=20),
     )
 
@@ -755,3 +771,81 @@ def test_hollow_maalt_rate_giver_uaendret_progress_og_parts():
     }
     assert [x["name"] for x in p["parts"]] == [
         "tick-kvalitet", "dækning", "tomme løfter", "adherence", "selv-prediktion"]
+
+
+# --- Dedup pr. (dag, mål) og run-adskillelse (23/12-2026) -------------------
+
+
+def _dedup_state(monkeypatch, surfaces):
+    from core.services import verification_gate_telemetry as vgt
+
+    state = {vgt._TELEMETRY_KEY: {"surfaces": surfaces, "reactions": []}}
+    monkeypatch.setattr(vgt, "load_json", lambda key, default: state.get(key, default))
+    monkeypatch.setattr(vgt, "save_json", lambda key, value: state.__setitem__(key, value))
+
+
+def _surface(at, run_id, heeded_by=None, heeded_run_id=None, target="tests/golden/x.json"):
+    s = {"at": at.isoformat(), "kind": "unverified", "targets": [target],
+         "run_id": run_id, "resolved": True}
+    if heeded_by:
+        s["heeded_by"] = heeded_by
+        s["heeded_kind"] = "light"
+        s["heeded_run_id"] = heeded_run_id
+    return s
+
+
+def test_fem_gentagne_laesninger_af_samme_fil_giver_naevner_1(monkeypatch):
+    base = datetime.now(UTC) - timedelta(hours=2)
+    rows = [
+        _surface(base + timedelta(minutes=i), f"visible-{i}",
+                 "read_file", "visible-other")
+        for i in range(5)
+    ]
+    _dedup_state(monkeypatch, rows)
+    res = gr.measure_dedup_heed_axis(days=7)
+    assert res["measurable"] == 1
+    assert res["heeded"] == 1
+    assert res["rate"] == 1.0
+
+
+def test_samme_fil_paa_to_dage_giver_to_i_naevneren(monkeypatch):
+    base = datetime.now(UTC) - timedelta(days=2)
+    rows = [_surface(base, "visible-a"), _surface(base + timedelta(days=1), "visible-b")]
+    _dedup_state(monkeypatch, rows)
+    assert gr.measure_dedup_heed_axis(days=7)["measurable"] == 2
+
+
+def test_heed_i_samme_run_taeller_ikke(monkeypatch):
+    at = datetime.now(UTC) - timedelta(hours=1)
+    _dedup_state(monkeypatch, [_surface(at, "visible-1", "read_file", "visible-1")])
+    res = gr.measure_dedup_heed_axis(days=7)
+    assert (res["measurable"], res["heeded"], res["same_run"]) == (1, 0, 1)
+    assert res["rate"] == 0.0
+
+
+def test_manglende_run_id_er_ikke_verificerbart_ikke_heed(monkeypatch):
+    at = datetime.now(UTC) - timedelta(hours=1)
+    _dedup_state(monkeypatch, [
+        _surface(at, "", "read_file", "visible-2", target="a/one.py"),
+        _surface(at, "visible-1", "read_file", None, target="a/two.py"),
+    ])
+    res = gr.measure_dedup_heed_axis(days=7)
+    assert (res["measurable"], res["heeded"], res["unverifiable"]) == (2, 0, 2)
+
+
+def test_collect_metrics_rapporterer_raa_og_dedup_side_om_side(monkeypatch):
+    base = datetime.now(UTC) - timedelta(hours=2)
+    rows = [
+        _surface(base + timedelta(minutes=i), f"visible-{i}", "read_file", "visible-z")
+        for i in range(4)
+    ] + [_surface(base, "visible-q", target="b/other.py")]
+    _dedup_state(monkeypatch, rows)
+    _metrics_patches(
+        monkeypatch, heed=0.8, measurable=5,
+        readback={"rate": None, "read_back": 0, "with_path": 0, "error": None},
+    )
+    m = gr.collect_metrics(days=7)
+    assert m["coverage_rate_raw"] == 0.8
+    assert m["coverage_dedup_measurable"] == 2
+    assert m["coverage_dedup_heeded"] == 1
+    assert m["coverage_rate"] == 0.5

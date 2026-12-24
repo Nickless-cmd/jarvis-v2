@@ -27,6 +27,7 @@ gav tallet bæres videre som `coverage_axis`, så noten kan sige det.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -158,6 +159,58 @@ def _find_goal(*, title_fragment: str) -> dict[str, Any] | None:
     return None
 
 
+def measure_dedup_heed_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
+    """Heed-dækning dedupliceret pr. (dag, mål), med run-adskillelse.
+
+    Et mål tælles højst én gang pr. døgn i nævner og tæller (målt 23/12-2026:
+    rå 8/25 = 32 % mod 2/11 = 18 %, fordi gentagne læsninger af samme fil blev
+    talt som selvstændige beslutninger). Et heed tæller kun når det kom fra et
+    ANDET run end det der producerede anbefalingen. Mangler run_id på fladen
+    eller på heedet, er heedet ikke-verificerbart og tæller ikke som heed.
+    """
+    from core.services import verification_gate_telemetry as vgt
+
+    cutoff = datetime.now(UTC) - timedelta(hours=days * 24)
+    # (dag, mål) -> "heeded" | "unverifiable" | "same_run" | "open"
+    rank = {"open": 0, "same_run": 1, "unverifiable": 2, "heeded": 3}
+    cells: dict[tuple[str, str], str] = {}
+    for s in vgt._load().get("surfaces", []):
+        try:
+            s_at = datetime.fromisoformat(str(s.get("at", "")))
+        except ValueError:
+            # Post uden gyldig tidsstempel kan ikke placeres i et døgn — springes over.
+            continue
+        if s_at < cutoff:
+            continue
+        targets = vgt._recordable_targets(s.get("targets"))
+        if not targets:
+            continue
+        state = "open"
+        if s.get("heeded_by"):
+            produced = str(s.get("run_id") or "").strip()
+            heeder = str(s.get("heeded_run_id") or "").strip()
+            if not produced or not heeder:
+                state = "unverifiable"
+            elif produced == heeder:
+                state = "same_run"
+            else:
+                state = "heeded"
+        day = s_at.date().isoformat()
+        for t in {vgt._norm_target(t) for t in targets}:
+            key = (day, t)
+            if key not in cells or rank[state] > rank[cells[key]]:
+                cells[key] = state
+    measurable = len(cells)
+    heeded = sum(v == "heeded" for v in cells.values())
+    return {
+        "measurable": measurable,
+        "heeded": heeded,
+        "same_run": sum(v == "same_run" for v in cells.values()),
+        "unverifiable": sum(v == "unverifiable" for v in cells.values()),
+        "rate": round(heeded / measurable, 3) if measurable else None,
+    }
+
+
 def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     """Læs tallene. Et manglende tal bliver None.
 
@@ -230,8 +283,19 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
     # maalbar, maales kriteriet paa readback-aksen — den stiller praecis det
     # spoergsmaal kriteriet hedder, paa de haendelser der baerer en sti.
     measurable_total = summary.get("measurable_total") or 0
+    raw_rate: float | None = summary.get("heed_rate")
+    dedup: dict[str, Any] = {}
+    try:
+        dedup = measure_dedup_heed_axis(days=days)
+    except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
+        logger.warning("goal_reporter: dedup-dækning kunne ikke måles: %s", exc)
     if measurable_total:
-        coverage_rate: float | None = summary.get("heed_rate")
+        # Dedup-raten bærer scoren; den rå rate beholdes som eget felt.
+        # Er dedup-aksen tom (ingen flader med run_id), falder vi tilbage på
+        # den rå heed-rate fra summary — den er det eneste mål der findes.
+        coverage_rate: float | None = (
+            dedup["rate"] if dedup.get("measurable") else raw_rate
+        )
         coverage_axis: str | None = "heed"
     elif readback.get("rate_window", readback.get("rate")) is not None:
         coverage_rate = readback.get("rate_window", readback.get("rate"))
@@ -250,6 +314,11 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
         "hollow_empty": hollow["empty"],
         "hollow_forced": hollow["forced"],
         "coverage_rate": coverage_rate,
+        "coverage_rate_raw": raw_rate,
+        "coverage_dedup_measurable": dedup.get("measurable"),
+        "coverage_dedup_heeded": dedup.get("heeded"),
+        "coverage_dedup_same_run": dedup.get("same_run"),
+        "coverage_dedup_unverifiable": dedup.get("unverifiable"),
         "coverage_axis": coverage_axis,
         "coverage_measurable": summary.get("measurable_total"),
         "coverage_heeded": summary.get("heeded_total"),
@@ -421,6 +490,13 @@ def _format_note(metrics: dict[str, Any], progress: dict[str, Any]) -> str:
                 f" — {metrics.get('coverage_heeded')}/{measurable} "
                 f"målbare advarsler heedet"
             )
+            if metrics.get("coverage_dedup_measurable"):
+                basis += (
+                    f"; dedup pr. (dag, mål): {metrics.get('coverage_dedup_heeded')}/"
+                    f"{metrics['coverage_dedup_measurable']}"
+                    f" (rå {(metrics.get('coverage_rate_raw') or 0) * 100:.1f}%, "
+                    f"{metrics.get('coverage_dedup_unverifiable') or 0} ikke-verificerbare)"
+                )
         elif p["name"] == "dækning" and metrics.get("coverage_axis") == "readback_60m":
             basis = (
                 f" — readback inden for {metrics.get('readback_window_minutes', 60)} min: "

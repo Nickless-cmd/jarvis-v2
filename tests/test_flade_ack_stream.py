@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from dataclasses import replace
 
 import pytest
@@ -439,3 +440,37 @@ async def test_en_overstor_rigtig_release_uden_klar_gate_afvises_og_en_overstor_
     stor_omtale = 'event: system_event\ndata: ' + json.dumps({'type': 'system_event', 'kind': 'tool_result', 'payload': {'t': 'flade_surface_release ' * 2000}}) + '\n\n'
     await _kør([stor_release, stor_omtale])
     assert [(n[0], n[1]) for n in noter if n[0] == 'release afvist'] == [('release afvist', 'lag_ikke_klar')]   # kun den rigtige release
+
+
+@pytest.mark.asyncio
+async def test_kortvarig_skrivelaas_koster_ikke_turens_tilbud():
+    from apps.api.jarvis_api.routes.flade_ack_stream import _forbered_gate
+    kald = {'init': 0}
+
+    def initialize():
+        kald['init'] += 1
+        if kald['init'] < 3:
+            raise sqlite3.OperationalError('database is locked')
+
+    assert await _forbered_gate(initialize, lambda scope: 'stamp', 'scope') == 'stamp'
+    assert kald['init'] == 3
+
+
+@pytest.mark.asyncio
+async def test_vedvarende_laas_fejler_stadig_lukket_og_andre_fejl_genproeves_ikke():
+    from apps.api.jarvis_api.routes.flade_ack_stream import _forbered_gate
+    tael = {'n': 0}
+
+    def altid_laast():
+        tael['n'] += 1
+        raise sqlite3.OperationalError('database is locked')
+    with pytest.raises(sqlite3.OperationalError):
+        await _forbered_gate(altid_laast, lambda s: None, 'scope')
+    assert tael['n'] == 3
+
+    def anden_fejl():
+        tael['n'] += 100
+        raise ValueError('x')
+    with pytest.raises(ValueError):
+        await _forbered_gate(anden_fejl, lambda s: None, 'scope')
+    assert tael['n'] == 103

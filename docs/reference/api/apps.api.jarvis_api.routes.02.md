@@ -363,10 +363,11 @@ _Per-subscriber private render offers, never appended to the run replay log._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_er_release_ramme` | `(frame)` | Er rammen EN release (system_event, kind ``flade_surface_release``) — og ikke blot en ramme der NÆVNER ordet? | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L21) |
-| function | `_note_render_ack` | `(event, reason, scope, **detail)` | En afvist release-frame forsvinder ikke lydløst: journal + Centralen. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L35) |
-| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L61) |
-| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L74) |
+| function | `_er_release_ramme` | `(frame)` | Er rammen EN release (system_event, kind ``flade_surface_release``) — og ikke blot en ramme der NÆVNER ordet? | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L22) |
+| function | `_note_render_ack` | `(event, reason, scope, **detail)` | En afvist release-frame forsvinder ikke lydløst: journal + Centralen. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L36) |
+| function | `with_deferred_private_offers` | `(source, scope, broker, *, stream_capability=…)` | Forward unbound streams without claiming an authenticated offer. | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L62) |
+| function | `_forbered_gate` | `(initialize, capture_generation, scope)` | ``initialize`` + ``capture_generation`` med op til tre forsøg ved en kortvarig skrivelås (``BEGIN IMMEDIATE`` på den store DB). | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L76) |
+| function | `with_private_offers` | `(source, scope, broker, *, terminal_subscriber=…, terminal_origin=…)` | — | [src](../../../apps/api/jarvis_api/routes/flade_ack_stream.py#L90) |
 
 ## `apps/api/jarvis_api/routes/flade_deferred_turn.py`
 _Chat-fladers direkte, adresserede tool-turns._

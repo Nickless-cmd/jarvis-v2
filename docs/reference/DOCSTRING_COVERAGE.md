@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12880/23149 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12881/23150 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12880/23149 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 67 | 84 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 837 | 1212 | 69% |
+| `apps.api.jarvis_api.routes` | 838 | 1213 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -119,7 +119,7 @@ Generated from source. 12880/23149 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `delete_connector` (L46)
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
-- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L74)
+- `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L90)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L218)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L473)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_turn` (L373)

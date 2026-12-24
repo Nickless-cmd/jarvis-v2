@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 import json
+import sqlite3
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -71,6 +72,21 @@ async def with_deferred_private_offers(source: AsyncIterator[str], scope: RunSco
         await source.aclose()
 
 
+
+async def _forbered_gate(initialize, capture_generation, scope):
+    """``initialize`` + ``capture_generation`` med op til tre forsøg ved en kortvarig skrivelås (``BEGIN IMMEDIATE`` på den store DB).
+    MAALT 24/12-2026: ``gate grund=generation:OperationalError`` kostede en hel tur dens tilbud; efter tre forsøg fejler den stadig lukket."""
+    import asyncio
+    for forsoeg in range(3):
+        try:
+            await asyncio.to_thread(initialize)
+            return await asyncio.to_thread(capture_generation, scope)
+        except sqlite3.OperationalError as exc:
+            if forsoeg == 2:
+                logger.warning('render-ack: gate-forberedelse fejlede efter 3 forsoeg: %s', str(exc)[:160])
+                raise
+            await asyncio.sleep(0.15 * (forsoeg + 1))
+
 async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                               broker: AckConnections, *, terminal_subscriber: object = None, terminal_origin: object = None) -> AsyncIterator[str]:
     import asyncio
@@ -91,8 +107,7 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                         and detached_origin(scope.run, scope.session) is not terminal_origin)):
                 raise ValueError('terminal source unavailable')
             from core.services.flade_late_tickets import capture_generation, initialize
-            await asyncio.to_thread(initialize)
-            generation = await asyncio.to_thread(capture_generation, scope)
+            generation = await _forbered_gate(initialize, capture_generation, scope)
             store_ready = generation is not None
             gate = 'klar' if store_ready else 'generation'
         except Exception as exc:  # The active stream stays available; late state is unknown.

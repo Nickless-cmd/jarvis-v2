@@ -948,6 +948,20 @@ def test_tick_end_to_end_real_db_and_real_queue(real_db, monkeypatch):
     assert len(PC.list_pending(user_id="bjorn")) == 1
 
 
+def test_loader_matches_legacy_uid_hash_owner(real_db, monkeypatch):
+    """Sessioner stemplet med den registrerede uid-hash (foer ~midten af
+    december) skal matche den discord-id _owner_scope() returnerer."""
+    _path, connect = real_db
+    monkeypatch.setattr(CL, "_owner_aliases", lambda owner: (owner, "uid-hash-123"))
+    _insert(connect, "q-old", "chat-gammel", "user", "Hvad blev der af PR #34?", minutes_ago=300)
+    with connect() as conn:
+        conn.execute("UPDATE chat_sessions SET owner_user_id = 'uid-hash-123' WHERE session_id = 'chat-gammel'")
+        conn.commit()
+    sessions, stats = CL._load_recent_sessions(now=NOW, max_sessions=5)
+    assert [s[-1].session_id for s in sessions] == ["chat-gammel"]
+    assert stats["eligible_total"] == 1
+
+
 def test_flag_default_is_off():
     from core.runtime.settings import RuntimeSettings
 

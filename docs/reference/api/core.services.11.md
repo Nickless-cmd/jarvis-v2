@@ -66,12 +66,13 @@ _Tilbageblik efter stilhed — saml løse ender op fra en afsluttet samtale._
 | function | `_write_done` | `(key, last_message_id, now, *, outcome)` | Done uden forudgående claim (ingen løkker). Overtager kun et | [src](../../../core/services/conversation_lookback.py#L580) |
 | function | `_flag_enabled` | `()` | — | [src](../../../core/services/conversation_lookback.py#L619) |
 | function | `_owner_scope` | `()` | Autoritativ ejer + workspace fra identitetslaget. | [src](../../../core/services/conversation_lookback.py#L686) |
-| function | `_load_recent_sessions` | `(limit=…, max_sessions=…, *, now=…, quiet_minutes=…)` | Berettigede stille sessioner — eligibility FØR limit, scopet til ejeren. | [src](../../../core/services/conversation_lookback.py#L708) |
-| function | `_session_last_message_id` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L847) |
-| function | `_enqueue` | `(text, *, session_id, user_id, candidate_id)` | — | [src](../../../core/services/conversation_lookback.py#L857) |
-| function | `_publish` | `(kind, payload)` | Beslutnings-telemetri til eventbus/Centralen. Metadata only: | [src](../../../core/services/conversation_lookback.py#L870) |
-| function | `_session_ref` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L882) |
-| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_state=…, claim=…, finish_claim=…, release_claim=…, write_done=…, revalidate=…, publish=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat, | [src](../../../core/services/conversation_lookback.py#L886) |
+| function | `_owner_aliases` | `(owner)` | Alle id-formater ejeren kan stå med i chat_sessions.owner_user_id. | [src](../../../core/services/conversation_lookback.py#L708) |
+| function | `_load_recent_sessions` | `(limit=…, max_sessions=…, *, now=…, quiet_minutes=…)` | Berettigede stille sessioner — eligibility FØR limit, scopet til ejeren. | [src](../../../core/services/conversation_lookback.py#L729) |
+| function | `_session_last_message_id` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L870) |
+| function | `_enqueue` | `(text, *, session_id, user_id, candidate_id)` | — | [src](../../../core/services/conversation_lookback.py#L880) |
+| function | `_publish` | `(kind, payload)` | Beslutnings-telemetri til eventbus/Centralen. Metadata only: | [src](../../../core/services/conversation_lookback.py#L893) |
+| function | `_session_ref` | `(session_id)` | — | [src](../../../core/services/conversation_lookback.py#L905) |
+| function | `tick` | `(_seconds=…, *, now=…, loader=…, enqueue=…, enabled=…, quiet_minutes=…, read_state=…, claim=…, finish_claim=…, release_claim=…, write_done=…, revalidate=…, publish=…)` | Ét tilbageblik-pas. Selv-sikker: kaster aldrig ind i heartbeat, | [src](../../../core/services/conversation_lookback.py#L909) |
 
 ## `core/services/conversation_rhythm.py`
 _Conversation Rhythm — tracks conversation signature patterns._

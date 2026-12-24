@@ -705,6 +705,27 @@ def _owner_scope() -> tuple[str, str]:
         return "", ""
 
 
+def _owner_aliases(owner: str) -> tuple[str, ...]:
+    """Alle id-formater ejeren kan stå med i chat_sessions.owner_user_id.
+
+    Discord-id'et er den kanoniske identitet, men sessioner oprettet før
+    ~midten af december er stemplet med den registrerede uid-hash
+    (users.user_id). Uden begge formater matcher eligibility-join'en aldrig
+    de gamle sessioner, og forfaldne retry-markører bliver aldrig genforsøgt.
+    """
+    aliases = [owner]
+    try:
+        from core.identity import user_db
+
+        row = user_db.find_user_by_discord_id(owner)
+        uid = str((row or {}).get("user_id") or "").strip()
+        if uid and uid != owner:
+            aliases.append(uid)
+    except Exception:
+        logger.warning("conversation_lookback: uid-alias kunne ikke slås op", exc_info=True)
+    return tuple(aliases)
+
+
 def _load_recent_sessions(
     limit: int = 60,
     max_sessions: int = 5,
@@ -728,8 +749,10 @@ def _load_recent_sessions(
     owner, workspace = _owner_scope()
     if not owner:
         return [], stats
+    aliases = _owner_aliases(owner)
+    owner_marks = ",".join("?" for _ in aliases)
     with _connect() as conn:
-        eligible_sql = """
+        eligible_sql = f"""
             WITH scoped AS (
                 SELECT m.id AS id, m.session_id AS session_id,
                        m.message_id AS message_id, m.role AS role,
@@ -737,7 +760,7 @@ def _load_recent_sessions(
                        m.created_at AS created_at
                 FROM chat_messages m
                 JOIN chat_sessions s ON s.session_id = m.session_id
-                WHERE s.owner_user_id = ? AND s.session_id LIKE 'chat-%'
+                WHERE s.owner_user_id IN ({owner_marks}) AND s.session_id LIKE 'chat-%'
                   AND m.workspace_name = ?
             ),
             per_session AS (
@@ -768,7 +791,7 @@ def _load_recent_sessions(
                   )
             ORDER BY replace(last.created_at, 'Z', '+00:00') ASC, p.session_id ASC
         """
-        params = (owner, workspace, cutoff, len(_MARKER_PREFIX), _MARKER_PREFIX, now_iso, now_iso)
+        params = (*aliases, workspace, cutoff, len(_MARKER_PREFIX), _MARKER_PREFIX, now_iso, now_iso)
         total = conn.execute(
             f"SELECT COUNT(*) FROM ({eligible_sql})", params
         ).fetchone()
@@ -791,7 +814,7 @@ def _load_recent_sessions(
                 "  AND m.workspace_name = ?"
                 "  AND (m.role = 'assistant' OR (m.role = 'user' AND m.user_id = ?))"
                 "  AND m.session_id IN (SELECT session_id FROM chat_sessions"
-                "                        WHERE owner_user_id = ? AND session_id LIKE 'chat-%')"
+                f"                        WHERE owner_user_id IN ({owner_marks}) AND session_id LIKE 'chat-%')"
                 "  AND ("
                 "  m.id IN (SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?)"
                 f"  OR ({like_clause})"
@@ -805,7 +828,7 @@ def _load_recent_sessions(
                 "            FROM chat_messages q"
                 "            WHERE q.session_id = ? AND q.content LIKE '%?%')"
                 ") ORDER BY m.id DESC LIMIT ?",
-                (owner, session_id, workspace, owner, owner, session_id, int(limit),
+                (owner, session_id, workspace, owner, *aliases, session_id, int(limit),
                  *_PREFILTER_LIKES, session_id, _MAX_MESSAGES_PER_SESSION + 1),
             ).fetchall()
             if len(rows) > _MAX_MESSAGES_PER_SESSION:

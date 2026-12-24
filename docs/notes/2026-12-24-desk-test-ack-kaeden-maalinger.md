@@ -24,3 +24,19 @@ Skal et tilbud udstedes for en flade der leveres i commentary-fasen (skjult i de
 
 ## Driftsrelateret
 Web-bundlen på CT105 (`apps/jarvis-desk/dist-web`) er bygget lokalt med `npm run build:web`; den forrige ligger som `dist-web.bak-20261224` (untracked) til tilbagerulning.
+
+## Tillæg 24/12 20:30–20:55 — præsentationsforankret tilbud, ny måling og klientversion
+
+**Placering (tur 10–14).** Fladen ligger i en `commentary`-runde fulgt af værktøjskald (`no_reply`) og et terminalt slutsvar; i tur 410892 indeholder slutsvaret ikke fladen. Placeringen er altså den runtimen selv giver tekst foran et værktøjskald; den er ikke en nedgradering af et svar. Fladen står i DOM'en uden for en lukket fold (`lastFlInDetails=false`, 780×101 px), men dukker op 6–19 s EFTER tilbuddet, fordi klienten pacer teksten ud.
+
+**Måling.** Tilbud→terminal er cirka 1 s (tur 13: offer 20:50:56, slut 20:50:57; tur 14: offer t=88,9 s, terminal t=89,8 s). Fladen monteres først t=105,7 s, når koordinatoren er lukket (live=false fra t=91,7 s). Serveren ignorerer desuden bevidst en sen positiv kvittering (`_late_positive_ack_for_terminal_run`). Modellen leverer fladen i sidste runde (også med eksplicit instruktion om det modsatte), så «tidlig flade + fortsat arbejde» lader sig ikke fremprovokere ved prompt.
+
+**Klientrettelser (deployet, bundle `index-Hu_7ElYn.js`):** (1) attributionen bevares ved indledende blanktegn (`ackLead`); (2) tilbuddet følger præsentationen: gyldigt mens kørslen er live, 2 s nåde efter terminal (var 2 s fra modtagelse); (3) `status()` skelner `afventer_praesentation | monteret | fejlet | ukendt`, og en aldrig præsenteret/foldet flade melder aldrig `render_failed`. Mutationstestet; 102 Desk-tests grønne, `tsc` rent.
+
+**Åbent (strukturelt):** med paceret præsentation og terminal ~1 s efter release kan en positiv kvittering ikke nå serveren før terminal. Muligheder: (Q) acceptér en sen positiv kvittering inden for ticket-levetiden som `observation=rendered` til næste tur (ændrer en serverinvariant, svækker ikke provenance); (R) lad flader forbigå pacingkøen (UX-ændring); (S) hold terminal til første præsentation (tvinger runtimens adfærd — ikke valgt).
+
+## Klientversion og reproducerbarhed (web)
+- Kilde: `main` @ `f988554ec` (inkluderer Jarvis' `feat(agentring)`-commit, bevaret på grenen `jarvis/agentring-f988554ec`); `apps/jarvis-desk/package.json` version `0.6.608`.
+- Bundle: `dist-web/assets/index-Hu_7ElYn.js`, sha256 `1fa79023b95cf97abf9216c0…`. Genbygget fra samme commit **i samme checkout-sti** gav identisk filliste og identisk indeks-hash. Bygget i en anden sti (anden worktree + symlinket `node_modules`) giver andre chunk-hashes: buildet er stiafhængigt og skal derfor altid køres i `/media/projects/jarvis-v2/apps/jarvis-desk` (`npm run build:web`).
+- Tilbagerulning: `dist-web.bak-20261224` (untracked, bundle før `ackLead`).
+- **Electron-Desk er IKKE bygget og IKKE verificeret** med disse rettelser.

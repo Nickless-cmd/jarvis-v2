@@ -5,8 +5,9 @@ import { RenderAckCoordinator } from '../../lib/renderAck'
 import { RenderAckContext } from '../../lib/renderAckContext'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 
-vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
-afterEach(cleanup)
+const pace = vi.hoisted(() => ({ fn: null as null | ((b: ContentBlock[]) => ContentBlock[]) }))
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => (pace.fn ? pace.fn(blocks) : blocks) }))
+afterEach(() => { cleanup(); pace.fn = null })
 
 const fence = '```jarvis-ui\n{"type":"stats","items":[{"label":"Tal","value":"42"}]}\n```'
 const text = `Fixture answer.\n\n${fence}`
@@ -74,4 +75,66 @@ it('does not acknowledge leading-whitespace text when the offer ignores the shif
   const blocks: ContentBlock[] = [{ type:'text', text:shown, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
   render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
   expect(send).not.toHaveBeenCalled()
+})
+
+
+// ---- Regression (24/12-2026): tilbuddet følger præsentationen, ikke modtagelsen -------------------------------------------------------
+
+const mount = (c: RenderAckCoordinator, blocks: ContentBlock[], extra: Record<string, unknown> = {}) =>
+  render(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" {...extra} /></RenderAckContext.Provider>)
+const offerFor = (c: RenderAckCoordinator, blockIndex: number, start: number, end: number) =>
+  c.offer({type:'flade_ack_offer',session_id:'session',run_id:'r',connection_id:'c',surface_id:`s${blockIndex}`,revision:1,nonce:'n',block_index:blockIndex,start,end})
+
+it('early substantial synthesis with a surface, followed by tool calls, is acknowledged while the model keeps working', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  let now = 0
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => now, 'turn-a')
+  offerFor(c, 1, 17, text.length)
+  now = 15000                                       // præsentationen er forsinket langt ud over 2 s fra tilbuddet
+  const blocks: ContentBlock[] = [
+    { type:'tool_use', id:'t0', name:'vaelg_flade', input:{}, status:'done', roundKey:'r:round:0' },
+    { type:'text', text, phase:'commentary', roundKey:'r:round:1', ackTurn:'turn-a', streamIndex:1 },
+    { type:'tool_use', id:'t1', name:'no_reply', input:{}, status:'running', roundKey:'r:round:2' },
+  ]
+  mount(c, blocks)
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(c.status(1, 17, text.length, 'turn-a')).toBe('monteret')
+})
+
+it('a terminal final-answer surface is acknowledged', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  offerFor(c, 0, 17, text.length)
+  const blocks: ContentBlock[] = [{ type:'text', text, phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
+  mount(c, blocks, { finalAnswerStarted: true })
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+})
+
+it('a surface that is not yet presented (paced, or folded in work) is pending/unknown and never reported as render_failed; it is acknowledged when presented', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  offerFor(c, 0, 17, text.length)
+  const blocks: ContentBlock[] = [{ type:'text', text, phase:'commentary', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 }]
+  pace.fn = (b) => b.map((x) => (x.type === 'text' ? { ...x, text: x.text.slice(0, 10) } : x))   // fladen er endnu ikke pacet ud
+  const view = mount(c, blocks)
+  expect(send).not.toHaveBeenCalled()
+  expect(c.status(0, 17, text.length, 'turn-a')).toBe('afventer_praesentation')
+  pace.fn = null
+  view.rerender(<RenderAckContext.Provider value={c}><ChatFlowPresentation blocks={blocks} density="compact" streaming status="working" finalAnswerStarted={false} runId="r" /></RenderAckContext.Provider>)
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
+})
+
+it('a surface in the work lane after the final answer started (wrongly demoted answer surface) is still presented and acknowledged, not hidden', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  offerFor(c, 1, 17, text.length)
+  const blocks: ContentBlock[] = [
+    { type:'tool_use', id:'t0', name:'vaelg_flade', input:{}, status:'done', roundKey:'r:round:0' },
+    { type:'text', text, phase:'commentary', roundKey:'r:round:1', ackTurn:'turn-a', streamIndex:1 },
+    { type:'text', text:'Fladen ligger ovenfor.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:2' },
+  ]
+  const view = mount(c, blocks, { finalAnswerStarted: true })
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(view.container.querySelector('[class*="flade"]')).not.toBeNull()
 })

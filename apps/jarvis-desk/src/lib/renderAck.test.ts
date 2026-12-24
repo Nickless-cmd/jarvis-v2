@@ -50,6 +50,8 @@ describe('render ack coordinator', () => {
     c.offer(offer)
     c.offer({ ...offer, connection_id:'other', surface_id:'other' })
     now = 2000
+    c.finish()                         // tilbuddet følger præsentationen mens kørslen er live; efter terminal får det en kort nåde
+    now = 4001
     c.mounted(2, 5, 10)
     expect(send).not.toHaveBeenCalled()
     c.close()
@@ -185,4 +187,47 @@ it('bounds a terminal failure response wait', async () => {
     await vi.advanceTimersByTimeAsync(12001)
     expect(send.mock.calls[0]![1].signal.aborted).toBe(true)
   } finally { vi.useRealTimers() }
+})
+
+
+describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () => {
+  const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+
+  it('kvitterer en flade der først præsenteres længe efter at tilbuddet kom, mens kørslen er live', () => {
+    let now = 0
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => now, 'turn')
+    c.offer(offer)
+    expect(c.status(2, 5, 10, 'turn')).toBe('afventer_praesentation')
+    now = 19000                        // paceret tekst: fladen når først skærmen 19 s senere
+    c.mounted(2, 5, 10, 'turn')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
+    expect(c.status(2, 5, 10, 'turn')).toBe('monteret')
+  })
+
+  it('en flade der aldrig præsenteres (foldet) bliver ukendt efter terminal — og melder ALDRIG render_failed', () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+      const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => Date.now(), 'turn')
+      c.offer(offer)
+      c.finish()
+      vi.advanceTimersByTime(2500)
+      expect(c.status(2, 5, 10, 'turn')).toBe('ukendt')
+      expect(send).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('et faktisk render-fejl er `fejlet`, adskilt fra afventende og ukendt', () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send, () => 0, 'turn')
+    c.offer(offer)
+    expect(c.status(2, 5, 10, 'turn')).toBe('afventer_praesentation')
+    c.failed(2, 5, 10, 'turn')
+    expect(c.status(2, 5, 10, 'turn')).toBe('fejlet')
+    expect(c.status(9, 5, 10, 'turn')).toBe('ukendt')
+    expect(c.status(2, 5, 10, 'andet-turn')).toBe('ukendt')
+  })
 })

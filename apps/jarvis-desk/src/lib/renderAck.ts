@@ -14,6 +14,12 @@ export interface RenderOffer {
 
 type Pending = { offer: RenderOffer; expires: number }
 
+/** Efter `finish()` (terminal) får en allerede modtaget flade så lang tid til at blive præsenteret og kvitteret. Tidligere gjaldt tallet fra MODTAGELSEN. */
+const EFTER_TERMINAL_NAAD_MS = 2000
+
+/** Hvor et tilbud står: afventer endnu præsentation (hverken monteret eller fejlet), monteret (positiv kvittering sendt), fejlet (render_failed meldt) eller ukendt. */
+export type TilbudsStatus = 'afventer_praesentation' | 'monteret' | 'fejlet' | 'ukendt'
+
 export class RenderAckCoordinator {
   private readonly pending: Pending[] = []
   private readonly listeners = new Set<() => void>()
@@ -60,9 +66,25 @@ export class RenderAckCoordinator {
     if (this.pending.length >= 32 || this.pending.some(p => p.offer.surface_id === x.surface_id)) return
     this.run = x.run_id
     this.connection = x.connection_id
-    this.pending.push({ offer: x as RenderOffer, expires: this.clock() + 2000 })
+    // Et tilbud følger FLADENS PRÆSENTATION, ikke modtagelsestidspunktet (24/12-2026): teksten pacés ud i klienten, så en flade kan først blive
+    // monteret mange sekunder efter at tilbuddet kom — den gamle 2 s-regel fra modtagelsen gjorde det til en stille race som næsten altid tabte.
+    // Mens kørslen er live gælder tilbuddet (serveren afviser selv det der er forældet eller terminalt); efter `finish()` får det en kort nåde.
+    this.pending.push({ offer: x as RenderOffer, expires: Number.POSITIVE_INFINITY })
     this.version++
     for (const listener of this.listeners) listener()
+  }
+
+  /**
+   * Hvor står dette span? En flade der aldrig blev præsenteret (fx foldet i arbejdsområdet eller endnu ikke pacet ud) er `ukendt`/`afventer` —
+   * ALDRIG `fejlet`: render_failed meldes kun af en komponent der faktisk forsøgte at montere og målte en fejl.
+   */
+  status(blockIndex: number, start: number, end: number, turn = ''): TilbudsStatus {
+    if (turn !== this.turn) return 'ukendt'
+    const span = `${blockIndex}:${start}:${end}`
+    if (this.rendered.has(span)) return 'monteret'
+    for (const f of this.failures.values()) if (f.key === span) return 'fejlet'
+    const ventende = this.pending.some(p => p.offer.block_index === blockIndex && p.offer.start === start && p.offer.end === end && this.clock() < p.expires)
+    return ventende ? 'afventer_praesentation' : 'ukendt'
   }
 
   mounted(blockIndex: number, start: number, end: number, turn = ''): void {
@@ -178,6 +200,7 @@ export class RenderAckCoordinator {
   finish(): void {
     if (!this.live || this.finished) return
     this.finished = true
+    for (const p of this.pending) p.expires = this.clock() + EFTER_TERMINAL_NAAD_MS
     const remaining = Math.max(this.failures.size ? 2000 : 0, ...this.pending.map(p => p.expires - this.clock()))
     if (remaining === 0) { this.close(false); return }
     this.expiryTimer = setTimeout(() => {

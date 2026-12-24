@@ -985,6 +985,13 @@ def _sandbox_read_probe(provider: str, *, root: str, path: str, want_sha256: str
         for d in _writable_state_dirs():
             wrapped += ["--bind", d, d]
         cmd = [*wrapped, "--chdir", root or "/", sha_bin, path]
+    elif provider == "claude-cli":
+        # 24/12-2026: claude-cli koeres uden ekstern indpakning (se agent_cli_backend:
+        # ``--tools`` + ``--permission-mode plan``); dens Read/Bash-vaerktoejer laeser som
+        # samme OS-bruger i samme cwd. Den faktiske laeseadgang ER derfor værtens - og
+        # den efterproeves ved at koere sha256sum som den bruger i reviewerens cwd.
+        # Uden dette var review-vejen doed naar codex og agy var kvote-tomme.
+        cmd = [sha_bin, path]
     else:
         return {"ok": False,
                 "reason": f"ruten {provider} har ingen ekstern sandkasse at efterproeve laesningen i"}

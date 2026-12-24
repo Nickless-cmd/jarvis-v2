@@ -720,8 +720,8 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L853) |
 | function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L920) |
 | function | `_sandbox_read_probe` | `(provider, *, root, path, want_sha256)` | Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256. | [src](../../../core/services/agent_council.py#L961) |
-| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…, projection=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L1002) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L1102) |
+| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…, projection=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L1009) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L1109) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._

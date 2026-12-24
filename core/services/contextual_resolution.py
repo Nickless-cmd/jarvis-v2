@@ -17,9 +17,33 @@ from datetime import datetime, timezone
 from typing import Any
 
 from core.runtime.db_core import get_runtime_state_value
-from core.services.recall import _lexical_coverage
+from core.services.recall import _terms
 
 logger = logging.getLogger(__name__)
+
+# Danske boejningsendelser. recall._terms normaliserer kun 's'-flertal, saa
+# «maalingen» og «maaling», «vejret» og «vejr» deler ingen term — maalt paa
+# det frosne corpus 24/12-2026: 3 af 6 miss i P5-maalingen. Stammen tilfoejes
+# som en EKSTRA term; originalen beholdes, saa et uboejet ord stadig matcher.
+_DANSK_SUFFIXER = ("en", "et", "er", "e", "s")
+
+
+def _dansk_terms(text: str) -> set[str]:
+    terms = set(_terms(text))
+    for t in list(terms):
+        for suf in _DANSK_SUFFIXER:
+            if t.endswith(suf) and len(t) - len(suf) >= 3:
+                terms.add(t[: -len(suf)])
+                break
+    return terms
+
+
+def _coverage(query: str, text: str) -> float:
+    q = _dansk_terms(query)
+    if not q:
+        return 0.0
+    overlap = len(q & _dansk_terms(text))
+    return min(1.0, overlap / max(1, min(len(q), 5)))
 
 RESOLUTION_FLAG = "contextual_resolution_enabled"
 
@@ -140,8 +164,8 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
             continue
         ref = str(m.get("anchor_id") or "").strip()
         axes = {
-            "semantics": _lexical_coverage(query, title),
-            "relations": _lexical_coverage(query, f"{title} {ref}"),
+            "semantics": _coverage(query, title),
+            "relations": _coverage(query, f"{title} {ref}"),
             "recency": i / n,
             "obligation": 0.0,
             "provenance": _provenance(ref),
@@ -180,8 +204,8 @@ def _open_loop_candidates(query: str, now: datetime) -> list[Candidate]:
         if not (title or summary):
             continue
         axes = {
-            "semantics": _lexical_coverage(query, f"{title} {summary}"),
-            "relations": _lexical_coverage(query, title),
+            "semantics": _coverage(query, f"{title} {summary}"),
+            "relations": _coverage(query, title),
             "recency": _recency_from_ts(str(item.get("updated_at") or ""), now),
             "obligation": 1.0 if status == "open" else 0.6,
             "provenance": _provenance(ref),
@@ -214,10 +238,10 @@ def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
         ref = str(t.get("thread_id") or "").strip()
         if not (topic or synopsis):
             continue
-        semantics = _lexical_coverage(query, f"{topic} {synopsis}")
+        semantics = _coverage(query, f"{topic} {synopsis}")
         axes = {
             "semantics": semantics,
-            "relations": _lexical_coverage(query, f"{topic} {ref}"),
+            "relations": _coverage(query, f"{topic} {ref}"),
             "recency": _recency_from_ts(
                 str(t.get("last_pickup_at") or t.get("created_at") or ""), now
             ),
@@ -260,8 +284,8 @@ def _recall_candidates(query: str, session_id: str, now: datetime) -> list[Candi
             continue
         source = str(r.get("source") or "")
         axes = {
-            "semantics": float(r.get("lexical") or _lexical_coverage(query, text)),
-            "relations": _lexical_coverage(query, ref),
+            "semantics": float(r.get("lexical") or _coverage(query, text)),
+            "relations": _coverage(query, ref),
             "recency": _recency_from_ts(
                 str(r.get("source_at") or r.get("created_at") or ""), now
             ),

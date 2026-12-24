@@ -84,6 +84,25 @@ from core.services.visible_outcome_blocks import (
 )
 
 
+def _levering_daekker_synlig_session(destination: str, session_id: str) -> bool:
+    """Sand hvis ``notify_user``-leveringen ``destination`` gør kørslens afslutningstekst overflødig i dens egen session.
+
+    MAALT 24/12-2026: en selvstartet kørsel i Bjørns synlige chat (``chat-63e67…``) sluttede med ``notify_user``, som lagde
+    beskeden i en ANDEN session (``chat-593cc…``, leveret 10 min senere). Teksten blev streamet i den session han kiggede på,
+    men droppet her fordi «webchat leveret» blev talt som leveret hvor som helst — og forsvandt. Kørsler i en synlig
+    ``chat-``session dropper derfor kun teksten når webchat-leveringen gik til SAMME session; en rutine i sin egen
+    ``auto-``session (hvis transcript ingen læser) er uændret, og Discord-DM tæller som før.
+    """
+    if destination.startswith("discord:dm:"):
+        return True
+    if not destination.startswith("webchat:") or destination.startswith(("webchat:failed(", "webchat:error(")):
+        return False
+    if not session_id.startswith("chat-"):
+        return True
+    sid = destination.removeprefix("webchat:").removeprefix("queued:")
+    return sid == session_id
+
+
 def _persist_session_assistant_message(
     run: "_vr.VisibleRun",
     text: str,
@@ -153,9 +172,7 @@ def _persist_session_assistant_message(
             and str(block.get("status") or "") == "done"
             and str(block.get("content") or "").startswith("Delivered to: ")
             and any(
-                (destination.startswith("webchat:")
-                 and not destination.startswith(("webchat:failed(", "webchat:error(")))
-                or destination.startswith("discord:dm:")
+                _levering_daekker_synlig_session(destination, str(run.session_id or ""))
                 for destination in str(block.get("content") or "")
                 .removeprefix("Delivered to: ").split(", ")
             )

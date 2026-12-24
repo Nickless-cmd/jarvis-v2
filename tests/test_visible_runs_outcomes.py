@@ -194,6 +194,30 @@ def test_autonomous_notify_only_suppresses_receipt_after_real_delivery(
     assert len(gemte) == expected_messages
 
 
+@pytest.mark.parametrize("session,destination,expected_messages", [
+    # 24/12-2026: selvstartet kørsel i den synlige chat, notifikationen lagt i en ANDEN session -> teksten skal gemmes
+    ("chat-63e67", "webchat:queued:chat-593cc", 1),
+    ("chat-63e67", "webchat:chat-593cc", 1),
+    ("chat-63e67", "webchat:queued:chat-63e67", 0),        # samme session: kvitteringen er overflødig som før
+    ("chat-63e67", "webchat:chat-63e67", 0),
+    ("chat-63e67", "webchat:queued:", 1),                   # ukendt session: hellere en dublet end en tabt besked
+    ("chat-63e67", "discord:dm:42", 0),                     # Discord uændret
+    ("chat-63e67", "webchat:queued:chat-593cc, discord:dm:42", 0),
+    ("auto-recurring-1", "webchat:queued:chat-593cc", 0),   # rutinens egen session er uændret
+])
+def test_selvstartet_kørsel_i_synlig_chat_gemmer_teksten_naar_notifikationen_gik_til_en_anden_session(
+    gemte, session, destination, expected_messages,
+):
+    run = _Run(session_id=session)
+    run.autonomous = True
+    vro._persist_session_assistant_message(run, "Builder'en lykkedes — dommeren afviste den fejlagtigt.", blocks=[
+        {"type": "tool_use", "id": "call-1", "name": "notify_user"},
+        {"type": "tool_result", "tool_use_id": "call-1", "status": "done",
+         "content": f"Delivered to: {destination}", "is_error": False},
+    ])
+    assert len(gemte) == expected_messages
+
+
 def test_wakeup_without_new_information_stays_out_of_user_chat(gemte):
     run = _Run(session_id="chat-1")
     run.autonomous = True

@@ -17,7 +17,8 @@ _Legacy visible-run SSE encoding, extracted from visible_runs.py._
 | function | `_sse` | `(event, data)` | — | [src](../../../core/services/visible_run_wire.py#L14) |
 | function | `round_complete` | `(run_id, calls)` | Close one executed tool batch without closing the agentic run. | [src](../../../core/services/visible_run_wire.py#L18) |
 | function | `round_start` | `(run_id, round_key, index)` | Runtime-ejet fødsel af en runde (se `visible_round_identity`). | [src](../../../core/services/visible_run_wire.py#L33) |
-| function | `explicit_answer_stream` | `(function)` | Turn the model's marker into one boundary event for every channel. | [src](../../../core/services/visible_run_wire.py#L43) |
+| function | `_flyt_release` | `(source_text, parts, releases)` | ``flade_release`` omregnet til den tekst der faktisk sendes videre, eller ``None`` hvis det ikke kan gøres sikkert. | [src](../../../core/services/visible_run_wire.py#L43) |
+| function | `explicit_answer_stream` | `(function)` | Turn the model's marker into one boundary event for every channel. | [src](../../../core/services/visible_run_wire.py#L75) |
 
 ## `core/services/visible_runs.py`
 

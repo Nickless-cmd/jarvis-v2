@@ -70,3 +70,38 @@ async def test_partial_declaration_never_reuses_surface_offsets_for_changed_text
     actual = [json.loads(chunk.split('data: ')[1]) async for chunk in source() if chunk.startswith('event: delta\n')]
     assert ''.join(part['delta'] for part in actual).strip() == 'Svar'
     assert all('flade_release' not in part for part in actual)
+
+
+async def _release_efter_wire(delta: str, release: list[dict]):
+    @explicit_answer_stream
+    async def source():
+        yield _sse('delta', {'run_id': 'r', 'delta': delta, 'flade_release': release})
+        yield _sse('done', {'run_id': 'r'})
+    return [json.loads(c.split('data: ')[1]) async for c in source() if c.startswith('event: delta\n')]
+
+
+FENCE = '```jarvis-ui\n{"title": "T", "type": "choices", "options": []}\n```'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('foran', ['', '\nJeg kalder.\n\n'])
+async def test_release_flyttes_naar_kun_svarmarkoeren_fjernes(foran):
+    """Modellen lægger [[jarvis:answer]] i SAMME delta som fladen: releasen må ikke tabes, offsets flyttes og peger på præcis fladen."""
+    kilde = ANSWER_MARKER + foran + FENCE
+    start = kilde.index('```jarvis-ui')
+    actual = await _release_efter_wire(kilde, [{'surface_id': 's', 'revision': 1, 'start': start, 'end': start + len(FENCE)}])
+    assert len(actual) == 1
+    r = actual[0]['flade_release'][0]
+    assert actual[0]['delta'][r['start']:r['end']] == FENCE
+    assert (r['surface_id'], r['revision']) == ('s', 1)
+
+
+@pytest.mark.asyncio
+async def test_release_peger_aldrig_forkert_naar_markoeren_ligger_i_fladen():
+    """En markør inde i en indhegnet flade er ikke en grænse og bliver stående; releasen må enten beholdes med offsets der stadig rammer
+    fladens egen tekst, eller droppes — aldrig pege på forkert tekst."""
+    kilde = FENCE[:20] + ANSWER_MARKER + FENCE[20:]
+    actual = await _release_efter_wire(kilde, [{'surface_id': 's', 'revision': 1, 'start': 0, 'end': len(kilde)}])
+    for p in actual:
+        for r in p.get('flade_release', []):
+            assert p['delta'][r['start']:r['end']] == kilde[0:len(kilde)][: r['end'] - r['start']]

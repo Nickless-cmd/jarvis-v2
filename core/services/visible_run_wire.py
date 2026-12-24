@@ -40,6 +40,38 @@ def round_start(run_id: str, round_key: str, index: int) -> str:
     return _sse("round_start", {"run_id": run_id, "round_key": round_key, "round_index": int(index)})
 
 
+def _flyt_release(source_text: str, parts, releases):
+    """``flade_release`` omregnet til den tekst der faktisk sendes videre, eller ``None`` hvis det ikke kan gøres sikkert.
+
+    Uændret tekst (én ``text``-del, evt. foran en ``answer_start``) → uændrede offsets. Er KUN svarmarkøren fjernet, flyttes hvert offset med
+    de markørtegn der ligger foran det; ligger en markør inde i en flade (eller er teksten ændret på anden vis) → ``None`` (releasen droppes).
+    """
+    from core.services.code_answer_boundary import ANSWER_MARKER
+    if sum(1 for k, _ in parts if k == 'text') != 1:
+        return None                                           # flere tekstdele: offsets kan ikke knyttes til én ramme
+    udsendt = ''.join(v for k, v in parts if k == 'text')
+    if udsendt == source_text:
+        return releases
+    if udsendt != source_text.replace(ANSWER_MARKER, ''):
+        return None
+    marker_pos = []
+    i = source_text.find(ANSWER_MARKER)
+    while i != -1:
+        marker_pos.append(i)
+        i = source_text.find(ANSWER_MARKER, i + len(ANSWER_MARKER))
+    ud = []
+    for r in releases:
+        try:
+            start, slut = int(r['start']), int(r['end'])
+        except Exception:  # noqa: BLE001
+            return None
+        if any(start < m + len(ANSWER_MARKER) and m < slut for m in marker_pos):
+            return None                                   # markøren ligger inde i fladen
+        flyt = sum(len(ANSWER_MARKER) for m in marker_pos if m + len(ANSWER_MARKER) <= start)
+        ud.append({**r, 'start': start - flyt, 'end': slut - flyt})
+    return ud
+
+
 def explicit_answer_stream(function):
     """Turn the model's marker into one boundary event for every channel.
 
@@ -78,15 +110,18 @@ def explicit_answer_stream(function):
                     before = scanner.rejected
                     source_text = str(payload.get("delta") or "")
                     parts = scanner.feed(source_text)
-                    if 'flade_release' in payload and (
-                        len(parts) != 1 or parts[0] != ('text', source_text)
-                    ):
-                        # Offsets belong to the exact source frame, not text
-                        # buffered or rewritten by the declaration scanner.
-                        from core.services import flade_release_trace as _rt
-                        _rt.noter_fjernet(run_id, 'wire', pending_foer=False, pending_efter=bool(getattr(scanner, 'pending', False)),
-                                          dele=len(parts), uaendret=(len(parts) == 1 and parts[0] == ('text', source_text)))
-                        payload = {key: value for key, value in payload.items() if key != 'flade_release'}
+                    if 'flade_release' in payload:
+                        # Offsets belong to the exact source frame. Fjernes KUN svarmarkøren (``[[jarvis:answer]]``, som modellen lægger i samme delta
+                        # som fladen) flyttes de med; enhver anden ændring (buffering, omskrevet tekst, markør delt over deltaer) mister proveniensen.
+                        # MAALT 24/12-2026: den gamle regel droppede releasen i HVER tur hvor markøren og fladen kom i samme delta (release-fjernet sted=wire).
+                        flyttet = _flyt_release(source_text, parts, payload['flade_release'])
+                        if flyttet is None:
+                            from core.services import flade_release_trace as _rt
+                            _rt.noter_fjernet(run_id, 'wire', pending_foer=False, pending_efter=bool(getattr(scanner, 'pending', False)),
+                                              dele=len(parts), uaendret=False)
+                            payload = {key: value for key, value in payload.items() if key != 'flade_release'}
+                        elif flyttet != payload['flade_release']:
+                            payload = {**payload, 'flade_release': flyttet}
                     for part in encode(parts, payload):
                         yield part
                     if scanner.rejected > before:

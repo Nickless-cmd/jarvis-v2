@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_active_recovery.py`
+_One bounded, client-reported degradation at an active run checkpoint._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RenderFeedback` | `` | De tre tilstande, holdt adskilt for ét aktivt run. | [src](../../../core/services/flade_active_recovery.py#L40) |
+| function | `_feedback` | `(turn)` | — | [src](../../../core/services/flade_active_recovery.py#L51) |
+| function | `_scope` | `(run)` | — | [src](../../../core/services/flade_active_recovery.py#L63) |
+| function | `observed_render_failure` | `(run, turn)` | Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning. | [src](../../../core/services/flade_active_recovery.py#L72) |
+| function | `_feedback_text` | `(surface_id, revision)` | — | [src](../../../core/services/flade_active_recovery.py#L93) |
+| function | `begin_render_correction` | `(run, turn)` | Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback. | [src](../../../core/services/flade_active_recovery.py#L108) |
+| function | `observed_render_confirmation` | `(run, turn, *, surface_ids=…)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L128) |
+| function | `observed_render_outcomes` | `(run, turn)` | Læs per-flade udfald (positiv/fejl) uden at forbruge noget. | [src](../../../core/services/flade_active_recovery.py#L144) |
+| function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L163) |
+| function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L170) |
+| function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L195) |
+| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L218) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L233) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L257) |
+
 ## `core/services/flade_adoption.py`
 _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
 
@@ -492,28 +512,4 @@ _Måling: honorerer providerne `tool_choice="required"`?_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `note_forced_round` | `(*, run_id, provider, model, round_index, finish_reason, tool_calls, text_chars, reasoning_chars, tools_advertised, thinking_disabled)` | Registrér udfaldet af én runde kørt med ``tool_choice="required"``. | [src](../../../core/services/forced_tool_choice_probe.py#L50) |
-
-## `core/services/forgetting_curve.py`
-_Forgetting Curve — det jeg bliver ved at se, bliver. Resten falmer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `emne_for` | `(source)` | Emne-noeglen er KILDEN, ikke teksten. | [src](../../../core/services/forgetting_curve.py#L81) |
-| function | `_ts` | `(iso)` | ISO-tidsstempel -> epoch-sekunder. None naar det ikke kan laeses. | [src](../../../core/services/forgetting_curve.py#L99) |
-| function | `_emne_poster_indenfor` | `(reg, emne, nu_ts)` | (tidsstempel, noegle) for poster med SAMME emne inden for vinduet. | [src](../../../core/services/forgetting_curve.py#L110) |
-| function | `_load` | `()` | — | [src](../../../core/services/forgetting_curve.py#L131) |
-| function | `_save` | `(reg)` | — | [src](../../../core/services/forgetting_curve.py#L141) |
-| function | `noegle_for` | `(focus, summary)` | Stabil identitet for et erindrings-udtraek. Udtraek baerer intet id. | [src](../../../core/services/forgetting_curve.py#L149) |
-| function | `_normaliser` | `(preview)` | Sammenligningsform: smaa bogstaver, ingen tegnsaetning, eet mellemrum. | [src](../../../core/services/forgetting_curve.py#L173) |
-| function | `_uden_praefiks` | `(preview)` | Fjern `focus`-praefikset («tankestroem: …») fra en `content_preview`. | [src](../../../core/services/forgetting_curve.py#L186) |
-| function | `_find_dublet` | `(reg, tekst)` | Noeglen paa en post med SAMME normaliserede indhold, hvis nogen. | [src](../../../core/services/forgetting_curve.py#L199) |
-| function | `register_memory` | `(*, memory_key, content_preview=…, initial_decay=…, source=…)` | Register a memory for decay tracking. | [src](../../../core/services/forgetting_curve.py#L247) |
-| function | `reinforce_memory` | `(memory_key)` | Reinforce a memory — reset decay, increment reinforcement count. | [src](../../../core/services/forgetting_curve.py#L303) |
-| function | `apply_decay_tick` | `(decay_increment=…)` | Apply one decay tick to all registered memories. | [src](../../../core/services/forgetting_curve.py#L315) |
-| function | `get_active_memories` | `()` | Return memories with decay < 0.9 (still active). | [src](../../../core/services/forgetting_curve.py#L355) |
-| function | `get_faded_memories` | `()` | Return memories with decay >= 0.9 (faded but archived). | [src](../../../core/services/forgetting_curve.py#L364) |
-| function | `_is_carried` | `(payload)` | Baerer denne post indhold om mig/relationen — eller er den telemetri? | [src](../../../core/services/forgetting_curve.py#L400) |
-| function | `carried_integrity` | `()` | Hvor meget af det baarne er stadig intakt — laest af laengslen. | [src](../../../core/services/forgetting_curve.py#L406) |
-| function | `build_forgetting_curve_surface` | `()` | — | [src](../../../core/services/forgetting_curve.py#L470) |
-| function | `tick` | `(_seconds=…)` | Hjerteslags-krog: se hvad der ER i sind nu, og lad resten falme. | [src](../../../core/services/forgetting_curve.py#L492) |
 

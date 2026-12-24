@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23182 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23184 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -44,37 +44,37 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23182 functions/
 - [`core.services.07`](core.services.07.md) — `central_lexicon` … `central_self_state`
 - [`core.services.08`](core.services.08.md) — `central_sentinel` … `chat_session_owner_migration`
 - [`core.services.09`](core.services.09.md) — `chat_session_private_metadata` … `cluster_daemon_families`
-- [`core.services.10`](core.services.10.md) — `cluster_family_scheduler` … `continuity_kernel`
-- [`core.services.11`](core.services.11.md) — `contract_evolution` … `daemon_manager`
-- [`core.services.12`](core.services.12.md) — `daemon_memory_safeguard` … `development_narrative_daemon`
-- [`core.services.13`](core.services.13.md) — `development_ritual` … `dream_hypothesis_judge`
-- [`core.services.14`](core.services.14.md) — `dream_hypothesis_signal_tracking` … `event_gate`
-- [`core.services.15`](core.services.15.md) — `event_trigger_shadow` … `flade_active_recovery`
-- [`core.services.16`](core.services.16.md) — `flade_adoption` … `forgetting_curve`
-- [`core.services.17`](core.services.17.md) — `forgetting_engine` … `ground_truth_registry`
-- [`core.services.18`](core.services.18.md) — `grounded_capability_followup` … `idle_thinking`
-- [`core.services.19`](core.services.19.md) — `import_head_guard` … `inner_voice_shadow`
-- [`core.services.20`](core.services.20.md) — `integration_authorization` … `lessons`
-- [`core.services.21`](core.services.21.md) — `life_milestones` … `memory_emotional_context`
-- [`core.services.22`](core.services.22.md) — `memory_graph` … `mortality_awareness`
-- [`core.services.23`](core.services.23.md) — `multi_signal_retrieval` … `nexus_ops_tests`
-- [`core.services.24`](core.services.24.md) — `nexus_ops_workspace` … `outcome_learning`
-- [`core.services.25`](core.services.25.md) — `outcome_payload_trim` … `private_initiative_tension_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `private_inner_interplay_signal_tracking` … `prompt_dynamic_tail_layout`
-- [`core.services.27`](core.services.27.md) — `prompt_evolution` … `ptc_dispatch`
-- [`core.services.28`](core.services.28.md) — `ptc_run_code` … `regulation_homeostasis_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `relation_continuity_signal_tracking` … `routine_booking`
-- [`core.services.30`](core.services.30.md) — `routine_booking_repair` … `run_message_provenance`
-- [`core.services.31`](core.services.31.md) — `run_stream_locator` … `security_guard`
-- [`core.services.32`](core.services.32.md) — `seed_system` … `sensory_archive`
-- [`core.services.33`](core.services.33.md) — `sensory_perception_bridge` … `side_task_resolution`
-- [`core.services.34`](core.services.34.md) — `side_task_tools` … `stream_sentinel`
-- [`core.services.35`](core.services.35.md) — `stream_settlement` … `thought_stream_daemon`
-- [`core.services.36`](core.services.36.md) — `thought_thread` … `turn_trace`
-- [`core.services.37`](core.services.37.md) — `ui_catalog_version` … `visible_first_pass_results`
-- [`core.services.38`](core.services.38.md) — `visible_first_pass_text` … `visible_run_segment_exit`
-- [`core.services.39`](core.services.39.md) — `visible_run_segment_settlement` … `voice_daemon`
-- [`core.services.40`](core.services.40.md) — `wake_gateway` … `world_model_signal_tracking`
+- [`core.services.10`](core.services.10.md) — `cluster_family_scheduler` … `continuity`
+- [`core.services.11`](core.services.11.md) — `continuity_kernel` … `daemon_llm`
+- [`core.services.12`](core.services.12.md) — `daemon_manager` … `development_focus_tracking`
+- [`core.services.13`](core.services.13.md) — `development_narrative_daemon` … `dream_hypothesis_generator`
+- [`core.services.14`](core.services.14.md) — `dream_hypothesis_judge` … `error_healers`
+- [`core.services.15`](core.services.15.md) — `event_gate` … `flade_action_receipt`
+- [`core.services.16`](core.services.16.md) — `flade_active_recovery` … `forced_tool_choice_probe`
+- [`core.services.17`](core.services.17.md) — `forgetting_curve` … `gratitude_tracker`
+- [`core.services.18`](core.services.18.md) — `ground_truth_registry` … `idle_consolidation`
+- [`core.services.19`](core.services.19.md) — `idle_thinking` … `inner_voice_notifier`
+- [`core.services.20`](core.services.20.md) — `inner_voice_shadow` … `legacy_html_egress`
+- [`core.services.21`](core.services.21.md) — `lessons` … `memory_density`
+- [`core.services.22`](core.services.22.md) — `memory_emotional_context` … `mood_regulator_subscriber`
+- [`core.services.23`](core.services.23.md) — `mortality_awareness` … `nexus_ops_task_shared`
+- [`core.services.24`](core.services.24.md) — `nexus_ops_tests` … `outbound_nudges`
+- [`core.services.25`](core.services.25.md) — `outcome_learning` … `priors_feedback`
+- [`core.services.26`](core.services.26.md) — `private_initiative_tension_signal_tracking` … `prompt_dump`
+- [`core.services.27`](core.services.27.md) — `prompt_dynamic_tail_layout` … `ptc_bridge`
+- [`core.services.28`](core.services.28.md) — `ptc_dispatch` … `regret_engine`
+- [`core.services.29`](core.services.29.md) — `regulation_homeostasis_signal_tracking` … `routine_authorization`
+- [`core.services.30`](core.services.30.md) — `routine_booking` … `run_guard`
+- [`core.services.31`](core.services.31.md) — `run_message_provenance` … `secret_redaction`
+- [`core.services.32`](core.services.32.md) — `security_guard` … `semantic_vector_index`
+- [`core.services.33`](core.services.33.md) — `sensory_archive` … `side_task_lifecycle`
+- [`core.services.34`](core.services.34.md) — `side_task_resolution` … `stream_progress`
+- [`core.services.35`](core.services.35.md) — `stream_sentinel` … `thought_leak_guard`
+- [`core.services.36`](core.services.36.md) — `thought_stream_daemon` … `turn_tail_timing`
+- [`core.services.37`](core.services.37.md) — `turn_trace` … `visible_first_pass_pump`
+- [`core.services.38`](core.services.38.md) — `visible_first_pass_results` … `visible_run_round_separator`
+- [`core.services.39`](core.services.39.md) — `visible_run_segment_exit` … `voice_curator`
+- [`core.services.40`](core.services.40.md) — `voice_daemon` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`

@@ -342,6 +342,10 @@ def resolve_context(
     selected: list[Candidate] = []
     used = 0
     for c in ordered[:MAX_CANDIDATES]:
+        # Kun kandidater over abstentionstærsklen er "relevansvalgte spor" (L2 §4):
+        # en milepæl uden semantisk overlap bar kun proveniens og skal ikke med.
+        if c.score < ABSTAIN_THRESHOLD:
+            continue
         body = f"{c.title} {c.text}".strip()
         est = max(1, len(body) // 4)
         if used + est > budget:
@@ -368,11 +372,8 @@ def resolve_context(
     )
 
 
-def build_context_resolution_section(user_message: str, session_id: str = "") -> str:
-    """Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer."""
-    if not contextual_resolution_enabled():
-        return ""
-    res = resolve_context(user_message, session_id=session_id)
+def format_resolution(res: Resolution) -> str:
+    """Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3)."""
     if res.abstain or not res.candidates:
         return ""
     lines = ["[KONTEKST-RESOLUTION — relevansvalgte spor, ikke en komplet liste]"]
@@ -384,3 +385,10 @@ def build_context_resolution_section(user_message: str, session_id: str = "") ->
             line += f" — {c.text[:120]}"
         lines.append(line)
     return "\n".join(lines)
+
+
+def build_context_resolution_section(user_message: str, session_id: str = "") -> str:
+    """Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer."""
+    if not contextual_resolution_enabled():
+        return ""
+    return format_resolution(resolve_context(user_message, session_id=session_id))

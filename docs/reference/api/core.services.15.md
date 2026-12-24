@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/event_gate.py`
+_Shared non-LLM event-gate for generative daemons (Fase 2 Lag 5/7)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `event_driven_enabled` | `()` | True when the event-driven-daemons mode is switched on in runtime-state. | [src](../../../core/services/event_gate.py#L31) |
+| function | `_resolve_min_delta` | `(default)` | Runtime-tunable threshold. Falls back to ``default`` when unset/broken. | [src](../../../core/services/event_gate.py#L44) |
+| function | `should_generative_fire` | `(daemon_name, signals, *, min_delta=…, now=…)` | Decide whether ``daemon_name``'s LLM should fire this tick. | [src](../../../core/services/event_gate.py#L58) |
+
 ## `core/services/event_trigger_shadow.py`
 _core/services/event_trigger_shadow.py_
 
@@ -634,24 +643,4 @@ _Durable at-most-once admission for deferred surface tool calls._
 | function | `_settle_mirror` | `(conn, principal, workspace, conversation, action_id, outcome)` | Settle this member; settle its legacy slot once no member is unresolved. | [src](../../../core/services/flade_action_receipt.py#L316) |
 | function | `revision` | `(principal, workspace, conversation, prefix)` | Number of settled dispatches for one server-derived action. | [src](../../../core/services/flade_action_receipt.py#L343) |
 | function | `finish` | `(principal, workspace, conversation, action_id, outcome)` | — | [src](../../../core/services/flade_action_receipt.py#L361) |
-
-## `core/services/flade_active_recovery.py`
-_One bounded, client-reported degradation at an active run checkpoint._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RenderFeedback` | `` | De tre tilstande, holdt adskilt for ét aktivt run. | [src](../../../core/services/flade_active_recovery.py#L40) |
-| function | `_feedback` | `(turn)` | — | [src](../../../core/services/flade_active_recovery.py#L51) |
-| function | `_scope` | `(run)` | — | [src](../../../core/services/flade_active_recovery.py#L63) |
-| function | `observed_render_failure` | `(run, turn)` | Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning. | [src](../../../core/services/flade_active_recovery.py#L72) |
-| function | `_feedback_text` | `(surface_id, revision)` | — | [src](../../../core/services/flade_active_recovery.py#L93) |
-| function | `begin_render_correction` | `(run, turn)` | Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback. | [src](../../../core/services/flade_active_recovery.py#L108) |
-| function | `observed_render_confirmation` | `(run, turn, *, surface_ids=…)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L128) |
-| function | `observed_render_outcomes` | `(run, turn)` | Læs per-flade udfald (positiv/fejl) uden at forbruge noget. | [src](../../../core/services/flade_active_recovery.py#L144) |
-| function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L163) |
-| function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L170) |
-| function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L195) |
-| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L218) |
-| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L233) |
-| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L257) |
 

@@ -27,6 +27,9 @@ PROTECTED_SECTION_NAMES: tuple[str, ...] = (
     # PARALLEL EXECUTION) bor i workflow-kontrakten. Den ligger i halen, og
     # lean-transformen på runde >=2 må ikke fjerne den.
     "workflow contract",
+    # 24/12-2026: Contextual Resolution — chat-lanens kontrakt og relevansvalgte
+    # spor (P3, L2 §5). Lean-transformen på runde >=2 må ikke fjerne relationerne.
+    "chat mode context contract",
 )
 
 # Rigeligt til samtidige runs; ældste indhold ryger først.

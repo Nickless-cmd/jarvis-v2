@@ -3366,8 +3366,8 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("undren", _e)
     try:
-        from core.services.contextual_resolution import build_context_resolution_section
-        _cr_text = build_context_resolution_section(user_message, session_id)
+        from core.services.contextual_resolution_chat import build_chat_mode_contract_section
+        _cr_text = build_chat_mode_contract_section(user_message, session_id)
         if _cr_text:
             _dyn_memory_recall.append(_cr_text)
             derived_inputs.append("contextual resolution (user-msg tail)")

@@ -218,6 +218,23 @@ _PATH_KEYS = (
     "DirectoryPath", "pattern", "Pattern", "Query", "SearchDirectory",
 )
 _RUNNER_WRAPPERS = frozenset({"uv", "poetry", "pipenv", "conda", "env", "time", "nice"})
+#: Præfiks-kommandoer der blot kører den næste kommando (``timeout 120 pytest``).
+#: Uden dem blev en testkørsel under ``timeout`` ikke set som en testkørsel, og
+#: dommen meldte ``no_tests`` for et grønt run.
+#: ``command`` og ``exec`` er bevidst ikke med: ``command -v pytest`` er et opslag,
+#: ikke en testkørsel — flag-strippingen gjorde den til et falsk test-kald.
+_PREFIX_WRAPPERS = frozenset({
+    "timeout", "nohup", "sudo", "stdbuf", "setsid", "ionice", "xvfb-run",
+})
+
+
+def _strip_prefix_wrappers(seg: list[str]) -> list[str]:
+    while seg and os.path.basename(seg[0]) in _PREFIX_WRAPPERS:
+        seg = seg[1:]
+        while seg and (seg[0].startswith("-") or re.fullmatch(r"\d+(\.\d+)?[smhd]?", seg[0])
+                       or _is_assignment(seg[0])):
+            seg = seg[1:]
+    return seg
 _TEST_PREFIXES = (
     ("npm", "test"), ("npm", "run", "test"), ("yarn", "test"), ("pnpm", "test"),
     ("cargo", "test"), ("go", "test"), ("make", "test"),
@@ -240,6 +257,9 @@ def _is_assignment(token: str) -> bool:
 
 def _segment_runs_tests(seg: list[str]) -> bool:
     seg = [t for t in seg]
+    while seg and _is_assignment(seg[0]):
+        seg = seg[1:]
+    seg = _strip_prefix_wrappers(seg)
     while seg and _is_assignment(seg[0]):
         seg = seg[1:]
     if not seg:

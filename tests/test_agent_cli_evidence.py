@@ -61,3 +61,32 @@ def test_r13_command_reads_files_krediterer_aldrig_en_linje_med_skrivning(komman
     """``command_reads_files`` kan kaldes uden om ``classify_command``/``_has_write``."""
     from core.services.agent_cli_evidence import command_reads_files
     assert command_reads_files(kommando) is False
+
+
+def test_pytest_noconftest_under_prefix_wrappers_counts_as_test_run():
+    from core.services.agent_cli_evidence import command_runs_tests
+
+    for cmd in (
+        "pytest tests/test_radar_catalog_verify.py --noconftest -q",
+        "cd /w && python3 -m pytest tests/test_radar_catalog_verify.py --noconftest -q 2>&1 | tail -5",
+        "cd /w && timeout 120 python3 -m pytest tests/t.py --noconftest -q",
+        "timeout -k 5 60s pytest tests/t.py --noconftest -q",
+        "nohup pytest tests/t.py --noconftest -q",
+        "PYTHONPATH=. timeout 60 .venv/bin/pytest tests/t.py --noconftest -q",
+    ):
+        assert command_runs_tests(cmd), cmd
+    assert not command_runs_tests("timeout 5 echo pytest --noconftest")
+    # ``command -v pytest`` er et opslag, ikke en testkørsel.
+    assert not command_runs_tests("command -v pytest")
+
+
+def test_noconftest_green_run_gives_overall_green_not_no_tests():
+    from core.services.agent_cli_backend import _test_udfald
+    from core.services.delivery_verdict import assess_test_state
+
+    uses = [{"id": "t1", "name": "Bash", "input": {
+        "command": "cd /w && timeout 120 python3 -m pytest tests/test_radar_catalog_verify.py --noconftest -q"}}]
+    results = [{"tool_use_id": "t1", "is_error": False, "content": "9 passed in 0.31s"}]
+    calls = _test_udfald(uses, results)
+    assert len(calls) == 1 and calls[0]["outcome"] == "ok"
+    assert assess_test_state(calls)["overall"] == "green"

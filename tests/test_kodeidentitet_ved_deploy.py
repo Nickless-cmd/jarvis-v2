@@ -41,7 +41,7 @@ def test_health_eksponerer_boot_commit(monkeypatch):
     assert r.commit_full == "a" * 40 and r.commit == "a" * 7
 
 
-def _kør(tmp_path, reported, reported_rt="samme"):
+def _kør(tmp_path, reported, reported_rt="samme", historik=None):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     _git(repo, "init", "-q")
@@ -68,7 +68,7 @@ def _kør(tmp_path, reported, reported_rt="samme"):
     srv = _server(reported)
     srv_rt = _server(reported if reported_rt == "samme" else reported_rt)
     log = tmp_path / "deploy.log"
-    env = {**os.environ, "REPO": str(repo), "LOG": str(log), "PY": "python3",
+    env = {**os.environ, "REPO": str(repo), "LOG": str(log), "PY": "python3", "HISTORIK": str(historik or tmp_path / "historik.log"),
            "PATH": f"{bin_}:{os.environ['PATH']}",
            "HEALTH_URL": f"http://127.0.0.1:{srv.server_port}/health",
            "RUNTIME_HEALTH_URL": f"http://127.0.0.1:{srv_rt.server_port}/health"}
@@ -148,3 +148,20 @@ def test_default_health_url_peger_paa_8080_ikke_80(tmp_path):
     curl_args = captured_url.read_text().strip()
     assert "http://127.0.0.1:8080/health" in curl_args and "http://127.0.0.1:8011/health" in curl_args   # BEGGE enheder måles
     assert ":80/health" not in curl_args
+
+
+def test_deploy_efterlader_varig_historik_med_start_og_slut(tmp_path):
+    """24/12-2026: «hvem genstartede api'et kl. 21:50?» kunne ikke besvares; nu har hvert deploy en START- og en SLUT-linje med
+    commit, bruger, terminal og slutstatus, og linjerne overlever det naeste deploy (append-only)."""
+    h = tmp_path / "historik.log"
+    (tmp_path / "a").mkdir()
+    rc, _ = _kør(tmp_path / "a", "head", historik=h)
+    hist = h.read_text().splitlines()
+    assert rc == 0 and len(hist) == 2
+    assert " START commit=" in hist[0] and "bruger=" in hist[0] and "tty=" in hist[0] and "forælder=" in hist[0]
+    assert " SLUT rc=0 commit=" in hist[1]
+    # fejlet deploy (forkert kodeidentitet, rc 3) logges ogsaa, og den gamle historik bevares
+    (tmp_path / "b").mkdir()
+    rc2, _ = _kør(tmp_path / "b", "b" * 40, historik=h)
+    hist2 = h.read_text().splitlines()
+    assert rc2 == 3 and hist2[:2] == hist and len(hist2) == 4 and " SLUT rc=3 " in hist2[3]

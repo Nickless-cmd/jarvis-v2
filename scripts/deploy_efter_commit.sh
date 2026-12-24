@@ -49,6 +49,19 @@ COMMIT_FULL=$(git -C "$REPO" rev-parse HEAD)
 COMMIT_EPOCH=$(git -C "$REPO" show -s --format=%ct HEAD)
 echo "$(date -Is) START — $COMMIT_SHORT, venter paa idle (defer)" >> "$LOG"
 
+# Varig historik (24/12-2026). $LOG overskrives ved hvert deploy og ligger paa tmpfs, saa «hvem genstartede api'et kl.
+# 21:50?» kunne ikke besvares bagefter: sudo-loggen viste kun `bs` paa pts/4. Her gemmes hvert deploy med commit, bruger,
+# terminal og foraelder-proces, og slutstatus (exit-kode) — append-only, aldrig overskrevet.
+HISTORIK="${HISTORIK:-$HOME/.jarvis-v2/logs/deploy-historik.log}"
+_historik() {
+  local t; t=$(tty 2>/dev/null) || t="ingen"   # `tty` skriver «not a tty» paa stdout uden terminal
+  mkdir -p "$(dirname "$HISTORIK")" 2>/dev/null
+  printf '%s %s commit=%s bruger=%s tty=%s forælder=%s\n' "$(date -Is)" "$1" "$COMMIT_SHORT" "$(id -un)" \
+    "$t" "$(ps -o comm= -p "$PPID" 2>/dev/null | tr -d ' ')" >> "$HISTORIK" 2>/dev/null || true
+}
+trap '_historik "SLUT rc=$?"' EXIT
+_historik START
+
 # Trin 1: DEFER. Dette er husets egen mekanisme — ikke en drain jeg selv har
 # opfundet. Tomt run-id betyder «vent paa at INTET lever», hvilket er praecis
 # hvad en genstart kraever: den draeber alle koersler, ikke kun min.

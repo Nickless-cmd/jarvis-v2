@@ -237,6 +237,13 @@ def _adopt_dedicated_session(
     with connect() as conn:
         if row is None:
             now = datetime.now(UTC).isoformat()
+            from core.services import session_owner as _so
+            try:
+                kanonisk_ok = _so.kanonisk_session_ejer(owner) == owner   # invariant: kanonisk ejer ved persistens
+            except _so.SessionEjerAfvist:
+                kanonisk_ok = False
+            if not kanonisk_ok:
+                return False, "dedicated_session_owner_not_canonical", None
             label = encrypt_session_text(
                 title, sid, user_id=owner, workspace_name=origin_scope.workspace,
             )

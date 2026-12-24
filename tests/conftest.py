@@ -1874,3 +1874,14 @@ def _reset_post_run_vagt():
     _tom()
     yield
     _tom()
+
+
+@pytest.fixture(autouse=True)
+def _session_ejer_testtilstand(request, monkeypatch):
+    """Testmiljøet har intet brugerregister, og over 130 testfiler opretter sessioner med vilkårlige id'er (`owner`, `u1`, tomt).
+    Derfor gennemgår id'et UÆNDRET som standard. Invarianten selv (`core/services/session_owner.py`) prøves af tests der markeres
+    `@pytest.mark.strikt_session_ejer`; produktionskoden har ingen sådan omvej."""
+    if request.node.get_closest_marker("strikt_session_ejer"):
+        return
+    import core.services.session_owner as so
+    monkeypatch.setattr(so, "kanonisk_session_ejer", lambda raa, **kw: str(raa or "").strip())

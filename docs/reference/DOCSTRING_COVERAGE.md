@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12867/23133 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12868/23136 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12867/23133 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8801 | 15906 | 55% |
+| `core.services` | 8802 | 15909 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1151,7 +1151,7 @@ Generated from source. 12867/23133 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L902)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L906)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1353,13 +1353,13 @@ Generated from source. 12867/23133 functions/methods documented (55%). The list 
 - `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L22)
 - `core/services/discord_dm_attachments.py` :: `delete_session` (L191)
 - `core/services/discord_dm_attachments.py` :: `ingest` (L111)
-- `core/services/discord_dm_authority.py` :: `bind` (L136)
-- `core/services/discord_dm_authority.py` :: `bound_session` (L144)
+- `core/services/discord_dm_authority.py` :: `bind` (L139)
+- `core/services/discord_dm_authority.py` :: `bound_session` (L147)
 - `core/services/discord_dm_authority.py` :: `pilot_enabled` (L18)
-- `core/services/discord_dm_authority.py` :: `principal` (L154)
+- `core/services/discord_dm_authority.py` :: `principal` (L157)
 - `core/services/discord_dm_authority.py` :: `reserve_dm_session` (L105)
-- `core/services/discord_dm_authority.py` :: `reset` (L140)
-- `core/services/discord_dm_authority.py` :: `validate` (L169)
+- `core/services/discord_dm_authority.py` :: `reset` (L143)
+- `core/services/discord_dm_authority.py` :: `validate` (L172)
 - `core/services/discord_scoped_output.py` :: `begin` (L30)
 - `core/services/discord_scoped_output.py` :: `claim_terminal` (L54)
 - `core/services/discord_scoped_output.py` :: `current` (L48)
@@ -2164,9 +2164,9 @@ Generated from source. 12867/23133 functions/methods documented (55%). The list 
 - `core/services/routine_action_manifest_v2.py` :: `verify` (L122)
 - `core/services/routine_action_manifest_v2.py` :: `verify_schema` (L65)
 - `core/services/routine_action_prepare_v2.py` :: `prepare_archive` (L20)
-- `core/services/routine_attachment_authority.py` :: `bind` (L51)
-- `core/services/routine_attachment_authority.py` :: `bound_session` (L59)
-- `core/services/routine_attachment_authority.py` :: `reset` (L55)
+- `core/services/routine_attachment_authority.py` :: `bind` (L54)
+- `core/services/routine_attachment_authority.py` :: `bound_session` (L62)
+- `core/services/routine_attachment_authority.py` :: `reset` (L58)
 - `core/services/routine_authorization.py` :: `require_authorized` (L95)
 - `core/services/routine_booking.py` :: `discard_booking_commands` (L17)
 - `core/services/routine_booking.py` :: `prepare_booking_home` (L74)

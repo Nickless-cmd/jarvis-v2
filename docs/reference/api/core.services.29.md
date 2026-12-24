@@ -476,10 +476,10 @@ _Attachment authority derived from a fenced background routine run._
 |---|---|---|---|---|
 | function | `_claim` | `(conn, run_id, holder, generation)` | — | [src](../../../core/services/routine_attachment_authority.py#L10) |
 | function | `ensure_claimed_session` | `(run_id, holder, generation, title)` | Stamp only a newly created session using the owner from a live claim. | [src](../../../core/services/routine_attachment_authority.py#L24) |
-| function | `bind` | `(run_id, holder, generation, session_id)` | — | [src](../../../core/services/routine_attachment_authority.py#L51) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/routine_attachment_authority.py#L55) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/routine_attachment_authority.py#L59) |
-| function | `principal` | `()` | None means no routine binding; empty means a rejected routine binding. | [src](../../../core/services/routine_attachment_authority.py#L64) |
+| function | `bind` | `(run_id, holder, generation, session_id)` | — | [src](../../../core/services/routine_attachment_authority.py#L54) |
+| function | `reset` | `(token)` | — | [src](../../../core/services/routine_attachment_authority.py#L58) |
+| function | `bound_session` | `()` | — | [src](../../../core/services/routine_attachment_authority.py#L62) |
+| function | `principal` | `()` | None means no routine binding; empty means a rejected routine binding. | [src](../../../core/services/routine_attachment_authority.py#L67) |
 
 ## `core/services/routine_authorization.py`
 _The single authorization matrix for Routine records._
@@ -513,7 +513,7 @@ _Eksplicit autoriseret repair: bind en legacy-rutine til en eksakt session-home.
 | function | `_admission_verdict` | `(record, *, routine_id, owner)` | Kør den samme validator som ``evaluate_authority('routine', …)`` gør. | [src](../../../core/services/routine_booking_repair.py#L45) |
 | function | `repair_routine_home` | `(routine_id, *, owner_user_id, origin_session_id, wake_allowed=…, apply=…)` | Bind én legacy-rutine til sin ejers eksakte session. | [src](../../../core/services/routine_booking_repair.py#L76) |
 | function | `_adopt_dedicated_session` | `(routine_id, *, owner, origin_scope, apply)` | Gør rutinens egen session (``routine-<id>``) til en gyldig home for ejeren. | [src](../../../core/services/routine_booking_repair.py#L194) |
-| function | `rebind_routine_to_dedicated_home` | `(routine_id, *, owner_user_id, apply=…)` | Flyt en booket rutine fra ejerens session til sin EGEN session. | [src](../../../core/services/routine_booking_repair.py#L265) |
+| function | `rebind_routine_to_dedicated_home` | `(routine_id, *, owner_user_id, apply=…)` | Flyt en booket rutine fra ejerens session til sin EGEN session. | [src](../../../core/services/routine_booking_repair.py#L272) |
 
 ## `core/services/routine_change_card.py`
 _Producent for rutine create/edit-succeskort (acceptrække 01/03/04)._

@@ -19,7 +19,7 @@ def _system_silo_ejer(session_id: str) -> str:
         return ""
 
 
-def get_or_create_named_session(session_id: str, title: str) -> str:
+def get_or_create_named_session(session_id: str, title: str, ejer: str = "") -> str:
     """Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny).
 
     Bruges til deterministiske, roterende autonome sessioner (`auto-{origin}-{dato}`)
@@ -33,7 +33,16 @@ def get_or_create_named_session(session_id: str, title: str) -> str:
     # System-siloen stemples med den kanoniske ejer (23/12-2026). Uden stemplet
     # var `owner_user_id` tom, og `inbox_binding._session_scope` afviste den —
     # heartbeat-sessionen kunne ikke laese sin egen indbakke.
-    owner = _system_silo_ejer(session_id)
+    # rev. 24/12-2026: ejeren er en INVARIANT (`core/services/session_owner.py`). En system-silo stemples med den kanoniske ejer; alle andre
+    # navngivne sessioner (fx `routine-*`) MÅ kun oprettes med en eksplicit `ejer` fra kalderen. Før rettelsen fik alt der ikke var en
+    # silo tom ejer — 205 routine-sessioner fra november. Kan ejeren ikke afgøres, oprettes der INTET (højlydt), ikke en ejerløs række.
+    from core.services import session_owner as _so
+    try:
+        owner = _so.kanonisk_session_ejer(str(ejer or "").strip() or _system_silo_ejer(session_id), tillad_system=True)
+    except _so.SessionEjerAfvist as exc:
+        import logging
+        logging.getLogger(__name__).error("named session %s IKKE oprettet: %s", session_id, exc)
+        return session_id
     try:
         with facade.connect() as conn:
             _ensure_chat_session_workspace_columns(conn)

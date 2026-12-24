@@ -125,6 +125,9 @@ def reserve_dm_session(*, bot_id: str, channel_id: str, author_id: str) -> DMSes
         else:
             sid = 'chat-' + uuid4().hex
             now = datetime.now(UTC).isoformat()
+            from core.services import session_owner as _so
+            if _so.kanonisk_session_ejer(principal) != principal:   # invariant: kanonisk ejer ved persistens
+                raise ValueError('DM session owner is not canonical')
             conn.execute("INSERT INTO chat_sessions (session_id, title, created_at, updated_at, owner_user_id, kind, discord_dm_binding) VALUES (?, 'New chat', ?, ?, ?, 'chat', ?)", (sid, now, now, principal, tag))
         conn.commit()
     # Registry/identity is not in this transaction.  Recheck before granting.

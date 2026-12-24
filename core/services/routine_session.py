@@ -66,7 +66,7 @@ def ensure_routine_session(routine_id: str, *, title: str, owner_user_id: str = 
     if not navn.lower().startswith("rutine"):
         navn = f"Rutine · {navn}"
     try:
-        actual = get_or_create_named_session(sid, navn[:200])
+        actual = get_or_create_named_session(sid, navn[:200], owner_user_id)
         from core.runtime.db_core import connect
         with connect() as conn:
             exists = conn.execute('SELECT 1 FROM chat_sessions WHERE session_id=?', (actual,)).fetchone()
@@ -108,8 +108,12 @@ def create_routine_home(conn, *, routine_id: str, title: str, origin_scope,
     now = datetime.now(UTC).isoformat()
     label = encrypt_session_text(('Rutine · '+str(title))[:200], sid,
                                  user_id=origin_scope.owner_id, workspace_name=origin_scope.workspace)
+    from core.services import session_owner as _so
+    ejer = _so.kanonisk_session_ejer(origin_scope.owner_id)   # invariant: kanonisk ejer ved persistens
+    if ejer != origin_scope.owner_id:
+        raise RoutineForbidden('dedicated routine home owner is not canonical')
     conn.execute('INSERT INTO chat_sessions (session_id,title,created_at,updated_at,kind,owner_user_id,workspace_kind,workspace_root,title_origin) VALUES (?,?,?,?,?,?,?,?,?)',
-                 (sid,label,now,now,origin_scope.domain,origin_scope.owner_id,
+                 (sid,label,now,now,origin_scope.domain,ejer,
                   origin_scope.workspace_kind or None,origin_scope.workspace_root or None,'explicit'))
     home = conn.execute('SELECT owner_user_id,kind,archived,workspace_kind,workspace_root FROM chat_sessions WHERE session_id=?', (sid,)).fetchone()
     if (not home or home['archived'] or home['owner_user_id'] != origin_scope.owner_id

@@ -146,12 +146,16 @@ def chat_cancel_active(session_id: str) -> dict:
 def chat_create_session(request: ChatSessionCreateRequest) -> dict:
     """Opret en ny chat-session (valgfrit bundet til et code-mode workspace).
     Returnerer {session: ...}."""
-    ny = _chat.create_chat_session(
-        title=request.title,
-        workspace_kind=request.workspace_kind or None,
-        workspace_root=request.workspace_root or None,
-        kind=request.kind or "chat",
-    )
+    from core.services.session_owner import SessionEjerAfvist
+    try:
+        ny = _chat.create_chat_session(
+            title=request.title,
+            workspace_kind=request.workspace_kind or None,
+            workspace_root=request.workspace_root or None,
+            kind=request.kind or "chat",
+        )
+    except SessionEjerAfvist as exc:   # identiteten kan ikke afgøres som præcis én aktiv bruger: ingen ejerløs/forkert-ejet session
+        raise HTTPException(status_code=403, detail="Sessionen kan ikke oprettes: identiteten er ukendt eller tvetydig.") from exc
     # Tilladelses-arven (3/10-2026). Bjoern: «composer arver ikk permissions».
     # En ny samtale havde ingen vaerdi i `approval_mode`, saa serveren svarede
     # `ask` — og desks PermissionContext laeser netop serveren naar samtalen

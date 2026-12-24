@@ -36,6 +36,9 @@ def ensure_claimed_session(run_id: str, holder: str, generation: int, title: str
         owner, routine_id = _claim(conn, run_id, holder, generation)
         sid = routine_session_id(routine_id)
         now = datetime.now(UTC).isoformat()
+        from core.services import session_owner as _so
+        if _so.kanonisk_session_ejer(owner) != owner:   # invariant: kanonisk ejer ved persistens
+            raise ValueError('routine session owner is not canonical')
         conn.execute(
             'INSERT INTO chat_sessions (session_id, title, created_at, updated_at, owner_user_id) '
             'SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE session_id=?)',

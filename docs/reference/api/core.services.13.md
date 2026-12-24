@@ -173,13 +173,13 @@ _Server-owned identity and random-generation session binding for private DMs._
 | function | `_principal_for_author` | `(author_id, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L51) |
 | function | `_tag` | `(bot_id, channel_id, author_id, principal)` | — | [src](../../../core/services/discord_dm_authority.py#L98) |
 | function | `reserve_dm_session` | `(*, bot_id, channel_id, author_id)` | — | [src](../../../core/services/discord_dm_authority.py#L105) |
-| function | `bind` | `(session)` | — | [src](../../../core/services/discord_dm_authority.py#L136) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/discord_dm_authority.py#L140) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L144) |
-| function | `bound_identity` | `()` | Return the server-created binding, not a caller-supplied identity. | [src](../../../core/services/discord_dm_authority.py#L149) |
-| function | `principal` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L154) |
-| function | `validate` | `(value, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L169) |
-| function | `delete_owned_dm_session` | `(session_id, owner)` | Delete one scoped DM only while its canonical owner stamp still matches. | [src](../../../core/services/discord_dm_authority.py#L182) |
+| function | `bind` | `(session)` | — | [src](../../../core/services/discord_dm_authority.py#L139) |
+| function | `reset` | `(token)` | — | [src](../../../core/services/discord_dm_authority.py#L143) |
+| function | `bound_session` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L147) |
+| function | `bound_identity` | `()` | Return the server-created binding, not a caller-supplied identity. | [src](../../../core/services/discord_dm_authority.py#L152) |
+| function | `principal` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L157) |
+| function | `validate` | `(value, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L172) |
+| function | `delete_owned_dm_session` | `(session_id, owner)` | Delete one scoped DM only while its canonical owner stamp still matches. | [src](../../../core/services/discord_dm_authority.py#L185) |
 
 ## `core/services/discord_dm_preflight.py`
 _Read-only inventory; no result attests the required OS writer fence._

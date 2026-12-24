@@ -35,6 +35,8 @@ og falder tilbage til COMPLETED — turen er stadig afsluttet for brugeren.
 from __future__ import annotations
 
 import os
+import re
+import threading
 
 #: Kalibreret 23/12-2026: median-slutsvar 2377 tegn; de 9 korte ture i dag
 #: lå på 213–332 tegn. 400 fanger dem og lader normale svar være.
@@ -122,3 +124,55 @@ def record_premature_stop(
         )
     except Exception:  # incident-skrivning må ikke vælte turen den måler
         return None
+
+
+# ---- Skub: lad turen FORTSAETTE naar modellen lovede en handling og stoppede ---------------------------------------
+#
+# 24/12-2026: vagten ovenfor navngiver kun stoppet; Bjoern oplever det som «cutoffs» («Du stoppet igen!!», 19:08).
+# Et stop skubbes kun hvis svaret LOVER en naeste handling («Jeg gaar i koden nu. Foerst laeser jeg …») — et kort,
+# faerdigt svar («Faerdig — alt er pushet.») skal ikke tvinges til et vaerktoejskald. Hoejst MAX_SKUB pr. run.
+
+MAX_SKUB = 2
+
+_LOVER = re.compile(
+    r"\b(jeg\s+(vil|skal|gaar|går|laeser|læser|kigger|tjekker|starter|henter|undersoeger|undersøger|proever|prøver|"
+    r"retter|laver|bygger|koerer|kører)|lad\s+mig|foerst\b|først\b|naeste\b|næste\b|dernaest|dernæst)",
+    re.IGNORECASE,
+)
+_FAERDIG = re.compile(
+    r"\b(faerdig|færdig|gennemfoert|gennemført|pushet|deployet|committet|afsluttet|det\s+er\s+gjort|alt\s+er)\b",
+    re.IGNORECASE,
+)
+_skub_lock = threading.Lock()
+_skub_antal: dict[str, int] = {}
+_SKUB_HUKOMMELSE = 512
+
+
+def lover_naeste_handling(tekst: str) -> bool:
+    """Sand hvis svaret lover en handling og ikke melder noget faerdigt. Konservativ: tvivl giver falsk."""
+    t = " ".join(str(tekst or "").split())
+    return bool(t) and bool(_LOVER.search(t)) and not _FAERDIG.search(t)
+
+
+def naeste_skub(run_id: str, tekst: str) -> str:
+    """Noten til naeste runde, eller ``""`` (intet skub). Taeller pr. run, og loftet er MAX_SKUB. Self-safe."""
+    try:
+        rid = str(run_id or "")
+        if not rid or not lover_naeste_handling(tekst):
+            return ""
+        with _skub_lock:
+            n = _skub_antal.get(rid, 0)
+            if n >= MAX_SKUB:
+                return ""
+            if len(_skub_antal) >= _SKUB_HUKOMMELSE:
+                for k in list(_skub_antal)[: _SKUB_HUKOMMELSE // 2]:
+                    _skub_antal.pop(k, None)
+            _skub_antal[rid] = n + 1
+        uddrag = " ".join(str(tekst).split())[:160]
+        return (
+            "Runtime-note (ikke fra brugeren): din forrige runde sluttede uden et vaerktoejskald, men du havde lovet en "
+            f"naeste handling — «{uddrag}». Udfoer den nu med det naeste vaerktoejskald. Er du i virkeligheden faerdig, "
+            "saa skriv et fuldt svar der siger hvad der er gjort, og hvad der er tilbage."
+        )
+    except Exception:  # self-safe: et skub der fejler er bare intet skub
+        return ""

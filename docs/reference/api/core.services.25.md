@@ -426,9 +426,11 @@ _Premature-stop-vagt (23/12-2026) — modellen sluttede midt i arbejdet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `premature_stop_guard_enabled` | `()` | Default TRUE. Env `JARVIS_PREMATURE_STOP_GUARD` vinder; ellers | [src](../../../core/services/premature_stop_guard.py#L52) |
-| function | `er_premature_stop` | `(*, finish_reason, final_text, tool_calls_in_turn, is_last_round=…)` | True hvis turen stoppede midt i arbejdet uden at modellen bad om et værktøj. | [src](../../../core/services/premature_stop_guard.py#L70) |
-| function | `record_premature_stop` | `(*, run_id, session_id, provider=…, model=…, text=…, tool_calls_in_turn=…, round_index=…)` | Skriv incidenten til Centralen. Self-safe — fejl må aldrig vælte turen. | [src](../../../core/services/premature_stop_guard.py#L98) |
+| function | `premature_stop_guard_enabled` | `()` | Default TRUE. Env `JARVIS_PREMATURE_STOP_GUARD` vinder; ellers | [src](../../../core/services/premature_stop_guard.py#L54) |
+| function | `er_premature_stop` | `(*, finish_reason, final_text, tool_calls_in_turn, is_last_round=…)` | True hvis turen stoppede midt i arbejdet uden at modellen bad om et værktøj. | [src](../../../core/services/premature_stop_guard.py#L72) |
+| function | `record_premature_stop` | `(*, run_id, session_id, provider=…, model=…, text=…, tool_calls_in_turn=…, round_index=…)` | Skriv incidenten til Centralen. Self-safe — fejl må aldrig vælte turen. | [src](../../../core/services/premature_stop_guard.py#L100) |
+| function | `lover_naeste_handling` | `(tekst)` | Sand hvis svaret lover en handling og ikke melder noget faerdigt. Konservativ: tvivl giver falsk. | [src](../../../core/services/premature_stop_guard.py#L151) |
+| function | `naeste_skub` | `(run_id, tekst)` | Noten til naeste runde, eller ``""`` (intet skub). Taeller pr. run, og loftet er MAX_SKUB. Self-safe. | [src](../../../core/services/premature_stop_guard.py#L157) |
 
 ## `core/services/prepared_request.py`
 _`PreparedRequest` — det der skal til for at bygge NØJAGTIG samme anmodning igen._

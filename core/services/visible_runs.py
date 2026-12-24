@@ -4591,6 +4591,17 @@ async def _stream_visible_run(
                                 tool_calls_in_turn=_ps_kald,
                                 is_last_round=bool(_is_last_round),
                             ):
+                                from core.services.premature_stop_guard import naeste_skub as _ps_skub
+                                _ps_note = _ps_skub(str(run.run_id or ""), _ps_tekst)
+                                if _ps_note:  # modellen lovede en handling og stoppede: en runde mere (højst 2 pr. run)
+                                    record_premature_stop(
+                                        run_id=str(run.run_id or ""), session_id=str(run.session_id or ""),
+                                        provider=str(_active_provider or ""), model=str(_active_model or ""),
+                                        text=_ps_tekst, tool_calls_in_turn=_ps_kald, round_index=_agentic_round + 1)
+                                    _tur_hale.tilfoej_naeste(_ps_note)
+                                    _followup_exchanges.append(
+                                        _vf.ToolExchange(text=_exchange_text(), tool_calls=[], results=[]))
+                                    continue
                                 _agentic_loop_exit_reason = "premature-stop"
                                 record_premature_stop(
                                     run_id=str(run.run_id or ""),

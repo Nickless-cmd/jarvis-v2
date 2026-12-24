@@ -521,6 +521,15 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     except Exception:
         _att_json = None  # aldrig blokere en besked på en visnings-detalje
 
+    # Paste-proveniens (P1): server-skrevet blok i content_json for de referencer
+    # der faktisk findes i den indloggedes egen store. Rå tekst-markøren er ikke
+    # autoritativ — kun blokken er.
+    try:
+        from core.services.paste_provenance import merge_user_content_json
+        _att_json = merge_user_content_json(_att_json, request.message, user_id=_uid or "")
+    except Exception as exc:
+        logger.warning("paste-proveniens blev ikke skrevet: %s", exc)
+
     _user_msg = append_chat_message(
         session_id=session_id,
         role="user",

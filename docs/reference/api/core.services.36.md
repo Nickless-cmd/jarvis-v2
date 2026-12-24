@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/thread_inventory.py`
+_Trådinventar: hvilke tråde lever i processen, grupperet på navn — read-only, ingen adfærdsændring._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `gruppe` | `(navn)` | — | [src](../../../core/services/thread_inventory.py#L22) |
+| function | `inventar` | `(traade=…)` | Antal levende tråde pr. gruppe, størst først. | [src](../../../core/services/thread_inventory.py#L35) |
+| function | `run_thread_inventory_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: ét sample med totalen som skalar og de største grupper i meta. Self-safe. | [src](../../../core/services/thread_inventory.py#L41) |
+| function | `register_thread_inventory_producer` | `()` | Registrér som cadence-producer (~hvert 10. minut). Samme mekanisme som hardware_body. | [src](../../../core/services/thread_inventory.py#L60) |
+
 ## `core/services/tick_cache.py`
 _Tick-scoped in-memory cache — lives exactly one heartbeat tick._
 
@@ -584,16 +594,4 @@ _Klient-/katalogversion-handshake for UI-protokollen (acceptscenarie 90)._
 | function | `raw_header_for_request` | `(request)` | Læs rå ``X-Jarvis-UI-Catalog``-værdi fra et request-lignende objekt. | [src](../../../core/services/ui_catalog_version.py#L36) |
 | function | `mode_for_request` | `(request)` | — | [src](../../../core/services/ui_catalog_version.py#L49) |
 | function | `response_headers` | `(request)` | Server -> klient-halvdelen af handshaken. | [src](../../../core/services/ui_catalog_version.py#L57) |
-
-## `core/services/ui_panel_store.py`
-_Pending UI-panel-kald (spec §8.2, Fase 6 #3, opdateret 2026-06-16 med scope)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `request_panel` | `(panel, *, detail=…, scope=…, session_id=…, action=…)` | Tilføj en pending panel-forespørgsel. | [src](../../../core/services/ui_panel_store.py#L32) |
-| function | `list_pending` | `(*, session_id=…)` | Returnér alle pending requests (status='pending'), valgfrit filtreret på session. | [src](../../../core/services/ui_panel_store.py#L73) |
-| function | `ack_panel` | `(request_id)` | Markér en request som 'opened' (desk-appen har åbnet panelet). | [src](../../../core/services/ui_panel_store.py#L83) |
-| function | `get_request_status` | `(request_id)` | Nuværende status ('pending'/'opened') for en request, eller None hvis ukendt. | [src](../../../core/services/ui_panel_store.py#L94) |
-| function | `_load` | `()` | — | [src](../../../core/services/ui_panel_store.py#L103) |
-| function | `_save` | `(state)` | — | [src](../../../core/services/ui_panel_store.py#L114) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23166 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23169 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -59,22 +59,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23166 functions/
 - [`core.services.22`](core.services.22.md) — `memory_hierarchy` … `multi_signal_retrieval`
 - [`core.services.23`](core.services.23.md) — `my_projects` … `nexus_ops_workspace`
 - [`core.services.24`](core.services.24.md) — `nexus_peer_messaging` … `outcome_payload_trim`
-- [`core.services.25`](core.services.25.md) — `outcome_projector` … `private_inner_note_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `private_state_snapshot_tracking` … `prompt_evolution_runtime`
-- [`core.services.27`](core.services.27.md) — `prompt_feedback_tail` … `ptc_runtime`
-- [`core.services.28`](core.services.28.md) — `ptc_sdk` … `relation_creative_state_surface`
-- [`core.services.29`](core.services.29.md) — `relation_dynamics` … `routine_change_card`
-- [`core.services.30`](core.services.30.md) — `routine_classification` … `run_stream_proxy`
-- [`core.services.31`](core.services.31.md) — `run_stream_replay_store` … `selected_surface_ref`
-- [`core.services.32`](core.services.32.md) — `selective_attention` … `sensory_source`
-- [`core.services.33`](core.services.33.md) — `session_binding` … `side_tasks`
-- [`core.services.34`](core.services.34.md) — `signal_baseline` … `streaming_capability`
-- [`core.services.35`](core.services.35.md) — `structured_content_flag` … `thread_inventory`
-- [`core.services.36`](core.services.36.md) — `tick_cache` … `ui_panel_store`
-- [`core.services.37`](core.services.37.md) — `unconscious_modulation` … `visible_followup`
-- [`core.services.38`](core.services.38.md) — `visible_followup_adapter_utils` … `visible_run_steers`
-- [`core.services.39`](core.services.39.md) — `visible_run_terminal_recovery` … `wakeup_dispatcher`
-- [`core.services.40`](core.services.40.md) — `wakeup_staleness` … `world_model_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `outcome_projector` … `private_inner_interplay_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `private_inner_note_signal_tracking` … `prompt_evolution`
+- [`core.services.27`](core.services.27.md) — `prompt_evolution_runtime` … `ptc_run_code`
+- [`core.services.28`](core.services.28.md) — `ptc_runtime` … `relation_continuity_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `relation_creative_state_surface` … `routine_booking_repair`
+- [`core.services.30`](core.services.30.md) — `routine_change_card` … `run_stream_locator`
+- [`core.services.31`](core.services.31.md) — `run_stream_proxy` … `seed_system`
+- [`core.services.32`](core.services.32.md) — `selected_surface_ref` … `sensory_perception_bridge`
+- [`core.services.33`](core.services.33.md) — `sensory_source` … `side_task_tools`
+- [`core.services.34`](core.services.34.md) — `side_tasks` … `stream_settlement`
+- [`core.services.35`](core.services.35.md) — `streaming_capability` … `thought_thread`
+- [`core.services.36`](core.services.36.md) — `thread_inventory` … `ui_catalog_version`
+- [`core.services.37`](core.services.37.md) — `ui_panel_store` … `visible_first_pass_text`
+- [`core.services.38`](core.services.38.md) — `visible_followup` … `visible_run_segment_settlement`
+- [`core.services.39`](core.services.39.md) — `visible_run_steers` … `wake_gateway`
+- [`core.services.40`](core.services.40.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `task_adoption`

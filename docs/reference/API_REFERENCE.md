@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-23 from app.routes (live) — 779 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-24 from app.routes (live) — 779 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|

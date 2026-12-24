@@ -3161,6 +3161,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # mod 22k tegn cognitive_state et andet sted i prompten. Must stay in the head so it survives the
     # lean transform and applies to ALL agentic rounds. Static → cache-safe.
     from core.services.prompt_workflow_contract import workflow_narration_contract
+    from core.services import prompt_protected_sections as _protected_wf
+    _protected_wf.register("workflow contract", workflow_narration_contract())
     _dyn_tail.append(workflow_narration_contract())
     derived_inputs.append("workflow/narration contract (action contract)")
 

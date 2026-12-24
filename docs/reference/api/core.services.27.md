@@ -77,8 +77,8 @@ _Navngivne prompt-sektioner der hverken må budgeteres eller slankes væk._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `register` | `(name, content)` | Husk ``content`` hvis ``name`` er en beskyttet sektion. | [src](../../../core/services/prompt_protected_sections.py#L35) |
-| function | `find_spans` | `(text)` | Sorterede, ikke-overlappende ``(start, slut)`` for beskyttet indhold. | [src](../../../core/services/prompt_protected_sections.py#L47) |
+| function | `register` | `(name, content)` | Husk ``content`` hvis ``name`` er en beskyttet sektion. | [src](../../../core/services/prompt_protected_sections.py#L39) |
+| function | `find_spans` | `(text)` | Sorterede, ikke-overlappende ``(start, slut)`` for beskyttet indhold. | [src](../../../core/services/prompt_protected_sections.py#L51) |
 
 ## `core/services/prompt_quick_facts.py`
 _Read and budget the stable QUICK_FACTS prompt block._

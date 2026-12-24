@@ -25,11 +25,19 @@ _MAX_MILESTONES = 12           # loft på antal kapitler i rail'en
 
 
 def _user_turns(session_id: str) -> list[dict[str, str]]:
-    """[(message_id, text)] for user-beskederne i kronologisk orden. Self-safe → []."""
+    """[(message_id, text)] for user-beskederne i kronologisk orden. Self-safe → [].
+
+    Ejer-scopet (Contextual Resolution P0): kun beskeder der tilhører samtalens
+    ejer-arbejdsrum. En samtale uden stempel eller en læser uden for arbejdsrummet
+    får ingen turns — milepæle er samtale-afledte data og må ikke lække på tværs.
+    """
     try:
         from core.runtime.db_core import connect
+        from core.identity.session_access import maa_laese_session
         sid = (session_id or "").strip()
         if not sid:
+            return []
+        if not maa_laese_session(sid):
             return []
         with connect() as conn:
             rows = conn.execute(

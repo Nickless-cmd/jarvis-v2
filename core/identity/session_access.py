@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "maa_tilgaa_session",
+    "maa_laese_session",
     "arbejdsrum_for",
     "identitetsaliaser_for_bruger",
     "ejerstempel_tilhoerer_bruger",
@@ -123,3 +124,32 @@ def maa_tilgaa_session(session_id: str) -> bool:
     if not bruger:
         return True
     return session_tilhoerer_bruger(sid, bruger)
+
+
+def maa_laese_session(session_id: str) -> bool:
+    """Fail-closed læse-gate for samtale-afledte data (Contextual Resolution P0).
+
+    Adskilt fra `maa_tilgaa_session`, som bevidst er åben for ustemplede
+    (legacy) samtaler og for interne kald uden bruger-kontekst (19/9-2026).
+    Denne helper vender standarden om: uden et beviseligt ejerskab eller en
+    beviselig ejer-rolle afvises læsningen.
+
+    - Ejer-rollen må læse alt (samme ejerbeslutning som `maa_tilgaa_session`).
+    - En samtale uden stempel har ingen ejer at sammenligne med → afvist.
+    - En bruger uden kontekst (tomt id) → afvist.
+    - Ellers: samme arbejdsrum som ejerstemplet (via `arbejdsrum_for`).
+    """
+    sid = (session_id or "").strip()
+    if not sid:
+        return False
+    from core.identity.workspace_context import current_role, current_user_id
+    if (current_role() or "") == "owner":
+        return True
+    bruger = (current_user_id() or "").strip()
+    if not bruger:
+        return False
+    from core.services.chat_sessions import get_session_owner
+    ejer = (get_session_owner(sid) or "").strip()
+    if not ejer:
+        return False
+    return arbejdsrum_for(ejer) == arbejdsrum_for(bruger)

@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_run_trust.py`
+_Per-run model-trust evidence, independent of loop control and presentation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RunTrustEvidence` | `` | Keep distinct degeneration reasons so one recovery cannot erase another. | [src](../../../core/services/visible_run_trust.py#L5) |
+| method | `RunTrustEvidence.__init__` | `(self)` | — | [src](../../../core/services/visible_run_trust.py#L8) |
+| method | `RunTrustEvidence.mark` | `(self, reason)` | — | [src](../../../core/services/visible_run_trust.py#L11) |
+| method | `RunTrustEvidence.hollow_outcome` | `(self, *, tool_calls)` | A subsequent tool call resolves only the pending hollow-promise nudge. | [src](../../../core/services/visible_run_trust.py#L14) |
+| method | `RunTrustEvidence.degenerated` | `(self, status)` | — | [src](../../../core/services/visible_run_trust.py#L19) |
+| method | `RunTrustEvidence.record` | `(self, model, *, status)` | Record earned trust using the existing store and owner-pin contract. | [src](../../../core/services/visible_run_trust.py#L22) |
+
 ## `core/services/visible_run_types.py`
 _Visible-run request identity, shared with the runtime orchestrator._
 
@@ -547,13 +559,4 @@ _Dedikeret vækker-tråd: fyr forfaldne vækninger inden for sekunder (12/11-202
 | function | `_loop` | `()` | — | [src](../../../core/services/wakeup_ticker.py#L81) |
 | function | `start_wakeup_ticker` | `()` | Start tråden. Idempotent: kører den allerede, returneres `True` uden en ny. | [src](../../../core/services/wakeup_ticker.py#L92) |
 | function | `stop_wakeup_ticker` | `()` | — | [src](../../../core/services/wakeup_ticker.py#L105) |
-
-## `core/services/wall_guard.py`
-_Observerende vagt: opdager en «mur» — flere pointer i én prosablok._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_prosablokke` | `(text)` | Del teksten i blokke og kast kode, tabeller, lister og native-JSON væk. | [src](../../../core/services/wall_guard.py#L42) |
-| function | `find_walls` | `(text)` | Returnér de prosablokke der ser ud som en mur. Tom liste = intet fundet. | [src](../../../core/services/wall_guard.py#L65) |
-| function | `observe` | `(text, *, run_id=…)` | Mål uden at røre teksten. Skriver en central-hændelse ved fund. | [src](../../../core/services/wall_guard.py#L86) |
 

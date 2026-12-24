@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12881/23150 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12886/23161 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12881/23150 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8813 | 15921 | 55% |
+| `core.services` | 8818 | 15932 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1298,8 +1298,8 @@ Generated from source. 12881/23150 functions/methods documented (55%). The list 
 - `core/services/curiosity_hypothesis_debt.py` :: `build_curiosity_debt_surface` (L100)
 - `core/services/curiosity_hypothesis_debt.py` :: `register_hypothesis_debt` (L16)
 - `core/services/current_pull.py` :: `build_current_pull_surface` (L360)
-- `core/services/daemon_manager.py` :: `get_daemon_names` (L806)
-- `core/services/daemon_manager.py` :: `set_daemon_enabled` (L853)
+- `core/services/daemon_manager.py` :: `get_daemon_names` (L816)
+- `core/services/daemon_manager.py` :: `set_daemon_enabled` (L863)
 - `core/services/daily_journal.py` :: `stop_daily_journal_daemon` (L311)
 - `core/services/dark_edge_reachability.py` :: `daemon_registry_modules` (L109)
 - `core/services/dark_edge_reachability.py` :: `has_route_decorator` (L81)
@@ -1549,7 +1549,7 @@ Generated from source. 12881/23150 functions/methods documented (55%). The list 
 - `core/services/hardware_body.py` :: `build_hardware_body_surface` (L204)
 - `core/services/heartbeat_manage_runtime_work.py` :: `execute_manage_runtime_work` (L18)
 - `core/services/heartbeat_runtime.py` :: `heartbeat_runtime_surface` (L492)
-- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2340)
+- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2353)
 - `core/services/heartbeat_runtime.py` :: `poll_heartbeat_schedule` (L307)
 - `core/services/heartbeat_runtime.py` :: `run_heartbeat_tick` (L1261)
 - `core/services/heartbeat_runtime.py` :: `stop_heartbeat_scheduler` (L277)

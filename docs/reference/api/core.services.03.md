@@ -16,6 +16,23 @@ _Durable working conclusions for interrupted agentic runs._
 | function | `working_conclusion_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_working_conclusions.py#L80) |
 | function | `build_round_observation` | `(*, text, tool_names, result_texts)` | — | [src](../../../core/services/agentic_working_conclusions.py#L97) |
 
+## `core/services/agentring_wake.py`
+_agentring-vækning — et SMS-svar fra telefonen kan vække den session der sendte beskeden._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_state_dir` | `()` | — | [src](../../../core/services/agentring_wake.py#L44) |
+| function | `_read_json` | `(path, default)` | — | [src](../../../core/services/agentring_wake.py#L51) |
+| function | `_write_json` | `(path, data)` | — | [src](../../../core/services/agentring_wake.py#L64) |
+| function | `_structured` | `(res)` | Træk det strukturerede svar ud af et MCP-resultat. | [src](../../../core/services/agentring_wake.py#L72) |
+| function | `_load_bindings` | `()` | — | [src](../../../core/services/agentring_wake.py#L99) |
+| function | `_save_bindings` | `(bindings)` | — | [src](../../../core/services/agentring_wake.py#L104) |
+| function | `send_message` | `(text, *, session_id=…, user_id=…, workspace_name=…)` | Send en SMS-lignende besked til telefonen og bind `msg_id` til afsender-sessionen. | [src](../../../core/services/agentring_wake.py#L111) |
+| function | `_record_reply` | `(reply)` | — | [src](../../../core/services/agentring_wake.py#L161) |
+| function | `_wake_binding` | `(binding, reply)` | Book en self-wakeup i sessionen der sendte beskeden. | [src](../../../core/services/agentring_wake.py#L168) |
+| function | `poll_once` | `(*, force=…)` | Hent nye svar fra relay'et og væk den rette session for hvert af dem. | [src](../../../core/services/agentring_wake.py#L206) |
+| function | `tick_agentring_wake` | `()` | Heartbeat-daemonens indgang. Fejler aldrig ud i heartbeat-tick'en. | [src](../../../core/services/agentring_wake.py#L268) |
+
 ## `core/services/agents.py`
 _Agents-cluster — gør multi-agent-systemerne synlige i Den Intelligente Central: agent-pool_
 
@@ -580,25 +597,4 @@ _Auto-remember subscriber — closes cross-session memory loop._
 | function | `_listener_loop` | `(_q_unused=…)` | DB-polling listener — samme pattern som metacognition_signal_tracker. | [src](../../../core/services/auto_remember_subscriber.py#L408) |
 | function | `start_auto_remember_subscriber` | `()` | Start DB-polling listener. Idempotent. | [src](../../../core/services/auto_remember_subscriber.py#L450) |
 | function | `stop_auto_remember_subscriber` | `()` | — | [src](../../../core/services/auto_remember_subscriber.py#L467) |
-
-## `core/services/automation_dsl.py`
-_Automation DSL — declarative triggers → actions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `TriggerSpec` | `` | — | [src](../../../core/services/automation_dsl.py#L33) |
-| class | `ActionSpec` | `` | — | [src](../../../core/services/automation_dsl.py#L39) |
-| class | `AutomationDSL` | `` | — | [src](../../../core/services/automation_dsl.py#L47) |
-| class | `AutomationDSLValidationError` | `` | — | [src](../../../core/services/automation_dsl.py#L56) |
-| function | `_storage_path` | `()` | — | [src](../../../core/services/automation_dsl.py#L67) |
-| function | `_load` | `()` | — | [src](../../../core/services/automation_dsl.py#L71) |
-| function | `_save` | `(items)` | — | [src](../../../core/services/automation_dsl.py#L85) |
-| function | `validate_automation` | `(raw)` | Validate and construct an AutomationDSL from a raw dict. | [src](../../../core/services/automation_dsl.py#L97) |
-| function | `register_automation` | `(dsl)` | Persist an AutomationDSL. Returns automation_id. | [src](../../../core/services/automation_dsl.py#L154) |
-| function | `deactivate_automation` | `(automation_id)` | — | [src](../../../core/services/automation_dsl.py#L180) |
-| function | `list_automations` | `(*, status=…)` | — | [src](../../../core/services/automation_dsl.py#L190) |
-| function | `_expire_due` | `()` | Mark expired automations as inactive. Returns count of newly expired. | [src](../../../core/services/automation_dsl.py#L197) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook — expire due automations, no other side-effects here. | [src](../../../core/services/automation_dsl.py#L222) |
-| function | `build_automation_dsl_surface` | `()` | — | [src](../../../core/services/automation_dsl.py#L228) |
-| function | `_emit_automation_dsl_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/automation_dsl.py#L257) |
 

@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/automation_dsl.py`
+_Automation DSL — declarative triggers → actions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `TriggerSpec` | `` | — | [src](../../../core/services/automation_dsl.py#L33) |
+| class | `ActionSpec` | `` | — | [src](../../../core/services/automation_dsl.py#L39) |
+| class | `AutomationDSL` | `` | — | [src](../../../core/services/automation_dsl.py#L47) |
+| class | `AutomationDSLValidationError` | `` | — | [src](../../../core/services/automation_dsl.py#L56) |
+| function | `_storage_path` | `()` | — | [src](../../../core/services/automation_dsl.py#L67) |
+| function | `_load` | `()` | — | [src](../../../core/services/automation_dsl.py#L71) |
+| function | `_save` | `(items)` | — | [src](../../../core/services/automation_dsl.py#L85) |
+| function | `validate_automation` | `(raw)` | Validate and construct an AutomationDSL from a raw dict. | [src](../../../core/services/automation_dsl.py#L97) |
+| function | `register_automation` | `(dsl)` | Persist an AutomationDSL. Returns automation_id. | [src](../../../core/services/automation_dsl.py#L154) |
+| function | `deactivate_automation` | `(automation_id)` | — | [src](../../../core/services/automation_dsl.py#L180) |
+| function | `list_automations` | `(*, status=…)` | — | [src](../../../core/services/automation_dsl.py#L190) |
+| function | `_expire_due` | `()` | Mark expired automations as inactive. Returns count of newly expired. | [src](../../../core/services/automation_dsl.py#L197) |
+| function | `tick` | `(_seconds=…)` | Heartbeat hook — expire due automations, no other side-effects here. | [src](../../../core/services/automation_dsl.py#L222) |
+| function | `build_automation_dsl_surface` | `()` | — | [src](../../../core/services/automation_dsl.py#L228) |
+| function | `_emit_automation_dsl_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/automation_dsl.py#L257) |
+
 ## `core/services/autonomous_frame_relay.py`
 _Shared frame-log lifecycle for autonomous visible runs._
 
@@ -598,15 +619,4 @@ _Modsigelses-detektion — «den nyere vinder»._
 |---|---|---|---|---|
 | function | `find_supersession_candidates` | `(*, new_entry_id, new_text, limit=…, min_cosine=…, now=…)` | Find ældre poster der sandsynligvis er erstattet af `new_entry_id`. | [src](../../../core/services/brain_supersession.py#L53) |
 | function | `supersede_if_confident` | `(*, new_entry_id, new_text, dry_run=…, min_cosine=…)` | Foreslå — eller udfør — supersession af ældre modstridende poster. | [src](../../../core/services/brain_supersession.py#L121) |
-
-## `core/services/brain_vector_cache.py`
-_Embedding-matricen for `jarvis_brain`, holdt i hukommelsen mellem søgninger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ryd` | `()` | Smid alt væk. Bruges af tests og af en eksplicit genopbygning. | [src](../../../core/services/brain_vector_cache.py#L79) |
-| function | `status` | `()` | Hvad ligger der lige nu. Til diagnostik — ikke en del af søgevejen. | [src](../../../core/services/brain_vector_cache.py#L89) |
-| function | `cosinus` | `(noegler, qv)` | Cosinus mellem `qv` og hver nøgle, i samme rækkefølge som `noegler`. | [src](../../../core/services/brain_vector_cache.py#L100) |
-| function | `_nulstil_hvis_anden_db` | `()` | Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L145) |
-| function | `_hent_ind` | `(mangler, dim)` | Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L158) |
 

@@ -2308,6 +2308,19 @@ def _run_heartbeat_tick_locked(
             _dm.record_daemon_tick("peak_varsel", _pv_result or {})
         except Exception:
             pass
+    # agentring-vækning (24/12-2026): et SMS-svar fra telefonen vækker den
+    # session der sendte beskeden (answers_msg_id → binding). Self-throttler
+    # internt (30 s); get_replies returnerer hvert svar ÉN gang.
+    if _dm.is_enabled("agentring_wake"):
+        try:
+            from core.services.agentring_wake import tick_agentring_wake
+            _aw_result = _daemon_tick_with_deadline(
+                "agentring_wake", tick_agentring_wake,
+                deadline_seconds=15.0,
+            )
+            _dm.record_daemon_tick("agentring_wake", _aw_result or {})
+        except Exception:
+            pass
     # memory_safeguard — PENSIONERET 2026-07-15 → cluster_memory (kalder run() som
     # non-LLM member). Denne gamle bare tick-site importerede en IKKE-EKSISTERENDE
     # tick_memory_safeguard_daemon (ImportError → swallowed) og var reelt DØD; nu

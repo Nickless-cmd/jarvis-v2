@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_sentinel.py`
+_The Sentinel — en ægte modstander._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/services/central_sentinel.py#L31) |
+| function | `_enforced` | `()` | Shadow default: Sentinel foreslår kun. Flip via eksplicit flag efter shadow-eval. | [src](../../../core/services/central_sentinel.py#L35) |
+| function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_sentinel.py#L45) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/central_sentinel.py#L53) |
+| function | `_top_hypothesis` | `()` | — | [src](../../../core/services/central_sentinel.py#L67) |
+| function | `_generate_attack` | `(hyp)` | Formulér angrebet fra track-record — ikke for at være rigtig, men for at kræve et forsvar. | [src](../../../core/services/central_sentinel.py#L79) |
+| function | `attack` | `()` | Angrib den højeste-confidence hypotese → contested + FORESLÅ halvering (shadow). Self-safe. | [src](../../../core/services/central_sentinel.py#L99) |
+| function | `defend` | `(attack_id, *, defense)` | Centralen forsvarer hypotesen mod angrebet → status 'defended' (halvering afvises). Self-safe. | [src](../../../core/services/central_sentinel.py#L157) |
+| function | `list_attacks` | `(*, active_only=…, limit=…)` | — | [src](../../../core/services/central_sentinel.py#L176) |
+| function | `build_sentinel_surface` | `()` | Aktive angreb (contested hypoteser der venter på forsvar) + følt linje. Self-safe. | [src](../../../core/services/central_sentinel.py#L187) |
+| function | `run_sentinel` | `(*, trigger=…, last_visible_at=…)` | Prime-cadence (73 min): ét angreb på den stærkeste antagelse (shadow — foreslår kun). Self-safe. | [src](../../../core/services/central_sentinel.py#L196) |
+
 ## `core/services/central_sequence.py`
 _core/services/central_sequence.py_
 
@@ -556,14 +573,4 @@ _Fail-closed owner-id-migration for chat_sessions (P1 i Intelligent UI v2)._
 | function | `_write_report` | `(plan)` | — | [src](../../../core/services/chat_session_owner_migration.py#L70) |
 | function | `apply` | `(conn=…)` | Anvend migrationen i ÉN transaktion. Rowcount pr. række skal være 1. | [src](../../../core/services/chat_session_owner_migration.py#L81) |
 | function | `rollback` | `(report_path, conn=…)` | Gendan de migrerede rækker fra rapporten. Kræver at de stadig bærer new. | [src](../../../core/services/chat_session_owner_migration.py#L116) |
-
-## `core/services/chat_session_private_metadata.py`
-_Encrypt message-derived session metadata for registered non-owner users._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `encrypt_session_text` | `(text, session_id, *, user_id=…, workspace_name=…)` | — | [src](../../../core/services/chat_session_private_metadata.py#L8) |
-| function | `_canonical_session_key` | `(text, session_id, *, conn=…)` | — | [src](../../../core/services/chat_session_private_metadata.py#L25) |
-| function | `decrypt_session_text` | `(text, session_id)` | — | [src](../../../core/services/chat_session_private_metadata.py#L44) |
-| function | `search_member_sessions` | `(query, user_id, limit)` | Search ciphertext-backed member sessions after an indexed user scope. | [src](../../../core/services/chat_session_private_metadata.py#L56) |
 

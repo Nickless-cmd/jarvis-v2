@@ -560,6 +560,16 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "default_enabled": True,
         "description": "Varsel 15 min før DeepSeeks myldretid åbner (man-fre, dagvinduet) → notifikations-feed + mobil push",
     },
+    "agentring_wake": {
+        "module": "core.services.agentring_wake",
+        "reset_var": "_unused_reset_marker",
+        "reset_value": None,
+        "default_cadence_minutes": 1,
+        # Sikkert at auto-køre: læser kun get_replies (wait_s=0) og vækker
+        # udelukkende den session der sendte beskeden svaret peger på.
+        "default_enabled": True,
+        "description": "agentring SMS-svar fra telefonen → self-wakeup i sessionen der sendte beskeden",
+    },
     "cluster_somatic": {
         "module": "core.services.cluster_daemon",
         "reset_var": "_SOMATIC_FAMILY",

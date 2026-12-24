@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_evolution.py`
+_Prompt evolution — versioning + rollback safety net for workspace prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/prompt_evolution.py#L41) |
+| function | `_ensure_table` | `()` | Create workspace_prompt_versions table if missing. Idempotent. | [src](../../../core/services/prompt_evolution.py#L45) |
+| function | `snapshot_workspace_file` | `(*, filename, content, reason=…, workspace_id=…, created_by=…)` | Persist a snapshot of a workspace file. | [src](../../../core/services/prompt_evolution.py#L70) |
+| function | `list_prompt_history` | `(*, filename, limit=…)` | Return recent versions of a file, newest first. Excludes content | [src](../../../core/services/prompt_evolution.py#L145) |
+| function | `get_version` | `(*, version_id)` | Fetch a specific version including full content. | [src](../../../core/services/prompt_evolution.py#L171) |
+| function | `rollback_to_version` | `(*, workspace_dir, filename, version_id, snapshot_current_first=…)` | Restore a workspace file to a specific historical version. | [src](../../../core/services/prompt_evolution.py#L190) |
+| function | `recommend_rollback_after_change` | `(*, filename, hours=…)` | Score recent telemetry to assess whether the most recent change to | [src](../../../core/services/prompt_evolution.py#L248) |
+
 ## `core/services/prompt_evolution_runtime.py`
 _Bounded runtime prompt evolution / self-authored prompt proposals light._
 
@@ -590,16 +603,4 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L579) |
 | function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L596) |
 | function | `toolbox_visible` | `(names)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L609) |
-
-## `core/services/ptc_run_code.py`
-_PT-001/PT-003: ``run_code({code, description})``-overfladen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L39) |
-| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L43) |
-| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L56) |
-| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L73) |
-| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L94) |
-| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L189) |
 

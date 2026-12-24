@@ -2,6 +2,29 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/sensory_perception_bridge.py`
+_Sensory perception bridge._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_shingle` | `(text, *, n=…)` | Tokenize lowercased text into overlapping n-grams of words. | [src](../../../core/services/sensory_perception_bridge.py#L21) |
+| function | `_jaccard` | `(a, b)` | Jaccard similarity between two token sets. Returns 0 if both empty. | [src](../../../core/services/sensory_perception_bridge.py#L29) |
+| function | `_mode` | `(values)` | Most common value. On tie, returns the value that appears first in the list. | [src](../../../core/services/sensory_perception_bridge.py#L38) |
+| function | `_aggregate_baseline` | `(records)` | Aggregate 1-N records into a single baseline. | [src](../../../core/services/sensory_perception_bridge.py#L50) |
+| function | `_parse_iso` | `(ts)` | Parse ISO timestamp; return None if malformed. Treats naive as UTC. | [src](../../../core/services/sensory_perception_bridge.py#L87) |
+| function | `_now` | `()` | Indirected for monkey-patching in tests. | [src](../../../core/services/sensory_perception_bridge.py#L100) |
+| function | `_recent_baseline` | `(modality, current_record)` | Latest N records of same modality excluding current. | [src](../../../core/services/sensory_perception_bridge.py#L105) |
+| function | `_time_of_day_baseline` | `(modality, current_record)` | Records inside ±N hours of current's time-of-day, over last M days. | [src](../../../core/services/sensory_perception_bridge.py#L122) |
+| function | `_build_baseline` | `(modality, current_record)` | Modality-aware baseline selection. | [src](../../../core/services/sensory_perception_bridge.py#L165) |
+| function | `_metadata_changed` | `(new_md, baseline_md, modality)` | Per-modality metadata change detection. | [src](../../../core/services/sensory_perception_bridge.py#L181) |
+| function | `_detect_change` | `(record, baseline, modality)` | Combined heuristic: mood_tone shift OR Jaccard < 0.4 OR metadata shift. | [src](../../../core/services/sensory_perception_bridge.py#L231) |
+| function | `_summary_for_change` | `(modality, new_mood, baseline_mood, kind, jaccard)` | Generate a short Danish summary line for the perceptual event. | [src](../../../core/services/sensory_perception_bridge.py#L313) |
+| function | `_salience_for_change` | `(change)` | Map change description to salience level (high/medium/normal). | [src](../../../core/services/sensory_perception_bridge.py#L348) |
+| function | `_bridge_enabled` | `()` | — | [src](../../../core/services/sensory_perception_bridge.py#L381) |
+| function | `_percept` | `(*, source_event_id, source_kind, change_type, salience, summary, observed_at, evidence)` | Build a percept dict in the shape expected by perceptual_event_engine._record_perceptual_event. | [src](../../../core/services/sensory_perception_bridge.py#L389) |
+| function | `classify_sensory_change` | `(event)` | Top-level entry. Returns a percept dict if the event represents a meaningful | [src](../../../core/services/sensory_perception_bridge.py#L411) |
+| function | `_classify_sensory_change_inner` | `(event)` | — | [src](../../../core/services/sensory_perception_bridge.py#L423) |
+
 ## `core/services/sensory_source.py`
 _Kilde-navne i Sansernes Arkiv — én liste, ét sted._
 
@@ -507,18 +530,4 @@ _Shared audited resolution unit for side tasks._
 | function | `validate_resolve_args` | `(decision, *, reason=…, bevis=…, min_bevis=…)` | Normalize and validate resolution inputs before acquiring state locks. | [src](../../../core/services/side_task_resolution.py#L24) |
 | function | `apply_resolve_in_lock` | `(found, decision, *, dispatch_gate_fn, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…, now=…)` | Apply transition, provenance fields, and lease/wakeup cleanup under med_laas. | [src](../../../core/services/side_task_resolution.py#L50) |
 | function | `finalize_terminal_effects` | `(side_task_id, decision, *, gammel_vaekning=…, bevis=…, reason=…, cancel_wakeup_fn, close_inbox_fn)` | Execute post-save wakeup cancellation, inbox cleanup, and nexus notifications. | [src](../../../core/services/side_task_resolution.py#L97) |
-
-## `core/services/side_task_tools.py`
-_Tool definitions and LLM tool executors for side tasks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_flag_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L17) |
-| function | `_exec_list_side_tasks` | `(_args)` | — | [src](../../../core/services/side_task_tools.py#L55) |
-| function | `_exec_dismiss_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L89) |
-| function | `_exec_activate_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L103) |
-| function | `_set_continuation` | `(sid, decision, args, aktiv_session_id, aktivt_run_id)` | Switch bounded in-session continuation on/off. The actor is the session's authenticated user (runtime), never an argument. | [src](../../../core/services/side_task_tools.py#L127) |
-| function | `_exec_update_side_task` | `(args)` | Ret en åben sideopgave på plads — id og finding_key bevares. | [src](../../../core/services/side_task_tools.py#L148) |
-| function | `_exec_snooze_side_task` | `(args)` | Udskyd en sideopgave til et tidspunkt (16/10-2026). | [src](../../../core/services/side_task_tools.py#L164) |
-| function | `_exec_wake_side_task` | `(args)` | Væk en sovende opgave før tid — modstykket til `snooze`. | [src](../../../core/services/side_task_tools.py#L180) |
 

@@ -1,0 +1,386 @@
+"""Contextual Resolution — relevansbaseret kontekst-resolver (P2).
+
+Vægter fem akser for hver kandidat — semantik, relationer, aktualitet,
+forpligtelser og proveniens — og returnerer kandidater med score, begrundelse
+og usikkerhed, eller abstention. Den klassificerer ikke beskeden til ét spor:
+en besked kan pege på flere, ingen, eller en usikker relation.
+
+Ingen ekstra modelrunde: kilderne er cachede milepæle, runtime-signaler,
+erklærede tråde og `recall()` (FTS/embedding). Fejl → abstention uden kontekst,
+aldrig et gæt. Flaget er default fra; uden det er sektionen tom.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from core.runtime.db_core import get_runtime_state_value
+from core.services.recall import _lexical_coverage
+
+logger = logging.getLogger(__name__)
+
+RESOLUTION_FLAG = "contextual_resolution_enabled"
+
+# Vægtene er et udgangspunkt, ikke en målt kalibrering — L4-målingen fastlægger
+# de endelige. Forpligtelser og proveniens vejer tungt, fordi en åben forpligtelse
+# eller et strukturelt anker er stærkere signal end ren ordoverlap.
+AXIS_WEIGHTS: dict[str, float] = {
+    "semantics": 0.35,
+    "relations": 0.20,
+    "recency": 0.10,
+    "obligation": 0.20,
+    "provenance": 0.15,
+}
+
+DEFAULT_TOKEN_BUDGET = 800
+MAX_CANDIDATES = 6
+ABSTAIN_THRESHOLD = 0.22
+UNCERTAIN_MARGIN = 0.08
+
+
+@dataclass
+class Candidate:
+    kind: str
+    ref: str
+    title: str
+    text: str
+    axes: dict[str, float]
+    reason: str = ""
+    uncertain: bool = False
+    score: float = 0.0
+    token_estimate: int = 0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "ref": self.ref,
+            "title": self.title,
+            "score": round(self.score, 4),
+            "axes": {k: round(v, 3) for k, v in self.axes.items()},
+            "reason": self.reason,
+            "uncertain": self.uncertain,
+            "token_estimate": self.token_estimate,
+        }
+
+
+@dataclass
+class Resolution:
+    candidates: list[Candidate] = field(default_factory=list)
+    abstain: bool = True
+    uncertain: bool = False
+    reason: str = ""
+    tokens_used: int = 0
+    budget: int = DEFAULT_TOKEN_BUDGET
+    consulted: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "abstain": self.abstain,
+            "uncertain": self.uncertain,
+            "reason": self.reason,
+            "tokens_used": self.tokens_used,
+            "budget": self.budget,
+            "consulted": list(self.consulted),
+            "candidates": [c.as_dict() for c in self.candidates],
+        }
+
+
+def contextual_resolution_enabled() -> bool:
+    return get_runtime_state_value(RESOLUTION_FLAG, False) is True
+
+
+def set_contextual_resolution_enabled(enabled: bool) -> None:
+    from core.runtime.db_core import set_runtime_state_value
+
+    set_runtime_state_value(RESOLUTION_FLAG, enabled is True)
+
+
+def _weighted(axes: dict[str, float]) -> float:
+    total = sum(AXIS_WEIGHTS.values()) or 1.0
+    return sum(
+        AXIS_WEIGHTS.get(k, 0.0) * max(0.0, min(1.0, float(v)))
+        for k, v in axes.items()
+    ) / total
+
+
+def _recency_from_ts(ts: str, now: datetime) -> float:
+    raw = str(ts or "").strip()
+    if not raw:
+        return 0.3
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:  # ukendt tidsformat er et svagt signal, ikke en fejl
+        return 0.3
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    age_days = max(0.0, (now - dt).total_seconds() / 86400.0)
+    return max(0.0, 1.0 - age_days / 30.0)
+
+
+def _provenance(ref: str) -> float:
+    """Strukturelt anker (server-skrevet id) — rå tekstmønstre tæller ikke."""
+    return 1.0 if str(ref or "").strip() else 0.0
+
+
+def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
+    try:
+        from core.services.session_milestones import get_session_milestones
+
+        ms = get_session_milestones(session_id)
+    except Exception as exc:  # én kilde blandt fem — en fejl må ikke vælte resten
+        logger.debug("contextual_resolution: milestones fejlede (%s)", exc)
+        return []
+    out: list[Candidate] = []
+    n = max(1, len(ms) - 1)
+    for i, m in enumerate(ms):
+        title = str(m.get("title") or "").strip()
+        if not title:
+            continue
+        ref = str(m.get("anchor_id") or "").strip()
+        axes = {
+            "semantics": _lexical_coverage(query, title),
+            "relations": _lexical_coverage(query, f"{title} {ref}"),
+            "recency": i / n,
+            "obligation": 0.0,
+            "provenance": _provenance(ref),
+        }
+        out.append(
+            Candidate(
+                kind="samtalespor",
+                ref=ref,
+                title=title,
+                text="",
+                axes=axes,
+                reason="milepæl i sessionen",
+            )
+        )
+    return out
+
+
+def _open_loop_candidates(query: str, now: datetime) -> list[Candidate]:
+    try:
+        from core.services.open_loop_signal_tracking import (
+            build_runtime_open_loop_signal_surface,
+        )
+
+        surface = build_runtime_open_loop_signal_surface(limit=8)
+    except Exception as exc:  # runtime-signaler er valgfri evidens, ikke en hård afhængighed
+        logger.debug("contextual_resolution: open loops fejlede (%s)", exc)
+        return []
+    out: list[Candidate] = []
+    for item in list(surface.get("items") or []):
+        status = str(item.get("status") or "")
+        if status not in ("open", "softening"):
+            continue
+        title = str(item.get("title") or "").strip()
+        summary = str(item.get("summary") or "").strip()
+        ref = str(item.get("signal_id") or "").strip()
+        if not (title or summary):
+            continue
+        axes = {
+            "semantics": _lexical_coverage(query, f"{title} {summary}"),
+            "relations": _lexical_coverage(query, title),
+            "recency": _recency_from_ts(str(item.get("updated_at") or ""), now),
+            "obligation": 1.0 if status == "open" else 0.6,
+            "provenance": _provenance(ref),
+        }
+        out.append(
+            Candidate(
+                kind="forpligtelse",
+                ref=ref,
+                title=title or summary[:60],
+                text=summary,
+                axes=axes,
+                reason=f"åben forpligtelse ({status})",
+            )
+        )
+    return out
+
+
+def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
+    try:
+        from core.services.cross_session_threads import list_threads
+
+        items = list_threads(status="active") + list_threads(status="paused")
+    except Exception as exc:  # erklærede tråde er valgfri evidens
+        logger.debug("contextual_resolution: tråde fejlede (%s)", exc)
+        return []
+    out: list[Candidate] = []
+    for t in items:
+        topic = str(t.get("topic") or "").strip()
+        synopsis = str(t.get("synopsis") or "").strip()
+        ref = str(t.get("thread_id") or "").strip()
+        if not (topic or synopsis):
+            continue
+        axes = {
+            "semantics": _lexical_coverage(query, f"{topic} {synopsis}"),
+            "relations": _lexical_coverage(query, f"{topic} {ref}"),
+            "recency": _recency_from_ts(
+                str(t.get("last_pickup_at") or t.get("created_at") or ""), now
+            ),
+            "obligation": 0.4,
+            "provenance": _provenance(ref),
+        }
+        out.append(
+            Candidate(
+                kind="runtime-tråd",
+                ref=ref,
+                title=topic or synopsis[:60],
+                text=synopsis,
+                axes=axes,
+                reason="erklæret tråd",
+            )
+        )
+    return out
+
+
+def _recall_candidates(query: str, session_id: str, now: datetime) -> list[Candidate]:
+    try:
+        from core.services.recall import recall
+
+        res = recall(query, limit=5, session_id=session_id or None)
+    except Exception as exc:  # recall er én kilde blandt fem — fejl giver ingen kandidater herfra
+        logger.debug("contextual_resolution: recall fejlede (%s)", exc)
+        return []
+    if not isinstance(res, dict) or res.get("status") != "ok":
+        return []
+    out: list[Candidate] = []
+    for r in list(res.get("results") or []):
+        text = str(r.get("text") or "").strip()
+        ref = str(r.get("ref") or "").strip()
+        if not text:
+            continue
+        source = str(r.get("source") or "")
+        axes = {
+            "semantics": float(r.get("lexical") or _lexical_coverage(query, text)),
+            "relations": _lexical_coverage(query, ref),
+            "recency": _recency_from_ts(
+                str(r.get("source_at") or r.get("created_at") or ""), now
+            ),
+            "obligation": 0.0,
+            "provenance": _provenance(ref),
+        }
+        out.append(
+            Candidate(
+                kind="informationsrelation",
+                ref=ref,
+                title=source or "hukommelse",
+                text=text[:240],
+                axes=axes,
+                reason=f"recall-kilde: {source}",
+            )
+        )
+    return out
+
+
+def resolve_context(
+    user_message: str,
+    *,
+    session_id: str = "",
+    token_budget: int | None = None,
+    now: datetime | None = None,
+) -> Resolution:
+    """Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention."""
+    query = " ".join(str(user_message or "").split()).strip()
+    budget = DEFAULT_TOKEN_BUDGET if token_budget is None else max(1, int(token_budget))
+    if not query:
+        return Resolution(abstain=True, reason="tom besked", budget=budget)
+
+    try:
+        from core.services.scoped_recall_policy import require_private_scope
+
+        require_private_scope(session_id)
+    except Exception as exc:  # manglende autoritativ scope → ingen kontekst, aldrig hele tabellen
+        return Resolution(abstain=True, reason=f"ingen autoritativ scope: {exc}", budget=budget)
+
+    now_dt = now or datetime.now(timezone.utc)
+    sources: list[tuple[str, Any]] = [
+        ("samtalespor", lambda: _milestone_candidates(query, session_id)),
+        ("forpligtelse", lambda: _open_loop_candidates(query, now_dt)),
+        ("runtime-tråd", lambda: _thread_candidates(query, now_dt)),
+        ("informationsrelation", lambda: _recall_candidates(query, session_id, now_dt)),
+    ]
+    candidates: list[Candidate] = []
+    consulted: list[str] = []
+    for name, fn in sources:
+        consulted.append(name)
+        candidates.extend(fn())
+
+    if not candidates:
+        return Resolution(
+            abstain=True,
+            reason="ingen kandidater",
+            budget=budget,
+            consulted=consulted,
+        )
+
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[Candidate] = []
+    for c in candidates:
+        key = (c.kind, c.ref, c.title[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        c.score = _weighted(c.axes)
+        unique.append(c)
+
+    ordered = sorted(unique, key=lambda c: c.score, reverse=True)
+    top = ordered[0].score
+    if top < ABSTAIN_THRESHOLD:
+        return Resolution(
+            abstain=True,
+            reason=f"bedste kandidat under tærsklen ({top:.2f})",
+            budget=budget,
+            consulted=consulted,
+        )
+
+    second = ordered[1].score if len(ordered) > 1 else 0.0
+    uncertain = (top - second) < UNCERTAIN_MARGIN or top < ABSTAIN_THRESHOLD * 1.6
+
+    selected: list[Candidate] = []
+    used = 0
+    for c in ordered[:MAX_CANDIDATES]:
+        body = f"{c.title} {c.text}".strip()
+        est = max(1, len(body) // 4)
+        if used + est > budget:
+            remaining = budget - used
+            if remaining <= 20:
+                continue
+            c.text = c.text[: max(0, (remaining - len(c.title)) * 4)]
+            est = max(1, len(f"{c.title} {c.text}".strip()) // 4)
+        c.token_estimate = est
+        c.uncertain = uncertain
+        used += est
+        selected.append(c)
+        if used >= budget:
+            break
+
+    return Resolution(
+        candidates=selected,
+        abstain=False,
+        uncertain=uncertain,
+        reason="relevante kandidater fundet",
+        tokens_used=used,
+        budget=budget,
+        consulted=consulted,
+    )
+
+
+def build_context_resolution_section(user_message: str, session_id: str = "") -> str:
+    """Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer."""
+    if not contextual_resolution_enabled():
+        return ""
+    res = resolve_context(user_message, session_id=session_id)
+    if res.abstain or not res.candidates:
+        return ""
+    lines = ["[KONTEKST-RESOLUTION — relevansvalgte spor, ikke en komplet liste]"]
+    if res.uncertain:
+        lines.append("relation usikker — svar på det sikre; spørg kun hvis konsekvensfuldt")
+    for c in res.candidates:
+        line = f"  · {c.kind}: {c.title}"
+        if c.text and c.text != c.title:
+            line += f" — {c.text[:120]}"
+        lines.append(line)
+    return "\n".join(lines)

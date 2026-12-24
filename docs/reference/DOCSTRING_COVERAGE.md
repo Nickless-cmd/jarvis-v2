@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12894/23169 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12897/23182 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12894/23169 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8825 | 15939 | 55% |
+| `core.services` | 8828 | 15952 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -47,7 +47,7 @@ Generated from source. 12894/23169 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3198)
+## Undocumented public functions (3202)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1245,6 +1245,10 @@ Generated from source. 12894/23169 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L55)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L78)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L90)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L94)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -2000,13 +2004,13 @@ Generated from source. 12894/23169 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3784)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3655)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3921)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3792)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3663)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3929)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4845)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4853)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)

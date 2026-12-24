@@ -106,6 +106,7 @@ _Kanonisk ejeridentitet ved session-persistens — ÉN invariant for alle produc
 | method | `SessionEjerAfvist.__init__` | `(self, aarsag, raa=…)` | — | [src](../../../core/services/session_owner.py#L36) |
 | function | `_afgoer` | `(raa)` | — | [src](../../../core/services/session_owner.py#L43) |
 | function | `kanonisk_session_ejer` | `(raa, *, tillad_system=…)` | Det kanoniske ``users.user_id`` for ``raa`` (kanonisk id eller verificeret ekstern id), ellers ``SessionEjerAfvist``. | [src](../../../core/services/session_owner.py#L49) |
+| function | `intern_ejer` | `()` | Rå ejer-id til INTERNE kaldere uden request-kontekst (gateways, start_session fra et autonomt run). Tom hvis ejeren ikke kan læses | [src](../../../core/services/session_owner.py#L63) |
 
 ## `core/services/session_permission.py`
 _Samtalens tilladelses-niveau — én sandhed, på serveren (Bjørn 20/9-2026)._
@@ -160,7 +161,7 @@ _start_session — Jarvis starter selv et run i en session der er Bjørns._
 | function | `_ryd_gamle` | `(now)` | Drop tidsstempler ældre end en time — rullende vindue. | [src](../../../core/services/session_spawn.py#L37) |
 | function | `antal_sidste_time` | `()` | Hvor mange selv-startede runs ligger i det rullende vindue lige nu. | [src](../../../core/services/session_spawn.py#L44) |
 | function | `start_session` | `(prompt, *, session_id=…, title=…, origin=…)` | Start et autonomt run i en session der tilhører Bjørn. | [src](../../../core/services/session_spawn.py#L50) |
-| function | `_exec_start_session` | `(args)` | — | [src](../../../core/services/session_spawn.py#L141) |
+| function | `_exec_start_session` | `(args)` | — | [src](../../../core/services/session_spawn.py#L142) |
 
 ## `core/services/session_titling.py`
 _Session titling — giv sessionerne rigtige titler i sidebaren._

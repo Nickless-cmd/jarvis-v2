@@ -68,6 +68,7 @@ def create_chat_session(
     *, title: str = "New chat",
     workspace_kind: str | None = None, workspace_root: str | None = None,
     kind: str = "chat",
+    ejer: str = "",
 ) -> dict[str, object]:
     # `team_id` fjernet 19. aug 2026 med Teams-featuren. Kolonnen bliver liggende i
     # eksisterende databaser (data røres ikke), men intet skriver den mere.
@@ -81,7 +82,8 @@ def create_chat_session(
     # Tom streng er et ærligt «ved det ikke»: en oprettelse uden for en
     # request-kontekst (fx en test eller et internt kald) må ikke gætte.
     from core.identity.workspace_context import current_user_id, current_workspace_name
-    opretter = str(current_user_id() or "").strip()   # RÅ id: krypteringsnøglen nedenfor bygger på det, uændret
+    # `ejer` er kun for interne kaldere UDEN request-kontekst (gateways, start_session fra et autonomt run); konteksten vinder altid.
+    opretter = str(current_user_id() or "").strip() or str(ejer or "").strip()   # RÅ id: krypteringsnøglen nedenfor bygger på det, uændret
     # Ejeren der PERSISTERES skal være kanonisk (24/12-2026): `current_user_id()` er pr. design det eksterne id, og en ny webklient-session
     # fik dermed Discord-id'et som ejer → ingen ACK-tilbud. Afvises hvis identiteten er tom, ukendt eller tvetydig; «system» bevares.
     from core.services import session_owner as _so

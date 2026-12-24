@@ -58,3 +58,15 @@ def kanonisk_session_ejer(raa: object, *, tillad_system: bool = False) -> str:
         logger.warning("session_owner: afvist ukendt/tvetydig identitet %s", SessionEjerAfvist("x", t).maskeret)
         raise SessionEjerAfvist("ukendt_eller_tvetydig", t)
     return ejer
+
+
+def intern_ejer() -> str:
+    """Rå ejer-id til INTERNE kaldere uden request-kontekst (gateways, start_session fra et autonomt run). Tom hvis ejeren ikke kan læses
+    (så afvises oprettelsen højlydt af ``kanonisk_session_ejer`` i stedet for at gætte). Konteksten vinder altid over denne værdi."""
+    try:
+        from core.identity.owner_resolver import owner_user_id
+
+        return str(owner_user_id() or "").strip()
+    except Exception:  # noqa: BLE001 — ukendt ejer afvises nedstrøms, aldrig et gæt
+        logger.warning("session_owner: ejer kunne ikke læses", exc_info=True)
+        return ""

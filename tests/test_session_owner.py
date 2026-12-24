@@ -188,3 +188,26 @@ def test_vagten_fanger_en_producent_uden_invariant():
     assert _funktioner_med_insert_uden_invariant(kilde) == ["ny"]
     ok = 'def ny():\n    e = so.kanonisk_session_ejer(x)\n    conn.execute("INSERT INTO chat_sessions (session_id) VALUES (?)", (1,))\n'
     assert _funktioner_med_insert_uden_invariant(ok) == []
+
+
+def test_intern_kalder_uden_kontekst_faar_ejer_via_param(monkeypatch):
+    """Uden request-kontekst afgør `ejer=` oprettelsen; konteksten vinder; tom ejer afvises (ingen ejerløs række)."""
+    import pytest
+    from core.services import chat_sessions as cs
+    from core.services import session_owner as so
+
+    seen = []
+    monkeypatch.setattr(so, "kanonisk_session_ejer", lambda raa, tillad_system=False: seen.append(raa) or "K")
+    monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: "")
+    try:
+        cs.create_chat_session(title="x", ejer="L-id")
+    except Exception:
+        pass
+    assert seen and seen[0] == "L-id"
+    seen.clear()
+    monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: "CTX")
+    try:
+        cs.create_chat_session(title="x", ejer="L-id")
+    except Exception:
+        pass
+    assert seen and seen[0] == "CTX"

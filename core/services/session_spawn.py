@@ -104,8 +104,9 @@ def start_session(
         # session han ikke ved hvad er.
         try:
             from core.services.chat_sessions import create_chat_session
+            from core.services.session_owner import intern_ejer
 
-            mål = str(create_chat_session(title=str(title).strip()[:120])["id"])
+            mål = str(create_chat_session(title=str(title).strip()[:120], ejer=intern_ejer())["id"])
             oprettet = True
         except Exception as exc:
             logger.warning("start_session: kunne ikke oprette session: %s", exc)

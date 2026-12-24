@@ -301,11 +301,12 @@ def send_message(text: str, chat_id: str | int | None = None, parse_mode: str = 
 
 def _get_or_create_session(chat_id: int) -> str:
     from core.services.chat_sessions import create_chat_session, list_chat_sessions
+    from core.services.session_owner import intern_ejer
     title = "Telegram DM"
     for s in list_chat_sessions():
         if s.get("title") == title:
             return str(s["id"])
-    return str(create_chat_session(title=title)["id"])
+    return str(create_chat_session(title=title, ejer=intern_ejer())["id"])
 
 
 # ── Inbound poll loop ──────────────────────────────────────────────────

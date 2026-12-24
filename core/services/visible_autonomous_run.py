@@ -254,7 +254,8 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
             # fail-safe: hvis rotationen svigter, brug et dato-stemplet fallback frem for
             # at genoplive den udødelige silo.
             from core.services.chat_sessions import create_chat_session
-            resolved_session = create_chat_session(title="Autonomous")["id"]
+            from core.services.session_owner import intern_ejer
+            resolved_session = create_chat_session(title="Autonomous", ejer=intern_ejer())["id"]
     else:
         resolved_session = session_id.strip()
 

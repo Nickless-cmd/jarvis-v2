@@ -55,3 +55,5 @@ def test_reglerne_naevner_forbud_og_substans(monkeypatch):
     assert "jeg husker" in tekst.lower()
     assert "substans-testen" in tekst.lower()
     assert "selvnedgørelse" in tekst.lower()
+    assert "selvkorrektion" in tekst.lower()
+    assert "den efterspurgte" in tekst.lower()

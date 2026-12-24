@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/side_task_lifecycle.py`
+_Pure lifecycle rules for durable side tasks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `validate_transition` | `(old, new, *, reason=…, bevis=…)` | Return a user-facing error, or ``None`` when the transition is legal. | [src](../../../core/services/side_task_lifecycle.py#L45) |
+| function | `apply_transition` | `(record, new, *, reason=…, actor=…, now=…)` | Mutate one record with timestamps and a bounded, auditable history. | [src](../../../core/services/side_task_lifecycle.py#L65) |
+
 ## `core/services/side_task_resolution.py`
 _Shared audited resolution unit for side tasks._
 
@@ -626,14 +634,4 @@ _Struktureret failure-taksonomi for streaming/followup (spec §11.1 B11, I5)._
 | class | `MalformedStreamPayload` | `` | Streamen sluttede malformet (trunkeret final-JSON / ingen terminal/``done``) | [src](../../../core/services/stream_failure_kind.py#L291) |
 | function | `safe_decode_line` | `(raw_line)` | Decode én rå stream-linje UDEN nogensinde at rejse. | [src](../../../core/services/stream_failure_kind.py#L298) |
 | function | `try_parse_json_line` | `(data)` | Parse én JSON ``data:``-streng → ``(payload, ok)``, ALDRIG rejsende. | [src](../../../core/services/stream_failure_kind.py#L319) |
-
-## `core/services/stream_progress.py`
-_Fremdriftsramme til stream v2: klienten skal se at noget sker FOER foerste token._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `progress_frame` | `(elapsed_s)` | SSE-ramme med fast tekst og antal sekunder siden turen startede. | [src](../../../core/services/stream_progress.py#L38) |
-| function | `is_progress_payload` | `(payload)` | Er ``payload`` PRAECIS en fremdriftsramme? | [src](../../../core/services/stream_progress.py#L61) |
-| function | `_is_content` | `(frame)` | Er det modellens FAKTISKE output (en content_block-ramme)? | [src](../../../core/services/stream_progress.py#L82) |
-| function | `with_progress` | `(source, run_id, *, after_s=…, every_s=…, clock=…)` | Send ``source`` videre uaendret, og indsaet en fremdriftsramme mens der ventes paa | [src](../../../core/services/stream_progress.py#L92) |
 

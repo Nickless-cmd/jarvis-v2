@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inner_voice_notifier.py`
+_Inner voice notifier — proactive notification when a thought has substance._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `start_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L41) |
+| function | `stop_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L59) |
+| function | `_subscriber_loop` | `(*, subscriber)` | — | [src](../../../core/services/inner_voice_notifier.py#L73) |
+| function | `_handle_event` | `(payload)` | — | [src](../../../core/services/inner_voice_notifier.py#L91) |
+| function | `_is_substantive` | `(*, summary, mode, initiative, initiative_detected)` | — | [src](../../../core/services/inner_voice_notifier.py#L182) |
+| function | `_format_message` | `(*, summary, initiative, mode)` | — | [src](../../../core/services/inner_voice_notifier.py#L198) |
+| function | `_notifier_enabled` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L206) |
+| function | `_min_summary_chars` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L215) |
+| function | `_cooldown_minutes` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L225) |
+| function | `_quiet_hours` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L235) |
+| function | `_in_quiet_hours` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L246) |
+| function | `_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L257) |
+| function | `_in_cooldown` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L262) |
+| function | `_record_sent` | `(now, *, record_id)` | — | [src](../../../core/services/inner_voice_notifier.py#L274) |
+| function | `get_inner_voice_notifier_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L289) |
+
 ## `core/services/inner_voice_shadow.py`
 _Inner voice shadow recorder — Pilot for llm_driven_inner_pipeline._
 
@@ -616,19 +637,4 @@ _Read-only historic erasure inventory; never an attestation or deletion authorit
 |---|---|---|---|---|
 | function | `inspect_subject` | `(user_id, *, registry_path)` | — | [src](../../../core/services/legacy_erasure_inventory.py#L15) |
 | function | `main` | `(argv=…)` | — | [src](../../../core/services/legacy_erasure_inventory.py#L63) |
-
-## `core/services/legacy_html_egress.py`
-_Fail-closed handling of historical executable jarvis-ui HTML fences._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `TextFilter` | `` | — | [src](../../../core/services/legacy_html_egress.py#L12) |
-| method | `TextFilter.__init__` | `(self)` | — | [src](../../../core/services/legacy_html_egress.py#L13) |
-| method | `TextFilter.feed` | `(self, text, *, final=…)` | — | [src](../../../core/services/legacy_html_egress.py#L19) |
-| function | `redact_text` | `(text)` | — | [src](../../../core/services/legacy_html_egress.py#L89) |
-| function | `redact_tree` | `(value)` | — | [src](../../../core/services/legacy_html_egress.py#L93) |
-| class | `FrameFilter` | `` | — | [src](../../../core/services/legacy_html_egress.py#L124) |
-| method | `FrameFilter.__init__` | `(self)` | — | [src](../../../core/services/legacy_html_egress.py#L125) |
-| method | `FrameFilter.apply` | `(self, frame)` | — | [src](../../../core/services/legacy_html_egress.py#L130) |
-| method | `FrameFilter._build` | `(template, text)` | — | [src](../../../core/services/legacy_html_egress.py#L196) |
 

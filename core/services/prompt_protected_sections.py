@@ -30,6 +30,9 @@ PROTECTED_SECTION_NAMES: tuple[str, ...] = (
     # 24/12-2026: Contextual Resolution — chat-lanens kontrakt og relevansvalgte
     # spor (P3, L2 §5). Lean-transformen på runde >=2 må ikke fjerne relationerne.
     "chat mode context contract",
+    # 24/12-2026: Contextual Resolution — code-lanens kontrakt og relevansvalgte
+    # spor (P4, L3 §5). Samme beskyttelse; gaten er code-scope.
+    "code mode context contract",
 )
 
 # Rigeligt til samtidige runs; ældste indhold ryger først.

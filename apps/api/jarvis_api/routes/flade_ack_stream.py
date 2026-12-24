@@ -5,6 +5,7 @@ import time
 
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 
 from apps.api.jarvis_api.sse_v2_events import _sse_format
@@ -12,6 +13,23 @@ from core.services.flade_ack_connections import AckConnections
 from core.services.flade_render_ack_state import RunScope
 
 logger = logging.getLogger(__name__)
+
+
+_RELEASE_KIND = re.compile(r'"kind"\s*:\s*"flade_surface_release"')
+
+
+def _er_release_ramme(frame: str) -> bool:
+    """Er rammen EN release (system_event, kind ``flade_surface_release``) — og ikke blot en ramme der NÆVNER ordet?
+
+    MAALT 24/12-2026: kontrollen var ``'flade_surface_release' in frame``, en tekstsoegning i hele rammen. Rammer fra vaerktoejsoutput
+    (`tool_result`, `tool_output_delta`, `working_step`) og modeltekst (`content_block_*`) der blot omtalte ordet blev talt som afviste
+    releases: alle 21 `event_form`-linjer laa i det halve time hvor koden blev laest i chatten. ``kind`` staar i begyndelsen af
+    data-linjen; kun den gaelder (en omtale inde i en streng har escapede anfoerselstegn og matcher ikke).
+    """
+    if "flade_surface_release" not in frame:
+        return False
+    data_linje = next((linje[6:326] for linje in frame.splitlines() if linje.startswith("data: ")), "")
+    return bool(_RELEASE_KIND.search(data_linje))
 
 
 def _note_render_ack(event: str, reason: str, scope: RunScope, **detail: object) -> None:
@@ -114,12 +132,13 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
             yield frame
             if exhausted:
                 break
-            if 'flade_surface_release' in frame and (not store_ready or connection is None or len(frame) > 16000):
+            er_release = _er_release_ramme(frame)
+            if er_release and (not store_ready or connection is None or len(frame) > 16000):
                 _note_render_ack('release afvist',
                                  'lag_ikke_klar' if not store_ready else ('forbindelse' if connection is None else 'ramme_for_stor'),
                                  scope, bytes=len(frame))
                 continue
-            if not store_ready or connection is None or 'flade_surface_release' not in frame or len(frame) > 16000:
+            if not store_ready or connection is None or not er_release or len(frame) > 16000:
                 continue
             try:
                 raw = next(line[6:] for line in frame.splitlines() if line.startswith('data: '))

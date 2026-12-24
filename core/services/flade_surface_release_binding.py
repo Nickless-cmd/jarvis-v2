@@ -34,10 +34,32 @@ def bind_release(
     registry: SurfaceProvenance = provenance,
 ) -> list[dict]:
     """Map and bind a gate-issued identity; return nothing on uncertain proof."""
+    return bind_release_med_aarsag(producer_run, wire_run, source, raw, block_index=block_index, start=start, text=text,
+                                   registry=registry)[0]
+
+
+def bind_release_med_aarsag(
+    producer_run: str,
+    wire_run: str,
+    source: str,
+    raw: object,
+    *,
+    block_index: int,
+    start: int,
+    text: str,
+    registry: SurfaceProvenance = provenance,
+) -> tuple[list[dict], str]:
+    """Som ``bind_release``, men siger HVILKET trin der afviste: ``''`` (ok), ``mapping_tom`` eller ``provenance_bind_afvist``.
+
+    Samme to trin i samme rækkefølge og med samme bivirkning (ét ``registry.bind``-kald); kun årsagen er ny, så den første brudte
+    invariant kan måles live i stedet for at udledes af slutteksten (Bjørn 24/12, §17.9 punkt 3).
+    """
     mapped = map_terminal_release(source, raw, block_index, start, text)
-    if not mapped or not registry.bind(producer_run, wire_run, source, raw, mapped):
-        return []
-    return mapped
+    if not mapped:
+        return [], "mapping_tom"
+    if not registry.bind(producer_run, wire_run, source, raw, mapped):
+        return [], "provenance_bind_afvist"
+    return mapped, ""
 
 
 def correction_target(

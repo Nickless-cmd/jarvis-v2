@@ -199,6 +199,7 @@ async def translate_to_v2(
     #: blok der er turens svar — kun hvilken der kom sidst.
     _text_block_lengths: dict[int, int] = {}
     from core.services.flade_render_ack_state import enabled as _surface_identity_enabled
+    from core.services import flade_release_trace as _release_trace
     _surface_identity_pilot = _surface_identity_enabled()
     _text_block_utf16_lengths: dict[int, int] = {}
     _text_block_ids: dict[int, str] = {}
@@ -948,13 +949,14 @@ async def translate_to_v2(
                     for kind, value in _pieces:
                         if kind == "text":
                             _emitted = await _emit_model_text(value, phase=_fas, delivery=_lev)
+                            _mapped, _bind_grund = [], ''
                             if _marker_clean and _emitted and _emitted[3]:
-                                from core.services.flade_surface_release_binding import bind_release
-                                _mapped = bind_release(
+                                from core.services.flade_surface_release_binding import bind_release, bind_release_med_aarsag
+                                _mapped, _bind_grund = bind_release_med_aarsag(
                                     str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
                                     _source_text, payload.get('flade_release'),
                                     block_index=_emitted[0], start=_emitted[1],
-                                    text=_emitted[2]) if _surface_identity_pilot else []
+                                    text=_emitted[2]) if _surface_identity_pilot else ([], '')
                                 if _mapped:
                                     await queue.put(SystemEvent(kind="flade_surface_release", payload={
                                         "run_id": _state["run_id"], "surfaces": _mapped,
@@ -965,6 +967,15 @@ async def translate_to_v2(
                                     str(payload.get('run_id') or ''), str(_state['run_id'] or ''),
                                     _source_text, payload.get('flade_degradation'),
                                     block_index=_emitted[0], start=_emitted[1], text=_emitted[2])
+                            _delta_nr = _release_trace.taell_delta(str(_state['run_id'] or ''))
+                            if _release_trace.kandidat(_source_text, payload):  # første brudte invariant, live (§17.9 punkt 3)
+                                _release_trace.noter_kandidat(
+                                    run=str(_state['run_id'] or ''), producer_run=str(payload.get('run_id') or ''), delta=_delta_nr,
+                                    stadie=_release_trace.foerste_brudte(
+                                        flag=_surface_identity_pilot, kilde=_source_text, payload=payload, marker_clean=_marker_clean,
+                                        emitted=_emitted, bind_grund=_bind_grund, mapped=bool(_mapped)),
+                                    tegn=len(_source_text), levering=str(_lev or ''), fase=str(_fas or ''),
+                                    terminal=bool(_state['delivery_committed']), marker_clean=bool(_marker_clean))
                         elif not _state["code_answer_started"]:
                             await _flush_pending_text()
                             await _close_text_block_if_open()
@@ -1280,6 +1291,7 @@ async def translate_to_v2(
             except Exception:
                 pass
         finally:
+            _release_trace.afslut(str(_state.get("run_id") or ""))
             if not _state["saw_done"]:
                 _reason = str(
                     _state.get("recovery_reason")

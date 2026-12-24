@@ -240,8 +240,8 @@ class TestVaerktoejsHooks:
         """Filteret skal fjerne kaldet, ikke bare undlade at annoncere det."""
         import pathlib
         kilde = pathlib.Path("core/services/visible_tool_exec.py").read_text()
-        assert "_kald_til_exec" in kilde
-        assert "_exec_fn,\n                _kald_til_exec," in kilde
+        assert "_blokeret" in kilde
+        assert 'for tc in _unike_kald if str(tc.get("id") or "") not in _blokeret' in kilde
 
     def test_blokeret_kald_faar_et_svar(self):
         """Uden et resultat ville modellen vente på noget der aldrig kommer."""
@@ -333,9 +333,9 @@ class TestDeSidsteFire:
         assert "return None" in k[k.index('"PreCompact"'):k.index('"PreCompact"') + 900]
 
     def test_sessionend_kan_afvise_sletning(self):
-        k = self._kilde("core/services/chat_sessions.py")
+        k = self._kilde("core/services/chat_session_deletion.py")
         afsnit = k[k.index("def delete_chat_session"):]
-        assert '"SessionEnd"' in afsnit[:1200]
+        assert "SessionEnd" in afsnit[:1200]
         assert "return False" in afsnit[:1200]
 
     def test_notification_kan_stoppe_en_besked(self):

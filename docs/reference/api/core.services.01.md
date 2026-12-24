@@ -555,16 +555,17 @@ _Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._
 | function | `_tokens` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L105) |
 | function | `_command_starts` | `(tokens)` | — | [src](../../../core/services/agent_cli_evidence.py#L116) |
 | function | `command_reads_files` | `(command)` | Returnér kun sand for kendte, read-only filkommandoer. | [src](../../../core/services/agent_cli_evidence.py#L130) |
-| function | `_segment` | `(tokens, start)` | — | [src](../../../core/services/agent_cli_evidence.py#L227) |
-| function | `_is_assignment` | `(token)` | — | [src](../../../core/services/agent_cli_evidence.py#L236) |
-| function | `_segment_runs_tests` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L241) |
-| function | `command_runs_tests` | `(command)` | Sand kun når en testkørsel står som et KOMMANDOSTART i kommandolinjen. | [src](../../../core/services/agent_cli_evidence.py#L263) |
-| function | `_has_write` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L281) |
-| function | `classify_command` | `(command)` | ``read`` | ``test`` | ``write`` | ``mixed`` | ``other`` for en shell-kommando. | [src](../../../core/services/agent_cli_evidence.py#L301) |
-| function | `_reads_besides_tests` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L316) |
-| function | `classify_tool_call` | `(name, tool_input)` | Kanonisk operation for et native værktøjskald. | [src](../../../core/services/agent_cli_evidence.py#L327) |
-| function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L348) |
-| function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L356) |
+| function | `_strip_prefix_wrappers` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L231) |
+| function | `_segment` | `(tokens, start)` | — | [src](../../../core/services/agent_cli_evidence.py#L244) |
+| function | `_is_assignment` | `(token)` | — | [src](../../../core/services/agent_cli_evidence.py#L253) |
+| function | `_segment_runs_tests` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L258) |
+| function | `command_runs_tests` | `(command)` | Sand kun når en testkørsel står som et KOMMANDOSTART i kommandolinjen. | [src](../../../core/services/agent_cli_evidence.py#L283) |
+| function | `_has_write` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L301) |
+| function | `classify_command` | `(command)` | ``read`` | ``test`` | ``write`` | ``mixed`` | ``other`` for en shell-kommando. | [src](../../../core/services/agent_cli_evidence.py#L321) |
+| function | `_reads_besides_tests` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L336) |
+| function | `classify_tool_call` | `(name, tool_input)` | Kanonisk operation for et native værktøjskald. | [src](../../../core/services/agent_cli_evidence.py#L347) |
+| function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L368) |
+| function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L376) |
 
 ## `core/services/agent_completion_inbox_adapter.py`
 _Inbox-adapter for `agent_completion`-vækninger (baggrundsbarn færdigt)._

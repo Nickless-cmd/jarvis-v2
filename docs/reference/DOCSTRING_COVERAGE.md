@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12865/23130 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12865/23131 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12865/23130 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8801 | 15905 | 55% |
+| `core.services` | 8801 | 15906 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -851,7 +851,7 @@ Generated from source. 12865/23130 functions/methods documented (55%). The list 
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L72)
 - `core/services/agent_cli_backend.py` :: `is_cli_provider` (L464)
 - `core/services/agent_cli_backend.py` :: `resolve_executable` (L494)
-- `core/services/agent_cli_evidence.py` :: `tool_path` (L348)
+- `core/services/agent_cli_evidence.py` :: `tool_path` (L368)
 - `core/services/agent_completion_inbox_adapter.py` :: `resolve_authority` (L39)
 - `core/services/agent_completion_inbox_adapter.py` :: `wake_gate` (L66)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)

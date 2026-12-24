@@ -114,12 +114,13 @@ VARSEL_COOLDOWN = timedelta(minutes=15)
 #:
 #: MÅLT 16.–20/12-2026: kernen dræbte runtime ni gange med `anon-rss ~5,05 GiB`
 #: (memory.max 7 GiB + 1 GiB swap; page cache er reclaimable og tælles ikke med).
-#: Normal drift er 0,8–3,1 GiB anon. 4 GiB giver ~1 GiB margin før det punkt hvor
-#: kernen vælger at SIGKILL'e den største proces i cgroup'en (uvicorn).
-MEM_ANON_TAERSKEL = 4 * 1024**3
+#: Normal drift er 0,8–3,1 GiB anon, og spidser er målt til 4,01 GiB. 4 GiB udløste
+#: derfor genstart på normaldrift (målt 24/12-2026: hver 1,5–3 time). Hævet til
+#: 4,3 GiB: 0,29 GiB over den målte spids og 0,3 GiB under det hårde loft.
+MEM_ANON_TAERSKEL = int(4.3 * 1024**3)
 
 #: Hårdt loft: over dette genstarter vagten UANSET om en tur lever. Kernen SIGKILL'er ved ~5,05 GiB anon; 4,6 giver
-#: ~0,45 GiB, og væksten er målt til ~1 GiB/time, så en tur har ca. en halv time til at blive færdig mellem 4,0 og 4,6.
+#: ~0,45 GiB, og væksten er målt til ~1 GiB/time, så en tur har ca. 18 min til at blive færdig mellem 4,3 og 4,6.
 MEM_ANON_HAARDT_LOFT = int(4.6 * 1024**3)
 
 #: Genstarten må ikke selv blive en løkke: fejler den, prøver vi igen efter dette.
@@ -206,7 +207,7 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
 
     Kernen dræber den største proces i cgroup'en (uvicorn) når memory.max
     rammes — et SIGKILL midt i arbejdet, og systemd nulstiller `Result` så
-    sporet forsvinder. En genstart ved 4 GiB anon koster ~5 s og efterlader
+    sporet forsvinder. En genstart ved 4,3 GiB anon koster ~5 s og efterlader
     en linje i loggen.
     """
     anon = laes_anon_bytes()
@@ -226,7 +227,7 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
                 udfald["cooldown"] = True
                 _log(
                     f"anon={anon / 1024**3:.2f} GiB > taerskel "
-                    f"{MEM_ANON_TAERSKEL / 1024**3:.0f} GiB — inden for cooldown, genstarter ikke"
+                    f"{MEM_ANON_TAERSKEL / 1024**3:.1f} GiB — inden for cooldown, genstarter ikke"
                 )
                 return udfald
         except ValueError:
@@ -242,12 +243,12 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
             udfald["udskudt"] = True
             udfald["tur"] = tur
             _log(
-                f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.0f} GiB men tur {tur[:12]} lever "
+                f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.1f} GiB men tur {tur[:12]} lever "
                 f"— venter paa idle (haardt loft {MEM_ANON_HAARDT_LOFT / 1024**3:.1f} GiB)"
             )
             return udfald
     _log(
-        f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.0f} GiB "
+        f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.1f} GiB "
         f"(loft 7 GiB) -> forebyggende genstart"
     )
     ok, detalje = _rejs("restart")

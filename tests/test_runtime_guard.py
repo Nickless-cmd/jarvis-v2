@@ -795,7 +795,7 @@ def test_memtryk_venter_paa_idle_mellem_taerskel_og_haardt_loft(monkeypatch, var
     """24/12-2026: vagten genstartede runtime ved 4 GiB uden at se om en tur lever. En levende (eller ukendt) tur
     udskyder genstarten, og ingen varsel ringer, for der er ikke sket noget."""
     _sund_runtime(monkeypatch)
-    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.3 * 1024**3))
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.4 * 1024**3))
     monkeypatch.setattr(rg, "_aktiv_tur", lambda: tur)
     _forbyd_rejs(monkeypatch)
 
@@ -819,9 +819,16 @@ def test_memtryk_genstarter_over_haardt_loft_selv_om_en_tur_lever(monkeypatch, v
     assert kaldt == [("restart",)] and m["genstartet"] is True and "udskudt" not in m
 
 
+def test_taersklen_er_4_3_gib_og_under_haardt_loft():
+    """Målt 24/12-2026: spidser 4,01 GiB anon i normaldrift, så 4 GiB fyredes på normaldrift."""
+    assert rg.MEM_ANON_TAERSKEL == int(4.3 * 1024**3)
+    assert rg.MEM_ANON_TAERSKEL < rg.MEM_ANON_HAARDT_LOFT
+    assert rg.MEM_ANON_TAERSKEL > int(4.01 * 1024**3)
+
+
 def test_memtryk_genstarter_straks_naar_ingen_tur_lever(monkeypatch, varsler):
     _sund_runtime(monkeypatch)
-    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.3 * 1024**3))
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.4 * 1024**3))
     monkeypatch.setattr(rg, "_aktiv_tur", lambda: "")
     kaldt: list = []
     monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "ok"))[1])

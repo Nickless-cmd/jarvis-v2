@@ -104,7 +104,25 @@ def is_platform_owner(owner_user_id: str) -> bool:
         logger.warning("platformens ejer kunne ikke afgoeres - behandler %r som ikke-ejer", uid,
                        exc_info=True)
         return False
-    return bool(platform) and uid == platform
+    if not platform:
+        return False
+    if uid == platform:
+        return True
+    # 24/12-2026: samme person har to former — Discord-id'et (owner_resolver) og
+    # den kanoniske principal som chat_sessions.owner_user_id bærer. En vækning i
+    # ejerens egen session udledte principalen og blev afvist på rå sammenligning.
+    # resolve_canonical_identity er fail-closed (None ved tvetydighed/ukendt), og
+    # begge sider skal kanonisere til et ikke-tomt, ens id — en fremmed ejer
+    # kanoniserer til sig selv (eller None) og afvises fortsat.
+    try:
+        from core.services.routine_migration import resolve_canonical_identity
+        canon_uid = resolve_canonical_identity(uid)
+        canon_platform = resolve_canonical_identity(platform)
+    except Exception:
+        logger.warning("kanonisering af ejer fejlede - behandler %r som ikke-ejer", uid,
+                       exc_info=True)
+        return False
+    return bool(canon_uid) and canon_uid == canon_platform
 
 
 def provider_denied_reason(owner_user_id: str, provider: str) -> str:

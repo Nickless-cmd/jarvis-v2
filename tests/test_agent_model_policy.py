@@ -215,6 +215,37 @@ def test_a_forged_owner_id_never_reaches_deepseek(pol, forged):
     assert pol.P_.is_platform_owner(forged) is False
 
 
+CANON = "cec46ec07fe35533beae2066ead70002"  # pragma: allowlist secret
+
+
+def _canon(monkeypatch, mapping):
+    monkeypatch.setattr("core.services.routine_migration.resolve_canonical_identity",
+                        lambda v: mapping.get(str(v)))
+
+
+def test_session_stamped_canonical_principal_is_the_platform_owner(pol, monkeypatch):
+    """Vækning i ejerens egen session: sessionens kanoniske principal == ejerens Discord-id."""
+    _canon(monkeypatch, {BJORN: CANON, CANON: CANON, ANDEN: "andens-kanoniske"})
+    assert pol.P_.is_platform_owner(CANON) is True
+    assert pol.P_.provider_denied_reason(CANON, "claude-cli") == ""
+
+
+def test_canonicalisation_never_opens_claude_cli_for_others(pol, monkeypatch):
+    _canon(monkeypatch, {BJORN: CANON, CANON: CANON, ANDEN: "andens-kanoniske"})
+    assert pol.P_.provider_denied_reason(ANDEN, "claude-cli") == "claude-cli_er_kun_for_platformens_ejer"
+    assert pol.P_.provider_denied_reason("", "claude-cli") == "claude-cli_er_kun_for_platformens_ejer"
+    # ukendt id (None) matcher aldrig - heller ikke naar ejerens eget id ogsaa er ukendt
+    _canon(monkeypatch, {})
+    assert pol.P_.is_platform_owner("ukendt") is False
+
+
+def test_canonicalisation_error_is_fail_closed(pol, monkeypatch):
+    def boom(v):
+        raise RuntimeError("db nede")
+    monkeypatch.setattr("core.services.routine_migration.resolve_canonical_identity", boom)
+    assert pol.P_.is_platform_owner(CANON) is False
+
+
 # --- kontrollen ved providerkaldet ----------------------------------------------------------------
 
 @pytest.mark.parametrize("owner,ok", [(BJORN, True), (ANDEN, False), ("", False)])

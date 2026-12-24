@@ -281,8 +281,20 @@ def _session_scope(owner: str, session: str) -> tuple[str, str]:
     # vaerktoejet ubrugeligt: sessionens ejer er den autentificerede sandhed.
     # En IKKE-tom owner der afviger fra sessionen afvises stadig — det er den
     # eneste vej vaernet skal lukke.
-    if owner and session_owner and session_owner != owner:
-        raise ValueError("sessionen tilhoerer en anden ejer")
+    # 24/12-2026: samme person bærer to former for sit ejerskab. Tool-konteksten
+    # stempler Discord-id'et (1246415163603816499), mens chat_sessions-raekken
+    # bærer den kanoniske principal (cec46ec0...). `inbox_binding` kanoniserer
+    # allerede; facaden sammenlignede raat og afviste derfor HVERT Task-kald med
+    # "sessionen tilhoerer en anden ejer" — maalt: tool.completed bar Discord-id'et
+    # mens sessionens raekke bar principalen. Kanoniseringen er ikke en lempelse:
+    # resolve_canonical_identity er fail-closed (None ved tvetydighed), og en
+    # fremmed ejer kanoniserer til sig selv og afvises fortsat.
+    if owner and session_owner:
+        from core.services.routine_migration import resolve_canonical_identity
+
+        if ((resolve_canonical_identity(owner) or owner)
+                != (resolve_canonical_identity(session_owner) or session_owner)):
+            raise ValueError("sessionen tilhoerer en anden ejer")
     kind, root = str(row["workspace_kind"] or ""), str(row["workspace_root"] or "")
     # Task er med vilje den samme dispatch-flade i chat og code. En almindelig
     # ejer-chat har intet klient-workspace, men Jarvis' eget server-repo er en

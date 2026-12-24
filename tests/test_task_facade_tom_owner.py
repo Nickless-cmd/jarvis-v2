@@ -76,6 +76,45 @@ def test_rigtig_owner_virker_uændret(monkeypatch):
     assert kind == "workstation"
 
 
+DISCORD = "1246415163603816499"
+
+
+def test_discord_id_og_kanonisk_principal_er_samme_ejer(monkeypatch):
+    """24/12-2026: tool-konteksten stempler Discord-id'et, mens sessionens raekke
+    baerer den kanoniske principal. Samme person — maa ikke afvises.
+
+    Maalt: tool.completed bar owner=1246415163603816499 mens
+    chat_sessions.owner_user_id var cec46ec0..., og HVERT Task-kald fik
+    «sessionen tilhoerer en anden ejer». Kanoniseringen er ikke en lempelse:
+    en fremmed ejer kanoniserer til sig selv og afvises fortsat.
+    """
+    from core.services import routine_migration
+
+    monkeypatch.setattr(
+        routine_migration,
+        "resolve_canonical_identity",
+        lambda v: EJER if str(v) == DISCORD else (str(v) or None),
+    )
+    with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):
+        kind, root = _session_scope(DISCORD, SESSION)
+    assert kind == "workstation"
+    assert root == "/media/projects/jarvis-v2"
+
+
+def test_fremmed_owner_afvises_også_efter_kanonisering(monkeypatch):
+    """Modprøven: kanonisering maa ikke aabne for en anden bruger."""
+    from core.services import routine_migration
+
+    monkeypatch.setattr(
+        routine_migration,
+        "resolve_canonical_identity",
+        lambda v: EJER if str(v) == DISCORD else (str(v) or None),
+    )
+    with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):
+        with pytest.raises(ValueError, match="anden ejer"):
+            _session_scope(FREMMED, SESSION)
+
+
 def test_fremmed_owner_afvises_stadig(monkeypatch):
     """Den ene vej vaernet SKAL lukke: en anden bruger maa ikke laane sessionen."""
     with _patched(monkeypatch, [(SESSION, EJER, "workstation", "/media/projects/jarvis-v2")]):

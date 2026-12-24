@@ -3,6 +3,24 @@
 Dato: 23. december 2026 (rev. 2) · Forfatter: Jarvis (code mode) · Side-opgave: `side-d962583da3` (Nexus-intake fra `external:chatgpt`, proposal `nx-6776d683d386`)
 Baseline: `719f55678` på `origin/main` · **Read-only:** ingen kodeændringer, ingen flag, ingen deploy.
 Rev. 2 er skrevet efter Bjørns ti præciseringer og lukker de evidenshuller rev. 1 markerede som «ikke målt».
+**Rev. 3 (24/12-2026, Opus):** status- og evidensopdatering efter at P0.5, P1 (delvist) og P2 er bygget. Baseline for rev. 3: `bf5bdd16f` på `origin/main`. Rev. 3 ændrer **ingen kode og ingen flag**; alle tal er målt read-only på CT105 24/12 (git, `jarvis.db`, API-journal, `scripts/central_baseline.py`). Det, jeg ikke selv har set (klientens adfærd, modellens faktiske prompt), er markeret som «rapporteret» eller «ikke verificeret».
+
+---
+
+## Status (rev. 3, 24/12-2026)
+
+| Fase | Status | Evidens |
+|---|---|---|
+| **P0** Kortlægning | **FÆRDIG** | denne spec (`719f55678`, `25f5be810`) |
+| **P0.5** Centralen-baseline | **FÆRDIG** (7 af 10 målepunkter målbare) | `42eae4678` (23/12 18:02): `core/services/central_baseline.py`, `scripts/central_baseline.py`, owner-only `GET /central/baseline`, `tests/test_central_baseline.py`. Bygget **før** P2 blev tændt, som kravet var. |
+| **P1** Ejer-id + ACK-verifikation | **DELVIST** — kæden virker for en del af sessionerne, men er ikke bevist end-to-end | `28edc48ac` (193 sessioner migreret), `86e2a2b2c` (kanonisk `RunScope.principal`), `71909c026` (subscribe-ruten binder log-id; afvisninger synlige), `1129e2988` (`interactive_ready` i klienten). Se Fund 11–13 og §12. |
+| **P2** Leveranceprojektion | **BYGGET og TÆNDT som pilot, IKKE EVALUERET** | `18d2be1bd`, `0e3ef95d4`, `86e2a2b2c`; `flade_delivery_projection_v1 = true` i `runtime_state_kv` (sat 23/12 ca. 21:50). Ingen A/B, ingen baseline-sammenligning. |
+| **P3** Revisions-op-vokabular | IKKE BEGYNDT | baseline: «op-vokabular (append/update/replace/remove/finalize) findes ikke» |
+| **P4** ACK-durability + capability | IKKE BEGYNDT | `unknown`-tilstanden og per-klient/global mangler; `interactive_ready` er lavet i klienten |
+| **P5** Eval | IKKE BEGYNDT | |
+| **P6** Centralen-flade | IKKE BEGYNDT | P0.5 giver en owner-only JSON-rute, ikke en flade |
+
+**Kort sagt:** de fire første faser er bygget, men det eneste der er *bevist virksomt* i drift er målingerne (P0.5). Projektionen (P2) er tændt uden at vi kan sige, om den hjælper. ACK-kæden (P1) kommer nu forbi det oprindelige blokerende ejer-id-problem for de fleste aktive sessioner, men har endnu ikke udstedt et eneste durable tilbud (`flade_late_tickets` 0).
 
 ---
 
@@ -69,6 +87,8 @@ Historikken ligger i state-filen `flade_revisioner` (`flade_revision.py:44`), ik
 5. `flade_action_receipts` 0 rækker: deferred-turn-stien (`/flade/deferred-turn`, `/flade/action-manifest`) findes, men om den er nået er ikke målt.
 
 **Konsekvens:** ACK-piloten er ikke «afprøvet og fundet virksom» — den er **tændt og strukturelt blokeret** af et ejer-id-mismatch der allerede er dokumenteret i kodebasen.
+
+> **Rev. 3-note (24/12):** blokeringen er delvist løst. Siden er 193 sessioner migreret (`28edc48ac`) og `RunScope.principal` kanoniseret i stream-, recovery- og deliver-stien (`86e2a2b2c`); subscribe-ruten afviste desuden lydløst release-rammer fordi klienten abonnerer på run-id'et og releasen er bundet under log-id'et (`71909c026`, Fund 12). Journal 24 t: **70** `gate=klar`, **45** `gate=generation`, **29** `release afvist grund=lag_ikke_klar` (plus 19 `event_form`). `flade_late_tickets` er stadig **0** — se §12 og Fund 13.
 
 ### 1.4 Interaktion og leverance (findes, delvist)
 | Modul | Linjer | Ansvar |
@@ -304,8 +324,63 @@ flowchart TD
 
 ---
 
-## 11. Åbne spørgsmål
+## 11. Åbne spørgsmål (rev. 3: tre besvaret, ét nyt)
 
-1. Hvordan skal ejer-id-mismatchet løses: migrere `chat_sessions.owner_user_id` til `users.user_id`, eller lade `capture_generation` matche på `chat_messages.user_id` (samme kobling som `most_recent_session_id_for_user`)? Begge er mulige; den første er en data-migration, den anden en kode-ændring.
-2. Skal `interactive_ready`-udfaldet tilføjes i klienten (findes i server-kontrakten men ikke i `renderAck.ts`)?
-3. Er `flade_action_receipts` tom fordi deferred-turn-stien ikke er i brug, eller fordi ingen har handlet endnu?
+1. ~~Hvordan skal ejer-id-mismatchet løses?~~ **BESVARET (24/12):** begge veje blev brugt. Data: de 193 entydige sessioner (184 Bjørn, 5 Mikkel, 4 Michelle) er migreret via `resolve_canonical_identity` (`28edc48ac`; dry-run → apply → rollback). Kode: `RunScope.principal` kanoniseres i stream-scope, recovery-scope, `record_scoped` og `deliver` (`86e2a2b2c`), fordi live-scope bar Discord-id mens sessionen nu var kanonisk (→ `capture_generation` `None`). **Rest:** 593 sessioner har tom ejer (se Fund 14) og 4 er `system`; de er urørt.
+2. ~~Skal `interactive_ready` tilføjes i klienten?~~ **BESVARET:** ja, gjort (`1129e2988`): sendes som opfølgning på det forbrugte tilbud (samme nonce og revision), kun for `control`/`form`/`scene` og kun når et input/select/textarea findes i DOM'en. 13 `renderAck`-tests + 11 tilstødende tests grønne (rapporteret i commit-beskeden).
+3. ~~Er `flade_action_receipts` tom fordi deferred-turn-stien ikke er i brug?~~ **BESVARET:** ja, stien bruges ikke. API-journalen har **0** kald til `/flade/deferred-turn` og `/flade/action-manifest` over 7 døgn, selv om `flade_action_manifest_pilot` er tændt (siden ca. 19/12). Tabellen er tom af den grund og ikke fordi noget fejler.
+4. **NY — hvordan afgøres det, at ACK er bevist end-to-end?** Forslag til kriterium (se §12, punkt 3): mindst ét `flade_ack_offer` udstedt og ét ACK `rendered` modtaget i drift, målt som rækker i `flade_late_tickets` eller som observation i Centralen (`cluster=flade_ack`, `nerve=render_ack`), plus én kontrolleret `render_failed` der giver én bounded korrektion.
+
+---
+
+## 12. Acceptkriterier — status mod produktionen (rev. 3)
+
+Skala: **OPFYLDT** (målt), **DELVIST**, **IKKE MÅLT**, **IKKE BEGYNDT**, **RAPPORTERET** (kun set i commit-beskeder/Jarvis' rapporter).
+
+| # | Kriterium (§7) | Status | Evidens / hul |
+|---|---|---|---|
+| 1 | `delivery_projection` read-only og injiceret mellem runder | **DELVIST / RAPPORTERET** | Bygget (`flade_delivery_projection.py`), injiceret som vedvarende RAADGIVNING i halen, flag tændt. At den ses i modellens faktiske kontekst er rapporteret af Jarvis (23/12 21:00), ikke verificeret her. |
+| 2 | Revision med `op` har faktisk semantik | **IKKE BEGYNDT** | P3. |
+| 3 | ACK: fire skarpe tilstande | **DELVIST** | `rendered`, `interactive_ready`, `render_failed` findes (klient + server). `unknown` ved manglende/cross-process ACK mangler (P4). |
+| 4 | Succes giver 0 ekstra modelrunder | **IKKE MÅLT** | Projektionen er designet til at ride med på runden (RAADGIVNING). Ingen måling. |
+| 5 | Én bounded korrektion pr. aktivt run | **IKKE MÅLT i drift** | Mekanismen findes (`begin_render_correction`); runtime-loggen viser `resultat=intet` fordi der ikke har været en render-fejl via ACK. |
+| 6 | Tid til første substantielle svar måles | **IKKE MÅLBAR** | P0.5 melder punktet som ikke-målbart: intet tidsstempel pr. tekstblok (`chat_messages.created_at` er persisteringstid; TTFT er første token). Kræver instrumentering (se §13). |
+| 7 | Baseline findes før awareness ændres, korrekt denominator | **OPFYLDT** (for 7 af 10) | `42eae4678` kl. 18:02; projektionen blev tændt ca. 21:50. Tre punkter er eksplicit ikke-målbare i stedet for nul. |
+| 8 | Kill-switch slukker alt nyt fail-closed | **DELVIST** | Gælder kun projektionen: `enabled()` læser kill-switchen først, også før env-override, og er fail-closed ved læsefejl (`0e3ef95d4`, tests i `tests/test_flade_delivery_projection.py`; jeg har ikke selv læst testene). De øvrige nye flag (`flade_revision_ops_v1`, `flade_ack_durable_v1`, `flade_client_capability_v1`) findes ikke endnu. |
+| 9 | Eval: baseline vs awareness vs revisionskontrakt | **IKKE BEGYNDT** | P5. |
+| 10 | Ingen hemmeligheder/rå private payloads i telemetri | **DELVIST** | Projektionens metadata er renset og afkortet (`86e2a2b2c`), baseline er aggregater. Ingen separat audit. |
+| 11 | Rollback med persisterede revisioner | **IKKE BEGYNDT** | Afhænger af P3 (`format_version`, test #26). |
+| 12 | Spontan flade-brug uændret | **IKKE MÅLT** | «Leverede blokke kan revideres» er fjernet fra projektionen for ikke at love P3. Flade-dækning målt 17,6 % (23/12) og 18,1 % (24/12) — forskellige døgn, ikke en A/B. |
+
+---
+
+## 13. Fund (rev. 3)
+
+**Fund 11 — P1 blev løst på to niveauer, ikke ét.** Rev. 2 stillede valget mellem migration og kode. Begge var nødvendige: efter migrationen var `chat_sessions.owner_user_id` kanonisk, men live-scope bar stadig Discord-id'et, så `capture_generation` returnerede fortsat `None` (`86e2a2b2c`, målt af Jarvis).
+
+**Fund 12 — subscribe-ruten afviste lydløst.** Klienten abonnerer på run-id'et (aliasets inner-side); flade-frigivelsen er bundet under log-id'et (wrapperen). Subscribe-ruten projicerede med klient-id'et, så release-rammen blev afvist som fremmed uden offer og uden log. Rettet: `run_event_log.log_run_id` er fail-closed med session-binding (ukendt, tvetydig, fremmed og stale relation → `None`), `subscribe_authorized` giver 404 `run_unknown`, og hver afvist release observeres i Centralen (`flade_ack`/`render_ack`) med årsag (`71909c026`).
+
+**Fund 13 — ACK-kæden er åbnet, men ikke bevist.** 24 t: 70 `gate=klar` mod 45 `gate=generation`; men `flade_late_tickets` 0 og `flade_action_receipts` 0 (Q3: stien bruges ikke). Der er altså ingen observeret ACK-runde i drift endnu. «Piloten er blokeret» er blevet til «piloten kører, men har ikke bevist noget».
+
+**Fund 14 — de 593 sessioner uden ejer er næsten alle døde.** 386 `chat` (19/4–10/12), 205 `routine` (15–28/11) og 2 øvrige; 454 af dem er ikke opdateret i 14 dage, og kun **2** havde beskeder de seneste 7 døgn. 596 af 1.198 ikke-arkiverede sessioner matcher ingen bruger, men det rammer reelt få aktive samtaler. Beslutning for Bjørn: lad dem stå, eller arkivér de døde.
+
+**Fund 15 — «verificeret leverance» er ikke sammenlignelig mellem dagene.** Baseline 23/12 18:02: 11/168 (6,5 %); 24/12: 83/150 (55,3 %). `verified_delivery`-markøren blev indført 23/12 kl. 16:04 (`cc15fb196`), så første måling dækkede mest kørsler uden markør. Springet er sandsynligvis dækning og ikke kvalitet (ikke bevist). Samme forbehold for synteser pr. tur (median 2 → 6) og runder pr. run (8 → 10): to forskellige døgn, 23/12 aften var tung udvikling. **Konsekvens for P5:** baselinevinduet skal fastlægges (forslag: mindst 7 døgn) før en A/B giver mening.
+
+**Fund 16 — tre målepunkter kan ikke måles, og et af dem er acceptkriterium 6.** `tid_til_foerste_syntese` (intet tidsstempel pr. tekstblok), `revisionsdrift` (P3) og `reconnect_konvergens` (ingen klient-reconnect-telemetri).
+
+---
+
+## 14. Hvad der mangler, og beslutninger (rev. 3)
+
+**Små, afgrænsede skridt (ingen produktions-risiko):**
+1. **Tidsstempel pr. tekstblok** i `TurnAccumulator`/`visible_content_phases`, så `tid_til_foerste_syntese` bliver målbar (kriterium 6).
+2. **Reconnect-telemetri** fra klienten (epoch/revision efter reconnect), så `reconnect_konvergens` kan måles.
+3. **ACK-verifikation end-to-end** efter Q4: en kontrolleret render i Desk, der giver ét offer, ét ACK og en række i `flade_late_tickets`/observation i Centralen, plus én kontrolleret `render_failed` → én bounded korrektion.
+4. **Fastlæg baselinevinduet** (≥ 7 døgn) før P2 evalueres.
+
+**Beslutninger (Bjørn):**
+- Skal P2 evalueres (A/B med flaget til/fra på samme corpus) før P3 startes? Anbefaling: ja, ellers bygger P3 videre på en projektion, vi ikke ved virker.
+- Skal de døde tomme-ejer-sessioner arkiveres (Fund 14)?
+- Skal `flade_action_manifest_pilot` stå tændt, når stien ikke bruges (Q3)?
+
+**Ikke-mål i denne rev.:** P3–P6 er ikke planlagt i detaljer ud over §4/§5; de afhænger af resultatet af P1-verifikationen og P2-evalueringen.

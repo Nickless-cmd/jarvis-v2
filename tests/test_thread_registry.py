@@ -153,7 +153,7 @@ def test_inactivity_decay_still_expires_a_thread_bound_signal(
 
     stale_result = tracking.refresh_runtime_open_loop_signal_statuses()
 
-    assert stale_result == {"stale_marked": 1, "auto_closed": 0}
+    assert stale_result == {"stale_marked": 1, "auto_closed": 0, "expired_threads": 0}
     assert [r["status"] for r in _loop_rows(db, tid)] == ["stale"]
     assert registry.get_runtime_thread(tid)["status"] == "open"
 
@@ -166,7 +166,7 @@ def test_inactivity_decay_still_expires_a_thread_bound_signal(
 
     expired_result = tracking.refresh_runtime_open_loop_signal_statuses()
 
-    assert expired_result == {"stale_marked": 0, "auto_closed": 1}
+    assert expired_result == {"stale_marked": 0, "auto_closed": 1, "expired_threads": 0}
     assert [r["status"] for r in _loop_rows(db, tid)] == ["closed"]
     expired = registry.get_runtime_thread(tid)
     assert expired["status"] == "expired"

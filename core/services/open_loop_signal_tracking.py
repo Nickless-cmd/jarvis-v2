@@ -28,9 +28,13 @@ from core.runtime.db_runtime_executive_signals import (
     declare_runtime_thread,
     expire_runtime_thread_for_inactivity,
     get_runtime_thread,
+    list_runtime_threads,
     supersede_runtime_open_loop_signals_for_domain,
 )
-from core.runtime.db_runtime_open_loop_threads import OpenLoopLimitReached
+from core.runtime.db_runtime_open_loop_threads import (
+    MAX_ACTIVE_OPEN_LOOPS,
+    OpenLoopLimitReached,
+)
 
 _STALE_AFTER_DAYS = 5    # 2026-05-16: 14d var for langt — Bjørn fik 16 zombie-loops fra test-runs
 _CLOSE_STALE_AFTER_DAYS = 7  # efter stale-mark, auto-close hvis ingen update i yderligere 7 dage
@@ -176,7 +180,39 @@ def refresh_runtime_open_loop_signal_statuses() -> dict[str, int]:
                     "status_reason": refreshed_item.get("status_reason"),
                 },
             )
-    return {"stale_marked": refreshed, "auto_closed": auto_closed}
+
+    # Tråde uden aktivt signal: løkken ovenfor ser dem aldrig, fordi den løber
+    # over signal-rækker. Målt 24/12-2026: 300 åbne tråde med 0 aktive signaler
+    # nåede loftet MAX_ACTIVE_OPEN_LOOPS og blokerede al ny autonomi. Fristen er
+    # den samme som signal-forfaldet — fravær af berøring, ikke kørslens udfald.
+    active_thread_ids = {
+        str(item.get("thread_id") or "")
+        for item in items
+        if str(item.get("status") or "") in {"open", "softening", "stale"}
+    }
+    expired_threads = 0
+    cutoff = now - timedelta(days=_STALE_AFTER_DAYS + _CLOSE_STALE_AFTER_DAYS)
+    for thread in list_runtime_threads(status="open", limit=MAX_ACTIVE_OPEN_LOOPS + 1):
+        thread_id = str(thread.get("thread_id") or "")
+        if not thread_id or thread_id in active_thread_ids:
+            continue
+        opened_at = _parse_dt(str(thread.get("opened_at") or ""))
+        if opened_at is None or opened_at > cutoff:
+            continue
+        expire_runtime_thread_for_inactivity(
+            thread_id,
+            expired_at=now.isoformat(),
+            status_reason=(
+                "Expired after inactivity: the thread has no active signal for "
+                "the open-loop inactivity window."
+            ),
+        )
+        expired_threads += 1
+    return {
+        "stale_marked": refreshed,
+        "auto_closed": auto_closed,
+        "expired_threads": expired_threads,
+    }
 
 
 def _open_loop_status_counts() -> dict[str, int]:

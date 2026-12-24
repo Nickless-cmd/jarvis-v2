@@ -479,14 +479,26 @@ def resolve_heartbeat_initiative_conflict(
         trace.summary = "Medium liveness pressure — allowing with competing factors noted."
         return trace
 
-    # Default: allow through as ask_user for propose/ping, stay_quiet for others
+    # Default: ask_user kraever en aktiv question gate eller propose-worthy liveness.
+    # Maalt 24/12-2026: 101 default-passthrough-udfald over 14 dage, og alle 86 der
+    # fik en nudge bagefter var route=telemetry (heartbeat_ping) — ingen naaede
+    # brugeren. Uden gate eller pres er «ask_user» ikke et spoergsmaal der venter.
     if decision_type in {"propose", "ping"}:
-        if _quiet_initiative.active:
-            _promote_quiet_initiative()
-        trace.outcome = "ask_user"
-        trace.dominant_factor = "default-allow"
-        trace.reason_code = "default-passthrough"
-        trace.summary = "No blocking conflict — allowing decision."
+        if gate_active or liveness_state == "propose-worthy":
+            if _quiet_initiative.active:
+                _promote_quiet_initiative()
+            trace.outcome = "ask_user"
+            trace.dominant_factor = "default-allow"
+            trace.reason_code = "default-passthrough"
+            trace.summary = "No blocking conflict — allowing decision."
+        else:
+            trace.outcome = "continue_internal"
+            trace.dominant_factor = "no-gate-no-liveness"
+            trace.reason_code = "default-no-gate-internal"
+            trace.summary = (
+                "No active question gate and no propose-worthy liveness — "
+                "continuing internally instead of asking the user."
+            )
     elif decision_type == "execute":
         trace.outcome = "continue_internal"
         trace.dominant_factor = "execute-as-internal"

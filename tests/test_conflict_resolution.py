@@ -786,3 +786,39 @@ class TestContinueInternalBevarerValget:
             ud = apply_conflict_resolution(
                 decision=self._beslutning(), trace=self._trace(udfald))
             assert ud["decision_type"] == "noop", udfald
+
+
+# ---------------------------------------------------------------------------
+# Default-grenen: ask_user kraever gate eller propose-worthy liveness
+# ---------------------------------------------------------------------------
+
+
+def test_default_passthrough_uden_gate_eller_pres_bliver_intern() -> None:
+    """24/12-2026: en propose uden aktiv gate og uden propose-worthy liveness
+    maa ikke blive ask_user. Maalt: 101 default-passthrough over 14 dage, og
+    alle 86 med en nudge bagefter var route=telemetry — ingen naaede brugeren.
+    """
+    trace = resolve_heartbeat_initiative_conflict(
+        decision_type="propose",
+        liveness=_liveness(state="alive-pressure", pressure="low", score=6),
+        question_gate=None,
+        autonomy_pressure=None,
+        open_loops=None,
+        policy_allow_propose=True,
+    )
+    assert trace.outcome == "continue_internal"
+    assert trace.reason_code == "default-no-gate-internal"
+
+
+def test_default_passthrough_med_propose_worthy_liveness_bliver_ask_user() -> None:
+    """Propose-worthy liveness er fortsat nok til ask_user i default-grenen."""
+    trace = resolve_heartbeat_initiative_conflict(
+        decision_type="propose",
+        liveness=_liveness(state="propose-worthy", pressure="low", score=5),
+        question_gate=None,
+        autonomy_pressure=None,
+        open_loops=None,
+        policy_allow_propose=True,
+    )
+    assert trace.outcome == "ask_user"
+    assert trace.reason_code == "default-passthrough"

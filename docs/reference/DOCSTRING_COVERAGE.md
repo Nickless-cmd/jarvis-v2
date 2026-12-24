@@ -1237,7 +1237,7 @@ Generated from source. 12861/23126 functions/methods documented (55%). The list 
 - `core/services/conflict_prompt_service.py` :: `build_conflict_memory_surface` (L37)
 - `core/services/conflict_resolution.py` :: `ConflictTrace.to_dict` (L40)
 - `core/services/conflict_resolution.py` :: `QuietInitiative.to_dict` (L73)
-- `core/services/conflict_resolution.py` :: `build_conflict_resolution_surface` (L615)
+- `core/services/conflict_resolution.py` :: `build_conflict_resolution_surface` (L627)
 - `core/services/connectors.py` :: `set_enabled` (L208)
 - `core/services/consent_registry.py` :: `build_consent_registry_surface` (L657)
 - `core/services/consent_registry.py` :: `get_active_consents` (L520)

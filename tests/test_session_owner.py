@@ -211,3 +211,76 @@ def test_intern_kalder_uden_kontekst_faar_ejer_via_param(monkeypatch):
     except Exception:
         pass
     assert seen and seen[0] == "CTX"
+
+
+# ---- den eksplicitte ejer-parameter: kontekst vinder, ellers parameter, ellers afvisning (24/12-2026, review) -------------------------------
+
+def _antal_sessioner() -> int:
+    from core.runtime.db_core import connect
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM chat_sessions").fetchone()[0]
+
+
+def test_ejer_parameter_uden_kontekst_stemples_kanonisk(isolated_runtime, register, bruger):
+    from core.services.chat_sessions import create_chat_session
+    bruger("")
+    assert _ejer_i_db(create_chat_session(title="T", ejer="discord-bjorn")["id"]) == KANON
+
+
+def test_kontekst_vinder_over_en_modstridende_parameter(isolated_runtime, register, bruger):
+    from core.services.chat_sessions import create_chat_session
+    register["discord-anden"] = "kanon-anden"
+    register["kanon-anden"] = "kanon-anden"
+    bruger("discord-anden")
+    assert _ejer_i_db(create_chat_session(title="T", ejer="discord-bjorn")["id"]) == "kanon-anden"
+
+
+def test_parameter_med_ukendt_eller_tom_identitet_afvises_uden_raekke(isolated_runtime, register, bruger):
+    from core.services.chat_sessions import create_chat_session
+    bruger("")
+    foer = _antal_sessioner()
+    for raa in ("", "ukendt-ekstern"):
+        with pytest.raises(so.SessionEjerAfvist):
+            create_chat_session(title="T", ejer=raa)
+    assert _antal_sessioner() == foer
+
+
+def test_parameter_med_tvetydigt_alias_afvises(isolated_runtime, monkeypatch, bruger):
+    """Resolveren svarer `None` for et alias der matcher flere aktive brugere — ingen række, intet gæt."""
+    import core.services.inbox_identity as ii
+    monkeypatch.setattr(ii, "resolve_canonical_identity", lambda t: None)
+    ii.ryd_cache()
+    from core.services.chat_sessions import create_chat_session
+    bruger("")
+    foer = _antal_sessioner()
+    with pytest.raises(so.SessionEjerAfvist):
+        create_chat_session(title="T", ejer="tvetydigt-alias")
+    assert _antal_sessioner() == foer
+
+
+def test_parameteren_kan_aldrig_stemple_system(isolated_runtime, register, bruger):
+    """`system` er kun tilladt når KONTEKSTEN siger det; en intern kalders parameter er aldrig vejen til en system-session."""
+    from core.services.chat_sessions import create_chat_session
+    bruger("")
+    foer = _antal_sessioner()
+    with pytest.raises(so.SessionEjerAfvist):
+        create_chat_session(title="T", ejer="system")
+    assert _antal_sessioner() == foer
+
+
+def test_hver_intern_kalder_uden_request_kontekst_giver_en_ejer():
+    """Alle `create_chat_session(...)` i core/ (ikke routes) kører uden request-kontekst og SKAL give `ejer=`. En ny kalder uden fejler her."""
+    rod = Path(__file__).resolve().parents[1] / "core"
+    mangler = []
+    for fil in rod.rglob("*.py"):
+        if fil.name in ("chat_sessions.py",):
+            continue
+        try:
+            træ = ast.parse(fil.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for n in ast.walk(træ):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) == "create_chat_session":
+                if not any(k.arg == "ejer" for k in n.keywords):
+                    mangler.append(f"{fil.relative_to(rod.parent)}:{n.lineno}")
+    assert mangler == [], mangler

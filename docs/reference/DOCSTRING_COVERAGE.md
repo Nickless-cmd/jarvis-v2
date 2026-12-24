@@ -1151,7 +1151,7 @@ Generated from source. 12869/23137 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L908)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L909)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)

@@ -83,11 +83,12 @@ def create_chat_session(
     # request-kontekst (fx en test eller et internt kald) må ikke gætte.
     from core.identity.workspace_context import current_user_id, current_workspace_name
     # `ejer` er kun for interne kaldere UDEN request-kontekst (gateways, start_session fra et autonomt run); konteksten vinder altid.
-    opretter = str(current_user_id() or "").strip() or str(ejer or "").strip()   # RÅ id: krypteringsnøglen nedenfor bygger på det, uændret
+    _ctx_id = str(current_user_id() or "").strip()
+    opretter = _ctx_id or str(ejer or "").strip()   # RÅ id: krypteringsnøglen nedenfor bygger på det, uændret
     # Ejeren der PERSISTERES skal være kanonisk (24/12-2026): `current_user_id()` er pr. design det eksterne id, og en ny webklient-session
     # fik dermed Discord-id'et som ejer → ingen ACK-tilbud. Afvises hvis identiteten er tom, ukendt eller tvetydig; «system» bevares.
     from core.services import session_owner as _so
-    ejer = _so.kanonisk_session_ejer(opretter, tillad_system=True)
+    ejer = _so.kanonisk_session_ejer(opretter, tillad_system=bool(_ctx_id))   # «system» kan kun komme fra konteksten, aldrig fra parameteren
     if normalized_title != "New chat":
         normalized_title = encrypt_session_text(
             normalized_title, session_id,

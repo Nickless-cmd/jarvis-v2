@@ -31,6 +31,7 @@ _real_laes_systemd_oom_journal = rg.laes_systemd_oom_journal
 _real_laes_kernel_oom_journal = rg.laes_kernel_oom_journal
 _real_publicer_oom_event = rg._publicer_oom_event
 _real_laes_anon_bytes = rg.laes_anon_bytes
+_real_aktiv_tur = rg._aktiv_tur
 
 
 def test_guard_incident_records_measured_interval(tmp_path, monkeypatch):
@@ -740,6 +741,12 @@ def test_publicer_oom_event_skriver_til_eventbus_og_flusher(monkeypatch):
 # --------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _ingen_tur_som_standard(monkeypatch):
+    """Hermetisk: uden dette ville de gamle memtryk-tests afhaenge af om en rigtig tur lever paa maskinen."""
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "")
+
+
 def _sund_runtime(monkeypatch):
     monkeypatch.setattr(rg, "systemd_tilstand", lambda *a, **k: "active")
     monkeypatch.setattr(rg, "probe_health", lambda *a, **k: True)
@@ -777,6 +784,56 @@ def test_memtryk_over_taerskel_genstarter_forebyggende(monkeypatch, varsler):
     assert resultat["memtryk"]["sund_efter"] is True
     assert "forebyggende" in varsler[0]["titel"].lower()
     assert "4.5 GB" in varsler[0]["besked"]
+
+
+def _forbyd_rejs(monkeypatch):
+    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (_ for _ in ()).throw(AssertionError("genstartede midt i en tur")))
+
+
+@pytest.mark.parametrize("tur", ["visible-abc123def456", "?"])
+def test_memtryk_venter_paa_idle_mellem_taerskel_og_haardt_loft(monkeypatch, varsler, tur):
+    """24/12-2026: vagten genstartede runtime ved 4 GiB uden at se om en tur lever. En levende (eller ukendt) tur
+    udskyder genstarten, og ingen varsel ringer, for der er ikke sket noget."""
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.3 * 1024**3))
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: tur)
+    _forbyd_rejs(monkeypatch)
+
+    m = rg.tjek_og_rejs()["memtryk"]
+
+    assert (m["genstartet"], m.get("udskudt"), m.get("tur")) == (False, True, tur)
+    assert varsler == []
+
+
+def test_memtryk_genstarter_over_haardt_loft_selv_om_en_tur_lever(monkeypatch, varsler):
+    """Kernen draeber ved ~5,05 GiB; over det haarde loft (4,6) venter vi ikke laengere."""
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.7 * 1024**3))
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "visible-abc123def456")
+    kaldt: list = []
+    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "ok"))[1])
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    m = rg.tjek_og_rejs()["memtryk"]
+
+    assert kaldt == [("restart",)] and m["genstartet"] is True and "udskudt" not in m
+
+
+def test_memtryk_genstarter_straks_naar_ingen_tur_lever(monkeypatch, varsler):
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.3 * 1024**3))
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "")
+    kaldt: list = []
+    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "ok"))[1])
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    assert rg.tjek_og_rejs()["memtryk"]["genstartet"] is True and kaldt == [("restart",)]
+
+
+def test_aktiv_tur_siger_ukendt_naar_tilstanden_ikke_kan_laeses(monkeypatch):
+    import core.services.visible_runs_sections.run_control_state as rcs
+    monkeypatch.setattr(rcs, "_get_active_visible_run_state", lambda: (_ for _ in ()).throw(RuntimeError("db nede")))
+    assert _real_aktiv_tur() == "?"
 
 
 def test_memtryk_cooldown_hindrer_genstart_loop(monkeypatch, varsler):

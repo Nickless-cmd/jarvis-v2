@@ -118,6 +118,10 @@ VARSEL_COOLDOWN = timedelta(minutes=15)
 #: kernen vælger at SIGKILL'e den største proces i cgroup'en (uvicorn).
 MEM_ANON_TAERSKEL = 4 * 1024**3
 
+#: Hårdt loft: over dette genstarter vagten UANSET om en tur lever. Kernen SIGKILL'er ved ~5,05 GiB anon; 4,6 giver
+#: ~0,45 GiB, og væksten er målt til ~1 GiB/time, så en tur har ca. en halv time til at blive færdig mellem 4,0 og 4,6.
+MEM_ANON_HAARDT_LOFT = int(4.6 * 1024**3)
+
 #: Genstarten må ikke selv blive en løkke: fejler den, prøver vi igen efter dette.
 MEM_GENSTART_COOLDOWN = timedelta(minutes=15)
 
@@ -171,6 +175,32 @@ def _registrér_memgenstart(*, anon_bytes: int, health_after: bool) -> None:
         logger.warning("runtime_guard: Central-incident fejlede: %s", exc)
 
 
+def _aktiv_tur() -> str:
+    """Run-id på en levende synlig tur, ``""`` hvis ingen, ``"?"`` hvis det ikke kan afgøres (så venter vi hellere).
+
+    Samme forespørgsel som `scripts/deferred_restart.py` (der også kører i en separat proces): den aktive tilstand og
+    `is_visible_run_alive`, som kontrollerer at runnet faktisk lever og ikke bare står i tilstanden.
+    """
+    try:
+        from core.services.visible_runs import is_visible_run_alive
+        from core.services.visible_runs_sections.run_control_state import _get_active_visible_run_state
+    except Exception:
+        logger.warning("runtime_guard: kan ikke importere aktiv-tilstanden", exc_info=True)
+        return "?"
+    try:
+        rid = str((_get_active_visible_run_state() or {}).get("run_id") or "")
+    except Exception:
+        logger.warning("runtime_guard: kunne ikke laese aktiv-tilstanden", exc_info=True)
+        return "?"
+    if not rid:
+        return ""
+    try:
+        return rid if is_visible_run_alive(rid) else ""
+    except Exception:
+        logger.warning("runtime_guard: kunne ikke doemme run %s", rid[:12], exc_info=True)
+        return "?"
+
+
 def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
     """Forebyggende genstart når anon nærmer sig cgroup-loftet.
 
@@ -204,6 +234,18 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
             pass
 
     gb = anon / 1024**3
+    if anon < MEM_ANON_HAARDT_LOFT:
+        # MAALT 24/12-2026: vagten genstartede runtime hver 1,5-3 time ved 4 GiB uden at se om en tur lever; en tur i
+        # Bjoerns chat blev afbrudt og han saa det som «cutoffs». Mellem taerskel og haardt loft venter vi paa idle.
+        tur = _aktiv_tur()
+        if tur:
+            udfald["udskudt"] = True
+            udfald["tur"] = tur
+            _log(
+                f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.0f} GiB men tur {tur[:12]} lever "
+                f"— venter paa idle (haardt loft {MEM_ANON_HAARDT_LOFT / 1024**3:.1f} GiB)"
+            )
+            return udfald
     _log(
         f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.0f} GiB "
         f"(loft 7 GiB) -> forebyggende genstart"

@@ -165,7 +165,7 @@ _Første brudte invariant i release-kæden — målt LIVE pr. delta og pr. run (
 | function | `afslut` | `(run)` | Opsummering ved run-slut: kandidater, om en release blev udsendt, og den første brudte invariant. Kun for runs med kandidater. | [src](../../../core/services/flade_release_trace.py#L105) |
 | function | `_observe` | `(run, event, grund, **detalje)` | — | [src](../../../core/services/flade_release_trace.py#L117) |
 | function | `noter_gate_ud` | `(run, text, surfaces, degradations)` | Hvad gaten FAKTISK afgav for et tekststykke (kun når stykket bærer markøren eller gaten afgav noget): ``surfaces``/``degradations`` pr. kald. | [src](../../../core/services/flade_release_trace.py#L129) |
-| function | `noter_fjernet` | `(run, sted, *, pending_foer, pending_efter, dele, uaendret)` | Et nedstrøms lag fjernede ``flade_release`` fra et delta (proveniens kan ikke bevares). ``sted`` = lifecycle | wire. | [src](../../../core/services/flade_release_trace.py#L139) |
+| function | `noter_fjernet` | `(run, sted, *, pending_foer, pending_efter, dele, uaendret, detalje=…)` | Et nedstrøms lag fjernede ``flade_release`` fra et delta (proveniens kan ikke bevares). ``sted`` = lifecycle | wire. | [src](../../../core/services/flade_release_trace.py#L139) |
 
 ## `core/services/flade_render_ack_state.py`
 _Bounded, process-local state for the default-off client render pilot._

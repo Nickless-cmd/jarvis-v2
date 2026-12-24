@@ -123,7 +123,10 @@ def explicit_answer_stream(function):
                         if flyttet is None:
                             from core.services import flade_release_trace as _rt
                             _rt.noter_fjernet(run_id, 'wire', pending_foer=False, pending_efter=bool(getattr(scanner, 'pending', False)),
-                                              dele=len(parts), uaendret=False)
+                                              dele=len(parts), uaendret=False,
+                                              detalje=f"kind={[k for k, _ in parts]} kilde={len(source_text)} sendt={sum(len(v) for k, v in parts if k == 'text')} "
+                                                      f"kilde_start={source_text[:24]!r} sendt_start={next((v for k, v in parts if k == 'text'), '')[:24]!r} "
+                                                      f"release={payload.get('flade_release')}")
                             payload = {key: value for key, value in payload.items() if key != 'flade_release'}
                         elif flyttet != payload['flade_release']:
                             payload = {**payload, 'flade_release': flyttet}

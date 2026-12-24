@@ -136,7 +136,7 @@ def noter_gate_ud(run: str, text: object, surfaces: object, degradations: object
 
 
 @_selvsikker(None)
-def noter_fjernet(run: str, sted: str, *, pending_foer: bool, pending_efter: bool, dele: int, uaendret: bool) -> None:
+def noter_fjernet(run: str, sted: str, *, pending_foer: bool, pending_efter: bool, dele: int, uaendret: bool, detalje: str = "") -> None:
     """Et nedstrøms lag fjernede ``flade_release`` fra et delta (proveniens kan ikke bevares). ``sted`` = lifecycle | wire."""
-    logger.info("render-ack: release-fjernet sted=%s run=%s pending_foer=%s pending_efter=%s dele=%s uaendret=%s",
-                sted, run, pending_foer, pending_efter, dele, uaendret)
+    logger.info("render-ack: release-fjernet sted=%s run=%s pending_foer=%s pending_efter=%s dele=%s uaendret=%s %s",
+                sted, run, pending_foer, pending_efter, dele, uaendret, detalje)

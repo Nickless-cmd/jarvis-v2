@@ -182,7 +182,7 @@ def measure_dedup_heed_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any
             continue
         if s_at < cutoff:
             continue
-        targets = vgt._recordable_targets(s.get("targets"))
+        targets = vgt._measurable_targets(s.get("targets"))
         if not targets:
             continue
         state = "open"

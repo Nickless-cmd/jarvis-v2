@@ -179,6 +179,70 @@ def _recordable_targets(targets: list[str] | None) -> list[str]:
     ]
 
 
+def _is_worktree_target(target: str) -> bool:
+    """Sti inde i en git worktree (transient checkout) — ikke et kontrolpunkt.
+
+    En worktree har `.git` som FIL (gitdir-pointer); hovedrepoet har `.git`
+    som mappe. Stien selv kan være slettet sammen med worktreen, så
+    detektionen går på de forfædre der stadig findes.
+    """
+    n = _norm_target(str(target or ""))
+    if not n.startswith("/"):
+        return False
+    d = n if os.path.isdir(n) else os.path.dirname(n)
+    while d and d != "/":
+        if os.path.isfile(os.path.join(d, ".git")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return False
+
+
+def _target_exists(target: str) -> bool:
+    """Findes målet på disk? En slettet probe-/worktree-sti kan ikke læses
+    tilbage og er derfor ikke et kontrolpunkt.
+
+    Kun absolutte stier i brugerens faktiske arbejdsområder (/home/bs,
+    /media/projects) vurderes mod disk: en relativ sti og en vilkårlig
+    absolut sti kan ikke afgøres her og bevares som den er.
+    """
+    n = _norm_target(str(target or ""))
+    if "://" in n or not n.startswith("/"):
+        return True
+    if not any(
+        n == root or n.startswith(f"{root}/")
+        for root in ("/home/bs", "/media/projects")
+    ):
+        return True
+    return os.path.exists(n)
+
+
+def _is_measurable_target(target: str) -> bool:
+    """Recordable OG stadig et kontrolpunkt: ikke worktree, findes på disk."""
+    return (
+        _is_recordable_target(target)
+        and not _is_worktree_target(target)
+        and _target_exists(target)
+    )
+
+
+def _measurable_targets(targets: list[str] | None) -> list[str]:
+    """Mål der kan læses tilbage: recordable og stadig til stede.
+
+    Målt 24/12-2026: 7 af 13 målbare targets i 7 d fandtes ikke på disk
+    (slettede worktree-prober som /home/bs/verify-head*, probe3.py,
+    .write_test), og ét (/home/bs/tmp_headcheck) var en worktree der stadig
+    findes. Eksistens-tjekket ligger ved opgørelsen, ikke ved registreringen,
+    så gamle poster også bliver korrekte.
+    """
+    return [
+        str(t) for t in (targets or [])
+        if str(t or "").strip() and _is_measurable_target(str(t))
+    ]
+
+
 def _matchable_targets(targets: list[str] | None) -> list[str]:
     """Mål heed-matchningen må bruge: ikke scratch, ikke shell-junk.
 
@@ -564,7 +628,7 @@ def get_telemetry_summary(*, hours: int = 24) -> dict[str, Any]:
         # betød netop «et kald inden for 60 s», altså latens.
         if s.get("reacted_at") or ("targets" not in s and s.get("heeded_by")):
             reacted += 1
-        if not _recordable_targets(s.get("targets")):
+        if not _measurable_targets(s.get("targets")):
             by_kind[kind]["unmeasurable"] += 1
             continue
         measurable += 1

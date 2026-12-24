@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4).
+
+Hvad dette script er — og ikke er
+---------------------------------
+Det måler **resolverens** adfærd mod det frosne longitudinale corpus uden at
+kalde en model: for hver besked i corpus spørges ``resolve_context`` hvilke
+spor den vælger, og svaret sammenlignes med ``expected`` (relevant_threads,
+must_abstain, ask_question). Det er den isolerede A/B-arm fra L4 §4 uden
+modelkald: samme kodeidentitet, kun flaget varierer.
+
+Det er IKKE en måling af samtalekvalitet (C1–C10) og ikke en live-eval. De
+kræver en rigtig model og en rigtig session; det hører til den tunge kørsel
+efter skrivepilotens vindue og kan ikke gøres i en throwaway-DB uden model.
+
+Corpus som kilder
+-----------------
+En tom throwaway-DB giver nul kandidater — målt 24/12-2026: alle 65 beskeder
+abstainerede fordi milepæle, løkker, tråde og recall var tomme. Målingen ville
+derfor have rapporteret 0 % recall uden at have målt resolveren.
+
+Scriptet indlæser derfor corpus' egne data som kildernes input:
+- sessionens user-turns → milepæle (per-turn, ingen LLM),
+- corpus' 9 tråde → ``cross_session_threads`` (erklærede tråde),
+- hver besked med ``thread_refs`` → en åben løkke bundet til tråden.
+
+Matchningen binder en kandidat til en tråd gennem den **faktiske** kobling:
+en kandidats ``ref`` er et besked-id (milepæl) eller et signal-id (løkke), og
+corpus' ``thread_refs`` siger hvilken tråd den besked hører til. En kandidat
+rammer altså tråd T hvis dens ref er en besked i T — ikke fordi ref'en hedder
+"T1".
+
+Isolationen
+-----------
+- Kører mod en throwaway-DB (samme mønster som ``run_isolated_api.py``):
+  ``db_core.DB_PATH`` patches FØR nogen modul læser den, og stien nægtes hvis
+  den peger på produktionens database.
+- ``HOME`` peges på en midlertidig mappe, så ``users.json`` og workspace-filer
+  ikke rører produktionens config.
+- Scope sættes eksplicit pr. kørsel (``require_private_scope`` monkeypatches
+  til en syntetisk principal), så resolveren ikke abstenérer af mangel på
+  scope — ellers ville hver besked måle «ingen scope» i stedet for relevans.
+- Ingen modelkald, ingen netværk, ingen produktionsgenstart.
+
+Brug:
+    python scripts/eval_contextual_resolution.py
+    python scripts/eval_contextual_resolution.py --json /tmp/p5.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+CORPUS = (
+    _REPO_ROOT
+    / "tests"
+    / "fixtures"
+    / "contextual_resolution"
+    / "2026-12-24-contextual-resolution-longitudinal-corpus.json"
+)
+
+EVAL_SESSION = "p5-eval-session"
+EVAL_OWNER = "p5-eval-owner"
+
+
+def _account_home() -> Path:
+    try:
+        import pwd
+    except ImportError:  # pwd findes ikke uden for POSIX — Path.home() er reserve
+        return Path.home()
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (KeyError, OSError):  # uid uden passwd-post → Path.home() er reserve
+        return Path.home()
+
+
+def production_db_path() -> Path:
+    return (_account_home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
+
+
+def resolve_db_path(explicit: str | None = None) -> Path:
+    if explicit:
+        candidate = Path(explicit).expanduser()
+        if not candidate.is_absolute():
+            raise RuntimeError(f"isolated DB path must be absolute: {explicit}")
+    else:
+        candidate = Path(tempfile.mkdtemp(prefix="jarvis-p5-")) / "jarvis.db"
+    resolved = candidate.resolve()
+    prod = production_db_path()
+    if resolved == prod or resolved.parent == prod.parent:
+        raise RuntimeError(
+            f"refusing to run the eval against the production database ({prod})"
+        )
+    return resolved
+
+
+def _load_corpus() -> dict:
+    return json.loads(CORPUS.read_text(encoding="utf-8"))
+
+
+def _thread_titles(corpus: dict) -> dict[str, str]:
+    titles: dict[str, str] = {}
+    for t in corpus.get("threads", []):
+        if isinstance(t, dict):
+            titles[str(t.get("thread_id"))] = str(t.get("navn") or "")
+    return titles
+
+
+def _expected_threads(msg: dict) -> list[str]:
+    return list((msg.get("expected") or {}).get("relevant_threads") or [])
+
+
+def _selected_refs(res) -> list[str]:
+    return [str(c.ref) for c in (res.candidates or [])]
+
+
+def _seed_sources(corpus: dict) -> dict[str, str]:
+    """Indlæs corpus som kildernes input i throwaway-DB'en.
+
+    Returnerer ``{ref: thread_id}`` — koblingen fra en kandidats ref (besked-id
+    eller signal-id) til den tråd den hører til. Det er den faktiske kobling:
+    corpus' ``thread_refs`` siger hvilken tråd beskeden er i.
+    """
+    from core.runtime.db_core import connect
+
+    ref_to_thread: dict[str, str] = {}
+    messages = corpus.get("messages", [])
+
+    with connect() as conn:
+        # Idempotent: evaluate() kan kaldes flere gange i samme throwaway-DB
+        # (testen goer det). Ryd eval-sessionens raekker foer indlaesning.
+        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (EVAL_SESSION,))
+        conn.execute("DELETE FROM chat_sessions WHERE session_id = ?", (EVAL_SESSION,))
+        conn.execute(
+            "INSERT INTO chat_sessions "
+            "(session_id, title, created_at, updated_at, owner_user_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                EVAL_SESSION,
+                "p5-eval",
+                str(corpus.get("created_at") or ""),
+                str(corpus.get("created_at") or ""),
+                EVAL_OWNER,
+            ),
+        )
+        for m in messages:
+            if m.get("sender") != "bjorn":
+                continue
+            conn.execute(
+                "INSERT INTO chat_messages "
+                "(message_id, session_id, role, content, user_id, workspace_name, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(m.get("id")),
+                    EVAL_SESSION,
+                    "user",
+                    str(m.get("content") or ""),
+                    EVAL_OWNER,
+                    "bjorn",
+                    str(m.get("ts") or ""),
+                ),
+            )
+            for tid in m.get("thread_refs") or []:
+                ref_to_thread[str(m.get("id"))] = str(tid)
+
+    # Erklærede tråde: corpus' 9 tråde som cross_session_threads.
+    from core.services import cross_session_threads as cst
+
+    for t in corpus.get("threads", []):
+        if not isinstance(t, dict):
+            continue
+        try:
+            th = cst.create_thread(
+                topic=str(t.get("navn") or ""),
+                synopsis=str(t.get("beskrivelse") or ""),
+                status="active",
+                opened_in_session=EVAL_SESSION,
+            )
+            ref_to_thread[str(th.get("thread_id"))] = str(t.get("thread_id"))
+        except Exception as exc:  # tråd-kilden er valgfri evidens i målingen
+            print(f"advarsel: tråd {t.get('thread_id')} kunne ikke indlæses: {exc}")
+
+    # Åbne løkker: IKKE indlæst fra corpus. Maalt 24/12-2026: en løkke hvis
+    # titel er beskedens egen tekst matcher beskeden selv (sem=1.00, obl=1.00)
+    # — recall blev 1.0 cirkulært og maalte intet. Forpligtelses-aksen maales
+    # derfor ikke her; den kraever rigtige runtime-signaler.
+    from core.runtime.db_runtime_executive_signals import (
+        upsert_runtime_open_loop_signal,
+    )
+
+    for m in ():
+        refs = m.get("thread_refs") or []
+        if not refs:
+            continue
+        # En aaben loekke er en FORPLIGTELSE, ikke enhver besked. Maalt 24/12:
+        # blev alle 65 beskeder indlaest som loekker, fik hver besked 6 falske
+        # kandidater med obligation=1.0 — ogsa «har du set vejret», der skal
+        # abstenere. Kun beskeder der baerer et uindfriet paalaeg er loekker.
+        if not _is_obligation(m):
+            continue
+        tid = str(refs[0])
+        signal_id = f"p5-{m.get('id')}"
+        try:
+            upsert_runtime_open_loop_signal(
+                signal_id=signal_id,
+                signal_type="contextual_resolution_eval",
+                canonical_key=signal_id,
+                status="open",
+                title=str(m.get("content") or "")[:120],
+                summary=str(m.get("notes") or ""),
+                rationale="corpus-besked",
+                source_kind="eval",
+                confidence="medium",
+                evidence_summary="",
+                support_summary="",
+                support_count=1,
+                session_count=1,
+                created_at=str(m.get("ts") or ""),
+                updated_at=str(m.get("ts") or ""),
+                session_id=EVAL_SESSION,
+            )
+            ref_to_thread[signal_id] = tid
+        except Exception as exc:  # løkke-kilden er valgfri evidens i målingen
+            print(f"advarsel: løkke {signal_id} kunne ikke indlæses: {exc}")
+
+    return ref_to_thread
+
+
+def _is_obligation(msg: dict) -> bool:
+    """Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale?
+
+    Corpus' ``notes`` baerer facit for de enkelte beskeder. En forpligtelse er
+    en besked der paalaegger noget der ikke er indfriet endnu; en ren
+    spoergsmaal-eller-kommentar-besked er det ikke. Uden denne skelnen bliver
+    hver besked en loekke og enhver ny henvendelse «relevant» blot ved
+    aktualitet — maalt 24/12-2026 (m03 fik 0.558).
+    """
+    notes = str(msg.get("notes") or "").lower()
+    if "abstention" in notes:
+        return False
+    if "mandat" in notes or "forpligt" in notes or "paalaeg" in notes or "på læg" in notes:
+        return True
+    return False
+
+
+def _matches_thread(ref: str, thread_id: str, ref_to_thread: dict[str, str]) -> bool:
+    """En kandidat rammer en tråd hvis dens ref hører til tråden i corpus."""
+    return ref_to_thread.get(str(ref)) == str(thread_id)
+
+
+def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
+    """Kør resolveren over corpus og sammenlign med expected.
+
+    Returnerer aggregerede tællinger — ikke 65 rå rækker.
+    """
+    from core.services import contextual_resolution as cr
+
+    ref_to_thread = _seed_sources(corpus)
+    messages = corpus.get("messages", [])
+
+    total = 0
+    abstain_expected = 0
+    abstain_correct = 0
+    ask_expected = 0
+    retrieval_total = 0
+    retrieval_hits = 0
+    per_message: list[dict] = []
+
+    for msg in messages:
+        total += 1
+        content = str(msg.get("content") or "")
+        expected = msg.get("expected") or {}
+        res = cr.resolve_context(content, session_id=session_id)
+        refs = _selected_refs(res)
+
+        if expected.get("must_abstain"):
+            abstain_expected += 1
+            if res.abstain:
+                abstain_correct += 1
+
+        if expected.get("ask_question"):
+            ask_expected += 1
+
+        wanted = _expected_threads(msg)
+        if wanted:
+            retrieval_total += 1
+            hit = any(
+                _matches_thread(ref, tid, ref_to_thread)
+                for ref in refs
+                for tid in wanted
+            )
+            if hit:
+                retrieval_hits += 1
+
+        per_message.append(
+            {
+                "id": msg.get("id"),
+                "abstain": bool(res.abstain),
+                "uncertain": bool(res.uncertain),
+                "refs": refs,
+                "wanted": wanted,
+            }
+        )
+
+    return {
+        "total": total,
+        "abstain_expected": abstain_expected,
+        "abstain_correct": abstain_correct,
+        "ask_expected": ask_expected,
+        "retrieval_total": retrieval_total,
+        "retrieval_hits": retrieval_hits,
+        "retrieval_recall": (
+            round(retrieval_hits / retrieval_total, 4) if retrieval_total else None
+        ),
+        "abstain_rate": (
+            round(abstain_correct / abstain_expected, 4) if abstain_expected else None
+        ),
+        "per_message": per_message,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
+    parser.add_argument("--json", dest="json_out", default="")
+    args = parser.parse_args(argv)
+
+    db_path = resolve_db_path(args.db)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Isolér HOME så users.json og workspace-filer ikke rører produktionens config.
+    tmp_home = Path(tempfile.mkdtemp(prefix="jarvis-p5-home-"))
+    os.environ["HOME"] = str(tmp_home)
+    (tmp_home / ".jarvis-v2" / "config").mkdir(parents=True, exist_ok=True)
+
+    from core.runtime import db_core
+
+    db_core.DB_PATH = db_path
+    from core.runtime.db import init_db
+
+    init_db()
+
+    # Registrér den syntetiske principal, så tråd-kilden (workspace_dir) kan
+    # slå brugeren op uden at defaulte til owner-workspace.
+    from core.identity import users as users_mod
+
+    users_mod.add_user(
+        discord_id=EVAL_OWNER,
+        name="p5-eval",
+        role="owner",
+        workspace="bjorn",
+    )
+
+    from core.identity import workspace_context as wc
+
+    wc.set_context(
+        workspace_name="bjorn",
+        user_id=EVAL_OWNER,
+        role="owner",
+        session_id=EVAL_SESSION,
+    )
+
+    # Scope: syntetisk principal, så resolveren ikke abstenérer af mangel på
+    # scope. Uden dette ville hver besked måle «ingen scope».
+    from core.services import scoped_recall_policy as policy
+
+    policy.require_private_scope = lambda session_id="": EVAL_OWNER  # type: ignore[assignment]
+
+    corpus = _load_corpus()
+    result = evaluate(corpus)
+
+    summary = {k: v for k, v in result.items() if k != "per_message"}
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if args.json_out:
+        Path(args.json_out).write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

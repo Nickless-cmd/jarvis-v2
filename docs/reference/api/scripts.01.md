@@ -501,15 +501,21 @@ _Pre-commit hook: enforces test coverage for core/ code changes._
 | function | `_expected_test_path` | `(staged_path, repo_root=…)` | Given a staged file path like 'core/services/foo.py', | [src](../../../scripts/enforce_test_coverage.py#L249) |
 | function | `main` | `(argv=…)` | Entry point.  Accept optional --repo-root to override REPO_ROOT. | [src](../../../scripts/enforce_test_coverage.py#L275) |
 
-## `scripts/eval_memory_selection.py`
-_Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
+## `scripts/eval_contextual_resolution.py`
+_Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_norm` | `(text)` | — | [src](../../../scripts/eval_memory_selection.py#L93) |
-| function | `_df_map` | `(sektioner, terms)` | — | [src](../../../scripts/eval_memory_selection.py#L97) |
-| function | `byg_varianter` | `(mms, sektioner, aegte)` | Varianterne der maales. Hver er (coverage-funktion, min_score). | [src](../../../scripts/eval_memory_selection.py#L105) |
-| function | `koer` | `(vaeg, mms, sektioner)` | — | [src](../../../scripts/eval_memory_selection.py#L170) |
-| function | `maal_kaede` | `()` | Den AEGTE kaede: udvaelgelse PLUS `_filter_answer_changing_memory`. | [src](../../../scripts/eval_memory_selection.py#L213) |
-| function | `main` | `()` | — | [src](../../../scripts/eval_memory_selection.py#L266) |
+| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L75) |
+| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L86) |
+| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L90) |
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L106) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L110) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L118) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L122) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L126) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L238) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L255) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L260) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L331) |
 

@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/eval_memory_selection.py`
+_Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_norm` | `(text)` | — | [src](../../../scripts/eval_memory_selection.py#L93) |
+| function | `_df_map` | `(sektioner, terms)` | — | [src](../../../scripts/eval_memory_selection.py#L97) |
+| function | `byg_varianter` | `(mms, sektioner, aegte)` | Varianterne der maales. Hver er (coverage-funktion, min_score). | [src](../../../scripts/eval_memory_selection.py#L105) |
+| function | `koer` | `(vaeg, mms, sektioner)` | — | [src](../../../scripts/eval_memory_selection.py#L170) |
+| function | `maal_kaede` | `()` | Den AEGTE kaede: udvaelgelse PLUS `_filter_answer_changing_memory`. | [src](../../../scripts/eval_memory_selection.py#L213) |
+| function | `main` | `()` | — | [src](../../../scripts/eval_memory_selection.py#L266) |
+
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._
 
@@ -427,15 +439,4 @@ _Admin-migration: knyt Google-email til eksisterende konti (§12)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
-
-## `scripts/luk_foraeldede_flows.py`
-_Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `find_testdata` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L53) |
-| function | `annuller_testdata` | `(conn, testdata)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L66) |
-| function | `find_foraeldede` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L78) |
-| function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
 

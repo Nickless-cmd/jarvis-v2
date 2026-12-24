@@ -214,13 +214,19 @@ def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
         ref = str(t.get("thread_id") or "").strip()
         if not (topic or synopsis):
             continue
+        semantics = _lexical_coverage(query, f"{topic} {synopsis}")
         axes = {
-            "semantics": _lexical_coverage(query, f"{topic} {synopsis}"),
+            "semantics": semantics,
             "relations": _lexical_coverage(query, f"{topic} {ref}"),
             "recency": _recency_from_ts(
                 str(t.get("last_pickup_at") or t.get("created_at") or ""), now
             ),
-            "obligation": 0.4,
+            # En tråd er ikke en forpligtelse for enhver besked. Maalt 24/12-2026:
+            # med obligation=0.4 for alle 9 tråde scorede enhver ny henvendelse
+            # 0.33 (recency≈1.0) og abstenérede aldrig — «har du set vejret»
+            # fik fire tråde. Forpligtelsen gælder kun naar traaden deler
+            # semantik med beskeden.
+            "obligation": 0.4 if semantics > 0.0 else 0.0,
             "provenance": _provenance(ref),
         }
         out.append(
@@ -327,6 +333,27 @@ def resolve_context(
         unique.append(c)
 
     ordered = sorted(unique, key=lambda c: c.score, reverse=True)
+    top = ordered[0].score
+    if top < ABSTAIN_THRESHOLD:
+        return Resolution(
+            abstain=True,
+            reason=f"bedste kandidat under tærsklen ({top:.2f})",
+            budget=budget,
+            consulted=consulted,
+        )
+
+    # En kandidat uden semantisk overlap er ikke en relation — den bar kun
+    # aktualitet og proveniens. Maalt 24/12-2026: med recency≈1.0 og
+    # provenance=1.0 scorede en vilkaarlig traad 0.25 og «har du set vejret»
+    # abstenérede aldrig. Semantik er derfor en forudsaetning, ikke en vaegt.
+    ordered = [c for c in ordered if c.axes.get("semantics", 0.0) > 0.0]
+    if not ordered:
+        return Resolution(
+            abstain=True,
+            reason="ingen semantisk relation",
+            budget=budget,
+            consulted=consulted,
+        )
     top = ordered[0].score
     if top < ABSTAIN_THRESHOLD:
         return Resolution(

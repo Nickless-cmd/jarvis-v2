@@ -52,6 +52,17 @@ _R2.5-håndhævelse — en blok der ikke kan ignoreres._
 | function | `afvis_mutation` | `(navn, argumenter=…, *, run_id=…, session_id=…, nu=…)` | Afvisningsteksten hvis værktøjet ikke må køre nu, ellers None. | [src](../../../core/services/r2_5_haandhaevelse.py#L200) |
 | function | `_rapporter_gentagelse` | `(navn, antal, *, run_id, session_id)` | Han prøver igen uden at kigge: gør det synligt (dedup = eskalerende tæller). | [src](../../../core/services/r2_5_haandhaevelse.py#L266) |
 
+## `core/services/radar_catalog_verify.py`
+_Offline-verifikation af signeret Radar-katalog (OmniRoute /v1/catalog/latest)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `VerifyResult` | `` | — | [src](../../../core/services/radar_catalog_verify.py#L26) |
+| function | `_canonical` | `(envelope)` | — | [src](../../../core/services/radar_catalog_verify.py#L34) |
+| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/radar_catalog_verify.py#L40) |
+| function | `_fail` | `(reason, **details)` | — | [src](../../../core/services/radar_catalog_verify.py#L50) |
+| function | `verify_catalog` | `(envelope, *, trusted_keys, revoked_key_ids=…, last_good_generated_at=…, now=…, max_age_s=…)` | trusted_keys: key_id -> base64 rå Ed25519 public key (pinned, uafhængigt verificeret). | [src](../../../core/services/radar_catalog_verify.py#L54) |
+
 ## `core/services/raesonnering_eksperiment.py`
 _A/B: raesonnerer han paa mellem-runderne, eller ikke?_
 
@@ -760,18 +771,4 @@ _Relational Warmth — felt quality of who I'm talking to._
 | function | `build_relational_warmth_surface` | `()` | — | [src](../../../core/services/relational_warmth.py#L214) |
 | function | `_surface_summary` | `(rel)` | — | [src](../../../core/services/relational_warmth.py#L229) |
 | function | `build_relational_warmth_prompt_section` | `()` | Surface register-shaping hint only when it should change tone. | [src](../../../core/services/relational_warmth.py#L237) |
-
-## `core/services/relationship_texture.py`
-_Relationship Texture — tracks the quality of the relationship over time._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `update_relationship_from_run` | `(*, fence=…, run_id, user_message, assistant_response, outcome_status, turn_count=…)` | Analyze a run and update relationship texture. | [src](../../../core/services/relationship_texture.py#L45) |
-| function | `update_relationship_async` | `(**kwargs)` | Start opdateringen i en tråd og returnér tråden. | [src](../../../core/services/relationship_texture.py#L165) |
-| function | `track_pushback_outcome` | `(*, jarvis_disagreed, user_was_right, topic=…)` | Track when Jarvis disagrees — and who was right. | [src](../../../core/services/relationship_texture.py#L180) |
-| function | `derive_appropriate_autonomy_level` | `()` | Derive autonomy level from trust trajectory. | [src](../../../core/services/relationship_texture.py#L204) |
-| function | `build_relationship_texture_surface` | `()` | — | [src](../../../core/services/relationship_texture.py#L223) |
-| function | `_safe` | `(fn, **kwargs)` | — | [src](../../../core/services/relationship_texture.py#L240) |
-| function | `_safe_json_list` | `(value)` | — | [src](../../../core/services/relationship_texture.py#L251) |
-| function | `_safe_json_dict` | `(value)` | — | [src](../../../core/services/relationship_texture.py#L264) |
 

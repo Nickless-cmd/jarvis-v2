@@ -337,7 +337,18 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
     marks = ",".join("?" for _ in ASSIGNMENT_TERMINAL)
     try:
         read_conn = _read_conn()
-        read_conn.create_function("canon_owner", 1, _canon, deterministic=True)
+        # MAALT 24/12-2026: SQL-funktionen kaldes for HVER række i agent_assignments (ca. 1.600), og hvert kald slaar identiteten
+        # op i brugertabellen (6.264 kald paa 3 gate-kald, ca. 0,26 s pr. gate-kald). Resultatet huskes derfor pr. RAA ejer-streng
+        # INDEN FOR dette ene kald (frisk ved hvert nyt kald; aldrig paa tvaers af kald, jf. inbox_identity: ingen cache til autorisation).
+        _husk: dict[str, str] = {}
+
+        def _canon_i_kaldet(value: Any) -> str:
+            nøgle = str(value or "")
+            if nøgle not in _husk:
+                _husk[nøgle] = _canon(value)
+            return _husk[nøgle]
+
+        read_conn.create_function("canon_owner", 1, _canon_i_kaldet, deterministic=True)
         rows = read_conn.execute(
             "SELECT a.assignment_id, a.status, a.agent_id, a.goal, a.terminal_at, "
             "a.source_binding_json, o.message_id, o.delivery_status "

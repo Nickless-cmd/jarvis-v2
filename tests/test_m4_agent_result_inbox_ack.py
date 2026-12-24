@@ -477,3 +477,45 @@ def test_dispatch_med_raa_discord_owner_faar_kildebinding(world, monkeypatch):
         assert r["status"] == "ok" and r["acknowledged"] is True, r
     finally:
         reset_context(tok)
+
+
+def test_pending_agent_results_slaar_ejeren_op_en_gang_pr_forskellig_raa_ejer_ikke_pr_raekke(world, monkeypatch):
+    """24/12-2026: gaten kaldte canonical_owner ca. 2.000 gange pr. kald (SQL-funktionen kører for HVER række i agent_assignments, også de
+    der ikke er scopets). Huskes nu pr. rå ejer inden for ET kald; resultatet er uændret, og et nyt kald slår frisk op igen."""
+    from core.identity.workspace_context import set_context, reset_context
+    from core.services import agent_result_inbox_adapter as adapter
+
+    _db, _db_inbox, binding, a, b, _state, _add = world
+    t_a = set_context(workspace_name="owner", user_id="owner", session_id=a, role="owner")
+    try:
+        mine = [_make_assignment("owner", a)[0] for _ in range(3)]
+        for _ in range(30):                                   # rækker i en ANDEN session: SQL-funktionen kører også for dem
+            _make_assignment("owner", b)
+        scope = binding.capture_authenticated_scope()
+        kald: list[str] = []
+        ægte = binding.canonical_owner
+        monkeypatch.setattr(binding, "canonical_owner", lambda raa: (kald.append(str(raa)), ægte(raa))[1])
+
+        snap = adapter.pending_agent_results(scope)
+        assert sorted(i["assignment_id"] for i in snap["items"]) == sorted(mine)             # samme resultat som før
+        første = len(kald)
+        assert første <= 3 * 6 + 3, f"{første} opslag for 33 rækker (3 fundne): SQL-funktionen skal huske pr. rå ejer"
+        pending_agent_results_igen = adapter.pending_agent_results(scope)
+        assert len(kald) - første >= 1 and len(pending_agent_results_igen["items"]) == 3      # frisk opslag ved hvert nyt kald
+    finally:
+        reset_context(t_a)
+
+
+def test_ejer_huskedictionen_er_lokal_for_ET_kald_ikke_modul_eller_global():
+    """Autorisation maa ikke bygge paa en cache paa tvaers af kald (jf. inbox_identity): `_husk` skal vaere et dict-literal INDE i
+    pending_agent_results, ikke en global/default-argument/modulvariabel."""
+    import ast
+    import core.services.agent_result_inbox_adapter as m
+    traer = ast.parse(open(m.__file__, encoding="utf-8").read())
+    fn = next(n for n in ast.walk(traer) if isinstance(n, ast.FunctionDef) and n.name == "pending_agent_results")
+    tildelinger = [n for n in ast.walk(fn) if isinstance(n, (ast.Assign, ast.AnnAssign))
+                   and any(getattr(t, "id", "") == "_husk" for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+    assert len(tildelinger) == 1 and isinstance(tildelinger[0].value, ast.Dict) and not tildelinger[0].value.keys
+    modul_niveau = [n for n in traer.body if isinstance(n, (ast.Assign, ast.AnnAssign))
+                    and any(getattr(t, "id", "") == "_husk" for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+    assert modul_niveau == []

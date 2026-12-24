@@ -3,6 +3,8 @@
 Dato: 23. december 2026 (rev. 2) · Forfatter: Jarvis (code mode) · Side-opgave: `side-d962583da3` (Nexus-intake fra `external:chatgpt`, proposal `nx-6776d683d386`)
 Baseline: `719f55678` på `origin/main` · **Read-only:** ingen kodeændringer, ingen flag, ingen deploy.
 Rev. 2 er skrevet efter Bjørns ti præciseringer og lukker de evidenshuller rev. 1 markerede som «ikke målt».
+**Rev. 3.1 (24/12-2026, Opus, efter Bjørns retning — se §15):** retter Fund 14 (ejerløse sessioner er *ikke* døde), forklarer `event_form`-afvisningerne, opdeler ACK-målingerne pr. kodeidentitet, klassificerer P0.5 som færdig infrastruktur med delvis måledækning, opdaterer gap-matrix og dataflow (P2 er implementeret), og fastlægger arbejdsrækkefølgen. Stadig ingen kodeændringer og ingen flag.
+
 **Rev. 3 (24/12-2026, Opus):** status- og evidensopdatering efter at P0.5, P1 (delvist) og P2 er bygget. Baseline for rev. 3: `bf5bdd16f` på `origin/main`. Rev. 3 ændrer **ingen kode og ingen flag**; alle tal er målt read-only på CT105 24/12 (git, `jarvis.db`, API-journal, `scripts/central_baseline.py`). Det, jeg ikke selv har set (klientens adfærd, modellens faktiske prompt), er markeret som «rapporteret» eller «ikke verificeret».
 
 ---
@@ -12,7 +14,7 @@ Rev. 2 er skrevet efter Bjørns ti præciseringer og lukker de evidenshuller rev
 | Fase | Status | Evidens |
 |---|---|---|
 | **P0** Kortlægning | **FÆRDIG** | denne spec (`719f55678`, `25f5be810`) |
-| **P0.5** Centralen-baseline | **FÆRDIG** (7 af 10 målepunkter målbare) | `42eae4678` (23/12 18:02): `core/services/central_baseline.py`, `scripts/central_baseline.py`, owner-only `GET /central/baseline`, `tests/test_central_baseline.py`. Bygget **før** P2 blev tændt, som kravet var. |
+| **P0.5** Centralen-baseline | **FÆRDIG som baseline-infrastruktur, DELVIS måledækning** (7 af 10 målepunkter målbare; tre mangler instrumentering, se §15.4) | `42eae4678` (23/12 18:02): `core/services/central_baseline.py`, `scripts/central_baseline.py`, owner-only `GET /central/baseline`, `tests/test_central_baseline.py`. Bygget **før** P2 blev tændt, som kravet var. |
 | **P1** Ejer-id + ACK-verifikation | **DELVIST** — kæden virker for en del af sessionerne, men er ikke bevist end-to-end | `28edc48ac` (193 sessioner migreret), `86e2a2b2c` (kanonisk `RunScope.principal`), `71909c026` (subscribe-ruten binder log-id; afvisninger synlige), `1129e2988` (`interactive_ready` i klienten). Se Fund 11–13 og §12. |
 | **P2** Leveranceprojektion | **BYGGET og TÆNDT som pilot, IKKE EVALUERET** | `18d2be1bd`, `0e3ef95d4`, `86e2a2b2c`; `flade_delivery_projection_v1 = true` i `runtime_state_kv` (sat 23/12 ca. 21:50). Ingen A/B, ingen baseline-sammenligning. |
 | **P3** Revisions-op-vokabular | IKKE BEGYNDT | baseline: «op-vokabular (append/update/replace/remove/finalize) findes ikke» |
@@ -125,8 +127,8 @@ To akser, aldrig blandet: **runtime-infrastruktur** (findes koden og kører den?
 |---|---|---|---|---|
 | **Capability awareness** | DELVIS | NEJ | `desk_render_capability` måler browser-suiten via vitest; ingen runtime-handshake pr. klient | Klient-rapport (version/platform/features) ved SSE-open |
 | **Presentation awareness** | **EKSISTERER** | **DELVIS — ikke «eksisterende»** | `flade_stream_gate` (913L) er udgangs-infrastruktur. Modellen får: prompt-instruks, `vaelg_flade`-resultat, og `active_render_notice` **kun** efter verificeret render-fejl (`visible_runs.py:5716, 6473`). Ingen per-runde-projektion af hvad UI'et viser, hvilke flader der findes, deres revision eller ACK-status | En read-only leveranceprojektion mellem runder (P1) |
-| **Render awareness** | FINDES (pilot TÆNDT, blokeret) | NEJ | Flag `true`; gate kører (652 `gate=generation`); 160 releases afvist `lag_ikke_klar`; 0 offers; `capture_generation` returnerer `None` pga. owner-id-mismatch; klient-koordinator findes | Ejer-id-mismatchet (790 sessioner) skal løses **først**; derefter durable ACK, cross-process, `interactive_ready` i klienten |
-| **Delivery awareness** | DELVIS | NEJ | `visible_delivery.py` (4 klasser), `visible_content_phases.py`; `grep` efter `leveranceprojektion`/`delivery_projection`: 0 træf | Kompakt autoritativ read-only projektion til modellen (P1) |
+| **Render awareness** | FINDES (pilot tændt; gaten `klar` siden `86e2a2b2c`) | NEJ — ingen observeret ACK-runde i drift endnu | Rev. 2: blokeret af ejer-id-mismatch. **Aktuelt (rev. 3.1):** `gate=klar` 100 % efter 23/12 ca. 22:00, 0 `lag_ikke_klar`, 0 `gate=generation` (§15.2); men `flade_late_tickets` 0 | End-to-end ACK-bevis (§15.3); `unknown`-tilstand, durable ACK (P4) |
+| **Delivery awareness** | **FINDES (P2, pilot tændt 23/12 ca. 21:50)** | **DELVIST / RAPPORTERET** — projektionen er injiceret i halen; at modellen *anvender* den er ikke demonstreret | `flade_delivery_projection.py` (`18d2be1bd`, `0e3ef95d4`, `86e2a2b2c`), flag `flade_delivery_projection_v1 = true`. *Rev. 2-rækken sagde «0 træf» og «mangler projektion» — historisk, ikke aktuelt.* | Funktionel demonstration (§15.3) og evaluering (§15.1) før P3 |
 | **Revision awareness** | EKSISTERER (delvist) | DELVIS | `flade_revision.py`: append-only, `expected_base_revision`, owner/workspace-binding; snapshot-baseret | Op-vokabular med **faktisk semantik** (append/update/replace/remove/finalize), idempotency, reason/evidence |
 | **Interaction awareness** | DELVIS | NEJ | `flade_deferred_turn.py`, `flade_action_receipt.py`, `flade_late_tickets.py`; `flade_late_tickets` 0 rækker (forklaret); `flade_action_receipts` 0 rækker (uafklaret) | Mål deferred-turn-stien; gør receipt-stien observerbar |
 
@@ -180,20 +182,23 @@ flowchart TD
     P --> S[SSE: visible_runs]
     S --> K[Klient: Desk / PWA / mobil]
     K -->|X-Jarvis-Render-Ack: v1| W[with_private_offers: capture_generation]
-    W -->|gate=generation: capture_generation None| X[160 releases afvist lag_ikke_klar]
+    W -.->|HISTORISK rev. 2: gate=generation, capture_generation None| X[160 releases afvist lag_ikke_klar — løst fra 86e2a2b2c]
     W -->|hvis store_ready| O[flade_ack_offer + late ticket]
     O -->|ACK rendered/render_failed| A[flade_ack_connections]
     A --> R[flade_active_recovery: RenderFeedback]
     R -->|active_render_notice / begin_render_correction| M
+    S --> PJ[flade_delivery_projection P2: tekstblokke + flader + ACK-status]
+    A --> PJ
+    PJ -->|vedvarende RAADGIVNING i runde-halen| M
     K -->|handling| D[flade_deferred_turn]
     D --> T[flade_action_receipt: at-most-once]
     S --> V[visible_delivery: DeliveryCommit / Delta / Heartbeat]
     V --> C[Centralen: taeller / adoption / projektion / timeseries]
 ```
 
-**Målt at findes:** gate → provenance → SSE → klient-koordinator → rute → recovery → næste modelrunde.
-**Målt blokeret:** `capture_generation` → `store_ready=False` (owner-id-mismatch) → ingen offers → ingen ACK → recovery fyrer aldrig.
-**Målt at MANGLER:** et samlet leverance-projektion-objekt mellem modelrunderne (grep: 0 træf).
+**Målt at findes:** gate → provenance → SSE → klient-koordinator → rute → recovery → næste modelrunde; **(rev. 3.1) leveranceprojektionen** (`flade_delivery_projection`) mellem modelrunderne.
+**Historisk (rev. 2, ikke aktuelt):** `capture_generation` → `store_ready=False` (owner-id-mismatch) → ingen offers → ingen ACK → recovery fyrer aldrig; og «et samlet leverance-projektion-objekt mangler (grep: 0 træf)».
+**Aktuelt (rev. 3.1):** gaten er `klar`; offers *kan* udstedes, men er ikke observeret udstedt (`flade_late_tickets` 0). Projektionen er injiceret; modellens *anvendelse* af den og af ACK-feedback er ikke demonstreret.
 
 ---
 
@@ -328,7 +333,7 @@ flowchart TD
 
 1. ~~Hvordan skal ejer-id-mismatchet løses?~~ **BESVARET (24/12):** begge veje blev brugt. Data: de 193 entydige sessioner (184 Bjørn, 5 Mikkel, 4 Michelle) er migreret via `resolve_canonical_identity` (`28edc48ac`; dry-run → apply → rollback). Kode: `RunScope.principal` kanoniseres i stream-scope, recovery-scope, `record_scoped` og `deliver` (`86e2a2b2c`), fordi live-scope bar Discord-id mens sessionen nu var kanonisk (→ `capture_generation` `None`). **Rest:** 593 sessioner har tom ejer (se Fund 14) og 4 er `system`; de er urørt.
 2. ~~Skal `interactive_ready` tilføjes i klienten?~~ **BESVARET:** ja, gjort (`1129e2988`): sendes som opfølgning på det forbrugte tilbud (samme nonce og revision), kun for `control`/`form`/`scene` og kun når et input/select/textarea findes i DOM'en. 13 `renderAck`-tests + 11 tilstødende tests grønne (rapporteret i commit-beskeden).
-3. ~~Er `flade_action_receipts` tom fordi deferred-turn-stien ikke er i brug?~~ **BESVARET:** ja, stien bruges ikke. API-journalen har **0** kald til `/flade/deferred-turn` og `/flade/action-manifest` over 7 døgn, selv om `flade_action_manifest_pilot` er tændt (siden ca. 19/12). Tabellen er tom af den grund og ikke fordi noget fejler.
+3. ~~Er `flade_action_receipts` tom fordi deferred-turn-stien ikke er i brug?~~ **DELVIST BESVARET:** stien er ikke kaldt (0 kald i 7 døgn på `/chat/flade/action-manifest` og `/chat/flade/deferred-turn`), men *hvorfor* er uafklaret (Fund 19). API-journalen har **0** kald til `/flade/deferred-turn` og `/flade/action-manifest` over 7 døgn, selv om `flade_action_manifest_pilot` er tændt (siden ca. 19/12). Tabellen er tom af den grund og ikke fordi noget fejler.
 4. **NY — hvordan afgøres det, at ACK er bevist end-to-end?** Forslag til kriterium (se §12, punkt 3): mindst ét `flade_ack_offer` udstedt og ét ACK `rendered` modtaget i drift, målt som rækker i `flade_late_tickets` eller som observation i Centralen (`cluster=flade_ack`, `nerve=render_ack`), plus én kontrolleret `render_failed` der giver én bounded korrektion.
 
 ---
@@ -362,11 +367,22 @@ Skala: **OPFYLDT** (målt), **DELVIST**, **IKKE MÅLT**, **IKKE BEGYNDT**, **RAP
 
 **Fund 13 — ACK-kæden er åbnet, men ikke bevist.** 24 t: 70 `gate=klar` mod 45 `gate=generation`; men `flade_late_tickets` 0 og `flade_action_receipts` 0 (Q3: stien bruges ikke). Der er altså ingen observeret ACK-runde i drift endnu. «Piloten er blokeret» er blevet til «piloten kører, men har ikke bevist noget».
 
-**Fund 14 — de 593 sessioner uden ejer er næsten alle døde.** 386 `chat` (19/4–10/12), 205 `routine` (15–28/11) og 2 øvrige; 454 af dem er ikke opdateret i 14 dage, og kun **2** havde beskeder de seneste 7 døgn. 596 af 1.198 ikke-arkiverede sessioner matcher ingen bruger, men det rammer reelt få aktive samtaler. Beslutning for Bjørn: lad dem stå, eller arkivér de døde.
+**Fund 14 (RETTET i rev. 3.1) — de 593 ejerløse sessioner er IKKE døde.** Rev. 3 kaldte dem «næsten alle døde» på baggrund af opdateringstid og 7-dages aktivitet. Kortlægning 24/12 (read-only) viser det modsatte:
+- **Aktivitet:** 326 af 593 har beskeder (47.405 i alt); **142** har haft beskeder de seneste 30 dage, **177** de seneste 90, 2 de seneste 7. Opdelt: 386 `chat` (19/4–10/12), 205 `routine` (15/11–20/12), 2 øvrige.
+- **Ejer kan i mange tilfælde udledes:** beskedernes `user_id` er Bjørns Discord-id i 72 sessioner (33.831 beskeder), kanonisk id i 72 (7.858), tom i 153 (3.768), og 3+3+1 andre brugere (819/376/310 beskeder). Manglende ejer på sessionen er altså ikke manglende ejer i data.
+- **Afhængigheder** (rækker der peger på de ejerløse sessioner): `private_brain_records` 15.934 (79 sessioner), `partner_knowledge_facts` 10.049 (205), `session_distillation_records` 4.091 (95), `session_summaries` 3.958 (79), `runtime_self_review_runs` 2.619 (180), `runtime_action_outcomes` 2.561 (124), `approval_claims` 2.406 (27), `session_topics` 2.103 (264), `runtime_chronicle_consolidation_proposals` 1.754 (107), `user_statements` 1.440 (2), samt flere (`conversation_topic_evidence`, `cognitive_episodes`, `experience_episodes` m.fl.).
+- **Routine-sessionerne:** kun 1 af 88 `recurring_tasks` peger direkte på en; relationen til `routines`/`routine_runs` er ikke kortlagt.
+- **Konklusion:** arkivér dem ikke. De bærer hukommelse, læring og godkendelseshistorik. Næste skridt er en kortlægning pr. gruppe (oprindelse, ejer udledt af beskeder, afhængigheder, bevaringskrav) og først derefter en beslutning om migrering eller bevaring; se §15.6. Konsekvensen for ACK er mindre end rev. 3 antydede, men ikke nul: de 2 sessioner med seneste 7-dages aktivitet er routine-sessioner.
 
 **Fund 15 — «verificeret leverance» er ikke sammenlignelig mellem dagene.** Baseline 23/12 18:02: 11/168 (6,5 %); 24/12: 83/150 (55,3 %). `verified_delivery`-markøren blev indført 23/12 kl. 16:04 (`cc15fb196`), så første måling dækkede mest kørsler uden markør. Springet er sandsynligvis dækning og ikke kvalitet (ikke bevist). Samme forbehold for synteser pr. tur (median 2 → 6) og runder pr. run (8 → 10): to forskellige døgn, 23/12 aften var tung udvikling. **Konsekvens for P5:** baselinevinduet skal fastlægges (forslag: mindst 7 døgn) før en A/B giver mening.
 
 **Fund 16 — tre målepunkter kan ikke måles, og et af dem er acceptkriterium 6.** `tid_til_foerste_syntese` (intet tidsstempel pr. tekstblok), `revisionsdrift` (P3) og `reconnect_konvergens` (ingen klient-reconnect-telemetri).
+
+**Fund 17 — `event_form`-afvisningerne er en falsk positiv, og det gør «afvist»-tallene til en øvre grænse.** `with_private_offers` afviser en ramme som «release» hvis `'flade_surface_release' in frame` (tekstsøgning i hele rammen), og først derefter parses den. Rammer der blot *nævner* ordet — `tool_result`, `tool_output_delta`, `working_step`, `content_block_start/delta` — bliver talt som afviste releases. Alle **21** `event_form`-linjer ligger i ét vindue, 23/12 **22:18:58–22:49:44**, mens Jarvis læste og diskuterede netop denne kode i chatten; **ingen** efter 22:49 (SHA `4096d4814` 12, `71909c026` 9). De fortsætter altså ikke efter `71909c026`. Konsekvens: også rev. 2's «160 releases afvist `lag_ikke_klar`» kan indeholde rammer der aldrig var releases (loggen skriver kun `bytes`, ikke rammens type). Rettelsen er lille (parse først, sammenlign `type`/`kind`, log `kind` ved enhver afvisning) og ligger i §15.4.
+
+**Fund 18 — ACK-målinger kan ikke opdeles pr. kodeidentitet eller klientversion uden ny telemetri.** Journalen logger ikke proces-boot-commit, og ACK-protokollen bærer kun `X-Jarvis-Render-Ack: v1`, ikke klientversion. SHA kan rekonstrueres ud fra pilotvagtens 5-minutters `kodeidentitet` (fra 23/12 09:10) — brugt i §15.2 — men kun med den opløsning og kun for api'et.
+
+**Fund 19 — action-manifest-piloten har et snævert, bevidst formål.** `flade_action_manifest.py`: «fail-closed, owner-only pilot for one registered, immutable surface action». Kun en komplet enkelt-node-flade i en gemt assistentbesked kan give et manifest; allowlisten er read-only handlinger uden argumenter (`PILOT_TOOLS = {list_side_tasks, list_my_routines}`), rutinehandlingen kræver eget flag, og ingen ekstern metadata eller modelstreng kan tilføje rettigheder. Klienten er koblet på (`apps/jarvis-desk/src/lib/fladeHandling.ts` → `/chat/flade/action-manifest` og `/chat/flade/deferred-turn`, brugt af `NativeRichBlock`). Introduceret 15–18/12 (Intelligent UI vNext, acceptrækker 82–90 og kill-switchen). **0 kald i 7 døgn** — årsagen er ikke undersøgt: mulige forklaringer (ikke verificeret) er at ingen flade med en registreret handling er genereret, at ingen har klikket, eller at allowlisten kun har to læse-handlinger. Ingen flagændring på baggrund af nul kald.
 
 ---
 
@@ -380,7 +396,62 @@ Skala: **OPFYLDT** (målt), **DELVIST**, **IKKE MÅLT**, **IKKE BEGYNDT**, **RAP
 
 **Beslutninger (Bjørn):**
 - Skal P2 evalueres (A/B med flaget til/fra på samme corpus) før P3 startes? Anbefaling: ja, ellers bygger P3 videre på en projektion, vi ikke ved virker.
-- Skal de døde tomme-ejer-sessioner arkiveres (Fund 14)?
-- Skal `flade_action_manifest_pilot` stå tændt, når stien ikke bruges (Q3)?
+- ~~Skal de døde tomme-ejer-sessioner arkiveres?~~ **Afgjort (Bjørn 24/12):** nej, ikke endnu; kortlæg først (§15.6).
+- ~~Skal `flade_action_manifest_pilot` stå tændt?~~ **Afgjort (Bjørn 24/12):** ingen flagændring alene på baggrund af nul kald; undersøg formålet (§15.7, Fund 19).
 
 **Ikke-mål i denne rev.:** P3–P6 er ikke planlagt i detaljer ud over §4/§5; de afhænger af resultatet af P1-verifikationen og P2-evalueringen.
+
+---
+
+## 15. Retning og arbejdsrækkefølge (Bjørn, 24/12-2026)
+
+**Endgame (uændret):** Jarvis skal kende sin egen leverance, modtage faktisk klientfeedback og selv anvende informationen til bedre beslutninger. **Ingen P3-aktivering, før dette er funktionelt demonstreret.**
+
+### 15.1 P2 evalueres isoleret før P3
+Prioritet: (a) den faktiske end-to-end ACK-kæde, (b) modellens *anvendelse* af feedbacken. Evalueringen er funktionel først (kan vi vise, at en konkret feedback ændrer en konkret beslutning), statistisk bagefter. Syv døgn er **ikke** en blokering for funktionel verifikation; baselinevinduet fastlægges parallelt (Fund 15).
+
+### 15.2 ACK-målinger pr. kodeidentitet og tidsvindue (målt 24/12)
+Kilde: api-journalen (72 t) mod pilotvagtens `kodeidentitet` (api, 5-min-opløsning). Klientversion kan ikke opdeles (Fund 18).
+
+| Api-SHA (fra) | gate=generation | gate=klar | lag_ikke_klar | event_form |
+|---|---:|---:|---:|---:|
+| før vagtens log (21/12 16:19 –) | 266 (+1 OperationalError) | 0 | 60 | 0 |
+| `713a9ca9c` (23/12 09:10) | 6 | 0 | 0 | 0 |
+| `e071957ba` (12:48) | 27 | 0 | 1 | 0 |
+| `99fea07c3` (14:55) | 17 (+1) | 0 | 5 | 0 |
+| `f752beb55` (16:15) | 40 | 0 | 23 | 0 |
+| `5a5b205a0` (21:10) | 3 | 1 | 5 | 0 |
+| `86e2a2b2c` (21:58) | 0 | 1 | 0 | 0 |
+| `4096d4814` (22:00) | 0 (+1 terminal.herkomst) | 2 | 0 | 12 |
+| `71909c026` (22:47) | 0 | 16 | 0 | 9 |
+| alle senere SHA (23:17 – 24/12 16:12; 10 SHA'er) | 0 | 52 | 0 | 0 |
+
+**Aflæsning:** `gate=generation` hver gang indtil `86e2a2b2c`; derefter `gate=klar` hver gang. `lag_ikke_klar` forsvinder samtidig. `event_form` findes kun 22:18–22:49 (Fund 17). Journalen kan ikke vise, om *offers* er udstedt (der logges kun gaten), og `flade_late_tickets` er 0.
+
+### 15.3 Kontrolleret Desk-tur (demonstrationsprotokol — ikke kørt)
+Skal gennemføres i det rigtige Desk (Bjørns klient) eller en dokumenteret headless-ækvivalent, og **efter** skrivepilotens observationsvindue (§15.8). Tre scenarier i samme eller tre sammenhængende ture:
+
+1. **Positiv render-ACK:** en flade vises; forventet: ét `flade_ack_offer`, ét ACK `rendered`, observation i Centralen (`flade_ack`/`render_ack`) og en række i `flade_late_tickets` (hvis fladen leveres efter normal terminal).
+2. **Interaktiv flade** (`control`/`form`/`scene`): forventet `rendered` efterfulgt af `interactive_ready` (samme nonce og revision); et for tidligt eller gentaget kald forbruger ikke tilbuddet.
+3. **Kontrolleret render-fejl:** forventet `render_failed`, én bounded korrektion (`begin_render_correction`), ellers ærlig tekst-fallback.
+
+**Verifikation i modellens efterfølgende kontekst (påkrævet, ellers er scenariet ikke bestået):** for hvert scenarie udtrækkes den faktiske runde-hale i den *næste* modelrunde og det vises, at (a) projektionen viser fladens eksakte ACK-udfald og `ack_current`, (b) en uløst aktuel fejl vægtes højest, (c) en historisk ACK ikke bekræfter en nyere revision, og (d) modellens næste handling faktisk følger feedbacken (fx korrigerer, ikke gentager, eller siger ærligt at den ikke kunne vises). Hvordan halen udtrækkes uden at ændre koden skal afklares (turn-trace/`run_event_log`); ellers kræver det et lille, read-only dump-værktøj.
+
+### 15.4 Instrumentering gennem eksisterende event-infrastruktur (design, ikke implementeret)
+- **Første substantielle svarblok:** tidsstempel (server-ur, monoton) for den første tekstblok der er en selvstændig svarblok (jf. `dec_3f1756a144a4`: substantiel syntese ≠ arbejdsrunde ≠ terminal), via en `central().observe`/event ved blokkens afslutning i `visible_content_phases` — ikke afledt af `chat_messages.created_at`. **TTFT skal være en adskilt måling** (første token) og må ikke bruges som proxy for første substantielle levering. Tærskel/definition af «substantiel» fastlægges eksplicit og logges med målingen.
+- **Reconnect-telemetri:** serverside først (ingen klientændring): `subscribe_authorized` kender run, session, `Last-Event-ID`/replay-start; log pr. genåbning (run, antal replayede frames, hul i tid, om første frame efter reconnect var forventet sekvens). Klient-reconnect (epoch/revision) kan komme senere.
+- **Klientversion og boot-commit:** `X-Jarvis-Client` (app, version) på `/chat/render-ack` og stream-open; ét startlogged boot-commit pr. proces. Gør ACK-opdelingen i §15.2 mulig for fremtiden.
+- **`event_form`-rettelsen (Fund 17):** parse først, sammenlign `type`/`kind`, og log altid `type`/`kind` ved afvisning.
+- Alt dette er kodeændringer med deploy og genstart; se §15.8 for hvornår.
+
+### 15.5 Klassifikation af P0.5
+Færdig **baseline-infrastruktur** (7 af 10 målepunkter målbare; tre — `tid_til_foerste_syntese`, `revisionsdrift`, `reconnect_konvergens` — meldes eksplicit som ikke-målbare i stedet for nul). **Delvis måledækning** indtil §15.4 er implementeret. Syv døgn bruges som baselinevindue for en senere A/B, ikke som blokering for funktionel verifikation.
+
+### 15.6 Ejerløse sessioner — kortlægning, ingen arkivering
+Mål: pr. gruppe (386 `chat`, 205 `routine`, 2 øvrige) kortlæg oprindelse, ejer udledt af beskeder (`user_id`), aktivitet, afhængigheder og bevaringskrav, og relationen til `routines`/`routine_runs`/`recurring_tasks` (kun 1 direkte). Første resultater i Fund 14. **Manglende ejer er ikke bevis for, at sessionen er død.** Ingen ændring af data før kortlægningen er gennemgået.
+
+### 15.7 Action-manifest-piloten
+Formål og begrænsninger i Fund 19. Næste: find ud af *hvorfor* ingen kald (genereres der flader med registrerede handlinger? klikkes der? er allowlisten for snæver?) ved at læse `flade_adoption`/flade-katalog og køre den kontrollerede tur (§15.3, scenarie 2). Ingen flagændring alene på baggrund af nul kald.
+
+### 15.8 Isolation fra skrivepiloten
+Skrivepilotens observationsvindue (planlagt start ca. 17:33, slut ca. 22:30, fail-safe 23:00) skal være sammenligneligt. Derfor, mens den kører: **ingen deploy eller genstart, ingen flagændring, ingen ny belastning af værten, ingen ændring af inbox-/alias-/identitetskode**. UI-arbejde i den periode er begrænset til read-only måling og dokumenter; kodeændringer udvikles og testes i en separat worktree og deployes først efter skrivepilotens slutrapport (eller efter Bjørns udtrykkelige godkendelse). Den kontrollerede Desk-tur (§15.3) lægges efter vinduet.

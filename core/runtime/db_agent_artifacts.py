@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _row
+from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _row, ejer_former
 
 logger = logging.getLogger(__name__)
 
@@ -166,8 +166,19 @@ def read_artifact(*, owner_user_id: str, ref: str, offset: int = 0,
     passer. Ellers en praecis status (NOT_FOUND / MISSING / CORRUPT / EXPIRED) - aldrig
     tavs tomhed og aldrig en anden ejers fil."""
     run_id, _, name = str(ref or "").partition("/")
-    rec = _row(_conn().execute("SELECT * FROM agent_artifacts WHERE run_id=? AND name=? "
-                               "AND owner_user_id=?", (run_id, name, owner_user_id or "\0")).fetchone())
+    conn = _conn()
+    rec = _row(conn.execute("SELECT * FROM agent_artifacts WHERE run_id=? AND name=? "
+                            "AND owner_user_id=?", (run_id, name, owner_user_id or "\0")).fetchone())
+    if rec is None:
+        # Samme bruger kan staa under baade kanonisk og eksternt id (se
+        # ``db_agent_contract.ejer_former``). Praecist match blev proevet foerst.
+        eget = str(owner_user_id or "").strip()
+        former = [f for f in ejer_former(owner_user_id) if f != eget]
+        if former:
+            marks = ",".join("?" * len(former))
+            rec = _row(conn.execute(
+                f"SELECT * FROM agent_artifacts WHERE run_id=? AND name=? "
+                f"AND owner_user_id IN ({marks})", (run_id, name, *former)).fetchone())
     if rec is None:
         return {"status": "NOT_FOUND", "ref": ref}
     if rec["status"] == "expired":
@@ -188,10 +199,13 @@ def read_artifact(*, owner_user_id: str, ref: str, offset: int = 0,
 
 def manifest(*, owner_user_id: str, assignment_id: str) -> list[dict[str, Any]]:
     """Alle forsoegs' artefakter for ét assignment (et fejlet foerste forsoeg forsvinder ikke)."""
+    former = ejer_former(owner_user_id) or (str(owner_user_id or "").strip(),)
+    marks = ",".join("?" * len(former))
     rows = _conn().execute(
         "SELECT a.run_id, a.name, a.size, a.sha256, a.status, r.attempt_no FROM agent_artifacts a "
-        "LEFT JOIN agent_runs r ON r.run_id = a.run_id WHERE a.assignment_id=? AND a.owner_user_id=? "
-        "ORDER BY r.attempt_no, a.name", (assignment_id, owner_user_id)).fetchall()
+        "LEFT JOIN agent_runs r ON r.run_id = a.run_id WHERE a.assignment_id=? "
+        f"AND a.owner_user_id IN ({marks}) ORDER BY r.attempt_no, a.name",
+        (assignment_id, *former)).fetchall()
     return [{k: r[k] for k in r.keys()} for r in rows]
 
 

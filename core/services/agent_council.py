@@ -24,7 +24,7 @@ from typing import Any
 
 from core.runtime import db_agent_artifacts as art
 from core.runtime import db_agent_council as store
-from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, ContractError, _conn
+from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, ContractError, _conn, ejer_former
 from core.services import agent_contract_service as svc
 
 logger = logging.getLogger(__name__)
@@ -464,13 +464,18 @@ def _wake_parent_on(c: dict[str, Any], synthesis_assignment_id: str) -> bool:
 def _read(owner: str, assignment_id: str, name: str, limit: int, run_id: str = "") -> tuple[str, str]:
     """Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026);
     uden den falder vi tilbage til nyeste række efter ``created_at``."""
+    former = ejer_former(owner) or (str(owner or "").strip(),)
+    marks = ",".join("?" * len(former))
     if run_id:
         row = _conn().execute(
-            "SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? AND run_id=? "
-            "LIMIT 1", (assignment_id, name, owner, run_id)).fetchone()
+            f"SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? "
+            f"AND owner_user_id IN ({marks}) AND run_id=? LIMIT 1",
+            (assignment_id, name, *former, run_id)).fetchone()
     else:
-        row = _conn().execute("SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? AND owner_user_id=? "
-                              "ORDER BY created_at DESC LIMIT 1", (assignment_id, name, owner)).fetchone()
+        row = _conn().execute(
+            f"SELECT run_id FROM agent_artifacts WHERE assignment_id=? AND name=? "
+            f"AND owner_user_id IN ({marks}) ORDER BY created_at DESC LIMIT 1",
+            (assignment_id, name, *former)).fetchone()
     if row is None:
         return "", ""
     got = art.read_artifact(owner_user_id=owner, ref=art.artifact_ref(row["run_id"], name), limit=limit)

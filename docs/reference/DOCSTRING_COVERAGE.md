@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12856/23119 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12859/23121 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12856/23119 functions/methods documented (55%). The list 
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1124 | 1947 | 57% |
-| `core.services` | 8794 | 15896 | 55% |
+| `core.runtime` | 1126 | 1949 | 57% |
+| `core.services` | 8795 | 15896 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 164 | 253 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12856/23119 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3199)
+## Undocumented public functions (3198)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -458,7 +458,7 @@ Generated from source. 12856/23119 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1640)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1681)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -931,10 +931,9 @@ Generated from source. 12856/23119 functions/methods documented (55%). The list 
 - `core/services/agent_worktrees.py` :: `allowed_workspace_roots` (L94)
 - `core/services/agent_worktrees.py` :: `ensure_worktree_tables` (L60)
 - `core/services/agent_worktrees.py` :: `get` (L222)
-- `core/services/agent_worktrees.py` :: `get_for_assignment` (L226)
 - `core/services/agent_worktrees.py` :: `quota_status` (L149)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
-- `core/services/agent_worktrees.py` :: `writes_allowed` (L368)
+- `core/services/agent_worktrees.py` :: `writes_allowed` (L385)
 - `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L564)
 - `core/services/agentic_checkpoints.py` :: `clear_run` (L176)
 - `core/services/agentic_checkpoints.py` :: `clear_session` (L551)

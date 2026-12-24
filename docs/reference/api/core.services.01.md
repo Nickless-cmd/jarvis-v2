@@ -703,25 +703,25 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L415) |
 | function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L437) |
 | function | `_read` | `(owner, assignment_id, name, limit, run_id=…)` | Læs et artefakt. Med ``run_id`` er builderens AFSLUTTENDE run autoritativ (F04, 14/12-2026); | [src](../../../core/services/agent_council.py#L464) |
-| function | `_fresh_worktree_diff_bytes` | `(worktree)` | Read the retained worktree once, without touching its index. | [src](../../../core/services/agent_council.py#L482) |
-| function | `_fresh_worktree_diff` | `(worktree)` | Readable diff of the retained worktree, or empty when unavailable. | [src](../../../core/services/agent_council.py#L497) |
-| function | `_worktree_staged_tree` | `(path)` | Traeet worktree-filerne udgoer - det revieweren faktisk laeser. | [src](../../../core/services/agent_council.py#L503) |
-| function | `_review_projection_root` | `()` | Rod for uforanderlige kildeprojektioner til review. | [src](../../../core/services/agent_council.py#L521) |
-| function | `_build_source_projection` | `(*, worktree, source_sha, tree_sha, assignment_id=…, gitdir=…)` | Uforanderlig kildeprojektion af source-committen, maalt mod dens trae. | [src](../../../core/services/agent_council.py#L526) |
-| function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L600) |
-| function | `_git_bytes` | `(gitdir, args)` | Git mod en eksplicit gitdir; None naar kaldet fejler (aldrig en tavs tom streng). | [src](../../../core/services/agent_council.py#L628) |
-| function | `_private_gitdir` | `(worktree)` | Agent-CLI'ens private gitdir ligger ved siden af worktree-stien. | [src](../../../core/services/agent_council.py#L639) |
-| function | `_delivery_candidates` | `(worktree)` | De to commit-veje en leverance kan ligge i, med deres HEAD. | [src](../../../core/services/agent_council.py#L648) |
-| function | `_delivery_head` | `(worktree)` | Leverancens autoritative source-commit og objektlager - laest fra begge commit-veje. | [src](../../../core/services/agent_council.py#L671) |
-| function | `_authorized_baseline` | `(worktree)` | Den eksplicit autoriserede leverance-baseline, hvis nogen findes. | [src](../../../core/services/agent_council.py#L705) |
-| function | `_delivery_baseline_manifest` | `(*, owner_user_id, assignment_id, base_sha, reason=…)` | Beregn og validér manifestet for en korrigeret leverance-baseline (ingen skrivning). | [src](../../../core/services/agent_council.py#L734) |
-| function | `request_delivery_baseline` | `(*, owner_user_id, origin_session_id, assignment_id, base_sha, reason=…)` | Anmod om BJØRNS autorisation af en korrigeret leverance-baseline (approval-kort i Desk). | [src](../../../core/services/agent_council.py#L794) |
-| function | `execute_baseline_authorization` | `(approval)` | Skriv baseline-artefaktet for en approval et MENNESKE har godkendt. | [src](../../../core/services/agent_council.py#L818) |
-| function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L853) |
-| function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L920) |
-| function | `_sandbox_read_probe` | `(provider, *, root, path, want_sha256)` | Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256. | [src](../../../core/services/agent_council.py#L961) |
-| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…, projection=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L1009) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L1109) |
+| function | `_fresh_worktree_diff_bytes` | `(worktree)` | Read the retained worktree once, without touching its index. | [src](../../../core/services/agent_council.py#L487) |
+| function | `_fresh_worktree_diff` | `(worktree)` | Readable diff of the retained worktree, or empty when unavailable. | [src](../../../core/services/agent_council.py#L502) |
+| function | `_worktree_staged_tree` | `(path)` | Traeet worktree-filerne udgoer - det revieweren faktisk laeser. | [src](../../../core/services/agent_council.py#L508) |
+| function | `_review_projection_root` | `()` | Rod for uforanderlige kildeprojektioner til review. | [src](../../../core/services/agent_council.py#L526) |
+| function | `_build_source_projection` | `(*, worktree, source_sha, tree_sha, assignment_id=…, gitdir=…)` | Uforanderlig kildeprojektion af source-committen, maalt mod dens trae. | [src](../../../core/services/agent_council.py#L531) |
+| function | `_linked_commits_for_review` | `(worktree)` | Current linked-branch commits, separate from the immutable snapshot. | [src](../../../core/services/agent_council.py#L605) |
+| function | `_git_bytes` | `(gitdir, args)` | Git mod en eksplicit gitdir; None naar kaldet fejler (aldrig en tavs tom streng). | [src](../../../core/services/agent_council.py#L633) |
+| function | `_private_gitdir` | `(worktree)` | Agent-CLI'ens private gitdir ligger ved siden af worktree-stien. | [src](../../../core/services/agent_council.py#L644) |
+| function | `_delivery_candidates` | `(worktree)` | De to commit-veje en leverance kan ligge i, med deres HEAD. | [src](../../../core/services/agent_council.py#L653) |
+| function | `_delivery_head` | `(worktree)` | Leverancens autoritative source-commit og objektlager - laest fra begge commit-veje. | [src](../../../core/services/agent_council.py#L676) |
+| function | `_authorized_baseline` | `(worktree)` | Den eksplicit autoriserede leverance-baseline, hvis nogen findes. | [src](../../../core/services/agent_council.py#L710) |
+| function | `_delivery_baseline_manifest` | `(*, owner_user_id, assignment_id, base_sha, reason=…)` | Beregn og validér manifestet for en korrigeret leverance-baseline (ingen skrivning). | [src](../../../core/services/agent_council.py#L739) |
+| function | `request_delivery_baseline` | `(*, owner_user_id, origin_session_id, assignment_id, base_sha, reason=…)` | Anmod om BJØRNS autorisation af en korrigeret leverance-baseline (approval-kort i Desk). | [src](../../../core/services/agent_council.py#L799) |
+| function | `execute_baseline_authorization` | `(approval)` | Skriv baseline-artefaktet for en approval et MENNESKE har godkendt. | [src](../../../core/services/agent_council.py#L823) |
+| function | `review_transfer` | `(*, worktree, requirements)` | Bind leverancens komplette diff til source-SHA, base-SHA, tree-id og checksum. | [src](../../../core/services/agent_council.py#L858) |
+| function | `_store_review_transfer` | `(*, owner_user_id, assignment_id, agent_id, run_id, transfer)` | Gem den komplette diff og dens manifest som artefakter. Fejl her er en afvisning. | [src](../../../core/services/agent_council.py#L925) |
+| function | `_sandbox_read_probe` | `(provider, *, root, path, want_sha256)` | Efterprøv at LÆSE ``path`` inde i ruttens FAKTISKE sandkasse og sammenlign sha256. | [src](../../../core/services/agent_council.py#L966) |
+| function | `_reviewer_access_preflight` | `(*, worktree, transfer_refs, diff_afkortet, model, owner_user_id=…, origin_session_id=…, projection=…)` | Kan revieweren FAKTISK naa materialet gennem sin KONKRETE rutes autoriserede vaerktoejer? | [src](../../../core/services/agent_council.py#L1014) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…, parent_agent_id=…, model=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L1114) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._

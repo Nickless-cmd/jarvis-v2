@@ -33,7 +33,7 @@ import uuid
 from typing import Any
 
 from core.runtime import db_agent_approvals as appr
-from core.runtime.db_agent_contract import ContractError, _conn, _now_iso
+from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, ejer_former
 from core.services import governance_policy, session_mandate
 from core.services import agent_integration as ai
 
@@ -131,7 +131,7 @@ def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_as
     r = conn.execute("SELECT a.agent_id, a.status, a.owner_user_id, a.parent_agent_id, g.role FROM agent_assignments a "
                      "LEFT JOIN agent_registry g ON g.agent_id=a.agent_id WHERE a.assignment_id=?",
                      (reviewer_assignment_id,)).fetchone()
-    if b is None or r is None or r["owner_user_id"] != owner_user_id:
+    if b is None or r is None or r["owner_user_id"] not in ejer_former(owner_user_id):
         return {"status": "error", "code": "INVALID_SCOPE", "error": "ukendt builder- eller reviewer-assignment"}
     if reviewer_assignment_id == builder_assignment_id or r["agent_id"] == b["agent_id"]:
         return {"status": "error", "code": "SELF_REVIEW",

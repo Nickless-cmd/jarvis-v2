@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _require, _row
+from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _require, _row, ejer_former
 from core.services import agent_worktree_git as g
 from core.services import agent_worktree_gitdir as agd
 
@@ -224,8 +224,25 @@ def get(*, worktree_id: str) -> dict[str, Any] | None:
 
 
 def get_for_assignment(*, owner_user_id: str, assignment_id: str) -> dict[str, Any] | None:
-    return _row(_conn().execute("SELECT * FROM agent_worktrees WHERE assignment_id=? AND owner_user_id=?",
-                                (assignment_id, owner_user_id)).fetchone())
+    """Worktree for assignmentet — praecist ejer-match foerst, saa verificerede aliaser.
+
+    Samme person kan staa under baade det kanoniske og det eksterne id (se
+    ``db_agent_contract.ejer_former``); uden alias-faldet svarede opslaget
+    «intet worktree for denne ejer» for et worktree der findes (maalt 24/12-2026).
+    """
+    conn = _conn()
+    row = _row(conn.execute("SELECT * FROM agent_worktrees WHERE assignment_id=? AND owner_user_id=?",
+                            (assignment_id, owner_user_id)).fetchone())
+    if row is not None:
+        return row
+    eget = str(owner_user_id or "").strip()
+    former = [f for f in ejer_former(owner_user_id) if f != eget]
+    if not former:
+        return None
+    marks = ",".join("?" * len(former))
+    return _row(conn.execute(
+        f"SELECT * FROM agent_worktrees WHERE assignment_id=? AND owner_user_id IN ({marks})",
+        (assignment_id, *former)).fetchone())
 
 
 def repo_path_for_agent(*, owner_user_id: str, agent_id: str) -> str:

@@ -740,11 +740,52 @@ def list_pending_results(*, owner_user_id: str, origin_session_id: str) -> list[
     return [_row(r) for r in rows]
 
 
+def ejer_former(owner_user_id: str) -> tuple[str, ...]:
+    """(eget id, *verificerede aliaser) for samme kanoniske bruger.
+
+    Samme person kan staa i DB under baade det kanoniske bruger-id og det
+    eksterne id (Discord-id'et): et assignment skrevet fra en interaktiv tur
+    bærer det eksterne, mens en vaekning tidligere skrev det kanoniske. Et
+    ejer-filtreret opslag der sammenligner raat fejler derfor paa skift
+    (maalt 24/12-2026: «ukendt builder-assignment» og «intet worktree for
+    denne ejer»). Kun id'er der oploeses til samme aktive bruger indgaar —
+    et ukendt id giver kun sig selv.
+    """
+    token = str(owner_user_id or "").strip()
+    if not token:
+        return ()
+    try:
+        from core.identity.session_access import identitetsaliaser_for_bruger
+        return identitetsaliaser_for_bruger(token) or (token,)
+    except Exception:  # kan identiteten ikke laeses, er det raa id det sikre svar
+        return (token,)
+
+
+def _ejer_aliaser_udover_eget(owner_user_id: str) -> list[str]:
+    """De verificerede aliaser af samme bruger — uden kaldets eget id."""
+    eget = str(owner_user_id or "").strip()
+    return [f for f in ejer_former(owner_user_id) if f != eget]
+
+
 def get_assignment(*, assignment_id: str, owner_user_id: str) -> dict[str, Any] | None:
-    """Ejerfiltreret opslag; en anden ejers assignment er `None`, ikke 403."""
-    return _row(_conn().execute(
+    """Ejerfiltreret opslag; en anden ejers assignment er `None`, ikke 403.
+
+    Praecist match proeves foerst; gaar det tomt, proeves de verificerede
+    aliaser af samme bruger (samme regel som `db_inbox_alias`)."""
+    conn = _conn()
+    row = _row(conn.execute(
         "SELECT * FROM agent_assignments WHERE assignment_id=? AND owner_user_id=?",
         (assignment_id, owner_user_id),
+    ).fetchone())
+    if row is not None:
+        return row
+    former = _ejer_aliaser_udover_eget(owner_user_id)
+    if not former:
+        return None
+    marks = ",".join("?" * len(former))
+    return _row(conn.execute(
+        f"SELECT * FROM agent_assignments WHERE assignment_id=? AND owner_user_id IN ({marks})",
+        (assignment_id, *former),
     ).fetchone())
 
 

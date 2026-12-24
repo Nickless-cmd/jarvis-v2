@@ -600,3 +600,23 @@ def test_varmer_prefixet_er_den_besked_turen_faktisk_sender():
             f"scope={scope!r}: varmer ({len(warm)}) != sendt ({len(sendt)}), "
             f"divergerer ved tegn {i}: varmer={warm[max(0,i-40):i+60]!r} "
             f"sendt={sendt[max(0,i-40):i+60]!r}")
+
+
+def test_overlappende_kørsel_afvises_af_laasen(_fake_home, _fake_env, monkeypatch):
+    """En anden kørsel i gang → main() sender ingen kald (duplikat-warmer)."""
+    import scripts.primary_cache_warmer as w
+
+    first = w._try_acquire_run_lock()
+    assert first is not None
+    try:
+        assert w._try_acquire_run_lock() is None
+        monkeypatch.setattr(
+            w, "_discover_active_workspaces",
+            lambda: (_ for _ in ()).throw(AssertionError("må ikke varme")),
+        )
+        assert w.main(["--force"]) == 0
+    finally:
+        first.close()
+    second = w._try_acquire_run_lock()
+    assert second is not None  # frigivet igen
+    second.close()

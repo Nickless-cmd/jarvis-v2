@@ -855,6 +855,31 @@ def _warm_one_workspace(
     _append_log(log_entry)
 
 
+def _try_acquire_run_lock():
+    """Tag en eksklusiv, ikke-blokerende flock for hele kørslen.
+
+    `_check_dedup` er check-then-act og `_touch_last_run` først kaldes EFTER
+    alle workspaces er varmet. En kørsel der varer > MIN_INTERVAL_SECONDS (eller
+    to samtidige instanser) lod derfor en anden kørsel passere dedup og sende
+    de samme kald igen (duplikerede primary_cache_warmer-rækker). Låsen frigives
+    af OS hvis processen dør, så der kan ikke opstå en forældet lås.
+
+    Returnerer fil-objektet (hold det i live) eller None hvis en anden kørsel
+    allerede er i gang.
+    """
+    import fcntl
+
+    lock_path = LAST_RUN_PATH.with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock_path, "a+")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return None
+    return fh
+
+
 def main(argv: list[str] | None = None) -> int:
     args = argv or sys.argv[1:]
 
@@ -864,6 +889,12 @@ def main(argv: list[str] | None = None) -> int:
     # Dedup (medmindre --force)
     if _check_dedup(force=force):
         logger.info("Dedup — afbryder")
+        return 0
+
+    # Overlap-lås: en anden kørsel er allerede i gang (også med --force).
+    _run_lock = None if dry_run else _try_acquire_run_lock()
+    if not dry_run and _run_lock is None:
+        logger.info("Anden warmer-kørsel er i gang — afbryder (overlap-lås)")
         return 0
 
     # Hent API key (env → runtime.json)
@@ -916,6 +947,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not dry_run:
         _touch_last_run()
+    if _run_lock is not None:
+        _run_lock.close()
     return 0
 
 

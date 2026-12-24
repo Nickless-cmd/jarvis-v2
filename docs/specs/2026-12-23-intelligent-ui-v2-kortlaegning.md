@@ -3,6 +3,8 @@
 Dato: 23. december 2026 (rev. 2) · Forfatter: Jarvis (code mode) · Side-opgave: `side-d962583da3` (Nexus-intake fra `external:chatgpt`, proposal `nx-6776d683d386`)
 Baseline: `719f55678` på `origin/main` · **Read-only:** ingen kodeændringer, ingen flag, ingen deploy.
 Rev. 2 er skrevet efter Bjørns ti præciseringer og lukker de evidenshuller rev. 1 markerede som «ikke målt».
+**Rev. 3.3 (24/12-2026): §17 = arbejdsplan efter skrivepiloten (session-oprettelse, release-kontrakt, klient-tidslinje, revisionsrodårsag, Session/Interaction Awareness).** Rev. 3.2: §16 (kontrolleret Desk-tur).
+
 **Rev. 3.1 (24/12-2026, Opus, efter Bjørns retning — se §15):** retter Fund 14 (ejerløse sessioner er *ikke* døde), forklarer `event_form`-afvisningerne, opdeler ACK-målingerne pr. kodeidentitet, klassificerer P0.5 som færdig infrastruktur med delvis måledækning, opdaterer gap-matrix og dataflow (P2 er implementeret), og fastlægger arbejdsrækkefølgen. Stadig ingen kodeændringer og ingen flag.
 
 **Rev. 3 (24/12-2026, Opus):** status- og evidensopdatering efter at P0.5, P1 (delvist) og P2 er bygget. Baseline for rev. 3: `bf5bdd16f` på `origin/main`. Rev. 3 ændrer **ingen kode og ingen flag**; alle tal er målt read-only på CT105 24/12 (git, `jarvis.db`, API-journal, `scripts/central_baseline.py`). Det, jeg ikke selv har set (klientens adfærd, modellens faktiske prompt), er markeret som «rapporteret» eller «ikke verificeret».
@@ -428,7 +430,7 @@ Kilde: api-journalen (72 t) mod pilotvagtens `kodeidentitet` (api, 5-min-opløsn
 
 **Aflæsning:** `gate=generation` hver gang indtil `86e2a2b2c`; derefter `gate=klar` hver gang. `lag_ikke_klar` forsvinder samtidig. `event_form` findes kun 22:18–22:49 (Fund 17). Journalen kan ikke vise, om *offers* er udstedt (der logges kun gaten), og `flade_late_tickets` er 0.
 
-### 15.3 Kontrolleret Desk-tur (demonstrationsprotokol — ikke kørt)
+### 15.3 Kontrolleret Desk-tur (demonstrationsprotokol — KØRT DELVIST 24/12 16:30–16:39, se §16)
 Skal gennemføres i det rigtige Desk (Bjørns klient) eller en dokumenteret headless-ækvivalent, og **efter** skrivepilotens observationsvindue (§15.8). Tre scenarier i samme eller tre sammenhængende ture:
 
 1. **Positiv render-ACK:** en flade vises; forventet: ét `flade_ack_offer`, ét ACK `rendered`, observation i Centralen (`flade_ack`/`render_ack`) og en række i `flade_late_tickets` (hvis fladen leveres efter normal terminal).
@@ -455,3 +457,101 @@ Formål og begrænsninger i Fund 19. Næste: find ud af *hvorfor* ingen kald (ge
 
 ### 15.8 Isolation fra skrivepiloten
 Skrivepilotens observationsvindue (planlagt start ca. 17:33, slut ca. 22:30, fail-safe 23:00) skal være sammenligneligt. Derfor, mens den kører: **ingen deploy eller genstart, ingen flagændring, ingen ny belastning af værten, ingen ændring af inbox-/alias-/identitetskode**. UI-arbejde i den periode er begrænset til read-only måling og dokumenter; kodeændringer udvikles og testes i en separat worktree og deployes først efter skrivepilotens slutrapport (eller efter Bjørns udtrykkelige godkendelse). Den kontrollerede Desk-tur (§15.3) lægges efter vinduet.
+
+---
+
+## 16. Resultat af den kontrollerede Desk-tur (24/12-2026 16:30–16:39, rev. 3.2)
+
+Udført af Opus med Bjørns mandat i hans egen Chrome-klient (web-bygget af Desk på `https://api.srvlab.dk`, bundle `index-D6sxhNfF.js`, som indeholder ACK-klienten, `interactive_ready` og action-manifest). Ny, tydeligt mærket samtale (`[Test af Opus …]`), 7 ture. Serverside målt via API-journal, `flade_late_tickets` og `chat_messages`. Skrivepilotens vindue var endnu ikke begyndt. **Ingen kode, flag, deploy eller genstart; eneste dataændring: én række i `chat_sessions` (se Fund 20).**
+
+### 16.1 Hvad der blev vist
+
+| Tur | Hvad | Gate | Tilbud | Klient-ACK |
+|---|---|---|---|---|
+| 1 | `form` (tekstfelt) via `vaelg_flade` | `generation` (ny session, ejer-mismatch) | nej | — |
+| 2 | `form` med valgfelt (Ja/Nej) via `vaelg_flade` | klar | **ja** (`offer udstedt`, `surface=c50hGR…`, rev 1; første række nogensinde i `flade_late_tickets`) | **ikke observeret** (ingen `POST /chat/render-ack` fra fanen; netværkslog var aktiv) |
+| 3 | `form` (A/B/C), skrevet direkte som ```` ```jarvis-ui ```` | klar | nej | — |
+| 4 | `form` (Ja/Nej), skrevet direkte | klar | nej | — |
+| 5 | `choices` (to knapper) via `vaelg_flade` | klar | nej | — |
+| 6 | `form` med valgfelt via `vaelg_flade` | klar | nej | — |
+| 7 | ingen flade; spørgsmål til modellen | klar | — | — |
+
+I klienten blev alle flader tegnet og var betjenelige (valgfelt; to-knaps-valg). Det er **render**-udfaldet vi ikke kan se kvitteret.
+
+### 16.2 Fund
+**Fund 20 — P1 er ikke afsluttet: en NY session får Discord-id som ejer.** Min nye session (`chat-9f26d357…`) blev oprettet med `owner_user_id = 1246…99` (matcher ingen `users.user_id`) → `render-ack: gate grund=generation` → ingen tilbud. P1-migreringen (`28edc48ac`) var en engangsrettelse af eksisterende rækker; oprettelsesstien skriver stadig det rå id for denne klient/token. Tørkørsel af migreringen før mit indgreb: `would_update: 1, total: 1219` — dvs. jeg var den eneste nye række siden 23/12 18:17. Jeg kørte den eksisterende migrering (`--apply`, 1 række, rapport `~/.jarvis-v2/state/chat_session_owner_migration/20261224T153202Z-b900.json`, rollback med `--rollback <rapport>`) og testsessionen fik derefter `gate=klar` i alle følgende ture. **Rettelsen mangler i oprettelsesstien** (kode, deploy, uden for skrivepilotens vindue).
+
+**Fund 21 — tilbud udstedes kun for en del af flade-leverancerne.** 1 tilbud i 5 interaktive ture med klar gate. Ture 3–4 (flade skrevet direkte som fence, ingen `vaelg_flade`) gav ingen tilbud og ingen `flade_surface_release`-ramme. Ture 5–6 brugte `vaelg_flade`, men gav alligevel intet tilbud; kun tur 2 gav det, og den gik gennem to værktøjskald og en `checkpoint-entry`-sti. Hvad der afgør, om en release frigives og tilbydes, er **ikke afklaret** (næste skridt: læs release-udsendelsen i `visible_runs`/`flade_stream_gate`). Konsekvens: selv med en åben ACK-kæde dækker den kun en del af leverancerne.
+
+**Fund 22 — klientens ACK er ikke observeret.** For tilbuddet i tur 2 sendte fanen ingen `POST /chat/render-ack` (netværkslog filtreret på `render-ack` og `/chat/`). Mulig forklaring (ikke bevist): klienten giver et tilbud 2 s (`expires: clock() + 2000` i `RenderAckCoordinator.offer`), og kvitteringen kræver at `NativeRichBlock` når at montere og matche `renderSource` (`turn`, `blockIndex`, `start`, `end`) inden da. Jeg havde ikke min side-logger på under tur 2; i de senere ture udstedtes der ikke tilbud, så logikken kunne ikke genfindes.
+
+**Fund 23 — projektionen står i modellens kontekst, men er kun tur-lokal.** Tur 7: Jarvis gengav den injicerede blok ord for ord: `LEVERANCEPROJEKTION — runde 1 (hvad der allerede er leveret i denne tur): Tekstblokke (1): blk_… «commentary» 205 tegn · ack=ukendt betyder at der ikke findes klient-evidens — ikke at fladen fejlede.` Han oplyste selv, at der **ikke findes flade-id'er, revision eller kvitteringsstatus** for fladerne fra tidligere ture. Dermed er acceptkriterium 1 (§12) **opfyldt som verificeret** (injektion), men målet «Jarvis kender sin egen leverance» er det ikke: projektionen dækker kun den igangværende tur og kun tekstblokke, ikke fladeleverancer på tværs af ture og ikke revisionstilstand.
+
+**Fund 24 — fladerne bærer teksten «Revisionshistorik er midlertidigt utilgængelig. Ændringer gemmes ikke.»** Vist under hver flade i alle ture. Årsag ikke undersøgt (mulig sammenhæng med ejer-id/`flade_revisioner`-laget); skal afklares før P3, fordi P3 bygger på revisionslaget.
+
+### 16.3 Status for de tre scenarier
+1. **Positiv render-ACK:** **ikke opnået** (tilbud udstedt én gang; ingen klient-ACK).
+2. **Interaktiv flade:** **delvist** (betjenelige flader tegnet; `interactive_ready` kan ikke forekomme uden `rendered`).
+3. **Kontrolleret render-fejl:** **ikke gennemført** (kræver et udstedt tilbud; en klientside-fejl kan fremprovokeres med CSS-clipping, jf. `inspectVisualSurface`, men kun hvis et tilbud findes).
+Funktionel demonstration er dermed **ikke** nået. P3 forbliver blokeret.
+
+### 16.4 Næste skridt (rækkefølge)
+1. Afklar hvad der frigiver en `flade_surface_release` (Fund 21) og hvorfor tur 5–6 ikke gjorde det.
+2. Ret oprettelsesstien, så nye sessioner får kanonisk ejer (Fund 20) — kode + deploy efter skrivepilotens vindue.
+3. Gentag tur 2-forløbet med klient-logger fra start (offer-modtagelse, tid til `rendered`, `POST /chat/render-ack`) og afgør, om 2-sekunders-vinduet er årsagen (Fund 22).
+4. Udvid projektionen til fladeleverancer på tværs af ture med revision og eksakt ACK-udfald (Fund 23) — først når ACK-kæden virker.
+5. Afklar «Revisionshistorik utilgængelig» (Fund 24).
+
+---
+
+## 17. Arbejdsplan efter skrivepiloten (rev. 3.3, Bjørns retning 24/12)
+
+**Rammer.** Skrivepilotens målevindue (ca. 17:33–22:30) forurenes ikke: ingen deploy, genstart, flagændring, UI-test eller inbox-/identitetskodeændring i vinduet. Kode udvikles i separate worktrees og deployes først derefter. Ingen nye parallelle subsystemer, ingen lempelse af sikkerhedskrav, ingen tvang af modellen til én produktionsform for flader, og Jarvis' spontane, kontekstafhængige fladebrug bevares. **P3 er blokeret** til positiv ACK, `interactive_ready`, kontrolleret render-fejl og feedback til modellen er demonstreret (§16.3).
+
+### 17.1 Session-oprettelse — kortlægning (read-only, 24/12)
+Mål: nye sessioner får kanonisk ejer **ved skrivning**; ingen løbende reparationsmigration som erstatning. Alle `INSERT INTO chat_sessions` i kodebasen (grep) er:
+
+| # | Producent | Ejer skrives som | Målt/udledt |
+|---|---|---|---|
+| 1 | `chat_sessions.create_chat_session` (tragt for 8 kaldere: `POST /chat/sessions` (`chat_session_routes`), `jarvisx_sessions.fork_session` (kloning), `session_spawn.start_session` (2 steder), `visible_autonomous_run` («Autonomous»), `discord_sessions`, `telegram_gateway`, `openai_compat`, `mcp_server`) | `current_user_id()` fra middleware-konteksten | **Målt:** web-klientens token giver rå Discord-id (min testsession). De øvrige kaldere ikke målt enkeltvis. |
+| 2 | `chat_named_session.get_or_create_named_session` (autonome/system-sessioner) | `_system_silo_ejer(session_id)` | auto-sessioner siden 1/12: 54, alle kanoniske (målt) |
+| 3 | `routine_session` | `origin_scope.owner_id` | udledt kanonisk (scope); routine-sessioner fra nov. har dog tom ejer (205) |
+| 4 | `routine_attachment_authority` | ejer fra run-claim | ikke målt |
+| 5 | `routine_booking_repair` | `owner` (parameter) | ikke målt |
+| 6 | `discord_dm_authority` | `principal` fra DM-registret | ikke målt |
+| 7 | `scripts/ledger_rehearsal.py` | kopi (øvelse) | uden for produktion |
+
+**Resume og import:** ingen separat producent fundet ved navnesøgning (`resume_session`/`import_session`/`clone_session` findes ikke); kloning sker via `fork_session` → `create_chat_session`. Skal efterprøves med en bred søgning (andre SQL-former end `INSERT INTO`, `REPLACE`, `ATTACH`) før rettelsen.
+**Rettelsespunkt (forslag):** kanoniser ejeren ét sted — i `create_chat_session` via den eksisterende `resolve_canonical_identity` (fail-closed: en ukendt eller tvetydig identitet **afvises** med en typet fejl og logges; aldrig et gæt og aldrig et tomt stempel; eksplicit autoriserede systemidentiteter bevares — se §17.9) — og lad rutine-/DM-producenterne verificere, at deres ejer allerede er kanonisk (assert + test). Alternativ (kontekst-niveau): middleware sætter kanonisk `user_id` i konteksten; større blast radius (`chat_messages.user_id` m.fl.), derfor ikke første valg. Test: for hver producent, en ny session har `owner_user_id` = `users.user_id`.
+
+### 17.2 `vaelg_flade` kontra direkte `jarvis-ui` — kortlægning
+Begge former ender som tekst-delta gennem samme `FladeReleaseGate`; en `flade_surface_release`-ramme (og dermed et ACK-tilbud) udsendes i `visible_runs_sse_v2` kun når **alle** gælder: (1) `flade_render_ack_state.enabled()` (flag `flade_render_ack_pilot`), (2) gaten leverer en verificeret, ikke-degraderet release (`_surface_fields` → `flade_release`), (3) `_marker_clean` (ingen answer-markør i deltaet), (4) `_emitted[3]` (blokken er udsendt som svartekst), (5) `provenance.verify` og binding (`bind_release`), (6) rammen ≤ 16.000 tegn, (7) `store_ready` (gate=klar) og en åben forbindelse. Forskellen mellem de to produktionsformer ligger altså **ikke** i en separat sti, men i hvilket delta fladen leveres i. **Mål:** begge former konvergerer på samme release-, provenance- og ACK-kontrakt; modellen tvinges ikke. Åbent: hvilken af 1–7 der brød i ture 3–6 (§17.3).
+
+### 17.3 De fire ture uden tilbud — fremgangsmåde
+For hver af tur 3, 4, 5, 6 findes den *første brudte invariant* af 1–7 ved at genafspille gate-trinnet mod den persisterede assistent-tekst (read-only; ingen ny tur) og ved at sammenligne med tur 2 (eneste tilbud, `checkpoint-entry`-sti, to `vaelg_flade`-kald og en select-flade). Mistanke (ikke bevist): fladeblokken lå i et delta der ikke gav `_emitted[3]` eller gav en degraderet release. **Genafspilning af persisteret tekst er kun diagnostisk evidens, ikke en reproduktion af den oprindelige live-stream** (se §17.9, punkt 3); den første brudte invariant skal instrumenteres live. Resultatet bliver en tabel pr. tur med navngivet invariant.
+
+### 17.4 Klient-tidslinje (instrumentering, før 2 s-grænsen røres)
+Mål hændelser med tidsstempel (klientens monotone ur) og identitet: release-ramme modtaget → `flade_ack_offer` modtaget → `offer()` accepteret/afvist (afvisningsårsag) → `renderSource` (turn/blockIndex/start/end) matchet → DOM monteret → `inspectVisualSurface`-udfald → `POST /chat/render-ack` sendt/svar → udløb (`expires`). Sendes som event til Centralen via den eksisterende `/flade-log` (klienten POSTede allerede dertil under testen). **Ingen vilkårlig forlængelse af 2 s-vinduet før tidslinjen er målt.**
+
+### 17.5 «Revisionshistorik er midlertidigt utilgængelig» — rodårsag (hypotese, stærk)
+Serveren er ikke årsagen: under mine syv ture kom der kun ét `GET /flade/revision` (200). Klienten viser teksten via `onUtilgaengelig`, som `hentFladeRevision` og `gemFladeRevision` kalder **uden netværkskald** når `_identitetOk(identitet)` er falsk, dvs. når `sessionId`, `beskedId` eller `instans` er tom (`NativeRichBlock.tsx`: `pBes = praesentation?.beskedId ?? ''`). Mens svaret streames har den endnu ikke en persisteret besked-id, så fladen sætter `revisionUtilgaengelig` ved montering, og flaget nulstilles kun efter et vellykket gem. Verifikation (næste test, uden for pilotvinduet): log `pSes/pBes/pIns` ved montering under streaming og igen efter genindlæsning; forventning: tom `beskedId` under streaming, udfyldt efter persistering, og teksten forsvinder ikke af sig selv. **P3 bygges ikke oven på dette før kontrakten er verificeret.** Autorisation, identitetsbinding, API-svar, persistens og fallback efterprøves hver for sig.
+
+### 17.6 Session Awareness og Interaction Awareness (tilføjelse til gap-matrixen)
+- **Turn Awareness (findes, P2):** kompakt, løbende projektion af den *aktuelle* tur: tekstblokke, frigivne flader, ACK-status. Tur-lokal, vedvarende RAADGIVNING i runde-halen. **Bevares uændret** og holdes adskilt fra sessionens historiske tilstand (Fund 23).
+- **Session Awareness (ny):** Jarvis skal kunne identificere *relevante tidligere flader* i samtalen, deres *gældende revision* og *relation til brugerens aktuelle henvendelse*. Genbrug: `flade_identitet`/`flade_bindinger` (fladeidentiteter), `flade_revision` (gældende revision), `flade_late_tickets` (ACK-bevis), og den eksisterende retrieval (`recall`/`semantic_memory`/`memory_search`). **Ingen fuld historikinjektion:** modellen får højst en kompakt, afkortet liste (id, type/titel, gældende revision, sidste ACK-udfald, relevansgrund), og kan hente detaljer på forespørgsel.
+- **Interaction Awareness (udvidet):** hvilke af fladerne brugeren har betjent (valg/handling), hvornår, mod hvilken revision, og om handlingen nåede sin deferred-turn/receipt-sti. Afhænger af at `interactive_ready` og `/chat/flade/deferred-turn` virkelig bruges (Fund 19, 21).
+- Rækkefølge: efter ACK-kæden er demonstreret (§16.3) og revisionskontrakten er verificeret (§17.5). Ikke et nyt subsystem: en læsende projektion oven på eksisterende identiteter, revisioner og retrieval.
+
+### 17.7 Centralen — hele release/offer/ACK-kæden
+Registrér pr. led med korrekt identitet (run, producer-run/log-id, session, surface, revision, forbindelse, klientversion/-id) og en konkret afvisningsårsag: gate (`klar`/`generation`/`terminal.herkomst`), release afvist (`lag_ikke_klar`, `forbindelse`, `ramme_for_stor`, `event_form`, `provenance`, `item_koordinat`, `digest`, `broker_offer`, `issue`, `parse`), **pre-gate-afvisninger** (invarianterne 1–4 i §17.2 — mangler i dag), tilbud udstedt, tilbud modtaget i klient, ACK modtaget (udfald), sen ACK/ticket, korrektion/fallback. Eksisterende kanal: `central().observe` (`flade_ack`/`render_ack`) + klientens `/flade-log`. Rettelsen af `event_form` (Fund 17) og boot-commit/klientversion (Fund 18) hører herunder.
+
+### 17.8 Rækkefølge efter skrivepilotens slutrapport
+1. Rettelse af oprettelsesstien (§17.1) + test pr. producent. 2. Pre-gate-observation og `event_form`-rettelsen (§17.7, §17.2). 3. Klient-tidslinje (§17.4) og gentagelse af tur 2-forløbet. 4. Verifikation af revisionshypotesen (§17.5). 5. Efterprøvelse af ture 3–6 (§17.3). 6. Demonstrationsprotokollen (§16.3) til ende. 7. Først derefter: Session/Interaction Awareness (§17.6). P3 forbliver blokeret.
+
+### 17.9 Præciseringer til implementeringen (Bjørn, 24/12)
+Bindende krav til punkterne ovenfor. Rækkefølgen i §17.8 fastholdes, og der laves **ikke** UI-arbejde i skrivepilotens målevindue.
+
+1. **Kanonisk ejeridentitet er en invariant ved session-persistens, på tværs af alle producenter** (§17.1), ikke kun i `create_chat_session`. Genbrug den eksisterende identitetsresolver; **bevar eksplicit autoriserede systemidentiteter** (fx `system` og de navngivne system-siloer); **afvis ukendte eller tvetydige identiteter** (typet fejl, logget). **Ingen ændring i middleware** med utilsigtede konsekvenser for øvrige identitetsrelationer (`chat_messages.user_id`, tokens, scopes). Test pr. producent, og en ny producent der skriver en ikke-kanonisk ejer skal få en test til at fejle.
+2. **Manglende `beskedId` under streaming er ikke «utilgængelig revisionshistorik».** Klienten skal skelne fire tilstande: **afventende identitet** (streaming, endnu ingen persisteret besked-id), **indlæsning** (identitet kendt, opslag i gang), **tilgængelig historik** (svar modtaget, med eller uden tidligere revisioner) og **faktisk fejl** (netværk/HTTP/semantisk fejl). Kun den sidste må vise «utilgængelig». Verifikation: overgangen til permanent beskedidentitet sker **uden reload**, uden tab af fladetilstand (valgt værdi, fokus) og uden dubletter (ét revisionsopslag og ingen dobbeltflade). Gemmer før identiteten er klar køres i kø eller afvises eksplicit som «afventer», ikke som fejl.
+3. **Genafspilning af persisteret tekst er diagnostisk evidens, ikke en reproduktion af den oprindelige live-stream.** Undersøg derudover **delta-grænser** (hvor i strømmen fladens fence deles), **eventrækkefølge**, **terminalmarkører** (`delivery=terminal`, grænsen i `_emit_terminal_boundary`), **run-binding** (klientens run-id kontra log-id/wrapper, jf. `71909c026`) og **provenance** (`provenance.verify`, `bind_release`). **Instrumentér den første brudte invariant live** og log den med run, delta-indeks og invariant-navn i stedet for at udlede årsagen alene af slutteksten.
+4. **Et HTTP 200 fra revisionsruten udelukker ikke semantiske fejl** (forkert/tomt `state`, forkert revision, fladeidentitet der slår op på en anden flade) **eller fejl for andre fladeidentiteter.** Det ene `GET /flade/revision` under testen (200) er derfor kun evidens for, at *dette* opslag ikke fejlede på transportniveau. Revisionskontrakten verificeres på svarindholdet, pr. fladeidentitet, før P3.

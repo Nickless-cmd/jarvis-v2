@@ -652,6 +652,31 @@ def test_a_handwritten_doc_is_still_the_agents_to_change(ig):
     assert sh("git", "show", f"{branch}:docs/reference/HANDBOG.md", cwd=ig.repo_) == "# haandskrevet\n"
 
 
+def test_generated_docs_do_not_conflict_on_the_commit_range_path(ig):
+    """Commit-range-vejen (_merge_verified) skal ekskludere genererede docs ligesom _merge.
+
+    Maalt 24/12-2026: radar-fix a11ca7754 blev godkendt i review, men integrationen stoppede
+    med MERGE_CONFLICT i DOCSTRING_COVERAGE.md og docs/reference/api/README.md, fordi
+    _merge_verified byggede agent-committen direkte fra leverancens trae uden exclude_paths.
+    """
+    _seed_generated(ig.repo_)
+    acc, wt = ig.finished()
+    _write(os.path.join(wt["path"], _COVERAGE), "11032/20021\n")   # agenten regenererede den
+    sh("git", "add", "-A", cwd=wt["path"])
+    sh("git", "commit", "-qm", "agentens leverance", cwd=wt["path"])
+    _write(os.path.join(ig.repo_, _COVERAGE), "11040/20030\n")     # main regenererede den senere
+    sh("git", "commit", "-qam", "main regenererede docs", cwd=ig.repo_)
+    r = ig.ask(acc)
+    assert json.loads(r["arguments_json"])["evidence"] == "commit-range"
+    out = ig.human(r)
+    assert out["integration"]["status"] == "integrated", out["integration"]
+    branch = out["integration"]["integrate_branch"]
+    # target's generering vinder, og agentens rigtige arbejde er med
+    assert sh("git", "show", f"{branch}:{_COVERAGE}", cwd=ig.repo_) == "11040/20030\n"
+    assert sh("git", "show", f"{branch}:ny.py", cwd=ig.repo_) == "print('ny')\n"
+    assert sh("git", "show", f"{branch}:a.txt", cwd=ig.repo_) == "linje 1\nAGENTENS linje 2\nlinje 3\n"
+
+
 def test_the_generated_list_has_parity_with_the_commit_hygiene_gate():
     """Listen maa ikke drive fra den gate der allerede undtager de samme artefakter."""
     import importlib.util

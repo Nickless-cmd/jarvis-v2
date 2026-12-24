@@ -267,6 +267,38 @@ def commit_worktree_tree_excluding(gitdir: str, path: str, base_commit: str, mes
                    env=env).stdout.decode().strip()
 
 
+def tree_excluding(repo: str, tree: str, base_commit: str, exclude_paths: Iterable[str] = ()) -> str:
+    """Trae-oid som ``tree``, men de angivne stier skrives med ``base_commit``'s blob.
+
+    Samme regel som ``commit_worktree_tree_excluding``, men paa TRAE-objekter i ``repo``
+    (ingen working tree): commit-range-leverancen bygges fra ``transfer["tree_sha"]``, og
+    genererede artefakter skal holdes paa basens indhold saa fletningen tager target's
+    nyeste generering i stedet for at konfliktere (maalt 24/12-2026: radar-fix a11ca7754
+    blev brsendt i DOCSTRING_COVERAGE.md og docs/reference/api/README.md).
+    """
+    skip = [str(x or "").strip().replace("\\", "/").lstrip("/") for x in exclude_paths]
+    skip = [rel for rel in skip if rel and ".." not in rel.split("/") and not rel.startswith(".git")]
+    if not skip:
+        return tree
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"GIT_INDEX_FILE": os.path.join(tmp, "index"), **_IDENT}
+        run_git(["read-tree", tree], cwd=repo, env=env)
+        for rel in skip:
+            listed = run_git(["ls-tree", base_commit, "--", rel], cwd=repo, env=env, check=False)
+            entries = [ln for ln in listed.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+            if listed.returncode == 0 and entries:
+                meta, _, entry_path = entries[0].partition("\t")
+                fields = meta.split()
+                if len(fields) == 3 and fields[1] == "blob" and entry_path == rel:
+                    run_git(["update-index", "--add", "--cacheinfo", fields[0], fields[2], rel],
+                            cwd=repo, env=env)
+                    continue
+            run_git(["update-index", "--force-remove", "--", rel], cwd=repo, env=env, check=False)
+        return run_git(["write-tree"], cwd=repo, env=env).stdout.decode().strip()
+
+
 def _agent_has_main_lines(path: str, env: dict[str, str], base_blob: str, main_blob: str, agent_blob: str) -> bool:
     def lines(blob: str) -> list[str]:
         return run_git(["cat-file", "blob", blob], cwd=path, env=env).stdout.decode("utf-8", "replace").splitlines()

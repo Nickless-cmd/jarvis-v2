@@ -327,11 +327,18 @@ def _rev_blob(repo: str, rev: str, path: str) -> str:
     return proc.stdout.decode().strip() if proc.returncode == 0 else ""
 
 
-def _verify_integration_tree(repo: str, tree: str, transfer: dict[str, Any], head: str) -> list[str]:
-    """Efterproev det FAKTISKE integrationstrae mod den reviewede leverance."""
+def _verify_integration_tree(repo: str, tree: str, transfer: dict[str, Any], head: str,
+                             excluded: set[str] | None = None) -> list[str]:
+    """Efterproev det FAKTISKE integrationstrae mod den reviewede leverance.
+
+    ``excluded`` er de genererede artefakter der bevidst holdes paa basens indhold (samme
+    regel som ``_merge``): de baerer ikke den reviewede blob og skal ikke maales paa den.
+    """
     problems: list[str] = []
     for f in transfer.get("file_status") or []:
         path, st = str(f["path"]), str(f.get("status") or "M")[:1].upper()
+        if path in (excluded or set()):
+            continue
         head_blob = _rev_blob(repo, head, path)
         base_blob = _rev_blob(repo, transfer["base_sha"], path)
         got = _rev_blob(repo, tree, path)
@@ -375,7 +382,12 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
     if typ.returncode != 0 or typ.stdout.decode().strip() != "tree":
         return {"status": "failed", "error_code": "EVIDENCE_UNAVAILABLE",
                 "summary": "leverancens trae kunne ikke hentes til repoets objektlager"}
-    agent_commit = g.commit_tree(repo, transfer["tree_sha"], [transfer["base_sha"]],
+    # Genererede artefakter er build-output, ikke agentens arbejde: hold dem paa basens
+    # indhold saa fletningen tager target's nyeste generering (samme regel som _merge).
+    generated = sorted(str(f["path"]) for f in (transfer.get("file_status") or [])
+                       if _is_generated_doc(str(f.get("path") or "")))
+    agent_tree = g.tree_excluding(repo, transfer["tree_sha"], transfer["base_sha"], generated)
+    agent_commit = g.commit_tree(repo, agent_tree, [transfer["base_sha"]],
                                  _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval))
     ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"
     if g.ref_exists(repo, ref):
@@ -384,7 +396,7 @@ def _merge_verified(wt: dict[str, Any], approval: dict[str, Any], args: dict[str
     if tree is None:
         return {"status": "conflict", "error_code": "MERGE_CONFLICT", "conflicts": conflicts,
                 "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
-    problems = _verify_integration_tree(repo, tree, transfer, head)
+    problems = _verify_integration_tree(repo, tree, transfer, head, excluded=set(generated))
     if problems:
         return {"status": "failed", "error_code": "INTEGRATION_TREE_MISMATCH",
                 "summary": "integrationstraeet matcher ikke den reviewede leverance: " + "; ".join(problems[:10])}

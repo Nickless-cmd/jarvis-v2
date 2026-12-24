@@ -658,13 +658,14 @@ _Git-operationer for agent-worktrees (agent-contract-v1 C5a, spec 8.1)._
 | function | `ref_exists` | `(repo, ref)` | — | [src](../../../core/services/agent_worktree_git.py#L222) |
 | function | `commit_worktree_tree` | `(gitdir, path, base_commit, message)` | Skriv agentens samlede arbejdstilstand som ÉT commit ovenpaa basen (server-side, med det gemte gitdir). | [src](../../../core/services/agent_worktree_git.py#L226) |
 | function | `commit_worktree_tree_excluding` | `(gitdir, path, base_commit, message, exclude_paths=…)` | Som ``commit_worktree_tree``, men de angivne stier skrives med BASENS blob. | [src](../../../core/services/agent_worktree_git.py#L235) |
-| function | `_agent_has_main_lines` | `(path, env, base_blob, main_blob, agent_blob)` | — | [src](../../../core/services/agent_worktree_git.py#L270) |
-| function | `commit_worktree_changes_onto` | `(gitdir, path, base_commit, onto_commit, message, exclude_paths=…)` | Agentens aendringer ift. ``base_commit`` lagt som ÉT commit ovenpaa ``onto_commit``. | [src](../../../core/services/agent_worktree_git.py#L279) |
-| function | `merge_tree` | `(repo, ours, theirs)` | ``git merge-tree --write-tree``: (tree-oid, []) ved ren fletning, (None, konfliktfiler) ved konflikt. | [src](../../../core/services/agent_worktree_git.py#L329) |
-| function | `commit_tree` | `(repo, tree, parents, message)` | — | [src](../../../core/services/agent_worktree_git.py#L342) |
-| function | `create_ref` | `(repo, ref, oid)` | Opret ``ref`` -> ``oid`` KUN hvis den ikke findes (old-value = nul): en eksisterende gren overskrives aldrig. | [src](../../../core/services/agent_worktree_git.py#L349) |
-| function | `set_ref` | `(repo, ref, new, old)` | — | [src](../../../core/services/agent_worktree_git.py#L354) |
-| function | `is_ancestor` | `(repo, commit, ref)` | Er ``commit`` ancestor af (eller lig) ``ref``? Ukendt objekt/ref => False (aldrig en paastand uden bevis). | [src](../../../core/services/agent_worktree_git.py#L358) |
+| function | `tree_excluding` | `(repo, tree, base_commit, exclude_paths=…)` | Trae-oid som ``tree``, men de angivne stier skrives med ``base_commit``'s blob. | [src](../../../core/services/agent_worktree_git.py#L270) |
+| function | `_agent_has_main_lines` | `(path, env, base_blob, main_blob, agent_blob)` | — | [src](../../../core/services/agent_worktree_git.py#L302) |
+| function | `commit_worktree_changes_onto` | `(gitdir, path, base_commit, onto_commit, message, exclude_paths=…)` | Agentens aendringer ift. ``base_commit`` lagt som ÉT commit ovenpaa ``onto_commit``. | [src](../../../core/services/agent_worktree_git.py#L311) |
+| function | `merge_tree` | `(repo, ours, theirs)` | ``git merge-tree --write-tree``: (tree-oid, []) ved ren fletning, (None, konfliktfiler) ved konflikt. | [src](../../../core/services/agent_worktree_git.py#L361) |
+| function | `commit_tree` | `(repo, tree, parents, message)` | — | [src](../../../core/services/agent_worktree_git.py#L374) |
+| function | `create_ref` | `(repo, ref, oid)` | Opret ``ref`` -> ``oid`` KUN hvis den ikke findes (old-value = nul): en eksisterende gren overskrives aldrig. | [src](../../../core/services/agent_worktree_git.py#L381) |
+| function | `set_ref` | `(repo, ref, new, old)` | — | [src](../../../core/services/agent_worktree_git.py#L386) |
+| function | `is_ancestor` | `(repo, commit, ref)` | Er ``commit`` ancestor af (eller lig) ``ref``? Ukendt objekt/ref => False (aldrig en paastand uden bevis). | [src](../../../core/services/agent_worktree_git.py#L390) |
 
 ## `core/services/agent_worktree_gitdir.py`
 _Agentens EGEN git-administrationsmappe (agent-contract-v1 leverance C, hul 1; spec 8.1)._

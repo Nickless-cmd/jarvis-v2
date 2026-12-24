@@ -363,18 +363,18 @@ _Contextual tool pruning for GitHub Copilot / OpenAI-compatible providers._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `required_native_tool_names` | `()` | Ordered, deduplicated union of guaranteed native tool names. | [src](../../../core/tools/copilot_tool_pruning.py#L281) |
-| function | `record_tool_usage` | `(tool_name)` | Record a tool call timestamp for recent-usage boost. Best-effort. | [src](../../../core/tools/copilot_tool_pruning.py#L476) |
-| function | `_recent_tool_counts` | `()` | — | [src](../../../core/tools/copilot_tool_pruning.py#L482) |
-| function | `_keyword_score_for_categories` | `(user_message)` | Return {tool_name: keyword_score} based on category keyword hits. | [src](../../../core/tools/copilot_tool_pruning.py#L492) |
-| function | `select_tools_for_copilot` | `(tools, *, user_message=…, session_id=…, max_tools=…, stable_only=…, authorized_names=…, registered_names=…)` | Return at most ``max_tools`` tool definitions, prioritised for this call. | [src](../../../core/tools/copilot_tool_pruning.py#L508) |
-| function | `agent_contract_pinned` | `()` | De syv agent-vaerktoejer, FASTE i Jarvis' flade naar motoren er taendt (§7.3). | [src](../../../core/tools/copilot_tool_pruning.py#L630) |
-| function | `flag_gated_pilot_names` | `()` | Navne paa flag-gatede pilot-vaerktoejer hvis flag er AABNE lige nu. | [src](../../../core/tools/copilot_tool_pruning.py#L640) |
-| function | `_faestn_kraevede` | `(selected_names, seen, by_name, max_tools, user_message, *, required_in_catalog=…)` | Saet de vaerktoejer ind der SKAL overleve kappen, og skaer resten. | [src](../../../core/tools/copilot_tool_pruning.py#L682) |
-| function | `_meld_afskaarne` | `(by_name, sendt, max_tools)` | Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet. | [src](../../../core/tools/copilot_tool_pruning.py#L729) |
-| function | `spor_skill_match` | `(user_message)` | Spor at et skill matchede. Fæstner INGENTING — og det er hele rettelsen. | [src](../../../core/tools/copilot_tool_pruning.py#L742) |
-| function | `_stable_idx` | `(name)` | Deterministic tiebreak — lexicographic by name. | [src](../../../core/tools/copilot_tool_pruning.py#L796) |
-| function | `select_tools_for_visible` | `(tools, *, user_message=…, session_id=…, max_tools=…, authorized_names=…, registered_names=…)` | Provider-neutral pruning wrapper for the visible lane. | [src](../../../core/tools/copilot_tool_pruning.py#L801) |
+| function | `required_native_tool_names` | `()` | Ordered, deduplicated union of guaranteed native tool names. | [src](../../../core/tools/copilot_tool_pruning.py#L288) |
+| function | `record_tool_usage` | `(tool_name)` | Record a tool call timestamp for recent-usage boost. Best-effort. | [src](../../../core/tools/copilot_tool_pruning.py#L483) |
+| function | `_recent_tool_counts` | `()` | — | [src](../../../core/tools/copilot_tool_pruning.py#L489) |
+| function | `_keyword_score_for_categories` | `(user_message)` | Return {tool_name: keyword_score} based on category keyword hits. | [src](../../../core/tools/copilot_tool_pruning.py#L499) |
+| function | `select_tools_for_copilot` | `(tools, *, user_message=…, session_id=…, max_tools=…, stable_only=…, authorized_names=…, registered_names=…)` | Return at most ``max_tools`` tool definitions, prioritised for this call. | [src](../../../core/tools/copilot_tool_pruning.py#L515) |
+| function | `agent_contract_pinned` | `()` | De syv agent-vaerktoejer, FASTE i Jarvis' flade naar motoren er taendt (§7.3). | [src](../../../core/tools/copilot_tool_pruning.py#L637) |
+| function | `flag_gated_pilot_names` | `()` | Navne paa flag-gatede pilot-vaerktoejer hvis flag er AABNE lige nu. | [src](../../../core/tools/copilot_tool_pruning.py#L647) |
+| function | `_faestn_kraevede` | `(selected_names, seen, by_name, max_tools, user_message, *, required_in_catalog=…)` | Saet de vaerktoejer ind der SKAL overleve kappen, og skaer resten. | [src](../../../core/tools/copilot_tool_pruning.py#L689) |
+| function | `_meld_afskaarne` | `(by_name, sendt, max_tools)` | Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet. | [src](../../../core/tools/copilot_tool_pruning.py#L736) |
+| function | `spor_skill_match` | `(user_message)` | Spor at et skill matchede. Fæstner INGENTING — og det er hele rettelsen. | [src](../../../core/tools/copilot_tool_pruning.py#L749) |
+| function | `_stable_idx` | `(name)` | Deterministic tiebreak — lexicographic by name. | [src](../../../core/tools/copilot_tool_pruning.py#L803) |
+| function | `select_tools_for_visible` | `(tools, *, user_message=…, session_id=…, max_tools=…, authorized_names=…, registered_names=…)` | Provider-neutral pruning wrapper for the visible lane. | [src](../../../core/tools/copilot_tool_pruning.py#L808) |
 
 ## `core/tools/counterfactual_tools.py`
 _Counterfactual reflection tools — read-only exposition._

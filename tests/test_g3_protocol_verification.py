@@ -524,9 +524,9 @@ def test_2a_tool_discovery_filter_chain_reaches_payload_bounded_by_visible_max_t
     assert "bash" not in _names(owner_chat)
     assert "bash" not in _names(member_all)
 
-    # Trin 2: Pruneren (copilot_tool_pruning.py) kapper på VISIBLE_MAX_TOOLS = 58
+    # Trin 2: Pruneren (copilot_tool_pruning.py) kapper på VISIBLE_MAX_TOOLS = 67
     # og injicerer call_loaded_tool.
-    assert VISIBLE_MAX_TOOLS == 58
+    assert VISIBLE_MAX_TOOLS == 67
     pruned = select_tools_for_visible(owner_all, user_message="hej", session_id=None)
     assert len(pruned) == VISIBLE_MAX_TOOLS
     assert "call_loaded_tool" in _names(pruned)
@@ -581,8 +581,11 @@ def test_2a_tool_discovery_filter_chain_reaches_payload_bounded_by_visible_max_t
     assert (set(wire_names) - {"call_loaded_tool"}) <= _names(owner_all)
 
 
-def test_2b_run_code_registered_but_filtered_out_before_model_announcement() -> None:
-    """Beviser det skarpe fund: run_code er registreret, men når IKKE det annoncerede tool-sæt."""
+def test_2b_run_code_in_owner_scopes_but_not_member() -> None:
+    """run_code er i owner-scope for baade chat og code (10/12-2026) — men ikke for
+    member, og den kappes fortsat ud af det ubundne owner-katalog hvor de kraevede
+    navne fylder hele loftet.
+    """
     from core.services.session_tool_pin import _med_garanterede
     from core.services.turens_vaerktoejer import vaerktoejer_for_turen
     from core.tools.copilot_tool_pruning import VISIBLE_MAX_TOOLS, select_tools_for_visible
@@ -595,13 +598,14 @@ def test_2b_run_code_registered_but_filtered_out_before_model_announcement() -> 
     owner_all = get_tool_definitions(role="owner", scope="")
     assert "run_code" in _names(owner_all)
 
-    # 2. Filtreres VÆK af tool_scoping i både chat-scope, code-scope og for member.
-    assert "run_code" not in _names(get_tool_definitions(role="owner", scope="chat"))
-    assert "run_code" not in _names(get_tool_definitions(role="owner", scope="code"))
+    # 2. Bevidst i owner-scope for BAADE chat og code (b31c553ec1, 10/12-2026);
+    #    member faar den ikke.
+    assert "run_code" in _names(get_tool_definitions(role="owner", scope="chat"))
+    assert "run_code" in _names(get_tool_definitions(role="owner", scope="code"))
     assert "run_code" not in _names(get_tool_definitions(role="member", scope=""))
 
-    # 3. Selv i ubegrænset owner/unbound kappes run_code VÆK af VISIBLE_MAX_TOOLS=58
-    # (gulvet fylder alle 58/58 pladser) og står heller ikke i session_tool_pin-garantierne.
+    # 3. I det ubegraensede owner/unbound katalog kappes run_code VAek af VISIBLE_MAX_TOOLS=67
+    # (de kraevede navne fylder alle 67/67 pladser) og staar heller ikke i session_tool_pin-garantierne.
     pruned = select_tools_for_visible(
         owner_all, user_message="kør run_code python script", session_id=None,
     )
@@ -609,23 +613,15 @@ def test_2b_run_code_registered_but_filtered_out_before_model_announcement() -> 
     assert "run_code" not in _names(pruned)
     assert "run_code" not in set(_med_garanterede([]))
 
-    # 4. Gennem vaerktoejer_for_turen med aktiv session når run_code ikke frem —
-    # når turen får det SCOPEDE katalog, som er det produktionen sender.
-    #
-    # (10/12-2026) MÅLT: det ubundne katalog (scope="") indeholder run_code, og
-    # turen lader den passere derfra (118 værktøjer). Denne test fodrede før
-    # netop det katalog ind og påstod en produktionssandhed om det — den var rød
-    # fra det commit hvor den blev skrevet, fordi inputtet ikke var det en synlig
-    # tur ser. Med scope="code" (61) og scope="chat" (45) er run_code fraværende
-    # i både katalog og tur. Påstanden her binder sig derfor til producentens
-    # faktiske input i stedet for til et katalog produktionen ikke bruger.
+    # 4. Gennem vaerktoejer_for_turen med aktiv session naar run_code FREM i det
+    # scoped katalog — maalt 24/12-2026: chat 54 og code 58 vaerktoejer, run_code i begge.
     for scope in ("chat", "code"):
         turn_tools = vaerktoejer_for_turen(
             get_tool_definitions(role="owner", scope=scope),
             user_message="kør run_code python script",
             session_id="g3-verify-session",
         )
-        assert "run_code" not in _names(turn_tools), f"run_code slap igennem scope={scope}"
+        assert "run_code" in _names(turn_tools), f"run_code mangler i scope={scope}"
 
 
 def test_2c_ptc_toolbox_is_called_in_prompt_assembly(monkeypatch) -> None:

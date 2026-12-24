@@ -55,7 +55,14 @@ MAX_TOOLS = 128
 # Loftet haves derfor med praecis de to pladser. Prisen er to smaa
 # definitioner i praefikset; alternativet var at smide halen ind til de rare
 # vaerktoejer ud, og det er dyrere.
-VISIBLE_MAX_TOOLS = 58
+#
+# 58 -> 67 (24/12-2026). Maalt: unionen af REQUIRED_LAZY_TOOL_NAMES (19),
+# SAFETY_FLOOR (31), OPERATIONAL_CORE (10) og de 10 agent-kontrakt-navne var 67
+# med agent-motoren taendt — 9 over loftet. Beslutning (Bjørn): loftet haves
+# frem for at skaere navne ud af sikkerhedsgulvet. `OperationalCoreCapacityError`
+# er stadig den haarde vagt: en ny fast tilfoejelse der bringer unionen over 67
+# kraever at man enten fjerner en anden eller haever loftet igen.
+VISIBLE_MAX_TOOLS = 67
 # Vaerktoejer der ALTID skal overleve kappen. `load_more_tools` er halen ind til
 # de rare; de oevrige er tilfoejet 6/9-2026 efter en maaling: i cowork-scope er
 # kataloget 452 og den daværende kappe 48, og Tier 1 (107 navne) har INGEN intern prioritet —

@@ -76,7 +76,7 @@ def pin_state(monkeypatch):
 
 def test_operational_core_set_and_preserved_existing_guarantees():
     assert OPERATIONAL_CORE_TOOL_NAMES == EXPECTED_OPERATIONAL_CORE
-    assert ctp.VISIBLE_MAX_TOOLS == 58
+    assert ctp.VISIBLE_MAX_TOOLS == 67
     assert set(ctp.REQUIRED_LAZY_TOOL_NAMES) <= ctp.TIER_1_ALWAYS_ON
     assert set(ctp.SAFETY_FLOOR) <= ctp.TIER_1_ALWAYS_ON
     assert OPERATIONAL_CORE_TOOL_SET <= ctp.TIER_1_ALWAYS_ON
@@ -208,8 +208,8 @@ def test_capacity_error_and_saturation_and_deterministic_optional_trim(monkeypat
     assert trimmed_a == trimmed_b
 
 
-def test_actual_definitions_union_saturation_and_cap58_behavior(monkeypatch):
-    # Scoped actual definitions (chat / code) must fit cap 58 and include authorized operational core.
+def test_actual_definitions_union_saturation_and_cap67_behavior(monkeypatch):
+    # Scoped actual definitions (chat / code) must fit cap 67 and include authorized operational core.
     for scope in ("chat", "code"):
         defs = get_tool_definitions(scope=scope)
         present_op = OPERATIONAL_CORE_TOOL_SET & set(_names(defs))
@@ -223,7 +223,7 @@ def test_actual_definitions_union_saturation_and_cap58_behavior(monkeypatch):
     full_defs = get_tool_definitions()
     full_names = set(_names(full_defs)) | {"call_loaded_tool"}
 
-    # 1. With agent contract OFF, union fits under cap 58 and preserves all present required tools.
+    # 1. With agent contract OFF, union fits under cap 67 and preserves all present required tools.
     monkeypatch.setattr(ctp, "agent_contract_pinned", lambda: ())
     req_off = set(ctp.required_native_tool_names()) & full_names
     assert len(req_off) <= ctp.VISIBLE_MAX_TOOLS
@@ -231,7 +231,8 @@ def test_actual_definitions_union_saturation_and_cap58_behavior(monkeypatch):
     assert len(vis_off) == ctp.VISIBLE_MAX_TOOLS
     assert req_off <= set(_names(vis_off))
 
-    # 2. With 10 agent contract tools ON, required union exceeds cap 58 -> typed capacity error.
+    # 2. With 10 agent contract tools ON, the required union (67) fits the raised cap
+    #    exactly; overflow is forced explicitly with a one-slot-smaller cap.
     from core.tools.agent_contract_tools import CONTRACT_TOOL_NAMES
 
     full_with_contract = list(full_defs)
@@ -241,10 +242,13 @@ def test_actual_definitions_union_saturation_and_cap58_behavior(monkeypatch):
             full_with_contract.append(_tdef(cname))
     monkeypatch.setattr(ctp, "agent_contract_pinned", lambda: tuple(CONTRACT_TOOL_NAMES))
     req_on = set(ctp.required_native_tool_names()) & (set(_names(full_with_contract)) | {"call_loaded_tool"})
-    assert len(req_on) > ctp.VISIBLE_MAX_TOOLS
+    assert len(req_on) <= ctp.VISIBLE_MAX_TOOLS
+    overflow_cap = len(req_on) - 1
     with pytest.raises(OperationalCoreCapacityError) as exc_on:
-        ctp.select_tools_for_visible(full_with_contract, user_message="hej")
-    assert exc_on.value.cap == ctp.VISIBLE_MAX_TOOLS
+        ctp.select_tools_for_visible(
+            full_with_contract, user_message="hej", max_tools=overflow_cap,
+        )
+    assert exc_on.value.cap == overflow_cap
     assert exc_on.value.required_count == len(req_on)
 
     # 3. Same full+contract catalog fits under Copilot 128 cap deterministically.
@@ -464,6 +468,14 @@ def test_operational_core_capacity_error_not_swallowed_by_materializer(pin_state
     monkeypatch.setattr(
         "core.runtime.settings.load_settings",
         lambda: types.SimpleNamespace(visible_tools_unified=False, session_tool_pin_enabled=True),
+    )
+    # Loftet (67) matcher nu den kraevede union praecis, saa overflow fremtvinges ved
+    # at kalde pruneren med et loft paa én plads — der er altid flere kraevede end det,
+    # saa kapacitetsfejlen er aegte og ikke en stub.
+    _orig_select = ctp.select_tools_for_visible
+    monkeypatch.setattr(
+        ctp, "select_tools_for_visible",
+        lambda *a, **kw: _orig_select(*a, **{**kw, "max_tools": 1}),
     )
 
     with pytest.raises(OperationalCoreError) as exc_info:

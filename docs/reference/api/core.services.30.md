@@ -624,7 +624,7 @@ _In-memory, append-only, offset-indekseret event-log PR. RUN._
 | function | `subscriber_closed` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L815) |
 | function | `mark_consumed` | `(run_id)` | En subscriber yieldede message_stop -> nogen saa runnet til ende. | [src](../../../core/services/run_event_log.py#L822) |
 | function | `was_consumed_or_active` | `(run_id)` | True hvis en levende subscriber saa/ser runnet til ende -> undertryk push. | [src](../../../core/services/run_event_log.py#L830) |
-| function | `claim_or_create` | `(session_id, stale_cap_s=…)` | Atomisk find-eller-opret pr. session — under én laas, saa samtidige POSTs | [src](../../../core/services/run_event_log.py#L839) |
+| function | `claim_or_create` | `(session_id, stale_cap_s=…, *, exclude=…)` | Atomisk find-eller-opret pr. session — under én laas, saa samtidige POSTs | [src](../../../core/services/run_event_log.py#L839) |
 
 ## `core/services/run_finding_accounting.py`
 _Structured end-of-run findings and a conservative admission fallback._

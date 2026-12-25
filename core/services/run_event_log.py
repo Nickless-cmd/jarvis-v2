@@ -836,19 +836,32 @@ def was_consumed_or_active(run_id: str) -> bool:
         return bool(st.get("consumed")) or int(st.get("subscribers", 0)) > 0
 
 
-def claim_or_create(session_id: str, stale_cap_s: float = 150.0) -> tuple[str, bool]:
+def claim_or_create(
+    session_id: str,
+    stale_cap_s: float = 150.0,
+    *,
+    exclude: set[str] | frozenset[str] | None = None,
+) -> tuple[str, bool]:
     """Atomisk find-eller-opret pr. session — under én laas, saa samtidige POSTs
     (hurtige gen-sends) ikke begge opretter et run (rod-aarsag til hard-block).
     Et run maa aldrig erstattes ud fra alder alene: lange runs er normale, og
     den detached ejer markerer altid done ved ren afslutning eller crash.
     ``stale_cap_s`` beholdes kun for kaldskompatibilitet. Returnerer
-    (run_id, is_new)."""
+    (run_id, is_new).
+
+    ``exclude``: run-id'er der ikke må genbruges — fx en log der stod åben for
+    et run der ER afsluttet (``recovering``). Uden det ville en ny brugerbesked
+    blive hægtet på en død kø og få tom leverance.
+    """
     sid = (session_id or "").strip()
     now = time.monotonic()
+    skip = set(exclude or ())
     with _lock:
         existing = None
         newest = -1.0
         for rid, st in _RUNS.items():
+            if rid in skip:
+                continue
             if st["session_id"] == sid and not st["done"]:
                 if st["created_at"] > newest:
                     newest = st["created_at"]

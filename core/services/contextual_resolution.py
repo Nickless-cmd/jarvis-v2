@@ -323,12 +323,43 @@ def _timing_result(res: Resolution, timings: dict[str, float], started: float) -
     return res
 
 
+def _er_aktuelt_besked(
+    c: Candidate,
+    aktuel_id: str,
+    aktuel_tekst: str = "",
+    *,
+    tillad_tekst_fallback: bool = True,
+) -> bool:
+    """Er kandidaten den AKTUELLE besked — af identitet, ikke af tekst?
+
+    Beskedens identitet er autoritativ: en milepæls ``ref`` er beskedens
+    ``message_id``. Kun når identiteten ikke findes (ingen session, ingen
+    ``current_message_id``) falder reglen tilbage til NØJAGTIG normaliseret
+    lighed — aldrig præfiks, som ville kunne fjerne en historisk relation der
+    blot begynder som den aktuelle besked.
+
+    ``tillad_tekst_fallback=False`` bruges FØR udvælgelse: der må kun en
+    autoritativ identitet fjerne en kandidat. En historisk besked med identisk
+    tekst men anden identitet skal bevares — og uden identitet kan man ikke
+    skelne de to, så kandidaten bliver stående.
+    """
+    if c.kind != "samtalespor":
+        return False
+    if aktuel_id:
+        return str(c.ref or "").strip() == aktuel_id
+    if not tillad_tekst_fallback:
+        return False
+    titel = _norm_tekst(c.title)
+    return bool(titel) and titel == aktuel_tekst
+
+
 def resolve_context(
     user_message: str,
     *,
     session_id: str = "",
     token_budget: int | None = None,
     now: datetime | None = None,
+    current_message_id: str | None = None,
 ) -> Resolution:
     """Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention.
 
@@ -375,6 +406,28 @@ def resolve_context(
         _tk = time.monotonic()
         candidates.extend(fn())
         timings[f"source:{name}"] = round((time.monotonic() - _tk) * 1000.0, 2)
+
+    # Identitets-baseret deduplikering FØR udvælgelse: den aktuelle besked er
+    # grundlaget for relevansvurderingen (``query``), men må ikke selv optage
+    # en plads blandt udvalgte historiske relationer. Udelukkelsen sker før
+    # ``top``/``MAX_CANDIDATES``/budgettet, så en frigjort plads ikke fortrænger
+    # andre kandidater — og ikke automatisk fyldes (tærsklen er uændret).
+    _t_id = time.monotonic()
+    if current_message_id is None:
+        aktuel_id = _aktuelt_besked_id(session_id)
+    else:
+        aktuel_id = str(current_message_id or "").strip()
+    aktuel_tekst = _norm_tekst(query)
+    før_dedup = len(candidates)
+    candidates = [
+        c
+        for c in candidates
+        if not _er_aktuelt_besked(
+            c, aktuel_id, aktuel_tekst, tillad_tekst_fallback=False
+        )
+    ]
+    timings["dedup"] = round((time.monotonic() - _t_id) * 1000.0, 2)
+    timings["dedup_fjernet"] = float(før_dedup - len(candidates))
 
     if not candidates:
         return _timing_result(
@@ -560,16 +613,10 @@ def filtrer_dubletter(
     _t_fil = time.monotonic()
     beholdt: list[Candidate] = []
     for c in res.candidates:
-        titel = _norm_tekst(c.title)
-        if c.kind == "samtalespor":
-            if aktuel_id:
-                er_aktuel = str(c.ref or "").strip() == aktuel_id
-            else:
-                er_aktuel = bool(titel) and titel == aktuel
-            if er_aktuel:
-                continue  # aktuel besked: ren dublering, ingen relation at markere
-            if titel:
-                c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
+        if _er_aktuelt_besked(c, aktuel_id, aktuel):
+            continue  # aktuel besked: ren dublering, ingen relation at markere
+        if c.kind == "samtalespor" and _norm_tekst(c.title):
+            c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
         beholdt.append(c)
     res.timings["filtrering"] = round((time.monotonic() - _t_fil) * 1000.0, 2)
     if not beholdt:

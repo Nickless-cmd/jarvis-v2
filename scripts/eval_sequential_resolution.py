@@ -490,6 +490,116 @@ def recency_provenance_analyse(data: list[dict], ref_to_thread: dict[str, str]) 
     }
 
 
+def dedup_foer_efter_analyse(
+    corpus: dict, data: list[dict], ref_to_thread: dict[str, str]
+) -> dict:
+    """Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse.
+
+    Måler den RIGTIGE kæde på begge sider med uændret scoringsmodel:
+
+    - ``før``: ``resolve_context`` (uden identitet) → ``filtrer_dubletter`` —
+      den gamle kæde, hvor den aktuelle besked først fjernes efter udvælgelsen.
+    - ``efter``: ``resolve_context(..., current_message_id=…)`` — den nye kæde,
+      hvor identiteten udelukker den aktuelle besked FØR ``top``/``MAX_CANDIDATES``.
+
+    Hver besked køres med corpus' eget tidsstempel, så recency er identisk på
+    begge sider. Rapporterer P/R/F1, korrekt og falsk abstention samt
+    tokenvolumen, og hvilke relationer der genvindes i de berørte ture (ture
+    hvor den aktuelle besked optog en kandidatplads i den gamle kæde).
+    """
+    from datetime import datetime
+
+    from core.services import contextual_resolution as cr
+
+    ts_for = {str(m.get("id")): m.get("ts") for m in corpus.get("messages", [])}
+
+    def _akk():
+        return {"tp": 0, "fp": 0, "fn": 0, "abst_ok": 0, "abst_exp": 0,
+                "wrong_abst": 0, "tok": 0}
+
+    def _m(akk: dict) -> dict:
+        P = akk["tp"] / (akk["tp"] + akk["fp"]) if akk["tp"] + akk["fp"] else 0.0
+        R = akk["tp"] / (akk["tp"] + akk["fn"]) if akk["tp"] + akk["fn"] else 0.0
+        F1 = 2 * P * R / (P + R) if P + R else 0.0
+        return {
+            "P": round(P, 3), "R": round(R, 3), "F1": round(F1, 3),
+            "tp": akk["tp"], "fp": akk["fp"], "fn": akk["fn"],
+            "korrekt_abstention": f"{akk['abst_ok']}/{akk['abst_exp']}",
+            "falsk_abstention": akk["wrong_abst"],
+            "tokenvolumen": akk["tok"],
+        }
+
+    før, efter = _akk(), _akk()
+    berørte: list[dict] = []
+    genvundet: list[dict] = []
+
+    for d in data:
+        mid = str(d["id"])
+        ts = ts_for.get(mid) or d.get("ts")
+        now = datetime.fromisoformat(ts) if ts else None
+        wanted = set(d["wanted"])
+
+        rb_pre = cr.resolve_context(d["content"], session_id=ev.EVAL_SESSION, now=now)
+        optog_plads = any(
+            c.kind == "samtalespor" and str(c.ref) == mid for c in rb_pre.candidates
+        )
+        rb = cr.filtrer_dubletter(
+            rb_pre,
+            user_message=d["content"],
+            session_id=ev.EVAL_SESSION,
+            current_message_id=mid,
+        )
+        ra = cr.resolve_context(
+            d["content"],
+            session_id=ev.EVAL_SESSION,
+            now=now,
+            current_message_id=mid,
+        )
+
+        for akk, res in ((før, rb), (efter, ra)):
+            rel = {ref_to_thread.get(str(c.ref)) for c in res.candidates} - {None}
+            akk["tp"] += len(rel & wanted)
+            akk["fp"] += len(rel - wanted)
+            akk["fn"] += len(wanted - rel)
+            akk["tok"] += int(res.tokens_used or 0)
+            if d["must_abstain"]:
+                akk["abst_exp"] += 1
+                if res.abstain:
+                    akk["abst_ok"] += 1
+            elif res.abstain:
+                akk["wrong_abst"] += 1
+
+        rel_b = {ref_to_thread.get(str(c.ref)) for c in rb.candidates} - {None}
+        rel_a = {ref_to_thread.get(str(c.ref)) for c in ra.candidates} - {None}
+        if optog_plads:
+            berørte.append({
+                "id": mid,
+                "wanted": sorted(wanted),
+                "før": sorted(rel_b),
+                "efter": sorted(rel_a),
+                "genvundet": sorted(rel_a - rel_b),
+                "genvundet_korrekt": sorted((rel_a - rel_b) & wanted),
+                "tabt": sorted(rel_b - rel_a),
+            })
+        if rel_a != rel_b:
+            genvundet.append({
+                "id": mid,
+                "wanted": sorted(wanted),
+                "før": sorted(rel_b),
+                "efter": sorted(rel_a),
+                "genvundet": sorted(rel_a - rel_b),
+                "genvundet_korrekt": sorted((rel_a - rel_b) & wanted),
+                "tabt": sorted(rel_b - rel_a),
+            })
+
+    return {
+        "foer": _m(før),
+        "efter": _m(efter),
+        "beroerte_ture": berørte,
+        "genvundne_relationer": genvundet,
+    }
+
+
 def evaluer_corpus(corpus: dict) -> dict:
     data, ref_to_thread = ec._prepare(corpus)
     ud: dict = {
@@ -499,6 +609,7 @@ def evaluer_corpus(corpus: dict) -> dict:
         "segmentering": segmenter_analyse(data, ref_to_thread),
         "abstention": abstention_analyse(data),
         "recency_provenance": recency_provenance_analyse(data, ref_to_thread),
+        "dedup_foer_efter": dedup_foer_efter_analyse(corpus, data, ref_to_thread),
         "konfigurationer": {},
     }
     for navn, kw in konfigurationer():

@@ -107,6 +107,7 @@ def _prepare(corpus: dict) -> tuple[list[dict], dict[str, str]]:
             {
                 "id": m.get("id"),
                 "seq": int(m.get("seq") or 0),
+                "ts": ts,
                 "sender": m.get("sender"),
                 "content": content,
                 "intention": _intention(m),

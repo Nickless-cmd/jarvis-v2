@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12948/23308 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12950/23310 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12948/23308 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8835 | 15964 | 55% |
+| `core.services` | 8836 | 15965 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -41,7 +41,7 @@ Generated from source. 12948/23308 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 504 | 1056 | 47% |
+| `scripts` | 505 | 1057 | 47% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3013,13 +3013,13 @@ Generated from source. 12948/23308 functions/methods documented (55%). The list 
 - `scripts/eval_relational_signals.py` :: `måling` (L175)
 - `scripts/eval_relational_signals.py` :: `signal_rows` (L97)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
-- `scripts/eval_resolver_calibration.py` :: `fp_analyse` (L190)
-- `scripts/eval_resolver_calibration.py` :: `kalibrering` (L400)
-- `scripts/eval_resolver_calibration.py` :: `main` (L495)
+- `scripts/eval_resolver_calibration.py` :: `fp_analyse` (L191)
+- `scripts/eval_resolver_calibration.py` :: `kalibrering` (L401)
+- `scripts/eval_resolver_calibration.py` :: `main` (L496)
 - `scripts/eval_resolver_precision.py` :: `main` (L91)
-- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L493)
+- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L603)
 - `scripts/eval_sequential_resolution.py` :: `konfigurationer` (L332)
-- `scripts/eval_sequential_resolution.py` :: `main` (L513)
+- `scripts/eval_sequential_resolution.py` :: `main` (L624)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)

@@ -80,19 +80,19 @@ _Kalibrerings- og fejlanalyse for Contextual Resolution (L4)._
 | function | `_setup` | `(db_path_arg=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L47) |
 | function | `_intention` | `(msg)` | — | [src](../../../scripts/eval_resolver_calibration.py#L79) |
 | function | `_prepare` | `(corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L92) |
-| function | `_info` | `(c, ref_to_thread, wanted, thread_refs)` | — | [src](../../../scripts/eval_resolver_calibration.py#L125) |
-| function | `_bucket_sem` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L138) |
-| function | `_bucket_obl` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L150) |
-| function | `_bucket_rec` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L160) |
-| function | `_fp_niveau` | `(items)` | — | [src](../../../scripts/eval_resolver_calibration.py#L170) |
-| function | `fp_analyse` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L190) |
-| function | `_enheder` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L246) |
-| function | `_idf_map` | `(docs, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L313) |
-| function | `_idf_coverage` | `(query, text, idf, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L322) |
-| function | `_evaluate` | `(data, ref_to_thread, *, score_fn=…, threshold=…, sem_floor=…, relations_floor=…, kind_floor=…, max_c=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L332) |
-| function | `kalibrering` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L400) |
-| function | `intern_robusthedskontrol` | `(data, ref_to_thread)` | Lige/ulige seq-halvdele — samme samtaler og relationer, blot delt i to. | [src](../../../scripts/eval_resolver_calibration.py#L479) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L495) |
+| function | `_info` | `(c, ref_to_thread, wanted, thread_refs)` | — | [src](../../../scripts/eval_resolver_calibration.py#L126) |
+| function | `_bucket_sem` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L139) |
+| function | `_bucket_obl` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L151) |
+| function | `_bucket_rec` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L161) |
+| function | `_fp_niveau` | `(items)` | — | [src](../../../scripts/eval_resolver_calibration.py#L171) |
+| function | `fp_analyse` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L191) |
+| function | `_enheder` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L247) |
+| function | `_idf_map` | `(docs, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L314) |
+| function | `_idf_coverage` | `(query, text, idf, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L323) |
+| function | `_evaluate` | `(data, ref_to_thread, *, score_fn=…, threshold=…, sem_floor=…, relations_floor=…, kind_floor=…, max_c=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L333) |
+| function | `kalibrering` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L401) |
+| function | `intern_robusthedskontrol` | `(data, ref_to_thread)` | Lige/ulige seq-halvdele — samme samtaler og relationer, blot delt i to. | [src](../../../scripts/eval_resolver_calibration.py#L480) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L496) |
 
 ## `scripts/eval_resolver_precision.py`
 _Præcision, recall, falske relationer og korrekt abstention for resolveren._
@@ -118,8 +118,9 @@ _Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
 | function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L389) |
 | function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L428) |
 | function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L459) |
-| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L493) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L513) |
+| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L493) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L603) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L624) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._

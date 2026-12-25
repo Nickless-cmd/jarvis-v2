@@ -153,7 +153,7 @@ it('a surface block merged with the following transport fragment keeps its rende
   offerFor(c, 0, 17, text.length)
   const blocks: ContentBlock[] = [
     { type:'text', text, phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 },
-    { type:'text', text:' Tryk på knappen.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:1 },
+    { type:'text', text:'\n\nTryk på knappen.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:1 },
   ]
   mount(c, blocks, { finalAnswerStarted: true })
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))

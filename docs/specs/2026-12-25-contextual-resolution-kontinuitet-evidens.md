@@ -139,3 +139,52 @@ og `runtime_open_loop_signals` for beskeder der eksplicit bærer et uindfriet
 pålaeg (samme `_is_obligation`-markør som allerede bruges) — uden at læse
 `thread_refs` eller `expected`. Selve tråd-tilknytningen må fortsat kun komme
 fra en eksplicit strukturel kilde i corpus, aldrig fra facit.
+
+### Run-livscyklus → kontinuitet (25/12-2026)
+
+`record_outcome` havde nul runtime-kaldere (flagget side-d99ce71f7f). Den er nu
+koblet til den ENE sti alle terminale run-stier konvergerer gennem —
+`_stemple_afslutning_synkront` i `visible_runs_outcomes.py` — gennem den nye
+`record_run_outcome(run_id, status=…)`. Ingen parallel livscyklus-mekanisme.
+
+- **Direkte run-binding.** `record_run_outcome` slår op i
+  `contextual_resolution_turns.run_id` i stedet for at rekonstruere
+  `message_id` gennem `chat_messages`. Manglende binding (0 rækker) og tvetydig
+  binding (>1 række med samme run_id) → `False`, ingen række rørt.
+- **Terminale tilstande er stabile.** completed, failed, cancelled, interrupted
+  og abandoned overskrives ikke af en senere status; samme status er idempotent
+  (`True`). Recovery sker gennem et NYT run der overtager rækken (revision
+  bumpes, delivery nulstilles til `selected`).
+- **Interrupted bærer kun faktisk injiceret evidens.** `prior_for` returnerer
+  tomme `selected_thread_ids` for `interrupted`; en afbrudt tur der kun nåede
+  at vælge (aldrig injicere) bærer intet (`None`).
+- **Atomisk tombstone + upsert.** `_upsert` og `_purge` tager `BEGIN IMMEDIATE`;
+  tombstone-kontrollen og INSERT-grenen ligger i samme skrive-transaktion.
+  Kontrolleret interleaving (målt 25/12-2026): den gamle ikke-atomiske form
+  genoprettede rækken (turns=1); den nye giver 0 rækker + 1 tombstone.
+- **Tombstone-lifecycle.** Tombstonen bærer `owner_user_id`, ryddes ved
+  `purge_owner` (GDPR-erasure) og efter alder i `purge_expired` (samme
+  RETENTION_DAYS) — den er ikke et permanent lager.
+- **Genforsøg efter fejlet purge.** En fejlet sessionsrydning noteres i
+  `contextual_resolution_pending_purges` (session, ejer, forsøg, sidste fejl);
+  indtil genforsøget lykkes afviser `_upsert` skrivninger til sessionen.
+  `retry_pending_purges` kaldes af den daglige `run_retention_sweep`.
+
+### Manglende run_id-persistensveje (målt 25/12-2026)
+
+`chat_messages.run_id` skrives af `chat_message_write.append_chat_message`, som
+selv falder tilbage til ContextVar `current_run_id()`. Hullerne er derfor ikke
+en manglende kolonne men manglende run-kontekst/skriveveje:
+
+- **assistant:** `visible_runs_outcomes.py` sender kun `run_id` når
+  `flade_render_ack_state.enabled()` er sand (pilot-flag, default OFF). Uden
+  flaget skrives assistent-rækken uden run_id; koblingen findes i stedet i
+  `besked_run_kobling` (in-memory) og `visible_runs.session_id`.
+- **tool:** de tre skriveveje (`visible_runs.py` ~2306, ~5231, ~5255 og
+  `visible_runs_approvals.py` ~448) kalder `append_chat_message(role="tool", …)`
+  uden `run_id`; ContextVar bærer runnet i den streamende vej, mens
+  godkendelses-vejen kalder fra en anden kontekst.
+- **approval_request:** skrives fra `approval_runtime.py`, `routine_*` — uden
+  run_id i de målte kald.
+
+Ingen historisk backfill er udført; kortlægningen er ren læsning.

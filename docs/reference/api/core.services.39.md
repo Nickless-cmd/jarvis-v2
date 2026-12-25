@@ -238,16 +238,16 @@ _Persistence + terminal outcome for visible runs (fail/cancel forbliver i main).
 | function | `_session_last_role` | `(session_id)` | Sidste persisterede besked-rolle for en session (idempotens for invarianten). | [src](../../../core/services/visible_runs_outcomes.py#L570) |
 | function | `_guarantee_visible_outcome` | `(run)` | LIVSCYKLUS-INVARIANT (Bjørn 29. jun, #1): en completed INTERAKTIV run må ALDRIG | [src](../../../core/services/visible_runs_outcomes.py#L585) |
 | function | `_stemple_afslutning_synkront` | `(run_id, *, status, finished_at, error=…)` | Skriv ``finished_at`` + ``status`` SYNKRONT — luk race-vinduet mod sweepen. | [src](../../../core/services/visible_runs_outcomes.py#L606) |
-| function | `_claim_post_run` | `(run_id)` | Afgør atomisk om denne kørsel allerede har fået sin post-run-kæde. | [src](../../../core/services/visible_runs_outcomes.py#L669) |
-| function | `_post_run_owner` | `()` | Denne proces' identitet til lease-ejerskab — ``<pid>:<starttid>``. | [src](../../../core/services/visible_runs_outcomes.py#L709) |
-| function | `resume_post_run_chain` | `(run_id)` | Genoptag en afbrudt post-run-kæde for ét run — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L728) |
-| function | `sweep_post_run_stages` | `(limit=…)` | Find og genoptag forældreløse post-run-stages — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L857) |
-| function | `set_last_visible_run_outcome` | `(run, *, status, error=…, text_preview=…)` | — | [src](../../../core/services/visible_runs_outcomes.py#L928) |
-| function | `_sikr_profil_kolonner` | `(conn)` | Doven migration — samme moenster som `kind` paa chat_sessions. | [src](../../../core/services/visible_runs_outcomes.py#L1017) |
-| function | `_profil_for_raekken` | `(run)` | (navn, hash, skema-version) for koerslen. Selv-sikker. | [src](../../../core/services/visible_runs_outcomes.py#L1038) |
-| function | `visible_run_findes` | `(run_id)` | Findes ``run_id`` som en reel række i ``visible_runs``? | [src](../../../core/services/visible_runs_outcomes.py#L1052) |
-| function | `stamp_visible_run_interrupted` | `(run_id, *, reason=…)` | Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører. | [src](../../../core/services/visible_runs_outcomes.py#L1073) |
-| function | `stamp_visible_run_superseded` | `(run_id, *, reason=…)` | Luk en afløst række hvis genoptagelse skete under et andet run_id. | [src](../../../core/services/visible_runs_outcomes.py#L1165) |
+| function | `_claim_post_run` | `(run_id)` | Afgør atomisk om denne kørsel allerede har fået sin post-run-kæde. | [src](../../../core/services/visible_runs_outcomes.py#L678) |
+| function | `_post_run_owner` | `()` | Denne proces' identitet til lease-ejerskab — ``<pid>:<starttid>``. | [src](../../../core/services/visible_runs_outcomes.py#L718) |
+| function | `resume_post_run_chain` | `(run_id)` | Genoptag en afbrudt post-run-kæde for ét run — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L737) |
+| function | `sweep_post_run_stages` | `(limit=…)` | Find og genoptag forældreløse post-run-stages — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L866) |
+| function | `set_last_visible_run_outcome` | `(run, *, status, error=…, text_preview=…)` | — | [src](../../../core/services/visible_runs_outcomes.py#L937) |
+| function | `_sikr_profil_kolonner` | `(conn)` | Doven migration — samme moenster som `kind` paa chat_sessions. | [src](../../../core/services/visible_runs_outcomes.py#L1026) |
+| function | `_profil_for_raekken` | `(run)` | (navn, hash, skema-version) for koerslen. Selv-sikker. | [src](../../../core/services/visible_runs_outcomes.py#L1047) |
+| function | `visible_run_findes` | `(run_id)` | Findes ``run_id`` som en reel række i ``visible_runs``? | [src](../../../core/services/visible_runs_outcomes.py#L1061) |
+| function | `stamp_visible_run_interrupted` | `(run_id, *, reason=…)` | Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører. | [src](../../../core/services/visible_runs_outcomes.py#L1082) |
+| function | `stamp_visible_run_superseded` | `(run_id, *, reason=…)` | Luk en afløst række hvis genoptagelse skete under et andet run_id. | [src](../../../core/services/visible_runs_outcomes.py#L1174) |
 
 ## `core/services/visible_runs_sse_v2.py`
 _Translator: legacy SSE-events → Anthropic-style v2-protokol._

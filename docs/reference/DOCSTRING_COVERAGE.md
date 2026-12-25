@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12975/23338 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12979/23343 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12975/23338 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8858 | 15991 | 55% |
+| `core.services` | 8862 | 15996 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1249,7 +1249,7 @@ Generated from source. 12975/23338 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L156)
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L168)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L172)
-- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L75)
+- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -2802,7 +2802,7 @@ Generated from source. 12975/23338 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7829)
 - `core/services/visible_runs.py` :: `unregister_visible_run` (L7760)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L928)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L937)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)

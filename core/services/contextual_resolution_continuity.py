@@ -47,10 +47,31 @@ DELIVERY_SELECTED = "selected"
 DELIVERY_INJECTED = "injected"
 DELIVERY_COMPLETED = "completed"
 DELIVERY_FAILED = "failed"
+DELIVERY_CANCELLED = "cancelled"
+DELIVERY_INTERRUPTED = "interrupted"
 DELIVERY_ABANDONED = "abandoned"
-_OUTCOMES = (DELIVERY_COMPLETED, DELIVERY_FAILED, DELIVERY_ABANDONED)
+_OUTCOMES = (
+    DELIVERY_COMPLETED,
+    DELIVERY_FAILED,
+    DELIVERY_CANCELLED,
+    DELIVERY_INTERRUPTED,
+    DELIVERY_ABANDONED,
+)
 #: En relation der aldrig blev leveret må ikke bære kontinuitet videre.
-_IKKE_LEVERET = (DELIVERY_FAILED, DELIVERY_ABANDONED)
+#: «interrupted» er med vilje IKKE her: et afbrudt run kan have injiceret
+#: konteksten og svaret halvt — det er uafsluttet, ikke fejlet, og bærer
+#: derfor kun den styrke det faktisk nåede (samme regel som «injected»).
+_IKKE_LEVERET = (DELIVERY_FAILED, DELIVERY_CANCELLED, DELIVERY_ABANDONED)
+
+#: Run-status fra ``visible_runs`` → leverancetilstand. Én oversættelse, så
+#: run-livscyklussen og kontinuitetstabellen ikke kan glide fra hinanden.
+_RUN_STATUS_TIL_LEVERANCE = {
+    "completed": DELIVERY_COMPLETED,
+    "failed": DELIVERY_FAILED,
+    "cancelled": DELIVERY_CANCELLED,
+    "interrupted": DELIVERY_INTERRUPTED,
+    "abandoned": DELIVERY_ABANDONED,
+}
 
 
 @dataclass(frozen=True)
@@ -60,12 +81,14 @@ class PurgeResult:
     ``deleted=0`` med ``ok=True`` betyder «intet matchede» (en gyldig
     konstatering). ``deleted=0`` med ``ok=False`` betyder «sletningen kunne
     ikke udføres». Begge giver samme tal, og derfor må tallet ikke være det
-    eneste svar.
+    eneste svar. ``tombstones`` er antallet af ryddede tombstone-rækker (kun
+    relevant for ejer- og aldersrydning, hvor tombstonen selv ryddes).
     """
 
     deleted: int = 0
     ok: bool = True
     error: str = ""
+    tombstones: int = 0
 
 
 def _now_iso() -> str:
@@ -110,6 +133,52 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_cr_turns_session "
         "ON contextual_resolution_turns(session_id, updated_at)"
+    )
+    # Tombstone: en slettet session skal ikke kunne genopstaa ved en forsinket
+    # skrivning fra et run der stadig var i gang da samtalen blev slettet.
+    # Uden den genopretter INSERT-grenen i `_upsert` rækken (målt 25/12-2026).
+    # Den baerer ejer, saa den kan ryddes ved GDPR-erasure (purge_owner) og
+    # ikke bliver et permanent lager; aldersrydning rydder den efter
+    # RETENTION_DAYS.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS contextual_resolution_tombstones (
+            session_id TEXT PRIMARY KEY,
+            owner_user_id TEXT NOT NULL DEFAULT '',
+            deleted_at TEXT NOT NULL
+        )
+        """
+    )
+    tcols = {
+        row[1]
+        for row in conn.execute(
+            "PRAGMA table_info(contextual_resolution_tombstones)"
+        ).fetchall()
+    }
+    if "owner_user_id" not in tcols:
+        conn.execute(
+            "ALTER TABLE contextual_resolution_tombstones "
+            "ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''"
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cr_tombstones_owner "
+        "ON contextual_resolution_tombstones(owner_user_id)"
+    )
+    # Genforsøgskø for fejlede sessionsrydninger: en fejlet purge skal have en
+    # dokumenteret vej tilbage. Aldersbaseret retention rammer først efter
+    # RETENTION_DAYS, saa en frisk session der fejlede ville ligge urørt længe.
+    # Posten fjernes først når rydningen faktisk lykkes; indtil da afviser
+    # `_upsert` skrivninger til sessionen (samme vaern som tombstonen).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS contextual_resolution_pending_purges (
+            session_id TEXT PRIMARY KEY,
+            owner_user_id TEXT NOT NULL DEFAULT '',
+            requested_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 1,
+            last_error TEXT NOT NULL DEFAULT ''
+        )
+        """
     )
 
 
@@ -263,59 +332,90 @@ def _upsert(
     conn = _conn()
     if conn is None:
         return False
-    now = _now_iso()
-    started = _run_started_at(conn, run_id)
     body = json.dumps(list(payload or []), ensure_ascii=False)
     try:
-        if field == "selected_json":
-            cur = conn.execute(
-                "INSERT INTO contextual_resolution_turns "
-                "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " run_started_at, revision, selected_json, injected_json, abstain, "
-                " delivery, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
-                "ON CONFLICT(session_id, message_id) DO UPDATE SET "
-                " owner_user_id=excluded.owner_user_id, "
-                " workspace_name=excluded.workspace_name, "
-                " revision=contextual_resolution_turns.revision + "
-                "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
-                "        THEN 1 ELSE 0 END, "
-                " run_id=excluded.run_id, "
-                " run_started_at=excluded.run_started_at, "
-                " selected_json=excluded.selected_json, "
-                " abstain=excluded.abstain, "
-                " updated_at=excluded.updated_at "
-                + _FORAELDET_VAERN,
-                (
-                    session_id, message_id, owner_user_id, workspace_name, run_id,
-                    started, body, 1 if abstain else 0, now, now,
-                ),
-            )
-        else:
-            cur = conn.execute(
-                "INSERT INTO contextual_resolution_turns "
-                "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " run_started_at, revision, selected_json, injected_json, abstain, "
-                " delivery, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
-                "ON CONFLICT(session_id, message_id) DO UPDATE SET "
-                " owner_user_id=excluded.owner_user_id, "
-                " workspace_name=excluded.workspace_name, "
-                " revision=contextual_resolution_turns.revision + "
-                "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
-                "        THEN 1 ELSE 0 END, "
-                " run_id=excluded.run_id, "
-                " run_started_at=excluded.run_started_at, "
-                " injected_json=excluded.injected_json, "
-                " delivery='injected', "
-                " updated_at=excluded.updated_at "
-                + _FORAELDET_VAERN,
-                (
-                    session_id, message_id, owner_user_id, workspace_name, run_id,
-                    started, body, now, now,
-                ),
-            )
-        return bool(cur.rowcount)
+        # Atomisk med purge: skrive-laasen tages FOER tombstone-kontrollen, saa
+        # en samtidig purge ikke kan naa ind mellem kontrol og skrivning. Uden
+        # transaktion genopretter INSERT-grenen rækken (målt 25/12-2026).
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if conn.execute(
+                "SELECT 1 FROM contextual_resolution_tombstones WHERE session_id = ?",
+                (session_id,),
+            ).fetchone():
+                conn.execute("ROLLBACK")
+                return False
+            # En fejlet purge der endnu ikke er genforsøgt: sessionen er død for
+            # skrivninger indtil genforsøget lykkes (ellers kunne en forsinket
+            # skrivning genoprette rækken i mellemtiden).
+            if conn.execute(
+                "SELECT 1 FROM contextual_resolution_pending_purges "
+                "WHERE session_id = ?",
+                (session_id,),
+            ).fetchone():
+                conn.execute("ROLLBACK")
+                return False
+            now = _now_iso()
+            started = _run_started_at(conn, run_id)
+            if field == "selected_json":
+                cur = conn.execute(
+                    "INSERT INTO contextual_resolution_turns "
+                    "(session_id, message_id, owner_user_id, workspace_name, run_id, "
+                    " run_started_at, revision, selected_json, injected_json, abstain, "
+                    " delivery, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
+                    "ON CONFLICT(session_id, message_id) DO UPDATE SET "
+                    " owner_user_id=excluded.owner_user_id, "
+                    " workspace_name=excluded.workspace_name, "
+                    " revision=contextual_resolution_turns.revision + "
+                    "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
+                    "        THEN 1 ELSE 0 END, "
+                    " run_id=excluded.run_id, "
+                    " delivery=CASE WHEN contextual_resolution_turns.run_id "
+                    "   != excluded.run_id THEN 'selected' "
+                    "   ELSE contextual_resolution_turns.delivery END, "
+                    " run_started_at=excluded.run_started_at, "
+                    " selected_json=excluded.selected_json, "
+                    " abstain=excluded.abstain, "
+                    " updated_at=excluded.updated_at "
+                    + _FORAELDET_VAERN,
+                    (
+                        session_id, message_id, owner_user_id, workspace_name, run_id,
+                        started, body, 1 if abstain else 0, now, now,
+                    ),
+                )
+            else:
+                cur = conn.execute(
+                    "INSERT INTO contextual_resolution_turns "
+                    "(session_id, message_id, owner_user_id, workspace_name, run_id, "
+                    " run_started_at, revision, selected_json, injected_json, abstain, "
+                    " delivery, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
+                    "ON CONFLICT(session_id, message_id) DO UPDATE SET "
+                    " owner_user_id=excluded.owner_user_id, "
+                    " workspace_name=excluded.workspace_name, "
+                    " revision=contextual_resolution_turns.revision + "
+                    "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
+                    "        THEN 1 ELSE 0 END, "
+                    " run_id=excluded.run_id, "
+                    " run_started_at=excluded.run_started_at, "
+                    " injected_json=excluded.injected_json, "
+                    " delivery='injected', "
+                    " updated_at=excluded.updated_at "
+                    + _FORAELDET_VAERN,
+                    (
+                        session_id, message_id, owner_user_id, workspace_name, run_id,
+                        started, body, now, now,
+                    ),
+                )
+            conn.execute("COMMIT")
+            return bool(cur.rowcount)
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:  # forbindelsen er død efter fejlen; den oprindelige fejl skal ud
+                pass
+            raise
     except Exception:
         logger.warning("continuity: kunne ikke gemme %s", field, exc_info=True)
         return False
@@ -389,7 +489,8 @@ def record_outcome(
     """Registrér leverancens udfald for den tur der blev persisteret.
 
     Kun rækken for det RUN der leverede opdateres: en forsinket afslutning fra
-    et ældre run må ikke stemple en nyere leverance som fejlet.
+    et ældre run må ikke stemple en nyere leverance som fejlet. Idempotent:
+    samme udfald to gange er en no-op der stadig svarer ``True``.
     """
     if state not in _OUTCOMES:
         return False
@@ -409,6 +510,72 @@ def record_outcome(
         return bool(cur.rowcount)
     except Exception:  # udfald er telemetri — fejl må ikke vælte turen
         logger.warning("continuity: kunne ikke gemme udfald", exc_info=True)
+        return False
+
+
+def record_run_outcome(run_id: str, *, status: str) -> bool:
+    """Knyt run-livscyklussens afslutning til kontinuitetstabellen.
+
+    Kaldt fra den ENESTE sti alle terminale run-stier konvergerer gennem
+    (``_stemple_afslutning_synkront``) — ingen parallel livscyklus-mekanisme.
+
+    Bruger den autoritative run-binding DIREKTE i ``contextual_resolution_turns``
+    (kolonnen ``run_id``) i stedet for at rekonstruere ``message_id`` gennem
+    ``chat_messages``: rækken ved allerede hvilket run der resolverede turen.
+
+    Manglende binding (0 rækker) og tvetydig binding (>1 række med samme
+    ``run_id``) → ``False`` (fail-closed, intet gæt, ingen række rørt).
+    Ukendt run-status → ``False``.
+
+    Terminale tilstande er stabile: samme udfald to gange er en idempotent
+    no-op der svarer ``True``; et allerede afsluttet udfald overskrives ikke af
+    en senere status. Recovery sker gennem et NYT run der overtager rækken.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return False
+    state = _RUN_STATUS_TIL_LEVERANCE.get(str(status or "").strip())
+    if state is None:
+        return False
+    conn = _conn()
+    if conn is None:
+        return False
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            rows = conn.execute(
+                "SELECT session_id, message_id, delivery "
+                "FROM contextual_resolution_turns WHERE run_id = ?",
+                (rid,),
+            ).fetchall()
+            if len(rows) != 1:
+                conn.execute("ROLLBACK")
+                return False
+            sid = str(rows[0][0] or "").strip()
+            mid = str(rows[0][1] or "").strip()
+            current = str(rows[0][2] or DELIVERY_SELECTED)
+            if current == state:
+                conn.execute("ROLLBACK")
+                return True
+            if current in _OUTCOMES:
+                conn.execute("ROLLBACK")
+                return False
+            cur = conn.execute(
+                "UPDATE contextual_resolution_turns SET delivery = ?, updated_at = ? "
+                "WHERE session_id = ? AND message_id = ? AND run_id = ? "
+                "AND delivery = ?",
+                (state, _now_iso(), sid, mid, rid, current),
+            )
+            conn.execute("COMMIT")
+            return bool(cur.rowcount)
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:  # forbindelsen er død efter fejlen; den oprindelige fejl skal ud
+                pass
+            raise
+    except Exception:  # udfald er telemetri — fejl må ikke vælte run-afslutningen
+        logger.warning("continuity: kunne ikke gemme run-udfald", exc_info=True)
         return False
 
 
@@ -436,13 +603,14 @@ def prior_for(
     if conn is None:
         return None
     try:
+        pladsholdere = ", ".join("?" for _ in _IKKE_LEVERET)
         row = conn.execute(
             "SELECT message_id, run_id, revision, selected_json, injected_json, "
             "       abstain, delivery "
             "FROM contextual_resolution_turns "
             "WHERE session_id = ? AND owner_user_id = ? AND workspace_name = ? "
             "  AND message_id != ? "
-            "  AND delivery NOT IN (?, ?) "
+            f"  AND delivery NOT IN ({pladsholdere}) "
             "ORDER BY updated_at DESC, rowid DESC LIMIT 1",
             (sid, owner, ws, mid, *_IKKE_LEVERET),
         ).fetchone()
@@ -456,9 +624,19 @@ def prior_for(
         injected = json.loads(row[4] or "[]")
     except Exception:  # korrupt JSON kan ikke baere kontinuitet — fail-closed
         return None
+    delivery = str(row[6] or DELIVERY_SELECTED)
+    injected_ids = _thread_ids_from(injected)
+    selected_ids = _thread_ids_from(selected)
+    if delivery == DELIVERY_INTERRUPTED:
+        # Et afbrudt run maa kun baere evidens der FAKTISK naaede prompten: et
+        # valg der aldrig blev injiceret er ikke leveret, og en afbrudt tur maa
+        # derfor ikke viderefoere blot «selected».
+        selected_ids = ()
+        if not injected_ids:
+            return None
     return PriorResolution(
-        injected_thread_ids=_thread_ids_from(injected),
-        selected_thread_ids=_thread_ids_from(selected),
+        injected_thread_ids=injected_ids,
+        selected_thread_ids=selected_ids,
         message_id=str(row[0] or ""),
         revision=int(row[2] or 0),
         abstained=bool(row[5]),
@@ -570,30 +748,154 @@ def emit_observation() -> bool:
 RETENTION_DAYS = 30
 
 
+def _session_owner(conn: sqlite3.Connection, session_id: str) -> str:
+    """Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions."""
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT owner_user_id FROM contextual_resolution_turns "
+            "WHERE session_id = ? AND owner_user_id != ''",
+            (session_id,),
+        ).fetchall()
+        if rows:
+            return str(rows[0][0] or "")
+    except Exception:  # ejer-opslag er et vaern — tom er fail-closed
+        pass
+    try:
+        row = conn.execute(
+            "SELECT owner_user_id FROM chat_sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        if row:
+            return str(row[0] or "")
+    except Exception:  # chat_sessions kan mangle i en isoleret DB
+        pass
+    return ""
+
+
+def _record_pending(session_id: str, error: str) -> None:
+    """Notér en fejlet sessionsrydning saa den kan genforsøges."""
+    conn = _conn()
+    if conn is None:
+        return
+    try:
+        conn.execute(
+            "INSERT INTO contextual_resolution_pending_purges "
+            "(session_id, owner_user_id, requested_at, attempts, last_error) "
+            "VALUES (?, ?, ?, 1, ?) "
+            "ON CONFLICT(session_id) DO UPDATE SET "
+            " attempts=contextual_resolution_pending_purges.attempts + 1, "
+            " last_error=excluded.last_error",
+            (
+                session_id,
+                _session_owner(conn, session_id),
+                _now_iso(),
+                str(error or "")[:200],
+            ),
+        )
+    except Exception:
+        logger.warning("continuity: kunne ikke notere fejlet purge", exc_info=True)
+
+
+def _clear_pending(session_id: str) -> None:
+    conn = _conn()
+    if conn is None:
+        return
+    try:
+        conn.execute(
+            "DELETE FROM contextual_resolution_pending_purges WHERE session_id = ?",
+            (session_id,),
+        )
+    except Exception:
+        logger.warning("continuity: kunne ikke rydde pending-purge", exc_info=True)
+
+
 def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
     conn = _conn()
     if conn is None:
         return PurgeResult(0, ok=False, error="ingen db-forbindelse")
     try:
-        cur = conn.execute(
-            f"DELETE FROM contextual_resolution_turns WHERE {where}", params
-        )
-        return PurgeResult(int(cur.rowcount or 0), ok=True)
+        # Sletning og tombstone i ÉN transaktion: enten sker begge eller ingen.
+        # `_upsert` tager samme skrive-laas, saa den kan ikke naa ind imellem.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if navn == "purge_session" and params:
+                owner = _session_owner(conn, str(params[0]))
+            else:
+                owner = ""
+            cur = conn.execute(
+                f"DELETE FROM contextual_resolution_turns WHERE {where}", params
+            )
+            deleted = int(cur.rowcount or 0)
+            tombstone_deleted = 0
+            # Tombstone ved sessionssletning: en forsinket skrivning fra et run
+            # der stadig var i gang maa ikke genoprette rækken. Den baerer ejer
+            # saa den kan ryddes ved erasure; den ryddes selv efter alder.
+            if navn == "purge_session" and params:
+                conn.execute(
+                    "INSERT INTO contextual_resolution_tombstones "
+                    "(session_id, owner_user_id, deleted_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(session_id) DO UPDATE SET "
+                    " owner_user_id=excluded.owner_user_id, "
+                    " deleted_at=excluded.deleted_at",
+                    (str(params[0]), owner, _now_iso()),
+                )
+            elif navn == "purge_owner" and params:
+                tcur = conn.execute(
+                    "DELETE FROM contextual_resolution_tombstones "
+                    "WHERE owner_user_id = ?",
+                    (str(params[0]),),
+                )
+                tombstone_deleted = int(tcur.rowcount or 0)
+                conn.execute(
+                    "DELETE FROM contextual_resolution_pending_purges "
+                    "WHERE owner_user_id = ?",
+                    (str(params[0]),),
+                )
+            elif navn == "purge_expired" and params:
+                tcur = conn.execute(
+                    "DELETE FROM contextual_resolution_tombstones "
+                    "WHERE deleted_at < ?",
+                    params,
+                )
+                tombstone_deleted = int(tcur.rowcount or 0)
+            conn.execute("COMMIT")
+            return PurgeResult(deleted, ok=True, tombstones=tombstone_deleted)
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:  # forbindelsen er død efter fejlen; den oprindelige fejl skal ud
+                pass
+            raise
     except Exception as exc:  # sletning kan fejle paa laas — ok=False er aerlig, ikke tavs succes
         logger.warning("continuity: %s fejlede", navn, exc_info=True)
         return PurgeResult(0, ok=False, error=str(exc))
 
 
 def purge_session(session_id: str) -> PurgeResult:
-    """Slet alle tur-registreringer for én session."""
+    """Slet alle tur-registreringer for én session.
+
+    Fejler rydningen, noteres den i genforsøgskøen; posten fjernes først når
+    rydningen faktisk lykkes. Indtil da afviser ``_upsert`` skrivninger til
+    sessionen. ``retry_pending_purges`` (kaldt af retention-sweepen) er den
+    dokumenterede vej tilbage.
+    """
     sid = str(session_id or "").strip()
     if not sid:
         return PurgeResult(0, ok=False, error="tom session_id")
-    return _purge("session_id = ?", (sid,), "purge_session")
+    res = _purge("session_id = ?", (sid,), "purge_session")
+    if res.ok:
+        _clear_pending(sid)
+    else:
+        _record_pending(sid, res.error)
+    return res
 
 
 def purge_owner(owner_user_id: str) -> PurgeResult:
-    """Slet alle tur-registreringer for én ejer (GDPR Art. 17)."""
+    """Slet alle tur-registreringer for én ejer (GDPR Art. 17).
+
+    Rydder ogsaa ejerens tombstones og genforsøgsposter — identitetsbindingen
+    (owner_user_id) goer at tombstonen ikke bliver et permanent lager.
+    """
     uid = str(owner_user_id or "").strip()
     if not uid:
         return PurgeResult(0, ok=False, error="tom owner_user_id")
@@ -601,7 +903,12 @@ def purge_owner(owner_user_id: str) -> PurgeResult:
 
 
 def purge_expired(*, days: int = RETENTION_DAYS, now: str | None = None) -> PurgeResult:
-    """Slet tur-registreringer ældre end ``days``."""
+    """Slet tur-registreringer ældre end ``days`` — og tombstones efter alder.
+
+    Tombstone-retention bruger samme horisont: en tombstone skal kun leve saa
+    laenge en forsinket skrivning kan naa frem, og den maa ikke blive et
+    permanent lager.
+    """
     try:
         cutoff = (
             datetime.fromisoformat(now) if now else datetime.now(timezone.utc)
@@ -609,3 +916,36 @@ def purge_expired(*, days: int = RETENTION_DAYS, now: str | None = None) -> Purg
     except Exception as exc:  # ugyldigt now-argument er en fejl, ikke nul rækker
         return PurgeResult(0, ok=False, error=str(exc))
     return _purge("updated_at < ?", (cutoff.isoformat(),), "purge_expired")
+
+
+def retry_pending_purges() -> dict[str, Any]:
+    """Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage).
+
+    Kaldt fra den daglige retention-sweep. En fejlet purge efterlader en post i
+    ``contextual_resolution_pending_purges``; posten fjernes først når rydningen
+    faktisk lykkes. Indtil da afviser ``_upsert`` skrivninger til sessionen, saa
+    en forsinket skrivning ikke genopretter rækken i mellemtiden.
+    """
+    conn = _conn()
+    if conn is None:
+        return {"ok": False, "error": "ingen db-forbindelse", "retried": 0, "succeeded": 0}
+    try:
+        rows = conn.execute(
+            "SELECT session_id FROM contextual_resolution_pending_purges"
+        ).fetchall()
+    except Exception as exc:  # laesefejl paa koeen → aerlig fejl til kalderen, ikke nul rækker
+        return {"ok": False, "error": str(exc), "retried": 0, "succeeded": 0}
+    retried = 0
+    succeeded = 0
+    for (sid,) in rows:
+        sid = str(sid or "").strip()
+        if not sid:
+            continue
+        retried += 1
+        res = _purge("session_id = ?", (sid,), "purge_session")
+        if res.ok:
+            _clear_pending(sid)
+            succeeded += 1
+        else:
+            _record_pending(sid, res.error)
+    return {"ok": True, "retried": retried, "succeeded": succeeded}

@@ -645,6 +645,15 @@ def _stemple_afslutning_synkront(
             )
     except Exception:
         logger.debug("kunne ikke stemple afslutning synkront for %s", rid, exc_info=True)
+    # Kontinuitetstabellen: run-livscyklussens udfald knyttes til turens
+    # resolution. Samme sti som stemplingen — ingen parallel mekanisme.
+    # Self-safe: telemetri må ikke vælte run-afslutningen.
+    try:
+        from core.services import contextual_resolution_continuity as _kk
+
+        _kk.record_run_outcome(rid, status=str(status or ""))
+    except Exception:
+        logger.debug("kunne ikke knytte kontinuitets-udfald for %s", rid, exc_info=True)
 
 
 #: (7/12-2026) Idempotens-vagt for HELE post-run-kæden — ikke kun cognitive-delen.

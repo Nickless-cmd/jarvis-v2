@@ -128,6 +128,18 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
             removed["contextual_resolution_turns"] = _kr.deleted
         else:
             logger.warning("retention: kontinuitet ikke ryddet: %s", _kr.error)
+        # Genforsøg på sessionsrydninger der fejlede: en fejlet purge efterlader
+        # en post i køen, og aldersbaseret retention rammer først efter
+        # RETENTION_DAYS — køen er den dokumenterede vej tilbage.
+        _retry = _kk.retry_pending_purges()
+        if _retry.get("ok"):
+            removed["contextual_resolution_pending_purges"] = int(
+                _retry.get("succeeded") or 0
+            )
+        else:
+            logger.warning(
+                "retention: kontinuitet-genforsøg fejlede: %s", _retry.get("error")
+            )
     except Exception:  # én tabel der fejler må ikke stoppe de øvrige rydninger
         logger.warning("retention: kontinuitet-rydning fejlede", exc_info=True)
 

@@ -115,8 +115,11 @@ _Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
 | function | `kør_sekventiel` | `(data, ref_to_thread, *, arv_w=…, ent_w=…, tråd_obligation=…, gate_mode=…, sem_floor=…, arv_mode=…, filtrer=…, score_mode=…, threshold=…, arv_decay=…, arv_max_alder=…, max_c=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
 | function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L286) |
 | function | `konfigurationer` | `()` | — | [src](../../../scripts/eval_sequential_resolution.py#L332) |
-| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L389) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L406) |
+| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L389) |
+| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L428) |
+| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L459) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L493) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L513) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12945/23305 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12948/23308 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12945/23305 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 501 | 1053 | 47% |
+| `scripts` | 504 | 1056 | 47% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3017,9 +3017,9 @@ Generated from source. 12945/23305 functions/methods documented (55%). The list 
 - `scripts/eval_resolver_calibration.py` :: `kalibrering` (L400)
 - `scripts/eval_resolver_calibration.py` :: `main` (L495)
 - `scripts/eval_resolver_precision.py` :: `main` (L91)
-- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L389)
+- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L493)
 - `scripts/eval_sequential_resolution.py` :: `konfigurationer` (L332)
-- `scripts/eval_sequential_resolution.py` :: `main` (L406)
+- `scripts/eval_sequential_resolution.py` :: `main` (L513)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)

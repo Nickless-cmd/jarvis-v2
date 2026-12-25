@@ -100,7 +100,7 @@ def test_begge_corpora_evalueres(monkeypatch, tmp_path):
     _isoler(monkeypatch, tmp_path)
     ec._setup(None)
     ho = ev._load_corpus(es.HOLDOUT)
-    assert len(ho["messages"]) == 36
+    assert len(ho["messages"]) == 44
     data, ref_to_thread = ec._prepare(ho)
     r = es.kør_sekventiel(data, ref_to_thread, score_mode="støjfri", sem_floor=0.25)
     assert r["P"] >= 0.60 and r["R"] >= 0.90 and r["F1"] >= 0.72

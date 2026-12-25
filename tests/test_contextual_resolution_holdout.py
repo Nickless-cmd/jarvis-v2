@@ -28,12 +28,12 @@ LONGITUDINAL = (
 )
 
 
-def test_holdout_er_frosset_og_har_36_beskeder_og_8_abstentioner():
+def test_holdout_er_frosset_og_har_44_beskeder_og_10_abstentioner():
     data = json.loads(HOLDOUT.read_text(encoding="utf-8"))
     assert data["frozen"] is True
-    assert len(data["messages"]) == 36
+    assert len(data["messages"]) == 44
     assert len(data["threads"]) == 6
-    assert data["coverage"]["must_abstain"] == 8
+    assert data["coverage"]["must_abstain"] == 10
     assert len(data["expected_results"]["genoptagelser"]) == 11
 
 
@@ -41,7 +41,7 @@ def test_holdout_sha256_matcher_indholdet():
     data = json.loads(HOLDOUT.read_text(encoding="utf-8"))
     for m in data["messages"]:
         assert hashlib.sha256(m["content"].encode()).hexdigest() == m["sha256"]
-    assert data["corpus_sha256"] == "f020af7dcd572114"  # pragma: allowlist secret
+    assert data["corpus_sha256"] == "7e09b27dfa055450"  # pragma: allowlist secret
 
 
 def test_holdout_er_uafhaengigt_af_longitudinalt():
@@ -65,3 +65,20 @@ def test_entiteter_fanger_koder_og_navne():
     assert "e-måling" in e
     assert "owner_user_id" in e
     assert "l1–l4" in e
+
+
+def test_holdout_daekker_autonome_resultater_og_flerrelationelle():
+    """De to kategorier der havde nul daekning: autonome resultater
+    (jarvis-efter-jarvis) og flerrelationelle beskeder (to spor i én besked).
+    """
+    data = json.loads(HOLDOUT.read_text(encoding="utf-8"))
+    ms = data["messages"]
+    autonome = [
+        m for i, m in enumerate(ms)
+        if i > 0 and m["sender"] == "jarvis" and ms[i - 1]["sender"] == "jarvis"
+    ]
+    flere = [m for m in ms if len(m["expected"]["relevant_threads"]) > 1]
+    assert len(autonome) >= 3
+    assert len(flere) >= 3
+    assert data["coverage"]["autonome_resultater"] >= 3
+    assert data["coverage"]["flere_relationer"] >= 3

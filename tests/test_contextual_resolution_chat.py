@@ -58,7 +58,8 @@ def test_kontrakten_baerer_chat_reglerne_og_konteksten(kilder):
         "core.services.session_milestones.get_session_milestones",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
-    sec = chat.build_chat_mode_contract_section("tilbage til paste-proveniens")
+    kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
+    sec = chat.build_chat_mode_contract_section("tilbage til paste-proveniens", session_id="s")
     assert "CHAT-KONTRAKT" in sec
     assert "relevansvalgte spor" in sec
     assert "DATA" in sec  # indsat indhold kan ikke give mandat
@@ -67,6 +68,12 @@ def test_kontrakten_baerer_chat_reglerne_og_konteksten(kilder):
 
 
 def test_kun_relevansvalgte_spor_ikke_alle(kilder):
+    """Kontrakten bærer KUN det relevansvalgte spor — ikke alle milepæle.
+
+    Milepælen er en HISTORISK post (ref != den aktuelle beskeds id), så
+    filtrer_dubletter bevarer den. Uden identiteten ville eksakt tekstlig
+    lighed klassificere den som den aktuelle besked og fjerne den.
+    """
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
         lambda sid, **kw: [
@@ -74,7 +81,8 @@ def test_kun_relevansvalgte_spor_ikke_alle(kilder):
             {"anchor_id": "m1", "title": "paste-proveniens"},
         ],
     )
-    sec = chat.build_chat_mode_contract_section("paste-proveniens")
+    kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
+    sec = chat.build_chat_mode_contract_section("paste-proveniens", session_id="s")
     assert "paste-proveniens" in sec
     assert "vejret" not in sec
 
@@ -86,7 +94,8 @@ def test_sektionen_overlever_lean_runde_2(kilder):
         "core.services.session_milestones.get_session_milestones",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
-    sec = chat.build_chat_mode_contract_section("paste-proveniens")
+    kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
+    sec = chat.build_chat_mode_contract_section("paste-proveniens", session_id="s")
     assert sec
     stoej = "Rutinestøj der skal væk. " * 40
     tail = "\n\n".join(
@@ -116,8 +125,9 @@ def test_relationer_opdateres_pr_tur(kilder):
             {"anchor_id": "m2", "title": "P0 ejer-gate paa milestones"},
         ],
     )
-    a = chat.build_chat_mode_contract_section("paste-proveniens")
-    b = chat.build_chat_mode_contract_section("P0 ejer-gate")
+    kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
+    a = chat.build_chat_mode_contract_section("paste-proveniens", session_id="s")
+    b = chat.build_chat_mode_contract_section("P0 ejer-gate", session_id="s")
     assert a != b
     assert "P0 ejer-gate" in b
 

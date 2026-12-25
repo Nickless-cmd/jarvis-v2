@@ -386,12 +386,119 @@ def konfigurationer() -> list[tuple[str, dict]]:
     ]
 
 
+def segmenter_analyse(data: list[dict], ref_to_thread: dict[str, str]) -> dict:
+    """Måler om resolveren scorer hele beskeden som én semantisk enhed.
+
+    Hypotese: en besked med flere meningsbærende segmenter (flere spor) taber
+    recall fordi ``_coverage`` måler overlap mod HELE beskeden. Måler hvor
+    mange flerrelationelle ture der har >1 segment, og hvor meget per-segment
+    scoring (max over segmenter) ville løfte semantikken.
+    """
+    import re
+
+    from core.services import contextual_resolution as cr
+
+    def segmenter(text: str) -> list[str]:
+        segs = [x.strip() for x in re.split(r"[.;!?]|\s+—\s+", text) if x.strip()]
+        return segs or [text]
+
+    flere = [d for d in data if len(d["wanted"]) > 1]
+    løft = 0
+    for d in flere:
+        for c in d["kand"]:
+            th = ref_to_thread.get(str(c.ref))
+            if th not in d["wanted"]:
+                continue
+            hel = float(c.axes.get("semantics", 0.0))
+            seg = max(
+                (cr._coverage(x, f"{c.title} {c.text}") for x in segmenter(d["content"])),
+                default=0.0,
+            )
+            if seg > hel + 0.05:
+                løft += 1
+    return {
+        "flerrelationelle_ture": len(flere),
+        "ture_med_flere_segmenter": sum(
+            1 for d in flere if len(segmenter(d["content"])) > 1
+        ),
+        "semantik_loeft_ved_segmentering": løft,
+    }
+
+
+def abstention_analyse(data: list[dict]) -> dict:
+    """Abstention FØR og EFTER filtrering, og om den aktuelle besked optager
+    en kandidatplads og fortrænger relevante relationer før filtreringen.
+    """
+    from core.services import contextual_resolution as cr
+
+    før = efter = fortrængt = 0
+    for d in data:
+        res = cr.resolve_context(d["content"], session_id=ev.EVAL_SESSION)
+        if res.abstain:
+            før += 1
+        if any(
+            c.kind == "samtalespor" and str(c.ref) == str(d["id"])
+            for c in res.candidates
+        ):
+            fortrængt += 1
+        res2 = cr.filtrer_dubletter(
+            res,
+            user_message=d["content"],
+            session_id=ev.EVAL_SESSION,
+            current_message_id=str(d["id"]),
+        )
+        if res2.abstain:
+            efter += 1
+    return {
+        "abstain_foer_filtrering": før,
+        "abstain_efter_filtrering": efter,
+        "ture_hvor_aktuel_besked_optog_plads": fortrængt,
+    }
+
+
+def recency_provenance_analyse(data: list[dict], ref_to_thread: dict[str, str]) -> dict:
+    """Recency og provenance som BETINGEDE støttesignaler.
+
+    Måler om recency er et signal der hjælper: gennemsnitlig recency for
+    korrekte vs falske kandidater ved lav og høj semantik. Er falske højere
+    end korrekte ved lav semantik, peger recency den forkerte vej.
+    """
+    import statistics as st
+
+    def gns(xs: list[float]) -> float:
+        return round(st.mean(xs), 2) if xs else 0.0
+
+    lav_k, lav_f, høj_k, høj_f = [], [], [], []
+    prov = set()
+    for d in data:
+        wanted = set(d["wanted"])
+        for c in d["kand"]:
+            prov.add(round(float(c.axes.get("provenance", 0.0)), 2))
+            sem = float(c.axes.get("semantics", 0.0))
+            r = float(c.axes.get("recency", 0.0))
+            korrekt = ref_to_thread.get(str(c.ref)) in wanted
+            if sem < 0.25:
+                (lav_k if korrekt else lav_f).append(r)
+            elif sem >= 0.5:
+                (høj_k if korrekt else høj_f).append(r)
+    return {
+        "provenance_unikke_vaerdier": sorted(prov),
+        "lav_sem_korrekte_recency": gns(lav_k),
+        "lav_sem_falske_recency": gns(lav_f),
+        "hoej_sem_korrekte_recency": gns(høj_k),
+        "hoej_sem_falske_recency": gns(høj_f),
+    }
+
+
 def evaluer_corpus(corpus: dict) -> dict:
     data, ref_to_thread = ec._prepare(corpus)
     ud: dict = {
         "corpus": corpus.get("corpus_id") or "longitudinal",
         "beskeder": len(data),
         "tråde": len(corpus.get("threads", [])),
+        "segmentering": segmenter_analyse(data, ref_to_thread),
+        "abstention": abstention_analyse(data),
+        "recency_provenance": recency_provenance_analyse(data, ref_to_thread),
         "konfigurationer": {},
     }
     for navn, kw in konfigurationer():

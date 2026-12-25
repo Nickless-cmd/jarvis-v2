@@ -239,7 +239,8 @@ def test_steer_kan_ikke_leveres_startes_ikke_konkurrerende_run(
     valgt, attached = start_or_attach_user_run(
         message="bliver den væk?", session_id="chat-rec-7"
     )
-    assert attached is True and valgt == rid
+    assert attached is False, "attached=True må kun returneres når beskeden blev leveret"
+    assert valgt == rid
     assert startet == [], "intet konkurrerende run"
     assert rel._RUNS[rid]["done"] is False
 

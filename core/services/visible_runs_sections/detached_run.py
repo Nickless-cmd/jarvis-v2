@@ -788,6 +788,10 @@ def start_or_attach_user_run(
                 "konkurrerende run startes",
                 claimed[:24],
             )
+            # `attached=True` lover at beskeden blev accepteret eller kølagt.
+            # Begge veje afviste den, så det løfte kan ikke holdes: returnér
+            # False så klienten ser en ikke-leverance i stedet for tavs succes.
+            return claimed, False
         if nudge_enabled:
             try:
                 from core.services.outbound_nudges import push_nudge

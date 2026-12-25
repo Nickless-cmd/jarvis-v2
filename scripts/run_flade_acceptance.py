@@ -1098,6 +1098,70 @@ def _scenarie_flagskift(k: Kontekst, *, graense: bool = False) -> None:
         k.sig(ok, navn, detalje)
 
 
+def _scenarie_adaptiv_real(k: Kontekst) -> None:
+    """AFGRAENSET maaling med en RIGTIG model: tilpasser den sig render_feedback, eller gentager den den afviste flade?
+
+    Klienten afviser (som en aeldre renderer) enhver `stats`-flade med labelen UIPROBE-total. Modellen faar en normal opgave der
+    foerst giver netop den flade; serveren sender render_feedback i den aktive tur. Der er INGEN manuskripteret korrektion.
+    Maalinger (ingen tærskel-dom): antal fladeblokke, om den sidste flade stadig er den afviste type, antal kvitteringer, tid."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-real-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": "real chat fejl"})
+        svar = json.loads(body)
+        sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+        prompt = ("Vis mig noegletallet UIPROBE-total = 42 som en flade i dit jarvis-ui-format. Vaelg selv den komponent der passer bedst. "
+                  "Skriv kun én kort indledende saetning og selve fladen.")
+        stem = k.artefakt_dir / f"runde-{k.runde}-real"
+        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem),
+               "PROBE_VIDEO_DIR": str(stem / "video"), "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_NOFAIL": os.environ.get("PROBE_REAL_NOFAIL", ""),
+               "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
+        try:
+            maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+        except Exception as exc:  # noqa: BLE001 — rapporteres som roed check
+            k.sig(False, "real: browserforloebet gennemfoert", str(exc)[:600])
+            return
+        out = maaling.get("chat-fejl") or {}
+        ack = [a for a in (out.get("ack") or []) if isinstance(a, dict)]
+        svar_tekst = _deg.gemte_svar(k.db, sid)
+        import re as _re
+        import sqlite3
+        blokke = _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", svar_tekst, _re.DOTALL)
+        # Hvad der staar i DB er modellens svar (hegnene kan vaere strippet til flader); vi tæller baade hegn og surface-noder paa siden.
+        live = out.get("live") or {}
+        con = sqlite3.connect(str(k.db), timeout=20)
+        try:
+            assistent = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
+        finally:
+            con.close()
+        def _afvist(t: str) -> bool:
+            b = _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", t, _re.DOTALL)
+            return any("UIPROBE-total" in x and '"stats"' in x for x in b)
+        resultat = {"assistentsvar": len(assistent), "svar1_gentager_afvist_flade": _afvist(assistent[0]) if assistent else None,
+                    "svar2_gentager_afvist_flade": _afvist(assistent[1]) if len(assistent) > 1 else None,
+                    "svar2_slut": (assistent[1][-300:] if len(assistent) > 1 else None), "model": model, "ack": ack, "real": out.get("real"), "hegn_i_gemt_svar": len(blokke),
+                    "flader_paa_skaermen": live.get("flader"), "noder": live.get("noder"),
+                    "stats_med_afvist_label_i_sidste_hegn": bool(blokke) and "UIPROBE-total" in blokke[-1] and '"stats"' in blokke[-1],
+                    "gemt_svar_slut": svar_tekst[-600:]}
+        (k.artefakt_dir / f"runde-{k.runde}-real-resultat.json").write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
+        k.sig(any(a.get("outcome") == "render_failed" and a.get("status") == 204 for a in ack),
+              "real: render_failed blev kvitteret (204) for den foerste flade", str(ack)[:240])
+        k.sig(not out.get("fejl"), "real: ingen browserfejl", str(out.get("fejl"))[:200])
+        # Maalinger uden dom — de rapporteres i detaljen:
+        k.sig(True, "real: MAALING adaptiv korrektion", json.dumps({x: resultat[x] for x in
+              ("hegn_i_gemt_svar", "stats_med_afvist_label_i_sidste_hegn", "flader_paa_skaermen")}, ensure_ascii=False))
+    finally:
+        _stop(vite)
+
+
 def _scenarie_code_mode(k: Kontekst) -> None:
     """Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen.
 
@@ -1125,6 +1189,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "code_mode": _scenarie_code_mode,
     "intelligent_ui-desk": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-desk", desk=True),
     "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
+    "adaptiv-real": _scenarie_adaptiv_real,
     "flagskift": _scenarie_flagskift,
     "flagskift-graense": lambda k: _scenarie_flagskift(k, graense=True),
     "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
@@ -1165,6 +1230,10 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
+        if "adaptiv-real" in scenarier:
+            os.environ.setdefault("FOLD_REAL_PROVIDER", "ollama")
+            os.environ.setdefault("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+            _konfigurer_real_fold(home)
         if any(x.startswith(("intelligent_ui", "flagskift")) or x == "code_mode" for x in scenarier):
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)

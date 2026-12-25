@@ -266,7 +266,7 @@ async function koerFlade(navn, sessionId, erKode) {
 // ── forløb 3: fremtvunget renderfejl → feedback til modellen → rettet flade ──
 async function koerFejl(navn, sessionId, erKode) {
   const context = await nyContext()
-  await init(context, sessionId, true)
+  await init(context, sessionId, process.env.PROBE_REAL_NOFAIL !== '1')
   await probe(context)
   const page = await context.newPage()
   const fejlLog = []
@@ -283,6 +283,46 @@ async function koerFejl(navn, sessionId, erKode) {
   const out = { fejlLog, ack }
   try {
     await aabn(page, erKode, sessionId)
+    if (process.env.PROBE_REAL === '1') {
+      // RIGTIG model: ingen manuskripteret tekst. Klienten afviser stats-fladen med UIPROBE-total; maalingen er om modellen tilpasser sig feedbacken.
+      await send(page, process.env.PROBE_REAL_PROMPT || '')
+      const start = Date.now()
+      let stille = 0
+      while (Date.now() - start < 300000) {
+        await page.waitForTimeout(2000)
+        const failed = ack.some((a) => a.outcome === 'render_failed')
+        const rendredeEfter = ack.filter((a) => a.outcome === 'rendered').length
+        const tekstNu = await page.evaluate(() => (document.querySelector('main') || document.body).innerText.length)
+        out.real = { ...(out.real || {}), sekunder: Math.round((Date.now() - start) / 1000), failed, rendredeEfter }
+        stille = tekstNu === out.real.sidsteLaengde ? stille + 2 : 0
+        out.real.sidsteLaengde = tekstNu
+        if (failed && stille >= 20) break
+        if (!failed && stille >= 60) break
+      }
+      await page.waitForTimeout(3000)
+      out.live = await maal(page)
+      if (out.real.failed) {
+        // Fase 2: kommer modellen til at kende udfaldet? Naeste tur uden at naevne fejlen; maal om den gentager den afviste flade.
+        const foer = ack.length
+        await send(page, 'Vis fladen igen.')
+        const t0 = Date.now()
+        let s2 = 0, sidste = -1
+        while (Date.now() - t0 < 150000) {
+          await page.waitForTimeout(2000)
+          const n = await page.evaluate(() => (document.querySelector('main') || document.body).innerText.length)
+          s2 = n === sidste ? s2 + 2 : 0
+          sidste = n
+          if (s2 >= 20 && Date.now() - t0 > 10000) break
+        }
+        out.real.fase2 = { sekunder: Math.round((Date.now() - t0) / 1000), nyeAck: ack.slice(foer) }
+      }
+      out.probeLive = await probePage(page).catch(() => null)
+      await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl-live.png`, fullPage: true })
+      ud[`${navn}-fejl`] = out
+      out.probe = out.probeLive
+      await context.close()
+      return
+    }
     await send(page, `UIPROBE-FEJL ${navn}: vis flade`)
     await ventTekst(page, 'Korrigeret flade')
     await page.waitForTimeout(2000)
@@ -313,8 +353,8 @@ async function koerFejl(navn, sessionId, erKode) {
 
 // Samme harness, valgfri mode-afgrænsning (code_mode-scenariet sender «kode»).
 const MODES = (process.env.PROBE_MODES ?? 'chat,kode').split(',')
-if (MODES.includes('chat')) await koerFlade('chat', PROBE_CHAT_SESSION, false)
-if (MODES.includes('kode')) await koerFlade('kode', PROBE_CODE_SESSION, true)
+if (process.env.PROBE_REAL !== '1' && MODES.includes('chat')) await koerFlade('chat', PROBE_CHAT_SESSION, false)
+if (process.env.PROBE_REAL !== '1' && MODES.includes('kode')) await koerFlade('kode', PROBE_CODE_SESSION, true)
 if (MODES.includes('chat')) await koerFejl('chat', PROBE_CHAT_FEJL, false)
 if (MODES.includes('kode')) await koerFejl('kode', PROBE_CODE_FEJL, true)
 if (browser) await browser.close()

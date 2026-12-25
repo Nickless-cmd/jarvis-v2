@@ -45,7 +45,7 @@ _Afgrænset credential-binding for den hermetiske evaluering — kun DeepSeek._
 | method | `_Handler._json` | `(self, code, payload)` | — | [src](../../../scripts/eval_provider_proxy.py#L109) |
 | method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L117) |
 | method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L141) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L257) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L259) |
 
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._

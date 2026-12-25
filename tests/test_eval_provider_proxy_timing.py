@@ -40,6 +40,21 @@ def test_timingen_bruger_monotone_ure():
     assert "time.time()" not in kilde
 
 
+def test_timingen_baerer_model_og_vaegur_tid():
+    """Adskiller det primære modelkald fra øvrige provider-kald.
+
+    Uden `model` og et vægur-tidsstempel kan en fasefordeling ikke bindes til
+    «var det det primære kald eller et andet provider-kald?».
+    """
+    kilde = (_SCRIPTS / "eval_provider_proxy.py").read_text(encoding="utf-8")
+    start = kilde.find("eval-proxy-timing:")
+    assert start > 0
+    blok = kilde[start : start + 1400]
+    assert '"model"' in blok
+    assert '"t_wall"' in blok
+    assert "time.strftime" in blok
+
+
 def test_timingen_naevner_ikke_noeglen():
     """Timing-linjen må kun bære tal og id'er — aldrig credentialen."""
     kilde = (_SCRIPTS / "eval_provider_proxy.py").read_text(encoding="utf-8")

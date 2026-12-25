@@ -232,6 +232,8 @@ class _Handler(BaseHTTPRequestHandler):
                     {
                         "kald": kald_nr,
                         "attempt_id": self.server.attempt_id,
+                        "model": str(parsed.get("model") or "") if isinstance(parsed, dict) else "",
+                        "t_wall": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "modtagelse_til_upstream_ms": round(
                             ((t_upstream or t_slut) - t_modtag) * 1000.0, 1
                         ),

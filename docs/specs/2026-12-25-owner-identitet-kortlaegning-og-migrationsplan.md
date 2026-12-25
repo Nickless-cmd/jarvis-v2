@@ -1,0 +1,77 @@
+# Owner-identitet: Discord-id (L) → kanonisk bruger (K) — kortlægning, migrations- og rollback-plan (25/12-2026)
+
+**Status:** analyse og plan. Intet er aktiveret eller migreret; `canonical_token_generation_pilot` er uændret SLUKKET i produktion.
+**Forkortelser:** L = `1246415163603816499` (Discord-id, legacy), K = `cec46ec0…0002` (`users.user_id`, `users.id`=15, owner, workspace `bjorn`).
+
+## 1. Hvad overgangen faktisk er
+
+Overgangen er ikke en dataflytning, men et skifte i hvilken streng `claims['sub']` bærer. Det afgør alt andet:
+
+* **Middlewaren bevarer L som rå kontekst-id for en K-token** (`jarvisx_user_routing.py`, `find_user_by_discord_id(sub)` → ingen → `user_db.get_user(sub)` → `discord_id` → `find_user_by_discord_id`; `bound_user_id = user.discord_id`). Verificeret på CT105: `get_user(K).discord_id == L`, `find_user_by_discord_id(L).workspace == 'bjorn'`, `resolve_canonical_identity(L) == K == resolve(K)`.
+  Alt der læser `current_user_id()` / kontekst-id'et ser derfor L både før og efter. De fem øvrige konti (lotte, rune, michelle, mikkel, jannie) kører allerede på K-tokens (`users.id` 1,2,16,17,18) gennem samme middleware.
+* **Kun kode der læser `claims['sub']` DIREKTE** ser en ny værdi. Det er 31 steder i 24 filer (liste nedenfor).
+* Krypteringsnøgler til sessionstekst bygger på det RÅ id (`create_chat_session`: «RÅ id: krypteringsnøglen … bygger på det»). Enhver sti der binder K som kontekst-id i stedet for L ville kryptere/dekryptere med en anden nøgle. Middlewarens L-binding er derfor en bærende invariant, ikke en detalje.
+
+## 2. Datakort (CT105, skrivebeskyttet optælling pr. identitetskolonne, 25/12 08:30)
+
+| Område | Tabel.kolonne | L | K | Læsning |
+|---|---|---|---|---|
+| Samtalehistorik | `chat_messages.user_id` | 230.211 | 17.188 | rå L dominerer; sessionens ejer er K |
+| Sessioner | `chat_sessions.owner_user_id` | 1 | 613 | **kanonisk** (P1-migrering + `session_owner`) |
+| Hukommelse/retrieval | `private_brain_records.user_id` | 374.673 | 0 | rå L |
+| Hukommelse | `sensory_memories.user_id` | 5.083 | 518 | blandet |
+| Hukommelse | `cognitive_experiential_memories`, `reasoning_conclusions`, `recall_*` | 0 | 1.465 / 1.549 / 52.217 | kanonisk K (allerede migreret) |
+| Kørsler/omkostning | `visible_runs.user_id`, `costs.user_id`, `api_request_log` | 10.344 / 71.154 / 105.288 | 70 / 621 / 0 | rå L |
+| Inbox | `inbox_items.bruger_id` | 4.272 | 290 | alias-læsning TIL (L+K), skrivning FRA |
+| Agenter/mandater | `agent_*.owner_user_id`, `agent_assignment_mandates.issuer_principal` | ~99 % | ~0,4 % | rå L (696 L / 7 K på `issuer_principal`) |
+| Rutiner/opgaver | `routines`, `routine_runs`, `routine_deliveries`, `scheduled_tasks` | 0 | alle | kanonisk K |
+| Enheder/notifikation | `enheder`, `device_tokens`, `web_push_subscriptions`, `notifikationer`, `notifikations_valg` | alle/de fleste | få | rå L |
+| Fladeevidens | `flade_late_tickets.principal` | 0 | alle | kanonisk K (`canonical_principal`) |
+
+Konklusion: **data forbliver nøglet på L**, og de allerede kanoniske områder (sessioner, rutiner, opgaver, fladeevidens, nyere hukommelse) er K. En token-overgang flytter ingen række; migration af de rå L-nøgler er et separat, ikke-godkendt spor.
+
+## 3. De 31 direkte `claims['sub']`-forbrugere, klassificeret
+
+**A. Allerede bygget til K (sammenligner `sub` med kanonisk principal) — en legacy owner-token FEJLER i dag, en K-token virker:** `widget_live_authority`, `flade_action_manifest` (kræver owner), `chat_run_streams:300` (account_generation), `protected_attachment_stream`, `flade_deferred_turn`, `routine_pause_transaction`, `flade_ack_authority`, `flade_late_followup`, `flade_late_positive`, `jarvisx_processes.operator_wakeup_fired` (`get_user_row(sub)`: L → 403, K → ok). Overgangen **åbner** altså owner-funktioner.
+
+**B. Rå L-nøglede registre og lister — overgangen BRYDER dem uden alias-opslag:**
+1. **Desk-broen (`jarvisx_bridge`)**: klienten registrerer `user_id` fra `whoami` (= `claims['sub']`, `jarvisx_authtokens:126`); serveren kræver `sub == registreret user_id` (1008) og dispatcher med KONTEKST-id'et (L). Registry og dispatch er rå (ingen `canonical`/`alias` i filerne). Med K: registrering under K, dispatch under L → `operator_bash`, computer-use og browser-værktøjer finder ingen bro. **Højeste risiko; skal rettes før enhver aktivering.**
+2. **`desktop_stream._bruger_id`** (`sub`) og **`voice_live`** (`bruger = sub`): sessioner/billetter bundet til K i stedet for L → delt historik (messages K vs L) og krypteringsnøgle-afvigelse. Skal bindes via middlewarens principal, ikke rå `sub`.
+3. **Enhedspairing/enhedsliste (`auth_enheder:140`, `auth.py:203`, `device_pairing`)**: eksisterende enheder (`enheder` 9 L, `device_tokens` 3 L, push 2 L) er L-nøglede; nye vil blive K → to rækker pr. enhed uden alias-læsning. Opaque refresh-tokens for legacy afvises når piloten er TIL.
+4. **MCP**: principal = `jarvis_user_id` (= sub); `principal_mandate.resolve(uid)` og `_MCP_SESSION_IDS[uid]` er nøglet på den; mandater er 696 L / 7 K. **Uverificeret** om opslaget er alias-bevidst — skal testes.
+5. **Nexus**: `nexus_request_metadata.principal = sub`, `nexus_surface` JIT-sammenligning `sub == uid` (ikke-scopet Nexus-JIT fejler synligt med piloten TIL). `nexus_task_comments.principal_id` har 1 L-række. **Uverificeret.**
+6. `attachment_authorization`, `users.py` (audit-actor), `security_headers:152`: returnerer `sub` til sammenligning/revisionsspor — skal afstemmes mod K/L-former i logs og ejerskab.
+
+**C. Proceslokale registre/caches/aktive kørsler:** broforbindelser (rå, i hukommelsen, droppes ved re-login), `_MCP_SESSION_IDS`, `inbox_identity`-cache (60 s, frisk læsning til autorisation), aktive kørsler (kontekst bundet ved start til L → upåvirkede), vagt/telemetri (nøgler uændrede).
+
+## 4. Læse- og skrivestier (opsummering)
+
+| Sti | Læsning | Skrivning |
+|---|---|---|
+| Hukommelse/retrieval | L (kontekst) — uændret | L — uændret |
+| Chat-historik | via session (K) + `chat_messages.user_id` L — uændret | L (kontekst) — uændret |
+| Inbox | alias-bevidst (L+K) — uændret | producenter L, skrivning FRA — uændret |
+| Rutiner/opgaver | K via `resolve_canonical_identity` — uændret | K |
+| Sessioner | K | K (invarianten; `ejer=` kun intern) |
+| Flader/ACK | K via `canonical_principal` | K (tickets) |
+| Bro/desktop_stream/voice/enheder/MCP/Nexus | **rå `sub`** → ÆNDRES | **rå `sub`** → ÆNDRES |
+
+## 5. Plan (ingen trin aktiverer noget i produktion før eksplicit mandat)
+
+**Trin 0 — allerede gjort (denne session):** server-ACK-kæden demonstreret end-to-end i et isoleret miljø med piloten tændt kun i test-DB'en, med token fra den autoritative login-rute (`tests/test_flade_ack_kaede_isoleret.py`, 6 tests); `test_old_reader_…` bruger nu en fast historisk commit.
+
+**Trin 1 — kanonisk opslag i de rå registre (kode, bag ingen flag; identitetsbevarende fordi L og K opløses til samme K):**
+1.1 Bro: registrér og dispatch via ÉN opløsning (`inbox_identity.kanonisk_ejer`/`canonical_principal`), og tillad `sub`-tjekket når begge opløses til samme K. Accept: test hvor klient registrerer K og server dispatcher L (og omvendt) finder forbindelsen; fremmed bruger finder den ikke; 0 ændringer i opførsel for L-klienter.
+1.2 `desktop_stream`/`voice_live`: bind kontekst-id fra middlewarens principal (L), ikke rå `sub`. Accept: samme krypteringsnøgle og samme `chat_messages.user_id` for L- og K-token (parret test).
+1.3 Enheder/pairing/refresh: alias-bevidste opslag (L+K); nye rækker skrives i den form eksisterende rækker har indtil en separat migrering. Accept: eksisterende enhed findes under begge id'er; ingen dublet.
+1.4 MCP-mandat og Nexus-principal: afklar og test alias-bevidsthed. Accept: owner har samme mandater med L- og K-token.
+1.5 **Statisk vagt**: en test der fejler hvis ny kode læser `claims['sub']` uden for en godkendt liste (AST, som session-ejer-vagten).
+
+**Trin 2 — tør prøvekørsel (isoleret server + isoleret DB, piloten tændt DER):** smoke-matrix over alle rutefamilier i §3 med en K-owner-token fra login. Accept: 0 uventede 401/403/404 mod en L-token-baseline; ACK-kæden (inkl. sen positiv og feedback i næste tur) grøn; bro-dispatch virker.
+
+**Trin 3 — produktionsvindue (KRÆVER separat mandat):** (a) før-måling: antal `claims`-afvisninger, bro-forbindelser, aktive enheder, vagtens status; (b) flag TIL i stille vindue (ingen aktive kørsler); (c) owner logger ind med email på Desk, PWA, mobil og MCP/enheder paires igen; (d) accept: bro forbundet under kanonisk id og `operator_bash` virker, chat sender/streamer, første ACK `rendered` accepteret og `interactive_ready` registreret, inbox-alias-målingerne uændrede (vagt grøn), 0 `account generation unavailable` for aktive klienter efter re-login, ingen række ændret i `chat_messages`/`private_brain_records`-fordelingen (L/K-tal identiske ±nye rækker).
+
+**Rollback (flag FRA):** reader-first: stemplede tokens forbliver gyldige og fornyes med samme generation; legacy-tokens accepteres igen. **Tilbagekaldelse overlever rollback:** `jti`-blokeringslisten er uafhængig af flaget (test `test_rollback_af_piloten_genaktiverer_ikke_et_tilbagekaldt_token`). **Restrisiko:** legacy-tokens UDEN `jti` (Bjørns gamle owner-tokens) kan ikke tilbagekaldes enkeltvis; de bliver gyldige igen ved rollback. Beslutning før trin 3: enten (i) roter signeringshemmeligheden ved rollback (alle logger ind igen), eller (ii) accepter at gamle jti-løse tokens genaktiveres, eller (iii) registrér og blokér kendte jti-løse tokens via kontolevetid/`iat`-grænse (kræver kodeændring i `verify_token`). Accept for rollback: efter flag FRA er tokens, der var tilbagekaldt før eller under vinduet, stadig afvist; bro, chat og ACK fungerer for både stemplede og (efter beslutningen) legacy-tokens.
+
+## 6. Hvad der IKKE er undersøgt og skal måles før trin 3
+MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenlagring og -fornyelse, `attachment_authorization`/`security_headers` som revisionsspor, og om nogen planlagte job kører med et token (ikke kontekst) som identitet.

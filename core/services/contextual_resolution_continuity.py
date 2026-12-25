@@ -81,6 +81,7 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
             owner_user_id TEXT NOT NULL DEFAULT '',
             workspace_name TEXT NOT NULL DEFAULT '',
             run_id TEXT NOT NULL DEFAULT '',
+            run_started_at TEXT NOT NULL DEFAULT '',
             revision INTEGER NOT NULL DEFAULT 1,
             selected_json TEXT NOT NULL DEFAULT '[]',
             injected_json TEXT NOT NULL DEFAULT '[]',
@@ -100,6 +101,11 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE contextual_resolution_turns "
             "ADD COLUMN delivery TEXT NOT NULL DEFAULT 'selected'"
+        )
+    if "run_started_at" not in cols:
+        conn.execute(
+            "ALTER TABLE contextual_resolution_turns "
+            "ADD COLUMN run_started_at TEXT NOT NULL DEFAULT ''"
         )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_cr_turns_session "
@@ -197,6 +203,42 @@ def _thread_ids_from(entries: Any) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _run_started_at(conn: sqlite3.Connection, run_id: str) -> str:
+    """Runnens autoritative starttid fra ``visible_runs`` — ikke skrivetidspunktet.
+
+    Skrivetidspunktet kan ikke ordne to runs: en forsinket retry fra et ældre
+    run skriver SENERE og har derfor et nyere vægurstidsstempel. ``started_at``
+    sættes når runnet oprettes og kan ikke flyttes af en forsinket skrivning.
+    Ukendt run → '' (fail-closed, aldrig et gæt).
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    try:
+        row = conn.execute(
+            "SELECT started_at FROM visible_runs WHERE run_id = ? ORDER BY id DESC LIMIT 1",
+            (rid,),
+        ).fetchone()
+    except Exception:  # ingen visible_runs-tabel eller laesefejl → ukendt, ikke et gaet
+        return ""
+    return str(row[0] or "") if row else ""
+
+
+#: Værnet mod forældede skrivninger: et ældre run må ikke overskrive en nyere
+#: resolution — heller ikke når det skriver senere. Ordenen kommer fra runnets
+#: ``started_at``, ikke fra ``updated_at`` (som er skrivetiden). Samme run må
+#: altid opdatere sine egne felter; et ukendt run (ingen ``visible_runs``-række)
+#: kan ikke overskrive et kendt runs række.
+_FORAELDET_VAERN = (
+    "WHERE ("
+    " contextual_resolution_turns.run_id = excluded.run_id"
+    " OR (excluded.run_started_at != ''"
+    "     AND (contextual_resolution_turns.run_started_at = ''"
+    "          OR excluded.run_started_at > contextual_resolution_turns.run_started_at))"
+    ")"
+)
+
+
 def _upsert(
     *,
     session_id: str,
@@ -210,11 +252,11 @@ def _upsert(
 ) -> bool:
     """Skriv ét felt for én tur.
 
-    Værnet mod forældede samtidige writes: ``WHERE excluded.updated_at >=
-    contextual_resolution_turns.updated_at``. En forsinket retry fra et ældre
-    run har en ældre tidsstempel og bliver en no-op i stedet for at overskrive
-    en nyere revision. Returnerer ``False`` når skrivningen blev afvist som
-    forældet (rowcount 0) eller fejlede.
+    Værnet mod forældede samtidige writes er run-ordenen, ikke væguret: en
+    forsinket retry fra et ældre run skriver senere (nyt ``updated_at``) men
+    bærer et ældre ``run_started_at`` og bliver en no-op i stedet for at
+    overskrive en nyere revision. Returnerer ``False`` når skrivningen blev
+    afvist som forældet (rowcount 0) eller fejlede.
     """
     if field not in ("selected_json", "injected_json"):
         return False
@@ -222,15 +264,16 @@ def _upsert(
     if conn is None:
         return False
     now = _now_iso()
+    started = _run_started_at(conn, run_id)
     body = json.dumps(list(payload or []), ensure_ascii=False)
     try:
         if field == "selected_json":
             cur = conn.execute(
                 "INSERT INTO contextual_resolution_turns "
                 "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " revision, selected_json, injected_json, abstain, delivery, "
-                " created_at, updated_at) "
-                "VALUES (?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
+                " run_started_at, revision, selected_json, injected_json, abstain, "
+                " delivery, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
                 "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                 " owner_user_id=excluded.owner_user_id, "
                 " workspace_name=excluded.workspace_name, "
@@ -238,22 +281,23 @@ def _upsert(
                 "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
                 "        THEN 1 ELSE 0 END, "
                 " run_id=excluded.run_id, "
+                " run_started_at=excluded.run_started_at, "
                 " selected_json=excluded.selected_json, "
                 " abstain=excluded.abstain, "
                 " updated_at=excluded.updated_at "
-                "WHERE excluded.updated_at >= contextual_resolution_turns.updated_at",
+                + _FORAELDET_VAERN,
                 (
                     session_id, message_id, owner_user_id, workspace_name, run_id,
-                    body, 1 if abstain else 0, now, now,
+                    started, body, 1 if abstain else 0, now, now,
                 ),
             )
         else:
             cur = conn.execute(
                 "INSERT INTO contextual_resolution_turns "
                 "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " revision, selected_json, injected_json, abstain, delivery, "
-                " created_at, updated_at) "
-                "VALUES (?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
+                " run_started_at, revision, selected_json, injected_json, abstain, "
+                " delivery, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
                 "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                 " owner_user_id=excluded.owner_user_id, "
                 " workspace_name=excluded.workspace_name, "
@@ -261,13 +305,14 @@ def _upsert(
                 "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
                 "        THEN 1 ELSE 0 END, "
                 " run_id=excluded.run_id, "
+                " run_started_at=excluded.run_started_at, "
                 " injected_json=excluded.injected_json, "
                 " delivery='injected', "
                 " updated_at=excluded.updated_at "
-                "WHERE excluded.updated_at >= contextual_resolution_turns.updated_at",
+                + _FORAELDET_VAERN,
                 (
                     session_id, message_id, owner_user_id, workspace_name, run_id,
-                    body, now, now,
+                    started, body, now, now,
                 ),
             )
         return bool(cur.rowcount)
@@ -432,7 +477,7 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
     try:
         row = conn.execute(
             "SELECT owner_user_id, workspace_name, run_id, revision, selected_json, "
-            "injected_json, abstain, created_at, updated_at, delivery "
+            "injected_json, abstain, created_at, updated_at, delivery, run_started_at "
             "FROM contextual_resolution_turns WHERE session_id = ? AND message_id = ?",
             (sid, mid),
         ).fetchone()
@@ -451,6 +496,7 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
         "created_at": row[7],
         "updated_at": row[8],
         "delivery": str(row[9] or DELIVERY_SELECTED),
+        "run_started_at": str(row[10] or ""),
     }
 
 

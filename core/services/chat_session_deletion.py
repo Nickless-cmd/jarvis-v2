@@ -46,11 +46,22 @@ def delete_chat_session(session_id: str) -> bool:
         if not row or not row[1]:
             conn.execute('DELETE FROM chat_messages WHERE session_id = ?', (normalized,))
             conn.execute('DELETE FROM chat_sessions WHERE session_id = ?', (normalized,))
-            return True
+            slettet = True
+        else:
+            slettet = False
+    if slettet:
+        # Rydningen hører til sletningen selv — ikke til en tilfældig kalder.
+        # Målt 25/12-2026: hooket fandtes, men blev aldrig kaldt ad denne vej,
+        # så kontinuitetsrækkerne blev liggende efter en slettet session.
+        _ryd_kontinuitet(normalized)
+        return True
     if row and row[1]:
         owner = str(row[0] or '').strip()
         if not owner:
             return False
         from core.services.discord_dm_attachments import delete_session
-        return delete_session(normalized, owner, expected_generation=int(row[2]))
+        if not delete_session(normalized, owner, expected_generation=int(row[2])):
+            return False
+        _ryd_kontinuitet(normalized)
+        return True
     return False

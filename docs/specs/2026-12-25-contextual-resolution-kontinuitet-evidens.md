@@ -65,13 +65,77 @@ skelnen kræver et link der kun findes i eval-rammen.
   `ok=False` er «kunne ikke slette».
 - Integreret i: `delete_chat_session` (og `delete_sessions`),
   `data_erasure.erase_user` (ejer-rydning; fejl stopper erasure),
-  `retention.run_retention_sweep` (alder).
-- Stale writes: upsert har `WHERE excluded.updated_at >= updated_at` — en
-  forsinket retry fra et ældre run er en no-op (returnerer `False`).
+  `retention.run_retention_sweep` (alder). Målt 25/12-2026: `delete_chat_session`
+  kaldte aldrig `_ryd_kontinuitet` — hooket fandtes, men blev kun kaldt af
+  `account_data_controls.delete_sessions`. Rettet: begge succes-veje (legacy og
+  DM) kalder det nu, dækket af en end-to-end-test mod en rigtig DB.
+- Stale writes: ordenen er runnets autoritative `started_at` (fra
+  `visible_runs`), ikke skrivetidspunktet. Målt: det gamle vægur-værn
+  (`updated_at >=`) accepterede en forsinket skrivning fra et ældre run (10:05
+  > 10:00) og overskrev den nyere resolution. Et ukendt run (ingen
+  `visible_runs`-række) kan ikke overskrive et kendt runs række.
 - Revision: `1 + antal accepterede run-skift` (målt: 40 skrivninger over 4 runs
   → revision 4). Tidligere målt 69 kom fra en probe med flere run-skift end 40.
 - Leverancetilstand: `selected` → `injected` → `completed`/`failed`/`abandoned`
   via `record_outcome` (kun rækken for det leverende run). `prior_for` udelader
-  `failed`/`abandoned`.
+  `failed`/`abandoned`; uafsluttet `selected` bærer kun valgt spor, uafsluttet
+  `injected` bærer den injicerede tråd. **Målt 25/12-2026:** `record_outcome`
+  har nul runtime-kaldere — i drift står `delivery` derfor på `selected`/
+  `injected`. Flagget som side-opgave; ingen produktionsaktivering.
 - Observerbarhed: `summary()` + `emit_observation()` → Centralen `observe`
   (cluster `memory`, nerve `contextual_resolution_turns`), ingen ny log/tabel.
+
+## Relationel binding mellem beskeder, tråde og signaler (målt 25/12-2026)
+
+### De to tråd-id-rum
+
+| Rum | Id | Lager | Semantisk ansvar |
+|---|---|---|---|
+| `cross_session_threads` | `thr-…` | JSON `workspaces/<bruger>/runtime/thought_threads.json` | Erklærede emnetråde pr. session (`opened_in_session`, topic, synopsis). 51 aktive i live-data. |
+| `runtime_thread_registry` | `thread-…` | SQLite `runtime_thread_registry` | Runtime-tråde knyttet til et run (`opened_in_run_id`, `declared_by`). 429 rækker: 73 open, 56 closed, 300 expired. |
+
+De har intet fælles id. Navne-overlap mellem rummene er målt til 0. En tredje
+trådautoritet tilføjes ikke.
+
+### Strukturelle bindinger der faktisk findes
+
+- `chat_messages.run_id` → `visible_runs.run_id` (kun 1.376 af 274.443 rækker;
+  kolonnen findes fra 14/12-2026).
+- `runtime_thread_registry.opened_in_run_id` → `visible_runs` (429/429).
+- `runtime_open_loop_signals.thread_id` → `runtime_thread_registry.thread_id`
+  (129/183 signaler har thread_id, alle 129 findes i registry); `run_id` og
+  `source_run_id` → `visible_runs` (183/183).
+- Kæden besked → run → open loop → runtime-tråd findes, men er tynd: 120
+  beskeder kobler til en open loop med thread_id; 77 af 429 registry-tråde
+  (17,9 %) kan attribueres til en session gennem `chat_messages.run_id`.
+- `cross_session_threads` har ingen strukturel binding til beskeder eller runs —
+  kun `opened_in_session`.
+
+### Hvorfor kun 0,5 % af `chat_messages` har `run_id`
+
+Kolonnen blev tilføjet 14/12-2026 (første række med run_id: 2026-12-14). I
+december 2026: assistant 1.128/4.203 (26,8 %), tool 40/77.091 (0,05 %),
+user 16/2.918 (0,5 %), approval_request 192/1.061 (18,1 %), compact_marker
+0/279. De assistant-beskeder der mangler run_id ligger i legacy-lager (427
+code + 396 chat) — dvs. skrevet ad veje uden run-identitet i konteksten.
+User-beskeder skrives før runnet starter (16 med run_id kommer fra rutine-
+sessioner), og compact_marker er UI-historik. Legitim run-binding: assistant,
+tool og approval_request (produceret af runnet); ikke user eller compact_marker.
+
+### Almindelige samtaler uden åbne forpligtelser
+
+Kontinuitetsmekanismen bærer `thr-…` fra `cross_session_threads`, som findes
+for hver session med titel og resumé (51 aktive i live-data, én pr. session).
+Den kræver altså ingen åben forpligtelse — kun at sessionen har en erklæret
+tråd. `samtalespor` (milepæle) bærer besked-id, ikke tråd-id, og kan derfor
+ikke bære trådkontinuitet uden et autoritativt besked→tråd-link.
+
+### Eval-materiale uden facit-lækage
+
+`_seed_sources` indlæser i dag `chat_messages` uden run_id og `cross_session_threads`
+fra corpus' `threads`. Realistiske strukturelle bindinger kan tilføjes uden
+oracle-lækage ved at seede `visible_runs` + `chat_messages.run_id` (besked → run)
+og `runtime_open_loop_signals` for beskeder der eksplicit bærer et uindfriet
+pålaeg (samme `_is_obligation`-markør som allerede bruges) — uden at læse
+`thread_refs` eller `expected`. Selve tråd-tilknytningen må fortsat kun komme
+fra en eksplicit strukturel kilde i corpus, aldrig fra facit.

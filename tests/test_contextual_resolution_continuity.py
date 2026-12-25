@@ -11,6 +11,15 @@ Beviser at:
 6. Kontinuitet er USIKKER evidens: den løfter kun ved semantisk støtte,
    forsvinder ved emneskift, kræver entydig prior, og valg muterer ikke
    trådens ``pickup_count``/``last_pickup_at``.
+7. Stale-write-værnet ordner runs efter runnets autoritative ``started_at``
+   (``visible_runs``), ikke efter skrivetidspunktet: et ældre run der skriver
+   SENERE med et nyere vægurstidsstempel kan ikke overskrive en nyere
+   resolution.
+8. Livscyklus: sletning af en samtale rydder kontinuitetsrækkerne gennem den
+   FAKTISKE sletningskæde og isolerer andre sessioner/ejere; en purge-fejl
+   forsvinder ikke (logges i sessionssletningen, stopper erasuren).
+9. Uafsluttede leverancer (``selected``/``injected`` uden afsluttet udfald)
+   skelnes fra afsluttede og fejlede og bærer kun den styrke de har.
 """
 from __future__ import annotations
 
@@ -22,10 +31,34 @@ from core.services import contextual_resolution as cr
 from core.services import contextual_resolution_continuity as k
 
 
+def _ensure_visible_runs(conn: sqlite3.Connection) -> None:
+    """Samme kolonner som ``db_visible.ensure_visible_tables`` (den rigtige tabel)."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS visible_runs ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " run_id TEXT NOT NULL UNIQUE,"
+        " lane TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL,"
+        " status TEXT NOT NULL, started_at TEXT, finished_at TEXT NOT NULL,"
+        " text_preview TEXT, error TEXT, capability_id TEXT,"
+        " user_id TEXT NOT NULL DEFAULT '')"
+    )
+
+
+def _seed_run(conn: sqlite3.Connection, run_id: str, started_at: str) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO visible_runs "
+        "(run_id, lane, provider, model, status, started_at, finished_at) "
+        "VALUES (?, 'visible', 'p', 'm', 'completed', ?, ?)",
+        (run_id, started_at, started_at),
+    )
+    conn.commit()
+
+
 @pytest.fixture
 def lager(tmp_path, monkeypatch):
     db = tmp_path / "kont.db"
     conn = sqlite3.connect(str(db))
+    _ensure_visible_runs(conn)
     k.ensure_tables(conn)
     conn.commit()
     monkeypatch.setattr(k, "_conn", lambda: conn)
@@ -59,6 +92,8 @@ def test_valgte_og_injicerede_registreres_separat(lager):
 
 def test_samme_tur_lean_runder_og_retries_er_ikke_nye_ture(lager):
     kk, conn = lager
+    _seed_run(conn, "visible-1", "2026-12-25T10:00:00+00:00")
+    _seed_run(conn, "visible-2", "2026-12-25T10:00:05+00:00")
     args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
     kk.record_selection(run_id="visible-1", selected=[_thr()], **args)
     kk.record_injection(run_id="visible-1", injected=[_thr()], **args)
@@ -308,6 +343,8 @@ def test_samtidige_writes_taber_ingen_raekke(lager):
     import threading
 
     kk, conn = lager
+    for i in range(4):
+        _seed_run(conn, f"visible-{i}", f"2026-12-25T10:00:0{i}+00:00")
     db_sti = conn.execute("PRAGMA database_list").fetchone()[2]
     fejl: list[Exception] = []
     # Produktionen aabner en FRISK forbindelse pr. kald (se _conn) — hver traad
@@ -344,30 +381,64 @@ def test_samtidige_writes_taber_ingen_raekke(lager):
 
 
 def test_foraeldet_write_overskriver_ikke_nyere_revision(lager, monkeypatch):
-    """En forsinket retry fra et ældre run må ikke overskrive en nyere revision."""
-    kk, _conn = lager
+    """Et autoritativt ÆLDRE run må ikke overskrive en nyere resolution — heller
+    ikke når det skriver SENERE og dermed har et nyere vægurstidsstempel.
+
+    Værnet kan derfor ikke være skrivetidspunktet: det er runnets ``started_at``
+    i ``visible_runs``, og den kan en forsinket retry ikke flytte.
+    """
+    kk, conn = lager
+    _seed_run(conn, "run-ny", "2026-12-25T10:00:01+00:00")
+    _seed_run(conn, "run-gammel", "2026-12-25T10:00:00+00:00")
     tider = iter(
         [
-            "2026-12-25T10:00:00+00:00",
-            "2026-12-25T10:00:01+00:00",
-            "2026-12-25T09:59:59+00:00",  # forsinket, ældre
+            "2026-12-25T10:00:02+00:00",  # nyere run skriver
+            "2026-12-25T10:05:00+00:00",  # ældre run skriver SENERE
         ]
     )
     monkeypatch.setattr(kk, "_now_iso", lambda: next(tider))
     args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
-    assert kk.record_selection(run_id="run-a", selected=[_thr("thr-ny")], **args) is True
-    assert kk.record_selection(run_id="run-b", selected=[_thr("thr-nyere")], **args) is True
-    # Forsinket skrivning fra det ældre run: afvist, rækken er uændret
+    assert kk.record_selection(run_id="run-ny", selected=[_thr("thr-ny")], **args) is True
     assert kk.record_selection(run_id="run-gammel", selected=[_thr("thr-gammel")], **args) is False
     rad = kk.get_turn("s1", "m1")
-    assert rad["run_id"] == "run-b"
+    assert rad["run_id"] == "run-ny"
+    assert rad["run_started_at"] == "2026-12-25T10:00:01+00:00"
+    assert rad["updated_at"] == "2026-12-25T10:00:02+00:00"
+    assert rad["revision"] == 1
+    assert rad["selected"][0]["ref"] == "thr-ny"
+
+
+def test_ukendt_run_kan_ikke_overskrive_kendt_run(lager):
+    """Uden en ``visible_runs``-række findes ingen autoritativ orden — så kan
+    runnet ikke overskrive en række et kendt run ejer (fail-closed)."""
+    kk, conn = lager
+    _seed_run(conn, "run-kendt", "2026-12-25T10:00:00+00:00")
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    assert kk.record_selection(run_id="run-kendt", selected=[_thr("thr-kendt")], **args) is True
+    assert kk.record_selection(run_id="run-ukendt", selected=[_thr("thr-ukendt")], **args) is False
+    assert kk.get_turn("s1", "m1")["run_id"] == "run-kendt"
+
+
+def test_nyere_run_overtager_uafsluttet_raekke(lager):
+    """En uafsluttet række (selected) må gerne overtages af et nyere run."""
+    kk, conn = lager
+    _seed_run(conn, "run-1", "2026-12-25T10:00:00+00:00")
+    _seed_run(conn, "run-2", "2026-12-25T10:00:05+00:00")
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(run_id="run-1", selected=[_thr("thr-a")], **args)
+    assert kk.record_selection(run_id="run-2", selected=[_thr("thr-b")], **args) is True
+    rad = kk.get_turn("s1", "m1")
+    assert rad["run_id"] == "run-2"
     assert rad["revision"] == 2
-    assert rad["selected"][0]["ref"] == "thr-nyere"
+    assert rad["delivery"] == kk.DELIVERY_SELECTED
+    assert rad["selected"][0]["ref"] == "thr-b"
 
 
 def test_revision_afstemmer_mod_antal_run_skift(lager):
     """revision = 1 + antal accepterede run-skift (ikke antal skrivninger)."""
-    kk, _conn = lager
+    kk, conn = lager
+    for i in range(4):
+        _seed_run(conn, f"run-{i}", f"2026-12-25T10:00:0{i}+00:00")
     args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
     # 40 skrivninger: 4 runs à 10 skrivninger → kun 3 run-skift efter den første
     for run in range(4):
@@ -391,6 +462,36 @@ def test_leverancetilstand_skelnes_fra_persisteret_valg(lager):
     # En forsinket afslutning fra et andet run må ikke stemple rækken
     assert kk.record_outcome(session_id="s1", message_id="m1", run_id="run-gammel", state="failed") is False
     assert kk.get_turn("s1", "m1")["delivery"] == kk.DELIVERY_COMPLETED
+
+
+def test_uafsluttet_selected_baerer_kun_valgt_ikke_injiceret(lager):
+    """En tur der blev valgt men aldrig injiceret er UAFSLUTTET, ikke fejlet:
+    den bærer kun det valgte (svagere) spor og tælles separat i tilstanden."""
+    kk, _conn = lager
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(run_id="run-1", selected=[_thr()], **args)
+    rad = kk.get_turn("s1", "m1")
+    assert rad["delivery"] == kk.DELIVERY_SELECTED
+    p = kk.prior_for(session_id="s1", message_id="m2", owner_user_id="o1", workspace_name="bjorn")
+    assert p is not None
+    assert p.selected_thread_ids == ("thr-abc123",)
+    assert p.injected_thread_ids == ()
+    assert kk.summary()["by_delivery"] == {kk.DELIVERY_SELECTED: 1}
+
+
+def test_uafsluttet_injected_baerer_den_injicerede_traad(lager):
+    """Injiceret uden afsluttet udfald: sporet nåede prompten og bærer derfor
+    den stærkere evidens — men leverancen er stadig ikke afsluttet."""
+    kk, _conn = lager
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(run_id="run-1", selected=[_thr()], **args)
+    kk.record_injection(run_id="run-1", injected=[_thr()], **args)
+    rad = kk.get_turn("s1", "m1")
+    assert rad["delivery"] == kk.DELIVERY_INJECTED
+    p = kk.prior_for(session_id="s1", message_id="m2", owner_user_id="o1", workspace_name="bjorn")
+    assert p is not None
+    assert p.injected_thread_ids == ("thr-abc123",)
+    assert kk.summary()["by_delivery"] == {kk.DELIVERY_INJECTED: 1}
 
 
 def test_fejlet_leverance_baerer_ikke_kontinuitet(lager):
@@ -438,16 +539,143 @@ def test_sessionssletning_rydder_kontinuitet(lager, monkeypatch):
         session_id="s-sl", message_id="m1", run_id="run-1",
         selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
     )
-    import core.services.chat_session_deletion as csd
-
     ryddet: list[str] = []
     monkeypatch.setattr(kk, "purge_session", lambda sid: ryddet.append(sid) or kk.PurgeResult(0))
-    # Kalder vi den rigtige sti? Sletningen selv kræver DB-tabeller; vi måler
-    # at hooket findes og rammer den slettede session.
     from core.services.chat_session_deletion import _ryd_kontinuitet
 
     _ryd_kontinuitet("s-sl")
     assert ryddet == ["s-sl"]
+
+
+def _e2e_db(tmp_path, monkeypatch):
+    """Rigtig DB med chat_sessions + chat_messages + kontinuitetstabellen.
+
+    Ingen monkeypatch af ``_conn``: testen går gennem den faktiske sletningskæde
+    (``delete_chat_session`` → ``_ryd_kontinuitet`` → ``purge_session``).
+    """
+    from core.runtime import db_core
+
+    db = tmp_path / "e2e.db"
+    monkeypatch.setattr(db_core, "DB_PATH", db)
+    k._ENSURED.discard(str(db))
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE chat_sessions ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " session_id TEXT NOT NULL UNIQUE,"
+        " owner_user_id TEXT NOT NULL DEFAULT '',"
+        " discord_dm_binding TEXT NOT NULL DEFAULT '',"
+        " title TEXT NOT NULL DEFAULT '',"
+        " title_origin TEXT NOT NULL DEFAULT 'legacy',"
+        " updated_at TEXT NOT NULL DEFAULT '')"
+    )
+    conn.execute(
+        "CREATE TABLE chat_messages ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " message_id TEXT NOT NULL UNIQUE,"
+        " session_id TEXT NOT NULL,"
+        " role TEXT NOT NULL,"
+        " content TEXT NOT NULL,"
+        " created_at TEXT NOT NULL)"
+    )
+    _ensure_visible_runs(conn)
+    k.ensure_tables(conn)
+    conn.commit()
+    conn.close()
+    return db
+
+
+def test_end_to_end_sletning_rydder_og_isolerer(tmp_path, monkeypatch):
+    """Gennem den faktiske sletningskæde: session, beskeder OG kontinuitetsrækker
+    forsvinder — og kun for den slettede session."""
+    import core.services.chat_session_deletion as csd
+
+    db = _e2e_db(tmp_path, monkeypatch)
+    conn = sqlite3.connect(str(db))
+    conn.executemany(
+        "INSERT INTO chat_sessions (session_id, owner_user_id) VALUES (?, ?)",
+        [("s1", "o1"), ("s2", "o2")],
+    )
+    conn.executemany(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, created_at) "
+        "VALUES (?,?,?,?,?)",
+        [
+            ("m1", "s1", "user", "hej", "2026-12-25T10:00:00+00:00"),
+            ("m2", "s2", "user", "hej", "2026-12-25T10:00:01+00:00"),
+        ],
+    )
+    _seed_run(conn, "run-1", "2026-12-25T10:00:00+00:00")
+    conn.commit()
+    conn.close()
+    assert k.record_selection(
+        session_id="s1", message_id="m1", run_id="run-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    )
+    assert k.record_selection(
+        session_id="s2", message_id="m2", run_id="run-1",
+        selected=[_thr()], owner_user_id="o2", workspace_name="bjorn",
+    )
+    assert csd.delete_chat_session("s1") is True
+    tjek = sqlite3.connect(str(db))
+    assert tjek.execute("SELECT COUNT(*) FROM chat_sessions WHERE session_id='s1'").fetchone()[0] == 0
+    assert tjek.execute("SELECT COUNT(*) FROM chat_messages WHERE session_id='s1'").fetchone()[0] == 0
+    assert tjek.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns WHERE session_id='s1'"
+    ).fetchone()[0] == 0
+    # Isolation: den anden session, dens beskeder og dens ejers række er urørt
+    assert tjek.execute("SELECT COUNT(*) FROM chat_sessions WHERE session_id='s2'").fetchone()[0] == 1
+    assert tjek.execute("SELECT COUNT(*) FROM chat_messages WHERE session_id='s2'").fetchone()[0] == 1
+    assert tjek.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns WHERE session_id='s2'"
+    ).fetchone()[0] == 1
+    tjek.close()
+
+
+def test_sletningskaeden_logger_purge_fejl(tmp_path, monkeypatch, caplog):
+    """En fejlet purge må ikke forsvinde: samtalen er slettet, men fejlen logges
+    så rydningen ikke ser ud som en vellykket nul-sletning."""
+    import logging as _log
+
+    import core.services.chat_session_deletion as csd
+
+    db = _e2e_db(tmp_path, monkeypatch)
+    conn = sqlite3.connect(str(db))
+    conn.execute("INSERT INTO chat_sessions (session_id, owner_user_id) VALUES ('s1','o1')")
+    conn.execute(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, created_at) "
+        "VALUES ('m1','s1','user','hej','2026-12-25T10:00:00+00:00')"
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(
+        k, "purge_session", lambda sid: k.PurgeResult(0, ok=False, error="laast")
+    )
+    with caplog.at_level(_log.WARNING):
+        assert csd.delete_chat_session("s1") is True
+    assert "kontinuitet ikke ryddet" in caplog.text
+
+
+def test_erasure_stopper_naar_purge_fejler(monkeypatch):
+    """Hard erasure må ikke melde succes når ejer-rydningen fejler."""
+    from core.identity import user_db
+    from core.services import account_data_controls, data_erasure
+
+    monkeypatch.setattr(user_db.db, "get_user_row", lambda uid: None)
+    monkeypatch.setattr(
+        account_data_controls, "delete_all", lambda uid: {"results": [{"failed": 0}] * 4}
+    )
+    monkeypatch.setattr(data_erasure, "_wipe_workspace", lambda uid: True)
+    monkeypatch.setattr(data_erasure, "_sweep_user_tables", lambda uid, **kw: {})
+    monkeypatch.setattr(k, "purge_owner", lambda uid: k.PurgeResult(0, ok=False, error="laast"))
+    monkeypatch.setattr(
+        user_db,
+        "delete_user",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("delete_user må ikke kaldes")),
+    )
+    ud = data_erasure.erase_user("o-erasure", mode="hard")
+    assert ud["status"] == "error"
+    assert ud["error"] == "cleanup_incomplete"
+    assert ud["continuity_purge_failed"] == "laast"
 
 
 def test_retention_sweep_kalder_purge_expired(monkeypatch):
@@ -482,8 +710,6 @@ def test_erasure_rydder_og_stopper_ved_fejl(monkeypatch):
     monkeypatch.setattr(
         kk, "purge_owner", lambda uid: kaldt.append(uid) or kk.PurgeResult(1, ok=True)
     )
-    # Vi kalder den interne gren direkte: _sweep_user_tables + purge_owner
-    # ligger i erase_user; her verificerer vi at purge_owner rammes med uid.
     from core.services.contextual_resolution_continuity import purge_owner
 
     purge_owner("o-erasure")

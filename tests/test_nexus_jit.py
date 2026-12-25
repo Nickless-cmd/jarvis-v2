@@ -194,7 +194,7 @@ def test_the_real_mcpclient_lists_14_tools_from_a_live_http_server_with_a_jit_to
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(stack, host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
+    server = uvicorn.Server(uvicorn.Config(stack, host="127.0.0.1", port=port, log_level="warning", lifespan="on", log_config=None))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     try:

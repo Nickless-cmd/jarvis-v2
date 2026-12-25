@@ -87,3 +87,28 @@ def test_åben_forpligtelse_baerer_stadig_obligation(monkeypatch):
 
     out = cr._open_loop_candidates("paste-proveniens", datetime.now(timezone.utc))
     assert out and out[0].axes["obligation"] == 1.0
+
+
+def test_bloed_gate_ved_semantisk_floor():
+    """Den semantiske støtte er blød: recency og provenance bærer proportionalt
+    med semantikken (sem/(sem+FLOOR)) — ikke som en binær gate ved 0.25.
+
+    Målt 25/12-2026: gaten gav et spring på 0.25 point for 0.05 i semantik, og
+    alle 14 tabte korrekte relationer efter 54ca1855a havde sem=0.2.
+    """
+    from core.services import contextual_resolution as cr
+
+    ax = {"semantics": 0.0, "relations": 0.0, "obligation": 0.0,
+          "recency": 1.0, "provenance": 1.0}
+    # Intet konstant gulv: ved sem=0 bidrager recency/provenance ikke.
+    assert cr._weighted(ax) == 0.0
+
+    lav = dict(ax, semantics=0.2)
+    mid = dict(ax, semantics=0.5)
+    høj = dict(ax, semantics=1.0)
+    assert 0.0 < cr._weighted(lav) < cr._weighted(mid) < cr._weighted(høj)
+
+    # Kontinuerlig over den gamle tærskel — intet spring ved 0.25.
+    lige_under = dict(ax, semantics=0.24)
+    lige_over = dict(ax, semantics=0.26)
+    assert abs(cr._weighted(lige_over) - cr._weighted(lige_under)) < 0.05

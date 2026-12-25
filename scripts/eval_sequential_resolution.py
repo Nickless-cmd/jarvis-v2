@@ -151,6 +151,8 @@ def kør_sekventiel(
                     arv_s = styrke * (arv_decay ** alder)
             if arv_s and arv_mode == "lav_sem":
                 arv_s *= max(0.0, 1.0 - min(1.0, sem))
+            elif arv_s and arv_mode == "sem":
+                arv_s *= sem
             elif arv_s and arv_mode == "kort":
                 arv_s *= 1.0 if len(content) < KORT_GRÆNSE else 0.4
             if gate_mode == "sem_eller_arv" and sem <= 0.0 and arv_s <= 0.0:

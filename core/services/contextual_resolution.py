@@ -143,11 +143,17 @@ def set_contextual_resolution_enabled(enabled: bool) -> None:
 def _weighted(axes: dict[str, float]) -> float:
     total = sum(AXIS_WEIGHTS.values()) or 1.0
     sem = max(0.0, min(1.0, float(axes.get("semantics", 0.0))))
-    betinget = sem >= SEMANTIC_SUPPORT_FLOOR
+    # Blød betinget støtte: recency og provenance bærer proportionalt med
+    # semantikken — sem/(sem+FLOOR) — i stedet for en binær gate ved 0.25.
+    # Målt 25/12-2026: gaten gav et spring på 0.25 point for 0.05 i semantik,
+    # og alle 14 tabte korrekte relationer efter 54ca1855a havde sem=0.2 —
+    # lige under gaten. Ved sem=0 er bidraget stadig 0 (intet konstant gulv).
+    support = sem / (sem + SEMANTIC_SUPPORT_FLOOR) if sem > 0.0 else 0.0
     return sum(
-        AXIS_WEIGHTS.get(k, 0.0) * max(0.0, min(1.0, float(v)))
+        AXIS_WEIGHTS.get(k, 0.0)
+        * max(0.0, min(1.0, float(v)))
+        * (support if k in ("recency", "provenance") else 1.0)
         for k, v in axes.items()
-        if betinget or k not in ("recency", "provenance")
     ) / total
 
 

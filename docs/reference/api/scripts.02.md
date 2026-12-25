@@ -60,7 +60,10 @@ _Individuel måling af relationelle signaler for Contextual Resolution (L4)._
 | function | `_mål` | `(rows, miss, want_total, navn, fn)` | — | [src](../../../scripts/eval_relational_signals.py#L137) |
 | function | `_miss` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_relational_signals.py#L158) |
 | function | `måling` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_relational_signals.py#L175) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_relational_signals.py#L203) |
+| function | `arv_rows` | `(data, corpus)` | Relationel arv: bærer den forrige besked tråden (thread_refs)? | [src](../../../scripts/eval_relational_signals.py#L204) |
+| function | `arv_maal` | `(data, corpus)` | Betinget relationel arv — målt, ikke implementeret. | [src](../../../scripts/eval_relational_signals.py#L238) |
+| function | `abstention_maal` | `(data, corpus)` | Hvor ofte abstenérer resolveren, og er det korrekt? | [src](../../../scripts/eval_relational_signals.py#L283) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_relational_signals.py#L305) |
 
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._

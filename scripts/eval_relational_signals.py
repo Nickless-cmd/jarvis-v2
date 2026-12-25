@@ -200,6 +200,108 @@ def måling(data: list[dict], ref_to_thread: dict[str, str], corpus: dict) -> di
     }
 
 
+
+def arv_rows(data: list[dict], corpus: dict) -> list[dict]:
+    """Relationel arv: bærer den forrige besked tråden (thread_refs)?
+
+    ``thread_refs`` og ``genoptagelser`` er ORACLE-referencer fra facit —
+    de bruges kun til at MÅLE arv, aldrig som runtime-signal.
+    """
+    msgs = {m["id"]: m for m in corpus.get("messages", [])}
+    order = [m["id"] for m in corpus.get("messages", [])]
+    gen = {
+        g["msg"]: g
+        for g in (corpus.get("expected_results") or {}).get("genoptagelser", [])
+    }
+    out = []
+    for i, mid in enumerate(order):
+        m = msgs[mid]
+        wanted = set((m.get("expected") or {}).get("relevant_threads") or [])
+        prev = msgs[order[i - 1]] if i > 0 else None
+        prev_refs = set(prev.get("thread_refs") or []) if prev else set()
+        out.append(
+            {
+                "mid": mid,
+                "sender": m.get("sender"),
+                "kort": len(str(m.get("content") or "")) < 60,
+                "wanted": sorted(wanted),
+                "prev_refs": sorted(prev_refs),
+                "arv_tp": sorted(prev_refs & wanted),
+                "arv_fp": sorted(prev_refs - wanted),
+                "arv_fn": sorted(wanted - prev_refs),
+                "gen": gen.get(mid),
+            }
+        )
+    return out
+
+
+def arv_maal(data: list[dict], corpus: dict) -> dict:
+    """Betinget relationel arv — målt, ikke implementeret."""
+    rows = arv_rows(data, corpus)
+    msgs = {m["id"]: m for m in corpus.get("messages", [])}
+    order = [m["id"] for m in corpus.get("messages", [])]
+
+    def _kriterie(navn: str):
+        if navn == "alle":
+            return lambda m, p: True
+        if navn == "kun_jarvis":
+            return lambda m, p: m.get("sender") == "jarvis"
+        if navn == "kun_jarvis_paa_bjorn":
+            return lambda m, p: m.get("sender") == "jarvis" and p.get("sender") == "bjorn"
+        if navn == "kun_kort":
+            return lambda m, p: len(str(m.get("content") or "")) < 60
+        if navn == "kun_kort_jarvis":
+            return lambda m, p: (
+                len(str(m.get("content") or "")) < 60 and m.get("sender") == "jarvis"
+            )
+        return lambda m, p: False
+
+    ud = {}
+    for navn in ("alle", "kun_jarvis", "kun_jarvis_paa_bjorn", "kun_kort", "kun_kort_jarvis"):
+        k = _kriterie(navn)
+        tp = fp = fn = 0
+        for i, mid in enumerate(order):
+            m = msgs[mid]
+            prev = msgs[order[i - 1]] if i > 0 else None
+            if not prev or not k(m, prev):
+                continue
+            wanted = set((m.get("expected") or {}).get("relevant_threads") or [])
+            arv = set(prev.get("thread_refs") or [])
+            tp += len(arv & wanted)
+            fp += len(arv - wanted)
+            fn += len(wanted - arv)
+        P = tp / (tp + fp) if tp + fp else 0.0
+        R = tp / (tp + fn) if tp + fn else 0.0
+        F1 = 2 * P * R / (P + R) if P + R else 0.0
+        ud[navn] = {
+            "tp": tp, "fp": fp, "fn": fn,
+            "P": round(P, 3), "R": round(R, 3), "F1": round(F1, 3),
+        }
+    return ud
+
+
+def abstention_maal(data: list[dict], corpus: dict) -> dict:
+    """Hvor ofte abstenérer resolveren, og er det korrekt?"""
+    msgs = {m["id"]: m for m in corpus.get("messages", [])}
+    abst = [d["id"] for d in data if d.get("abstain")]
+    tomme = [
+        m["id"] for m in corpus.get("messages", [])
+        if not ((m.get("expected") or {}).get("relevant_threads") or [])
+    ]
+    must = [
+        m["id"] for m in corpus.get("messages", [])
+        if (m.get("expected") or {}).get("must_abstain")
+    ]
+    return {
+        "resolver_abstention": len(abst),
+        "beskeder": len(data),
+        "abstention_ids": abst,
+        "wanted_tomt": tomme,
+        "must_abstain": must,
+        "korrekt_abstention": len(set(abst) & set(must)),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
@@ -211,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
     corpus = ev._load_corpus(args.corpus or None)
     data, ref_to_thread = ec._prepare(corpus)
     result = måling(data, ref_to_thread, corpus)
+    result["relationel_arv"] = arv_maal(data, corpus)
+    result["abstention"] = abstention_maal(data, corpus)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if args.json_out:
         Path(args.json_out).write_text(

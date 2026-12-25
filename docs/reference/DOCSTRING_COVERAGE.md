@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12938/23294 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12941/23297 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12938/23294 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 494 | 1042 | 47% |
+| `scripts` | 497 | 1045 | 47% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3009,7 +3009,7 @@ Generated from source. 12938/23294 functions/methods documented (55%). The list 
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_provider_proxy.py` :: `main` (L259)
-- `scripts/eval_relational_signals.py` :: `main` (L203)
+- `scripts/eval_relational_signals.py` :: `main` (L305)
 - `scripts/eval_relational_signals.py` :: `måling` (L175)
 - `scripts/eval_relational_signals.py` :: `signal_rows` (L97)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)

@@ -45,8 +45,10 @@ _Fælles ur for runtime — med en eval-isoleret simuleret tid._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `simulated_now` | `()` | Den simulerede tid, eller ``None`` uden for det hermetiske evalueringsmiljø. | [src](../../../core/runtime/clock.py#L22) |
-| function | `now_utc` | `()` | Nu i UTC — simuleret i det hermetiske evalueringsmiljø, ellers væggens ur. | [src](../../../core/runtime/clock.py#L45) |
+| class | `SimulatedTimeError` | `` | Hermetisk eval-mode uden gyldig simuleret tid — evalueringen skal stoppe. | [src](../../../core/runtime/clock.py#L27) |
+| function | `_parse_iso` | `(raw)` | — | [src](../../../core/runtime/clock.py#L31) |
+| function | `simulated_now` | `()` | Den simulerede tid, eller ``None`` uden for det hermetiske evalueringsmiljø. | [src](../../../core/runtime/clock.py#L41) |
+| function | `now_utc` | `()` | Nu i UTC — simuleret i det hermetiske evalueringsmiljø, ellers væggens ur. | [src](../../../core/runtime/clock.py#L66) |
 
 ## `core/runtime/config.py`
 

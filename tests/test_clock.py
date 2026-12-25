@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from core.runtime import clock
 
 
@@ -43,3 +45,27 @@ def test_time_pin_bruger_simuleret_tid(monkeypatch):
     assert "2026" in tekst
     assert "22. December 2026" in tekst or "22. december 2026" in tekst
     assert "10:10" in tekst  # CET (UTC+1) i december
+
+
+def test_hermetic_uden_simuleret_tid_stopper_eksplicit(monkeypatch):
+    monkeypatch.setenv("JARVIS_EVAL_MODE", "hermetic")
+    monkeypatch.delenv("JARVIS_SIMULATED_NOW", raising=False)
+    monkeypatch.delenv("JARVIS_SIMULATED_NOW_FILE", raising=False)
+    with pytest.raises(clock.SimulatedTimeError):
+        clock.now_utc()
+
+
+def test_hermetic_ugyldig_iso_stopper_eksplicit(monkeypatch):
+    monkeypatch.setenv("JARVIS_EVAL_MODE", "hermetic")
+    monkeypatch.setenv("JARVIS_SIMULATED_NOW", "ikke-en-tid")
+    monkeypatch.delenv("JARVIS_SIMULATED_NOW_FILE", raising=False)
+    with pytest.raises(clock.SimulatedTimeError):
+        clock.simulated_now()
+
+
+def test_hermetic_ulaeselig_tidsfil_stopper_eksplicit(monkeypatch, tmp_path):
+    monkeypatch.setenv("JARVIS_EVAL_MODE", "hermetic")
+    monkeypatch.delenv("JARVIS_SIMULATED_NOW", raising=False)
+    monkeypatch.setenv("JARVIS_SIMULATED_NOW_FILE", str(tmp_path / "findes-ikke.txt"))
+    with pytest.raises(clock.SimulatedTimeError):
+        clock.simulated_now()

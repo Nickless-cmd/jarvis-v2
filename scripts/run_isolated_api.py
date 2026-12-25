@@ -128,26 +128,48 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     probe = os.environ.get("HEADER_PROBE_FILE", "").strip()
-    if probe:
-        # Måle-krog: skriv hvilke stream-requests API'et modtog, og om
-        # X-Jarvis-Render-Ack var sat. Kun tilstedeværelse — aldrig tokenet.
+    eval_mode = os.environ.get("JARVIS_EVAL_MODE", "").strip()
+    if probe or eval_mode == "hermetic":
         import json as _json
         from apps.api.jarvis_api.app import app as _app
 
-        @_app.middleware("http")
-        async def _probe_headers(request, call_next):
-            if request.url.path.startswith("/chat/stream"):
-                try:
-                    with open(probe, "a", encoding="utf-8") as fh:
-                        fh.write(_json.dumps({
-                            "path": request.url.path,
-                            "method": request.method,
-                            "render_ack": request.headers.get("x-jarvis-render-ack"),
-                            "has_authorization": bool(request.headers.get("authorization")),
-                        }) + "\n")
-                except OSError:  # probe-logning er telemetri og må ikke vælte requesten
-                    pass
-            return await call_next(request)
+        if probe:
+
+            @_app.middleware("http")
+            async def _probe_headers(request, call_next):
+                if request.url.path.startswith("/chat/stream"):
+                    try:
+                        with open(probe, "a", encoding="utf-8") as fh:
+                            fh.write(_json.dumps({
+                                "path": request.url.path,
+                                "method": request.method,
+                                "render_ack": request.headers.get("x-jarvis-render-ack"),
+                                "has_authorization": bool(request.headers.get("authorization")),
+                            }) + "\n")
+                    except OSError:  # probe-logning er telemetri og må ikke vælte requesten
+                        pass
+                return await call_next(request)
+
+        if eval_mode == "hermetic":
+            # Eval-only krog: den faktiske runtime-clock i DENNE proces. En
+            # korrekt JARVIS_EVAL_MODE er nødvendig, men ikke evidens for at
+            # clock.now_utc() returnerer den simulerede tid.
+            from fastapi import APIRouter
+
+            from core.runtime import clock as _eval_clock
+
+            _eval_router = APIRouter()
+
+            @_eval_router.get("/_eval/clock")
+            def _eval_clock_probe():
+                return {
+                    "now": _eval_clock.now_utc().isoformat(),
+                    "pid": os.getpid(),
+                    "eval_mode": os.environ.get("JARVIS_EVAL_MODE", ""),
+                    "attempt_id": os.environ.get("JARVIS_ATTEMPT_ID", ""),
+                }
+
+            _app.include_router(_eval_router)
 
         uvicorn.run(_app, host=args.host, port=args.port, log_level="warning")
     else:

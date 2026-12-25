@@ -430,6 +430,46 @@ _Bagud-maaling af tavse kaede-knaek (10/10-2026)._
 | function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
 | function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
 
+## `scripts/smoke_hermetic.py`
+_Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L47) |
+| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L51) |
+| function | `_prompt_sektioner` | `(data, run_id, session_id)` | — | [src](../../../scripts/smoke_hermetic.py#L62) |
+| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf)` | — | [src](../../../scripts/smoke_hermetic.py#L89) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L215) |
+
+## `scripts/smoke_preflight.py`
+_Mekanisk preflight før første modelkald i den hermetiske smoke-test._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PreflightFejl` | `` | En preflight-invariant er brudt — evalueringen må ikke fortsætte. | [src](../../../scripts/smoke_preflight.py#L55) |
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_preflight.py#L59) |
+| function | `_seq_by_id` | `()` | — | [src](../../../scripts/smoke_preflight.py#L63) |
+| function | `_api_pid` | `(port)` | Den faktiske API-worker — python-processen, ikke bwrap-launcheren. | [src](../../../scripts/smoke_preflight.py#L67) |
+| function | `_ppid` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L94) |
+| function | `_comm` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L105) |
+| function | `_inner_pid` | `(pid)` | Workerens PID inde i dens egen PID-namespace (sidste NSpid-felt). | [src](../../../scripts/smoke_preflight.py#L112) |
+| function | `_cmdline` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L124) |
+| function | `_proc_env` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L133) |
+| function | `_health` | `(port)` | — | [src](../../../scripts/smoke_preflight.py#L143) |
+| function | `_clock_probe` | `(port, token)` | Spørg den kørende API-worker hvad dens runtime-clock returnerer. | [src](../../../scripts/smoke_preflight.py#L151) |
+| function | `_tråde` | `(data_dir)` | — | [src](../../../scripts/smoke_preflight.py#L165) |
+| function | `seed_forhistorie` | `(db_path, session_id, target_id, *, user_id, workspace_name)` | Indsæt KUN fortiden (seq < target) i sessionen — ingen fremtid, ingen facit. | [src](../../../scripts/smoke_preflight.py#L178) |
+| function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L240) |
+| function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L270) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L543) |
+
+## `scripts/smoke_setup.py`
+_Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_setup.py#L27) |
+
 ## `scripts/smoke_test_startup.py`
 _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 
@@ -452,39 +492,4 @@ _Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald
 | function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
 | function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
 | function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
-
-## `scripts/tag_untagged_skills.py`
-_Batch-tag untagged skills for C2 — Skills meta-tags._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
-| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
-| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
-
-## `scripts/think_language_ab.py`
-_Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_roundtime_proxy` | `(conn, lane, since, until)` | Median afstand mellem på hinanden følgende runder i samme run_id. | [src](../../../scripts/think_language_ab.py#L58) |
-| function | `snapshot` | `(since, until=…)` | Tag et snapshot af alle laner i vinduet [since, until). | [src](../../../scripts/think_language_ab.py#L88) |
-| function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
-| function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
-| function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
-
-## `scripts/tool_latency_report.py`
-_Read-only report for visible tool latency and prompt assembly cache behavior._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
-| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
-| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
-| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
-| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
-| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
-| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
-| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
-| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
 

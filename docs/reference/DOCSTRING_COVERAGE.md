@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12916/23219 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12921/23241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 12916/23219 functions/methods documented (55%). The list 
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1128 | 1951 | 57% |
+| `core.runtime` | 1128 | 1952 | 57% |
 | `core.services` | 8832 | 15959 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -41,13 +41,13 @@ Generated from source. 12916/23219 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 477 | 975 | 48% |
+| `scripts` | 482 | 996 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3208)
+## Undocumented public functions (3212)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3211,6 +3211,10 @@ Generated from source. 12916/23219 functions/methods documented (55%). The list 
 - `scripts/signal_noise_cleanup.py` :: `cleanup_signal_noise` (L103)
 - `scripts/signal_noise_cleanup.py` :: `main` (L191)
 - `scripts/silent_chain_verify.py` :: `main` (L88)
+- `scripts/smoke_hermetic.py` :: `main` (L215)
+- `scripts/smoke_preflight.py` :: `main` (L543)
+- `scripts/smoke_preflight.py` :: `preflight` (L270)
+- `scripts/smoke_setup.py` :: `main` (L27)
 - `scripts/smoke_test_startup.py` :: `main` (L498)
 - `scripts/stop_detector.py` :: `load_seen` (L67)
 - `scripts/stop_detector.py` :: `log` (L61)

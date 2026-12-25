@@ -21,9 +21,36 @@ BRUGER = "Sammenlign tre versioner: UIPROBE-A (100 kr, 4 funktioner, 2 ugers lev
 OPFOELGNING = "Kan du sammenligne dem en gang til, saa jeg kan se forskellen?"
 
 
+def _udfold_tabeller(tekst: str) -> str:
+    """Faar tabeller laest korrekt uanset orientering: en sammenligningsflade ({columns, rows}) og en markdown-tabel hvor versionerne er KOLONNER
+    omskrives til «<version>: <raekke> <vaerdi>»-linjer, saa daekningen maaler indhold og ikke layout."""
+    ekstra: list[str] = []
+    for blok in re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", tekst, re.DOTALL):
+        try:
+            d = json.loads(blok)
+        except ValueError:  # afkortet/ugyldig fence: ingen udfoldning (daekningen kan kun laese rå tekst)
+            continue
+        kol, raekker = d.get("columns"), d.get("rows")
+        if isinstance(kol, list) and isinstance(raekker, list):
+            for r in raekker:
+                if isinstance(r, dict) and isinstance(r.get("values"), list):
+                    for c, v in zip(kol, r["values"]):
+                        ekstra.append(f"{c}: {r.get('label', '')} {v}")
+                elif isinstance(r, list) and r:
+                    ekstra.append(" ".join(str(x) for x in r))
+    linjer = [l for l in tekst.splitlines() if l.strip().startswith("|")]
+    if len(linjer) >= 3:
+        celler = [[c.strip() for c in l.strip().strip("|").split("|")] for l in linjer if not re.fullmatch(r"[\s|:-]+", l)]
+        if celler and sum(1 for c in celler[0] if "UIPROBE" in c) >= 2:                  # versioner som kolonner
+            for r in celler[1:]:
+                for c, v in zip(celler[0][1:], r[1:]):
+                    ekstra.append(f"{c}: {r[0]} {v}")
+    return tekst + "\n" + "\n".join(ekstra)
+
+
 def daekning(tekst: str) -> tuple[int, int]:
     fundet = 0
-    low = tekst
+    low = _udfold_tabeller(tekst)
     for label, vaerdier in DATA.items():
         vinduer = [low[m.end(): m.end() + 160] for m in re.finditer(re.escape(label) + r"|" + re.escape(label[-1]) + r"\b", low)]
         tekst_v = " ".join(vinduer)
@@ -51,13 +78,37 @@ SYSTEM = ("Du vurderer et assistent-svar til en dansk bruger. Svar KUN med JSON:
           "En blok med ```jarvis-ui er en visuel flade; markdown-tabeller og punktlister er tekst.")
 
 
+def _tur2_fra_db(sti: str) -> dict[str, str]:
+    """session → tur-2-svar (assistentbeskeder efter den anden brugerbesked, uden systemets render-notits) fra batchens egen db (aeldre jsonl mangler feltet)."""
+    import os
+    import sqlite3
+    db = os.path.join(os.path.dirname(sti), "runde-1-jarvis.db")
+    ud: dict[str, str] = {}
+    if not os.path.exists(db):
+        return ud
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=15)
+    try:
+        for (sid,) in con.execute("SELECT DISTINCT session_id FROM chat_messages"):
+            u = [r[0] for r in con.execute("SELECT id FROM chat_messages WHERE session_id=? AND role='user' ORDER BY id", (sid,))]
+            if len(u) > 1:
+                ud[sid] = "\n".join(r[0] for r in con.execute(
+                    "SELECT content FROM chat_messages WHERE session_id=? AND role='assistant' AND id>? AND message_id NOT LIKE 'message-render-%' ORDER BY id", (sid, u[1])))
+    finally:
+        con.close()
+    return ud
+
+
 def main() -> int:
     uden = "--uden-dommer" in sys.argv
     model = "deepseek-v4.1-flash:cloud"
     raekker = []
     for arg in [a for a in sys.argv[1:] if not a.startswith("--")]:
         sti, _, maks = arg.partition(":")
-        raekker += [json.loads(x) for x in open(sti, encoding="utf-8") if x.strip()][: int(maks) if maks else None]
+        batch = [json.loads(x) for x in open(sti, encoding="utf-8") if x.strip()][: int(maks) if maks else None]
+        t2 = _tur2_fra_db(sti)
+        for r in batch:
+            r["tur2_tekst"] = r.get("tur2_svartekst") or t2.get(r.get("session"), r.get("tur2_tekst", ""))
+        raekker += batch
     brug = [r for r in raekker if r.get("ack_render_failed") and r.get("tur2_foerste_request") and r.get("tur2_tekst")]
     random.Random(7).shuffle(brug)                      # dommeren ser dem i blandet raekkefoelge og aldrig armen
     ud = []

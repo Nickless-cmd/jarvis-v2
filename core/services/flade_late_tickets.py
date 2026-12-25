@@ -183,7 +183,12 @@ def finish(scope: RunScope, connection: str, *, terminal: bool) -> bool:
                 conn.execute('UPDATE flade_late_tickets SET terminal=1, expires=MIN(expires, ?) WHERE terminal=0 AND ' + where,
                              (time.time() + _TERMINAL_SECONDS, *params))
             else:
-                conn.execute('DELETE FROM flade_late_tickets WHERE ' + where, params)
+                # En uafklaret fejl fra den AKTIVE tur (`mark_active_failure`) er evidens til naeste tur og maa overleve at den aktive genopretning er
+                # forbrugt (`was_recovered` ⇒ terminal=False): rækken beholdes som terminal med ticketens normale levetid og en sentinel i followup_id, saa
+                # en sen render_failed IKKE kan skrive endnu en notits (deliver afviser et uforeneligt followup_id). Alt andet slettes som foer.
+                conn.execute('DELETE FROM flade_late_tickets WHERE failure_context IS NULL AND ' + where, params)
+                conn.execute("UPDATE flade_late_tickets SET terminal=1, expires=MIN(expires, ?), followup_id=CASE WHEN followup_id='' THEN 'aktiv-fejl' ELSE followup_id END "
+                             "WHERE failure_context IS NOT NULL AND " + where, (time.time() + _TERMINAL_SECONDS, *params))
             conn.commit()
         return True
     except (sqlite3.Error, PermissionError):

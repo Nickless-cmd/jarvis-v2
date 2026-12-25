@@ -176,3 +176,32 @@ def test_active_render_notice_markerer_kun_naar_fejlen_er_uafklaret(monkeypatch)
     turn.render_feedback.handled, turn.render_feedback.unresolved = False, True
     assert rec.active_render_notice(run, turn) == rec.ACTIVE_UNKNOWN
     assert set_ == [('r', [('surf1', {'type': 'comparison', 'title': 'A mod B'})])]
+
+
+def test_uafklaret_aktiv_fejl_overlever_at_genopretningen_er_forbrugt_men_kan_ikke_give_en_sen_dublet(isolated_runtime, monkeypatch):
+    """finish(terminal=False) (= den aktive genopretning er forbrugt) slettede alle raekker; en uafklaret fejl med failure_context beholdes som terminal evidens."""
+    from core.runtime import db_core
+    from core.services.flade_late_followup import deliver
+    from core.services.flade_late_tickets import finish, mark_active_failure
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    # _opsaet har allerede kaldt finish(terminal=True); gen-aabn raekken som aktiv/ikke-terminal for at efterligne mellemtilstanden
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        conn.execute("UPDATE flade_late_tickets SET terminal=0, observation='render_failed', followup_id=''")
+    assert mark_active_failure(scope, [('surface-0', {'type': 'comparison', 'title': 'A mod B'})]) == 1
+    assert finish(scope, conn_id, terminal=False)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        terminal, followup, ctx = conn.execute('SELECT terminal, followup_id, failure_context FROM flade_late_tickets').fetchone()
+    assert terminal == 1 and followup == 'aktiv-fejl' and 'comparison' in ctx
+    assert 'uafklaret under turen' in _sektion(uid, workspace, sid)
+    assert deliver(auth, scope, conn_id, ticket) == 'rejected'                      # ingen sen dublet-notits oven i den aktive
+
+
+def test_finish_ikke_terminal_sletter_stadig_raekker_uden_evidens(isolated_runtime, monkeypatch):
+    from core.runtime import db_core
+    from core.services.flade_late_tickets import finish
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        conn.execute("UPDATE flade_late_tickets SET terminal=0")
+    assert finish(scope, conn_id, terminal=False)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM flade_late_tickets').fetchone()[0] == 0

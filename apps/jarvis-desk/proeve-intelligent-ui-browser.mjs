@@ -66,8 +66,8 @@ function init(context, sessionId, forcerFejl) {
 }
 
 // Måle-krog i sidens fetch: hvilke headere blev sendt, og hvad stod i SSE-svaret.
-function probe(context, senMs = 0, blokerPositive = false) {
-  return context.addInitScript(([senMs, blokerPositive]) => {
+function probe(context, senMs = 0, blokerPositive = false, autoFejl = false) {
+  return context.addInitScript(([senMs, blokerPositive, autoFejl]) => {
     window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [], acks: [], offerData: [], tider: {} }
     const origFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
@@ -105,7 +105,20 @@ function probe(context, senMs = 0, blokerPositive = false) {
               buf += dec.decode(value, { stream: true })
               window.__probe.sse.offers = (buf.match(/flade_ack_offer/g) || []).length
               for (const m of buf.matchAll(/event: flade_ack_offer\r?\ndata: (\{.*?\})\r?\n/g)) {
-                try { const o = JSON.parse(m[1]); if (!window.__probe.offerData.some((x) => x.nonce === o.nonce)) { o.__ts = Date.now() / 1000; window.__probe.offerData.push(o) } } catch { /* ufuldstaendig ramme */ }
+                try {
+                  const o = JSON.parse(m[1])
+                  if (!window.__probe.offerData.some((x) => x.nonce === o.nonce)) {
+                    o.__ts = Date.now() / 1000; window.__probe.offerData.push(o)
+                    if (autoFejl) {
+                      // Aktiv-tur-variant: render_failed sendes STRAKS (i siden), saa den rammer foer runtime-terminal
+                      const tok = (() => { try { return JSON.parse(localStorage.getItem('jarvis:web-auth')).authToken } catch { return '' } })()
+                      window.__probe.autoSendt = (window.__probe.autoSendt || 0) + 1
+                      origFetch('/chat/render-ack', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+                        body: JSON.stringify({ session_id: o.session_id, run_id: o.run_id, connection_id: o.connection_id, surface_id: o.surface_id, revision: o.revision, nonce: o.nonce, outcome: 'render_failed' }) })
+                        .then((r) => { window.__probe.acks.push({ outcome: 'render_failed', status: r.status, ts: Date.now() / 1000, sendt: o.__ts, tilbud_modtaget: o.__ts, auto: true }) }).catch(() => {})
+                    }
+                  }
+                } catch { /* ufuldstaendig ramme */ }
               }
               window.__probe.sse.releases = (buf.match(/flade_surface_release/g) || []).length
               window.__probe.sse.feedback = (buf.match(/render_feedback/g) || []).length
@@ -116,7 +129,7 @@ function probe(context, senMs = 0, blokerPositive = false) {
       }
       return res
     }
-  }, [senMs, blokerPositive])
+  }, [senMs, blokerPositive, autoFejl])
 }
 
 const probePage = (page) => page.evaluate(() => {
@@ -286,7 +299,7 @@ async function koerFlade(navn, sessionId, erKode) {
 async function koerFejl(navn, sessionId, erKode) {
   const context = await nyContext()
   await init(context, sessionId, process.env.PROBE_REAL_NOFAIL !== '1')
-  await probe(context, 0, process.env.PROBE_REAL_INJEKT === '1')
+  await probe(context, 0, process.env.PROBE_REAL_INJEKT === '1', process.env.PROBE_REAL_AUTOFEJL === '1')
   const page = await context.newPage()
   const fejlLog = []
   const ack = []
@@ -310,7 +323,7 @@ async function koerFejl(navn, sessionId, erKode) {
       let stille = 0
       while (Date.now() - start < 300000) {
         await page.waitForTimeout(2000)
-        if (process.env.PROBE_REAL_INJEKT === '1') {
+        if (process.env.PROBE_REAL_INJEKT === '1' && process.env.PROBE_REAL_AUTOFEJL !== '1') {
           // Klienten «afviser» fladen: render_failed sendes for hvert tilbud, FORSINKET som en klient der pacer (default 0).
           const tilbud = await page.evaluate(() => (window.__probe?.offerData || []))
           for (const o of tilbud) {
@@ -326,6 +339,10 @@ async function koerFejl(navn, sessionId, erKode) {
             }, [o, PROBE_TOKEN])
             ack.push({ status: sendt.status, outcome: 'render_failed', ts: sendt.svar, sendt: sendt.sendt, tilbud_modtaget: sendt.tilbud_modtaget })
           }
+        }
+        if (process.env.PROBE_REAL_AUTOFEJL === '1') {
+          const pa = await page.evaluate(() => (window.__probe?.acks || []).filter((a) => a.auto))
+          for (const a of pa) if (!ack.some((x) => x.ts === a.ts)) ack.push(a)
         }
         const failed = ack.some((a) => a.outcome === 'render_failed')
         const rendredeEfter = ack.filter((a) => a.outcome === 'rendered').length

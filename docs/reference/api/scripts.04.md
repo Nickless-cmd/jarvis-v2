@@ -354,12 +354,12 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_tilstand_snapshot` | `(k)` | Alt der kan baere tilstand paa tvaers af sessioner i det isolerede miljoe: tabelantal, runtime_state_kv og filer under HOME/.jarvis-v2 (stoerrelse+mtime). | [src](../../../scripts/run_flade_acceptance.py#L1201) |
 | function | `_tilstand_diff` | `(foer, efter)` | — | [src](../../../scripts/run_flade_acceptance.py#L1229) |
 | function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…, *, injekt=…, uden_opfoelgning=…, dump_dir=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1236) |
-| function | `_scenarie_adaptiv_decay` | `(k)` | Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed. | [src](../../../scripts/run_flade_acceptance.py#L1336) |
-| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1370) |
-| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1403) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1451) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1624) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1703) |
+| function | `_scenarie_adaptiv_decay` | `(k)` | Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed. | [src](../../../scripts/run_flade_acceptance.py#L1341) |
+| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1375) |
+| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1410) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1458) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1631) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1710) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._

@@ -35,9 +35,11 @@ _Kvalitetsmaaling af tur-2-svar i adaptiv-ab: prosa er IKKE automatisk en vellyk
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `daekning` | `(tekst)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L24) |
-| function | `_ollama` | `(model, system, bruger)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L36) |
-| function | `main` | `()` | — | [src](../../../scripts/flade_ab_kvalitet.py#L54) |
+| function | `_udfold_tabeller` | `(tekst)` | Faar tabeller laest korrekt uanset orientering: en sammenligningsflade ({columns, rows}) og en markdown-tabel hvor versionerne er KOLONNER | [src](../../../scripts/flade_ab_kvalitet.py#L24) |
+| function | `daekning` | `(tekst)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L51) |
+| function | `_ollama` | `(model, system, bruger)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L63) |
+| function | `_tur2_fra_db` | `(sti)` | session → tur-2-svar (assistentbeskeder efter den anden brugerbesked, uden systemets render-notits) fra batchens egen db (aeldre jsonl mangler feltet). | [src](../../../scripts/flade_ab_kvalitet.py#L81) |
+| function | `main` | `()` | — | [src](../../../scripts/flade_ab_kvalitet.py#L101) |
 
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._

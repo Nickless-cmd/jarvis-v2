@@ -1245,7 +1245,7 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
     stem = k.artefakt_dir / f"runde-{k.runde}-ab-{navn}"
     env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
            "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": injekt, "PROBE_REAL_OPFOELGNING": opfoelgning,
-           "PROBE_REAL_INGEN_OPFOELGNING": "1" if uden_opfoelgning else "", "PROBE_REAL_NOFAIL": "" if injekt == "1" else "1",
+           "PROBE_REAL_INGEN_OPFOELGNING": "1" if uden_opfoelgning else "", "PROBE_REAL_AUTOFEJL": os.environ.get("ADAPTIV_AUTOFEJL", ""), "PROBE_REAL_NOFAIL": "" if injekt == "1" else "1",
            "PROBE_REAL_FEJL_FORSINKELSE_MS": forsinkelse_ms, "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
     ud: dict[str, Any] = {"navn": navn, "session": sid}
     # Tidsstempel-afstemning: ticketen udloeber (120 s) og slettes foer analysen, saa den læses LIGE NÅR den opstaar (eget ur, 20 Hz).
@@ -1288,6 +1288,11 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
     try:
         ud["terminal"] = (con.execute("SELECT finished_at FROM visible_runs WHERE session_id = ? ORDER BY started_at LIMIT 1", (sid,)).fetchone() or [None])[0]
         assist = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
+        _ids = [(r[0], r[1], r[2]) for r in con.execute("SELECT id, role, message_id FROM chat_messages WHERE session_id = ? ORDER BY id", (sid,))]
+        _u2 = [i for i, ro, _m in _ids if ro == "user"]
+        _tur2 = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND id > ? AND message_id NOT LIKE 'message-render-%' ORDER BY id",
+                                           (sid, _u2[1]))] if len(_u2) > 1 else []
+        ud["tur2_svartekst"] = "\n".join(_tur2)
         brugere = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id", (sid,))]
     finally:
         con.close()
@@ -1384,16 +1389,18 @@ def _scenarie_adaptiv_ab(k: Kontekst) -> None:
         _iui.seed_render_ack_pilot(k.db)
         _fs.saet_pilot(k.db, True)
         _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)
-        for rep in range(loft):
-            for arm in ("A", "B"):
+        fast_arm = os.environ.get("ADAPTIV_ARM", "")         # A ELLER B for hele miljoeet: arme deler aldrig hukommelse/tværgående kontekst
+        antal = int(os.environ.get("ADAPTIV_ANTAL", "0")) or loft
+        for rep in range(antal if fast_arm else loft):
+            for arm in ((fast_arm,) if fast_arm else ("A", "B")):
                 _fs.saet_flag(k.db, "flade_render_feedback_v1", arm == "B")
-                m = _real_tur_maaling(k, url, model, f"{arm}{rep}", prompt, opf)
+                m = _real_tur_maaling(k, url, model, f"{arm}{rep}", prompt, opf, dump_dir=k.artefakt_dir / "dump")
                 m.update({"arm": arm, "rep": rep})
                 resultat.append(m)
                 with sti.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(m, ensure_ascii=False, default=str) + "\n")
             brugbare = {a: sum(1 for x in resultat if x["arm"] == a and x.get("ack_render_failed") and x.get("tur2_foerste_request")) for a in ("A", "B")}
-            if min(brugbare.values()) >= maal_pr_arm:
+            if not fast_arm and min(brugbare.values()) >= maal_pr_arm:
                 break
         k.sig(True, "ab: MAALING gemt", json.dumps({"koersler": len(resultat), "brugbare": brugbare}))
     finally:

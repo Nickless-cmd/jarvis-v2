@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12934/23229 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12936/23231 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12934/23229 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 483 | 980 | 49% |
+| `scripts` | 485 | 982 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -1468,7 +1468,7 @@ Generated from source. 12934/23229 functions/methods documented (55%). The list 
 - `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
-- `core/services/flade_late_tickets.py` :: `lookup_locked` (L237)
+- `core/services/flade_late_tickets.py` :: `lookup_locked` (L242)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
@@ -3004,8 +3004,8 @@ Generated from source. 12934/23229 functions/methods documented (55%). The list 
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_ab_analyse.py` :: `analyser` (L28)
-- `scripts/flade_ab_kvalitet.py` :: `daekning` (L24)
-- `scripts/flade_ab_kvalitet.py` :: `main` (L54)
+- `scripts/flade_ab_kvalitet.py` :: `daekning` (L51)
+- `scripts/flade_ab_kvalitet.py` :: `main` (L101)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
@@ -3200,7 +3200,7 @@ Generated from source. 12934/23229 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
-- `scripts/run_flade_acceptance.py` :: `main` (L1624)
+- `scripts/run_flade_acceptance.py` :: `main` (L1631)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

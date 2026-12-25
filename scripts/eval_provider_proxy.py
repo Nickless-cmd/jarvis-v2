@@ -30,10 +30,14 @@ from pathlib import Path
 UPSTREAM_HOST = "api.deepseek.com"
 ALLOWED_PATH = "/v1/chat/completions"
 
-MAX_REQUESTS = 200
+# Målt 25/12-2026: én tur brugte ~40 modelkald (costs-rækker for m01), så otte
+# ture pr. arm ligger omkring 320. 1000 giver margin til én afgrænset smoke-kørsel.
+MAX_REQUESTS = 1000
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_RESPONSE_BYTES = 64 * 1024 * 1024
-MAX_OUTPUT_TOKENS = 8192
+# Runtime'ens eget loft for deepseek er DEEPSEEK_FOLLOWUP_MAX_TOKENS = 32 768.
+# Et lavere eval-loft afviste hvert synligt kald med HTTP 400 (målt 25/12-2026).
+MAX_OUTPUT_TOKENS = 32_768
 MAX_TOTAL_TOKENS = 400_000
 
 _USAGE_RE = re.compile(rb'"total_tokens"\s*:\s*(\d+)')

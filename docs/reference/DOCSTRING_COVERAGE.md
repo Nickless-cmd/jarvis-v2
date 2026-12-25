@@ -3008,7 +3008,7 @@ Generated from source. 12925/23250 functions/methods documented (55%). The list 
 - `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L91)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
-- `scripts/eval_provider_proxy.py` :: `main` (L165)
+- `scripts/eval_provider_proxy.py` :: `main` (L169)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/eval_resolver_precision.py` :: `main` (L80)
 - `scripts/find_tidsbomber.py` :: `main` (L54)

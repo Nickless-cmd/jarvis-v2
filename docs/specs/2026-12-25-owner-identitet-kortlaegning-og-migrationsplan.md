@@ -129,3 +129,17 @@ MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenla
 **BLOKERENDE FUND, ikke rettet (kræver beslutning, ikke en kodeændring i dette trin): Nexus-JIT og piloten.** `nexus_jit.mint` returnerer tom streng når `writer_enabled()` er sand (og `verify_token` afviser ethvert token uden `canonical_generation`). Jarvis' EGNE interne Nexus-kald (principal `jarvis`, ingen `users`-række, derfor ingen generation) mister dermed deres JIT-vej, så snart piloten tændes. Det er uafhængigt af L/K. En aktivering forudsætter en eksplicit, auditeret token-klasse for interne principaler (eller en anden vej for Jarvis' Nexus-adgang) designet i den eksisterende identitetsarkitektur — ikke en parallel mekanisme.
 
 **Åbent:** `nexus_task_comments.principal_id` har 1 L-række; nye kommentarer fra ejeren bærer det præsenterede id (K for en kanonisk token). Forfatter-visningen sammenligner ikke id'er i dag, men historikken blandes (kosmetisk). Resterende rå nøgle-forbruger i AST-vagten: `attachment_authorization.current_verified_principal`.
+
+## 11. Trin 2 — tør prøvekørsel (25/12-2026)
+
+**Opsætning:** den RIGTIGE app (779 ruter, al middleware) i et isoleret miljø (test-DB; generation-piloten kun tændt DER; ejer-konto med eksternt Discord-id og en users.json-post som i produktion). Faser: (A1) legacy owner-token (`sub`=L, piloten FRA) → (B) K-token fra den autoritative login-rute (piloten TIL, `canonical_generation`) → (A2) legacy igen. A2 er den VARME baseline: A1→A2 viser rækkefølge-effekter (lazy tabeller/arbejdsrum) som ikke har med identitet at gøre. Ingen særskilt tokenudstedelse, ingen produktionsflag.
+
+**Resultat (`tests/test_trin2_taer_proevekoersel.py`):**
+* **Bred GET-matrix, 403 af 430 GET-ruter uden path-parametre** (27 udeladt: streams/WebSocket/lyd/billede/eksport/lange poll — se `UDELAD`): **0 identitetsafhængige afvigelser** mellem K-token og varm legacy-baseline (372×200, 4×403, 3×400, 22×422, 1×404, 1×500 i begge). Den eneste forskel A1→A2 er `/central/self-state` 500→200 (lazy initialisering).
+* **Tilstandsfulde flows** (rigtig login, middleware og routes): oprettelse/hentning/liste/omdøbning af session (ejerstempel = K i begge former), telefon-parring og indløsning (telefon-token gyldig), computer-registrering med `app_id`-token, enhedsrækker (2 nye pr. fase, ingen K-række), og bro-WebSocket med rigtig token-verifikation, registreret under BÅDE L og K og fundet under begge. Udfaldene er ens; kun tokenets form (generation) er forskellig, som tilsigtet.
+* **Regressionsfølsomhed:** at sætte sub-tjekket i pair-create tilbage til streng lighed, eller bro-nøglen tilbage til rå id, gør flow-testen rød (bekræftet).
+* **Blokerende fund bekræftet empirisk:** `nexus_jit.mint('jarvis')` giver et token med piloten FRA og intet med piloten TIL.
+
+**Hvad prøvekørslen IKKE dækker (skal måles før produktion):** POST/PUT/DELETE-ruter bortset fra de nævnte flows; streams, `/ws/desktop` og voice (kræver X/LiveKit); chat-afsendelse (kræver modeludbyder); MCP-HTTP-appen og Nexus-HTTP-overfladen (dækket af enhedstests, ikke af en HTTP-kørsel); rigtig browser/Desk/PWA/mobil (separat acceptkriterium); hvorvidt produktionens rigtige data (11 GB DB, 4.272 L-rækker osv.) opfører sig som testens syntetiske ejer; samtidige aktive kørsler ved et flag-skift.
+
+**Bred kørsel:** `JARVIS_TRIN2_BRED=1 pytest tests/test_trin2_taer_proevekoersel.py -q -s` (cirka 5,5 min; print af tal og afvigelser). Den kuraterede del og flow-testen kører altid.

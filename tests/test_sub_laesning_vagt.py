@@ -26,13 +26,12 @@ TILLADT = {
     ('apps/api/jarvis_api/middleware/jarvisx_user_routing.py', 'jarvisx_user_routing_middleware'): (PROTOKOL, 'opløser sub til konto/arbejdsrum og binder kontekst-id (L) — roden til identitetsbindingen'),
     ('apps/api/jarvis_api/middleware/security_headers.py', '_authenticated_subject'): (PROTOKOL, 'afgør kun om kaldet er autentificeret (headers/audit)'),
     ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'): (UDESTAAENDE, 'Nexus-principalen er rå sub; alias-bevidsthed ikke verificeret (plan §3B.5)'),
-    ('apps/api/jarvis_api/routes/desktop_stream.py', '_bruger_id'): (UDESTAAENDE, 'binder sessioner/beskeder til rå sub → delt historik og afvigende krypteringsnøgle for K (plan §3B.2)'),
     ('apps/api/jarvis_api/routes/jarvisx_authtokens.py', 'whoami_token'): (PROTOKOL, 'rapporterer tokenets subject tilbage til klienten; broen opløser det nu kanonisk'),
     ('apps/api/jarvis_api/routes/jarvisx_bridge.py', 'jarvisx_bridge_ws'): (PROTOKOL, 'registreringsidentitet; sammenlignes med samme_identitet og nøgles kanonisk af registret (trin 1.1)'),
     ('apps/api/jarvis_api/routes/jarvisx_processes.py', 'operator_wakeup_fired'): (PROTOKOL, 'get_user_row(sub) kræver en aktiv owner-RÆKKE: en K-token virker, en legacy-token afvises (ønsket)'),
     ('apps/api/jarvis_api/routes/users.py', 'delete_one'): (PROTOKOL, 'audit-actor (streng i log), ikke en datanøgle'),
     ('apps/api/jarvis_api/routes/users.py', 'patch_one'): (PROTOKOL, 'audit-actor (streng i log), ikke en datanøgle'),
-    ('apps/api/jarvis_api/routes/voice_live.py', 'aabn_samtale'): (UDESTAAENDE, 'billetten udstedes for rå sub; generation bevares, men id-formen skal afstemmes (plan §3B.2)'),
+    ('apps/api/jarvis_api/routes/voice_live.py', 'aabn_samtale'): (PROTOKOL, 'agent-billetten skal bære kalderens EGEN sub og generation (ingen omskrivning/hævning); ikke en data-nøgle — kontekst bindes af middlewaren (trin 1.2)'),
     ('core/runtime/jarvisx_auth.py', 'verify_token'): (PROTOKOL, 'tjekker præfikset «external:» for jti-kravet'),
     ('core/runtime/token_renewal.py', 'renew'): (PROTOKOL, 'fornyelse; sub valideres straks mod generationen (validate_claim)'),
     ('core/services/attachment_authorization.py', 'current_verified_principal'): (UDESTAAENDE, 'returnerer rå sub som principal; skal sammenlignes kanonisk hos kalderen (plan §3B.6)'),
@@ -123,8 +122,6 @@ def test_de_udestaaende_raa_noegle_forbrugere_er_synlige_og_afgraensede():
     udestaaende = sorted(k for k, (art, _) in TILLADT.items() if art == UDESTAAENDE)
     assert udestaaende == [
         ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'),
-        ('apps/api/jarvis_api/routes/desktop_stream.py', '_bruger_id'),
-        ('apps/api/jarvis_api/routes/voice_live.py', 'aabn_samtale'),
         ('core/services/attachment_authorization.py', 'current_verified_principal'),
     ]
     assert all(begrundelse for _, begrundelse in TILLADT.values())

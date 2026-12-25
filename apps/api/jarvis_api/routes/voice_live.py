@@ -85,8 +85,11 @@ def _send_agent(api_key: str, api_secret: str, rum: str, metadata: dict) -> None
 @router.post("/voice/samtale")
 def aabn_samtale(body: SamtaleRequest, request: Request) -> dict:
     from core.runtime.jarvisx_auth import issue_token, require_owner
+    from core.services.bridge_identity import bro_noegle
 
     krav = require_owner(request)
+    # `bruger` er kalderens EGEN principal: agent-billetten skal bære præcis samme `sub` (og samme generation) som tokenet der bad om den — den må hverken
+    # omskrives til et andet id eller hæves. Den bruges IKKE som data-nøgle: voice-agenten kalder /chat/stream/v2, hvor middlewaren binder kontekst-id'et.
     bruger = str(krav.get("sub") or "")
     api_key, api_secret = _livekit_noegler()
     rum = f"stemme-{secrets.token_hex(6)}"
@@ -109,6 +112,6 @@ def aabn_samtale(body: SamtaleRequest, request: Request) -> dict:
     return {
         "url": "wss://api.srvlab.dk",
         "rum": rum,
-        "token": livekit_billet(api_key, api_secret, identitet=f"bruger-{bruger}", rum=rum, navn="Bjørn"),
+        "token": livekit_billet(api_key, api_secret, identitet=f"bruger-{bro_noegle(bruger)}", rum=rum, navn="Bjørn"),
         "udloeber_sekunder": _BILLET_SEKUNDER,
     }

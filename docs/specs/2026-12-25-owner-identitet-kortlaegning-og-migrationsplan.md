@@ -94,3 +94,10 @@ MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenla
 * Omfang: en grænse dræber ALLE ældre legacy-tokens, også dem der ikke er mistænkelige (mobil, MCP, enheder) — skal indgå i vinduets kommunikation.
 
 **Acceptkriterier hvis den bygges:** (1) legacy-token med `iat` før grænsen afvises med piloten både TIL og FRA; (2) stemplet token med samme `iat` accepteres; (3) legacy-token udstedt efter grænsen accepteres når piloten er FRA; (4) `renew` og opaque refresh kan ikke omgå grænsen; (5) grænsen kan ikke sænkes uden et auditeret kald; (6) manglende/ulæselig grænse = ingen grænse (fail-open på selve grænsen, men fail-closed på resten); (7) ingen ændring af opførsel når grænsen ikke er sat.
+
+
+## 8. Status trin 1.2 (25/12-2026) — `desktop_stream` og `voice_live`
+
+* **`desktop_stream` er FIKSET:** ruten er en remote-desktop (X-session pr. `(privilege, bruger)` + display afledt af nøglen), ikke chat-historik. Jarvis' egne desktop-værktøjer nøgler på kontekst-id'et (L); streamen nøglede på rå `sub`. En K-token ville få en anden X-session og et andet display end det Jarvis arbejder på (og et medlem har i dag en nøgle der aldrig matcher hendes værktøjer). `_bruger_id` bruger nu `kontekst_id(sub)` (spejler middlewaren). Konsekvens for medlemmer: deres stream-nøgle skifter fra K til deres eksterne id, så den matcher værktøjerne; en eventuel eksisterende, kørende medlems-X-session under den gamle nøgle forældreløses (display-registret bevarer posten).
+* **`voice_live` er IKKE en data-nøgle-fejl:** agent-billetten SKAL bære kalderens egen `sub` og generation (ingen omskrivning/hævning) og kaldes bagefter gennem `/chat/stream/v2`, hvor middlewaren binder kontekst-id'et. Rå `sub` bevares derfor bevidst; LiveKit-etiketten (`bruger-…`) er nu kanonisk, så L og K ikke giver to identiteter. Klassificeret som PROTOKOL i vagten med begrundelse.
+* **Vagten:** udestående rå nøgle-forbrugere er nu to: `nexus_request_metadata.verified_token_metadata` og `attachment_authorization.current_verified_principal`.

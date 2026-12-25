@@ -344,7 +344,7 @@ _(no top-level classes or functions)_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_bruger_id` | `(krav, privilege)` | Hvem sessionen tilhører. Uden token (auth slået fra) er det ejeren. | [src](../../../apps/api/jarvis_api/routes/desktop_stream.py#L15) |
-| function | `desktop_stream` | `(ws)` | Jarvis' Linux-desktop som JPEG-frames (binære beskeder) + input tilbage. | [src](../../../apps/api/jarvis_api/routes/desktop_stream.py#L31) |
+| function | `desktop_stream` | `(ws)` | Jarvis' Linux-desktop som JPEG-frames (binære beskeder) + input tilbage. | [src](../../../apps/api/jarvis_api/routes/desktop_stream.py#L38) |
 
 ## `apps/api/jarvis_api/routes/files.py`
 _Udgivne filer — per bruger._

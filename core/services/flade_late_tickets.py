@@ -53,6 +53,9 @@ def initialize() -> None:
             conn.execute('ALTER TABLE flade_late_tickets ADD COLUMN session_generation INTEGER')
         if 'authority_epoch' not in columns:
             conn.execute('ALTER TABLE flade_late_tickets ADD COLUMN authority_epoch INTEGER')
+        if 'failure_context' not in columns:
+            # Kompakt JSON {type,title,failed_at} skrevet i samme transaktion som den sene fejl (flade_late_followup.deliver).
+            conn.execute('ALTER TABLE flade_late_tickets ADD COLUMN failure_context TEXT')
         if 'observation' not in columns:
             # Existing rows have no reliable outcome provenance.
             conn.execute("ALTER TABLE flade_late_tickets ADD COLUMN observation TEXT NOT NULL DEFAULT 'unknown'")

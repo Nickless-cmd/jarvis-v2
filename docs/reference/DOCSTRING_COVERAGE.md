@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12915/23201 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12926/23217 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,26 +28,26 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8836 | 15954 | 55% |
+| `core.services` | 8837 | 15955 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 166 | 255 | 65% |
+| `core.services.prompt_sections` | 168 | 259 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 747 | 1426 | 52% |
+| `core.tools` | 751 | 1430 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 474 | 964 | 49% |
+| `scripts` | 478 | 971 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3202)
+## Undocumented public functions (3205)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1465,10 +1465,10 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L233)
-- `core/services/flade_adoption.py` :: `noter_widget` (L194)
+- `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
-- `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
+- `core/services/flade_late_tickets.py` :: `lookup_locked` (L237)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
@@ -2000,13 +2000,13 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3784)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3655)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3921)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3756)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3627)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3893)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4845)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4817)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2039,6 +2039,7 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
 - `core/services/prompt_sections/learned_about_user.py` :: `selection_counts` (L184)
 - `core/services/prompt_sections/pattern_counterfactuals.py` :: `invalidate_cache` (L94)
+- `core/services/prompt_sections/tail_procedural.py` :: `add_procedural_tail_sections` (L12)
 - `core/services/prompt_sections/transcript_sections.py` :: `chat_session_messages_since_last_compact` (L154)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages` (L175)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages_by_user_turns` (L180)
@@ -3002,6 +3003,8 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
+- `scripts/flade_ab_analyse.py` :: `analyser` (L28)
+- `scripts/flade_ab_analyse.py` :: `main` (L82)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
@@ -3019,7 +3022,7 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.noter_hjaelper` (L179)
 - `scripts/flade_intelligent_ui.py` :: `koer_browser` (L306)
-- `scripts/flade_optager.py` :: `Optager.luk` (L71)
+- `scripts/flade_optager.py` :: `Optager.luk` (L78)
 - `scripts/flade_projektion.py` :: `main` (L13)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
@@ -3196,7 +3199,7 @@ Generated from source. 12915/23201 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
-- `scripts/run_flade_acceptance.py` :: `main` (L1409)
+- `scripts/run_flade_acceptance.py` :: `main` (L1500)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

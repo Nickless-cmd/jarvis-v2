@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/tail_section_builders.py`
+_Smaa, selvstaendige sektionsbyggere til promptens dynamiske hale._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clear_central_notices_cache` | `()` | Test/operatør-søm: næste læsning henter et nyt incident-snapshot. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L21) |
+| function | `_alder_tekst` | `(ts, *, nu)` | Kort alder ('23m', '2d 6t') fra en ISO-tidsstempel. Tom streng hvis den ikke kan læses. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L27) |
+| function | `_central_notices_section` | `(session_id=…)` | Centralens aktuelle tilstand med VIGTIGHEDSGRAD — så Jarvis ser den uden at spørge. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L44) |
+| function | `_pending_promises_section` | `(session_id)` | Bjørn-gate (16. jun 2026): rejs Jarvis' åbne fremtids-løfter prominent, så | [src](../../../core/services/prompt_sections/tail_section_builders.py#L127) |
+| function | `_connected_connectors_section` | `()` | Surface brugerens FORBUNDNE plugins/connectors så Jarvis ved han har adgang. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L161) |
+| function | `_open_questions_section` | `(*, limit=…)` | Surface curiosity_daemon._open_questions into the visible prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L209) |
+| function | `_time_pin_section` | `()` | Prominent, unmissable time indicator — placed high in every system prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L241) |
+
+## `core/services/prompt_sections/task_adoption.py`
+_Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
+
 ## `core/services/prompt_sections/tool_discovery_nudge.py`
 _Peg paa de vaerktoejer han ikke kan se — han kan ikke soege efter det han ikke ved findes._
 

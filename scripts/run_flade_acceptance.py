@@ -1187,6 +1187,96 @@ def _scenarie_adaptiv_real(k: Kontekst) -> None:
         _stop(vite)
 
 
+def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str, opfoelgning: str, forsinkelse_ms: str = "0") -> dict[str, Any]:
+    """Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom."""
+    import re as _re
+    import sqlite3
+    kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": f"ab {navn}"})
+    svar = json.loads(body)
+    sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+    foer = len(k.udbyder.kald)
+    stem = k.artefakt_dir / f"runde-{k.runde}-ab-{navn}"
+    env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+           "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": "1", "PROBE_REAL_OPFOELGNING": opfoelgning,
+           "PROBE_REAL_FEJL_FORSINKELSE_MS": forsinkelse_ms, "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
+    ud: dict[str, Any] = {"navn": navn, "session": sid}
+    try:
+        maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+    except Exception as exc:  # noqa: BLE001 — en kørsel der ikke gennemfoeres er «ikke brugbar», ikke en testfejl
+        ud["fejl"] = str(exc)[:300]
+        return ud
+    out = maaling.get("chat-fejl") or {}
+    ack = [a for a in (out.get("ack") or []) if isinstance(a, dict)]
+    ud["ack_render_failed"] = sum(1 for a in ack if a.get("outcome") == "render_failed" and a.get("status") == 204)
+    con = sqlite3.connect(str(k.db), timeout=20)
+    try:
+        assist = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
+        brugere = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id", (sid,))]
+    finally:
+        con.close()
+
+    def typer(t: str) -> list[str]:
+        ud_: list[str] = []
+        for b in _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", t, _re.DOTALL):
+            m = _re.search(r'"type"\s*:\s*"([^"]+)"', b)
+            ud_.append(m.group(1) if m else ("columns" if '"columns"' in b else "?"))
+        return ud_
+    kald = k.udbyder.kald[foer:]
+    # Foerste relevante request i tur 2: den foerste hvis seneste user-besked er opfoelgningen.
+    kerne = opfoelgning[:25]
+    idx = next((i for i, c in enumerate(kald) if any(m.get("role") == "user" and kerne in str(m.get("content")) for m in (c["beskeder"] or [])[-2:])), None)
+    ud["tur1_typer"] = typer(assist[0]) if assist else []
+    ud["tur2_typer"] = typer("\n".join(assist[2:])) if len(assist) > 2 else (typer(assist[-1]) if len(assist) > 1 else [])
+    if idx is not None:
+        c = kald[idx]
+        slut = c.get("slut_tekst") or ""
+        mm = _re.search(r'"prompt_eval_count":\s*(\d+)', slut); me = _re.search(r'"eval_count":\s*(\d+)', slut)
+        ud["tur2_foerste_request"] = {
+            "ttft_s": round((c["foerste_byte"] - c["start"]), 3) if c.get("foerste_byte") else None,
+            "total_s": round((c["slut"] - c["start"]), 3) if c.get("slut") else None,
+            "prompt_tokens": int(mm.group(1)) if mm else None, "eval_tokens": int(me.group(1)) if me else None,
+            "system_tegn": sum(len(str(m.get("content") or "")) for m in c["beskeder"] if m.get("role") == "system"),
+            "feedback_note": any(m.get("role") == "system" and "FLADE-RENDERFEJL" in str(m.get("content")) for m in c["beskeder"]),
+            "note_roller": [m.get("role") for m in c["beskeder"] if "FLADE-RENDERFEJL" in str(m.get("content"))],
+            "fallback_i_assistent": any(m.get("role") == "assistant" and "kunne ikke tegnes" in str(m.get("content")) for m in c["beskeder"]),
+            "antal_beskeder": len(c["beskeder"])}
+    ud["tur2_brugerbesked"] = len(brugere) >= 2
+    return ud
+
+
+def _scenarie_adaptiv_ab(k: Kontekst) -> None:
+    """A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et)."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start([str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts", "--mode", "web", "--host", "127.0.0.1",
+                   "--port", str(port), "--strictPort"], cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-ab-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    prompt = _NEUTRALE_PROMPTS[os.environ.get("ADAPTIV_PROMPT", "versioner")]
+    opf = os.environ.get("ADAPTIV_OPFOELGNING", "Kan du sammenligne dem en gang til, saa jeg kan se forskellen?")
+    maal_pr_arm = int(os.environ.get("ADAPTIV_BRUGBARE", "10")); loft = int(os.environ.get("ADAPTIV_LOFT", "16"))
+    resultat: list[dict[str, Any]] = []
+    sti = k.artefakt_dir / f"runde-{k.runde}-ab-resultat.jsonl"
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)
+        for rep in range(loft):
+            for arm in ("A", "B"):
+                _fs.saet_flag(k.db, "flade_render_feedback_v1", arm == "B")
+                m = _real_tur_maaling(k, url, model, f"{arm}{rep}", prompt, opf)
+                m.update({"arm": arm, "rep": rep})
+                resultat.append(m)
+                with sti.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(m, ensure_ascii=False, default=str) + "\n")
+            brugbare = {a: sum(1 for x in resultat if x["arm"] == a and x.get("ack_render_failed") and x.get("tur2_foerste_request")) for a in ("A", "B")}
+            if min(brugbare.values()) >= maal_pr_arm:
+                break
+        k.sig(True, "ab: MAALING gemt", json.dumps({"koersler": len(resultat), "brugbare": brugbare}))
+    finally:
+        _stop(vite)
+
+
 def _scenarie_code_mode(k: Kontekst) -> None:
     """Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen.
 
@@ -1215,6 +1305,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "intelligent_ui-desk": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-desk", desk=True),
     "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
     "adaptiv-real": _scenarie_adaptiv_real,
+    "adaptiv-ab": _scenarie_adaptiv_ab,
     "flagskift": _scenarie_flagskift,
     "flagskift-graense": lambda k: _scenarie_flagskift(k, graense=True),
     "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
@@ -1255,7 +1346,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "adaptiv-real" in scenarier:
+        if "adaptiv-real" in scenarier or "adaptiv-ab" in scenarier:
             udbyder = _optager = _opt.Optager()
             os.environ["FOLD_REAL_OLLAMA_URL"] = _optager.url
             os.environ.setdefault("FOLD_REAL_PROVIDER", "ollama")

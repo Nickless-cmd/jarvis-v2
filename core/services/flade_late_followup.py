@@ -28,7 +28,7 @@ def _projected_facts(scope, wanted, producer_run):
     from core.runtime import db_core
     from core.services import chat_crypto
     from core.services.flade_late_tickets import surface_tag
-    from core.services.flade_semantic_fallback import semantic_fallback
+    from core.services.flade_semantic_fallback import fence_meta, semantic_fallback
     with sqlite3.connect(str(db_core.DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
         # Source bytes and generation must come from the same SQLite snapshot.
@@ -94,6 +94,7 @@ def _projected_facts(scope, wanted, producer_run):
                 digest = hashlib.sha256(fence.encode('utf-8')).hexdigest()
                 if hmac.compare_digest(surface_tag(scope, digest, producer_run=producer_run), wanted):
                     facts = semantic_fallback(fence)
+                    row['fence_meta'] = fence_meta(fence)   # kun type/titel til fejl-evidensen; ikke et felt kilde-sammenligningen bruger
                     matches.append((row, facts))
     return matches[0] if len(matches) == 1 else None
 
@@ -211,8 +212,13 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
                         content=encrypted_text, user_id=principal, workspace_name=scope.workspace, reasoning_content='',
                         content_json=None, created_at=timestamp, encrypted=int(bool(member)), run_id=scope.run)
                     conn.execute('UPDATE chat_sessions SET updated_at=? WHERE session_id=?', (timestamp, scope.session))
-                conn.execute('UPDATE flade_late_tickets SET followup_id=? WHERE connection_id=? AND surface_id=? AND revision=?',
-                             (message_id, connection, ticket.surface_id, ticket.revision))
+                # Samme transaktion som beskeden: ticketen bliver den strukturerede evidens naeste tur laeser (flade_render_feedback).
+                meta = row.get('fence_meta') if isinstance(row.get('fence_meta'), dict) else {}
+                context = json.dumps({'type': meta.get('type', ''), 'title': meta.get('title', ''), 'failed_at': time.time()},
+                                     ensure_ascii=False, separators=(',', ':'))
+                conn.execute("UPDATE flade_late_tickets SET followup_id=?, observation='render_failed', failure_context=? "
+                             "WHERE connection_id=? AND surface_id=? AND revision=?",
+                             (message_id, context, connection, ticket.surface_id, ticket.revision))
             conn.commit()
         finally:
             if conn.in_transaction:

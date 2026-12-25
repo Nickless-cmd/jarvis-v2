@@ -28,11 +28,13 @@ class Optager:
                 laengde = int(self.headers.get("Content-Length") or 0)
                 raa = self.rfile.read(laengde) if laengde else b""
                 post = None
+                foerste = []
                 if self.path.startswith("/api/chat") and raa:
                     try:
                         krop = json.loads(raa)
                         post = {"start": time.time(), "model": krop.get("model"), "beskeder": krop.get("messages"),
-                                "vaerktoejer": [t.get("function", {}).get("name") for t in (krop.get("tools") or [])], "svar_tekst": ""}
+                                "vaerktoejer": [t.get("function", {}).get("name") for t in (krop.get("tools") or [])], "svar_tekst": "", "slut_tekst": "",
+                                "foerste_byte": None}
                         with optager._laas:
                             optager.kald.append(post)
                     except ValueError:  # ikke-JSON er ikke et modelkald; sendes blot videre
@@ -51,8 +53,13 @@ class Optager:
                         stykke = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
                         if not stykke:
                             break
-                        if post is not None and len(post["svar_tekst"]) < 4000:
-                            post["svar_tekst"] += stykke.decode("utf-8", "replace")[:4000]
+                        if post is not None:
+                            if post["foerste_byte"] is None:
+                                post["foerste_byte"] = time.time()          # TTFT = foerste_byte - start (proxyens egen ur, samme maaleinstrument i begge arme)
+                            tekst = stykke.decode("utf-8", "replace")
+                            if len(post["svar_tekst"]) < 4000:
+                                post["svar_tekst"] += tekst[:4000]
+                            post["slut_tekst"] = (post["slut_tekst"] + tekst)[-3000:]      # den sidste ollama-linje bærer prompt_eval_count/eval_count
                         self.wfile.write(stykke)
                         self.wfile.flush()
                 except (BrokenPipeError, ConnectionResetError):  # klienten lukkede selv

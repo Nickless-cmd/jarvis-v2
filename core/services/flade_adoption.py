@@ -182,13 +182,16 @@ def noter_svar(tekst: str, *, run_id: str = "") -> None:
         logger.debug("flade-adoption: noter_svar fejlede")
 
 
-def noter_valg(*, opgave: str, valg: str, bygget: bool, flade: str | None = None) -> None:
-    """``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade."""
-    _skriv({
+def noter_valg(*, opgave: str, valg: str, bygget: bool, flade: str | None = None, uafklaret: bool = False) -> None:
+    """``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade; ``uafklaret`` = opgaven kunne ikke læses (hverken flade eller prosa)."""
+    post = {
         "haendelse": "valg",
         "kvalificerer": bool(flade),
         "bygget": bool(bygget),
-    })
+    }
+    if uafklaret:
+        post["uafklaret"] = True
+    _skriv(post)
 
 
 def noter_widget(*, titel: str = "") -> None:

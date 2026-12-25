@@ -2,6 +2,12 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/tool_result_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
+
 ## `scripts/tool_router_bootstrap.py`
 _One-shot bootstrap: generate tool tags via cheap LLM and warm embedding cache._
 

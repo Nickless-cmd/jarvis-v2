@@ -17,6 +17,17 @@ _Find tests der går i stykker af sig selv når kalenderen skrider._
 | function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
 | function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
 
+## `scripts/flade_ab_analyse.py`
+_Analyse af adaptiv-ab (rigtig model, neutrale prompts): feedbacktilgaengelighed, adaptiv korrektion, gentagelse, TTFT, tokenvolumen, tidsstempler._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_med` | `(xs)` | — | [src](../../../scripts/flade_ab_analyse.py#L15) |
+| function | `klassificer` | `(m)` | tur 1-fladetyper vs tur 2: ingen_flade (prosa) / samme_type / anden_type. | [src](../../../scripts/flade_ab_analyse.py#L20) |
+| function | `analyser` | `(raekker)` | — | [src](../../../scripts/flade_ab_analyse.py#L28) |
+| function | `tidsstempler` | `(raekker, db)` | Afstem render_failed: klientens afsendelse/svar, ticketens failed_at og beskedens created_at (pr. session, brugbare kørsler). | [src](../../../scripts/flade_ab_analyse.py#L62) |
+| function | `main` | `()` | — | [src](../../../scripts/flade_ab_analyse.py#L82) |
+
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
 
@@ -110,7 +121,7 @@ _Optagende fremsendelsesproxy foran en ollama-udbyder (kun til isolerede acceptk
 |---|---|---|---|---|
 | class | `Optager` | `` | — | [src](../../../scripts/flade_optager.py#L16) |
 | method | `Optager.__init__` | `(self, maal=…)` | — | [src](../../../scripts/flade_optager.py#L17) |
-| method | `Optager.luk` | `(self)` | — | [src](../../../scripts/flade_optager.py#L71) |
+| method | `Optager.luk` | `(self)` | — | [src](../../../scripts/flade_optager.py#L78) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
@@ -437,12 +448,4 @@ _Hvad fangede laeringskredsloebet siden nulpunktet?_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/laering_status.py#L23) |
-
-## `scripts/ledger_rehearsal.py`
-_Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
-| function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
 

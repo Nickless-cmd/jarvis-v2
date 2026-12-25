@@ -214,7 +214,7 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
                     conn.execute('UPDATE chat_sessions SET updated_at=? WHERE session_id=?', (timestamp, scope.session))
                 # Samme transaktion som beskeden: ticketen bliver den strukturerede evidens naeste tur laeser (flade_render_feedback).
                 meta = row.get('fence_meta') if isinstance(row.get('fence_meta'), dict) else {}
-                context = json.dumps({'type': meta.get('type', ''), 'title': meta.get('title', ''), 'failed_at': time.time()},
+                context = json.dumps({'type': meta.get('type', ''), 'title': meta.get('title', ''), 'failed_at': time.time(), 'via': 'sen'},
                                      ensure_ascii=False, separators=(',', ':'))
                 conn.execute("UPDATE flade_late_tickets SET followup_id=?, observation='render_failed', failure_context=? "
                              "WHERE connection_id=? AND surface_id=? AND revision=?",

@@ -27,7 +27,17 @@ _Analyse af adaptiv-ab (rigtig model, neutrale prompts): feedbacktilgaengelighed
 | function | `analyser` | `(raekker)` | — | [src](../../../scripts/flade_ab_analyse.py#L28) |
 | function | `tidsstempler` | `(raekker, db)` | Afstem render_failed: klientens afsendelse/svar, ticketens failed_at og beskedens created_at (pr. session, brugbare kørsler). | [src](../../../scripts/flade_ab_analyse.py#L62) |
 | function | `tidsstempler_fra_poll` | `(raekker)` | Afstemning pr. kørsel fra de tider harnessen selv opsamlede (ticketen er væk efter 120 s). Alle tider i sekunder RELATIVT til førsteturens terminal. | [src](../../../scripts/flade_ab_analyse.py#L82) |
-| function | `main` | `()` | Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl. | [src](../../../scripts/flade_ab_analyse.py#L99) |
+| function | `udfald_pr_session` | `(apilog, db)` | API-logens `render-ack: udfald …niveau=…` pr. session (run→session via visible_runs). Skelner modtaget (204) / observation accepteret (aktiv tur) / | [src](../../../scripts/flade_ab_analyse.py#L99) |
+| function | `main` | `()` | Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl. | [src](../../../scripts/flade_ab_analyse.py#L117) |
+
+## `scripts/flade_ab_kvalitet.py`
+_Kvalitetsmaaling af tur-2-svar i adaptiv-ab: prosa er IKKE automatisk en vellykket korrektion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `daekning` | `(tekst)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L24) |
+| function | `_ollama` | `(model, system, bruger)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L36) |
+| function | `main` | `()` | — | [src](../../../scripts/flade_ab_kvalitet.py#L54) |
 
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
@@ -442,11 +452,4 @@ _Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
 | function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
 | function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
 | function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
-
-## `scripts/laering_status.py`
-_Hvad fangede laeringskredsloebet siden nulpunktet?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/laering_status.py#L23) |
 

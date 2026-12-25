@@ -255,3 +255,26 @@ def prune_expired() -> int:
             return _prune_locked(conn, time.time())
     except sqlite3.Error:
         return 0
+
+
+def mark_active_failure(scope: RunScope, surfaces: list[tuple[str, dict]]) -> int:
+    """Skriv `failure_context` (via='aktiv') paa tickets for flader hvis render_failed blev observeret i den AKTIVE tur og forblev uafklaret.
+
+    Rører kun raekker der allerede er `observation='render_failed'` for præcis dette scope+run (sat af flade_ack_authority) og endnu ingen kontekst har
+    (en senere/sen fejl overskriver ikke og dubleres ikke). Returnerer antal raekker. Metadata er type/titel — aldrig fladens indhold.
+    """
+    if not isinstance(scope, RunScope) or not surfaces:
+        return 0
+    import json as _json
+    skrevet = 0
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        for surface_id, meta in surfaces:
+            ctx = _json.dumps({'type': str((meta or {}).get('type') or ''), 'title': str((meta or {}).get('title') or ''),
+                               'failed_at': time.time(), 'via': 'aktiv'}, ensure_ascii=False, separators=(',', ':'))
+            skrevet += conn.execute(
+                "UPDATE flade_late_tickets SET failure_context=? WHERE principal=? AND workspace=? AND session_id=? AND run_id=? "
+                "AND surface_id=? AND observation='render_failed' AND failure_context IS NULL",
+                (ctx, scope.principal, scope.workspace, scope.session, scope.run, str(surface_id))).rowcount
+        conn.commit()
+    return skrevet

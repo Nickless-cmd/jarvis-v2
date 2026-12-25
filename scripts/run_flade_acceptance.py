@@ -1189,7 +1189,52 @@ def _scenarie_adaptiv_real(k: Kontekst) -> None:
         _stop(vite)
 
 
-def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str, opfoelgning: str, forsinkelse_ms: str = "0") -> dict[str, Any]:
+def _vf_verdicts(db: Path, sid: str) -> list[str]:
+    import sqlite3
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=20)
+    try:
+        return [str(r[0])[:140] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'tool' AND content LIKE '%[vaelg_flade]%' ORDER BY id", (sid,))]
+    finally:
+        con.close()
+
+
+def _tilstand_snapshot(k: Kontekst) -> dict[str, Any]:
+    """Alt der kan baere tilstand paa tvaers af sessioner i det isolerede miljoe: tabelantal, runtime_state_kv og filer under HOME/.jarvis-v2 (stoerrelse+mtime)."""
+    import sqlite3
+    ud: dict[str, Any] = {}
+    con = sqlite3.connect(f"file:{k.db}?mode=ro", uri=True, timeout=20)
+    try:
+        tabeller = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        ud["tabeller"] = {}
+        for t in tabeller:
+            try:
+                ud["tabeller"][t] = con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+            except sqlite3.Error:  # virtuelle/laaste tabeller tælles ikke
+                pass
+        ud["kv"] = {r[0]: r[1][:200] for r in con.execute("SELECT key, value_json FROM runtime_state_kv")}
+    finally:
+        con.close()
+    rod = k.home / ".jarvis-v2"
+    ud["filer"] = {}
+    for f in rod.rglob("*"):
+        if f.is_file() and "workspaces" not in f.parts[-6:-1] or f.is_file():
+            try:
+                st = f.stat()
+                ud["filer"][str(f.relative_to(rod))] = [st.st_size, round(st.st_mtime, 1)]
+            except OSError:  # forsvundet midt i skanningen
+                pass
+    return ud
+
+
+def _tilstand_diff(foer: dict[str, Any], efter: dict[str, Any]) -> dict[str, Any]:
+    d: dict[str, Any] = {"tabeller": {t: [foer["tabeller"].get(t, 0), n] for t, n in efter["tabeller"].items() if foer["tabeller"].get(t, 0) != n}}
+    d["kv"] = {key: [foer["kv"].get(key), v] for key, v in efter["kv"].items() if foer["kv"].get(key) != v and not key.startswith("canonical_token")}
+    d["filer"] = {f: [foer["filer"].get(f), v] for f, v in efter["filer"].items() if foer["filer"].get(f) != v}
+    return d
+
+
+def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str, opfoelgning: str, forsinkelse_ms: str = "0", *,
+                      injekt: str = "1", uden_opfoelgning: bool = False, dump_dir: Path | None = None) -> dict[str, Any]:
     """Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom."""
     import re as _re
     import sqlite3
@@ -1199,7 +1244,8 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
     foer = len(k.udbyder.kald)
     stem = k.artefakt_dir / f"runde-{k.runde}-ab-{navn}"
     env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
-           "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": "1", "PROBE_REAL_OPFOELGNING": opfoelgning,
+           "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": injekt, "PROBE_REAL_OPFOELGNING": opfoelgning,
+           "PROBE_REAL_INGEN_OPFOELGNING": "1" if uden_opfoelgning else "", "PROBE_REAL_NOFAIL": "" if injekt == "1" else "1",
            "PROBE_REAL_FEJL_FORSINKELSE_MS": forsinkelse_ms, "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
     ud: dict[str, Any] = {"navn": navn, "session": sid}
     # Tidsstempel-afstemning: ticketen udloeber (120 s) og slettes foer analysen, saa den læses LIGE NÅR den opstaar (eget ur, 20 Hz).
@@ -1257,6 +1303,18 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
     kerne = opfoelgning[:25]
     idx = next((i for i, c in enumerate(kald) if any(m.get("role") == "user" and kerne in str(m.get("content")) for m in (c["beskeder"] or [])[-2:])), None)
     ud["tur1_typer"] = typer(assist[0]) if assist else []
+    ud["tur1_tekst"] = assist[0] if assist else ""
+    ud["tur2_tekst"] = "\n".join(assist[2:]) if len(assist) > 2 else ""
+    ud["tur1_vaelg_flade"] = [r for r in _vf_verdicts(k.db, sid)]
+    if kald:
+        ud["tur1_foerste_request"] = {"start": kald[0]["start"], "antal_beskeder": len(kald[0]["beskeder"] or []),
+                                      "system_tegn": sum(len(str(m.get("content") or "")) for m in kald[0]["beskeder"] if m.get("role") == "system"),
+                                      "har_renderfejl_note": any("FLADE-RENDERFEJL" in str(m.get("content")) for m in kald[0]["beskeder"]),
+                                      "har_fallback_tekst": any("kunne ikke tegnes" in str(m.get("content")) for m in kald[0]["beskeder"]),
+                                      "tools": [v for v in (kald[0]["vaerktoejer"] or []) if v and "flade" in v]}
+        if dump_dir is not None:
+            dump_dir.mkdir(parents=True, exist_ok=True)
+            (dump_dir / f"{navn}-tur1-foerste-request.json").write_text(json.dumps(kald[0]["beskeder"], ensure_ascii=False), encoding="utf-8")
     ud["tur2_typer"] = typer("\n".join(assist[2:])) if len(assist) > 2 else (typer(assist[-1]) if len(assist) > 1 else [])
     if idx is not None:
         c = kald[idx]
@@ -1273,6 +1331,40 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
             "antal_beskeder": len(c["beskeder"])}
     ud["tur2_brugerbesked"] = len(brugere) >= 2
     return ud
+
+
+def _scenarie_adaptiv_decay(k: Kontekst) -> None:
+    """Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed.
+    Pr. session: blev der lavet en flade, vaelg_flade-udfald, systemtegn/historik i FØRSTE request og om fejl-tekst/-note fandtes dér. Plus
+    tilstands-diff (tabeller, runtime_state_kv, filer) foer første og efter sidste session, og fulde foerste requests til diff."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start([str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts", "--mode", "web", "--host", "127.0.0.1",
+                   "--port", str(port), "--strictPort"], cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-decay-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    prompt = _NEUTRALE_PROMPTS[os.environ.get("ADAPTIV_PROMPT", "tre")]
+    injekt = os.environ.get("ADAPTIV_INJEKT", "1"); antal = int(os.environ.get("ADAPTIV_ANTAL", "10"))
+    ud: list[dict[str, Any]] = []
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)
+        _fs.saet_flag(k.db, "flade_render_feedback_v1", False)
+        foer = _tilstand_snapshot(k)
+        for i in range(antal):
+            med_opf = os.environ.get("ADAPTIV_OPF") == "1"      # som i A/B: tur 2 i hver session (arm A, flag FRA)
+            m = _real_tur_maaling(k, url, model, f"S{i}", prompt, "Kan du sammenligne dem en gang til, saa jeg kan se forskellen?" if med_opf else "",
+                                  injekt=injekt, uden_opfoelgning=not med_opf, dump_dir=k.artefakt_dir / "dump")
+            m["i"] = i
+            ud.append(m)
+            with (k.artefakt_dir / f"runde-{k.runde}-decay.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(m, ensure_ascii=False, default=str) + "\n")
+        efter = _tilstand_snapshot(k)
+        (k.artefakt_dir / f"runde-{k.runde}-decay-tilstandsdiff.json").write_text(json.dumps(_tilstand_diff(foer, efter), ensure_ascii=False, indent=1), encoding="utf-8")
+        k.sig(True, "decay: MAALING gemt", json.dumps({"sessioner": len(ud), "med_flade": sum(1 for x in ud if x.get("tur1_typer"))}))
+    finally:
+        _stop(vite)
 
 
 def _scenarie_adaptiv_ab(k: Kontekst) -> None:
@@ -1337,6 +1429,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
     "adaptiv-real": _scenarie_adaptiv_real,
     "adaptiv-ab": _scenarie_adaptiv_ab,
+    "adaptiv-decay": _scenarie_adaptiv_decay,
     "flagskift": _scenarie_flagskift,
     "flagskift-graense": lambda k: _scenarie_flagskift(k, graense=True),
     "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
@@ -1377,7 +1470,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "adaptiv-real" in scenarier or "adaptiv-ab" in scenarier:
+        if any(x in scenarier for x in ("adaptiv-real", "adaptiv-ab", "adaptiv-decay")):
             udbyder = _optager = _opt.Optager()
             os.environ["FOLD_REAL_OLLAMA_URL"] = _optager.url
             os.environ.setdefault("FOLD_REAL_PROVIDER", "ollama")

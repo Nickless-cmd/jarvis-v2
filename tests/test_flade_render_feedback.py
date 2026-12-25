@@ -115,7 +115,7 @@ def test_manglende_kontekst_og_beskadiget_json_giver_aldrig_en_fejl(isolated_run
     assert 'type=ukendt' in tekst and 'status=render_failed' in tekst
     workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member', session_id='')
     assert flade_render_feedback_section() is None
-    assert _linjer([('s', 1, None, 'run-1')]) == ['- flade s rev 1 type=ukendt status=render_failed (tur run-1)']
+    assert _linjer([('s', 1, None, 'run-1')]) == ['- flade s rev 1 type=ukendt status=render_failed (efter turens afslutning; tur run-1)']
 
 
 def test_flaget_er_default_fra_og_fail_closed(isolated_runtime, monkeypatch):
@@ -144,3 +144,35 @@ def test_fejl_observeret_i_den_aktive_tur_giver_ingen_note_naeste_tur(isolated_r
     with sqlite3.connect(str(db_core.DB_PATH)) as conn:
         conn.execute("UPDATE flade_late_tickets SET observation='render_failed'")
     assert _sektion(uid, workspace, sid) is None
+
+
+def test_uafklaret_aktiv_fejl_skrives_som_samme_evidens_uden_at_dublere_en_sen_fejl(isolated_runtime, monkeypatch):
+    from core.runtime import db_core
+    from core.services.flade_late_tickets import mark_active_failure
+    from core.services.flade_late_followup import deliver
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    # tickets for en aktiv-tur-fejl: observation sat af flade_ack_authority, ingen kontekst endnu → ingen note
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        conn.execute("UPDATE flade_late_tickets SET observation='render_failed'")
+    assert _sektion(uid, workspace, sid) is None
+    assert mark_active_failure(scope, [('surface-0', {'type': 'stats', 'title': 'Salg 0'}), ('findes-ikke', {})]) == 1
+    tekst = _sektion(uid, workspace, sid)
+    assert 'type=stats' in tekst and 'uafklaret under turen' in tekst and tekst.count('- flade ') == 1
+    assert mark_active_failure(scope, [('surface-0', {'type': 'andet'})]) == 0          # skriver kun én gang (ingen overskrivning/duplet)
+    assert _sektion(uid, workspace, sid).count('- flade ') == 1
+    assert mark_active_failure(RunScope('anden', workspace, sid, scope.run), [('surface-0', {})]) == 0   # andet scope rammer intet
+
+
+def test_active_render_notice_markerer_kun_naar_fejlen_er_uafklaret(monkeypatch):
+    from types import SimpleNamespace
+    from core.services import flade_active_recovery as rec
+    set_ = []
+    monkeypatch.setattr('core.services.flade_late_tickets.mark_active_failure', lambda scope, surfaces: set_.append((scope.run, surfaces)) or 1)
+    monkeypatch.setattr('core.services.flade_render_ack_state.enabled', lambda: True)
+    run = SimpleNamespace(user_id='u1', session_id='s', run_id='r')
+    turn = SimpleNamespace(render_surface_ids={'surf1'}, render_surface_meta={'surf1': {'type': 'comparison', 'title': 'A mod B'}},
+                           render_feedback=rec.RenderFeedback(reported={'surf1': 1}, attempted=True, handled=True))
+    assert rec.active_render_notice(run, turn) == '' and set_ == []                       # håndteret: ingen evidens til næste tur
+    turn.render_feedback.handled, turn.render_feedback.unresolved = False, True
+    assert rec.active_render_notice(run, turn) == rec.ACTIVE_UNKNOWN
+    assert set_ == [('r', [('surf1', {'type': 'comparison', 'title': 'A mod B'})])]

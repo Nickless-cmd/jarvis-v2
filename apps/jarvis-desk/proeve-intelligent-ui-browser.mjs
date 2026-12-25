@@ -338,7 +338,7 @@ async function koerFejl(navn, sessionId, erKode) {
       }
       await page.waitForTimeout(3000)
       out.live = await maal(page)
-      if (out.real.failed) {
+      if (out.real.failed && process.env.PROBE_REAL_INGEN_OPFOELGNING !== '1') {
         // Fase 2: kommer modellen til at kende udfaldet? Naeste tur uden at naevne fejlen; maal om den gentager den afviste flade.
         const foer = ack.length
         await send(page, process.env.PROBE_REAL_OPFOELGNING || 'Vis fladen igen.')

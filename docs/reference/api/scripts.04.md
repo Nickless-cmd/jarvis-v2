@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/peer_models.py`
+_Peer model adapters for interlanguage validation experiment._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_generate_claude` | `(prompt)` | Claude Sonnet 5 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
+| function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
+| function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
+| function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |
+| function | `_generate_random` | `(prompt)` | Random baseline — bruger generate_state_expression() uden mood-bias. | [src](../../../scripts/peer_models.py#L99) |
+| function | `generate` | `(prompt, peer_id)` | Dispatch til peer-specific adapter. Raise ValueError ved ukendt peer. | [src](../../../scripts/peer_models.py#L123) |
+
 ## `scripts/peer_practice_runner.py`
 _Peer practice runner — kører kontinuerligt i ~7 dage per peer._
 
@@ -338,12 +350,16 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_udsted_legacy_token` | `(home)` | Et token UDEN canonical_generation (legacy-form), udstedt mens piloten er FRA i den isolerede db. | [src](../../../scripts/run_flade_acceptance.py#L1062) |
 | function | `_scenarie_flagskift` | `(k, *, graense=…)` | Aktive koersler mens token-piloten (og evt. legacy-iat-graensen) skifter og rulles tilbage — stemplet og legacy token. | [src](../../../scripts/run_flade_acceptance.py#L1073) |
 | function | `_scenarie_adaptiv_real` | `(k)` | MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen. | [src](../../../scripts/run_flade_acceptance.py#L1112) |
-| function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1192) |
-| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1278) |
-| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1311) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1358) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1531) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1610) |
+| function | `_vf_verdicts` | `(db, sid)` | — | [src](../../../scripts/run_flade_acceptance.py#L1192) |
+| function | `_tilstand_snapshot` | `(k)` | Alt der kan baere tilstand paa tvaers af sessioner i det isolerede miljoe: tabelantal, runtime_state_kv og filer under HOME/.jarvis-v2 (stoerrelse+mtime). | [src](../../../scripts/run_flade_acceptance.py#L1201) |
+| function | `_tilstand_diff` | `(foer, efter)` | — | [src](../../../scripts/run_flade_acceptance.py#L1229) |
+| function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…, *, injekt=…, uden_opfoelgning=…, dump_dir=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1236) |
+| function | `_scenarie_adaptiv_decay` | `(k)` | Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed. | [src](../../../scripts/run_flade_acceptance.py#L1336) |
+| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1370) |
+| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1403) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1451) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1624) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1703) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._
@@ -477,19 +493,4 @@ _Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
 | function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
 | function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
 | function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
-
-## `scripts/tool_latency_report.py`
-_Read-only report for visible tool latency and prompt assembly cache behavior._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
-| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
-| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
-| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
-| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
-| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
-| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
-| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
-| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
 

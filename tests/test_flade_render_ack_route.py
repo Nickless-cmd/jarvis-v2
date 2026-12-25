@@ -408,3 +408,47 @@ def test_late_positive_ack_for_terminal_run_is_acknowledged_without_recording(mo
     assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
     monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location(run_id='other-run'))
     assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
+
+
+@pytest.mark.parametrize('record, late, forwarded, status, niveau', [
+    ('accepted', None, None, 204, 'observation_accepteret_i_aktiv_tur_accepted'),
+    ('rejected', 'accepted', None, 204, 'persisteret_sen_evidens_accepted'),
+    ('rejected', 'duplicate', None, 204, 'persisteret_sen_evidens_duplicate'),
+    ('rejected', 'unavailable', None, 503, 'ikke_persisteret_503'),
+    ('rejected', 'rejected', True, 204, 'videresendt_til_ejerproces_udfald_ukendt_her'),
+    ('rejected', 'rejected', False, 404, 'ukendt_tilbud_404'),
+])
+def test_render_failed_udfald_skelner_modtaget_accepteret_og_persisteret(monkeypatch, caplog, record, late, forwarded, status, niveau):
+    """204 betyder KUN «modtaget». Kun `persisteret_sen_evidens_*` betyder at failure_context er committet; `observation_accepteret_i_aktiv_tur`
+    er den aktive tur (hukommelse + ticketens observation); `videresendt…` er ukendt i denne proces. Hver sti logger sit niveau."""
+    import logging
+    from types import SimpleNamespace
+    from core.identity import workspace_context
+    from core.services import flade_ack_authority, flade_ack_proxy, flade_late_followup, run_stream_locator
+    from apps.api.jarvis_api.routes import chat_session_view
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(flade_ack_authority, 'record_scoped', lambda *a, **k: record)
+    monkeypatch.setattr(flade_late_followup, 'deliver', lambda *a, **k: late)
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda run: SimpleNamespace(lifecycle='terminal', run_id=run, session_id='session'))
+
+    async def _fwd(*a, **k):
+        return forwarded
+    monkeypatch.setattr(flade_ack_proxy, 'forward_to_owner', _fwd)
+    monkeypatch.setattr(workspace_context, 'current_user_id', lambda: 'user')
+    monkeypatch.setattr(workspace_context, 'current_workspace_name', lambda: 'ws')
+    monkeypatch.setattr(chat_session_view, 'kraev_adgang', lambda _: None)
+    app = FastAPI()
+
+    @app.middleware('http')
+    async def principal(request: Request, call_next):
+        request.state.jarvis_user_id = request.headers.get('x-test-user', '')
+        request.state.jarvis_token_metadata = {'status': 'verified', 'principal': request.state.jarvis_user_id}
+        return await call_next(request)
+    app.include_router(route.router)
+    body = {'session_id': 'session', 'run_id': 'run', 'connection_id': 'c', 'surface_id': 'surface-1', 'revision': 1, 'nonce': 'n', 'outcome': 'render_failed'}
+    with caplog.at_level(logging.INFO):
+        r = TestClient(app).post('/chat/render-ack', json=body, headers={'x-test-user': 'user'})
+    assert r.status_code == status
+    linje = [x for x in caplog.messages if 'render-ack: udfald' in x]
+    assert linje and f'niveau={niveau} ' in linje[-1]                         # sidste linje = det endelige udfald (en afvist sen vej logger først sit eget trin)
+    assert all('nonce' not in x and 'Bearer' not in x for x in linje)          # ingen hemmeligheder i loggen

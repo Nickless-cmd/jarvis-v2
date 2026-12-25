@@ -96,6 +96,24 @@ def tidsstempler_fra_poll(raekker: list[dict]) -> list[dict]:
     return ud
 
 
+def udfald_pr_session(apilog: str, db: str) -> dict[str, list[str]]:
+    """API-logens `render-ack: udfald …niveau=…` pr. session (run→session via visible_runs). Skelner modtaget (204) / observation accepteret (aktiv tur) /
+    evidens PERSISTERET (`persisteret_sen_evidens_*`). Kun `persisteret_*` er bevis for committet failure_context; resten er IKKE persisteret."""
+    import re as _re
+    run2sid: dict[str, str] = {}
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=15)
+    try:
+        run2sid = {r[0]: r[1] for r in con.execute("SELECT run_id, session_id FROM visible_runs")}
+    finally:
+        con.close()
+    ud: dict[str, list[str]] = {}
+    for linje in open(apilog, encoding="utf-8", errors="replace"):
+        m = _re.search(r"render-ack: udfald outcome=render_failed niveau=(\S+) run=(\S+)", linje)
+        if m:
+            ud.setdefault(run2sid.get(m.group(2), "?"), []).append(m.group(1))
+    return ud
+
+
 def main() -> int:
     """Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl."""
     import os
@@ -108,9 +126,18 @@ def main() -> int:
         for r in batch:
             r["batch"] = os.path.basename(os.path.dirname(sti))
         raekker += batch
+        log = os.path.join(os.path.dirname(sti), "runde-1-api.log")
+        if os.path.exists(db) and os.path.exists(log):
+            u = udfald_pr_session(log, db)
+            for r in batch:
+                r["udfald_niveauer"] = u.get(r.get("session"), [])
         if os.path.exists(db):
             ts_alle += tidsstempler(batch, db)
     print(json.dumps(analyser(raekker), ensure_ascii=False, indent=1))
+    from collections import Counter
+    print("render_failed-udfald (første, pr. kørsel med 204):", dict(Counter((r.get("udfald_niveauer") or ["ukendt(ingen log)"])[0] for r in raekker if r.get("ack_render_failed"))))
+    print("  heraf brugbare kørsler uden persisteret evidens:", [(r["navn"], r.get("udfald_niveauer")) for r in raekker
+          if r.get("ack_render_failed") and r.get("tur2_foerste_request") and not any(x.startswith("persisteret") for x in (r.get("udfald_niveauer") or []))])
     print("tidslinje pr. kørsel (s efter førsteturens terminal; poll = harnessens eget 20 Hz-ur):")
     for t in tidsstempler_fra_poll(raekker):
         print(" ", t)

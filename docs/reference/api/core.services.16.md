@@ -124,6 +124,7 @@ _Bounded durable evidence for an offered surface after a normal terminal._
 | function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L237) |
 | function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L242) |
 | function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L251) |
+| function | `mark_active_failure` | `(scope, surfaces)` | Skriv `failure_context` (via='aktiv') paa tickets for flader hvis render_failed blev observeret i den AKTIVE tur og forblev uafklaret. | [src](../../../core/services/flade_late_tickets.py#L260) |
 
 ## `core/services/flade_layout.py`
 _Optional box layout contract shared by the existing guard and native renderer._

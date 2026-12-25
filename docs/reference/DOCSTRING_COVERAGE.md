@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12928/23218 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12934/23229 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 838 | 1213 | 69% |
+| `apps.api.jarvis_api.routes` | 839 | 1214 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8837 | 15955 | 55% |
+| `core.services` | 8839 | 15957 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 480 | 972 | 49% |
+| `scripts` | 483 | 980 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3204)
+## Undocumented public functions (3206)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -103,7 +103,7 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `opret_projekt` (L89)
-- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L84)
+- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L85)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `audit` (L192)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `capacity` (L123)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `control` (L218)
@@ -1464,7 +1464,7 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L233)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L244)
 - `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
@@ -2808,10 +2808,10 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L233)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L479)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L237)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L241)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L235)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L481)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L239)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L243)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)
@@ -3004,6 +3004,8 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_ab_analyse.py` :: `analyser` (L28)
+- `scripts/flade_ab_kvalitet.py` :: `daekning` (L24)
+- `scripts/flade_ab_kvalitet.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
@@ -3198,7 +3200,7 @@ Generated from source. 12928/23218 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
-- `scripts/run_flade_acceptance.py` :: `main` (L1531)
+- `scripts/run_flade_acceptance.py` :: `main` (L1624)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

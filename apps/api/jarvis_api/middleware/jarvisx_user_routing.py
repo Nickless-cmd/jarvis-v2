@@ -353,16 +353,11 @@ async def jarvisx_user_routing_middleware(
     if raw_auth.lower().startswith("bearer "):
         try:
             from core.runtime.jarvisx_auth import verify_token
-            token_claims = verify_token(raw_auth)
+            _nexus_sti = request.url.path == "/nexus" or request.url.path.startswith("/nexus/")
+            token_claims = verify_token(raw_auth, allow_service_principal=_nexus_sti)
         except Exception as exc:
             token_error = str(exc)
             token_claims = None
-
-    # Serviceprincipal-tokens (Nexus-JIT) hoerer kun paa Nexus-fladen. Paa enhver anden sti er de ikke et gyldigt token.
-    if token_claims and token_claims.get("service_principal") and not (
-            request.url.path == "/nexus" or request.url.path.startswith("/nexus/")):
-        token_claims = None
-        token_error = "service principal token not permitted on this path"  # noqa: literal-credential — fejlstreng
 
     # ── Step 1b: X-Auth-Token, kun /mcp og kun external:claude ────
     # Rækkefølgen betyder noget: Bearer prøves FØRST, så et rigtigt

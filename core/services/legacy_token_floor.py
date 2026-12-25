@@ -120,8 +120,24 @@ def raise_floor(value: int, *, reason: str, actor: str) -> dict:
     return _skriv(value, action="raise", reason=reason, actor=actor, guard=guard)
 
 
-def lower_floor(value: int | None, *, reason: str, actor: str) -> dict:
-    """Eksplicit, revideret saenkning (``None`` fjerner graensen). Genaktiverer legacy-tokens mellem de to graenser."""
+def lower_floor(value: int | None, *, expected_old: int | str | None, bekraeft: str, reason: str, actor: str) -> dict:
+    """Eksplicit, revideret saenkning (``None`` fjerner graensen). Genaktiverer legacy-tokens mellem de to graenser.
+
+    Beskyttet mod utilsigtet brug: (1) ``expected_old`` SKAL vaere den vaerdi graensen har lige nu (compare-and-set i samme
+    transaktion — en forældet eller gættet forudsætning afvises), (2) ``bekraeft`` skal vaere noejagtigt ``bekraeftelse(old, new)``
+    (viser konsekvensen), (3) ingen rute/daemon kalder den (AST-vagt i testen); kun ``scripts/legacy_floor.py``."""
     if value is not None and (type(value) is not int or value <= 0):
         raise ValueError("floor must be a positive integer or None")
-    return _skriv(value, action="lower", reason=reason, actor=actor, guard=lambda old: None)
+
+    def guard(old):
+        if old != expected_old and not (isinstance(old, str) and old.startswith("<") and expected_old == "invalid"):
+            raise ValueError(f"expected_old does not match the current floor ({old!r})")
+        if bekraeft != bekraeftelse(old, value):
+            raise ValueError("confirmation text does not match")
+    return _skriv(value, action="lower", reason=reason, actor=actor, guard=guard)
+
+
+def bekraeftelse(old: object, new: int | None) -> str:
+    """Den noegagtige tekst der skal gives til ``lower_floor`` — vist af CLI'en sammen med konsekvensen."""
+    gammel = "UGYLDIG" if isinstance(old, str) else ("INGEN" if old is None else old)
+    return f"JEG FORSTAAR AT LEGACY-TOKENS MED iat MELLEM {new if new is not None else 'INGEN'} OG {gammel} GENAKTIVERES"

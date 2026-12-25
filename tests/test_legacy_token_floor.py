@@ -51,7 +51,7 @@ def m(isolated_runtime, monkeypatch):
         @staticmethod
         def ok(token):
             try:
-                jarvisx_auth.verify_token(token)
+                jarvisx_auth.verify_token(token, allow_service_principal=True)
                 return None
             except jarvisx_auth.AuthError as exc:
                 return str(exc)
@@ -119,7 +119,7 @@ def test_graense_der_er_sat_men_ugyldig_afviser_legacy_men_ikke_stemplede(m, vae
     assert m.ok(m.token(int(time.time()), sub=m.K, gen=_gen(m))) is None
     with pytest.raises(ValueError, match='invalid'):
         lf.raise_floor(int(time.time()), reason='t', actor='t')
-    lf.lower_floor(None, reason='reparation', actor='t')  # den eksplicitte, reviderede vej repararer
+    lf.lower_floor(None, expected_old='invalid', bekraeft=lf.bekraeftelse('<x>', None), reason='reparation', actor='t')  # den eksplicitte, reviderede vej repararer
     assert lf.read_floor() is None
 
 
@@ -138,7 +138,7 @@ def test_graensen_er_monoton_og_revideret(m):
         with pytest.raises(ValueError, match='required'):
             lf.raise_floor(now, reason=reason, actor=actor)
     assert lf.read_floor() == now - 50
-    lf.lower_floor(now - 500, reason='bevidst saenkning', actor='bjorn')
+    lf.lower_floor(now - 500, expected_old=now - 50, bekraeft=lf.bekraeftelse(now - 50, now - 500), reason='bevidst saenkning', actor='bjorn')
     assert lf.read_floor() == now - 500
     audit = json.loads(db_core.connect().execute('SELECT value_json FROM runtime_state_kv WHERE key=?', (lf.AUDIT_KEY,)).fetchone()[0])
     assert [(e['action'], e['old'], e['new'], e['actor']) for e in audit] == [
@@ -232,3 +232,49 @@ def test_http_et_gammelt_legacy_token_faar_401_med_aarsag_et_nyt_virker(m):
         r_nyt = c.get('/chat/sessions', headers={'Authorization': 'Bearer ' + nyt})
     assert r_gammelt.status_code == 401 and r_gammelt.json()['error'] == 'token predates the legacy floor'
     assert r_nyt.status_code == 200, r_nyt.text
+
+
+def test_lower_floor_er_beskyttet_mod_utilsigtet_saenkning(m):
+    now = int(time.time())
+    lf.raise_floor(now - 10, reason='t', actor='t')
+    ok_tekst = lf.bekraeftelse(now - 10, now - 100)
+    with pytest.raises(TypeError):
+        lf.lower_floor(now - 100, reason='r', actor='a')  # uden forudsaetning og bekraeftelse
+    with pytest.raises(ValueError, match='expected_old'):
+        lf.lower_floor(now - 100, expected_old=now - 11, bekraeft=ok_tekst, reason='r', actor='a')  # forkert/forældet forudsaetning
+    with pytest.raises(ValueError, match='confirmation'):
+        lf.lower_floor(now - 100, expected_old=now - 10, bekraeft='ja', reason='r', actor='a')
+    with pytest.raises(ValueError, match='expected_old'):
+        lf.lower_floor(now - 100, expected_old=None, bekraeft=ok_tekst, reason='r', actor='a')
+    assert lf.read_floor() == now - 10  # intet af forsoegene aendrede noget
+    lf.lower_floor(now - 100, expected_old=now - 10, bekraeft=ok_tekst, reason='r', actor='a')
+    with pytest.raises(ValueError, match='expected_old'):  # samme forudsaetning kan ikke bruges to gange (compare-and-set)
+        lf.lower_floor(now - 100, expected_old=now - 10, bekraeft=ok_tekst, reason='r', actor='a')
+    assert lf.read_floor() == now - 100
+
+
+def test_cli_plan_aendrer_intet_og_lower_kraever_bekraeftelse(m, capsys):
+    from scripts import legacy_floor as cli
+    now = int(time.time())
+    lf.raise_floor(now - 10, reason='t', actor='t')
+    assert cli.main(['plan', '--to', str(now - 200)]) == 0
+    tekst = capsys.readouterr().out.split('bekraeft med: ')[1].strip()
+    assert lf.read_floor() == now - 10
+    assert cli.main(['lower', '--to', str(now - 200), '--expect', str(now - 10), '--confirm', 'x', '--reason', 'r', '--actor', 'a']) == 2
+    assert lf.read_floor() == now - 10
+    assert cli.main(['lower', '--to', str(now - 200), '--expect', str(now - 10), '--confirm', tekst, '--reason', 'r', '--actor', 'a']) == 0
+    assert lf.read_floor() == now - 200
+
+
+def test_kun_cli_og_tests_kalder_lower_floor():
+    import ast
+    from pathlib import Path
+    rod = Path(__file__).resolve().parents[1]
+    kaldere = set()
+    for f in list((rod / 'apps').rglob('*.py')) + list((rod / 'core').rglob('*.py')) + list((rod / 'scripts').rglob('*.py')):
+        if '__pycache__' in f.parts:
+            continue
+        for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
+            if isinstance(n, ast.Call) and getattr(n.func, 'attr', getattr(n.func, 'id', '')) == 'lower_floor':
+                kaldere.add(str(f.relative_to(rod)))
+    assert kaldere == {'scripts/legacy_floor.py'}

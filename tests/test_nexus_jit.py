@@ -80,7 +80,7 @@ def test_only_the_houses_own_principal_can_mint_a_jit_token(isolated_state):
 def test_a_minted_token_carries_the_jit_claim_and_a_short_ttl(isolated_state):
     from core.runtime.jarvisx_auth import verify_token
 
-    claims = verify_token(nexus_jit.mint("jarvis", ttl_seconds=60))
+    claims = verify_token(nexus_jit.mint("jarvis", ttl_seconds=60), allow_service_principal=True)
     assert claims["sub"] == "jarvis"
     assert nexus_jit.is_jit_claims(claims)
     assert claims["exp"] - claims["iat"] == 60
@@ -125,7 +125,7 @@ def test_mcp_auth_mints_a_jit_token_for_a_jit_auth_block(isolated_state):
     assert headers["Authorization"].startswith("Bearer ")
     from core.runtime.jarvisx_auth import verify_token
 
-    claims = verify_token(headers["Authorization"])
+    claims = verify_token(headers["Authorization"], allow_service_principal=True)
     assert nexus_jit.is_jit_claims(claims) and claims["sub"] == "jarvis"
 
 

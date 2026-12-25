@@ -422,21 +422,18 @@ _Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
 | function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
 | function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
 
+## `scripts/legacy_floor.py`
+_CLI til den vedvarende iat-graense (core/services/legacy_token_floor.py). Den ENESTE vej til ``lower_floor``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_til` | `(v)` | — | [src](../../../scripts/legacy_floor.py#L20) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/legacy_floor.py#L24) |
+
 ## `scripts/link_google_email.py`
 _Admin-migration: knyt Google-email til eksisterende konti (§12)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
-
-## `scripts/luk_foraeldede_flows.py`
-_Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `find_testdata` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L53) |
-| function | `annuller_testdata` | `(conn, testdata)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L66) |
-| function | `find_foraeldede` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L78) |
-| function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
 

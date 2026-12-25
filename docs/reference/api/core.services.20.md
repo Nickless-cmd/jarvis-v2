@@ -618,5 +618,6 @@ _Vedvarende ``iat``-graense for LEGACY-tokens (uden ``canonical_generation``) �
 | function | `kraev_over_graensen` | `(iat, *, now=…)` | ``FloorViolation`` hvis et legacy-token med dette ``iat`` er under graensen. Ingen graense sat → ingen effekt. | [src](../../../core/services/legacy_token_floor.py#L57) |
 | function | `_skriv` | `(value, *, action, reason, actor, guard)` | — | [src](../../../core/services/legacy_token_floor.py#L73) |
 | function | `raise_floor` | `(value, *, reason, actor)` | Haev graensen til ``value`` (idempotent ved lighed). ``ValueError`` hvis det ville saenke den eller ligge i fremtiden. | [src](../../../core/services/legacy_token_floor.py#L110) |
-| function | `lower_floor` | `(value, *, reason, actor)` | Eksplicit, revideret saenkning (``None`` fjerner graensen). Genaktiverer legacy-tokens mellem de to graenser. | [src](../../../core/services/legacy_token_floor.py#L123) |
+| function | `lower_floor` | `(value, *, expected_old, bekraeft, reason, actor)` | Eksplicit, revideret saenkning (``None`` fjerner graensen). Genaktiverer legacy-tokens mellem de to graenser. | [src](../../../core/services/legacy_token_floor.py#L123) |
+| function | `bekraeftelse` | `(old, new)` | Den noegagtige tekst der skal gives til ``lower_floor`` — vist af CLI'en sammen med konsekvensen. | [src](../../../core/services/legacy_token_floor.py#L140) |
 

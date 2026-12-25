@@ -58,7 +58,7 @@ def test_jit_token_giver_http_adgang_til_nexus_med_og_uden_pilot(m, pilot):
     from core.services import nexus_jit
     m.pilot(pilot)
     token = nexus_jit.mint('jarvis')
-    claims = verify_token(token)
+    claims = verify_token(token, allow_service_principal=True)
     assert claims['sub'] == 'jarvis' and claims['service_principal'] == 'jarvis' and 'canonical_generation' not in claims
     assert claims['role'] == 'owner' and 0 < claims['exp'] - claims['iat'] <= 900 and claims['jti']
     r = m.initialize(token)
@@ -74,7 +74,7 @@ def test_service_token_er_ikke_gyldigt_uden_for_nexus(m, pilot):
     for sti in ('/api/auth/whoami', '/chat/sessions', '/mcp', '/status'):
         r = m.get(token, sti)
         assert r.status_code == 401, (sti, r.status_code, r.text)
-        assert 'not permitted on this path' in r.json().get('error', ''), (sti, r.text)
+        assert 'not permitted here' in r.json().get('error', ''), (sti, r.text)
 
 
 def test_principal_tilbagekaldelse_giver_401_paa_naeste_kald_og_mint_stopper(m):
@@ -102,7 +102,7 @@ def test_jti_tilbagekaldelse_rammer_kun_det_ene_token(m):
     r = m.initialize(token)
     assert r.status_code == 401 and r.json()['error'] == 'token revoked'
     with pytest.raises(Exception):
-        verify_token(token)
+        verify_token(token, allow_service_principal=True)
 
 
 def _signed(m, **over):
@@ -173,3 +173,82 @@ def test_pilot_rollback_goer_et_udstedt_service_token_hverken_ugyldigt_eller_bre
     m.pilot(False)
     assert m.initialize(token).status_code == 200
     assert m.get(token, '/status').status_code == 401
+
+
+# ----------------------------------------------------------------- andre transportveje (deny-by-default)
+
+def test_verify_token_afviser_serviceformen_som_standard_og_slipper_den_kun_igennem_ved_opt_in(m):
+    from core.runtime.jarvisx_auth import AuthError, verify_token
+    from core.services import nexus_jit
+    m.pilot(True)
+    token = nexus_jit.mint('jarvis')
+    with pytest.raises(AuthError, match='not permitted here'):
+        verify_token(token)
+    assert verify_token(token, allow_service_principal=True)['service_principal'] == 'jarvis'
+
+
+def test_kun_to_kaldesteder_opter_ind_i_serviceformen():
+    import ast
+    from pathlib import Path
+    rod = Path(__file__).resolve().parents[1]
+    fundet = set()
+    for f in list((rod / 'apps').rglob('*.py')) + list((rod / 'core').rglob('*.py')):
+        if '__pycache__' in f.parts:
+            continue
+        for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
+            if isinstance(n, ast.keyword) and n.arg == 'allow_service_principal' and not (isinstance(n.value, ast.Constant) and n.value.value is False):
+                fundet.add(str(f.relative_to(rod)))
+    assert fundet == {'apps/api/jarvis_api/middleware/jarvisx_user_routing.py', 'apps/api/jarvis_api/nexus_surface.py'}
+
+
+@pytest.mark.parametrize('pilot', [False, True])
+def test_websocket_ruterne_afviser_serviceformen_men_slipper_et_almindeligt_stemplet_token_igennem(m, pilot):
+    from starlette.websockets import WebSocketDisconnect
+    from apps.api.jarvis_api.app import app
+    from core.runtime import ws_auth
+    from core.runtime.jarvisx_auth import issue_token
+    from core.services import nexus_jit
+    m.pilot(pilot)
+    sp = nexus_jit.mint('jarvis')
+    assert ws_auth.verificer(sp) is None
+    for sti in ('/ws', '/ws/browser', '/ws/desktop', '/api/jarvisx-bridge/ws'):
+        with TestClient(app) as c:
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect(sti, headers={'Authorization': 'Bearer ' + sp}) as ws:
+                    ws.receive_text()
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect(sti, subprotocols=['jarvis-bearer', sp]) as ws:
+                    ws.receive_text()
+
+
+def test_en_anden_http_rute_med_egen_verificering_afviser_serviceformen(m):
+    from core.services import nexus_jit
+    m.pilot(True)
+    token = nexus_jit.mint('jarvis')
+    for sti in ('/nexus-files/workspaces', '/nexusx', '/account/profile', '/chat/active-runs'):
+        r = m.get(token, sti)
+        assert r.status_code == 401, (sti, r.status_code)
+
+
+def test_paa_nexus_gaelder_mandat_og_vaerktoejsfladen_stadig(m):
+    from apps.api.jarvis_api import nexus_surface
+    from apps.api.jarvis_api.app import app
+    from core.services import nexus_collaboration as nx
+    from core.services import nexus_jit
+    m.pilot(True)
+    token = nexus_jit.mint('jarvis')
+    with TestClient(app, raise_server_exceptions=False) as c:
+        h = {**HEADERS, 'Authorization': 'Bearer ' + token}
+        init = c.post('/nexus/', content=BODY, headers=h)
+        assert init.status_code == 200
+        sid = init.headers['mcp-session-id']
+        h2 = {**h, 'mcp-session-id': sid}
+        c.post('/nexus/', content=json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}), headers=h2)
+        tl = c.post('/nexus/', content=json.dumps({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}), headers=h2)
+        navne = {t['name'] for t in _besked(tl)['result']['tools']}
+        assert navne == set(nexus_surface.NEXUS_TOOLS), navne ^ set(nexus_surface.NEXUS_TOOLS)
+        assert 'nexus_hand_over' not in navne and not any(n.startswith('jarvis_') for n in navne)
+        # mandatet gaelder stadig: en principal der ikke laengere er aktiv i registret mister adgangen midt i sessionen
+        nx.revoke_principal('jarvis', reason='test')
+        efter = c.post('/nexus/', content=json.dumps({'jsonrpc': '2.0', 'id': 3, 'method': 'tools/list'}), headers=h2)
+        assert efter.status_code == 401

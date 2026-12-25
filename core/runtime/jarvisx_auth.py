@@ -270,7 +270,7 @@ def issue_token(
     }
 
 
-def verify_token(token: str) -> dict[str, Any]:
+def verify_token(token: str, *, allow_service_principal: bool = False) -> dict[str, Any]:
     """Verify signature + expiry, return the parsed claims.
 
     Raises AuthError on any failure. Caller should treat any exception
@@ -300,6 +300,9 @@ def verify_token(token: str) -> dict[str, Any]:
     # Defensive — make sure required fields are usable
     if not claims.get("sub"):
         raise AuthError("token missing subject")
+    if 'service_principal' in claims and not allow_service_principal:
+        # Afvises som standard ALLE steder (WebSocket, bro, vedhaeftninger, ACK, ...); kun Nexus-vejen opt'er ind (se service_principal_token).
+        raise AuthError('service principal token not permitted here')
     if 'service_principal' in claims:
         # Husets interne principal har ingen users-raekke: registret er autoriteten (aktiv, ikke tilbagekaldt), og rollen
         # afgoeres HER, ikke af claimet. Se core/services/service_principal_token.py.

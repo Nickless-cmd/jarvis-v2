@@ -310,3 +310,50 @@ describe('transport (24/12-2026: «Illegal invocation»)', () => {
     expect(kald).toEqual(['render_failed'])
   })
 })
+
+
+describe('serialisering af interactive_ready efter rendered', () => {
+  const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+
+  it('sender interactive_ready først når rendered-svaret er kommet, i den rækkefølge', async () => {
+    let frigiv!: (r: Response) => void
+    const udfald: string[] = []
+    const send = vi.fn((_u: unknown, init?: RequestInit) => {
+      const o = JSON.parse(String(init?.body)).outcome as string
+      udfald.push(o)
+      return o === 'rendered' ? new Promise<Response>(res => { frigiv = res }) : Promise.resolve(new Response(null, { status: 204 }))
+    })
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    await Promise.resolve()
+    expect(udfald).toEqual(['rendered'])                               // opfølgningen venter på rendered-svaret
+    frigiv(new Response(null, { status: 204 }))
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('en tabt rendered-kvittering blokerer ikke opfølgningen for evigt, og lukning sender intet', async () => {
+    const udfald: string[] = []
+    const send = vi.fn((_u: unknown, init?: RequestInit) => {
+      const o = JSON.parse(String(init?.body)).outcome as string
+      udfald.push(o)
+      return o === 'rendered' ? Promise.reject(new Error('net')) : Promise.resolve(new Response(null, { status: 204 }))
+    })
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald).toEqual(['rendered', 'interactive_ready'])
+    const c2 = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c2.offer(offer)
+    c2.mounted(2, 5, 10, 'turn')
+    c2.interactive(2, 5, 10, 'turn')
+    c2.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald.filter(x => x === 'interactive_ready')).toHaveLength(1)    // c2 sendte ikke efter close
+  })
+})

@@ -43,6 +43,8 @@ export class RenderAckCoordinator {
   private readonly consumed = new Map<string, RenderOffer>()
   /** Blok-identitet → strømindeks. Den COMMITTEDE besked erstatter de levende blokke, men bevarer `blokId`; uden dette tabes attributionen ved commit. */
   private readonly blokke = new Map<string, number>()
+  /** `rendered`-POST'ens løfte pr. span, så `interactive_ready` kan sendes EFTER det (serialisering). */
+  private readonly renderedSvar = new Map<string, Promise<unknown>>()
   private version = 0
 
   constructor(private readonly baseUrl: string, private readonly token: string,
@@ -167,11 +169,18 @@ export class RenderAckCoordinator {
       this.sendFailure(offer.nonce)
       return
     }
+    const span2 = span
+    const kor = (): ReturnType<typeof fetch> => this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
+    })
     try {
-      void this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
-        body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
-      }).catch(() => { /* loss is unknown; never infer render failure */ })
+      // Serveren kræver `rendered` FØR `interactive_ready`: opfølgningen sendes først når `rendered`-svaret er kommet (uanset status), ikke samtidig.
+      const foer = outcome === 'interactive_ready' ? this.renderedSvar.get(span2) : undefined
+      const afsendt = foer ? foer.then(() => (this.live ? kor() : Promise.resolve(new Response(null, { status: 204 })))) : kor()
+      const svar = afsendt.catch(() => { /* loss is unknown; never infer render failure */ })
+      if (outcome === 'rendered') this.renderedSvar.set(span2, svar)
+      void svar
     } catch { /* loss is unknown */ }
     if (outcome === 'rendered') {
       this.rendered.add(span)
@@ -264,6 +273,7 @@ export class RenderAckCoordinator {
     for (const failure of this.failures.values()) if (failure.timer !== undefined) clearTimeout(failure.timer)
     this.failures.clear()
     this.pending.length = 0
+    this.renderedSvar.clear()
     this.listeners.clear()
   }
 }

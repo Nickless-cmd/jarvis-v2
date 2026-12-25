@@ -38,9 +38,11 @@ def test_støjfri_score_udelader_konstanter():
     ax = {"semantics": 0.0, "relations": 0.0, "obligation": 0.0,
           "recency": 1.0, "provenance": 1.0}
     assert es._score_støjfri(ax, cr) == 0.0
-    assert cr._weighted(ax) > 0.2  # standard-scoren bærer konstantgulvet
+    # Betinget støtte: recency/provenance bærer kun når semantikken selv bærer.
+    assert cr._weighted(ax) == 0.0
     ax2 = dict(ax, semantics=0.5)
     assert es._score_støjfri(ax2, cr) > 0.0
+    assert cr._weighted(ax2) > 0.0
 
 
 def test_sekventiel_har_fejlpropagering_og_abstention(monkeypatch, tmp_path):
@@ -102,7 +104,8 @@ def test_begge_corpora_evalueres(monkeypatch, tmp_path):
     ho = ev._load_corpus(es.HOLDOUT)
     assert len(ho["messages"]) == 44
     data, ref_to_thread = ec._prepare(ho)
-    r = es.kør_sekventiel(data, ref_to_thread, score_mode="støjfri", sem_floor=0.25)
+    # Målene måles på den gældende scoringsmodel (betingede recency/provenance).
+    r = es.kør_sekventiel(data, ref_to_thread)
     assert r["P"] >= 0.60 and r["R"] >= 0.90 and r["F1"] >= 0.72
 
 

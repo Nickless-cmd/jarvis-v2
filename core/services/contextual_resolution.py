@@ -72,6 +72,13 @@ MAX_CANDIDATES = 6
 ABSTAIN_THRESHOLD = 0.22
 UNCERTAIN_MARGIN = 0.08
 
+# Recency og provenance er BETINGEDE støttesignaler, ikke et konstant gulv.
+# Maalt 25/12-2026 paa begge corpora: ved lav semantik (<0.25) har falske
+# kandidater HOEJERE recency (0.71) end korrekte (0.51); ved hoej semantik
+# (>=0.5) er forskellen vaek (0.86 vs 0.82), og provenance er konstant 1.0 for
+# alle 1365 kandidater. De maa derfor kun baere naar semantikken selv baerer.
+SEMANTIC_SUPPORT_FLOOR = 0.25
+
 
 @dataclass
 class Candidate:
@@ -135,9 +142,12 @@ def set_contextual_resolution_enabled(enabled: bool) -> None:
 
 def _weighted(axes: dict[str, float]) -> float:
     total = sum(AXIS_WEIGHTS.values()) or 1.0
+    sem = max(0.0, min(1.0, float(axes.get("semantics", 0.0))))
+    betinget = sem >= SEMANTIC_SUPPORT_FLOOR
     return sum(
         AXIS_WEIGHTS.get(k, 0.0) * max(0.0, min(1.0, float(v)))
         for k, v in axes.items()
+        if betinget or k not in ("recency", "provenance")
     ) / total
 
 
@@ -257,12 +267,11 @@ def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
             "recency": _recency_from_ts(
                 str(t.get("last_pickup_at") or t.get("created_at") or ""), now
             ),
-            # En tråd er ikke en forpligtelse for enhver besked. Maalt 24/12-2026:
-            # med obligation=0.4 for alle 9 tråde scorede enhver ny henvendelse
-            # 0.33 (recency≈1.0) og abstenérede aldrig — «har du set vejret»
-            # fik fire tråde. Forpligtelsen gælder kun naar traaden deler
-            # semantik med beskeden.
-            "obligation": 0.4 if semantics > 0.0 else 0.0,
+            # Obligation er adskilt fra relevans: en erklaeret traad er
+            # relevans, ikke en forpligtelse. Ét faelles ord maa ikke i sig
+            # selv etablere en forpligtelse — den slags signal hoerer til de
+            # aabne forpligtelser (kind «forpligtelse»), ikke til traaden.
+            "obligation": 0.0,
             "provenance": _provenance(ref),
         }
         out.append(

@@ -32,20 +32,25 @@ def _gc(now: float) -> None:
 
 
 def create_pairing(user_id: str, role: str = "member", *, now: float | None = None,
-                   canonical_generation: int | None = None) -> dict:
-    """Opret en pairing-kode for en (autentificeret) bruger. Returnerer {code, expires_in}."""
+                   canonical_generation: int | None = None, principal: str | None = None) -> dict:
+    """Opret en pairing-kode for en (autentificeret) bruger. Returnerer {code, expires_in}.
+
+    To identiteter, bevidst adskilt (trin 1.3, 25/12-2026): ``user_id`` er ENHEDS-ejeren — kontekst-id'et som ``enheder``-rækkerne og alle opslag
+    (`maa_bruge_kode`, enhedslisten, push) er nøglet på — mens ``principal`` er tokenets EGEN ``sub``, som telefonens token udstedes for (og som
+    ``canonical_generation`` hører til). For en legacy-owner er de ens (L); for en K-token er ``user_id`` L og ``principal`` K. Uden ``principal`` = ``user_id``."""
     t = now if now is not None else time.time()
     _gc(t)
     if not user_id:
         return {"status": "error", "error": "no_user"}
+    principal = str(principal or user_id).strip()
     if canonical_generation is not None:
         try:
             from core.services.canonical_token_authority import require_generation
-            require_generation(user_id, canonical_generation)
+            require_generation(principal, canonical_generation)
         except Exception:
             return {"status": "error", "error": "no_user"}
     code = secrets.token_urlsafe(9)  # kort nok til QR, lang nok mod gæt
-    _CODES[code] = {"user_id": user_id, "role": role or "member", "exp": t + _TTL}
+    _CODES[code] = {"user_id": user_id, "principal": principal, "role": role or "member", "exp": t + _TTL}
     if canonical_generation is not None:
         _CODES[code]['canonical_generation'] = canonical_generation
     return {"status": "ok", "code": code, "expires_in": int(_TTL)}
@@ -68,14 +73,15 @@ def redeem(code: str, *, navn: str = "", platform: str = "", now: float | None =
     from core.runtime.db_devices import registrer_telefon
     from core.runtime.jarvisx_auth import issue_token
     generation = rec.get('canonical_generation')
+    principal = str(rec.get("principal") or rec["user_id"])          # tokenets egen sub (L for legacy, K for en kanonisk token)
     if generation is not None:
         try:
             from core.services.canonical_token_authority import require_generation
-            require_generation(rec['user_id'], generation)
+            require_generation(principal, generation)
         except Exception:
             return None
-    enhed = registrer_telefon(rec["user_id"], navn=navn, platform=platform)
-    args = {"user_id": rec["user_id"], "role": rec.get("role", "member"),
+    enhed = registrer_telefon(rec["user_id"], navn=navn, platform=platform)      # ENHEDS-ejer = kontekst-id, ikke principal
+    args = {"user_id": principal, "role": rec.get("role", "member"),
             "extra_claims": {"jti": uuid.uuid4().hex, "enhed": enhed["id"]}}
     if generation is not None:
         args['canonical_generation'] = generation
@@ -84,7 +90,7 @@ def redeem(code: str, *, navn: str = "", platform: str = "", now: float | None =
     except ValueError:
         return None
     _REDEEMED[code] = {"at": t, "user_id": rec["user_id"], "navn": enhed["navn"]}
-    return {"status": "ok", "token": tok["token"], "user_id": rec["user_id"],
+    return {"status": "ok", "token": tok["token"], "user_id": principal,
             "role": rec.get("role", "member"), "enhed": enhed["id"]}
 
 

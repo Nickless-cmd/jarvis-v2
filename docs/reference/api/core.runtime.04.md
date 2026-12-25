@@ -198,7 +198,7 @@ _Refresh-token-rotation (spec §22.6)._
 | function | `verify_refresh_token` | `(token)` | Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None. | [src](../../../core/runtime/refresh_tokens.py#L115) |
 | function | `_deactivate` | `(h)` | — | [src](../../../core/runtime/refresh_tokens.py#L121) |
 | function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L132) |
-| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L167) |
+| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L168) |
 
 ## `core/runtime/revision_guard.py`
 _Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._

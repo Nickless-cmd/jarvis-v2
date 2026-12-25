@@ -26,6 +26,8 @@ TILLADT = {
     ('apps/api/jarvis_api/middleware/jarvisx_user_routing.py', 'jarvisx_user_routing_middleware'): (PROTOKOL, 'opløser sub til konto/arbejdsrum og binder kontekst-id (L) — roden til identitetsbindingen'),
     ('apps/api/jarvis_api/middleware/security_headers.py', '_authenticated_subject'): (PROTOKOL, 'afgør kun om kaldet er autentificeret (headers/audit)'),
     ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'): (UDESTAAENDE, 'Nexus-principalen er rå sub; alias-bevidsthed ikke verificeret (plan §3B.5)'),
+    ('apps/api/jarvis_api/routes/auth.py', 'pair_create'): (PROTOKOL, 'telefonens token udstedes for tokenets EGEN sub (samme_identitet mod kontekst-id); enheds-ejeren forbliver kontekst-id (trin 1.3)'),
+    ('apps/api/jarvis_api/routes/auth_enheder.py', '_token_med_app_id'): (PROTOKOL, 'tokenet med app_id udstedes for kalderens EGEN sub (samme_identitet mod kontekst-id); jti bogføres på samme id (trin 1.3)'),
     ('apps/api/jarvis_api/routes/jarvisx_authtokens.py', 'whoami_token'): (PROTOKOL, 'rapporterer tokenets subject tilbage til klienten; broen opløser det nu kanonisk'),
     ('apps/api/jarvis_api/routes/jarvisx_bridge.py', 'jarvisx_bridge_ws'): (PROTOKOL, 'registreringsidentitet; sammenlignes med samme_identitet og nøgles kanonisk af registret (trin 1.1)'),
     ('apps/api/jarvis_api/routes/jarvisx_processes.py', 'operator_wakeup_fired'): (PROTOKOL, 'get_user_row(sub) kræver en aktiv owner-RÆKKE: en K-token virker, en legacy-token afvises (ønsket)'),

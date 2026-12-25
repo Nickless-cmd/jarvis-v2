@@ -147,7 +147,8 @@ def rotate_refresh_token(token: str, *, app_id: str = "") -> dict:
     role = "member"
     try:
         from core.identity.users import find_user_by_discord_id
-        u = find_user_by_discord_id(uid)
+        from core.services.bridge_identity import kontekst_id
+        u = find_user_by_discord_id(kontekst_id(uid))        # en kanonisk principal (K) opløses til kontoens eksterne id; ellers ville ejeren blive «member»
         if u is not None and getattr(u, "role", "") in {"owner", "member", "guest"}:
             role = u.role
     except Exception:
@@ -169,10 +170,15 @@ def revoke_all(user_id: str) -> int:
     antal deaktiverede."""
     uid = str(user_id or "").strip()
     get, _ = _kv()
-    try:
-        hashes = json.loads(get(_USER_INDEX_PREFIX + uid, "[]") or "[]")
-    except Exception:
-        hashes = []
+    # Alle id-former for samme ejer (rå, kanonisk, kontekst): en tilbagekaldelse må ikke overse tokens der er indekseret under den anden form.
+    from core.services.bridge_identity import bro_noegle, kontekst_id
+    former = list(dict.fromkeys(x for x in (uid, bro_noegle(uid), kontekst_id(uid)) if x))
+    hashes: list[str] = []
+    for f in former:
+        try:
+            hashes.extend(h for h in json.loads(get(_USER_INDEX_PREFIX + f, "[]") or "[]") if h not in hashes)
+        except Exception:  # et ulæseligt indeks for én id-form må ikke stoppe tilbagekaldelsen af de øvrige former
+            continue
     n = 0
     for h in hashes:
         _deactivate(h)

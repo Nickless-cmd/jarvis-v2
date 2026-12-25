@@ -41,6 +41,8 @@ export class RenderAckCoordinator {
   private readonly rendered = new Set<string>()
   /** Det forbrugte tilbud pr. span, så `interactive_ready` kan følge op på samme nonce. */
   private readonly consumed = new Map<string, RenderOffer>()
+  /** Blok-identitet → strømindeks. Den COMMITTEDE besked erstatter de levende blokke, men bevarer `blokId`; uden dette tabes attributionen ved commit. */
+  private readonly blokke = new Map<string, number>()
   private version = 0
 
   constructor(private readonly baseUrl: string, private readonly token: string,
@@ -55,6 +57,20 @@ export class RenderAckCoordinator {
   snapshot = (): number => this.version
   unavailableFor(blockIndex: number, start: number, end: number, turn: string): boolean {
     return turn === this.turn && this.unavailable.has(`${blockIndex}:${start}:${end}`)
+  }
+
+  /** Kaldes fra strømmen når en tekstblok åbnes: knytter serverens `blok_id` til det strømindeks tilbuddets `block_index` refererer til. */
+  noteBlock(streamIndex: number, blokId: unknown): void {
+    if (!this.live || typeof blokId !== 'string' || !blokId || blokId.length > 200 || !Number.isSafeInteger(streamIndex) || streamIndex < 0) return
+    if (this.blokke.size >= 256 && !this.blokke.has(blokId)) return
+    this.blokke.set(blokId, streamIndex)
+  }
+
+  /** Attribution for en committet blok med kendt `blokId` (ellers undefined). Tilbuddet matcher stadig på blok/start/slut og surface-tekstens position. */
+  attribution(blokId: string | undefined): { ackTurn: string; streamIndex: number } | undefined {
+    if (!this.live || !this.turn || !blokId) return undefined
+    const i = this.blokke.get(blokId)
+    return i === undefined ? undefined : { ackTurn: this.turn, streamIndex: i }
   }
 
   offer(input: unknown): void {

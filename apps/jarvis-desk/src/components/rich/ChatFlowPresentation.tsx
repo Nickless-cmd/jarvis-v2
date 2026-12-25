@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { RenderAckContext } from '../../lib/renderAckContext'
 import type { ApiConfig } from '../../lib/api'
 import { deriveChatFlow } from '../../lib/chatFlowModel'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -101,7 +102,7 @@ function udenPladsMarkoer(text: string): string {
 const SENT_SVAR_MIN_PX = 48
 
 export function ChatFlowPresentation({
-  blocks,
+  blocks: blocksIn,
   density,
   streaming,
   status,
@@ -126,6 +127,16 @@ export function ChatFlowPresentation({
   onAnswerPaced,
   rateRef,
 }: ChatFlowPresentationProps) {
+  // Den COMMITTEDE besked erstatter de levende blokke og mister `ackTurn`/`streamIndex`, men bevarer serverens `blokId`: gendan attributionen ud fra
+  // koordinatorens blok-register, så en flade der først præsenteres EFTER message_stop stadig kan kvitteres (målt 25/12-2026).
+  const ackKoordinator = useContext(RenderAckContext)
+  const blocks = useMemo(() => (ackKoordinator
+    ? blocksIn.map((b) => {
+        if (b.type !== 'text' || b.ackTurn || !b.blokId) return b
+        const a = ackKoordinator.attribution(b.blokId)
+        return a ? { ...b, ackTurn: a.ackTurn, streamIndex: a.streamIndex } : b
+      })
+    : blocksIn), [blocksIn, ackKoordinator])
   const deferredTurn = useMemo(() => (
     config && sessionId && beskedId
       ? {

@@ -259,3 +259,19 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
     expect(c.status(2, 5, 10, 'andet-turn')).toBe('ukendt')
   })
 })
+
+
+describe('blok-register (attribution til den committede besked)', () => {
+  it('kun egen tur, levende koordinator og gyldigt blokId giver attribution; registeret er begrænset', () => {
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', vi.fn(), () => 0, 'turn')
+    c.noteBlock(3, 'blk_a'); c.noteBlock(-1, 'blk_neg'); c.noteBlock(1.5, 'blk_frac'); c.noteBlock(2, '')
+    expect(c.attribution('blk_a')).toEqual({ ackTurn: 'turn', streamIndex: 3 })
+    expect(c.attribution('blk_neg')).toBeUndefined()
+    expect(c.attribution('blk_frac')).toBeUndefined()
+    expect(c.attribution(undefined)).toBeUndefined()
+    for (let i = 0; i < 300; i++) c.noteBlock(i, `blk_${i}`)
+    expect(c.attribution('blk_299')).toBeUndefined()                     // loftet på 256 holder
+    c.close()
+    expect(c.attribution('blk_a')).toBeUndefined()
+  })
+})

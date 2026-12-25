@@ -599,6 +599,7 @@ export function StreamProvider({
         ...(ack ? { onRenderOffer: (offer: unknown) => { if (koerslenErAktuel()) ack.offer(offer) } } : {}),
         onEvent: (e: StreamEvent) => {
           if (!koerslenErAktuel()) return
+          if (ack && e.type === 'content_block_start' && e.content_block.type === 'text') ack.noteBlock(e.index, e.content_block.blok_id)
           if (e.type === 'system_event' && e.kind === 'routine_pause_available' && !pauseHistoryRequested) {
             const payload = (e.payload || {}) as Record<string, unknown>
             const current = sessionContextRef.current

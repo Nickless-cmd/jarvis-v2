@@ -496,10 +496,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
     parser.add_argument("--json", dest="json_out", default="")
+    parser.add_argument("--corpus", default="")
     args = parser.parse_args(argv)
 
     _setup(args.db)
-    corpus = ev._load_corpus()
+    corpus = ev._load_corpus(args.corpus or None)
     data, ref_to_thread = _prepare(corpus)
 
     result = {

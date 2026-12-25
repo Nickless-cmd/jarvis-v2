@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/konsolider_beslutninger.py`
+_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
+
 ## `scripts/koordinering_maaling.py`
 _Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
 
@@ -395,13 +402,4 @@ _Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel før
 | function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
 | function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
 | function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
-
-## `scripts/nudge_well_cleanup.py`
-_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
-| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
 

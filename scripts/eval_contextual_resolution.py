@@ -104,8 +104,9 @@ def resolve_db_path(explicit: str | None = None) -> Path:
     return resolved
 
 
-def _load_corpus() -> dict:
-    return json.loads(CORPUS.read_text(encoding="utf-8"))
+def _load_corpus(path: str | Path | None = None) -> dict:
+    p = Path(path) if path else CORPUS
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 def _thread_titles(corpus: dict) -> dict[str, str]:
@@ -335,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
     parser.add_argument("--json", dest="json_out", default="")
+    parser.add_argument("--corpus", default="")
     args = parser.parse_args(argv)
 
     db_path = resolve_db_path(args.db)
@@ -378,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
 
     policy.require_private_scope = lambda session_id="": EVAL_OWNER  # type: ignore[assignment]
 
-    corpus = _load_corpus()
+    corpus = _load_corpus(args.corpus or None)
     result = evaluate(corpus)
 
     summary = {k: v for k, v in result.items() if k != "per_message"}

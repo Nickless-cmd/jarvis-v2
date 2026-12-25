@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/smoke_reverify.py`
+_Offline genverifikation af en gemt smoke-kørsel — ingen modelkald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `genverificer` | `(arm, data, *, out_name=…)` | — | [src](../../../scripts/smoke_reverify.py#L32) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_reverify.py#L84) |
+
 ## `scripts/smoke_setup.py`
 _Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
 

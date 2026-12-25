@@ -10,15 +10,15 @@ _Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 | function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
 | function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L87) |
 | function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L91) |
-| function | `_load_corpus` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L107) |
-| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L111) |
-| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L119) |
-| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L123) |
-| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L127) |
-| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L239) |
-| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L256) |
-| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L261) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L334) |
+| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L107) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L112) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L120) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L124) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L128) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L240) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L257) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L262) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L335) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
@@ -46,6 +46,21 @@ _Afgrænset credential-binding for den hermetiske evaluering — kun DeepSeek._
 | method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L117) |
 | method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L141) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L259) |
+
+## `scripts/eval_relational_signals.py`
+_Individuel måling af relationelle signaler for Contextual Resolution (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tokens` | `(text)` | — | [src](../../../scripts/eval_relational_signals.py#L63) |
+| function | `_stam` | `(t)` | — | [src](../../../scripts/eval_relational_signals.py#L67) |
+| function | `_entiteter` | `(text)` | — | [src](../../../scripts/eval_relational_signals.py#L75) |
+| function | `_tråd_tekst` | `(t)` | — | [src](../../../scripts/eval_relational_signals.py#L93) |
+| function | `signal_rows` | `(data, corpus)` | — | [src](../../../scripts/eval_relational_signals.py#L97) |
+| function | `_mål` | `(rows, miss, want_total, navn, fn)` | — | [src](../../../scripts/eval_relational_signals.py#L137) |
+| function | `_miss` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_relational_signals.py#L158) |
+| function | `måling` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_relational_signals.py#L175) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_relational_signals.py#L203) |
 
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._
@@ -465,11 +480,4 @@ _jarvis_bare practice runner — stripped-bare interlanguage expression generato
 | function | `_run_once` | `()` | Run a single tick and print result. Used by --once. | [src](../../../scripts/jarvis_bare_practice_runner.py#L222) |
 | function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
 | function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
-
-## `scripts/konsolider_beslutninger.py`
-_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
 

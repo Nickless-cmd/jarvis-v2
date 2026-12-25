@@ -92,6 +92,7 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
     p.add_argument("--json", dest="json_out", default="")
+    p.add_argument("--corpus", default="")
     args = p.parse_args()
 
     db_path = ev.resolve_db_path(args.db)
@@ -112,7 +113,7 @@ def main() -> int:
     from core.services import scoped_recall_policy as policy
     policy.require_private_scope = lambda session_id="": ev.EVAL_OWNER  # syntetisk principal
 
-    corpus = ev._load_corpus()
+    corpus = ev._load_corpus(args.corpus or None)
     ref_to_thread = ev._seed_sources(corpus)
     from core.services import contextual_resolution as cr
 

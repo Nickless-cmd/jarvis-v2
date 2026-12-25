@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/nudge_well_cleanup.py`
+_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
+| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
+
 ## `scripts/ollama_daekning.py`
 _Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
 
@@ -497,12 +506,4 @@ _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
 | function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L311) |
 | function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L341) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L742) |
-
-## `scripts/smoke_reverify.py`
-_Offline genverifikation af en gemt smoke-kørsel — ingen modelkald._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `genverificer` | `(arm, data, *, out_name=…)` | — | [src](../../../scripts/smoke_reverify.py#L32) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_reverify.py#L84) |
 

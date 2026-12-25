@@ -47,8 +47,13 @@ def capture_owner_authority() -> tuple[RoutinePrincipal, InboxScope]:
     from core.services.routine_identity import resolve_principal
     from core.tools.tool_scoping import current_tool_scope
 
+    from core.services.bridge_identity import samme_identitet
+
     subject = current_verified_principal()
-    if not subject or subject != current_user_id():
+    # Den verificerede principal er tokenets `sub` (K for en kanonisk token), mens konteksten bærer kontekst-id'et (L for en ejer med eksternt id): samme ejer, to former.
+    # Strengt: kun præcis lighed eller samme AKTIVE kanoniske konto; ukendt/tvetydigt er aldrig «samme». `actor.canonical_user_id != subject` nedenfor kræver
+    # stadig at selve tokenet er kanonisk.
+    if not subject or not samme_identitet(subject, current_user_id()):
         raise RoutineForbidden("verified owner principal required")
     mode = current_tool_scope()
     if mode not in {"chat", "code"}:
@@ -207,8 +212,10 @@ def verify_in_transaction(
     from core.services.attachment_authorization import current_verified_principal
 
     require_guard_token(guard)
-    if (current_verified_principal() != guard.owner_user_id
-            or current_user_id() != guard.owner_user_id
+    from core.services.bridge_identity import samme_identitet
+
+    if (not samme_identitet(current_verified_principal(), guard.owner_user_id)
+            or not samme_identitet(current_user_id(), guard.owner_user_id)
             or current_role() != guard.required_role):
         raise RoutineForbidden("live routine mutation authority changed")
     user = conn.execute(

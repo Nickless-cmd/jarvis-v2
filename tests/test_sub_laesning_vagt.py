@@ -36,7 +36,7 @@ TILLADT = {
     ('apps/api/jarvis_api/routes/voice_live.py', 'aabn_samtale'): (PROTOKOL, 'agent-billetten skal bære kalderens EGEN sub og generation (ingen omskrivning/hævning); ikke en data-nøgle — kontekst bindes af middlewaren (trin 1.2)'),
     ('core/runtime/jarvisx_auth.py', 'verify_token'): (PROTOKOL, 'tjekker præfikset «external:» for jti-kravet'),
     ('core/runtime/token_renewal.py', 'renew'): (PROTOKOL, 'fornyelse; sub valideres straks mod generationen (validate_claim)'),
-    ('core/services/attachment_authorization.py', 'current_verified_principal'): (UDESTAAENDE, 'returnerer rå sub som principal; skal sammenlignes kanonisk hos kalderen (plan §3B.6)'),
+    ('core/services/attachment_authorization.py', 'current_verified_principal'): (PROTOKOL, 'returnerer den VERIFICEREDE sub (jti + frisk tilbagekaldelsesliste); ejerskab afgøres af require_session_owner (resolve_canonical_identity) og rutine-sammenligninger bruger samme_identitet; de øvrige != sammenligner kilder med samme token (trin 3a)'),
     ('core/services/flade_ack_authority.py', '_record_scoped_inner'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
     ('core/services/flade_late_followup.py', 'deliver'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
     ('core/services/flade_late_positive.py', 'record'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
@@ -120,11 +120,10 @@ def test_hver_noegle_brug_af_claims_sub_er_kendt_og_begrundet():
     assert not forældede, f'poster i TILLADT findes ikke længere (ryd op): {forældede}'
 
 
-def test_de_udestaaende_raa_noegle_forbrugere_er_synlige_og_afgraensede():
+def test_der_er_ingen_udestaaende_raa_noegle_forbrugere_tilbage():
+    """Alle kendte rå `sub`-forbrugere er enten legitim protokol (med begrundelse) eller gjort kanoniske (trin 1.1–1.4 og 3a). En NY udestående post kræver en bevidst ændring her."""
     udestaaende = sorted(k for k, (art, _) in TILLADT.items() if art == UDESTAAENDE)
-    assert udestaaende == [
-        ('core/services/attachment_authorization.py', 'current_verified_principal'),
-    ]
+    assert udestaaende == []
     assert all(begrundelse for _, begrundelse in TILLADT.values())
 
 

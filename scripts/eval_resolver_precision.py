@@ -5,11 +5,22 @@ Rapporterer på tre niveauer — kandidater (alle kilder, før valg), valgte
 (Resolution.candidates) og injicerede (det format_resolution faktisk sender
 ind i prompten) — og med to enheder:
 
-- relationel enhed (besked→tråd): precision = valgte forventede relationer /
-  alle valgte relationer; recall = valgte forventede relationer / alle
-  forventede relationer.
+- relationel enhed (besked→tråd, micro): precision = unikke valgte forventede
+  relationer / alle unikke valgte relationer; recall = unikke valgte forventede
+  relationer / alle forventede relationer.
 - ref-enhed (kandidat-ref): precision = korrekte refs / valgte refs. 44,3 % er
   bevaret som baseline for selektivitet.
+
+De to precisionstal er IKKE i modstrid — de måler forskellige enheder. Målt
+25/12-2026 på det frosne corpus: ref-enhed 109/258 = 42,25 %,
+relationel enhed 70/203 = 34,48 %, macro pr. besked 47,08 %. 258 refs dækker
+203 unikke (besked→tråd)-par; ref-enheden vægter par med mange refs tungere
+(fx T1 med 41 refs). Recall er kun meningsfuld på relationel enhed — 109
+korrekte refs mod 74 forventede relationer ville give >100 %.
+
+Tokenvolumen måles som ``len(titel + tekst) // 4`` pr. kandidat: kandidater
+(alle, før valg), valgte (``Resolution.candidates``) og den injicerede
+``format_resolution``-blok (tegn // 4, inkl. header).
 
 Suppleret med beskedbaseret hit-rate og abstention.
 
@@ -125,6 +136,14 @@ def main() -> int:
         kand_niv = _niveau(kand_refs, ref_to_thread, wanted)
         inj_niv = _niveau(inj_refs, ref_to_thread, wanted)
 
+        tok_valgte = sum(
+            max(1, len(f"{c.title} {c.text}".strip()) // 4)
+            for c in (res.candidates or [])
+        )
+        tok_kand = sum(
+            max(1, len(f"{c.title} {c.text}".strip()) // 4) for c in kandidater
+        )
+
         rows.append({
             "id": m.get("id"),
             "abstain": bool(res.abstain),
@@ -136,6 +155,9 @@ def main() -> int:
             "kandidater": kand_niv,
             "valgte": valgt_niv,
             "injicerede": inj_niv,
+            "tokens_valgte": tok_valgte,
+            "tokens_kandidater": tok_kand,
+            "tokens_blok": len(blok) // 4,
         })
 
     # Ref-enhed (bevaret baseline)
@@ -178,6 +200,27 @@ def main() -> int:
         "relationer_forventede": rel_forventede,
         "relation_precision": round(rel_korrekt / rel_valgte, 4) if rel_valgte else None,
         "relation_recall": round(rel_korrekt / rel_forventede, 4) if rel_forventede else None,
+        "relation_precision_macro": (
+            round(
+                sum(
+                    len(set(r["valgte"]["relationer_valgte"]) & set(r["wanted"]))
+                    / len(r["valgte"]["relationer_valgte"])
+                    for r in rows
+                    if r["valgte"]["relationer_valgte"]
+                )
+                / sum(1 for r in rows if r["valgte"]["relationer_valgte"]),
+                4,
+            )
+            if any(r["valgte"]["relationer_valgte"] for r in rows)
+            else None
+        ),
+        "tokenvolumen": {
+            "kandidater_est": sum(r["tokens_kandidater"] for r in rows),
+            "valgte_est": sum(r["tokens_valgte"] for r in rows),
+            "injiceret_blok_est": sum(r["tokens_blok"] for r in rows),
+            "kandidat_refs": sum(r["kandidater"]["refs"] for r in rows),
+            "valgte_refs": total_refs,
+        },
         # beskedbaseret hit-rate
         "retrieval_total": retrieval_total,
         "retrieval_hits": retrieval_hits,

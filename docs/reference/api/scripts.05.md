@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/smoke_setup.py`
+_Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_setup.py#L27) |
+
 ## `scripts/smoke_test_startup.py`
 _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 

@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/ollama_daekning.py`
+_Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_api_key` | `()` | — | [src](../../../scripts/ollama_daekning.py#L45) |
+| function | `_range_for` | `(hours)` | Ollama accepterer KUN ``24h``, ``7d`` og ``30d`` (målt 24/11-2026). | [src](../../../scripts/ollama_daekning.py#L53) |
+| function | `hent_ollama` | `(hours)` | Ollamas eget forbrug, pr. time. | [src](../../../scripts/ollama_daekning.py#L67) |
+| function | `hent_vores` | `(since)` | Vores ``costs``-rækker for ollama, grupperet på time (UTC). | [src](../../../scripts/ollama_daekning.py#L80) |
+| function | `_pct` | `(a, b)` | — | [src](../../../scripts/ollama_daekning.py#L105) |
+| function | `main` | `()` | — | [src](../../../scripts/ollama_daekning.py#L111) |
+
 ## `scripts/peer_models.py`
 _Peer model adapters for interlanguage validation experiment._
 
@@ -493,11 +505,4 @@ _Offline genverifikation af en gemt smoke-kørsel — ingen modelkald._
 |---|---|---|---|---|
 | function | `genverificer` | `(arm, data, *, out_name=…)` | — | [src](../../../scripts/smoke_reverify.py#L32) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_reverify.py#L84) |
-
-## `scripts/smoke_setup.py`
-_Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_setup.py#L27) |
 

@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/koordinering_maaling.py`
+_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
+| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
+| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
+| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
+| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
+| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
+| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
+
 ## `scripts/krypter_medlems_chat.py`
 _Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
 
@@ -390,16 +404,4 @@ _Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
 | function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
 | function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
 | function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
-
-## `scripts/ollama_daekning.py`
-_Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_api_key` | `()` | — | [src](../../../scripts/ollama_daekning.py#L45) |
-| function | `_range_for` | `(hours)` | Ollama accepterer KUN ``24h``, ``7d`` og ``30d`` (målt 24/11-2026). | [src](../../../scripts/ollama_daekning.py#L53) |
-| function | `hent_ollama` | `(hours)` | Ollamas eget forbrug, pr. time. | [src](../../../scripts/ollama_daekning.py#L67) |
-| function | `hent_vores` | `(since)` | Vores ``costs``-rækker for ollama, grupperet på time (UTC). | [src](../../../scripts/ollama_daekning.py#L80) |
-| function | `_pct` | `(a, b)` | — | [src](../../../scripts/ollama_daekning.py#L105) |
-| function | `main` | `()` | — | [src](../../../scripts/ollama_daekning.py#L111) |
 

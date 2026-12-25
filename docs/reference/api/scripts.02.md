@@ -54,15 +54,37 @@ _Offline deterministic smoke evaluation for research routing and gates._
 |---|---|---|---|---|
 | function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
 
+## `scripts/eval_resolver_calibration.py`
+_Kalibrerings- og fejlanalyse for Contextual Resolution (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_setup` | `(db_path_arg=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L47) |
+| function | `_intention` | `(msg)` | — | [src](../../../scripts/eval_resolver_calibration.py#L79) |
+| function | `_prepare` | `(corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L92) |
+| function | `_info` | `(c, ref_to_thread, wanted, thread_refs)` | — | [src](../../../scripts/eval_resolver_calibration.py#L125) |
+| function | `_bucket_sem` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L138) |
+| function | `_bucket_obl` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L150) |
+| function | `_bucket_rec` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L160) |
+| function | `_fp_niveau` | `(items)` | — | [src](../../../scripts/eval_resolver_calibration.py#L170) |
+| function | `fp_analyse` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L190) |
+| function | `_enheder` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L246) |
+| function | `_idf_map` | `(docs, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L313) |
+| function | `_idf_coverage` | `(query, text, idf, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L322) |
+| function | `_evaluate` | `(data, ref_to_thread, *, score_fn=…, threshold=…, sem_floor=…, relations_floor=…, kind_floor=…, max_c=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L332) |
+| function | `kalibrering` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L400) |
+| function | `intern_robusthedskontrol` | `(data, ref_to_thread)` | Lige/ulige seq-halvdele — samme samtaler og relationer, blot delt i to. | [src](../../../scripts/eval_resolver_calibration.py#L479) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L495) |
+
 ## `scripts/eval_resolver_precision.py`
 _Præcision, recall, falske relationer og korrekt abstention for resolveren._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_dedupe` | `(cands)` | — | [src](../../../scripts/eval_resolver_precision.py#L36) |
-| function | `_alle_kandidater` | `(cr, content, session_id, now)` | Alle kandidater fra de fire kilder — FØR valg/abstention. | [src](../../../scripts/eval_resolver_precision.py#L48) |
-| function | `_niveau` | `(refs, ref_to_thread, wanted)` | — | [src](../../../scripts/eval_resolver_precision.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/eval_resolver_precision.py#L80) |
+| function | `_dedupe` | `(cands)` | — | [src](../../../scripts/eval_resolver_precision.py#L47) |
+| function | `_alle_kandidater` | `(cr, content, session_id, now)` | Alle kandidater fra de fire kilder — FØR valg/abstention. | [src](../../../scripts/eval_resolver_precision.py#L59) |
+| function | `_niveau` | `(refs, ref_to_thread, wanted)` | — | [src](../../../scripts/eval_resolver_precision.py#L75) |
+| function | `main` | `()` | — | [src](../../../scripts/eval_resolver_precision.py#L91) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._
@@ -450,18 +472,4 @@ _Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
-
-## `scripts/koordinering_maaling.py`
-_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
-| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
-| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
-| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
-| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
-| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
-| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
 

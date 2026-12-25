@@ -47,6 +47,19 @@ _E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE 
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
 | function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
 
+## `scripts/flade_flagskift.py`
+_Scenariet ``flagskift``: aktive koersler mens canonical_token_generation_pilot og legacy-iat-graensen skifter (isoleret API + falsk udbyder)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `saet_pilot` | `(db, til)` | — | [src](../../../scripts/flade_flagskift.py#L22) |
+| function | `saet_graense` | `(db, epoch)` | Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen). | [src](../../../scripts/flade_flagskift.py#L34) |
+| function | `_post` | `(url, token, krop, timeout=…)` | — | [src](../../../scripts/flade_flagskift.py#L47) |
+| function | `tur` | `(api, token, session_id, besked, *, ved_tilbud, model)` | Aabn en tur og laes SSE til ende; kald ``ved_tilbud(offer)`` ved foerste flade_ack_offer (i laeserens traad). | [src](../../../scripts/flade_flagskift.py#L59) |
+| function | `ack_body` | `(offer, outcome)` | — | [src](../../../scripts/flade_flagskift.py#L92) |
+| function | `maal` | `(api, db, token, session_id, *, besked, model, skift, tilbage)` | Foer/efter-maaling for ét token: ack midt i turen med flagskift, og igen efter rollback. | [src](../../../scripts/flade_flagskift.py#L96) |
+| function | `vurder` | `(m, *, graense_sat)` | Forventningen følger arkitekturen: en allerede aabnet tur afsluttes; hvert NYT kald bedoemmes friskt mod flagene. | [src](../../../scripts/flade_flagskift.py#L128) |
+
 ## `scripts/flade_fold.py`
 _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte kæde._
 
@@ -430,11 +443,4 @@ _CLI til den vedvarende iat-graense (core/services/legacy_token_floor.py). Den E
 |---|---|---|---|---|
 | function | `_til` | `(v)` | — | [src](../../../scripts/legacy_floor.py#L20) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/legacy_floor.py#L24) |
-
-## `scripts/link_google_email.py`
-_Admin-migration: knyt Google-email til eksisterende konti (§12)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
 

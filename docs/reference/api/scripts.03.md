@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/link_google_email.py`
+_Admin-migration: knyt Google-email til eksisterende konti (§12)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
+
 ## `scripts/luk_foraeldede_flows.py`
 _Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
 
@@ -400,14 +407,4 @@ _Hvad består Jarvis' perception af — og hvor meget af den er hans egen støj?
 | function | `_hent` | `(siden)` | — | [src](../../../scripts/perception_mix.py#L42) |
 | function | `_tabel` | `(navn, taelling, i_alt)` | — | [src](../../../scripts/perception_mix.py#L64) |
 | function | `main` | `()` | — | [src](../../../scripts/perception_mix.py#L72) |
-
-## `scripts/phase5_analyze.py`
-_Fase 5 «Bor der nogen?» — analyse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `embed` | `(text)` | — | [src](../../../scripts/phase5_analyze.py#L36) |
-| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase5_analyze.py#L50) |
-| function | `choice_of` | `(probe_id, text)` | — | [src](../../../scripts/phase5_analyze.py#L58) |
-| function | `main` | `()` | — | [src](../../../scripts/phase5_analyze.py#L82) |
 

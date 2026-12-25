@@ -69,6 +69,7 @@ sys.path.insert(0, str(_REPO / "scripts"))
 import flade_degradering as _deg  # noqa: E402
 import flade_e2e as _e2e  # noqa: E402
 import flade_fold as _fold  # noqa: E402
+import flade_flagskift as _fs  # noqa: E402
 import flade_intelligent_ui as _iui  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
@@ -1057,6 +1058,46 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
             encoding="utf-8")
 
 
+def _udsted_legacy_token(home: Path) -> str:
+    """Et token UDEN canonical_generation (legacy-form), udstedt mens piloten er FRA i den isolerede db."""
+    kode = ("from core.runtime.jarvisx_auth import issue_token\n"
+            f"print(issue_token(user_id='probe-owner', role='owner', ttl_seconds={_TOKEN_TTL_SECONDS})['token'])\n")
+    res = subprocess.run([sys.executable, "-c", kode], cwd=_REPO, env={**_basis_env(), "HOME": str(home)},
+                         capture_output=True, text=True, timeout=120)
+    if res.returncode != 0 or not res.stdout.strip():
+        raise SystemExit(f"legacy-token-udstedelse fejlede:\n{res.stderr}")
+    return res.stdout.strip().splitlines()[-1]
+
+
+def _scenarie_flagskift(k: Kontekst, *, graense: bool = False) -> None:
+    """Aktive koersler mens token-piloten (og evt. legacy-iat-graensen) skifter og rulles tilbage — stemplet og legacy token."""
+    _iui.seed_render_ack_pilot(k.db)
+    legacy = _udsted_legacy_token(k.home)
+    time.sleep(1.2)  # graensen = nu; legacy-tokenets iat skal ligge FOER den
+    ud: dict[str, dict] = {}
+    klasser = (("legacy", legacy), ("stemplet", k.token))  # legacy FOERST: graensen (monoton) maa ikke ramme dens egen maaling for tidligt
+    sessioner: dict[str, str] = {}
+    for navn, token in klasser:  # begge sessioner foer noget skifter: graensen er monoton og overlever hele kørslen
+        kode_s, body = _http(f"{k.api}/chat/sessions", token=token, metode="POST", krop={"title": f"flagskift {navn}"})
+        if kode_s != 200:
+            k.sig(False, f"flagskift[{navn}]: session oprettet", f"HTTP {kode_s} {body[:120]}")
+            return
+        svar = json.loads(body)
+        sessioner[navn] = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+    for navn, token in klasser:
+        def skift() -> None:
+            _fs.saet_pilot(k.db, True)
+            if graense and navn == "legacy":
+                _fs.saet_graense(k.db, int(time.time()))
+
+        ud[navn] = _fs.maal(k.api, k.db, token, sessioner[navn], besked=f"{_iui.MARKOER} {navn}: vis flade", model=_iui.MODEL,
+                            skift=skift, tilbage=lambda: _fs.saet_pilot(k.db, False))
+        _fs.saet_pilot(k.db, False)
+    (k.artefakt_dir / f"runde-{k.runde}-flagskift.json").write_text(json.dumps(ud, ensure_ascii=False, indent=2), encoding="utf-8")
+    for ok, navn, detalje in _fs.vurder(ud, graense_sat=graense):
+        k.sig(ok, navn, detalje)
+
+
 def _scenarie_code_mode(k: Kontekst) -> None:
     """Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen.
 
@@ -1084,6 +1125,8 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "code_mode": _scenarie_code_mode,
     "intelligent_ui-desk": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-desk", desk=True),
     "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
+    "flagskift": _scenarie_flagskift,
+    "flagskift-graense": lambda k: _scenarie_flagskift(k, graense=True),
     "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
     "fold": _scenarie_fold,
     "fold-desk": lambda k: _scenarie_fold(k, desk=True),
@@ -1122,7 +1165,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if any(x.startswith("intelligent_ui") or x == "code_mode" for x in scenarier):
+        if any(x.startswith(("intelligent_ui", "flagskift")) or x == "code_mode" for x in scenarier):
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
         if any(s in scenarier for s in ("fold", "fold-desk", "fold-pwa", "fold-real-pwa", "fold-real-desk")):
@@ -1156,7 +1199,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # A browser probe needs the API and visible-run path, not Jarvis' live
         # schedulers, local project processes, gateways or curriculum jobs.
         api_env = {**_basis_env(), "HOME": str(home), "JARVIS_ENABLE_RUNTIME_SERVICES": "0"}
-        if any(x in scenarier for x in ("intelligent_ui", "intelligent_ui-pwa", "intelligent_ui-desk", "intelligent_ui-sen", "code_mode")):
+        if any(x.startswith(("intelligent_ui", "flagskift")) or x == "code_mode" for x in scenarier):
             # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
             api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
         if udbyder is not None:

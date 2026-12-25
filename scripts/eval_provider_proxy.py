@@ -26,6 +26,7 @@ import re
 import ssl
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -180,9 +181,18 @@ class _Handler(BaseHTTPRequestHandler):
         )
         kald_usage: dict[str, int] = {}
         tail = b""
+        # Fase-timing (monotone ure, ingen adfærdsændring): modtagelse →
+        # upstream første byte → første SSE-delta → terminal. Korrelations-id
+        # er proxyens eget kald-nummer, så en fasefordeling kan bindes til
+        # præcis det kald der blev langsomt.
+        t_modtag = time.monotonic()
+        t_upstream = None
+        t_foerste_delta = None
+        kald_nr = self.server.requests
         try:
             conn.request("POST", ALLOWED_PATH, body=body, headers=headers)
             resp = conn.getresponse()
+            t_upstream = time.monotonic()
             self.send_response(resp.status)
             self.send_header("Content-Type", resp.getheader("Content-Type") or "text/event-stream")
             self.end_headers()
@@ -193,6 +203,8 @@ class _Handler(BaseHTTPRequestHandler):
                 chunk = resp.read1(4096)
                 if not chunk:
                     break
+                if t_foerste_delta is None:
+                    t_foerste_delta = time.monotonic()
                 sent += len(chunk)
                 if sent > MAX_RESPONSE_BYTES:
                     break
@@ -206,12 +218,40 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(502, {"error": f"upstream error: {type(exc).__name__}"})
         finally:
             conn.close()
+            t_slut = time.monotonic()
             if kald_usage:
                 prompt = kald_usage.get("prompt_tokens") or kald_usage.get("total_tokens") or 0
                 completion = kald_usage.get("completion_tokens") or 0
                 with self.server.budget_lock:
                     self.server.total_tokens += prompt + completion
                     self.server.cost_usd += _beregn_omkostning(kald_usage)
+            # Én linje pr. kald med fasefordelingen — kun tal, aldrig nøglen.
+            sys.stderr.write(
+                "eval-proxy-timing: "
+                + json.dumps(
+                    {
+                        "kald": kald_nr,
+                        "attempt_id": self.server.attempt_id,
+                        "modtagelse_til_upstream_ms": round(
+                            ((t_upstream or t_slut) - t_modtag) * 1000.0, 1
+                        ),
+                        "upstream_til_foerste_delta_ms": (
+                            round((t_foerste_delta - t_upstream) * 1000.0, 1)
+                            if t_upstream is not None and t_foerste_delta is not None
+                            else None
+                        ),
+                        "foerste_delta_til_slut_ms": (
+                            round((t_slut - t_foerste_delta) * 1000.0, 1)
+                            if t_foerste_delta is not None
+                            else None
+                        ),
+                        "total_ms": round((t_slut - t_modtag) * 1000.0, 1),
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+            sys.stderr.flush()
 
 
 def main(argv: list[str] | None = None) -> int:

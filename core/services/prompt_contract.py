@@ -3367,7 +3367,12 @@ def _build_visible_chat_prompt_assembly_impl(
         _sec_err("undren", _e)
     try:
         from core.services.contextual_resolution_chat import build_chat_mode_contract_section
+        _t_cr = _t_mod.monotonic()
         _cr_text = build_chat_mode_contract_section(user_message, session_id)
+        with _phase_timings_lock:
+            _phase_timings["contextual_resolution_chat"] = int(
+                (_t_mod.monotonic() - _t_cr) * 1000
+            )
         if _cr_text:
             _dyn_memory_recall.append(_cr_text)
             derived_inputs.append("contextual resolution (user-msg tail)")
@@ -3375,7 +3380,12 @@ def _build_visible_chat_prompt_assembly_impl(
         _sec_err("contextual resolution", _e)
     try:
         from core.services.contextual_resolution_code import build_code_mode_contract_section
+        _t_crc = _t_mod.monotonic()
         _cr_code_text = build_code_mode_contract_section(user_message, session_id)
+        with _phase_timings_lock:
+            _phase_timings["contextual_resolution_code"] = int(
+                (_t_mod.monotonic() - _t_crc) * 1000
+            )
         if _cr_code_text:
             _dyn_memory_recall.append(_cr_code_text)
             derived_inputs.append("contextual resolution (code tail)")
@@ -3531,7 +3541,10 @@ def _build_visible_chat_prompt_assembly_impl(
         _peak_logging.getLogger(__name__).warning(
             "peak_hours: badge sprang over: %s", _peak_exc
         )
+    _t_tp = _t_mod.monotonic()
     _dyn_tail.append(_time_pin_section())
+    with _phase_timings_lock:
+        _phase_timings["time_pin"] = int((_t_mod.monotonic() - _t_tp) * 1000)
     derived_inputs.append("time pin (user-msg tail)")
     # Matrix-stemmerne er flyttet til en ÆGTE awareness-sektion (se prio 6 ovenfor).
     # Her stod tidligere to ting, begge fjernet 19. aug 2026:

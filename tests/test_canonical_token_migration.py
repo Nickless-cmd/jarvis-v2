@@ -544,3 +544,26 @@ def test_google_callback_rejects_reassignment_during_binding(isolated_runtime, m
     result = google_login.take_result(nonce)
     assert result['status'] == 'error' and result['error'] == 'login_unavailable'
     assert 'token' not in result
+
+
+def test_login_med_pilot_slukket_udsteder_aldrig_canonical_generation_for_en_almindelig_testbruger(isolated_runtime):
+    """25/12-2026: ACK-pilotens render-kvitteringer kræver `canonical_generation`. Den eksisterende autoritative login-vej giver den KUN når
+    `canonical_token_generation_pilot` er tændt — en almindelig bruger kan derfor ikke få en gyldig ACK-token mens piloten er slukket."""
+    from apps.api.jarvis_api.routes.auth import router
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.runtime.db import set_runtime_state_value
+    user = user_db.create_user(email='ack-testbruger@example.test', name='A', password='pw')
+    user_db.set_email_verified(user['user_id'], True)
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    body = {'email': 'ack-testbruger@example.test', 'password': 'pw'}  # pragma: allowlist secret
+    set_runtime_state_value('canonical_token_generation_pilot', False)
+    off = client.post('/api/auth/login', json=body)
+    assert off.status_code == 200
+    assert 'canonical_generation' not in jarvisx_auth.verify_token(off.json()['token'])
+    set_runtime_state_value('canonical_token_generation_pilot', True)
+    on = client.post('/api/auth/login', json=body)
+    assert on.status_code == 200
+    assert isinstance(jarvisx_auth.verify_token(on.json()['token']).get('canonical_generation'), int)

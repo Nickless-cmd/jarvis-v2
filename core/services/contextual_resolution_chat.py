@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from core.services.contextual_resolution import (
     contextual_resolution_enabled,
+    filtrer_dubletter,
     format_resolution,
     resolve_context,
 )
@@ -34,6 +35,7 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
     if not contextual_resolution_enabled():
         return ""
     res = resolve_context(user_message, session_id=session_id)
+    res = filtrer_dubletter(res, user_message=user_message, session_id=session_id)
     block = format_resolution(res)
     if not block:
         return ""

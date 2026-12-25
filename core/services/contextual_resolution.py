@@ -446,6 +446,49 @@ def format_resolution(res: Resolution) -> str:
     return "\n".join(lines)
 
 
+def _norm_tekst(text: str) -> str:
+    return " ".join(str(text or "").split()).strip().lower()
+
+
+def filtrer_dubletter(
+    res: Resolution,
+    *,
+    user_message: str,
+    session_id: str = "",
+) -> Resolution:
+    """Fjern poster hvis indhold prompten allerede bærer.
+
+    Målt på Smoke5 (behandling, 8 ture, 23 relationer): 11 poster dublerede
+    prompten — 5 var den AKTUELLE besked (står ordret i prompten som den
+    aktuelle tur, nul informationsværdi) og 6 var tidligere beskeder/svar fra
+    sessionens historik (gentagelse, men kan være en markering af relationen).
+
+    Den aktuelle besked fjernes. Historik-posterne bevares, men markeres som
+    ``fremhaevelse`` — de gentager noget der findes, men peger på en relation.
+    """
+    if res.abstain or not res.candidates:
+        return res
+    aktuel = _norm_tekst(user_message)
+    beholdt: list[Candidate] = []
+    for c in res.candidates:
+        titel = _norm_tekst(c.title)
+        if c.kind == "samtalespor" and titel and titel == aktuel:
+            continue  # aktuel besked: ren dublering, ingen relation at markere
+        if c.kind == "samtalespor" and titel:
+            c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
+        beholdt.append(c)
+    if not beholdt:
+        return Resolution(
+            abstain=True,
+            reason="kun dubleringer tilbage efter selektivitet",
+            budget=res.budget,
+            consulted=res.consulted,
+        )
+    res.candidates = beholdt
+    res.tokens_used = sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for c in beholdt)
+    return res
+
+
 def build_context_resolution_section(user_message: str, session_id: str = "") -> str:
     """Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer."""
     if not contextual_resolution_enabled():

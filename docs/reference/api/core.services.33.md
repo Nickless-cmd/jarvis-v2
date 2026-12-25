@@ -11,6 +11,15 @@ _Kilde-navne i Sansernes Arkiv — én liste, ét sted._
 | function | `canonical_source` | `(raw)` | Oversæt et vilkårligt kildenavn til det kanoniske sæt. | [src](../../../core/services/sensory_source.py#L147) |
 | function | `normalize_metadata` | `(metadata)` | Returnér metadata med `source` kanoniseret. | [src](../../../core/services/sensory_source.py#L179) |
 
+## `core/services/service_principal_token.py`
+_Serviceprincipal-tokens: husets EGNE interne principaler under kanonisk token-generation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_intern_aktiv` | `(uid)` | — | [src](../../../core/services/service_principal_token.py#L26) |
+| function | `registreret_rolle` | `(uid)` | Rollen registret giver ``uid``; ``ValueError`` hvis det ikke er en aktiv, ikke-tilbagekaldt intern principal. | [src](../../../core/services/service_principal_token.py#L34) |
+| function | `valider_claims` | `(claims)` | Valider et verificeret tokens serviceform og returner registrets rolle. ``ValueError`` ved ethvert brud. | [src](../../../core/services/service_principal_token.py#L42) |
+
 ## `core/services/session_binding.py`
 _Hvilken SAMTALE hører et job til? — én definition, tre ure._
 
@@ -507,18 +516,4 @@ _Shared audited resolution unit for side tasks._
 | function | `validate_resolve_args` | `(decision, *, reason=…, bevis=…, min_bevis=…)` | Normalize and validate resolution inputs before acquiring state locks. | [src](../../../core/services/side_task_resolution.py#L24) |
 | function | `apply_resolve_in_lock` | `(found, decision, *, dispatch_gate_fn, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…, now=…)` | Apply transition, provenance fields, and lease/wakeup cleanup under med_laas. | [src](../../../core/services/side_task_resolution.py#L50) |
 | function | `finalize_terminal_effects` | `(side_task_id, decision, *, gammel_vaekning=…, bevis=…, reason=…, cancel_wakeup_fn, close_inbox_fn)` | Execute post-save wakeup cancellation, inbox cleanup, and nexus notifications. | [src](../../../core/services/side_task_resolution.py#L97) |
-
-## `core/services/side_task_tools.py`
-_Tool definitions and LLM tool executors for side tasks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_flag_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L17) |
-| function | `_exec_list_side_tasks` | `(_args)` | — | [src](../../../core/services/side_task_tools.py#L55) |
-| function | `_exec_dismiss_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L89) |
-| function | `_exec_activate_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L103) |
-| function | `_set_continuation` | `(sid, decision, args, aktiv_session_id, aktivt_run_id)` | Switch bounded in-session continuation on/off. The actor is the session's authenticated user (runtime), never an argument. | [src](../../../core/services/side_task_tools.py#L127) |
-| function | `_exec_update_side_task` | `(args)` | Ret en åben sideopgave på plads — id og finding_key bevares. | [src](../../../core/services/side_task_tools.py#L148) |
-| function | `_exec_snooze_side_task` | `(args)` | Udskyd en sideopgave til et tidspunkt (16/10-2026). | [src](../../../core/services/side_task_tools.py#L164) |
-| function | `_exec_wake_side_task` | `(args)` | Væk en sovende opgave før tid — modstykket til `snooze`. | [src](../../../core/services/side_task_tools.py#L180) |
 

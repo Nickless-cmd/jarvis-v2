@@ -205,12 +205,12 @@ def test_tilstandsfulde_flows_giver_samme_udfald_for_legacy_owner_og_k_token(mil
     assert k['bro_fundet_L_L'] and k['bro_fundet_K_L'] and k['bro_fundet_L_K'] and k['bro_fundet_K_K']
 
 
-def test_kendt_blokerende_fund_nexus_jit_for_jarvis_doer_naar_piloten_er_taendt(miljoe):
-    """DOKUMENTERET, IKKE LØST (plan §10): Jarvis' egne interne Nexus-kald bruger JIT-tokens uden generation. Med piloten TIL udsteder `mint` intet. Testen fastholder
-    FAKTUM, så en senere løsning (en eksplicit, auditeret token-klasse) skal opdatere den bevidst — og så fundet ikke kan blive glemt."""
+def test_nexus_jit_for_jarvis_udstedes_ogsaa_naar_piloten_er_taendt(miljoe):
+    """LØST (plan §10, 25/12-2026): serviceform i stedet for kontogeneration — se `service_principal_token` og `tests/test_service_principal_token.py`."""
     from core.services import nexus_jit
     miljoe.pilot(False)
     til = nexus_jit.mint('jarvis')
     miljoe.pilot(True)
     fra = nexus_jit.mint('jarvis')
-    assert til != '' and fra == ''
+    assert til != '' and fra != ''
+

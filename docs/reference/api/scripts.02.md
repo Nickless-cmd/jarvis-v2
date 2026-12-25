@@ -53,12 +53,13 @@ _Scenariet ``flagskift``: aktive koersler mens canonical_token_generation_pilot 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `saet_pilot` | `(db, til)` | — | [src](../../../scripts/flade_flagskift.py#L22) |
-| function | `saet_graense` | `(db, epoch)` | Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen). | [src](../../../scripts/flade_flagskift.py#L34) |
-| function | `_post` | `(url, token, krop, timeout=…)` | — | [src](../../../scripts/flade_flagskift.py#L47) |
-| function | `tur` | `(api, token, session_id, besked, *, ved_tilbud, model)` | Aabn en tur og laes SSE til ende; kald ``ved_tilbud(offer)`` ved foerste flade_ack_offer (i laeserens traad). | [src](../../../scripts/flade_flagskift.py#L59) |
-| function | `ack_body` | `(offer, outcome)` | — | [src](../../../scripts/flade_flagskift.py#L92) |
-| function | `maal` | `(api, db, token, session_id, *, besked, model, skift, tilbage)` | Foer/efter-maaling for ét token: ack midt i turen med flagskift, og igen efter rollback. | [src](../../../scripts/flade_flagskift.py#L96) |
-| function | `vurder` | `(m, *, graense_sat)` | Forventningen følger arkitekturen: en allerede aabnet tur afsluttes; hvert NYT kald bedoemmes friskt mod flagene. | [src](../../../scripts/flade_flagskift.py#L128) |
+| function | `saet_flag` | `(db, noegle, til=…)` | Saet et runtime_state_kv-flag i den ISOLEREDE db (produktionen har fx flade_delivery_projection_v1 = true; harnessen skal ligne den). | [src](../../../scripts/flade_flagskift.py#L34) |
+| function | `saet_graense` | `(db, epoch)` | Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen). | [src](../../../scripts/flade_flagskift.py#L47) |
+| function | `_post` | `(url, token, krop, timeout=…)` | — | [src](../../../scripts/flade_flagskift.py#L60) |
+| function | `tur` | `(api, token, session_id, besked, *, ved_tilbud, model)` | Aabn en tur og laes SSE til ende; kald ``ved_tilbud(offer)`` ved foerste flade_ack_offer (i laeserens traad). | [src](../../../scripts/flade_flagskift.py#L72) |
+| function | `ack_body` | `(offer, outcome)` | — | [src](../../../scripts/flade_flagskift.py#L105) |
+| function | `maal` | `(api, db, token, session_id, *, besked, model, skift, tilbage)` | Foer/efter-maaling for ét token: ack midt i turen med flagskift, og igen efter rollback. | [src](../../../scripts/flade_flagskift.py#L109) |
+| function | `vurder` | `(m, *, graense_sat)` | Forventningen følger arkitekturen: en allerede aabnet tur afsluttes; hvert NYT kald bedoemmes friskt mod flagene. | [src](../../../scripts/flade_flagskift.py#L141) |
 
 ## `scripts/flade_fold.py`
 _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte kæde._
@@ -101,6 +102,15 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L334) |
 | function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L351) |
 | function | `vurder_sen_kvittering` | `(k, maaling, run_info, modes)` | Sen positiv kvittering (Q): `rendered` holdt tilbage i browseren, saa den rammer serveren EFTER runtime-terminal. | [src](../../../scripts/flade_intelligent_ui.py#L450) |
+
+## `scripts/flade_optager.py`
+_Optagende fremsendelsesproxy foran en ollama-udbyder (kun til isolerede acceptkoersler)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Optager` | `` | — | [src](../../../scripts/flade_optager.py#L16) |
+| method | `Optager.__init__` | `(self, maal=…)` | — | [src](../../../scripts/flade_optager.py#L17) |
+| method | `Optager.luk` | `(self)` | — | [src](../../../scripts/flade_optager.py#L71) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
@@ -435,12 +445,4 @@ _Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
 |---|---|---|---|---|
 | function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
 | function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
-
-## `scripts/legacy_floor.py`
-_CLI til den vedvarende iat-graense (core/services/legacy_token_floor.py). Den ENESTE vej til ``lower_floor``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_til` | `(v)` | — | [src](../../../scripts/legacy_floor.py#L20) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/legacy_floor.py#L24) |
 

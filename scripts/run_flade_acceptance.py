@@ -70,6 +70,7 @@ import flade_degradering as _deg  # noqa: E402
 import flade_e2e as _e2e  # noqa: E402
 import flade_fold as _fold  # noqa: E402
 import flade_flagskift as _fs  # noqa: E402
+import flade_optager as _opt  # noqa: E402
 import flade_intelligent_ui as _iui  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
@@ -278,7 +279,7 @@ def _konfigurer_real_fold(home: Path) -> None:
     provider = os.environ.get('FOLD_REAL_PROVIDER', 'github-copilot')
     model = os.environ.get('FOLD_REAL_MODEL', 'gpt-4o-2024-11-20')
     if provider == 'ollama':
-        _deg.konfigurer_home(home, 'http://127.0.0.1:11434')
+        _deg.konfigurer_home(home, os.environ.get('FOLD_REAL_OLLAMA_URL', 'http://127.0.0.1:11434'))
         runtime_path = home / '.jarvis-v2' / 'config' / 'runtime.json'
         runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
         runtime['visible_model_name'] = model
@@ -1098,12 +1099,22 @@ def _scenarie_flagskift(k: Kontekst, *, graense: bool = False) -> None:
         k.sig(ok, navn, detalje)
 
 
-def _scenarie_adaptiv_real(k: Kontekst) -> None:
-    """AFGRAENSET maaling med en RIGTIG model: tilpasser den sig render_feedback, eller gentager den den afviste flade?
+_NEUTRALE_PROMPTS = {
+    "regioner": "Giv mig et hurtigt overblik over regionerne: UIPROBE-Nord 120, UIPROBE-Syd 90, UIPROBE-Øst 150, UIPROBE-Vest 60.",
+    "versioner": "Sammenlign to versioner: UIPROBE-A koster 100 kr og har 4 funktioner, UIPROBE-B koster 140 kr og har 7 funktioner.",
+    "valg": "Jeg overvejer tre planer: UIPROBE-A er billig men langsom, UIPROBE-B er dyr men hurtig, UIPROBE-C ligger i midten paa begge. Hjaelp mig med at vaelge.",
+    "status": "Hvad er status paa opgaverne? UIPROBE-Design: faerdig. UIPROBE-Backend: i gang. UIPROBE-Test: ikke startet. UIPROBE-Dokumentation: ikke startet.",
+}
 
-    Klienten afviser (som en aeldre renderer) enhver `stats`-flade med labelen UIPROBE-total. Modellen faar en normal opgave der
-    foerst giver netop den flade; serveren sender render_feedback i den aktive tur. Der er INGEN manuskripteret korrektion.
-    Maalinger (ingen tærskel-dom): antal fladeblokke, om den sidste flade stadig er den afviste type, antal kvitteringer, tid."""
+
+def _scenarie_adaptiv_real(k: Kontekst) -> None:
+    """MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen.
+
+    Klienten afviser som en aeldre renderer den FOERSTE fladetype modellen vaelger (alle flader af den type). Prompten foreskriver ingen komponent.
+    En optagende proxy foran udbyderen gemmer hvert modelkald, saa den naeste turs FAKTISKE feedbackindhold kan laeses. Rapport:
+    tidslinje (frigivelse, terminal, render_failed, persistering), modelrequests, om feedback fandtes i naeste request, og om modellen skiftede type."""
+    import re as _re
+    import sqlite3
     port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
     url = f"http://127.0.0.1:{port}/"
     vite = _start(
@@ -1111,53 +1122,67 @@ def _scenarie_adaptiv_real(k: Kontekst) -> None:
          "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
         cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-real-vite.log")
     model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    valgt = [x for x in os.environ.get("ADAPTIV_PROMPTS", "versioner,valg,regioner").split(",") if x in _NEUTRALE_PROMPTS]
+    rapport: dict[str, Any] = {"model": model, "prompts": {}}
     try:
         _vent_paa(url, timeout=120)
         _iui.seed_render_ack_pilot(k.db)
         _fs.saet_pilot(k.db, True)
-        kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": "real chat fejl"})
-        svar = json.loads(body)
-        sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
-        prompt = ("Vis mig noegletallet UIPROBE-total = 42 som en flade i dit jarvis-ui-format. Vaelg selv den komponent der passer bedst. "
-                  "Skriv kun én kort indledende saetning og selve fladen.")
-        stem = k.artefakt_dir / f"runde-{k.runde}-real"
-        env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem),
-               "PROBE_VIDEO_DIR": str(stem / "video"), "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_NOFAIL": os.environ.get("PROBE_REAL_NOFAIL", ""),
-               "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
-        try:
-            maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
-        except Exception as exc:  # noqa: BLE001 — rapporteres som roed check
-            k.sig(False, "real: browserforloebet gennemfoert", str(exc)[:600])
-            return
-        out = maaling.get("chat-fejl") or {}
-        ack = [a for a in (out.get("ack") or []) if isinstance(a, dict)]
-        svar_tekst = _deg.gemte_svar(k.db, sid)
-        import re as _re
-        import sqlite3
-        blokke = _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", svar_tekst, _re.DOTALL)
-        # Hvad der staar i DB er modellens svar (hegnene kan vaere strippet til flader); vi tæller baade hegn og surface-noder paa siden.
-        live = out.get("live") or {}
-        con = sqlite3.connect(str(k.db), timeout=20)
-        try:
-            assistent = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
-        finally:
-            con.close()
-        def _afvist(t: str) -> bool:
-            b = _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", t, _re.DOTALL)
-            return any("UIPROBE-total" in x and '"stats"' in x for x in b)
-        resultat = {"assistentsvar": len(assistent), "svar1_gentager_afvist_flade": _afvist(assistent[0]) if assistent else None,
-                    "svar2_gentager_afvist_flade": _afvist(assistent[1]) if len(assistent) > 1 else None,
-                    "svar2_slut": (assistent[1][-300:] if len(assistent) > 1 else None), "model": model, "ack": ack, "real": out.get("real"), "hegn_i_gemt_svar": len(blokke),
-                    "flader_paa_skaermen": live.get("flader"), "noder": live.get("noder"),
-                    "stats_med_afvist_label_i_sidste_hegn": bool(blokke) and "UIPROBE-total" in blokke[-1] and '"stats"' in blokke[-1],
-                    "gemt_svar_slut": svar_tekst[-600:]}
-        (k.artefakt_dir / f"runde-{k.runde}-real-resultat.json").write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
-        k.sig(any(a.get("outcome") == "render_failed" and a.get("status") == 204 for a in ack),
-              "real: render_failed blev kvitteret (204) for den foerste flade", str(ack)[:240])
-        k.sig(not out.get("fejl"), "real: ingen browserfejl", str(out.get("fejl"))[:200])
-        # Maalinger uden dom — de rapporteres i detaljen:
-        k.sig(True, "real: MAALING adaptiv korrektion", json.dumps({x: resultat[x] for x in
-              ("hegn_i_gemt_svar", "stats_med_afvist_label_i_sidste_hegn", "flader_paa_skaermen")}, ensure_ascii=False))
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)  # som i produktionen; uden den faar modellen aldrig halen med flade-raadgivning
+        for navn in valgt:
+            kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": f"real {navn}"})
+            svar = json.loads(body)
+            sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+            foer_kald = len(k.udbyder.kald)
+            stem = k.artefakt_dir / f"runde-{k.runde}-real-{navn}"
+            env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem),
+                   "PROBE_VIDEO_DIR": str(stem / "video"), "PROBE_MODES": "chat", "PROBE_REAL": "1",
+                   "PROBE_REAL_PROMPT": _NEUTRALE_PROMPTS[navn], "PROBE_REAL_NOFAIL": os.environ.get("PROBE_REAL_NOFAIL", ""),
+                   "PROBE_REAL_INJEKT": "1", "PROBE_REAL_OPFOELGNING": os.environ.get("ADAPTIV_OPFOELGNING", ""), "PROBE_REAL_FEJL_FORSINKELSE_MS": os.environ.get("ADAPTIV_FORSINKELSE_MS", "0"),
+                   "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
+            try:
+                maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+            except Exception as exc:  # noqa: BLE001 — rapporteres som roed check
+                k.sig(False, f"real[{navn}]: browserforloebet gennemfoert", str(exc)[:400])
+                continue
+            out = maaling.get("chat-fejl") or {}
+            con = sqlite3.connect(str(k.db), timeout=20)
+            try:
+                runs = con.execute("SELECT run_id, started_at, finished_at, status FROM visible_runs WHERE session_id = ? ORDER BY started_at", (sid,)).fetchall()
+                beskeder = con.execute("SELECT id, role, created_at, substr(content,1,160) FROM chat_messages WHERE session_id = ? ORDER BY id", (sid,)).fetchall()
+                tickets = con.execute("SELECT run_id, observation, terminal FROM flade_late_tickets WHERE session_id = ?", (sid,)).fetchall()
+            finally:
+                con.close()
+            kald = k.udbyder.kald[foer_kald:]
+
+            def _typer(tekst: str) -> list[str]:
+                return [m.group(1) for b in _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", tekst, _re.DOTALL)
+                        for m in [_re.search(r'"type"\s*:\s*"([^"]+)"', b)] if m]
+            svar_per_kald = []
+            for c in kald:
+                try:
+                    tekst = "".join(json.loads(l).get("message", {}).get("content", "") for l in c["svar_tekst"].splitlines() if l.startswith("{"))
+                except ValueError:  # afkortet uddrag: typerne laeses ud fra raa tekst
+                    tekst = c["svar_tekst"]
+                svar_per_kald.append({"start": c["start"], "slut": c.get("slut"), "typer_i_svar": _typer(tekst or c["svar_tekst"]),
+                                      "antal_beskeder": len(c["beskeder"] or []),
+                                      "beskeder": [{"role": m.get("role"), "tegn": len(str(m.get("content") or "")),
+                                                    "uddrag": ("<system>" if m.get("role") == "system" else str(m.get("content") or "")[:400]),
+                                                    "markoerer": [x for x in ("kunne ikke tegnes", "Data fra fladen", "gengivet som tekst", "render_failed",
+                                                                              "render_feedback", "kunne ikke bekræftes", "Fladens visning", "tilsluttede klient",
+                                                                              "flade_sene_kvitteringer", "afvist af klienten", "fladeleverance") if x in str(m.get("content") or "")]}
+                                                   for m in (c["beskeder"] or [])],
+                                      "tool_calls_i_svar": c["svar_tekst"].count("tool_calls"),
+                                      "feedback_i_requesten": [
+                                          {"role": m.get("role"), "uddrag": str(m.get("content"))[:200]}
+                                          for m in (c["beskeder"] or [])
+                                          if any(x in str(m.get("content")) for x in ("kunne ikke tegnes", "render_feedback", "render_failed", "ikke tegnet", "klienten"))],
+                                      "vaerktoejer_navne": [v for v in (c["vaerktoejer"] or []) if v and "flade" in v]})
+            rapport["prompts"][navn] = {"ack": out.get("ack"), "real": out.get("real"), "runs": runs, "beskeder": beskeder, "tickets": tickets,
+                                        "modelkald": svar_per_kald}
+            k.sig(not out.get("fejl"), f"real[{navn}]: ingen browserfejl", str(out.get("fejl"))[:200])
+        (k.artefakt_dir / f"runde-{k.runde}-real-rapport.json").write_text(json.dumps(rapport, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        k.sig(True, "real: MAALING gemt", f"{len(rapport['prompts'])} prompts")
     finally:
         _stop(vite)
 
@@ -1231,6 +1256,8 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
         if "adaptiv-real" in scenarier:
+            udbyder = _optager = _opt.Optager()
+            os.environ["FOLD_REAL_OLLAMA_URL"] = _optager.url
             os.environ.setdefault("FOLD_REAL_PROVIDER", "ollama")
             os.environ.setdefault("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
             _konfigurer_real_fold(home)

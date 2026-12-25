@@ -25,18 +25,33 @@ const {
   PROBE_ELECTRON, PROBE_BACKEND,
 } = process.env
 
+const AFVIS_FOERSTE = process.env.PROBE_REAL_AFVIS_FOERSTE_TYPE === '1'
 mkdirSync(PROBE_VIDEO_DIR, { recursive: true })
 const browser = PROBE_ELECTRON ? null : await chromium.launch()
 const ud = {}
 
 function init(context, sessionId, forcerFejl) {
-  return context.addInitScript(([token, model, sid, fejl]) => {
+  return context.addInitScript(([token, model, sid, fejl, AFVIS_FOERSTE]) => {
+    window.__afvisFoerste = AFVIS_FOERSTE
     localStorage.setItem('jarvis-desk:provChoice', 'ollama')
     localStorage.setItem('jarvis-desk:model', model)
     localStorage.setItem('jarvis:web-auth', JSON.stringify({ origin: location.origin, authToken: token }))
     localStorage.setItem('jarvis-desk:ai-notice-v1', '1')
     if (sid) localStorage.setItem('jarvis-desk:activeSession', sid)
-    if (fejl) {
+    if (fejl && window.__afvisFoerste) {
+      // Neutral variant: afvis den FOERSTE flade-type modellen vaelger (og alle flader af samme type). Ingen kendt streng/komponent.
+      const orig0 = JSON.parse.bind(JSON)
+      JSON.parse = (src, ...rest) => {
+        const v = orig0(src, ...rest)
+        if (typeof src === 'string' && src.startsWith('{') && src.includes('UIPROBE') && v && typeof v === 'object' && !Array.isArray(v)
+            && v.type !== 'ui-unsupported' && ('type' in v || 'columns' in v || 'items' in v || 'rows' in v || 'options' in v)) {
+          const t = typeof v.type === 'string' ? v.type : (v.columns ? 'table' : v.options ? 'choices' : v.items ? 'items' : 'rows')
+          window.__afvistType = window.__afvistType || t
+          if (t === window.__afvistType) return { ...v, type: 'ui-unsupported' }
+        }
+        return v
+      }
+    } else if (fejl) {
       const orig = JSON.parse.bind(JSON)
       // Efterlign en ældre renderer der afviser netop denne ellers gyldige flade.
       JSON.parse = (src, ...rest) => {
@@ -47,13 +62,13 @@ function init(context, sessionId, forcerFejl) {
         return v
       }
     }
-  }, [PROBE_TOKEN, PROBE_MODEL, sessionId, forcerFejl])
+  }, [PROBE_TOKEN, PROBE_MODEL, sessionId, forcerFejl, AFVIS_FOERSTE])
 }
 
 // Måle-krog i sidens fetch: hvilke headere blev sendt, og hvad stod i SSE-svaret.
-function probe(context, senMs = 0) {
-  return context.addInitScript((senMs) => {
-    window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [], acks: [] }
+function probe(context, senMs = 0, blokerPositive = false) {
+  return context.addInitScript(([senMs, blokerPositive]) => {
+    window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [], acks: [], offerData: [], tider: {} }
     const origFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : (input && input.url) || ''
@@ -62,6 +77,7 @@ function probe(context, senMs = 0) {
         let outcome = null
         try { outcome = JSON.parse((init && init.body) || '{}').outcome || null } catch { outcome = null }
         if (senMs > 0 && (outcome === 'rendered' || outcome === 'interactive_ready')) await new Promise((r) => setTimeout(r, senMs))
+        if (blokerPositive && (outcome === 'rendered' || outcome === 'interactive_ready')) return new Response(null, { status: 204 })
         const r = await origFetch(input, init)
         window.__probe.acks.push({ outcome, status: r.status, ts: Date.now() / 1000 })
         return r
@@ -88,6 +104,9 @@ function probe(context, senMs = 0) {
               if (done) break
               buf += dec.decode(value, { stream: true })
               window.__probe.sse.offers = (buf.match(/flade_ack_offer/g) || []).length
+              for (const m of buf.matchAll(/event: flade_ack_offer\r?\ndata: (\{.*?\})\r?\n/g)) {
+                try { const o = JSON.parse(m[1]); if (!window.__probe.offerData.some((x) => x.nonce === o.nonce)) { o.__ts = Date.now() / 1000; window.__probe.offerData.push(o) } } catch { /* ufuldstaendig ramme */ }
+              }
               window.__probe.sse.releases = (buf.match(/flade_surface_release/g) || []).length
               window.__probe.sse.feedback = (buf.match(/render_feedback/g) || []).length
             }
@@ -97,7 +116,7 @@ function probe(context, senMs = 0) {
       }
       return res
     }
-  }, senMs)
+  }, [senMs, blokerPositive])
 }
 
 const probePage = (page) => page.evaluate(() => {
@@ -267,7 +286,7 @@ async function koerFlade(navn, sessionId, erKode) {
 async function koerFejl(navn, sessionId, erKode) {
   const context = await nyContext()
   await init(context, sessionId, process.env.PROBE_REAL_NOFAIL !== '1')
-  await probe(context)
+  await probe(context, 0, process.env.PROBE_REAL_INJEKT === '1')
   const page = await context.newPage()
   const fejlLog = []
   const ack = []
@@ -287,9 +306,27 @@ async function koerFejl(navn, sessionId, erKode) {
       // RIGTIG model: ingen manuskripteret tekst. Klienten afviser stats-fladen med UIPROBE-total; maalingen er om modellen tilpasser sig feedbacken.
       await send(page, process.env.PROBE_REAL_PROMPT || '')
       const start = Date.now()
+      const injicerede = new Set()
       let stille = 0
       while (Date.now() - start < 300000) {
         await page.waitForTimeout(2000)
+        if (process.env.PROBE_REAL_INJEKT === '1') {
+          // Klienten «afviser» fladen: render_failed sendes for hvert tilbud, FORSINKET som en klient der pacer (default 0).
+          const tilbud = await page.evaluate(() => (window.__probe?.offerData || []))
+          for (const o of tilbud) {
+            if (injicerede.has(o.nonce)) continue
+            injicerede.add(o.nonce)
+            const vent = Number(process.env.PROBE_REAL_FEJL_FORSINKELSE_MS || 0)
+            if (vent) await page.waitForTimeout(vent)
+            const sendt = await page.evaluate(async ([o, token]) => {
+              const t = Date.now() / 1000
+              const r = await fetch('/chat/render-ack', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ session_id: o.session_id, run_id: o.run_id, connection_id: o.connection_id, surface_id: o.surface_id, revision: o.revision, nonce: o.nonce, outcome: 'render_failed' }) })
+              return { status: r.status, tilbud_modtaget: o.__ts, sendt: t, svar: Date.now() / 1000 }
+            }, [o, PROBE_TOKEN])
+            ack.push({ status: sendt.status, outcome: 'render_failed', ts: sendt.svar, sendt: sendt.sendt, tilbud_modtaget: sendt.tilbud_modtaget })
+          }
+        }
         const failed = ack.some((a) => a.outcome === 'render_failed')
         const rendredeEfter = ack.filter((a) => a.outcome === 'rendered').length
         const tekstNu = await page.evaluate(() => (document.querySelector('main') || document.body).innerText.length)
@@ -297,14 +334,14 @@ async function koerFejl(navn, sessionId, erKode) {
         stille = tekstNu === out.real.sidsteLaengde ? stille + 2 : 0
         out.real.sidsteLaengde = tekstNu
         if (failed && stille >= 20) break
-        if (!failed && stille >= 60) break
+        if (!failed && stille >= 30) break
       }
       await page.waitForTimeout(3000)
       out.live = await maal(page)
       if (out.real.failed) {
         // Fase 2: kommer modellen til at kende udfaldet? Naeste tur uden at naevne fejlen; maal om den gentager den afviste flade.
         const foer = ack.length
-        await send(page, 'Vis fladen igen.')
+        await send(page, process.env.PROBE_REAL_OPFOELGNING || 'Vis fladen igen.')
         const t0 = Date.now()
         let s2 = 0, sidste = -1
         while (Date.now() - t0 < 150000) {

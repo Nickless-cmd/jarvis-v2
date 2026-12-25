@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12914/23198 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12915/23201 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12914/23198 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 473 | 961 | 49% |
+| `scripts` | 474 | 964 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3201)
+## Undocumented public functions (3202)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -3009,7 +3009,7 @@ Generated from source. 12914/23198 functions/methods documented (55%). The list 
 - `scripts/flade_e2e.py` :: `FalskUdbyder.luk` (L68)
 - `scripts/flade_e2e.py` :: `FalskUdbyder.manuskript` (L72)
 - `scripts/flade_e2e.py` :: `koer_browser` (L92)
-- `scripts/flade_flagskift.py` :: `ack_body` (L92)
+- `scripts/flade_flagskift.py` :: `ack_body` (L105)
 - `scripts/flade_flagskift.py` :: `saet_pilot` (L22)
 - `scripts/flade_fold.py` :: `FalskFoldUdbyder.luk` (L106)
 - `scripts/flade_fold.py` :: `FalskFoldUdbyder.manuskript` (L110)
@@ -3019,6 +3019,7 @@ Generated from source. 12914/23198 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.noter_hjaelper` (L179)
 - `scripts/flade_intelligent_ui.py` :: `koer_browser` (L306)
+- `scripts/flade_optager.py` :: `Optager.luk` (L71)
 - `scripts/flade_projektion.py` :: `main` (L13)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
@@ -3193,9 +3194,9 @@ Generated from source. 12914/23198 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L466)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L462)
-- `scripts/run_flade_acceptance.py` :: `main` (L1382)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
+- `scripts/run_flade_acceptance.py` :: `main` (L1409)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

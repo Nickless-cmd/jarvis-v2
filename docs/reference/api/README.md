@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23198 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23201 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -95,10 +95,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23198 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `eval_memory_selection`
-- [`scripts.02`](scripts.02.md) — `eval_research_lane` … `legacy_floor`
-- [`scripts.03`](scripts.03.md) — `link_google_email` … `perception_mix`
-- [`scripts.04`](scripts.04.md) — `phase5_analyze` … `tool_router_bootstrap`
-- [`scripts.05`](scripts.05.md) — `user_md_learned_migration` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `eval_research_lane` … `ledger_rehearsal`
+- [`scripts.03`](scripts.03.md) — `legacy_floor` … `peer_practice_runner`
+- [`scripts.04`](scripts.04.md) — `perception_mix` … `tool_result_cleanup`
+- [`scripts.05`](scripts.05.md) — `tool_router_bootstrap` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

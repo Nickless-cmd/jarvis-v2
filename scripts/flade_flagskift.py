@@ -31,6 +31,19 @@ def saet_pilot(db: Path, til: bool) -> None:
         con.close()
 
 
+def saet_flag(db: Path, noegle: str, til: bool = True) -> None:
+    """Saet et runtime_state_kv-flag i den ISOLEREDE db (produktionen har fx flade_delivery_projection_v1 = true; harnessen skal ligne den)."""
+    con = sqlite3.connect(str(db), timeout=20)
+    try:
+        con.execute("PRAGMA busy_timeout = 20000")
+        con.execute("INSERT INTO runtime_state_kv (key, value_json, updated_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+                    (noegle, "true" if til else "false", datetime.now(timezone.utc).isoformat()))
+        con.commit()
+    finally:
+        con.close()
+
+
 def saet_graense(db: Path, epoch: int) -> None:
     """Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen)."""
     con = sqlite3.connect(str(db), timeout=20)

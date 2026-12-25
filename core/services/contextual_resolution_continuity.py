@@ -64,11 +64,20 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
 
 
 def _conn() -> sqlite3.Connection | None:
+    """Frisk forbindelse pr. kald — aldrig den delte pool-forbindelse.
+
+    Målt 25/12-2026: ``db_core.connect()`` returnerer ÉN thread-local
+    forbindelse. To tråde der skriver samtidig på den samme forbindelse giver
+    ``SystemError: error return without exception set`` fra sqlite3 og tabte
+    skrivninger. Kontinuitet er en lille, kold skrivning pr. tur — en frisk
+    forbindelse pr. kald koster intet på hot-path og gør samtidige writes
+    sikre.
+    """
     try:
         from core.runtime import db_core
-        from core.runtime.db import connect
 
-        conn = connect()
+        conn = sqlite3.connect(str(db_core.DB_PATH), timeout=5.0)
+        conn.isolation_level = None  # autocommit: hver execute committer selv
         key = str(db_core.DB_PATH)
         if key not in _ENSURED:
             ensure_tables(conn)
@@ -205,7 +214,6 @@ def _upsert(
                     body, now, now,
                 ),
             )
-        conn.commit()
         return True
     except Exception:
         logger.warning("continuity: kunne ikke gemme %s", field, exc_info=True)
@@ -351,3 +359,79 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
         "created_at": row[7],
         "updated_at": row[8],
     }
+
+
+# ---------------------------------------------------------------------------
+# Retention, sletning og erasure (25/12-2026)
+#
+# Tabellen baerer ejer + workspace + session + besked og er dermed
+# personhenfoerbar. Den skal kunne ryddes paa tre maader: pr. session (naar
+# samtalen slettes), pr. ejer (GDPR Art. 17) og efter alder (retention).
+# Ingen af dem maa vaere tavse: hver returnerer antal slettede raekker.
+# ---------------------------------------------------------------------------
+
+#: Hvor laenge en tur-registrering maa ligge. Kontinuitet raekker kun til
+#: naeste tur; en maaned er rigeligt og holder tabellen kompakt.
+RETENTION_DAYS = 30
+
+
+def purge_session(session_id: str) -> int:
+    """Slet alle tur-registreringer for én session. 0 ved ukendt/fejl."""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return 0
+    conn = _conn()
+    if conn is None:
+        return 0
+    try:
+        cur = conn.execute(
+            "DELETE FROM contextual_resolution_turns WHERE session_id = ?", (sid,)
+        )
+        conn.commit()
+        return int(cur.rowcount or 0)
+    except Exception:  # sletning kan fejle paa laas — 0 er aerlig, ikke tavs succes
+        logger.warning("continuity: purge_session fejlede", exc_info=True)
+        return 0
+
+
+def purge_owner(owner_user_id: str) -> int:
+    """Slet alle tur-registreringer for én ejer (GDPR Art. 17)."""
+    uid = str(owner_user_id or "").strip()
+    if not uid:
+        return 0
+    conn = _conn()
+    if conn is None:
+        return 0
+    try:
+        cur = conn.execute(
+            "DELETE FROM contextual_resolution_turns WHERE owner_user_id = ?", (uid,)
+        )
+        conn.commit()
+        return int(cur.rowcount or 0)
+    except Exception:  # erasure kan fejle paa laas — 0 er aerlig, ikke tavs succes
+        logger.warning("continuity: purge_owner fejlede", exc_info=True)
+        return 0
+
+
+def purge_expired(*, days: int = RETENTION_DAYS, now: str | None = None) -> int:
+    """Slet tur-registreringer aeldre end ``days``. Returnerer antal slettede."""
+    conn = _conn()
+    if conn is None:
+        return 0
+    try:
+        from datetime import datetime, timedelta, timezone
+
+        cutoff = (
+            datetime.fromisoformat(now)
+            if now
+            else datetime.now(timezone.utc)
+        ) - timedelta(days=max(1, int(days)))
+        cur = conn.execute(
+            "DELETE FROM contextual_resolution_turns WHERE updated_at < ?",
+            (cutoff.isoformat(),),
+        )
+        conn.commit()
+        return int(cur.rowcount or 0)
+    except Exception:  # retention kan fejle paa laas — 0 er aerlig, ikke tavs succes
+        logger.warning("continuity: purge_expired fejlede", exc_info=True)
+        return 0

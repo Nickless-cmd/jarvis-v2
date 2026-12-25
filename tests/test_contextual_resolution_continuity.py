@@ -242,3 +242,86 @@ def test_valg_muterer_ikke_pickup_count_eller_last_pickup_at(tomme_kilder):
     efter = cst.list_threads(status="active")[0]
     assert efter["pickup_count"] == 1
     assert efter["last_pickup_at"] == "2026-12-24T00:00:00+00:00"
+
+
+def test_retention_sletning_og_erasure(lager):
+    """Tabellen er personhenfoerbar: den skal kunne ryddes pr. session, pr. ejer
+    og efter alder — og hver sletning skal returnere antal slettede raekker."""
+    kk, conn = lager
+    for sid, mid, owner in (("s1", "m1", "o1"), ("s1", "m2", "o1"), ("s2", "m3", "o2")):
+        kk.record_selection(
+            session_id=sid, message_id=mid, run_id="visible-1",
+            selected=[_thr()], owner_user_id=owner, workspace_name="bjorn",
+        )
+    assert conn.execute("SELECT COUNT(*) FROM contextual_resolution_turns").fetchone()[0] == 3
+    # pr. session
+    assert kk.purge_session("s1") == 2
+    assert conn.execute("SELECT COUNT(*) FROM contextual_resolution_turns").fetchone()[0] == 1
+    # pr. ejer (GDPR Art. 17)
+    assert kk.purge_owner("o2") == 1
+    assert conn.execute("SELECT COUNT(*) FROM contextual_resolution_turns").fetchone()[0] == 0
+    # ukendt session/ejer er 0, ikke en tavs succes
+    assert kk.purge_session("findes-ikke") == 0
+    assert kk.purge_owner("findes-ikke") == 0
+
+
+def test_retention_sletter_kun_aeldre_raekker(lager):
+    kk, conn = lager
+    kk.record_selection(
+        session_id="s1", message_id="gammel", run_id="visible-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    )
+    conn.execute(
+        "UPDATE contextual_resolution_turns SET updated_at = ? WHERE message_id = ?",
+        ("2020-01-01T00:00:00+00:00", "gammel"),
+    )
+    conn.commit()
+    kk.record_selection(
+        session_id="s1", message_id="ny", run_id="visible-2",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    )
+    assert kk.purge_expired(days=30) == 1
+    assert kk.get_turn("s1", "gammel") is None
+    assert kk.get_turn("s1", "ny") is not None
+
+
+def test_samtidige_writes_taber_ingen_raekke(lager):
+    """To traade der skriver samme (session, besked) maa ikke give sqlite-fejl
+    eller tabte skrivninger. Maalt 25/12-2026: den delte pool-forbindelse gav
+    'SystemError: error return without exception set'."""
+    import threading
+
+    kk, conn = lager
+    db_sti = conn.execute("PRAGMA database_list").fetchone()[2]
+    fejl: list[Exception] = []
+    # Produktionen aabner en FRISK forbindelse pr. kald (se _conn) — hver traad
+    # skal have sin egen, ellers maaler testen fixturet, ikke koden.
+    traad_conn = threading.local()
+
+    def _traad_conn():
+        c = getattr(traad_conn, "c", None)
+        if c is None:
+            c = sqlite3.connect(db_sti, timeout=5.0)
+            c.isolation_level = None
+            traad_conn.c = c
+        return c
+
+    def skriv(run: str) -> None:
+        try:
+            for _ in range(10):
+                kk.record_selection(
+                    session_id="s1", message_id="m1", run_id=run,
+                    selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+                )
+        except Exception as exc:  # fejlen samles og rapporteres, ikke skjult
+            fejl.append(exc)
+
+    kk._conn = _traad_conn
+    traade = [threading.Thread(target=skriv, args=(f"visible-{i}",)) for i in range(4)]
+    for t in traade:
+        t.start()
+    for t in traade:
+        t.join()
+    assert not fejl
+    assert conn.execute("SELECT COUNT(*) FROM contextual_resolution_turns").fetchone()[0] == 1
+    assert kk.get_turn("s1", "m1")["revision"] >= 1

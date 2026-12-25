@@ -198,7 +198,7 @@ function Pre({ children, node }: {
     const start = node?.position?.start?.offset
     const end = node?.position?.end?.offset
     const renderSource = source && typeof start === 'number' && typeof end === 'number'
-      && start >= 0 && end > start && source.base + end <= source.text.length
+      && start >= 0 && end > start && source.base + end <= source.text.length && source.base + (source.lead ?? 0) + start >= 0
       ? { turn: source.turn, blockIndex: source.blockIndex, start: source.base + (source.lead ?? 0) + start, end: source.base + (source.lead ?? 0) + end }
       : undefined
     return (

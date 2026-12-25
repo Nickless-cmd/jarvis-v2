@@ -280,7 +280,7 @@ function BlockView({
     case 'routine_pause_approval':
       return <RoutinePauseApproval config={config} approvalId={block.approvalId} revision={block.revision} name={block.name} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} fladeStemmeFallback={beskedId ? `b${blokIndeks}` : undefined} ackTurn={block.ackTurn} streamIndex={block.streamIndex} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} fladeStemmeFallback={beskedId ? `b${blokIndeks}` : undefined} ackTurn={block.ackTurn} streamIndex={block.streamIndex} ackLead={block.ackLead} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er

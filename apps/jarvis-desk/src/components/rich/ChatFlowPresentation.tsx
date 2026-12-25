@@ -304,7 +304,14 @@ export function ChatFlowPresentation({
       if (b.type === 'text' && previous?.type === 'text' && !b.blokId
         && !previous.blokId && b.delivery === previous.delivery
         && !(previous.text.includes('```jarvis-ui') && b.text.includes('```jarvis-ui'))) {
-        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text, ackTurn: undefined, streamIndex: undefined }
+        // Transportfragmenter flettes til ÉN tekst, så serverens offsets (relative til det enkelte fragment) skal følge med — ellers mister den flettede
+        // flade sin render-kvittering (målt 25/12-2026: «fladen» + det efterfølgende svarfragment blev ét blok uden attribution).
+        // Fladen i FØRSTE fragment: dets offsets er uændrede. Fladen i det TILFØJEDE fragment: forskyd med det foranstillede stykkes længde.
+        const fladeI = (t: string) => t.includes('```jarvis-ui')
+        const bæres = fladeI(b.text) && !fladeI(previous.text)
+          ? (b.ackTurn ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex, ackLead: (b.ackLead ?? 0) - previous.text.length } : { ackTurn: undefined, streamIndex: undefined, ackLead: undefined })
+          : { ackTurn: previous.ackTurn, streamIndex: previous.streamIndex, ackLead: previous.ackLead }
+        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text, ...bæres }
       } else blokke.push(b)
     }
     const grupper: Array<{ slags: 'tekst' | 'leverance'; blokke: ContentBlock[] }> = []

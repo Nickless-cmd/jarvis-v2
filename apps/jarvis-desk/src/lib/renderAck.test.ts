@@ -275,3 +275,38 @@ describe('blok-register (attribution til den committede besked)', () => {
     expect(c.attribution('blk_a')).toBeUndefined()
   })
 })
+
+
+describe('transport (24/12-2026: «Illegal invocation»)', () => {
+  const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+
+  /** Efterligner browserens `fetch`: kastes hvis den kaldes som metode på et objekt (this !== undefined). */
+  const striktFetch = () => {
+    const kald: string[] = []
+    const f = function (this: unknown, _input: unknown, init?: RequestInit) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      kald.push(JSON.parse(String(init?.body)).outcome)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    return { f: f as unknown as typeof fetch, kald }
+  }
+
+  it('sender rendered og interactive_ready med en fetch der afviser metodekald', () => {
+    const { f, kald } = striktFetch()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', f, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    expect(kald).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('sender render_failed med en fetch der afviser metodekald', async () => {
+    const { f, kald } = striktFetch()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', f, () => 0, 'turn')
+    c.offer(offer)
+    c.failed(2, 5, 10, 'turn')
+    await Promise.resolve()
+    expect(kald).toEqual(['render_failed'])
+  })
+})

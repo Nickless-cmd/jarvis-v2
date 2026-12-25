@@ -50,6 +50,17 @@ export class RenderAckCoordinator {
               private readonly clock: () => number = () => performance.now(),
               private readonly turn = '', private readonly onLateFailureAccepted?: (session: string) => void) {}
 
+  /**
+   * ROD-ÅRSAG (målt 25/12-2026 i Bjørns klient): `this.send(...)` kalder den globale `fetch` som METODE på koordinatoren, og browseren afviser det med
+   * `TypeError: Illegal invocation`. Fejlen blev kastet synkront inde i `try {}` og slugt (`loss is unknown`), så INGEN kvittering — hverken rendered,
+   * interactive_ready eller render_failed — er nogensinde nået serveren fra en rigtig browser. Tests brugte en mock, som ikke har den begrænsning.
+   * Funktionen hentes derfor først ud i en lokal og kaldes UDEN `this`.
+   */
+  private post(input: Parameters<typeof fetch>[0], init?: RequestInit): ReturnType<typeof fetch> {
+    const send = this.send
+    return send(input, init)
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -157,7 +168,7 @@ export class RenderAckCoordinator {
       return
     }
     try {
-      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
+      void this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
         body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
       }).catch(() => { /* loss is unknown; never infer render failure */ })
@@ -187,7 +198,7 @@ export class RenderAckCoordinator {
     }
     failure.waiting = false
     try {
-      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
+      void this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
         body: failure.body, cache: 'no-store', signal: this.abortController.signal,
       }).then(response => {

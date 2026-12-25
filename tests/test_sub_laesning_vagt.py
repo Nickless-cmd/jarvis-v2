@@ -25,7 +25,7 @@ UDESTAAENDE = 'UDESTAAENDE'
 TILLADT = {
     ('apps/api/jarvis_api/middleware/jarvisx_user_routing.py', 'jarvisx_user_routing_middleware'): (PROTOKOL, 'opløser sub til konto/arbejdsrum og binder kontekst-id (L) — roden til identitetsbindingen'),
     ('apps/api/jarvis_api/middleware/security_headers.py', '_authenticated_subject'): (PROTOKOL, 'afgør kun om kaldet er autentificeret (headers/audit)'),
-    ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'): (UDESTAAENDE, 'Nexus-principalen er rå sub; alias-bevidsthed ikke verificeret (plan §3B.5)'),
+    ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'): (PROTOKOL, 'principalen er det PRÆCISE id tokenet bærer; opløsningen er alias-bevidst nedstrøms (resolve_registered_owner/_er_tilbagekaldt, trin 1.4)'),
     ('apps/api/jarvis_api/routes/auth.py', 'pair_create'): (PROTOKOL, 'telefonens token udstedes for tokenets EGEN sub (samme_identitet mod kontekst-id); enheds-ejeren forbliver kontekst-id (trin 1.3)'),
     ('apps/api/jarvis_api/routes/auth_enheder.py', '_token_med_app_id'): (PROTOKOL, 'tokenet med app_id udstedes for kalderens EGEN sub (samme_identitet mod kontekst-id); jti bogføres på samme id (trin 1.3)'),
     ('apps/api/jarvis_api/routes/jarvisx_authtokens.py', 'whoami_token'): (PROTOKOL, 'rapporterer tokenets subject tilbage til klienten; broen opløser det nu kanonisk'),
@@ -123,7 +123,6 @@ def test_hver_noegle_brug_af_claims_sub_er_kendt_og_begrundet():
 def test_de_udestaaende_raa_noegle_forbrugere_er_synlige_og_afgraensede():
     udestaaende = sorted(k for k, (art, _) in TILLADT.items() if art == UDESTAAENDE)
     assert udestaaende == [
-        ('apps/api/jarvis_api/nexus_request_metadata.py', 'verified_token_metadata'),
         ('core/services/attachment_authorization.py', 'current_verified_principal'),
     ]
     assert all(begrundelse for _, begrundelse in TILLADT.values())

@@ -248,7 +248,7 @@ def jarvis_chat(message: str, session_id: str = "") -> str:
             message=message,
             session_id=session_id,
             approval_mode=_approval,
-            force_user_id=str(_uid),
+            force_user_id=_mcp_kontekst_id(str(_uid)),
             origin="mcp",
         ).__aiter__()
         while True:
@@ -344,6 +344,13 @@ def resource_chat_session(session_id: str) -> str:
 # stå tomt.
 _MCP_SESSION_IDS: dict[str, str] = {}
 
+
+def _mcp_kontekst_id(uid: str) -> str:
+    """Kørslens rå kontekst-id for principalen (spejler middlewaren; ukendt id bevares)."""
+    from core.services.bridge_identity import kontekst_id
+
+    return kontekst_id(uid)
+
 # Én fast ekstern tekst for «du har ikke adgang til denne samtale» — uanset om
 # den findes og tilhører en anden, eller slet ikke findes. Den konkrete grund
 # går til audit-loggen (`mcp_session_denied`), aldrig til klienten: ellers kan
@@ -363,7 +370,12 @@ def _get_or_create_mcp_session(principal_id: str) -> str:
     uid = str(principal_id or "").strip()
     if not uid:
         raise ValueError("MCP-samtale kræver en verificeret principal")
-    sid = _MCP_SESSION_IDS.get(uid)
+    # Registeret nøgles kanonisk (L og K er SAMME ejer → samme samtale; to forskellige principaler får aldrig samme nøgle), og konteksten bindes på
+    # KONTEKST-id'et som middlewaren ville gøre — så en K-principal skriver under samme id/krypteringsnøgle som resten af systemet (trin 1.4).
+    from core.services.bridge_identity import bro_noegle, kontekst_id
+
+    nøgle = bro_noegle(uid)
+    sid = _MCP_SESSION_IDS.get(nøgle)
     if sid and get_chat_session(sid) is not None:
         return sid
 
@@ -375,15 +387,15 @@ def _get_or_create_mcp_session(principal_id: str) -> str:
     title = f"MCP — {datetime.now(UTC).strftime('%Y-%m-%d %H:%M')}"
     token = set_context(
         workspace_name=arbejdsrum_for(uid) or "public",
-        user_id=uid,
+        user_id=kontekst_id(uid),
         channel="mcp",
     )
     try:
         session = create_chat_session(title=title)
     finally:
         reset_context(token)
-    _MCP_SESSION_IDS[uid] = str(session.get("id") or session.get("session_id", ""))
-    return _MCP_SESSION_IDS[uid]
+    _MCP_SESSION_IDS[nøgle] = str(session.get("id") or session.get("session_id", ""))
+    return _MCP_SESSION_IDS[nøgle]
 
 
 # ---------------------------------------------------------------------------

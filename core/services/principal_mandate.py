@@ -109,6 +109,33 @@ def _narrower(a: str, b: str, order: tuple[str, ...]) -> str:
     return order[min(ia, ib)]
 
 
+def _explicit_mandat(uid: str) -> dict[str, Any]:
+    """Det eksplicitte mandat for ``uid`` — uanset om det står under Discord-id'et (L) eller det kanoniske id (K).
+
+    ``PRINCIPAL_MANDATES`` er nøglet på rå Discord-id'er, mens en kanonisk token bærer ``users.user_id`` som principal. Et rå opslag misser derfor mandatet og
+    falder tilbage på rollens (BREDERE) standard — målt 25/12-2026: Mikkel (member, mandat ``delegation=none``) fik rollens ``read-only``. Opslaget er
+    nu identitets-bevidst (``bro_noegle`` = den autoritative resolver). Matcher flere poster samme ejer, bruges den SMALLESTE pr. akse; mandatet kan som
+    hidtil kun indsnævre og aldrig udvide, og et ukendt/tvetydigt id får kun en post der er nøglet på præcis det id."""
+    from core.services.bridge_identity import samme_identitet
+
+    kandidater = [post for k, post in PRINCIPAL_MANDATES.items() if k == uid or samme_identitet(k, uid)]
+    if not kandidater:
+        return {}
+    if len(kandidater) == 1:
+        return kandidater[0]
+    sammen: dict[str, Any] = {}
+    for post in kandidater:
+        sammen.update({k: v for k, v in post.items() if k not in ("runtime_authority", "delegation")})
+    for felt, skala in (("runtime_authority", RUNTIME_AUTHORITY), ("delegation", DELEGATION_MODES)):
+        værdier = [str(post[felt]) for post in kandidater if felt in post]
+        if værdier:                       # kun poster der FAKTISK siger noget indsnævrer; en manglende akse er «rollens standard», ikke «none»
+            snævrest = værdier[0]
+            for v in værdier[1:]:
+                snævrest = _narrower(snævrest, v, skala)
+            sammen[felt] = snævrest
+    return sammen
+
+
 def resolve(principal_id: str | None, role: str | None) -> dict[str, Any] | None:
     """The effective mandate for a verified principal — or ``None``.
 
@@ -132,7 +159,7 @@ def resolve(principal_id: str | None, role: str | None) -> dict[str, Any] | None
         logger.info("principal_mandate: afvist — ukendt rolle %r", rolle)
         return None
 
-    explicit = PRINCIPAL_MANDATES.get(uid) or {}
+    explicit = _explicit_mandat(uid)
 
     # Authority: the role sets the ceiling for everyone but the owner. An
     # explicit mandate narrows; it may raise a `none` floor only for a known

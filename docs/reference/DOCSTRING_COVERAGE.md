@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 12894/23170 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12897/23173 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 67 | 84 | 79% |
+| `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
 | `apps.api.jarvis_api.routes` | 838 | 1213 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -28,7 +28,7 @@ Generated from source. 12894/23170 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8826 | 15941 | 55% |
+| `core.services` | 8828 | 15943 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -50,11 +50,11 @@ Generated from source. 12894/23170 functions/methods documented (55%). The list 
 ## Undocumented public functions (3198)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1127)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1120)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_tools` (L1113)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1181)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1139)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1132)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_tools` (L1125)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1193)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)

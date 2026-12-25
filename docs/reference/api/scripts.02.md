@@ -37,13 +37,15 @@ _Afgrænset credential-binding for den hermetiske evaluering — kun DeepSeek._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_rigtig_noegle` | `()` | Læs den eksisterende DeepSeek-credential fra auth-profilen «default». | [src](../../../scripts/eval_provider_proxy.py#L46) |
-| class | `_Handler` | `` | — | [src](../../../scripts/eval_provider_proxy.py#L64) |
-| method | `_Handler.log_message` | `(self, fmt, *args)` | — | [src](../../../scripts/eval_provider_proxy.py#L68) |
-| method | `_Handler._json` | `(self, code, payload)` | — | [src](../../../scripts/eval_provider_proxy.py#L72) |
-| method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L80) |
-| method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L102) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L169) |
+| function | `_udtraek_usage` | `(buf)` | Læs usage-felter fra SSE-buffer; den sidste chunk bærer usage. | [src](../../../scripts/eval_provider_proxy.py#L57) |
+| function | `_beregn_omkostning` | `(usage)` | — | [src](../../../scripts/eval_provider_proxy.py#L67) |
+| function | `_rigtig_noegle` | `()` | Læs den eksisterende DeepSeek-credential fra auth-profilen «default». | [src](../../../scripts/eval_provider_proxy.py#L81) |
+| class | `_Handler` | `` | — | [src](../../../scripts/eval_provider_proxy.py#L100) |
+| method | `_Handler.log_message` | `(self, fmt, *args)` | — | [src](../../../scripts/eval_provider_proxy.py#L104) |
+| method | `_Handler._json` | `(self, code, payload)` | — | [src](../../../scripts/eval_provider_proxy.py#L108) |
+| method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L116) |
+| method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L140) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L217) |
 
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._

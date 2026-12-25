@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/smoke_test_startup.py`
+_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
+| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
+| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
+
 ## `scripts/stop_detector.py`
 _Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
 

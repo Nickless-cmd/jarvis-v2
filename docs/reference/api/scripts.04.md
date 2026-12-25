@@ -447,11 +447,19 @@ _Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L51) |
-| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L55) |
-| function | `_prompt_sektioner` | `(data, run_id, session_id)` | — | [src](../../../scripts/smoke_hermetic.py#L66) |
-| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf)` | — | [src](../../../scripts/smoke_hermetic.py#L93) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L247) |
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L58) |
+| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L62) |
+| function | `_norm_tekst` | `(s)` | — | [src](../../../scripts/smoke_hermetic.py#L73) |
+| function | `_kort_titel` | `(tekst, n=…)` | Samme klip som ``session_milestones._short_title`` bruger. | [src](../../../scripts/smoke_hermetic.py#L77) |
+| function | `_ts_le` | `(a, b)` | a <= b som ISO-tidspunkter; ukendt format kan ikke bevise tilgængelighed. | [src](../../../scripts/smoke_hermetic.py#L84) |
+| function | `_prompt_sektioner` | `(data, run_id, session_id, *, fallback_latest=…)` | — | [src](../../../scripts/smoke_hermetic.py#L98) |
+| function | `_blok_kandidater` | `(sektioner)` | De faktisk injicerede kontekstposter, parset ud af prompt-sektionerne. | [src](../../../scripts/smoke_hermetic.py#L127) |
+| function | `_milepael_ankre` | `(conn, msgs)` | Kapiteltitel → ankret besked-id fra gemte milepæls-segmenteringer. | [src](../../../scripts/smoke_hermetic.py#L141) |
+| function | `_besked_binding` | `(base, m, *, seq_target, ts_target, db_rows, ejer, workspace, kilde, kapiteltitel)` | — | [src](../../../scripts/smoke_hermetic.py#L192) |
+| function | `_bind_kandidat` | `(kind, titel, *, msgs, threads, seq_target, ts_target, milepael_ankre, db_rows, ejer, workspace)` | Bind én injiceret kontekstpost til en autoritativ kilde. | [src](../../../scripts/smoke_hermetic.py#L244) |
+| function | `_verificer_relationer` | `(*, sektioner, msgs, threads, seq_target, ts_target, ejer, workspace, db_rows=…, milepael_ankre=…, flag)` | Bind de faktisk injicerede kontekstposter og mål de tre dimensioner. | [src](../../../scripts/smoke_hermetic.py#L318) |
+| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf, run_id=…, offline=…)` | — | [src](../../../scripts/smoke_hermetic.py#L381) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L569) |
 
 ## `scripts/smoke_preflight.py`
 _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
@@ -478,19 +486,18 @@ _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
 | function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L341) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L742) |
 
+## `scripts/smoke_reverify.py`
+_Offline genverifikation af en gemt smoke-kørsel — ingen modelkald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `genverificer` | `(arm, data, *, out_name=…)` | — | [src](../../../scripts/smoke_reverify.py#L32) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_reverify.py#L84) |
+
 ## `scripts/smoke_setup.py`
 _Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_setup.py#L27) |
-
-## `scripts/smoke_test_startup.py`
-_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
-| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
-| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
 

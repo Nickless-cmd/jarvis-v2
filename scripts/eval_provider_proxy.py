@@ -10,16 +10,18 @@ Afgrænsning: ét upstream-host (api.deepseek.com) og én rute
 (POST /v1/chat/completions). Nøglen læses gennem den eksisterende
 auth-profil-mekanisme og logges aldrig.
 
-Budget: antal kald, request-størrelse, samlet svarvolumen og loft over
-``max_tokens`` pr. kald. Budgettet er hårdt: over grænsen afvises kaldet (429/413/400)
-før noget sendes til upstream.
+Budget (målt 25/12-2026): en fuld smoke-kørsel på otte ture brugte 65 kald og
+2,86 mio. tokens (baseline) samt 47 kald og 1,66 mio. tokens (behandling) —
+i alt 112 kald, 4,46 mio. tokens og ca. 0,12 USD. Budgettet er derfor et
+SAMLET loft pr. proxy: antal kald, summeret tokenforbrug (prompt+completion),
+estimeret omkostning i USD samt loft over body-størrelse og max_tokens pr. kald.
+Over grænsen afvises kaldet (429/413/400) før noget sendes til upstream.
 """
 from __future__ import annotations
 
 import argparse
 import http.client
 import json
-import os
 import re
 import ssl
 import sys
@@ -30,17 +32,50 @@ from pathlib import Path
 UPSTREAM_HOST = "api.deepseek.com"
 ALLOWED_PATH = "/v1/chat/completions"
 
-# Målt 25/12-2026: én tur brugte ~40 modelkald (costs-rækker for m01), så otte
-# ture pr. arm ligger omkring 320. 1000 giver margin til én afgrænset smoke-kørsel.
-MAX_REQUESTS = 1000
+# Samlet budget pr. proxy (én arm, otte ture): målt forbrug var 65/47 kald og
+# 2,86/1,66 mio. tokens. Loftet er sat til ~4x kald og ~2x tokens.
+MAX_REQUESTS = 250
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_RESPONSE_BYTES = 64 * 1024 * 1024
-# Runtime'ens eget loft for deepseek er DEEPSEEK_FOLLOWUP_MAX_TOKENS = 32 768.
-# Et lavere eval-loft afviste hvert synligt kald med HTTP 400 (målt 25/12-2026).
-MAX_OUTPUT_TOKENS = 32_768
-MAX_TOTAL_TOKENS = 400_000
+MAX_OUTPUT_TOKENS = 32_768  # runtime'ens eget loft for deepseek (DEEPSEEK_FOLLOWUP_MAX_TOKENS)
+MAX_TOTAL_TOKENS = 6_000_000  # SUM over kald (prompt + completion)
+MAX_COST_USD = 0.30  # estimeret omkostning, målt forbrug var 0,069/0,049 USD pr. arm
 
-_USAGE_RE = re.compile(rb'"total_tokens"\s*:\s*(\d+)')
+# DeepSeek v4-flash priser pr. 1M tokens (samme tabel som
+# core/services/cheap_provider_runtime_adapters._DEEPSEEK_PRICES_PER_M).
+_PRICING = {"cache_hit": 0.0028, "cache_miss": 0.14, "output": 0.28}
+
+_USAGE_FELTER = (
+    "total_tokens",
+    "prompt_tokens",
+    "completion_tokens",
+    "prompt_cache_hit_tokens",
+    "prompt_cache_miss_tokens",
+)
+
+
+def _udtraek_usage(buf: bytes) -> dict[str, int]:
+    """Læs usage-felter fra SSE-buffer; den sidste chunk bærer usage."""
+    out: dict[str, int] = {}
+    for felt in _USAGE_FELTER:
+        m = re.search(rb'"' + felt.encode() + rb'"\s*:\s*(\d+)', buf)
+        if m:
+            out[felt] = int(m.group(1))
+    return out
+
+
+def _beregn_omkostning(usage: dict[str, int]) -> float:
+    prompt = usage.get("prompt_tokens") or usage.get("total_tokens") or 0
+    completion = usage.get("completion_tokens") or 0
+    hit = usage.get("prompt_cache_hit_tokens") or 0
+    miss = usage.get("prompt_cache_miss_tokens") or 0
+    if hit == 0 and miss == 0:
+        miss = prompt  # uden cache-split regnes al input som cache-miss
+    return (
+        hit * _PRICING["cache_hit"]
+        + miss * _PRICING["cache_miss"]
+        + completion * _PRICING["output"]
+    ) / 1_000_000
 
 
 def _rigtig_noegle() -> str:
@@ -49,6 +84,7 @@ def _rigtig_noegle() -> str:
     Samme fillayout som ``get_provider_credentials`` bruger; læses fra
     værtskontoens hjem (pwd), ikke fra miljøets HOME.
     """
+    import os
     import pwd
 
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
@@ -92,6 +128,8 @@ class _Handler(BaseHTTPRequestHandler):
                         "max_requests": self.server.max_requests,
                         "total_tokens": self.server.total_tokens,
                         "max_total_tokens": MAX_TOTAL_TOKENS,
+                        "cost_usd": round(self.server.cost_usd, 6),
+                        "max_cost_usd": MAX_COST_USD,
                         "max_output_tokens": MAX_OUTPUT_TOKENS,
                     },
                 },
@@ -128,6 +166,9 @@ class _Handler(BaseHTTPRequestHandler):
             if self.server.total_tokens >= MAX_TOTAL_TOKENS:
                 self._json(429, {"error": "token budget exhausted"})
                 return
+            if self.server.cost_usd >= MAX_COST_USD:
+                self._json(429, {"error": "cost budget exhausted"})
+                return
             self.server.requests += 1
         headers = {
             "Authorization": f"Bearer {self.server.api_key}",
@@ -137,6 +178,8 @@ class _Handler(BaseHTTPRequestHandler):
         conn = http.client.HTTPSConnection(
             UPSTREAM_HOST, timeout=180, context=ssl.create_default_context()
         )
+        kald_usage: dict[str, int] = {}
+        tail = b""
         try:
             conn.request("POST", ALLOWED_PATH, body=body, headers=headers)
             resp = conn.getresponse()
@@ -155,15 +198,20 @@ class _Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 self.wfile.flush()
-                for m in _USAGE_RE.finditer(chunk):
-                    with self.server.budget_lock:
-                        self.server.total_tokens = max(
-                            self.server.total_tokens, int(m.group(1))
-                        )
+                # usage kan være delt over chunk-grænser: søg i et rullende vindue.
+                tail = (tail + chunk)[-2048:]
+                for felt, værdi in _udtraek_usage(tail).items():
+                    kald_usage[felt] = max(kald_usage.get(felt, 0), værdi)
         except Exception as exc:  # upstream-fejl returneres som 502 — nøglen nævnes aldrig
             self._json(502, {"error": f"upstream error: {type(exc).__name__}"})
         finally:
             conn.close()
+            if kald_usage:
+                prompt = kald_usage.get("prompt_tokens") or kald_usage.get("total_tokens") or 0
+                completion = kald_usage.get("completion_tokens") or 0
+                with self.server.budget_lock:
+                    self.server.total_tokens += prompt + completion
+                    self.server.cost_usd += _beregn_omkostning(kald_usage)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -179,10 +227,12 @@ def main(argv: list[str] | None = None) -> int:
     srv.max_requests = max(1, int(a.max_requests))
     srv.requests = 0
     srv.total_tokens = 0
+    srv.cost_usd = 0.0
     srv.budget_lock = threading.Lock()
     print(
         f"eval-provider-proxy: port={a.port} upstream={UPSTREAM_HOST} key_loaded={bool(key)} "
-        f"max_requests={srv.max_requests}",
+        f"max_requests={srv.max_requests} max_total_tokens={MAX_TOTAL_TOKENS} "
+        f"max_cost_usd={MAX_COST_USD}",
         file=sys.stderr,
         flush=True,
     )

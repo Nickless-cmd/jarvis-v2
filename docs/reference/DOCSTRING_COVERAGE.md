@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12966/23330 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12974/23337 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12966/23330 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8850 | 15983 | 55% |
+| `core.services` | 8857 | 15990 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -41,13 +41,13 @@ Generated from source. 12966/23330 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 507 | 1059 | 47% |
+| `scripts` | 508 | 1059 | 47% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3225)
+## Undocumented public functions (3224)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1146,7 +1146,7 @@ Generated from source. 12966/23330 functions/methods documented (55%). The list 
 - `core/services/chat_message_write.py` :: `append_chat_message` (L26)
 - `core/services/chat_session_context.py` :: `recent_chat_session_messages` (L5)
 - `core/services/chat_session_context.py` :: `recent_chat_tool_messages` (L327)
-- `core/services/chat_session_deletion.py` :: `delete_chat_session` (L5)
+- `core/services/chat_session_deletion.py` :: `delete_chat_session` (L25)
 - `core/services/chat_session_private_metadata.py` :: `decrypt_session_text` (L44)
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
@@ -1249,7 +1249,7 @@ Generated from source. 12966/23330 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L156)
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L168)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L172)
-- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L41)
+- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L75)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -3018,9 +3018,8 @@ Generated from source. 12966/23330 functions/methods documented (55%). The list 
 - `scripts/eval_resolver_calibration.py` :: `kalibrering` (L401)
 - `scripts/eval_resolver_calibration.py` :: `main` (L496)
 - `scripts/eval_resolver_precision.py` :: `main` (L91)
-- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L804)
-- `scripts/eval_sequential_resolution.py` :: `konfigurationer` (L533)
-- `scripts/eval_sequential_resolution.py` :: `main` (L828)
+- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L724)
+- `scripts/eval_sequential_resolution.py` :: `main` (L748)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)

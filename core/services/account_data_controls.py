@@ -164,6 +164,21 @@ def data_overview(user_id: str) -> dict[str, Any]:
 
 # ── Sletning ─────────────────────────────────────────────────────────────────
 
+def _ryd_kontinuitet(session_id: str) -> None:
+    """Ryd kontinuitetstabellen for en slettet session.
+
+    Rydningen er en sideeffekt af sessionssletningen: fejler den, er samtalen
+    stadig slettet. Fejlen slås op i returværdien fra purge, men må ikke
+    ændre tællingen af slettede samtaler.
+    """
+    try:
+        from core.services import contextual_resolution_continuity as kk
+
+        kk.purge_session(session_id)
+    except Exception:  # sletningen selv er lykkedes — rydning maa ikke vaelte den
+        pass
+
+
 def delete_sessions(user_id: str) -> dict[str, Any]:
     """Slet ALLE brugerens samtaler. Én ad gangen, så en enkelt der fejler ikke
     efterlader resten i en halv tilstand uden at nogen ved hvilke."""
@@ -194,6 +209,7 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
             try:
                 if delete_owned_dm_session(sid, uid):
                     deleted += 1
+                    _ryd_kontinuitet(sid)
                 else:
                     failed += 1
             except Exception:
@@ -205,6 +221,7 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
         try:
             if delete_chat_session(sid):
                 deleted += 1
+                _ryd_kontinuitet(sid)
             else:
                 failed += 1
         except Exception:

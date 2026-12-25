@@ -138,6 +138,19 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
                     "workspace_wiped": False}
         swept = _sweep_user_tables(uid, connect=connect)
 
+        # Kontinuitetstabellen bærer owner_user_id (ikke user_id) og rammes
+        # derfor ikke af kolonne-sweepet ovenfor. Ryd den eksplicit, og lad en
+        # fejl stoppe erasuren — uafsluttet oprydning skal ikke se ud som succes.
+        from core.services import contextual_resolution_continuity as _kk
+
+        _kr = _kk.purge_owner(uid)
+        if _kr.deleted:
+            swept["contextual_resolution_turns"] = _kr.deleted
+        if not _kr.ok:
+            return {"status": "error", "error": "cleanup_incomplete", "mode": mode,
+                    "revoked_connectors": revoked, "memory_layers": layers,
+                    "swept_tables": swept, "continuity_purge_failed": _kr.error}
+
     # 2. user-row + API-nøgle-revoke + keyring-DEK (hard) + audit — alt i delete_user.
     from core.identity import user_db
     ok = user_db.delete_user(uid, mode=mode, actor=actor)

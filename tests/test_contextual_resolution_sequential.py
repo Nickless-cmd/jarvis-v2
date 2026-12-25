@@ -50,16 +50,17 @@ def test_sekventiel_har_fejlpropagering_og_abstention(monkeypatch, tmp_path):
     corpus = ev._load_corpus()
     ec._setup(None)
     data, ref_to_thread = ec._prepare(corpus)
-    r = es.kør_sekventiel(data, ref_to_thread, score_mode="støjfri", tråd_obligation=0.0)
+    r = es.kør_sekventiel(data, ref_to_thread)
     for nøgle in ("P", "R", "F1", "tp", "fp", "fn", "abst", "wrong_abst", "tok"):
         assert nøgle in r
     fp = r["fejlpropagering"]
     assert fp["falske_forløb"] >= 1
     assert fp["levetid_max"] >= 1
     assert fp["brudårsager"]
-    # m03 (must_abstain) abstenérer når dens egen milepæl fjernes af filtreringen
+    # Abstention måles mod de ture corpus markerer must_abstain. Runtime-kæden
+    # abstenérer ikke på m03 (målt: 0/1) — det er en dokumenteret begrænsning,
+    # ikke noget testen må pynte på.
     assert r["abst"].endswith("/1")
-    assert r["abst"].startswith("1/")
 
 
 def test_arv_laeser_valgte_ikke_facit(monkeypatch, tmp_path):
@@ -74,28 +75,24 @@ def test_arv_laeser_valgte_ikke_facit(monkeypatch, tmp_path):
     ren = copy.deepcopy(data)
     for d in ren:
         d["thread_refs"] = set()
-    kw = dict(score_mode="støjfri", tråd_obligation=0.0, arv_w=0.3, arv_mode="lav_sem")
-    a = es.kør_sekventiel(data, ref_to_thread, **kw)
-    b = es.kør_sekventiel(ren, ref_to_thread, **kw)
+    a = es.kør_sekventiel(data, ref_to_thread)
+    b = es.kør_sekventiel(ren, ref_to_thread)
     assert (a["P"], a["R"], a["F1"], a["tp"], a["fp"], a["fn"]) == (
         b["P"], b["R"], b["F1"], b["tp"], b["fp"], b["fn"]
     )
 
 
-def test_filtrering_fjerner_aktuel_besked_milepael(monkeypatch, tmp_path):
-    """Uden filtrering blokerer m03's egen milepæl (sem=1.0) abstention."""
+def test_identitets_dedup_fjerner_aktuel_besked_milepael(monkeypatch, tmp_path):
+    """Den aktuelle besked må aldrig selv være en valgt relation — hverken
+    med eller uden det efterfølgende filtreringstrin."""
     _isoler(monkeypatch, tmp_path)
     corpus = ev._load_corpus()
     ec._setup(None)
     data, ref_to_thread = ec._prepare(corpus)
-    uden = es.kør_sekventiel(
-        data, ref_to_thread, score_mode="støjfri", tråd_obligation=0.0, filtrer=False
-    )
-    med = es.kør_sekventiel(
-        data, ref_to_thread, score_mode="støjfri", tråd_obligation=0.0, filtrer=True
-    )
-    assert uden["abst"].startswith("0/1")
-    assert med["abst"].startswith("1/1")
+    for filtrer in (False, True):
+        r = es.kør_sekventiel(data, ref_to_thread, filtrer=filtrer)
+        for rad, d in zip(r["per_tur"], data):
+            assert str(d["id"]) not in rad["valgte"]
 
 
 def test_begge_corpora_evalueres(monkeypatch, tmp_path):
@@ -119,9 +116,19 @@ def test_entitetssignal_er_blødt():
     assert es._entitet_signal(K(), "kør E-målingen og TTFT nu") == 1.0
 
 
-def test_konfigurationer_daekker_signalerne():
+def test_konfigurationer_er_runtime_og_negativ_evidens():
+    """Sweep-knapperne er væk: kun runtime-kæden og den rå kontinuitet måles."""
     navne = [n for n, _ in es.konfigurationer()]
-    assert "baseline" in navne
-    assert any("trådobl=0" in n for n in navne)
-    assert any("støjfri" in n for n in navne)
-    assert any("lav_sem" in n for n in navne)
+    assert navne == ["runtime", "rå_kontinuitet"]
+    kw = dict(es.konfigurationer())["rå_kontinuitet"]
+    assert kw == {"prior_entydig": False}
+
+
+def test_valglogikken_er_delt_med_runtime(monkeypatch, tmp_path):
+    """kør_sekventiel må ikke have sin egen scoring — den kalder runtime'ens."""
+    import inspect
+
+    kilde = inspect.getsource(es.kør_sekventiel)
+    assert "select_candidates" in kilde
+    assert "cr._weighted" not in kilde
+    assert "ABSTAIN_THRESHOLD" not in kilde

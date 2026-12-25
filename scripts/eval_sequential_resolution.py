@@ -98,31 +98,28 @@ def kør_sekventiel(
     data: list[dict],
     ref_to_thread: dict[str, str],
     *,
-    arv_w: float = 0.0,
-    ent_w: float = 0.0,
-    tråd_obligation: float | None = None,
-    gate_mode: str = "sem",
-    sem_floor: float = 0.0,
-    arv_mode: str = "flat",
     filtrer: bool = True,
-    score_mode: str = "standard",
-    threshold: float | None = None,
-    arv_decay: float = 0.75,
-    arv_max_alder: int = 4,
-    max_c: int = 6,
+    prior_entydig: bool = True,
 ) -> dict:
     """Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering.
 
-    Arv-tilstanden opdateres ud fra DENNE konfigurations valgte tråde — aldrig
-    fra facit.
+    Valget sker gennem ``contextual_resolution.select_candidates`` — SAMME
+    funktion som runtime bruger. Ingen lokal scoring, ingen lokale vægte,
+    ingen lokale tærskler: evalueringen kan derfor ikke måle en anden kæde
+    end den der faktisk kører.
+
+    Prior til næste tur er DENNE kædes egne valgte runtime-tråde (``ref =
+    thr-…``) — aldrig corpus' ``thread_refs`` eller ``ref_to_thread``.
+    ``prior_entydig=False`` genskaber den målte negative evidens (rå variant).
     """
+    import copy
+
     from core.services import contextual_resolution as cr
 
-    th = cr.ABSTAIN_THRESHOLD if threshold is None else threshold
-    arv: dict[str, tuple[float, int]] = {}
     aktiv_falsk: dict[str, dict] = {}
     afsluttet_falsk: list[dict] = []
     tur = 0
+    prior_ids: tuple[str, ...] = ()
 
     tp = fp = fn = 0
     abst_ok = abst_exp = wrong_abst = 0
@@ -133,58 +130,31 @@ def kør_sekventiel(
         tur += 1
         content = d["content"]
         wanted = set(d["wanted"])
-        scored: list[tuple[float, object, str | None]] = []
-        for c in d["kand"]:
-            ax = dict(c.axes)
-            sem = float(ax.get("semantics", 0.0))
-            if sem_floor > 0.0 and sem < sem_floor:
-                continue
-            if gate_mode == "sem" and sem <= 0.0:
-                continue
-            if tråd_obligation is not None and c.kind == "runtime-tråd":
-                ax["obligation"] = tråd_obligation
-            th_id = _tråd_for(c, ref_to_thread)
-            arv_s = 0.0
-            if th_id and th_id in arv:
-                styrke, alder = arv[th_id]
-                if alder <= arv_max_alder:
-                    arv_s = styrke * (arv_decay ** alder)
-            if arv_s and arv_mode == "lav_sem":
-                arv_s *= max(0.0, 1.0 - min(1.0, sem))
-            elif arv_s and arv_mode == "sem":
-                arv_s *= sem
-            elif arv_s and arv_mode == "kort":
-                arv_s *= 1.0 if len(content) < KORT_GRÆNSE else 0.4
-            if gate_mode == "sem_eller_arv" and sem <= 0.0 and arv_s <= 0.0:
-                continue
-            base = _score_støjfri(ax, cr) if score_mode == "støjfri" else cr._weighted(ax)
-            ent_s = _entitet_signal(c, content) if ent_w else 0.0
-            scored.append((base + arv_w * arv_s + ent_w * ent_s, c, th_id))
-        scored.sort(key=lambda x: -x[0])
-        top = scored[0][0] if scored else 0.0
-        if top < th:
-            abst = True
-            sel: list[tuple[float, object, str | None]] = []
-        else:
-            abst = False
-            sel = [s for s in scored[:max_c] if s[0] >= th]
-
+        prior = (
+            cr.PriorResolution(injected_thread_ids=prior_ids, message_id="")
+            if prior_ids
+            else None
+        )
+        res = cr.select_candidates(
+            copy.deepcopy(list(d["kand"])),
+            user_message=content,
+            session_id=ev.EVAL_SESSION,
+            current_message_id=str(d["id"]),
+            prior=prior,
+            timings={},
+            prior_entydig=prior_entydig,
+        )
         # Filtrering: den aktuelle besked som milepæl fjernes af identitet —
         # samme trin som chat-kontrakten kalder efter resolve_context.
-        if filtrer and sel:
-            res = cr.Resolution(candidates=[c for _, c, _ in sel], abstain=False)
+        if filtrer and not res.abstain and res.candidates:
             res = cr.filtrer_dubletter(
                 res,
                 user_message=content,
                 session_id=ev.EVAL_SESSION,
                 current_message_id=str(d["id"]),
             )
-            if res.abstain or not res.candidates:
-                abst = True
-                sel = []
-            else:
-                beholdt = {id(c) for c in res.candidates}
-                sel = [s for s in sel if id(s[1]) in beholdt]
+        abst = bool(res.abstain or not res.candidates)
+        sel = [] if abst else list(res.candidates)
 
         if d["must_abstain"]:
             abst_exp += 1
@@ -193,12 +163,12 @@ def kør_sekventiel(
         elif abst:
             wrong_abst += 1
 
-        rel_sel = {t for _, _, t in sel if t}
+        rel_sel = {t for t in (_tråd_for(c, ref_to_thread) for c in sel) if t}
         rel_ok = rel_sel & wanted
         tp += len(rel_ok)
         fp += len(rel_sel - wanted)
         fn += len(wanted - rel_sel)
-        tok += sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for _, c, _ in sel)
+        tok += sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for c in sel)
 
         falske_nu = rel_sel - wanted
         for t in falske_nu:
@@ -224,14 +194,15 @@ def kør_sekventiel(
             )
             del aktiv_falsk[t]
 
-        nye: dict[str, tuple[float, int]] = {}
-        for t in rel_sel:
-            nye[t] = (1.0, 0)
-        for t, (styrke, alder) in arv.items():
-            if t in nye:
-                continue
-            nye[t] = (styrke, alder + 1)
-        arv = {t: v for t, v in nye.items() if v[1] <= arv_max_alder}
+        prior_ids = (
+            ()
+            if abst
+            else tuple(
+                str(c.ref)
+                for c in sel
+                if c.kind == "runtime-tråd" and str(c.ref).startswith("thr-")
+            )
+        )
 
         per_tur.append(
             {
@@ -322,41 +293,33 @@ def kør_kontinuitet(
     tur = 0
 
     def _vælg(d: dict, prior: set[str]) -> tuple[bool, list]:
-        if entydig and prior:
-            hits = {
-                str(c.ref)
-                for c in d["kand"]
-                if c.kind == "runtime-tråd"
-                and str(c.ref) in prior
-                and float(c.axes.get("semantics", 0.0)) > 0.0
-            }
-            if len(hits) != 1:
-                prior = set()
-        scored: list[tuple[float, object]] = []
-        for c in d["kand"]:
-            ax = dict(c.axes)
-            if float(ax.get("semantics", 0.0)) <= 0.0:
-                continue
-            strength = 1.0 if (c.kind == "runtime-tråd" and c.ref in prior) else 0.0
-            scored.append((cr._weighted(ax) + cr._continuity_score(ax, strength), c))
-        scored.sort(key=lambda x: -x[0])
-        top = scored[0][0] if scored else 0.0
-        if top < th:
-            return True, []
-        sel = [s for s in scored[:max_c] if s[0] >= th]
-        if filtrer and sel:
-            res = cr.Resolution(candidates=[c for _, c in sel], abstain=False)
+        import copy
+
+        res = cr.select_candidates(
+            copy.deepcopy(list(d["kand"])),
+            user_message=d["content"],
+            session_id=ev.EVAL_SESSION,
+            current_message_id=str(d["id"]),
+            prior=(
+                cr.PriorResolution(
+                    injected_thread_ids=tuple(sorted(prior)), message_id=""
+                )
+                if prior
+                else None
+            ),
+            timings={},
+            prior_entydig=entydig,
+        )
+        if filtrer and not res.abstain and res.candidates:
             res = cr.filtrer_dubletter(
                 res,
                 user_message=d["content"],
                 session_id=ev.EVAL_SESSION,
                 current_message_id=str(d["id"]),
             )
-            if res.abstain or not res.candidates:
-                return True, []
-            beholdt = {id(c) for c in res.candidates}
-            sel = [s for s in sel if id(s[1]) in beholdt]
-        return False, sel
+        if res.abstain or not res.candidates:
+            return True, []
+        return False, [(0.0, c) for c in res.candidates]
 
     for d in data:
         tur += 1
@@ -531,59 +494,16 @@ def kategorier(data: list[dict], per_tur: list[dict]) -> dict:
 
 
 def konfigurationer() -> list[tuple[str, dict]]:
+    """De to varianter der stadig måles: runtime-kæden og den negative evidens.
+
+    De brede tærskel- og vægtsweeps er stoppet (25/12-2026): de eksisterende
+    akser skelner ikke de svage korrekte fra de falske relationer, og
+    ``kør_sekventiel`` bruger nu runtime'ens ``select_candidates`` uden lokale
+    knapper. Den rå kontinuitetsvariant bevares som negativ evidens.
+    """
     return [
-        ("baseline", {}),
-        ("støjfri", {"score_mode": "støjfri"}),
-        ("støjfri+trådobl=0", {"score_mode": "støjfri", "tråd_obligation": 0.0}),
-        ("støjfri+floor0.2", {"score_mode": "støjfri", "sem_floor": 0.2}),
-        ("støjfri+floor0.25", {"score_mode": "støjfri", "sem_floor": 0.25}),
-        ("støjfri+floor0.3", {"score_mode": "støjfri", "sem_floor": 0.3}),
-        ("støjfri+trådobl=0+floor0.2", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.2,
-        }),
-        ("støjfri+trådobl=0+floor0.25", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.25,
-        }),
-        ("støjfri+trådobl=0+floor0.3", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.3,
-        }),
-        ("støjfri+trådobl=0+arv0.2+lav_sem", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.2,
-            "arv_mode": "lav_sem",
-        }),
-        ("støjfri+trådobl=0+arv0.3+lav_sem", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
-            "arv_mode": "lav_sem",
-        }),
-        ("støjfri+trådobl=0+arv0.3+kort", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
-            "arv_mode": "kort",
-        }),
-        ("støjfri+trådobl=0+arv0.3+lav_sem+floor0.25", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
-            "arv_mode": "lav_sem", "sem_floor": 0.25,
-        }),
-        ("støjfri+trådobl=0+arv0.3+lav_sem+floor0.2", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
-            "arv_mode": "lav_sem", "sem_floor": 0.2,
-        }),
-        ("støjfri+trådobl=0+ent0.1", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "ent_w": 0.1,
-        }),
-        ("støjfri+trådobl=0+arv0.3+lav_sem+ent0.1", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
-            "arv_mode": "lav_sem", "ent_w": 0.1,
-        }),
-        ("støjfri+trådobl=0+th0.26", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "threshold": 0.26,
-        }),
-        ("støjfri+trådobl=0+th0.30", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "threshold": 0.30,
-        }),
-        ("støjfri+trådobl=0+floor0.25+th0.26", {
-            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.25,
-            "threshold": 0.26,
-        }),
+        ("runtime", {}),
+        ("rå_kontinuitet", {"prior_entydig": False}),
     ]
 
 
@@ -817,7 +737,7 @@ def evaluer_corpus(corpus: dict) -> dict:
         res = kør_sekventiel(data, ref_to_thread, **kw)
         per_tur = res.pop("per_tur")
         ud["konfigurationer"][navn] = res
-        if navn in ("baseline", "støjfri+trådobl=0", "støjfri+trådobl=0+floor0.25"):
+        if navn == "runtime":
             ud.setdefault("kategorier", {})[navn] = kategorier(data, per_tur)
     kont = kør_kontinuitet(data, ref_to_thread)
     kont.pop("per_tur", None)

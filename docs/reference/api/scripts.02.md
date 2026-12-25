@@ -113,16 +113,16 @@ _Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
 | function | `_entitet_signal` | `(kandidat, content)` | Blødt entitetssignal: 0 delt → 0, 1 delt → 0.5, ≥2 delte → 1.0. | [src](../../../scripts/eval_sequential_resolution.py#L72) |
 | function | `_tråd_for` | `(kandidat, ref_to_thread)` | — | [src](../../../scripts/eval_sequential_resolution.py#L84) |
 | function | `_score_støjfri` | `(ax, cr)` | Kun de akser der varierer i corpus: semantik, relationer, obligation. | [src](../../../scripts/eval_sequential_resolution.py#L88) |
-| function | `kør_sekventiel` | `(data, ref_to_thread, *, arv_w=…, ent_w=…, tråd_obligation=…, gate_mode=…, sem_floor=…, arv_mode=…, filtrer=…, score_mode=…, threshold=…, arv_decay=…, arv_max_alder=…, max_c=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
-| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L288) |
-| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L487) |
-| function | `konfigurationer` | `()` | — | [src](../../../scripts/eval_sequential_resolution.py#L533) |
-| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L590) |
-| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L629) |
-| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L660) |
-| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L694) |
-| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L804) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L828) |
+| function | `kør_sekventiel` | `(data, ref_to_thread, *, filtrer=…, prior_entydig=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
+| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L259) |
+| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L450) |
+| function | `konfigurationer` | `()` | De to varianter der stadig måles: runtime-kæden og den negative evidens. | [src](../../../scripts/eval_sequential_resolution.py#L496) |
+| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L510) |
+| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L549) |
+| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L580) |
+| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L614) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L724) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L748) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._

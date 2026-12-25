@@ -1,6 +1,26 @@
 """Chat-session deletion and scoped attachment cleanup."""
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _ryd_kontinuitet(session_id: str) -> None:
+    """Ryd kontinuitetstabellen for den slettede session.
+
+    Rydningen er en sideeffekt af sletningen: fejler den, er samtalen stadig
+    slettet, men fejlen logges så den ikke forsvinder.
+    """
+    try:
+        from core.services import contextual_resolution_continuity as kk
+
+        res = kk.purge_session(session_id)
+        if not res.ok:
+            logger.warning("session-deletion: kontinuitet ikke ryddet (%s)", res.error)
+    except Exception:  # sletningen selv er lykkedes — rydning maa ikke vaelte den
+        logger.warning("session-deletion: kontinuitet kunne ikke ryddes", exc_info=True)
+
 
 def delete_chat_session(session_id: str) -> bool:
     # Keep the existing hook and its ordering before any deletion.

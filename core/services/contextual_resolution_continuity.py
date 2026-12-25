@@ -17,13 +17,19 @@ de aldrig til nye samtaleture.
 
 Læsning er fail-closed: manglende binding, anden ejer/workspace/session eller
 ingen tidligere tur giver ``None`` — aldrig en gættet relation.
+
+Livscyklus (25/12-2026): tabellen bærer ejer + workspace + session + besked og
+er dermed personhenførbar. Den ryddes på tre måder — pr. session (når samtalen
+slettes), pr. ejer (GDPR Art. 17) og efter alder (retention) — og hver rydning
+returnerer et ``PurgeResult`` der skelner «slettede 0 rækker» fra «fejlede».
 """
 from __future__ import annotations
 
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from core.services.contextual_resolution import PriorResolution
@@ -32,6 +38,34 @@ logger = logging.getLogger(__name__)
 
 _ENSURED: set[str] = set()
 _THREAD_PREFIX = "thr-"
+
+#: Leverancetilstande. «selected» = persisteret valg (endnu ikke leveret),
+#: «injected» = faktisk injiceret i prompten, «completed» = turen blev
+#: afsluttet, «failed»/«abandoned» = leverancen fejlede eller blev aldrig
+#: færdig. Persisteret resolution er altså ikke det samme som en leverance.
+DELIVERY_SELECTED = "selected"
+DELIVERY_INJECTED = "injected"
+DELIVERY_COMPLETED = "completed"
+DELIVERY_FAILED = "failed"
+DELIVERY_ABANDONED = "abandoned"
+_OUTCOMES = (DELIVERY_COMPLETED, DELIVERY_FAILED, DELIVERY_ABANDONED)
+#: En relation der aldrig blev leveret må ikke bære kontinuitet videre.
+_IKKE_LEVERET = (DELIVERY_FAILED, DELIVERY_ABANDONED)
+
+
+@dataclass(frozen=True)
+class PurgeResult:
+    """Resultatet af en rydning — skelner fejl fra nul matchende rækker.
+
+    ``deleted=0`` med ``ok=True`` betyder «intet matchede» (en gyldig
+    konstatering). ``deleted=0`` med ``ok=False`` betyder «sletningen kunne
+    ikke udføres». Begge giver samme tal, og derfor må tallet ikke være det
+    eneste svar.
+    """
+
+    deleted: int = 0
+    ok: bool = True
+    error: str = ""
 
 
 def _now_iso() -> str:
@@ -51,12 +85,22 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
             selected_json TEXT NOT NULL DEFAULT '[]',
             injected_json TEXT NOT NULL DEFAULT '[]',
             abstain INTEGER NOT NULL DEFAULT 0,
+            delivery TEXT NOT NULL DEFAULT 'selected',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             PRIMARY KEY (session_id, message_id)
         )
         """
     )
+    cols = {
+        row[1]
+        for row in conn.execute("PRAGMA table_info(contextual_resolution_turns)").fetchall()
+    }
+    if "delivery" not in cols:
+        conn.execute(
+            "ALTER TABLE contextual_resolution_turns "
+            "ADD COLUMN delivery TEXT NOT NULL DEFAULT 'selected'"
+        )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_cr_turns_session "
         "ON contextual_resolution_turns(session_id, updated_at)"
@@ -81,7 +125,6 @@ def _conn() -> sqlite3.Connection | None:
         key = str(db_core.DB_PATH)
         if key not in _ENSURED:
             ensure_tables(conn)
-            conn.commit()
             _ENSURED.add(key)
         return conn
     except Exception:
@@ -165,6 +208,14 @@ def _upsert(
     payload: list[dict[str, Any]],
     abstain: bool | None = None,
 ) -> bool:
+    """Skriv ét felt for én tur.
+
+    Værnet mod forældede samtidige writes: ``WHERE excluded.updated_at >=
+    contextual_resolution_turns.updated_at``. En forsinket retry fra et ældre
+    run har en ældre tidsstempel og bliver en no-op i stedet for at overskrive
+    en nyere revision. Returnerer ``False`` når skrivningen blev afvist som
+    forældet (rowcount 0) eller fejlede.
+    """
     if field not in ("selected_json", "injected_json"):
         return False
     conn = _conn()
@@ -174,11 +225,12 @@ def _upsert(
     body = json.dumps(list(payload or []), ensure_ascii=False)
     try:
         if field == "selected_json":
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO contextual_resolution_turns "
                 "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " revision, selected_json, injected_json, abstain, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,1,?,'[]',?,?,?) "
+                " revision, selected_json, injected_json, abstain, delivery, "
+                " created_at, updated_at) "
+                "VALUES (?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
                 "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                 " owner_user_id=excluded.owner_user_id, "
                 " workspace_name=excluded.workspace_name, "
@@ -188,18 +240,20 @@ def _upsert(
                 " run_id=excluded.run_id, "
                 " selected_json=excluded.selected_json, "
                 " abstain=excluded.abstain, "
-                " updated_at=excluded.updated_at",
+                " updated_at=excluded.updated_at "
+                "WHERE excluded.updated_at >= contextual_resolution_turns.updated_at",
                 (
                     session_id, message_id, owner_user_id, workspace_name, run_id,
                     body, 1 if abstain else 0, now, now,
                 ),
             )
         else:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO contextual_resolution_turns "
                 "(session_id, message_id, owner_user_id, workspace_name, run_id, "
-                " revision, selected_json, injected_json, abstain, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,1,'[]',?,0,?,?) "
+                " revision, selected_json, injected_json, abstain, delivery, "
+                " created_at, updated_at) "
+                "VALUES (?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
                 "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                 " owner_user_id=excluded.owner_user_id, "
                 " workspace_name=excluded.workspace_name, "
@@ -208,13 +262,15 @@ def _upsert(
                 "        THEN 1 ELSE 0 END, "
                 " run_id=excluded.run_id, "
                 " injected_json=excluded.injected_json, "
-                " updated_at=excluded.updated_at",
+                " delivery='injected', "
+                " updated_at=excluded.updated_at "
+                "WHERE excluded.updated_at >= contextual_resolution_turns.updated_at",
                 (
                     session_id, message_id, owner_user_id, workspace_name, run_id,
                     body, now, now,
                 ),
             )
-        return True
+        return bool(cur.rowcount)
     except Exception:
         logger.warning("continuity: kunne ikke gemme %s", field, exc_info=True)
         return False
@@ -278,6 +334,39 @@ def record_injection(
     )
 
 
+def record_outcome(
+    *,
+    session_id: str,
+    message_id: str,
+    run_id: str = "",
+    state: str = DELIVERY_COMPLETED,
+) -> bool:
+    """Registrér leverancens udfald for den tur der blev persisteret.
+
+    Kun rækken for det RUN der leverede opdateres: en forsinket afslutning fra
+    et ældre run må ikke stemple en nyere leverance som fejlet.
+    """
+    if state not in _OUTCOMES:
+        return False
+    sid = str(session_id or "").strip()
+    mid = str(message_id or "").strip()
+    if not sid or not mid:
+        return False
+    conn = _conn()
+    if conn is None:
+        return False
+    try:
+        cur = conn.execute(
+            "UPDATE contextual_resolution_turns SET delivery = ?, updated_at = ? "
+            "WHERE session_id = ? AND message_id = ? AND run_id = ?",
+            (state, _now_iso(), sid, mid, str(run_id or "")),
+        )
+        return bool(cur.rowcount)
+    except Exception:  # udfald er telemetri — fejl må ikke vælte turen
+        logger.warning("continuity: kunne ikke gemme udfald", exc_info=True)
+        return False
+
+
 def prior_for(
     *,
     session_id: str,
@@ -287,8 +376,9 @@ def prior_for(
 ) -> PriorResolution | None:
     """Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked.
 
-    Returnerer kun autoritative runtime-thread-id'er. Fail-closed: ukendt
-    binding, ingen tidligere tur eller læsefejl → ``None``.
+    Returnerer kun autoritative runtime-thread-id'er. En tur hvis leverance
+    fejlede eller blev opgivet bærer ikke kontinuitet videre. Fail-closed:
+    ukendt binding, ingen tidligere tur eller læsefejl → ``None``.
     """
     sid = str(session_id or "").strip()
     mid = str(message_id or "").strip()
@@ -302,12 +392,14 @@ def prior_for(
         return None
     try:
         row = conn.execute(
-            "SELECT message_id, run_id, revision, selected_json, injected_json, abstain "
+            "SELECT message_id, run_id, revision, selected_json, injected_json, "
+            "       abstain, delivery "
             "FROM contextual_resolution_turns "
             "WHERE session_id = ? AND owner_user_id = ? AND workspace_name = ? "
             "  AND message_id != ? "
+            "  AND delivery NOT IN (?, ?) "
             "ORDER BY updated_at DESC, rowid DESC LIMIT 1",
-            (sid, owner, ws, mid),
+            (sid, owner, ws, mid, *_IKKE_LEVERET),
         ).fetchone()
     except Exception:
         logger.warning("continuity: prior-opslag fejlede", exc_info=True)
@@ -340,7 +432,7 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
     try:
         row = conn.execute(
             "SELECT owner_user_id, workspace_name, run_id, revision, selected_json, "
-            "injected_json, abstain, created_at, updated_at "
+            "injected_json, abstain, created_at, updated_at, delivery "
             "FROM contextual_resolution_turns WHERE session_id = ? AND message_id = ?",
             (sid, mid),
         ).fetchone()
@@ -358,7 +450,63 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
         "abstain": bool(row[6]),
         "created_at": row[7],
         "updated_at": row[8],
+        "delivery": str(row[9] or DELIVERY_SELECTED),
     }
+
+
+def summary() -> dict[str, Any]:
+    """Kompakt tilstand for hele tabellen — til Centralen og diagnose."""
+    conn = _conn()
+    if conn is None:
+        return {"ok": False, "error": "ingen db-forbindelse", "turns": 0, "by_delivery": {}}
+    try:
+        rows = conn.execute(
+            "SELECT delivery, COUNT(*) FROM contextual_resolution_turns GROUP BY delivery"
+        ).fetchall()
+        by_delivery = {str(r[0] or ""): int(r[1] or 0) for r in rows}
+        total = sum(by_delivery.values())
+        oldest, newest = conn.execute(
+            "SELECT MIN(updated_at), MAX(updated_at) FROM contextual_resolution_turns"
+        ).fetchone()
+        return {
+            "ok": True,
+            "turns": total,
+            "by_delivery": by_delivery,
+            "oldest": str(oldest or ""),
+            "newest": str(newest or ""),
+        }
+    except Exception as exc:
+        logger.warning("continuity: summary fejlede", exc_info=True)
+        return {"ok": False, "error": str(exc), "turns": 0, "by_delivery": {}}
+
+
+def emit_observation() -> bool:
+    """Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal.
+
+    Ingen ny log, ingen ny tabel: ét observe-event pr. kald, samme form som
+    infra_sense bruger. Fejler Centralen, er det ikke en fejl i kontinuiteten.
+    """
+    data = summary()
+    if not data.get("ok"):
+        return False
+    try:
+        from core.services.central_core import central
+
+        central().observe(
+            {
+                "cluster": "memory",
+                "nerve": "contextual_resolution_turns",
+                "kind": "observe",
+                "turns": data["turns"],
+                "by_delivery": data["by_delivery"],
+                "oldest": data.get("oldest") or "",
+                "newest": data.get("newest") or "",
+            }
+        )
+        return True
+    except Exception:  # observerbarhed maa aldrig vaelte den kaldende sti
+        logger.warning("continuity: Centralen-observerbarhed fejlede", exc_info=True)
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -367,7 +515,8 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
 # Tabellen baerer ejer + workspace + session + besked og er dermed
 # personhenfoerbar. Den skal kunne ryddes paa tre maader: pr. session (naar
 # samtalen slettes), pr. ejer (GDPR Art. 17) og efter alder (retention).
-# Ingen af dem maa vaere tavse: hver returnerer antal slettede raekker.
+# Ingen af dem maa vaere tavse: hver returnerer et PurgeResult der skelner
+# fejl fra nul matchende raekker.
 # ---------------------------------------------------------------------------
 
 #: Hvor laenge en tur-registrering maa ligge. Kontinuitet raekker kun til
@@ -375,63 +524,42 @@ def get_turn(session_id: str, message_id: str) -> dict[str, Any] | None:
 RETENTION_DAYS = 30
 
 
-def purge_session(session_id: str) -> int:
-    """Slet alle tur-registreringer for én session. 0 ved ukendt/fejl."""
-    sid = str(session_id or "").strip()
-    if not sid:
-        return 0
+def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
     conn = _conn()
     if conn is None:
-        return 0
+        return PurgeResult(0, ok=False, error="ingen db-forbindelse")
     try:
         cur = conn.execute(
-            "DELETE FROM contextual_resolution_turns WHERE session_id = ?", (sid,)
+            f"DELETE FROM contextual_resolution_turns WHERE {where}", params
         )
-        conn.commit()
-        return int(cur.rowcount or 0)
-    except Exception:  # sletning kan fejle paa laas — 0 er aerlig, ikke tavs succes
-        logger.warning("continuity: purge_session fejlede", exc_info=True)
-        return 0
+        return PurgeResult(int(cur.rowcount or 0), ok=True)
+    except Exception as exc:  # sletning kan fejle paa laas — ok=False er aerlig, ikke tavs succes
+        logger.warning("continuity: %s fejlede", navn, exc_info=True)
+        return PurgeResult(0, ok=False, error=str(exc))
 
 
-def purge_owner(owner_user_id: str) -> int:
+def purge_session(session_id: str) -> PurgeResult:
+    """Slet alle tur-registreringer for én session."""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return PurgeResult(0, ok=False, error="tom session_id")
+    return _purge("session_id = ?", (sid,), "purge_session")
+
+
+def purge_owner(owner_user_id: str) -> PurgeResult:
     """Slet alle tur-registreringer for én ejer (GDPR Art. 17)."""
     uid = str(owner_user_id or "").strip()
     if not uid:
-        return 0
-    conn = _conn()
-    if conn is None:
-        return 0
+        return PurgeResult(0, ok=False, error="tom owner_user_id")
+    return _purge("owner_user_id = ?", (uid,), "purge_owner")
+
+
+def purge_expired(*, days: int = RETENTION_DAYS, now: str | None = None) -> PurgeResult:
+    """Slet tur-registreringer ældre end ``days``."""
     try:
-        cur = conn.execute(
-            "DELETE FROM contextual_resolution_turns WHERE owner_user_id = ?", (uid,)
-        )
-        conn.commit()
-        return int(cur.rowcount or 0)
-    except Exception:  # erasure kan fejle paa laas — 0 er aerlig, ikke tavs succes
-        logger.warning("continuity: purge_owner fejlede", exc_info=True)
-        return 0
-
-
-def purge_expired(*, days: int = RETENTION_DAYS, now: str | None = None) -> int:
-    """Slet tur-registreringer aeldre end ``days``. Returnerer antal slettede."""
-    conn = _conn()
-    if conn is None:
-        return 0
-    try:
-        from datetime import datetime, timedelta, timezone
-
         cutoff = (
-            datetime.fromisoformat(now)
-            if now
-            else datetime.now(timezone.utc)
+            datetime.fromisoformat(now) if now else datetime.now(timezone.utc)
         ) - timedelta(days=max(1, int(days)))
-        cur = conn.execute(
-            "DELETE FROM contextual_resolution_turns WHERE updated_at < ?",
-            (cutoff.isoformat(),),
-        )
-        conn.commit()
-        return int(cur.rowcount or 0)
-    except Exception:  # retention kan fejle paa laas — 0 er aerlig, ikke tavs succes
-        logger.warning("continuity: purge_expired fejlede", exc_info=True)
-        return 0
+    except Exception as exc:  # ugyldigt now-argument er en fejl, ikke nul rækker
+        return PurgeResult(0, ok=False, error=str(exc))
+    return _purge("updated_at < ?", (cutoff.isoformat(),), "purge_expired")

@@ -117,6 +117,20 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
     except Exception:
         logger.warning("retention: payload-prune fejlede", exc_info=True)
 
+    # Kontinuitetstabellen (contextual_resolution_turns) bærer ejer + session
+    # og er personhenførbar. Den ryddes efter alder her, så den arver sweep'ens
+    # cadence i stedet for at få sin egen daemon.
+    try:
+        from core.services import contextual_resolution_continuity as _kk
+
+        _kr = _kk.purge_expired()
+        if _kr.ok:
+            removed["contextual_resolution_turns"] = _kr.deleted
+        else:
+            logger.warning("retention: kontinuitet ikke ryddet: %s", _kr.error)
+    except Exception:  # én tabel der fejler må ikke stoppe de øvrige rydninger
+        logger.warning("retention: kontinuitet-rydning fejlede", exc_info=True)
+
     # G2-referencelaget: udløbne og revokerede revisioner ryddes; pinnede
     # revisioner overlever indtil deres pin udløber. Kører her fordi sweep'en
     # allerede er den eneste cadence-styrede oprydning — pinning skal arve den,

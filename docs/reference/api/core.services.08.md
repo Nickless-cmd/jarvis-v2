@@ -550,7 +550,8 @@ _Chat-session deletion and scoped attachment cleanup._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L5) |
+| function | `_ryd_kontinuitet` | `(session_id)` | Ryd kontinuitetstabellen for den slettede session. | [src](../../../core/services/chat_session_deletion.py#L9) |
+| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L25) |
 
 ## `core/services/chat_session_listing.py`
 _Scoped chat-session listing and search._

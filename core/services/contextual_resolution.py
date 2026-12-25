@@ -458,6 +458,46 @@ def resolve_context(
         candidates.extend(fn())
         timings[f"source:{name}"] = round((time.monotonic() - _tk) * 1000.0, 2)
 
+    res = select_candidates(
+        candidates,
+        user_message=query,
+        session_id=session_id,
+        current_message_id=current_message_id,
+        prior=prior,
+        budget=budget,
+        consulted=consulted,
+        timings=timings,
+    )
+    return _timing_result(res, timings, _t0)
+
+
+def select_candidates(
+    candidates: list[Candidate],
+    *,
+    user_message: str = "",
+    session_id: str = "",
+    current_message_id: str | None = None,
+    prior: PriorResolution | None = None,
+    budget: int | None = None,
+    consulted: list[str] | None = None,
+    timings: dict[str, float] | None = None,
+    prior_entydig: bool = True,
+) -> Resolution:
+    """Valglogikken — ÉN implementering, delt af runtime og evaluering.
+
+    Ren funktion over en kandidatliste: ingen kilder, ingen I/O. Den
+    sekventielle evaluering kalder denne med sine forudberegnede kandidater,
+    så den ikke kan måle en anden kæde end den runtime faktisk bruger.
+
+    ``prior_entydig=False`` findes KUN for at kunne reproducere den målte
+    negative evidens (den rå kontinuitetsvariant, 25/12-2026: 3 korrekte og 6
+    nye falske). Runtime kalder altid med standarden (True).
+    """
+    timings = timings if timings is not None else {}
+    budget = DEFAULT_TOKEN_BUDGET if budget is None else max(1, int(budget))
+    consulted = list(consulted or [])
+    query = " ".join(str(user_message or "").split()).strip()
+
     # Identitets-baseret deduplikering FØR udvælgelse: den aktuelle besked er
     # grundlaget for relevansvurderingen (``query``), men må ikke selv optage
     # en plads blandt udvalgte historiske relationer. Udelukkelsen sker før
@@ -481,15 +521,11 @@ def resolve_context(
     timings["dedup_fjernet"] = float(før_dedup - len(candidates))
 
     if not candidates:
-        return _timing_result(
-            Resolution(
-                abstain=True,
-                reason="ingen kandidater",
-                budget=budget,
-                consulted=consulted,
-            ),
-            timings,
-            _t0,
+        return Resolution(
+            abstain=True,
+            reason="ingen kandidater",
+            budget=budget,
+            consulted=consulted,
         )
 
     _tk = time.monotonic()
@@ -500,9 +536,9 @@ def resolve_context(
     # Kontinuitet er kun et signal når forrige turs relation er ENTYDIGT
     # understøttet: har flere prior-tråde semantisk støtte i denne besked, er
     # kontinuiteten tvetydig og tilføjer ingen information — kun bias.
-    # Målt 25/12-2026: uden dette løftede signalet 3 korrekte OG 5 falske med
+    # Målt 25/12-2026: uden dette løftede signalet 3 korrekte OG 6 falske med
     # identisk evidensprofil (sem 0.20, base 0.181 → 0.234).
-    if prior_injected or prior_selected:
+    if prior_entydig and (prior_injected or prior_selected):
         _prior_all = prior_injected | prior_selected
         _hits = {
             c.ref
@@ -534,15 +570,11 @@ def resolve_context(
     ordered = sorted(unique, key=lambda c: c.score, reverse=True)
     top = ordered[0].score
     if top < ABSTAIN_THRESHOLD:
-        return _timing_result(
-            Resolution(
-                abstain=True,
-                reason=f"bedste kandidat under tærsklen ({top:.2f})",
-                budget=budget,
-                consulted=consulted,
-            ),
-            timings,
-            _t0,
+        return Resolution(
+            abstain=True,
+            reason=f"bedste kandidat under tærsklen ({top:.2f})",
+            budget=budget,
+            consulted=consulted,
         )
 
     # En kandidat uden semantisk overlap er ikke en relation — den bar kun
@@ -551,27 +583,19 @@ def resolve_context(
     # abstenérede aldrig. Semantik er derfor en forudsaetning, ikke en vaegt.
     ordered = [c for c in ordered if c.axes.get("semantics", 0.0) > 0.0]
     if not ordered:
-        return _timing_result(
-            Resolution(
-                abstain=True,
-                reason="ingen semantisk relation",
-                budget=budget,
-                consulted=consulted,
-            ),
-            timings,
-            _t0,
+        return Resolution(
+            abstain=True,
+            reason="ingen semantisk relation",
+            budget=budget,
+            consulted=consulted,
         )
     top = ordered[0].score
     if top < ABSTAIN_THRESHOLD:
-        return _timing_result(
-            Resolution(
-                abstain=True,
-                reason=f"bedste kandidat under tærsklen ({top:.2f})",
-                budget=budget,
-                consulted=consulted,
-            ),
-            timings,
-            _t0,
+        return Resolution(
+            abstain=True,
+            reason=f"bedste kandidat under tærsklen ({top:.2f})",
+            budget=budget,
+            consulted=consulted,
         )
 
     second = ordered[1].score if len(ordered) > 1 else 0.0
@@ -599,18 +623,14 @@ def resolve_context(
         if used >= budget:
             break
 
-    return _timing_result(
-        Resolution(
-            candidates=selected,
-            abstain=False,
-            uncertain=uncertain,
-            reason="relevante kandidater fundet",
-            tokens_used=used,
-            budget=budget,
-            consulted=consulted,
-        ),
-        timings,
-        _t0,
+    return Resolution(
+        candidates=selected,
+        abstain=False,
+        uncertain=uncertain,
+        reason="relevante kandidater fundet",
+        tokens_used=used,
+        budget=budget,
+        consulted=consulted,
     )
 
 

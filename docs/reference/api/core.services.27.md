@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_evolution_runtime.py`
+_Bounded runtime prompt evolution / self-authored prompt proposals light._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `run_prompt_evolution_runtime` | `(*, trigger=…, last_visible_at=…)` | Run one bounded prompt-evolution proposal pass. | [src](../../../core/services/prompt_evolution_runtime.py#L33) |
+| function | `build_prompt_evolution_from_inputs` | `(*, dream_articulation, dream_influence, self_model_surface, inner_voice_state, emergent_surface, embodied_state, loop_runtime, adaptive_learning, guided_learning, adaptive_reasoning, now=…)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L229) |
+| function | `build_prompt_evolution_runtime_surface` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L473) |
+| function | `_load_runtime_inputs` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L535) |
+| function | `_adjacent_producer_block` | `(*, now, trigger)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L573) |
+| function | `_latest_prompt_evolution_proposal` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L597) |
+| function | `_choose_proposal_type` | `(*, dream_articulation, dream_influence, self_model_surface, embodied_state, loop_runtime, adaptive_learning)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L604) |
+| function | `_target_asset_from_proposal_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L650) |
+| function | `_prompt_target_from_proposal_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L660) |
+| function | `_build_semantic_key` | `(*, proposal_type, prompt_target, candidate_fragment)` | Stable dedup key: proposal_type + prompt_target + hash(normalized fragment). | [src](../../../core/services/prompt_evolution_runtime.py#L670) |
+| function | `_build_anchor` | `(*, dream_articulation, self_model_surface, loop_runtime)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L688) |
+| function | `_build_rationale` | `(*, proposal_type, target_asset, learning_influence, dream_influence, candidate_fragment, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L718) |
+| function | `_proposal_state_from_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L772) |
+| function | `_confidence_from_inputs` | `(*, proposal_type, source_input_count, self_model_surface)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L780) |
+| function | `_build_learning_influence` | `(adaptive_learning)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L795) |
+| function | `_build_dream_influence_summary` | `(dream_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L805) |
+| function | `_build_fragment_co_influence` | `(*, adaptive_learning, dream_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L815) |
+| function | `_build_candidate_fragment` | `(*, proposal_type, target_asset, prompt_target, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, embodied_state)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L839) |
+| function | `_build_fragment_grounding` | `(*, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L910) |
+| function | `_build_review_light` | `(*, proposal_type, prompt_target, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, embodied_state, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L941) |
+| function | `_sanitize_fragment` | `(text)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1048) |
+| function | `_support_fields_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1052) |
+| function | `_learning_influence_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1065) |
+| function | `_fragment_grounding_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1078) |
+| function | `_dream_influence_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1091) |
+| function | `_review_light_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1103) |
+| function | `_blocked` | `(*, reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1115) |
+| function | `_parse_dt` | `(raw)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1157) |
+
 ## `core/services/prompt_feedback_tail.py`
 _Per-turn memory grouping and scoped reaction feedback, outside cached prefix._
 
@@ -568,29 +602,4 @@ _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 | function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L73) |
 | function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L94) |
 | function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L189) |
-
-## `core/services/ptc_runtime.py`
-_PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_prelude` | `(fd_out, fd_in=…, tools=…)` | Koden der kører før programmet, så programmets linjenumre bevares. | [src](../../../core/services/ptc_runtime.py#L161) |
-| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L190) |
-| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L204) |
-| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L217) |
-| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L220) |
-| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L227) |
-| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L238) |
-| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L242) |
-| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L245) |
-| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L256) |
-| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L265) |
-| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L304) |
-| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L311) |
-| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L341) |
-| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L345) |
-| function | `execute` | `(code, *, limits=…, bindings=…, dispatch=…, er_afbrudt=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L365) |
-| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started, names, dispatch, er_afbrudt)` | — | [src](../../../core/services/ptc_runtime.py#L411) |
-| function | `_bridged_pump` | `(proc, sinks, in_fd, dispatch, deadline, er_afbrudt)` | Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt. | [src](../../../core/services/ptc_runtime.py#L496) |
-| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L518) |
 

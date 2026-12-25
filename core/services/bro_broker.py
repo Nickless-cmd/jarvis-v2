@@ -96,7 +96,8 @@ def switch(target_user: str, *, requester_session: str, now: float | None = None
     lvl = override_store.level(requester_session, now=now)
     if lvl not in _SWITCHABLE_LEVELS:
         return {"ok": False, "reason": "insufficient_level", "level": lvl}
-    if target not in _active_user_ids():
+    from core.services.bridge_identity import bro_noegle
+    if bro_noegle(target) not in _active_user_ids():
         return {"ok": False, "reason": "bro_not_found", "available": _active_user_ids()}
 
     try:

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12890/23165 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12894/23170 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12890/23165 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8822 | 15936 | 55% |
+| `core.services` | 8826 | 15941 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1620,7 +1620,7 @@ Generated from source. 12890/23165 functions/methods documented (55%). The list 
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L291)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L278)
-- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L430)
+- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L440)
 - `core/services/jobs_engine.py` :: `build_jobs_engine_surface` (L558)
 - `core/services/jobs_engine.py` :: `list_jobs` (L551)
 - `core/services/key_backend_provenance.py` :: `create_headless_key` (L73)

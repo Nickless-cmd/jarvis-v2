@@ -75,3 +75,22 @@ Konklusion: **data forbliver nøglet på L**, og de allerede kanoniske områder 
 
 ## 6. Hvad der IKKE er undersøgt og skal måles før trin 3
 MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenlagring og -fornyelse, `attachment_authorization`/`security_headers` som revisionsspor, og om nogen planlagte job kører med et token (ikke kontekst) som identitet.
+
+## 7. Undersøgelse (IKKE implementeret): vedvarende `iat`-grænse mod genaktivering af gamle legacy-tokens ved rollback
+
+**Problemet.** Med piloten TIL afvises legacy-tokens (uden `canonical_generation`) af `verify_token`; slås piloten FRA igen, accepteres de igen. Tilbagekaldte tokens (på `jti`-listen) forbliver afvist, men legacy-tokens UDEN `jti` — bl.a. ejerens gamle tokens — kan ikke tilbagekaldes enkeltvis og genaktiveres derfor ved rollback.
+
+**Idé.** En monoton, vedvarende nedre grænse `legacy_token_min_iat` (`runtime_state_kv`): et token UDEN `canonical_generation` og med `iat < grænsen` afvises uanset pilotens tilstand. Alle tokens bærer allerede `iat` (kravet er påtvunget i `verify_token`: `options={"require": ["sub","exp","iat"]}`).
+
+**Hvad den vil gøre.** Sættes ved flaget TIL (grænse = tidspunktet). Efter rollback er gamle legacy-tokens stadig døde; nye legacy-tokens udstedt EFTER grænsen (piloten FRA) er gyldige; stemplede tokens påvirkes ikke. Ejeren skal logge ind igen efter en rollback — det er prisen og tilsigtet.
+
+**Steder den SKAL håndhæves (ellers er den omgåelig):** `verify_token` (primær), `token_renewal.renew` (accepterer udløbne tokens — en fornyelse må ikke genoplive et token under grænsen), opaque refresh (`refresh_tokens`: poster uden `canonical_generation` bærer udstedelsestidspunkt), device-pairing-tokens, API-nøgler uden `jti`. WebSocket/bro og MCP bruger `verify_token` og arver den.
+
+**Risici og afgrænsninger.**
+* Blandet kodeversion: en gammel læser kender hverken grænsen eller generationen (samme forbehold som i dag, jf. `test_old_reader_ignores_generation…`).
+* Urskævhed: grænsen sammenlignes mod serverens eget `iat`-stempel (samme vært), ikke klientens ur; kun tokens udstedt af SAMME udsteder.
+* Monotonicitet: grænsen må kun hæves; en sænkning er en eksplicit, auditeret handling (ellers genåbnes problemet).
+* Atomicitet: grænsen skal skrives i samme skridt som flaget (eller før), så der ikke findes et vindue hvor piloten er FRA og grænsen ikke er sat efter en rollback.
+* Omfang: en grænse dræber ALLE ældre legacy-tokens, også dem der ikke er mistænkelige (mobil, MCP, enheder) — skal indgå i vinduets kommunikation.
+
+**Acceptkriterier hvis den bygges:** (1) legacy-token med `iat` før grænsen afvises med piloten både TIL og FRA; (2) stemplet token med samme `iat` accepteres; (3) legacy-token udstedt efter grænsen accepteres når piloten er FRA; (4) `renew` og opaque refresh kan ikke omgå grænsen; (5) grænsen kan ikke sænkes uden et auditeret kald; (6) manglende/ulæselig grænse = ingen grænse (fail-open på selve grænsen, men fail-closed på resten); (7) ingen ændring af opførsel når grænsen ikke er sat.

@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/daemon_memory_safeguard.py`
+_Daemon memory safeguard — post-hoc check that Jarvis saved what mattered._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_memory_safeguard_surface` | `()` | Mission Control surface for the memory safeguard daemon. | [src](../../../core/services/daemon_memory_safeguard.py#L41) |
+| function | `run` | `(**kwargs)` | Check last assistant turn for missed saves. Called by heartbeat. | [src](../../../core/services/daemon_memory_safeguard.py#L101) |
+
 ## `core/services/daemon_state_surface.py`
 _Samlet flade for daemon- og runtime-lagene — de build_*_surface ingen indgang havde._
 
@@ -577,23 +585,4 @@ _Development narrative daemon — daily LLM narrative about how Jarvis has chang
 | function | `_store_narrative` | `(narrative)` | — | [src](../../../core/services/development_narrative_daemon.py#L71) |
 | function | `get_latest_development_narrative` | `()` | — | [src](../../../core/services/development_narrative_daemon.py#L100) |
 | function | `build_development_narrative_surface` | `()` | — | [src](../../../core/services/development_narrative_daemon.py#L104) |
-
-## `core/services/development_ritual.py`
-_Ugentligt udviklings-ritual — Jarvis' egen vej til at ændre sig (blok D, 4/9)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_state_get` | `(key, default=…)` | — | [src](../../../core/services/development_ritual.py#L43) |
-| function | `_state_set` | `(key, value)` | — | [src](../../../core/services/development_ritual.py#L52) |
-| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/development_ritual.py#L60) |
-| function | `_due` | `(last_run, now)` | — | [src](../../../core/services/development_ritual.py#L68) |
-| function | `_is_about_self` | `(summary)` | Er linjen en læring om MIG — ikke en note om en tredjeparts sag? | [src](../../../core/services/development_ritual.py#L92) |
-| function | `gather_material` | `(*, limit=…)` | Hvad har han lært om sig selv den seneste uge? | [src](../../../core/services/development_ritual.py#L105) |
-| function | `build_paragraph` | `(material)` | Ét afsnit om ugen. Tom streng når der ikke er noget at sige. | [src](../../../core/services/development_ritual.py#L134) |
-| function | `current_focus` | `(workspace_dir)` | Den nyeste `## Udvikling`-linje — hans aktive udviklingsfokus. | [src](../../../core/services/development_ritual.py#L145) |
-| function | `propose` | `(*, now=…)` | Stil ugens udviklings-forslag. Ét ad gangen — aldrig to i kø. | [src](../../../core/services/development_ritual.py#L162) |
-| function | `veto` | `(*, reason=…)` | Bjørn sagde fra. Forslaget droppes, intet skrives. | [src](../../../core/services/development_ritual.py#L190) |
-| function | `apply_if_due` | `(*, now=…)` | Skriv forslaget når vetoperioden er udløbet. Tavshed er et ja. | [src](../../../core/services/development_ritual.py#L200) |
-| function | `run_development_ritual` | `(*, force=…, now=…)` | Ugentligt: stil forslaget. Dagligt: skriv det der har ligget 24 timer. | [src](../../../core/services/development_ritual.py#L229) |
-| function | `build_development_ritual_surface` | `()` | — | [src](../../../core/services/development_ritual.py#L251) |
 

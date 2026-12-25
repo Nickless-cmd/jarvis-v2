@@ -959,7 +959,7 @@ def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: 
 
 
 def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "kode"),
-                             navn_ui: str = "intelligent-ui") -> None:
+                             navn_ui: str = "intelligent-ui", pwa: bool = False) -> None:
     """De fire Intelligent UI-forløb gennem den autentificerede kæde.
 
     Flade med data og handling, valget der når modellen, fremtvunget renderfejl
@@ -969,7 +969,7 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
     port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
     url = f"http://127.0.0.1:{port}/"
     vite = _start(
-        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+        [str(_DESK / "node_modules" / ".bin" / "vite"), *(["preview"] if pwa else []), "--config", "vite.degradering.config.ts",
          "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
         cwd=_DESK,
         env={**_basis_env(), "PROBE_API": k.api},
@@ -978,6 +978,9 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
     try:
         _vent_paa(url, timeout=120)
         _iui.seed_render_ack_pilot(k.db)
+        if os.environ.get("FLADE_E2E_TOKEN_PILOT") == "1":
+            # Kun i den ISOLEREDE db: kør hele kæden med canonical_token_generation_pilot TIL (testtokenet er stemplet).
+            _iui.seed_token_pilot(k.db)
         kode_p, krop_p = _iui.probe_enabled(k.api, k.token)
         k.sig(kode_p == 400, "ui: enabled() er sand i den kørende API-proces",
               f"HTTP {kode_p} {krop_p[:80]}")
@@ -1068,6 +1071,7 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "e2e": _scenarie_e2e,
     "intelligent_ui": _scenarie_intelligent_ui,
     "code_mode": _scenarie_code_mode,
+    "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
     "fold": _scenarie_fold,
     "fold-desk": lambda k: _scenarie_fold(k, desk=True),
     "fold-pwa": lambda k: _scenarie_fold(k, pwa=True),
@@ -1105,7 +1109,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "intelligent_ui" in scenarier or "code_mode" in scenarier:
+        if "intelligent_ui" in scenarier or "code_mode" in scenarier or "intelligent_ui-pwa" in scenarier:
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
         if any(s in scenarier for s in ("fold", "fold-desk", "fold-pwa", "fold-real-pwa", "fold-real-desk")):
@@ -1139,7 +1143,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # A browser probe needs the API and visible-run path, not Jarvis' live
         # schedulers, local project processes, gateways or curriculum jobs.
         api_env = {**_basis_env(), "HOME": str(home), "JARVIS_ENABLE_RUNTIME_SERVICES": "0"}
-        if "intelligent_ui" in scenarier or "code_mode" in scenarier:
+        if any(x in scenarier for x in ("intelligent_ui", "intelligent_ui-pwa", "code_mode")):
             # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
             api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
         if udbyder is not None:
@@ -1273,7 +1277,7 @@ def main(argv: list[str] | None = None) -> int:
     if ukendte or not scenarier:
         parser.error(f"ukendte scenarier: {ukendte or 'ingen'}; gyldige: {', '.join(SCENARIER)}")
     if any(s.startswith('fold-real-') for s in scenarier) and any(
-        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'code_mode')
+        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'intelligent_ui-pwa', 'code_mode')
     ):
         parser.error('Ægte model og testudbyder skal køres i hver sin isolerede runde.')
 

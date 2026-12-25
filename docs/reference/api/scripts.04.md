@@ -296,11 +296,11 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L764) |
 | function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L794) |
 | function | `_scenarie_fold` | `(k, *, desk=…, pwa=…, real=…)` | Unified Round, Synthesis and Fold gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L844) |
-| function | `_scenarie_intelligent_ui` | `(k, *, modes=…, navn_ui=…)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L961) |
-| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1046) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1086) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1253) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1332) |
+| function | `_scenarie_intelligent_ui` | `(k, *, modes=…, navn_ui=…, pwa=…)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L961) |
+| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1049) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1090) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1257) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1336) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._

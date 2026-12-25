@@ -80,12 +80,13 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L218) |
 | method | `FalskIntelligentUdbyder.antal_hjaelper` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L221) |
 | function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L225) |
-| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
-| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L266) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
-| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
-| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
-| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
+| function | `seed_token_pilot` | `(db)` | Tænd canonical_token_generation_pilot i den ISOLEREDE db (aldrig produktionen): legacy-tokens afvises, stemplede virker. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
+| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L259) |
+| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L281) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L306) |
+| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L325) |
+| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L334) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L351) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._

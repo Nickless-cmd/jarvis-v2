@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12903/23182 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12904/23183 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 12903/23182 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 464 | 947 | 48% |
+| `scripts` | 465 | 948 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3016,7 +3016,7 @@ Generated from source. 12903/23182 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal_hjaelper` (L221)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.noter_hjaelper` (L179)
-- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L291)
+- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L306)
 - `scripts/flade_projektion.py` :: `main` (L13)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
@@ -3192,7 +3192,7 @@ Generated from source. 12903/23182 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L465)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L461)
-- `scripts/run_flade_acceptance.py` :: `main` (L1253)
+- `scripts/run_flade_acceptance.py` :: `main` (L1257)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

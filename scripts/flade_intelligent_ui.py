@@ -241,6 +241,21 @@ def seed_render_ack_pilot(db: Path) -> None:
         con.close()
 
 
+def seed_token_pilot(db: Path) -> None:
+    """Tænd canonical_token_generation_pilot i den ISOLEREDE db (aldrig produktionen): legacy-tokens afvises, stemplede virker."""
+    con = sqlite3.connect(str(db), timeout=20)
+    try:
+        con.execute("PRAGMA busy_timeout = 20000")
+        con.execute(
+            "INSERT INTO runtime_state_kv (key, value_json, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+            ("canonical_token_generation_pilot", "true", datetime.now(timezone.utc).isoformat()),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
 def seed_probe_account(db: Path) -> None:
     """Opret konto-raekken bag tokenets principal i den ISOLEREDE db.
 

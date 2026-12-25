@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/normalize_sensory_sources.py`
+_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
+| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
+| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
+
 ## `scripts/nudge_well_cleanup.py`
 _Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
 
@@ -481,29 +490,4 @@ _Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
 | function | `_verificer_relationer` | `(*, sektioner, msgs, threads, seq_target, ts_target, ejer, workspace, db_rows=…, milepael_ankre=…, flag)` | Bind de faktisk injicerede kontekstposter og mål de tre dimensioner. | [src](../../../scripts/smoke_hermetic.py#L318) |
 | function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf, run_id=…, offline=…)` | — | [src](../../../scripts/smoke_hermetic.py#L381) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L569) |
-
-## `scripts/smoke_preflight.py`
-_Mekanisk preflight før første modelkald i den hermetiske smoke-test._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PreflightFejl` | `` | En preflight-invariant er brudt — evalueringen må ikke fortsætte. | [src](../../../scripts/smoke_preflight.py#L55) |
-| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_preflight.py#L59) |
-| function | `_seq_by_id` | `()` | — | [src](../../../scripts/smoke_preflight.py#L63) |
-| function | `_api_pid` | `(port)` | Den faktiske API-worker — python-processen, ikke bwrap-launcheren. | [src](../../../scripts/smoke_preflight.py#L67) |
-| function | `_ppid` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L94) |
-| function | `_comm` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L105) |
-| function | `_inner_pid` | `(pid)` | Workerens PID inde i dens egen PID-namespace (sidste NSpid-felt). | [src](../../../scripts/smoke_preflight.py#L112) |
-| function | `_cmdline` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L124) |
-| function | `_proc_env` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L133) |
-| function | `_health` | `(port)` | — | [src](../../../scripts/smoke_preflight.py#L143) |
-| function | `_clock_probe` | `(port, token)` | Spørg den kørende API-worker hvad dens runtime-clock returnerer. | [src](../../../scripts/smoke_preflight.py#L151) |
-| function | `_rigtig_deepseek_noegle` | `()` | Den rigtige DeepSeek-nøgle fra værtskontoens auth-profil (læses, logges ikke). | [src](../../../scripts/smoke_preflight.py#L165) |
-| function | `_proxy_ready` | `(port)` | Spørg credential-proxyen på værten om den er klar (svarer aldrig med nøglen). | [src](../../../scripts/smoke_preflight.py#L186) |
-| function | `fremtid_laekage` | `(forventet_blok, msgs, seq, tilladte_tekster)` | Skeln oprindelse og tilgængelighedstidspunkt fra tekstlig lighed. | [src](../../../scripts/smoke_preflight.py#L197) |
-| function | `_tråde` | `(data_dir)` | — | [src](../../../scripts/smoke_preflight.py#L236) |
-| function | `seed_forhistorie` | `(db_path, session_id, target_id, *, user_id, workspace_name)` | Indsæt KUN fortiden (seq < target) i sessionen — ingen fremtid, ingen facit. | [src](../../../scripts/smoke_preflight.py#L249) |
-| function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L311) |
-| function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L341) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L742) |
 

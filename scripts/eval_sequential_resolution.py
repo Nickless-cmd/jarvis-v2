@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Sekventiel offline-evaluering af relationel arv og bløde signaler (L4).
+
+Hvad dette script måler — og hvad det ikke gør
+----------------------------------------------
+Hver besked i corpus køres i rækkefølge, og hver besked kan arve resolverens
+EGNE tidligere VALGTE relationer — aldrig corpus' ``thread_refs`` eller
+``genoptagelser`` (de er facit/oracle og bruges kun til at måle mod).
+
+Ingen ændring af resolveren: valglogikken simuleres her med konfigurerbare
+gates, så signalerne måles individuelt og kombineret FØR nogen adfærd ændres.
+
+Målt 25/12-2026: recency og provenance er KONSTANTER i det seedede corpus
+(alle tråde er friske, alle refs ikke-tomme) og giver tilsammen 0.25 —
+over ABSTAIN_THRESHOLD 0.22. Derfor måles også en «støjfri» score, hvor kun
+de akser der faktisk varierer (semantik, relationer, obligation) bærer.
+
+Filtrering: den faktiske kæde er ``resolve_context`` → ``filtrer_dubletter``
+→ ``format_resolution`` (chat-kontrakten). Den aktuelle besked som milepæl
+fjernes der af identitet (``current_message_id``). Uden filtreringen står
+m03's egen milepæl med sem=1.0 og blokerer abstention — derfor måles
+abstention efter filtrering.
+
+Signaler
+--------
+- arv: forrige turs valgte tråde, decayende med alder. Blødt additivt signal —
+  ingen hård afsenderregel. Varianter: «flat», «lav_sem» (arv vægter mest når
+  beskeden selv har lav semantik), «kort» (blød korthedsfaktor).
+- entitet: delte entiteter mellem besked og trådtekst (blødt: 0 / 0.5 / 1.0).
+- obligation: tråd-obligationen (nuværende 0.4 ved blot ét delt ord) kan
+  slås fra, så ét fælles ord ikke i sig selv etablerer en forpligtelse.
+- gate: semantik > 0 er nuværende hård gate; sem_floor er en konfigurerbar
+  hård floor; gate_mode «sem_eller_arv» lader en arvet tråd bære uden overlap.
+
+Fejlpropagering
+---------------
+For hver falsk valgt tråd måles SAMMENHÆNGENDE levetid: hvor mange ture i træk
+den bliver ved med at være valgt, og hvad der bryder den (decay under
+tærsklen, en anden tråd med højere score, eller at tråden bliver korrekt).
+
+Brug:
+    python scripts/eval_sequential_resolution.py
+    python scripts/eval_sequential_resolution.py --json /tmp/seq.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+import scripts.eval_contextual_resolution as ev  # noqa: E402
+import scripts.eval_relational_signals as ers  # noqa: E402
+import scripts.eval_resolver_calibration as ec  # noqa: E402
+
+HOLDOUT = (
+    _REPO_ROOT
+    / "tests"
+    / "fixtures"
+    / "contextual_resolution"
+    / "2026-12-25-contextual-resolution-holdout-corpus.json"
+)
+
+KORT_GRÆNSE = 60
+
+
+def _entitet_signal(kandidat, content: str) -> float:
+    """Blødt entitetssignal: 0 delt → 0, 1 delt → 0.5, ≥2 delte → 1.0."""
+    tekst = f"{kandidat.title} {kandidat.text}".strip()
+    delt = ers._entiteter(content) & ers._entiteter(tekst)
+    n = len(delt)
+    if n >= 2:
+        return 1.0
+    if n == 1:
+        return 0.5
+    return 0.0
+
+
+def _tråd_for(kandidat, ref_to_thread: dict[str, str]) -> str | None:
+    return ref_to_thread.get(str(kandidat.ref))
+
+
+def _score_støjfri(ax: dict, cr) -> float:
+    """Kun de akser der varierer i corpus: semantik, relationer, obligation."""
+    keys = ("semantics", "relations", "obligation")
+    total = sum(cr.AXIS_WEIGHTS[k] for k in keys) or 1.0
+    return sum(
+        cr.AXIS_WEIGHTS[k] * max(0.0, min(1.0, float(ax.get(k, 0.0)))) for k in keys
+    ) / total
+
+
+def kør_sekventiel(
+    data: list[dict],
+    ref_to_thread: dict[str, str],
+    *,
+    arv_w: float = 0.0,
+    ent_w: float = 0.0,
+    tråd_obligation: float | None = None,
+    gate_mode: str = "sem",
+    sem_floor: float = 0.0,
+    arv_mode: str = "flat",
+    filtrer: bool = True,
+    score_mode: str = "standard",
+    threshold: float | None = None,
+    arv_decay: float = 0.75,
+    arv_max_alder: int = 4,
+    max_c: int = 6,
+) -> dict:
+    """Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering.
+
+    Arv-tilstanden opdateres ud fra DENNE konfigurations valgte tråde — aldrig
+    fra facit.
+    """
+    from core.services import contextual_resolution as cr
+
+    th = cr.ABSTAIN_THRESHOLD if threshold is None else threshold
+    arv: dict[str, tuple[float, int]] = {}
+    aktiv_falsk: dict[str, dict] = {}
+    afsluttet_falsk: list[dict] = []
+    tur = 0
+
+    tp = fp = fn = 0
+    abst_ok = abst_exp = wrong_abst = 0
+    tok = 0
+    per_tur: list[dict] = []
+
+    for d in data:
+        tur += 1
+        content = d["content"]
+        wanted = set(d["wanted"])
+        scored: list[tuple[float, object, str | None]] = []
+        for c in d["kand"]:
+            ax = dict(c.axes)
+            sem = float(ax.get("semantics", 0.0))
+            if sem_floor > 0.0 and sem < sem_floor:
+                continue
+            if gate_mode == "sem" and sem <= 0.0:
+                continue
+            if tråd_obligation is not None and c.kind == "runtime-tråd":
+                ax["obligation"] = tråd_obligation
+            th_id = _tråd_for(c, ref_to_thread)
+            arv_s = 0.0
+            if th_id and th_id in arv:
+                styrke, alder = arv[th_id]
+                if alder <= arv_max_alder:
+                    arv_s = styrke * (arv_decay ** alder)
+            if arv_s and arv_mode == "lav_sem":
+                arv_s *= max(0.0, 1.0 - min(1.0, sem))
+            elif arv_s and arv_mode == "kort":
+                arv_s *= 1.0 if len(content) < KORT_GRÆNSE else 0.4
+            if gate_mode == "sem_eller_arv" and sem <= 0.0 and arv_s <= 0.0:
+                continue
+            base = _score_støjfri(ax, cr) if score_mode == "støjfri" else cr._weighted(ax)
+            ent_s = _entitet_signal(c, content) if ent_w else 0.0
+            scored.append((base + arv_w * arv_s + ent_w * ent_s, c, th_id))
+        scored.sort(key=lambda x: -x[0])
+        top = scored[0][0] if scored else 0.0
+        if top < th:
+            abst = True
+            sel: list[tuple[float, object, str | None]] = []
+        else:
+            abst = False
+            sel = [s for s in scored[:max_c] if s[0] >= th]
+
+        # Filtrering: den aktuelle besked som milepæl fjernes af identitet —
+        # samme trin som chat-kontrakten kalder efter resolve_context.
+        if filtrer and sel:
+            res = cr.Resolution(candidates=[c for _, c, _ in sel], abstain=False)
+            res = cr.filtrer_dubletter(
+                res,
+                user_message=content,
+                session_id=ev.EVAL_SESSION,
+                current_message_id=str(d["id"]),
+            )
+            if res.abstain or not res.candidates:
+                abst = True
+                sel = []
+            else:
+                beholdt = {id(c) for c in res.candidates}
+                sel = [s for s in sel if id(s[1]) in beholdt]
+
+        if d["must_abstain"]:
+            abst_exp += 1
+            if abst:
+                abst_ok += 1
+        elif abst:
+            wrong_abst += 1
+
+        rel_sel = {t for _, _, t in sel if t}
+        rel_ok = rel_sel & wanted
+        tp += len(rel_ok)
+        fp += len(rel_sel - wanted)
+        fn += len(wanted - rel_sel)
+        tok += sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for _, c, _ in sel)
+
+        falske_nu = rel_sel - wanted
+        for t in falske_nu:
+            if t not in aktiv_falsk:
+                aktiv_falsk[t] = {"født": tur, "længde": 0}
+            aktiv_falsk[t]["længde"] += 1
+        for t in list(aktiv_falsk):
+            if t in falske_nu:
+                continue
+            årsag = (
+                "blev_korrekt"
+                if t in rel_ok
+                else ("droppet_abstain" if abst else "droppet_anden_valgt")
+            )
+            afsluttet_falsk.append(
+                {
+                    "tråd": t,
+                    "født": aktiv_falsk[t]["født"],
+                    "længde": aktiv_falsk[t]["længde"],
+                    "brudt_tur": tur,
+                    "årsag": årsag,
+                }
+            )
+            del aktiv_falsk[t]
+
+        nye: dict[str, tuple[float, int]] = {}
+        for t in rel_sel:
+            nye[t] = (1.0, 0)
+        for t, (styrke, alder) in arv.items():
+            if t in nye:
+                continue
+            nye[t] = (styrke, alder + 1)
+        arv = {t: v for t, v in nye.items() if v[1] <= arv_max_alder}
+
+        per_tur.append(
+            {
+                "id": d["id"],
+                "abstain": abst,
+                "valgte": sorted(rel_sel),
+                "wanted": sorted(wanted),
+                "tp": sorted(rel_ok),
+                "fp": sorted(rel_sel - wanted),
+                "fn": sorted(wanted - rel_sel),
+            }
+        )
+
+    for t, info in aktiv_falsk.items():
+        afsluttet_falsk.append(
+            {
+                "tråd": t,
+                "født": info["født"],
+                "længde": info["længde"],
+                "brudt_tur": None,
+                "årsag": "overlever_til_slut",
+            }
+        )
+
+    P = tp / (tp + fp) if tp + fp else 0.0
+    R = tp / (tp + fn) if tp + fn else 0.0
+    F1 = 2 * P * R / (P + R) if P + R else 0.0
+    leve = [x["længde"] for x in afsluttet_falsk]
+    årsager: dict[str, int] = {}
+    for x in afsluttet_falsk:
+        årsager[x["årsag"]] = årsager.get(x["årsag"], 0) + 1
+    return {
+        "P": round(P, 3),
+        "R": round(R, 3),
+        "F1": round(F1, 3),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "abst": f"{abst_ok}/{abst_exp}",
+        "wrong_abst": wrong_abst,
+        "tok": tok,
+        "fejlpropagering": {
+            "falske_forløb": len(afsluttet_falsk),
+            "levetid_gns": round(sum(leve) / len(leve), 2) if leve else 0.0,
+            "levetid_max": max(leve) if leve else 0,
+            "levetid_fordeling": {str(k): leve.count(k) for k in sorted(set(leve))},
+            "brudårsager": årsager,
+            "forløb": afsluttet_falsk[:20],
+        },
+        "per_tur": per_tur,
+    }
+
+
+def kategorier(data: list[dict], per_tur: list[dict]) -> dict:
+    """Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori."""
+    msgs = {d["id"]: d for d in data}
+    order = [d["id"] for d in data]
+    kat: dict[str, list[dict]] = {
+        "jarvis_emneskift": [],
+        "blandede_afsendere": [],
+        "autonome_resultater": [],
+        "flere_relationer": [],
+        "korte_brugerbekræftelser": [],
+        "abstention": [],
+    }
+    for i, r in enumerate(per_tur):
+        d = msgs[r["id"]]
+        prev = msgs[order[i - 1]] if i > 0 else None
+        if d["sender"] == "jarvis":
+            if prev and prev["sender"] == "bjorn":
+                kat["blandede_afsendere"].append(r)
+            if prev and prev["sender"] == "jarvis":
+                kat["autonome_resultater"].append(r)
+            if prev and set(prev["wanted"]) and set(r["wanted"]) != set(prev["wanted"]):
+                kat["jarvis_emneskift"].append(r)
+        if len(d["wanted"]) > 1:
+            kat["flere_relationer"].append(r)
+        if d["sender"] == "bjorn" and len(d["content"]) < KORT_GRÆNSE:
+            kat["korte_brugerbekræftelser"].append(r)
+        if d["must_abstain"]:
+            kat["abstention"].append(r)
+
+    ud = {}
+    for navn, rows in kat.items():
+        tp = sum(len(r["tp"]) for r in rows)
+        fp = sum(len(r["fp"]) for r in rows)
+        fn = sum(len(r["fn"]) for r in rows)
+        P = tp / (tp + fp) if tp + fp else 0.0
+        R = tp / (tp + fn) if tp + fn else 0.0
+        F1 = 2 * P * R / (P + R) if P + R else 0.0
+        ud[navn] = {
+            "ture": len(rows),
+            "tp": tp, "fp": fp, "fn": fn,
+            "P": round(P, 3), "R": round(R, 3), "F1": round(F1, 3),
+            "abstain": sum(1 for r in rows if r["abstain"]),
+        }
+    return ud
+
+
+def konfigurationer() -> list[tuple[str, dict]]:
+    return [
+        ("baseline", {}),
+        ("støjfri", {"score_mode": "støjfri"}),
+        ("støjfri+trådobl=0", {"score_mode": "støjfri", "tråd_obligation": 0.0}),
+        ("støjfri+floor0.2", {"score_mode": "støjfri", "sem_floor": 0.2}),
+        ("støjfri+floor0.25", {"score_mode": "støjfri", "sem_floor": 0.25}),
+        ("støjfri+floor0.3", {"score_mode": "støjfri", "sem_floor": 0.3}),
+        ("støjfri+trådobl=0+floor0.2", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.2,
+        }),
+        ("støjfri+trådobl=0+floor0.25", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.25,
+        }),
+        ("støjfri+trådobl=0+floor0.3", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.3,
+        }),
+        ("støjfri+trådobl=0+arv0.2+lav_sem", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.2,
+            "arv_mode": "lav_sem",
+        }),
+        ("støjfri+trådobl=0+arv0.3+lav_sem", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
+            "arv_mode": "lav_sem",
+        }),
+        ("støjfri+trådobl=0+arv0.3+kort", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
+            "arv_mode": "kort",
+        }),
+        ("støjfri+trådobl=0+arv0.3+lav_sem+floor0.25", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
+            "arv_mode": "lav_sem", "sem_floor": 0.25,
+        }),
+        ("støjfri+trådobl=0+arv0.3+lav_sem+floor0.2", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
+            "arv_mode": "lav_sem", "sem_floor": 0.2,
+        }),
+        ("støjfri+trådobl=0+ent0.1", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "ent_w": 0.1,
+        }),
+        ("støjfri+trådobl=0+arv0.3+lav_sem+ent0.1", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "arv_w": 0.3,
+            "arv_mode": "lav_sem", "ent_w": 0.1,
+        }),
+        ("støjfri+trådobl=0+th0.26", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "threshold": 0.26,
+        }),
+        ("støjfri+trådobl=0+th0.30", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "threshold": 0.30,
+        }),
+        ("støjfri+trådobl=0+floor0.25+th0.26", {
+            "score_mode": "støjfri", "tråd_obligation": 0.0, "sem_floor": 0.25,
+            "threshold": 0.26,
+        }),
+    ]
+
+
+def evaluer_corpus(corpus: dict) -> dict:
+    data, ref_to_thread = ec._prepare(corpus)
+    ud: dict = {
+        "corpus": corpus.get("corpus_id") or "longitudinal",
+        "beskeder": len(data),
+        "tråde": len(corpus.get("threads", [])),
+        "konfigurationer": {},
+    }
+    for navn, kw in konfigurationer():
+        res = kør_sekventiel(data, ref_to_thread, **kw)
+        per_tur = res.pop("per_tur")
+        ud["konfigurationer"][navn] = res
+        if navn in ("baseline", "støjfri+trådobl=0", "støjfri+trådobl=0+floor0.25"):
+            ud.setdefault("kategorier", {})[navn] = kategorier(data, per_tur)
+    return ud
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
+    parser.add_argument("--json", dest="json_out", default="")
+    parser.add_argument("--corpus", default="", help="kør kun ét corpus (sti)")
+    args = parser.parse_args(argv)
+
+    ec._setup(args.db)
+    if args.corpus:
+        corpora = [ev._load_corpus(args.corpus)]
+    else:
+        corpora = [ev._load_corpus(None), ev._load_corpus(HOLDOUT)]
+
+    ud = {"corpora": [evaluer_corpus(c) for c in corpora]}
+    print(json.dumps(ud, ensure_ascii=False, indent=2))
+    if args.json_out:
+        Path(args.json_out).write_text(
+            json.dumps(ud, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

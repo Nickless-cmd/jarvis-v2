@@ -104,6 +104,20 @@ _Præcision, recall, falske relationer og korrekt abstention for resolveren._
 | function | `_niveau` | `(refs, ref_to_thread, wanted)` | — | [src](../../../scripts/eval_resolver_precision.py#L75) |
 | function | `main` | `()` | — | [src](../../../scripts/eval_resolver_precision.py#L91) |
 
+## `scripts/eval_sequential_resolution.py`
+_Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_entitet_signal` | `(kandidat, content)` | Blødt entitetssignal: 0 delt → 0, 1 delt → 0.5, ≥2 delte → 1.0. | [src](../../../scripts/eval_sequential_resolution.py#L72) |
+| function | `_tråd_for` | `(kandidat, ref_to_thread)` | — | [src](../../../scripts/eval_sequential_resolution.py#L84) |
+| function | `_score_støjfri` | `(ax, cr)` | Kun de akser der varierer i corpus: semantik, relationer, obligation. | [src](../../../scripts/eval_sequential_resolution.py#L88) |
+| function | `kør_sekventiel` | `(data, ref_to_thread, *, arv_w=…, ent_w=…, tråd_obligation=…, gate_mode=…, sem_floor=…, arv_mode=…, filtrer=…, score_mode=…, threshold=…, arv_decay=…, arv_max_alder=…, max_c=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
+| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L286) |
+| function | `konfigurationer` | `()` | — | [src](../../../scripts/eval_sequential_resolution.py#L332) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L389) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L406) |
+
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._
 
@@ -469,18 +483,4 @@ _Structural-feature classifier for interlanguage expressions._
 | function | `_visible_execution_truth` | `()` | — | [src](../../../scripts/jarvis.py#L702) |
 | function | `_capability_invocation_truth` | `()` | — | [src](../../../scripts/jarvis.py#L751) |
 | function | `main` | `()` | CLI entry point: parse arguments and dispatch to the selected subcommand handler. | [src](../../../scripts/jarvis.py#L766) |
-
-## `scripts/jarvis_bare_practice_runner.py`
-_jarvis_bare practice runner — stripped-bare interlanguage expression generator._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_call_model` | `(prompt, *, timeout=…)` | Call deepseek-v4.1-flash:cloud via local Ollama. Returns text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L64) |
-| function | `_build_bare_prompt` | `()` | Build the minimal bare prompt: system line + protocol + instruction. | [src](../../../scripts/jarvis_bare_practice_runner.py#L118) |
-| function | `_preflight_check` | `()` | Run a quick model ping before starting the loop. | [src](../../../scripts/jarvis_bare_practice_runner.py#L150) |
-| function | `_ping_model` | `()` | Quick ping to verify model is reachable. Returns True if OK. | [src](../../../scripts/jarvis_bare_practice_runner.py#L176) |
-| function | `run_one_tick` | `()` | Generate one bare expression, persist it, return expression text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L203) |
-| function | `_run_once` | `()` | Run a single tick and print result. Used by --once. | [src](../../../scripts/jarvis_bare_practice_runner.py#L222) |
-| function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
-| function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
 

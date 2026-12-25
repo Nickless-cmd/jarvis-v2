@@ -491,8 +491,9 @@ _Chat message persistence entry point, re-exported by chat_sessions._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `insert_prepared_legacy_row` | `(conn, *, message_id, session_id, role, content, user_id, workspace_name, reasoning_content, content_json, created_at, encrypted, run_id)` | Insert a prepared row on the caller's connection without committing it. | [src](../../../core/services/chat_message_write.py#L8) |
-| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_message_write.py#L26) |
+| function | `_verificer_run_binding` | `(conn, run_id, session_id, user_id, workspace_name)` | Returnér run_id hvis den stemmer med den autoritative ``visible_runs``-række. | [src](../../../core/services/chat_message_write.py#L8) |
+| function | `insert_prepared_legacy_row` | `(conn, *, message_id, session_id, role, content, user_id, workspace_name, reasoning_content, content_json, created_at, encrypted, run_id)` | Insert a prepared row on the caller's connection without committing it. | [src](../../../core/services/chat_message_write.py#L47) |
+| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_message_write.py#L65) |
 
 ## `core/services/chat_named_session.py`
 _Creation of named autonomous chat sessions._

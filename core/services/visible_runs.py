@@ -2310,6 +2310,7 @@ async def _stream_visible_run(
                                 full_content=str(sr.get("result_text_full") or ""),
                                 tool_name=str(sr.get("tool_name") or ""),
                                 tool_arguments=dict(sr.get("arguments") or {}),
+                                run_id=str(run.run_id or ""),
                             )
                         except Exception as _tool_persist_exc:
                             # VAERKTOEJET HAR ALLEREDE KOERT. Foer var dette kald uvogtet,
@@ -5235,6 +5236,7 @@ async def _stream_visible_run(
                                     full_content=str(_a_sr.get("result_text_full") or ""),
                                     tool_name=str(_a_sr.get("tool_name") or ""),
                                     tool_arguments=dict(_a_sr.get("arguments") or {}),
+                                    run_id=str(run.run_id or ""),
                                 )
                             except Exception as _a_tool_persist_exc:
                                 # DET ANDET vaerktoejs-kaldested, i den AGENTISKE runde. Det var
@@ -5259,6 +5261,7 @@ async def _stream_visible_run(
                                         full_content=str(_a_sr.get("result_text_full") or ""),
                                         tool_name=str(_a_sr.get("tool_name") or ""),
                                         tool_arguments=dict(_a_sr.get("arguments") or {}),
+                                        run_id=str(run.run_id or ""),
                                     )
                                 except Exception as _a_retry_exc:
                                     _observe_persist_failed(run, _a_retry_exc)

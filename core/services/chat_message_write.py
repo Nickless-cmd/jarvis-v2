@@ -5,6 +5,45 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
+def _verificer_run_binding(conn, run_id: str, session_id: str, user_id: str, workspace_name: str) -> str:
+    """Returnér run_id hvis den stemmer med den autoritative ``visible_runs``-række.
+
+    En række der peger på en ANDEN session, ejer eller workspace afviser
+    bindingen (returnerer ``""``). Ukendt run (ingen række) eller tomme felter
+    i rækken kan ikke modsiges — den eksplicitte værdi står. Aldrig et gæt.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(visible_runs)")}
+        if not cols:
+            return rid
+        felt = [c for c in ("session_id", "user_id", "workspace_name") if c in cols]
+        if not felt:
+            return rid
+        row = conn.execute(
+            f"SELECT {', '.join(felt)} FROM visible_runs WHERE run_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (rid,),
+        ).fetchone()
+    except Exception:  # ukendt skema/laasefejl → kan ikke modsige den eksplicitte vaerdi
+        return rid
+    if not row:
+        return rid
+    data = dict(zip(felt, row))
+    rs = str(data.get("session_id") or "").strip()
+    if rs and rs != session_id:
+        return ""
+    ru = str(data.get("user_id") or "").strip()
+    if ru and user_id and ru != user_id:
+        return ""
+    rw = str(data.get("workspace_name") or "").strip()
+    if rw and workspace_name and rw != workspace_name:
+        return ""
+    return rid
+
+
 def insert_prepared_legacy_row(
     conn, *, message_id: str, session_id: str, role: str, content: str,
     user_id: str, workspace_name: str, reasoning_content: str,
@@ -239,15 +278,20 @@ def append_chat_message(
                 f"{_ref.media_type}, {_ref.bytes} bytes]"
             )
     message_id = f"message-{uuid4().hex}"
-    # Run-identitet: kalderens eget run (ContextVar sat af koerslen) — en
-    # eksplicit vaerdi vinder. Tom streng = ukendt; aldrig et gaet.
-    _run_id = (run_id or "").strip()
-    if not _run_id:
+    # Run-identitet: TRE tilstande, ikke to.
+    #   run_id is None  → intet eksplicit argument: implicit kontekstopslag
+    #                     (ContextVar sat af koerslen) — historisk adfaerd.
+    #   run_id == ""    → eksplicit FRAVAER af run-binding: bliver tom; en
+    #                     fremmed aktiv ContextVar maa ikke laanes ind.
+    #   run_id == "x"   → eksplicit binding, verificeret mod run-raekken.
+    if run_id is None:
         try:
             from core.services.run_autonomy_context import current_run_id as _crid
             _run_id = str(_crid() or "").strip()
         except Exception:
             _run_id = ""
+    else:
+        _run_id = str(run_id).strip()
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,
     # og intet er skrevet — derfor er et nyt forsøg sikkert.
@@ -257,6 +301,7 @@ def append_chat_message(
     # på netop denne INSERT. Samme fejl i drift ville koste Bjørn hans besked —
     # og funktionen siger selv nedenfor, at det er det værste udfald.
     def _skriv_raekken() -> tuple[bool, str, str]:
+        nonlocal _run_id
         with connect() as conn:
             exists = conn.execute(
                 "SELECT session_id, title, title_origin FROM chat_sessions WHERE session_id = ?",
@@ -286,6 +331,16 @@ def append_chat_message(
                         _workspace_name = _cwn() or ""
                 except Exception:
                     pass
+
+            # Verificér den eksplicitte run-binding mod den autoritative
+            # run-række. En række der peger på en anden session/ejer/workspace
+            # afviser bindingen (beskeden skrives stadig, uden run_id) — en
+            # forsinket godkendelse eller et samtidigt run må ikke laane et
+            # forkert run-id ind.
+            if _run_id:
+                _run_id = _verificer_run_binding(
+                    conn, _run_id, normalized_session, _user_id, _workspace_name
+                )
 
             next_title = str(exists["title"])
             next_title_origin = str(exists["title_origin"] or "legacy")

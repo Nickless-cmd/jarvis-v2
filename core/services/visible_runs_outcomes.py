@@ -396,20 +396,19 @@ def _persist_session_assistant_message(
 
     normalized = _med_tabt_optakt(normalized, _blokke)
 
-    _render_run = ''
-    try:
-        from core.services.flade_render_ack_state import enabled as _render_enabled
-        if _render_enabled():
-            _render_run = str(run.run_id or '')
-    except Exception:
-        pass
+    # Identitetsbindingen er runnets eget id — ikke et UI-pilotflag. Før var
+    # `run_id` gate'et af `flade_render_ack_state.enabled()`, saa kolonnen var
+    # tom for alle runs uden for piloten (målt 25/12-2026: 26,8 % af
+    # assistant-rækkerne i december). Runnet ER kilden; flaget har intet med
+    # hvem der skrev beskeden at gøre.
+    _run_id = str(run.run_id or "").strip()
     message = _append_chat_message_with_retry(
         session_id=run.session_id,
         role="assistant",
         content=normalized,
         reasoning_content=str(reasoning_content or ""),
         content_json=content_json,
-        **({'run_id': _render_run} if _render_run else {}),
+        run_id=_run_id,
     )
     # HVILKET RUN SKREV DEN (6/10-2026). Uden denne linje har klienten ingen
     # præcis nøgle og må afdublere sin bro-kopi på en byte-sammenligning af
@@ -511,7 +510,7 @@ def _append_chat_message_with_retry(
     tool_name: str | None = None,
     tool_arguments: dict[str, object] | None = None,
     full_content: str | None = None,
-    run_id: str = '',
+    run_id: str | None = None,
     _backoffs: tuple[float, ...] = (0.2, 0.5),
 ) -> dict[str, object]:
     """H5 persist-retry (spec §11.2 P5): persistering må ALDRIG tabes tavst pga.
@@ -540,7 +539,7 @@ def _append_chat_message_with_retry(
                 tool_name=tool_name,
                 tool_arguments=tool_arguments,
                 full_content=full_content,
-                **({'run_id': run_id} if run_id else {}),
+                run_id=run_id,
             )
         except sqlite3.OperationalError as exc:
             text = str(exc).lower()

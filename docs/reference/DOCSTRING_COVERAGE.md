@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12979/23343 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12980/23344 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12979/23343 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8862 | 15996 | 55% |
+| `core.services` | 8863 | 15997 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1143,7 +1143,7 @@ Generated from source. 12979/23343 functions/methods documented (55%). The list 
 - `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L191)
 - `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L215)
 - `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L94)
-- `core/services/chat_message_write.py` :: `append_chat_message` (L26)
+- `core/services/chat_message_write.py` :: `append_chat_message` (L65)
 - `core/services/chat_session_context.py` :: `recent_chat_session_messages` (L5)
 - `core/services/chat_session_context.py` :: `recent_chat_tool_messages` (L327)
 - `core/services/chat_session_deletion.py` :: `delete_chat_session` (L25)
@@ -2793,16 +2793,16 @@ Generated from source. 12979/23343 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7749)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7774)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7812)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7808)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7745)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7707)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7829)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7760)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7752)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7777)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7815)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7811)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7748)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7710)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7832)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7763)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L937)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)

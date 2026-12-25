@@ -32,6 +32,19 @@ _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
 | function | `maal_kaede` | `()` | Den AEGTE kaede: udvaelgelse PLUS `_filter_answer_changing_memory`. | [src](../../../scripts/eval_memory_selection.py#L213) |
 | function | `main` | `()` | — | [src](../../../scripts/eval_memory_selection.py#L266) |
 
+## `scripts/eval_provider_proxy.py`
+_Afgrænset credential-binding for den hermetiske evaluering — kun DeepSeek._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_rigtig_noegle` | `()` | Læs den eksisterende DeepSeek-credential fra auth-profilen «default». | [src](../../../scripts/eval_provider_proxy.py#L42) |
+| class | `_Handler` | `` | — | [src](../../../scripts/eval_provider_proxy.py#L60) |
+| method | `_Handler.log_message` | `(self, fmt, *args)` | — | [src](../../../scripts/eval_provider_proxy.py#L64) |
+| method | `_Handler._json` | `(self, code, payload)` | — | [src](../../../scripts/eval_provider_proxy.py#L68) |
+| method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L76) |
+| method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L98) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L165) |
+
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._
 
@@ -449,14 +462,4 @@ _Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
 | function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
 | function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
-
-## `scripts/krypter_medlems_chat.py`
-_Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_db_sti` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L45) |
-| function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
-| function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
-| function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
 

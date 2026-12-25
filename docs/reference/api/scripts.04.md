@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/peer_models.py`
+_Peer model adapters for interlanguage validation experiment._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_generate_claude` | `(prompt)` | Claude Sonnet 5 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
+| function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
+| function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
+| function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |
+| function | `_generate_random` | `(prompt)` | Random baseline — bruger generate_state_expression() uden mood-bias. | [src](../../../scripts/peer_models.py#L99) |
+| function | `generate` | `(prompt, peer_id)` | Dispatch til peer-specific adapter. Raise ValueError ved ukendt peer. | [src](../../../scripts/peer_models.py#L123) |
+
 ## `scripts/peer_practice_runner.py`
 _Peer practice runner — kører kontinuerligt i ~7 dage per peer._
 
@@ -435,11 +447,11 @@ _Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L47) |
-| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L51) |
-| function | `_prompt_sektioner` | `(data, run_id, session_id)` | — | [src](../../../scripts/smoke_hermetic.py#L62) |
-| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf)` | — | [src](../../../scripts/smoke_hermetic.py#L89) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L215) |
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L51) |
+| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L55) |
+| function | `_prompt_sektioner` | `(data, run_id, session_id)` | — | [src](../../../scripts/smoke_hermetic.py#L66) |
+| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf)` | — | [src](../../../scripts/smoke_hermetic.py#L93) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L247) |
 
 ## `scripts/smoke_preflight.py`
 _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
@@ -457,11 +469,14 @@ _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
 | function | `_proc_env` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L133) |
 | function | `_health` | `(port)` | — | [src](../../../scripts/smoke_preflight.py#L143) |
 | function | `_clock_probe` | `(port, token)` | Spørg den kørende API-worker hvad dens runtime-clock returnerer. | [src](../../../scripts/smoke_preflight.py#L151) |
-| function | `_tråde` | `(data_dir)` | — | [src](../../../scripts/smoke_preflight.py#L165) |
-| function | `seed_forhistorie` | `(db_path, session_id, target_id, *, user_id, workspace_name)` | Indsæt KUN fortiden (seq < target) i sessionen — ingen fremtid, ingen facit. | [src](../../../scripts/smoke_preflight.py#L178) |
-| function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L240) |
-| function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L270) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L543) |
+| function | `_rigtig_deepseek_noegle` | `()` | Den rigtige DeepSeek-nøgle fra værtskontoens auth-profil (læses, logges ikke). | [src](../../../scripts/smoke_preflight.py#L165) |
+| function | `_proxy_ready` | `(port)` | Spørg credential-proxyen på værten om den er klar (svarer aldrig med nøglen). | [src](../../../scripts/smoke_preflight.py#L186) |
+| function | `fremtid_laekage` | `(forventet_blok, msgs, seq, tilladte_tekster)` | Skeln oprindelse og tilgængelighedstidspunkt fra tekstlig lighed. | [src](../../../scripts/smoke_preflight.py#L197) |
+| function | `_tråde` | `(data_dir)` | — | [src](../../../scripts/smoke_preflight.py#L236) |
+| function | `seed_forhistorie` | `(db_path, session_id, target_id, *, user_id, workspace_name)` | Indsæt KUN fortiden (seq < target) i sessionen — ingen fremtid, ingen facit. | [src](../../../scripts/smoke_preflight.py#L249) |
+| function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L311) |
+| function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L341) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L742) |
 
 ## `scripts/smoke_setup.py`
 _Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
@@ -478,18 +493,4 @@ _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 | function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
 | function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
 | function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
-
-## `scripts/stop_detector.py`
-_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
-| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
-| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
-| function | `er_semantisk_kandidat` | `(tools)` | 0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt. | [src](../../../scripts/stop_detector.py#L86) |
-| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L95) |
-| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
-| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
-| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
 

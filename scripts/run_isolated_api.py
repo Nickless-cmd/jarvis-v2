@@ -151,6 +151,16 @@ def main(argv: list[str] | None = None) -> int:
                 return await call_next(request)
 
         if eval_mode == "hermetic":
+            # Eval-only credential-binding: sandboxen har kun en pladsholder-
+            # nøgle; den rigtige ligger hos proxyen på værten. Den ene providers
+            # base-url peges derfor på proxyen her i processen — ingen bred
+            # montering af produktions-HOME eller credentials.
+            proxy_url = os.environ.get("JARVIS_EVAL_PROVIDER_PROXY", "").strip()
+            if proxy_url:
+                from core.services import cheap_provider_catalogue as _eval_cat
+
+                _eval_cat.CHEAP_PROVIDER_DEFAULTS["deepseek"]["base_url"] = proxy_url
+
             # Eval-only krog: den faktiske runtime-clock i DENNE proces. En
             # korrekt JARVIS_EVAL_MODE er nødvendig, men ikke evidens for at
             # clock.now_utc() returnerer den simulerede tid.

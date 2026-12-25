@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23241 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23250 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -95,10 +95,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23241 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `enforce_test_coverage`
-- [`scripts.02`](scripts.02.md) — `eval_contextual_resolution` … `krypter_medlems_chat`
-- [`scripts.03`](scripts.03.md) — `laering_status` … `peer_models`
-- [`scripts.04`](scripts.04.md) — `peer_practice_runner` … `stop_detector`
-- [`scripts.05`](scripts.05.md) — `tag_untagged_skills` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `eval_contextual_resolution` … `koordinering_maaling`
+- [`scripts.03`](scripts.03.md) — `krypter_medlems_chat` … `ollama_daekning`
+- [`scripts.04`](scripts.04.md) — `peer_models` … `smoke_test_startup`
+- [`scripts.05`](scripts.05.md) — `stop_detector` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

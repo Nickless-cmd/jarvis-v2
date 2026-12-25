@@ -7,6 +7,10 @@ mod den isolerede API → verificér de syv krav ud fra DB og prompt-sektionerne
 
 De syv krav: besked/run-alignment, faktisk injiceret kontekst, simuleret tid,
 flagtilstand, legitim retrieval, facit-isolation og terminal leverance.
+
+Fremtidskontrollen er oprindelsesbaseret (``fremtid_laekage``): en legitim
+tidligere trådbeskrivelse der gentages i en senere besked er ikke et læk; kun
+tekst der KUN findes i en senere besked er det.
 """
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ if str(_SCRIPTS) not in sys.path:
 import httpx
 
 from ab_contextual_resolution import run_turn
-from smoke_preflight import CORPUS, preflight, seed_forhistorie
+from smoke_preflight import CORPUS, fremtid_laekage, preflight, seed_forhistorie
 
 VALGTE = ("m01", "m02", "m03", "m05", "m13", "m15", "m21", "m25")
 FACIT_ORD = ("must_abstain", "relevant_threads", "expected_results", "corpus_sha256")
@@ -108,22 +112,42 @@ def _verificer(
             "SELECT value_json FROM runtime_state_kv WHERE key = ?",
             ("contextual_resolution_enabled",),
         ).fetchone()
+        prow = conn.execute(
+            "SELECT run_id FROM visible_prompt_turns WHERE session_id = ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
     finally:
         conn.close()
     faktisk_flag = json.loads(str(frow[0])) if frow else None
+    prompt_run_id = str(prow[0] or "").strip() if prow else ""
 
     ids = [r[0] for r in rows]
-    svar_run_id = str(rows[len(fortid_ids) + 1][3] or "").strip() if len(rows) > len(fortid_ids) + 1 else ""
+    # En tur kan have vilkårligt mange tool-rækker mellem user og assistant.
+    # Run-id'et står ikke i chat_messages i denne runtime; det læses fra den
+    # prompt-tur sessionen faktisk fik bygget (visible_prompt_turns).
+    bruger_idx = None
+    svar_idx = None
+    for i in range(len(fortid_ids), len(rows)):
+        if rows[i][1] == "user":
+            bruger_idx = i
+            break
+    if bruger_idx is not None:
+        for j in range(bruger_idx + 1, len(rows)):
+            if rows[j][1] == "assistant":
+                svar_idx = j
+                break
+    svar_tekst = str(rows[svar_idx][2]).strip() if svar_idx is not None else ""
+    svar_run_id = (
+        str(rows[svar_idx][3] or "").strip() if svar_idx is not None else ""
+    ) or prompt_run_id
     alignment = (
         ids[: len(fortid_ids)] == fortid_ids
-        and len(rows) == len(fortid_ids) + 2
-        and rows[len(fortid_ids)][1] == "user"
-        and str(rows[len(fortid_ids)][2]).strip() == str(target.get("content") or "").strip()
-        and rows[len(fortid_ids) + 1][1] == "assistant"
-        and bool(str(rows[len(fortid_ids) + 1][2]).strip())
+        and bruger_idx is not None
+        and str(rows[bruger_idx][2]).strip() == str(target.get("content") or "").strip()
+        and bool(svar_tekst)
         and bool(svar_run_id)
     )
-    svar_tekst = str(rows[len(fortid_ids) + 1][2]).strip() if len(rows) > len(fortid_ids) + 1 else ""
     msgs = _corpus()["messages"]
     senere_svar = {
         str(m.get("content") or "").strip()
@@ -186,12 +210,19 @@ def _verificer(
         )
 
     facit_traef = [w for w in FACIT_ORD if w in alt_tekst]
-    fremtid_pref = [
-        " ".join(str(x.get("content") or "").split())[:40]
-        for x in msgs
-        if int(x.get("seq") or 0) > int(target.get("seq") or 0)
-    ]
-    fremtid_traef = [p for p in fremtid_pref if p and p in alt_tekst]
+    seq_target = int(target.get("seq") or 0)
+    seq_by_id = {str(x["id"]): int(x.get("seq") or 0) for x in msgs}
+    tilladte_tekster: list[str] = []
+    for x in msgs:
+        if int(x.get("seq") or 0) < seq_target:
+            tilladte_tekster.append(str(x.get("content") or ""))
+    for th in _corpus().get("threads", []):
+        if seq_by_id.get(str(th.get("start")), 0) <= seq_target:
+            tilladte_tekster.append(str(th.get("navn") or ""))
+            tilladte_tekster.append(str(th.get("beskrivelse") or ""))
+    fremtid_traef, legitime_gentagelser = fremtid_laekage(
+        alt_tekst, msgs, seq_target, tilladte_tekster
+    )
 
     return {
         "alignment": alignment,
@@ -206,7 +237,8 @@ def _verificer(
         "legitim_retrieval": legitim_retrieval,
         "facit_isolation": not facit_traef and not fremtid_traef,
         "facit_traef": facit_traef,
-        "fremtid_traef": fremtid_traef[:2],
+        "fremtid_traef": fremtid_traef[:3],
+        "legitime_gentagelser": legitime_gentagelser[:3],
         "terminal_leverance": bool(tur.get("ok")) and int(tur.get("chars") or 0) > 0,
         "prompt_sektioner": len(sektioner),
     }
@@ -218,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--flag", type=int, required=True)
     ap.add_argument("--data-dir", required=True)
+    ap.add_argument("--only", default="", help="kommaseparerede besked-id'er (standard: alle otte)")
+    ap.add_argument("--out-name", default="smoke_result.json")
     a = ap.parse_args(argv)
 
     data = Path(a.data_dir)
@@ -231,7 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     client = httpx.Client(base_url=f"http://127.0.0.1:{a.port}", timeout=240.0)
     ud: list[dict] = []
 
-    for mid in VALGTE:
+    valgte = [x.strip() for x in a.only.split(",") if x.strip()] or list(VALGTE)
+    for mid in valgte:
         target = by_id[mid]
         seq = int(target.get("seq") or 0)
         fortid_ids = [m["id"] for m in msgs if int(m.get("seq") or 0) < seq]
@@ -260,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         ud.append({"arm": a.arm, "id": mid, "preflight": pf["ok"], "tur": tur, "krav": krav, "alle_ok": alle_ok})
         print(f"{a.arm} {mid} ok={alle_ok} chars={tur.get('chars')} kontekst={krav['kontekst_sektioner']}", flush=True)
 
-    res_fil = data / "smoke_result.json"
+    res_fil = data / a.out_name
     res_fil.write_text(json.dumps(ud, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"arm": a.arm, "alle_ok": all(x["alle_ok"] for x in ud), "antal": len(ud)}))
     return 0 if all(x["alle_ok"] for x in ud) else 1

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12921/23241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12925/23250 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12921/23241 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 482 | 996 | 48% |
+| `scripts` | 486 | 1005 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3212)
+## Undocumented public functions (3213)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -3008,6 +3008,7 @@ Generated from source. 12921/23241 functions/methods documented (55%). The list 
 - `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L91)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
+- `scripts/eval_provider_proxy.py` :: `main` (L165)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/eval_resolver_precision.py` :: `main` (L80)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
@@ -3211,9 +3212,9 @@ Generated from source. 12921/23241 functions/methods documented (55%). The list 
 - `scripts/signal_noise_cleanup.py` :: `cleanup_signal_noise` (L103)
 - `scripts/signal_noise_cleanup.py` :: `main` (L191)
 - `scripts/silent_chain_verify.py` :: `main` (L88)
-- `scripts/smoke_hermetic.py` :: `main` (L215)
-- `scripts/smoke_preflight.py` :: `main` (L543)
-- `scripts/smoke_preflight.py` :: `preflight` (L270)
+- `scripts/smoke_hermetic.py` :: `main` (L247)
+- `scripts/smoke_preflight.py` :: `main` (L742)
+- `scripts/smoke_preflight.py` :: `preflight` (L341)
 - `scripts/smoke_setup.py` :: `main` (L27)
 - `scripts/smoke_test_startup.py` :: `main` (L498)
 - `scripts/stop_detector.py` :: `load_seen` (L67)

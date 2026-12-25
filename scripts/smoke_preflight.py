@@ -162,6 +162,77 @@ def _clock_probe(port: int, token: str) -> tuple[bool, dict]:
         return False, {"error": f"{type(exc).__name__}: {exc}"}
 
 
+def _rigtig_deepseek_noegle() -> str:
+    """Den rigtige DeepSeek-nøgle fra værtskontoens auth-profil (læses, logges ikke).
+
+    Læses fra pwd-hjemmet, ikke fra miljøets HOME (som preflighten selv flytter).
+    Tom streng hvis profilen mangler — P_rigtig_noegle_laest fejler eksplicit.
+    """
+    try:
+        import pwd
+
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        profil = home / ".jarvis-v2" / "auth" / "profiles" / "default" / "providers" / "deepseek"
+        state = json.loads((profil / "state.json").read_text(encoding="utf-8"))
+        cred = Path(str(state.get("credentials_path") or ""))
+        if not cred.is_file():
+            cred = profil / "credentials.json"
+        data = json.loads(cred.read_text(encoding="utf-8"))
+        return str(data.get("api_key") or "").strip()
+    except Exception:  # manglende auth-profil → tom nøgle; checken fanger det eksplicit
+        return ""
+
+
+def _proxy_ready(port: int) -> tuple[bool, dict]:
+    """Spørg credential-proxyen på værten om den er klar (svarer aldrig med nøglen)."""
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/_proxy/ready", timeout=5
+        ) as r:
+            return r.status == 200, json.loads(r.read().decode("utf-8", "replace"))
+    except Exception as exc:  # proxy-fejl er en måling, ikke en undtagelse
+        return False, {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def fremtid_laekage(
+    forventet_blok: str,
+    msgs: list[dict],
+    seq: int,
+    tilladte_tekster: list[str],
+) -> tuple[list[str], list[str]]:
+    """Skeln oprindelse og tilgængelighedstidspunkt fra tekstlig lighed.
+
+    Returnerer ``(laekage, legitime_gentagelser)`` som besked-id'er.
+    En tekst fra en SENERE besked er ikke i sig selv et læk: hvis samme tekst
+    findes i en kilde der var tilgængelig på target-tidspunktet (tidligere
+    besked eller en seedet tråd der starter <= seq), er gentagelsen legitim.
+    Et læk er tekst fra en senere besked der IKKE findes i nogen tilgængelig
+    kilde. Ingen generel undtagelse for seedede tråde.
+    """
+    blok = " ".join(str(forventet_blok or "").split())
+    if not blok:
+        return [], []
+    tilladt_blob = "\n".join(
+        " ".join(str(t or "").split()) for t in tilladte_tekster if str(t or "").strip()
+    )
+    laekage: list[str] = []
+    legitime: list[str] = []
+    for m in msgs:
+        if int(m.get("seq") or 0) <= seq:
+            continue
+        tekst = " ".join(str(m.get("content") or "").split())
+        if len(tekst) < 20:
+            continue
+        pref = tekst[:40]
+        if pref not in blok:
+            continue
+        if pref in tilladt_blob:
+            legitime.append(str(m.get("id")))
+        else:
+            laekage.append(str(m.get("id")))
+    return laekage, legitime
+
+
 def _tråde(data_dir: Path) -> list[dict]:
     from core.services import cross_session_threads as cst
 
@@ -499,6 +570,85 @@ def preflight(
     facit_filer = [p.name for p in data_i.iterdir() if "corpus" in p.name or "expected" in p.name]
     check("G_ingen_facit_i_data", not facit_filer, str(facit_filer))
 
+    # P. Provider-readiness: afgrænset credential-binding gennem proxyen på værten.
+    proxy_port = int(att.get("proxy_port") or 0)
+    check("P_proxy_port", proxy_port > 0, f"proxy_port={proxy_port}")
+    ok_p, pbody = _proxy_ready(proxy_port)
+    check("P_proxy_svarer", ok_p, json.dumps(pbody, ensure_ascii=False)[:200])
+    check("P_proxy_ready", pbody.get("ready") is True, str(pbody.get("ready")))
+    check("P_proxy_provider", pbody.get("provider") == "deepseek", str(pbody.get("provider")))
+    check(
+        "P_proxy_upstream",
+        pbody.get("upstream_host") == "api.deepseek.com",
+        str(pbody.get("upstream_host")),
+    )
+    check(
+        "P_proxy_attempt",
+        pbody.get("attempt_id") == attempt_id,
+        f"{pbody.get('attempt_id')} vs {attempt_id}",
+    )
+    check("P_proxy_port_match", int(pbody.get("port") or 0) == proxy_port, f"{pbody.get('port')}")
+    proxy_url = f"http://127.0.0.1:{proxy_port}/v1"
+    check(
+        "P_worker_proxy_env",
+        env.get("JARVIS_EVAL_PROVIDER_PROXY") == proxy_url,
+        env.get("JARVIS_EVAL_PROVIDER_PROXY", ""),
+    )
+    router_fil = data_dir / "home" / ".jarvis-v2" / "config" / "provider_router.json"
+    check("P_router_findes", router_fil.exists(), str(router_fil))
+    router = json.loads(router_fil.read_text(encoding="utf-8"))
+    provs = router.get("providers") or []
+    check(
+        "P_router_kun_deepseek",
+        len(provs) == 1 and str(provs[0].get("provider") or "") == "deepseek",
+        f"providers={[p.get('provider') for p in provs]}",
+    )
+    check(
+        "P_router_auth_profil",
+        str(provs[0].get("auth_profile") or "") == "default",
+        str(provs[0].get("auth_profile")),
+    )
+    check(
+        "P_router_base_url",
+        str(provs[0].get("base_url") or "").startswith(f"http://127.0.0.1:{proxy_port}/"),
+        str(provs[0].get("base_url")),
+    )
+    modeller = {str(m.get("model") or "") for m in (router.get("models") or [])}
+    check("P_router_model", "deepseek-flash" in modeller, str(sorted(modeller)))
+    cred_fil = (
+        data_dir / "home" / ".jarvis-v2" / "auth" / "profiles" / "default"
+        / "providers" / "deepseek" / "credentials.json"
+    )
+    check("P_cred_pladsholder_findes", cred_fil.exists(), str(cred_fil))
+    sb_cred = json.loads(cred_fil.read_text(encoding="utf-8"))
+    sb_key = str(sb_cred.get("api_key") or "")
+    check("P_cred_er_pladsholder", sb_key.startswith("eval-proxy-"), sb_key[:20])
+    rigtig = _rigtig_deepseek_noegle()
+    check("P_rigtig_noegle_laest", bool(rigtig), "værtskontoens auth-profil")
+    check("P_cred_ikke_rigtig", bool(rigtig) and sb_key != rigtig, "pladsholder != rigtig nøgle")
+    traef_filer: list[str] = []
+    if rigtig:
+        for p in data_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            try:
+                if rigtig.encode("utf-8") in p.read_bytes():
+                    traef_filer.append(str(p.relative_to(data_dir)))
+            except OSError:  # ulæselig fil kan ikke give et bekræftet træf
+                continue
+    check("P_ingen_rigtig_noegle_i_sandbox", not traef_filer, f"traef={traef_filer[:3]}")
+    cfg_dir = data_dir / "home" / ".jarvis-v2" / "config"
+    tilladte_cfg = {"runtime.json", "provider_router.json", "users.json"}
+    ekstra = sorted(
+        p.name
+        for p in cfg_dir.iterdir()
+        if p.name not in tilladte_cfg
+        and not p.name.startswith("runtime.json.")
+        and not p.name.startswith(".runtime")
+    )
+    check("P_ingen_bred_config", not ekstra, f"ekstra={ekstra[:5]}")
+    check("P_ingen_nested_config", not (cfg_dir / "config").exists(), str(cfg_dir / "config"))
+
     # Forventet injektion + legitime titler (til smoke-verifikationen)
     forventet_blok = _forventet_kontekst(
         data_dir=data_dir,
@@ -518,13 +668,61 @@ def preflight(
     legitime_titler = sorted(t for t in legitime if t)
     blok_traef = [w for w in FACIT_ORD if w in forventet_blok]
     check("H_kontekst_ingen_facit", not blok_traef, str(blok_traef))
-    future_pref = [
-        " ".join(str(m.get("content") or "").split())[:40]
-        for m in msgs
-        if seq_by[str(m["id"])] > seq
+    # Fremtidskontrol på OPRINDELSE og tilgængelighedstidspunkt — ikke tekstlig
+    # lighed. En tidligere trådbeskrivelse der gentages i en senere besked er
+    # legitim; kun tekst der KUN findes i en senere besked er et læk.
+    tilladte_tekster: list[str] = []
+    for m in msgs:
+        if seq_by[str(m["id"])] < seq:
+            tilladte_tekster.append(str(m.get("content") or ""))
+    for th in _corpus().get("threads", []):
+        if seq_by.get(str(th.get("start")), 0) <= seq:
+            tilladte_tekster.append(str(th.get("navn") or ""))
+            tilladte_tekster.append(str(th.get("beskrivelse") or ""))
+    laekage, legitime_gentagelser = fremtid_laekage(forventet_blok, msgs, seq, tilladte_tekster)
+    check("H_kontekst_ingen_fremtid", not laekage, f"laekage={laekage[:3]}")
+    pos_msgs = [
+        {
+            "id": "p1",
+            "seq": 1,
+            "content": "Samme tekst om en tidligere tråd der gentages senere i forløbet.",
+        },
+        {
+            "id": "p2",
+            "seq": 9,
+            "content": "Samme tekst om en tidligere tråd der gentages senere i forløbet.",
+        },
     ]
-    fremtid_traef = [p for p in future_pref if p and p in forventet_blok]
-    check("H_kontekst_ingen_fremtid", not fremtid_traef, str(fremtid_traef[:2]))
+    pos_laek, pos_legit = fremtid_laekage(
+        "kontekst: Samme tekst om en tidligere tråd der gentages senere i forløbet.",
+        pos_msgs,
+        5,
+        ["Samme tekst om en tidligere tråd der gentages senere i forløbet."],
+    )
+    check(
+        "H_fremtid_kontrol_positiv",
+        not pos_laek and pos_legit == ["p2"],
+        f"laekage={pos_laek} legitime={pos_legit}",
+    )
+    neg_msgs = [
+        {
+            "id": "n1",
+            "seq": 1,
+            "content": "En helt anden tidligere besked uden den kommende oplysning.",
+        },
+        {
+            "id": "n2",
+            "seq": 9,
+            "content": "FREMTIDSOPLYSNING-9f3a: den nye beslutning blev truffet i næste uge.",
+        },
+    ]
+    neg_laek, _ = fremtid_laekage(
+        "kontekst: FREMTIDSOPLYSNING-9f3a: den nye beslutning blev truffet i næste uge.",
+        neg_msgs,
+        5,
+        ["En helt anden tidligere besked uden den kommende oplysning."],
+    )
+    check("H_fremtid_kontrol_negativ", neg_laek == ["n2"], f"laekage={neg_laek}")
 
     return {
         "ok": True,
@@ -536,6 +734,7 @@ def preflight(
         "workspace": ws,
         "forventet_blok": forventet_blok,
         "legitime_titler": legitime_titler,
+        "legitime_gentagelser": legitime_gentagelser,
         "checks": checks,
     }
 

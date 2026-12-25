@@ -76,7 +76,7 @@ Konklusion: **data forbliver nøglet på L**, og de allerede kanoniske områder 
 ## 6. Hvad der IKKE er undersøgt og skal måles før trin 3
 MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenlagring og -fornyelse, `attachment_authorization`/`security_headers` som revisionsspor, og om nogen planlagte job kører med et token (ikke kontekst) som identitet.
 
-## 7. Undersøgelse (IKKE implementeret): vedvarende `iat`-grænse mod genaktivering af gamle legacy-tokens ved rollback
+## 7. Vedvarende `iat`-grænse mod genaktivering af gamle legacy-tokens ved rollback (IMPLEMENTERET 25/12-2026 på main, ikke deployet, ingen grænse sat)
 
 **Problemet.** Med piloten TIL afvises legacy-tokens (uden `canonical_generation`) af `verify_token`; slås piloten FRA igen, accepteres de igen. Tilbagekaldte tokens (på `jti`-listen) forbliver afvist, men legacy-tokens UDEN `jti` — bl.a. ejerens gamle tokens — kan ikke tilbagekaldes enkeltvis og genaktiveres derfor ved rollback.
 
@@ -94,6 +94,8 @@ MCP-mandatopslagets alias-bevidsthed, Nexus-principalens form, mobil/PWA-tokenla
 * Omfang: en grænse dræber ALLE ældre legacy-tokens, også dem der ikke er mistænkelige (mobil, MCP, enheder) — skal indgå i vinduets kommunikation.
 
 **Acceptkriterier hvis den bygges:** (1) legacy-token med `iat` før grænsen afvises med piloten både TIL og FRA; (2) stemplet token med samme `iat` accepteres; (3) legacy-token udstedt efter grænsen accepteres når piloten er FRA; (4) `renew` og opaque refresh kan ikke omgå grænsen; (5) grænsen kan ikke sænkes uden et auditeret kald; (6) manglende/ulæselig grænse = ingen grænse (fail-open på selve grænsen, men fail-closed på resten); (7) ingen ændring af opførsel når grænsen ikke er sat.
+
+**Implementeret** i `core/services/legacy_token_floor.py` (nøgle `legacy_token_iat_floor` + revisionsliste `legacy_token_iat_floor_audit` i `runtime_state_kv`), håndhævet i `verify_token`, `token_renewal.renew` og opaque refresh (`refresh_tokens` får `issued_at`; poster uden `issued_at` afvises når en grænse er sat). Pairing-/API-nøgle-tokens er JWT'er og går gennem `verify_token`. Serviceprincipal-tokens og stemplede tokens er undtaget. Afvigelse fra kriterium 6: ingen nøgle = ingen grænse (uændret adfærd), men en nøgle der ER sat og er ulæselig/ugyldig afviser legacy-tokens (fail-closed). Ulæselig grænse repareres kun af det eksplicitte, reviderede `lower_floor`. `raise_floor` er atomisk (`BEGIN IMMEDIATE`), kan ikke sænke, ikke ligge i fremtiden, og kræver årsag + aktør; en sænkning er et separat kald. Læsning er frisk mod DB (ingen proces-cache). Verificeret: ingen grænse, grænse med pilot TIL/FRA, rollback, manglende/ugyldige/fremtidige `iat`, ugyldige grænseværdier, ny proces, 40 samtidige hævninger (ubrudt revisionskæde), fornyelse, refresh, HTTP 401 med årsag; seks mutationer fanget. **Grænsen er IKKE sat i produktion** — sættes af `raise_floor` ved pilotens aktivering efter særskilt mandat.
 
 
 ## 8. Status trin 1.2 (25/12-2026) — `desktop_stream` og `voice_live`

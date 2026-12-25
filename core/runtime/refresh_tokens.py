@@ -78,6 +78,7 @@ def issue_refresh_token(user_id: str, *, canonical_generation: int | None = None
     _, set_ = _kv()
     record = {
         "user_id": uid, "expires_at": _now() + _REFRESH_TTL_SECONDS, "active": True,
+        "issued_at": int(_now()),  # legacy-iat-graensen (core/services/legacy_token_floor.py) maaler mod dette
     }
     if canonical_generation is not None:
         record['canonical_generation'] = canonical_generation
@@ -107,6 +108,10 @@ def _verified_refresh_record(token: str) -> dict | None:
         if 'canonical_generation' not in rec and writer_enabled():
             return None
         validate_claim(uid, rec)
+        if 'canonical_generation' not in rec:
+            # Poster fra foer issued_at fandtes har intet bevis for at ligge efter graensen: afvises hvis en graense er sat.
+            from core.services.legacy_token_floor import kraev_over_graensen
+            kraev_over_graensen(rec.get('issued_at'))
         return rec
     except Exception:
         return None

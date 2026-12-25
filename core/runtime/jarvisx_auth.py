@@ -316,6 +316,13 @@ def verify_token(token: str) -> dict[str, Any]:
             validate_claim(str(claims['sub']), claims)
         except Exception as exc:
             raise AuthError('account generation unavailable') from exc
+        if 'canonical_generation' not in claims:
+            # Legacy-token: en vedvarende iat-graense overlever rollback af piloten (plan §7).
+            try:
+                from core.services.legacy_token_floor import kraev_over_graensen
+                kraev_over_graensen(claims.get('iat'))
+            except Exception as exc:
+                raise AuthError('token predates the legacy floor') from exc
     try:
         from core.services.user_erasure_jobs import account_blocked
         if account_blocked(str(claims["sub"])):

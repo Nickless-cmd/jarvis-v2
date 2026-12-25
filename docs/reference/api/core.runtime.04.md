@@ -194,11 +194,11 @@ _Refresh-token-rotation (spec §22.6)._
 | function | `_kv` | `()` | — | [src](../../../core/runtime/refresh_tokens.py#L34) |
 | function | `_index_add` | `(user_id, h)` | — | [src](../../../core/runtime/refresh_tokens.py#L39) |
 | function | `issue_refresh_token` | `(user_id, *, canonical_generation=…)` | Udsted en ny refresh-token til brugeren. Returnerer den RÅ token (vises kun | [src](../../../core/runtime/refresh_tokens.py#L51) |
-| function | `_verified_refresh_record` | `(token)` | — | [src](../../../core/runtime/refresh_tokens.py#L89) |
-| function | `verify_refresh_token` | `(token)` | Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None. | [src](../../../core/runtime/refresh_tokens.py#L115) |
-| function | `_deactivate` | `(h)` | — | [src](../../../core/runtime/refresh_tokens.py#L121) |
-| function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L132) |
-| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L168) |
+| function | `_verified_refresh_record` | `(token)` | — | [src](../../../core/runtime/refresh_tokens.py#L90) |
+| function | `verify_refresh_token` | `(token)` | Returnér user_id hvis refresh-token er gyldig (aktiv + ikke udløbet), ellers None. | [src](../../../core/runtime/refresh_tokens.py#L120) |
+| function | `_deactivate` | `(h)` | — | [src](../../../core/runtime/refresh_tokens.py#L126) |
+| function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L137) |
+| function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L173) |
 
 ## `core/runtime/revision_guard.py`
 _Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._
@@ -376,7 +376,7 @@ _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
 | function | `_husk_jti` | `(user_id, jti)` | Skriv jti'en i brugerens liste, så den kan sortlistes senere. | [src](../../../core/runtime/token_renewal.py#L145) |
 | function | `udloebs_alder_dage` | `(raw_token)` | Hvor mange dage er tokenet udløbet? Kun til LOGNING. | [src](../../../core/runtime/token_renewal.py#L163) |
 | function | `renew` | `(raw_token, *, now=…)` | Veksl et bearer-token til et friskt et. | [src](../../../core/runtime/token_renewal.py#L189) |
-| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L301) |
+| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L308) |
 
 ## `core/runtime/work_ref.py`
 _Én præfikset reference til et stykke arbejde — og ét sted at opløse den._

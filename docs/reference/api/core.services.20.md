@@ -607,18 +607,16 @@ _Fail-closed handling of historical executable jarvis-ui HTML fences._
 | method | `FrameFilter.apply` | `(self, frame)` | — | [src](../../../core/services/legacy_html_egress.py#L130) |
 | method | `FrameFilter._build` | `(template, text)` | — | [src](../../../core/services/legacy_html_egress.py#L196) |
 
-## `core/services/lessons.py`
-_Lessons service — from mistake to next conversation (memory repair 2026-09-04, R4)._
+## `core/services/legacy_token_floor.py`
+_Vedvarende ``iat``-graense for LEGACY-tokens (uden ``canonical_generation``) — rollback maa ikke genaktivere doede tokens._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_today` | `()` | — | [src](../../../core/services/lessons.py#L29) |
-| function | `_topic_from` | `(text)` | — | [src](../../../core/services/lessons.py#L33) |
-| function | `_clip` | `(text, n)` | — | [src](../../../core/services/lessons.py#L38) |
-| function | `record_correction` | `(*, session_id, user_words, jarvis_words=…, topic=…)` | Bjørn corrected the previous turn. Active immediately — his word is authoritative. | [src](../../../core/services/lessons.py#L43) |
-| function | `record_self_acknowledged_correction` | `(*, session_id, user_words, jarvis_words=…)` | Jarvis indroemmede selv at han tog fejl — brug Bjoerns foregaaende ord. | [src](../../../core/services/lessons.py#L65) |
-| function | `record_tool_error` | `(*, tool_name, error_text, context=…)` | A tool call failed. Proposed until it happens twice, then active. | [src](../../../core/services/lessons.py#L108) |
-| function | `record_review_lessons` | `(lessons, source)` | Self-review / regret / arc-rule lessons → proposed (active at evidence ≥ 2). | [src](../../../core/services/lessons.py#L125) |
-| function | `_format` | `(lesson)` | — | [src](../../../core/services/lessons.py#L139) |
-| function | `build_lessons_section` | `(user_message, *, limit_similar=…, limit_strong=…)` | Render the lessons block for the prompt, or "" when nothing is active. | [src](../../../core/services/lessons.py#L149) |
+| class | `FloorViolation` | `` | Tokenet er under graensen, eller graensen/tokenets iat kan ikke vurderes. | [src](../../../core/services/legacy_token_floor.py#L32) |
+| function | `_connect` | `()` | — | [src](../../../core/services/legacy_token_floor.py#L36) |
+| function | `read_floor` | `()` | Graensen, ``None`` hvis den aldrig er sat. ``ValueError`` hvis den ER sat men ugyldig. | [src](../../../core/services/legacy_token_floor.py#L42) |
+| function | `kraev_over_graensen` | `(iat, *, now=…)` | ``FloorViolation`` hvis et legacy-token med dette ``iat`` er under graensen. Ingen graense sat → ingen effekt. | [src](../../../core/services/legacy_token_floor.py#L57) |
+| function | `_skriv` | `(value, *, action, reason, actor, guard)` | — | [src](../../../core/services/legacy_token_floor.py#L73) |
+| function | `raise_floor` | `(value, *, reason, actor)` | Haev graensen til ``value`` (idempotent ved lighed). ``ValueError`` hvis det ville saenke den eller ligge i fremtiden. | [src](../../../core/services/legacy_token_floor.py#L110) |
+| function | `lower_floor` | `(value, *, reason, actor)` | Eksplicit, revideret saenkning (``None`` fjerner graensen). Genaktiverer legacy-tokens mellem de to graenser. | [src](../../../core/services/legacy_token_floor.py#L123) |
 

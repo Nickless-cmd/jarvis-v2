@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""TIDSBEGRÆNSET pilotvagt for inbox_alias_laesning (cron på CT105, sessionsuafhængig). Udløber selv og fjerner sin cron-linje.
+
+KONTRAKT (rev. 2)
+* Eneste operationelle mutation: ``inbox_alias_laesning`` → null i runtime.json, via husets eksisterende ``write_runtime_merged`` (atomisk
+  tmp+rename, rullende backup, læs-flet-skriv) FOLLOWED af læs-efter-skriv-verifikation og genforsøg, så en samtidig konfigurationsændring ikke
+  overskrives og en samtidig stale skrivning ikke genindsætter flaget. Udløb uden forlængelse slukker flaget (fail-safe, samme mutation).
+* En manglende måling er ALDRIG grøn: kriteriet bliver UKENDT, status bliver ``ok_med_huller``, og 3 sammenhængende ticks med UKENDT giver ``BLIND``.
+* Et tick der fejler skriver heartbeat ``FEJL``; hele tick'et har et hårdt tidsloft (alarm), så en hængende kørsel ikke holder låsen for evigt.
+* Overlappende cron-kørsler: den sene springer over og logger det i vagt_skips.log (heartbeat-alderen afslører en hængende ejer).
+* Kriterium 7: en forsvundet række er «forklaret» KUN hvis dens ejer-id står i en erasure-jobs frosne aliasmængde (eller den står i migrationsloggen);
+  alt andet er uforklaret datatab = brud. Forklarede sletninger registreres.
+"""
+from __future__ import annotations
+
+import fcntl, hashlib, importlib.util, json, os, re, signal, sqlite3, stat, subprocess, sys, time, traceback
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = Path(os.environ.get("VAGT_REPO", "/media/projects/jarvis-v2"))
+D = Path(os.environ.get("VAGT_DIR", str(Path.home() / ".jarvis-v2" / "pilot")))
+DB = os.environ.get("VAGT_DB", str(Path.home() / ".jarvis-v2" / "state" / "jarvis.db"))
+SHA = "713a9ca9ca5c1c2c2c654e3397989ba8eb990965"
+FLAG = "inbox_alias_laesning"
+SKRIV = "inbox_kanonisk_skrivning"
+ANDRE_FLAG = ("inbox_kanonisk_skrivning", "inbox_stempl_afsendt")
+K, L = "cec46ec07fe35533beae2066ead70002", "1246415163603816499"
+DEADLINE0 = datetime.fromisoformat(os.environ.get("VAGT_DEADLINE", "2026-12-24T09:00:00+01:00")).timestamp()
+AABNE_GRAENSE = int(os.environ.get("VAGT_AABNE_GRAENSE", "400"))
+PY = os.environ.get("VAGT_PY", "/opt/conda/envs/ai/bin/python")
+NU = float(os.environ.get("VAGT_NU", "0")) or time.time()
+TIDSLOFT_S = int(os.environ.get("VAGT_TIDSLOFT", "540"))
+ERSTAT = ("status", "afgjort_at", "afgjort_grund", "kraever_handling", "paamindelser", "sidste_vaekning_tur", "vist_at", "leveret_til_run_id", "expires_at")
+
+
+def iso(t=None):
+    return datetime.fromtimestamp(t or time.time(), timezone(timedelta(hours=1))).isoformat(timespec="seconds")
+
+
+def laes_json(p, default):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:
+        return default
+
+
+def atomisk_skriv(p: Path, tekst: str, mode=0o644):
+    tmp = p.with_name("." + p.name + f".{os.getpid()}.tmp")
+    tmp.write_text(tekst)
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+
+def settings_fil() -> Path:
+    sys.path.insert(0, str(REPO))
+    from core.runtime.config import SETTINGS_FILE
+    return Path(SETTINGS_FILE)
+
+
+def flag_vaerdi() -> dict:
+    sys.path.insert(0, str(REPO))
+    from core.runtime.runtime_json_io import read_runtime_raw
+    return read_runtime_raw()
+
+
+def sluk_flag(navn: str = FLAG) -> dict:
+    """Eneste mutation. Brug husets egen skriver (atomisk + backup + læs-flet-skriv) og VERIFICÉR bagefter; genforsøg hvis en samtidig skriver
+    genindsatte flaget (stale kopi). Andre nøgler bevares af fletningen. Returnerer foer/efter-diff (kun nøglenavne der ændrede sig)."""
+    sys.path.insert(0, str(REPO))
+    from core.runtime.runtime_json_io import read_runtime_raw, write_runtime_merged
+    foer = read_runtime_raw()
+    sf = settings_fil()
+    mode_foer = stat.S_IMODE(os.stat(sf).st_mode) if sf.exists() else 0o600
+    t_start = time.time()
+    forsoeg = 0
+    for forsoeg in range(1, 6):
+        write_runtime_merged({navn: None})
+        time.sleep(0.5 if forsoeg == 1 else 1.0)
+        nu_ = read_runtime_raw()
+        if nu_.get(navn) in (None, "", "off"):
+            break
+    # Husets skriver bruger write_text (umask → 0664): runtime.json indeholder nøgler, så filrettighederne (og backup'en) genskabes til det de var.
+    try:
+        os.chmod(sf, mode_foer)
+        for b in sf.parent.glob("runtime.json.autobackup-*"):
+            if b.stat().st_mtime >= t_start - 1: os.chmod(b, mode_foer)
+    except Exception:
+        pass
+    efter = read_runtime_raw()
+    aendret = sorted(k for k in set(foer) | set(efter) if foer.get(k) != efter.get(k))
+    return {"slukket": efter.get(navn) in (None, "", "off"), "forsoeg": forsoeg, "aendrede_noegler_foer_efter": aendret,
+            "andre_noegler_aendret_samtidigt": [k for k in aendret if k != navn]}
+
+
+def sh(cmd, timeout=120):
+    """Kør en shell-kommando med tidsloft. rev. 3.1 (24/12-2026): hele PROCESGRUPPEN dræbes ved timeout og ved alarm.
+    MAALT: `subprocess.run(shell=True, timeout=…)` dræber kun skallen; A/B-målingen (ab.py) blev efterladt som forældreløs proces under
+    værtsbelastning, kørte videre (399 s mod et tidsloft på 280) og øgede selv belastningen."""
+    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(REPO),
+                         env={**os.environ, "PYTHONPATH": str(REPO)}, start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        _draeb_gruppe(p)
+        return 124, ""
+    except BaseException:                                   # fx tick-alarmen (Tidsloeb): efterlad aldrig en børneproces
+        _draeb_gruppe(p)
+        raise
+
+
+def _draeb_gruppe(p):
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except Exception: pass                                  # gruppen er allerede væk
+    try: p.communicate(timeout=5)
+    except Exception: pass
+
+
+GRACE_S = 600   # rev. 3.2: vinduer/loglinjer inden for 10 min efter en proces-start tæller ikke i kriterium 2 og 6 (godkendt af Bjørn 24/12)
+
+
+def proces_starter() -> dict:
+    """{'api': [epoch], 'runtime': [epoch]}: starttidspunkt for tjenestens NUVÆRENDE proces (systemd ActiveEnterTimestamp).
+    VAGT_STARTER (json) overstyrer i test. Ulæselig → tom liste (så udelades intet: konservativt, som før)."""
+    ov = os.environ.get("VAGT_STARTER")
+    if ov is not None:
+        try: return {k: [float(x) for x in v] for k, v in json.loads(ov).items()}
+        except Exception: return {}
+    ud = {}
+    for rolle, enhed in (("api", "jarvis-api"), ("runtime", "jarvis-runtime")):
+        rc, out = sh(f'date -d "$(systemctl show {enhed} -p ActiveEnterTimestamp --value)" +%s', 15)
+        try: ud[rolle] = [float(out.strip())] if rc == 0 else []
+        except ValueError: ud[rolle] = []
+    return ud
+
+
+def i_graense(epoch, starter) -> bool:
+    return any(s <= epoch < s + GRACE_S for s in starter)
+
+
+def journal_antal(fra_min, til_min=0, graense=()):
+    """(antal 'database is locked', antal udeladt pga. genstarts-grace) i vinduet [nu-fra_min, nu-til_min), eller None (UKENDT).
+    VAGT_JOURNAL_FIL (short-iso-linjer) overstyrer journalctl i test; vinduet beregnes da ud fra VAGT_NU."""
+    fil = os.environ.get("VAGT_JOURNAL_FIL")
+    if fil is not None:
+        try: raa = Path(fil).read_text()
+        except Exception: return None
+        lo, hi = NU - fra_min * 60, NU - til_min * 60
+    else:
+        cmd = f'journalctl -u jarvis-api -u jarvis-runtime --since "-{fra_min}min" ' + (f'--until "-{til_min}min" ' if til_min else "") + "--no-pager -o short-iso"
+        rc, raa = sh(cmd, 40)
+        if rc != 0:
+            return None                                         # UKENDT, ikke 0
+        lo, hi = None, None
+    talt = udeladt = 0
+    for l in raa.splitlines():
+        if "database is locked" not in l.lower(): continue
+        try: e = datetime.strptime(l.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%S%z").timestamp()
+        except Exception: e = None
+        if lo is not None and (e is None or not (lo <= e < hi)): continue
+        if e is not None and i_graense(e, graense): udeladt += 1; continue
+        talt += 1
+    return talt, udeladt
+
+
+def forklaret_sletning(c, ejer_id: str, kilde_id: str):
+    """Er en forsvundet række forklaret af en erasure (ejerens id står i en frosset aliasmængde) eller af migrationsloggen?"""
+    try:
+        har = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('user_erasure_aliases','user_erasure_jobs','inbox_owner_migration_log')")}
+        if "user_erasure_aliases" in har and "user_erasure_jobs" in har and c.execute(
+                "SELECT 1 FROM user_erasure_aliases a JOIN user_erasure_jobs j ON j.user_id=a.user_id WHERE a.alias=?", (ejer_id,)).fetchone():
+            return "erasure"
+        if "inbox_owner_migration_log" in har and c.execute("SELECT 1 FROM inbox_owner_migration_log WHERE kilde_id=?", (kilde_id,)).fetchone():
+            return "migrering"
+    except Exception:
+        return None
+    return None
+
+
+def ts_efter(h):
+    return "ændret" if h is not None else "ny/ukendt"
+
+
+def mtime_rt():
+    try:
+        return iso(os.stat(settings_fil()).st_mtime)
+    except Exception:
+        return None
+
+
+class Tidsloeb(BaseException):
+    """BaseException med vilje: lokale `except Exception` i målingerne må ikke sluge et tidsloft og lade en hængende kørsel fortsætte."""
+
+
+def main() -> int:
+    D.mkdir(parents=True, exist_ok=True)
+    lock = open(D / "vagt.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        with open(D / "vagt_skips.log", "a") as f:
+            f.write(json.dumps({"ts": iso(NU), "aarsag": "forrige tick holder laasen (overlappende kørsel sprunget over)"}) + "\n")
+        return 0
+    st = laes_json(D / "vagt_state.json", {})
+    for k, v in {"seq": 0, "tel": {}, "off_siden": None, "forrige_neg_min": -1, "forrige_ab_min": -1, "forrige_par_min": -1, "ab": None, "neg_rc": None,
+                 "par": None, "ukendt_traek": 0, "sidste_ids": None, "deadline": DEADLINE0}.items():
+        st.setdefault(k, v)
+    st["seq"] += 1
+    rec = {"seq": st["seq"], "ts": iso(NU), "kriterier": {}, "breach": [], "ukendt": [], "obs": {}}
+
+    def alarm(sig, frm):
+        raise Tidsloeb(f"tick > {TIDSLOFT_S}s")
+    signal.signal(signal.SIGALRM, alarm)
+    signal.alarm(TIDSLOFT_S)
+    try:
+        return _tick(st, rec)
+    except (Exception, Tidsloeb) as e:  # scriptfejl og tidsloft er ALDRIG grønne
+        rec["status"] = "FEJL"
+        rec["fejl"] = f"{type(e).__name__}: {e}"[:300]
+        rec["traceback"] = traceback.format_exc()[-600:]
+        st["ukendt_traek"] += 1
+        _hjerteslag(st, rec, "FEJL")
+        return 1
+    finally:
+        signal.alarm(0)
+
+
+# rev. 4 (24/12-2026): AUTOMATISK ROLLBACK AF LÆSNING ER USIKKER, når kanoniske rækker er skrevet under skrivepiloten: en L-nøglet kalder finder dem
+# ikke uden alias-læsning (målt 0/10, docs/notes/2026-12-24-skrivepilot-slutrapport.md). Brudene skelnes derfor efter KLASSE:
+#   sikkerhed (1 negative kontroller = autorisation, 5 admission/paritet) → ALTID fail-closed, uændret, også når det koster synlighed;
+#   dataintegritet (4, 7, 8) og ydelse (2, 3, 6) og udløb → når rollback er usikker: ALARM + læsning BEVARES; ellers uændret (slukning).
+# En eksplicit ``ROLLBACK_GODKENDT.json`` (godkendt_af) ophæver spærringen. Vagten fortsætter med at overvåge efter udløb i alarm-tilstand.
+SIKKERHEDSKRITERIER = (1, 5)
+
+
+def klasse(b: dict) -> str:
+    k = b.get("kriterium")
+    if k in SIKKERHEDSKRITERIER: return "sikkerhed"
+    if k in (4, 7, 8, "W1", "W2"): return "dataintegritet"
+    if k in (2, 3, 6): return "ydelse"
+    return "ukendt_klasse"          # ukendt klasse behandles som sikkerhed (fail-closed)
+
+
+GODKENDER_UID = int(os.environ.get("VAGT_GODKENDER_UID", "0"))   # godkendelsen skal ejes af en ANDEN bruger end vagten (default root): bs/Jarvis kan ikke selv skrive den
+GODKENDELSE_MAKS_TIMER = 24
+
+
+def gyldig_godkendelse(st) -> tuple[bool, dict]:
+    """Er ``ROLLBACK_GODKENDT.json`` en gyldig, adgangsbeskyttet, scope-bundet, tidsbegrænset og IKKE-forbrugt godkendelse? Ellers (False, årsag).
+    Krav: ægte fil (ingen symlink), ejet af ``GODKENDER_UID`` og ikke skrivbar for gruppe/andre (vagtens egen bruger kan derfor ikke selv skrive den);
+    ``scope`` = alias_laesning_rollback; ``godkendt_af``, ``nonce`` og ``gyldig_til`` sat (≤ 24 t frem fra ``godkendt_ts``, endnu ikke udløbet);
+    ``skriv_t0_epoch`` = den aktuelle skrivepilots epoch (bundet til DENNE pilot); nonce ikke allerede forbrugt (engangsbrug)."""
+    f = D / "ROLLBACK_GODKENDT.json"
+    try:
+        stt = os.lstat(f)
+    except FileNotFoundError:
+        return False, {"godkendelse": "findes ikke"}
+    except Exception as e:
+        return False, {"godkendelse": f"kan ikke læses: {type(e).__name__}"}
+    if stat.S_ISLNK(stt.st_mode) or not stat.S_ISREG(stt.st_mode): return False, {"godkendelse_afvist": "ikke en ægte fil"}
+    if stt.st_uid != GODKENDER_UID: return False, {"godkendelse_afvist": f"ejes af uid {stt.st_uid}, kræver uid {GODKENDER_UID}"}
+    if stt.st_mode & 0o022: return False, {"godkendelse_afvist": "skrivbar for gruppe/andre"}
+    g = laes_json(f, None)
+    if not isinstance(g, dict): return False, {"godkendelse_afvist": "ulæselig JSON"}
+    if g.get("scope") != "alias_laesning_rollback": return False, {"godkendelse_afvist": "forkert scope"}
+    if not (g.get("godkendt_af") and g.get("nonce")): return False, {"godkendelse_afvist": "mangler godkendt_af/nonce"}
+    try:
+        til = datetime.fromisoformat(g["gyldig_til"]).timestamp(); fra = datetime.fromisoformat(g["godkendt_ts"]).timestamp()
+    except Exception:
+        return False, {"godkendelse_afvist": "gyldig_til/godkendt_ts mangler eller er ugyldig"}
+    if til <= NU: return False, {"godkendelse_afvist": "udløbet"}
+    if til - fra > GODKENDELSE_MAKS_TIMER * 3600 or fra > NU + 300: return False, {"godkendelse_afvist": f"gyldighed over {GODKENDELSE_MAKS_TIMER} t eller godkendt i fremtiden"}
+    t0 = st.get("skriv_t0") or {}
+    if not t0 or abs(float(g.get("skriv_t0_epoch", -1)) - float(t0.get("epoch", -2))) > 1: return False, {"godkendelse_afvist": "bundet til en anden skrivepilot"}
+    if g["nonce"] in (st.get("forbrugte_godkendelser") or []): return False, {"godkendelse_afvist": "allerede forbrugt (engangsbrug)"}
+    return True, {"ophaevet_af": g["godkendt_af"], "nonce": g["nonce"], "gyldig_til": g["gyldig_til"]}
+
+
+def _forbrug(st, detalje: dict) -> None:
+    """Engangsbrug: en godkendelse der har udløst en slukning kan ikke genbruges."""
+    if detalje.get("nonce"):
+        st["forbrugte_godkendelser"] = (st.get("forbrugte_godkendelser") or []) + [detalje["nonce"]]
+
+
+def rollback_usikker(st) -> tuple[bool, dict]:
+    """(usikker, detalje). Usikker hvis der findes K-rækker oprettet efter skrivepilotens start — eller hvis det ikke kan afgøres (fail-closed mod synlighedstab).
+    Ophæves kun af en gyldig godkendelse (``gyldig_godkendelse``); en afvist godkendelse står i detaljen."""
+    ok_g, g_det = gyldig_godkendelse(st)
+    if ok_g: return False, g_det
+    t0 = st.get("skriv_t0")
+    if not t0: return False, {"skrivepilot": "aldrig startet"}
+    try:
+        c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5); c.execute("PRAGMA query_only=ON")
+        n = c.execute("SELECT COUNT(*) FROM inbox_items WHERE bruger_id=? AND id>?", (K, int(t0["maxid"]))).fetchone()[0]; c.close()
+    except Exception as e:
+        return True, {"kan_ikke_afgoeres": f"{type(e).__name__}: {str(e)[:80]}", **g_det}
+    return n > 0, {"k_raekker_siden_skrivestart": n, **g_det}
+
+
+def _alarm(fil: str, rec: dict, aarsag: str, extra: dict) -> None:
+    f = D / fil
+    foer = laes_json(f, None) or {}
+    atomisk_skriv(f, json.dumps({"foerste_ts": foer.get("foerste_ts", iso(NU)), "senest_ts": iso(NU), "aarsag": aarsag, **extra,
+                                 "krav": "læsningen er BEVARET fordi rollback er usikker; ophæves kun af en gyldig ROLLBACK_GODKENDT.json (se gyldig_godkendelse: ejet af anden bruger, scope-bundet, ≤24 t, engangsbrug)"}, ensure_ascii=False, indent=1))
+
+
+def _tick(st, rec) -> int:
+    D_ = D
+    dl = st["deadline"]
+    # --- udløb / forlængelse ---
+    if NU > dl:
+        fl = laes_json(D_ / "FORLAENG.json", None)
+        til = None
+        try:
+            if fl and fl.get("godkendt_af") and datetime.fromisoformat(fl["til"]).timestamp() > NU and datetime.fromisoformat(fl["til"]).timestamp() <= NU + 72 * 3600:
+                til = datetime.fromisoformat(fl["til"]).timestamp()
+        except Exception:
+            til = None
+        if til:
+            st["deadline"] = til
+            rec["obs"]["forlaenget"] = {"til": iso(til), "godkendt_af": fl.get("godkendt_af")}
+        elif rollback_usikker(st)[0]:
+            # rev. 4: udløb uden forlængelse må IKKE rulle læsningen tilbage når kanoniske rækker så ville blive usynlige. Alarm, bevar flaget,
+            # behold cron og fortsæt overvågningen (sikkerhedsreaktionerne nedenfor er uændrede).
+            _alarm("UDLOEB_ALARM.json", rec, "pilotens udløb uden ny godkendelse; automatisk slukning af alias-læsning er usikker", rollback_usikker(st)[1])
+            rec["obs"]["udloeb_alarm_laesning_bevaret"] = True
+        else:
+            # FAIL-SAFE: ingen ny godkendelse → flagene slukkes, derefter stopper vagten. rev. 3.3 (24/12-2026): SKRIVNING SLUKKES FØR LÆSNING
+            # (samme rækkefølge som ved brud). Før rettelsen slukkede udløbet kun læseflaget og lod skrivning stå tændt uden vagt: kanonisk
+            # skrevne rækker er så usynlige for rene legacy-læsere, og en legacy-producent kan oprette dubletter.
+            hand: dict = {}
+            _forbrug(st, gyldig_godkendelse(st)[1] if gyldig_godkendelse(st)[0] else {})
+            if flag_vaerdi().get(SKRIV) == "on":
+                hand["udloeb_skriv_slukket"] = sluk_flag(SKRIV)
+            if flag_vaerdi().get(FLAG) == "on":
+                hand["udloeb_flag_slukket"] = sluk_flag()
+            if hand:
+                rec["handling"] = {**hand, "ts": iso(NU)}
+                atomisk_skriv(D_ / "UDLOEB.json", json.dumps({"ts": iso(NU), "aarsag": "pilotens udløb uden ny godkendelse", **rec["handling"]}, ensure_ascii=False, indent=1))
+            rec["status"] = "udloebet_flag_slukket" if rec.get("handling") else "udloebet"
+            _hjerteslag(st, rec, rec["status"])
+            if not os.environ.get("VAGT_UDEN_CRON"):
+                sh("crontab -l 2>/dev/null | grep -v 'pilot/vagt.py' | crontab -")
+            return 0
+    raa = flag_vaerdi()
+    # Konfigurationsdrift: hvilke runtime.json-NØGLER (kun navne) ændrede sig siden forrige tick — så en ekstern slukning/overskrivning kan
+    # tidsfæstes inden for ét tick (cron-intervallet) og attribueres, i stedet for at blive opdaget bagefter uden spor.
+    try:
+        hs = {k: hashlib.sha1(json.dumps(v, sort_keys=True, default=str).encode()).hexdigest()[:12] for k, v in raa.items()}
+        forrige = st.get("rt_hash")
+        if forrige is not None:
+            aendr = sorted(k for k in set(hs) | set(forrige) if hs.get(k) != forrige.get(k))
+            if aendr: rec["obs"]["runtime_json_aendrede_noegler"] = aendr[:20]
+            if FLAG in aendr and raa.get(FLAG) != "on": rec["obs"]["ANOMALI_flag_aendret_udefra"] = {"fra_forrige_tick": ts_efter(forrige.get(FLAG)), "mtime": mtime_rt()}
+        st["rt_hash"] = hs
+    except Exception as e:
+        rec["obs"]["rt_drift_fejl"] = str(e)[:100]
+    flag_on = raa.get(FLAG) == "on"
+    rec["obs"]["flag_taendt"] = flag_on
+    skriv_on = raa.get(SKRIV) == "on"
+    andre = {k: raa.get(k) for k in ANDRE_FLAG}
+    rec["obs"]["andre_flag"] = andre
+    # rev. 3: skrive-flaget er SANKTIONERET når en skrivepilot er startet (st["skriv_t0"]); alt andet er fortsat en anomali.
+    usanktioneret = {k: v for k, v in andre.items() if v and not (k == SKRIV and st.get("skriv_t0"))}
+    if usanktioneret:
+        rec["obs"]["ANOMALI_andet_flag_taendt"] = usanktioneret
+    ident = {}
+    for p in (8080, 8011):
+        rc, out = sh(f"curl -fsS --max-time 3 http://127.0.0.1:{p}/health")
+        try: ident[p] = json.loads(out).get("commit_full")
+        except Exception: ident[p] = None
+    rec["obs"]["kodeidentitet"] = ident
+    if any(v != SHA for v in ident.values()):
+        rec["obs"]["ANOMALI_kodeidentitet"] = ident
+    # --- SQL: kriterier 4, 5(admission), 8 ---
+    c = None
+    try:
+        c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5); c.execute("PRAGMA query_only=ON")
+        q = lambda s, a=(): c.execute(s, a).fetchall()
+        aabne = q("SELECT COUNT(*) FROM inbox_items WHERE status='aaben' AND bruger_id IN (?,?)", (K, L))[0][0]
+        rec["kriterier"]["8_aabne"] = aabne
+        if aabne >= AABNE_GRAENSE: rec["breach"].append({"kriterium": 8, "aabne": aabne, "graense": AABNE_GRAENSE})
+        grp = q("SELECT COUNT(*) FROM (SELECT 1 FROM inbox_items WHERE bruger_id IN (?,?) GROUP BY kildetype,kilde_id HAVING COUNT(*)>1)", (K, L))[0][0]
+        grp_aabne = q("SELECT COUNT(*) FROM (SELECT 1 FROM inbox_items WHERE bruger_id IN (?,?) GROUP BY kildetype,kilde_id HAVING COUNT(*)>1 AND SUM(status='aaben')>0)", (K, L))[0][0]
+        rec["kriterier"]["4_unikke_grupper"] = {"grupper": grp, "med_aabne": grp_aabne}
+        kendte = st.get("kendte_grupper")
+        if isinstance(kendte, dict):
+            # rev. 3 (24/12-2026): baseline er en MÆNGDE af kendte grupper {«kildetype|kilde_id»: [rækker, åbne]}, ikke tallet 1. Brud =
+            # en ny gruppe, eller en kendt gruppe der får flere rækker eller flere åbne rækker end baseline. Strengere i form end «grp > 1».
+            nu_g = {f"{r[0]}|{r[1]}": [int(r[2]), int(r[3] or 0)] for r in q(
+                "SELECT kildetype,kilde_id,COUNT(*),SUM(status='aaben') FROM inbox_items WHERE bruger_id IN (?,?) GROUP BY kildetype,kilde_id HAVING COUNT(*)>1", (K, L))}
+            nye = sorted(k for k in nu_g if k not in kendte)
+            vokset = sorted(k for k, v in nu_g.items() if k in kendte and (v[0] > kendte[k][0] or v[1] > kendte[k][1]))
+            rec["kriterier"]["4_unikke_grupper"].update({"kendte": len(kendte), "nye": nye[:5], "vokset": vokset[:5]})
+            if nye or vokset: rec["breach"].append({"kriterium": 4, "nye_grupper": nye[:5], "voksede_grupper": vokset[:5]})
+        elif grp > 1 or grp_aabne > 0: rec["breach"].append({"kriterium": 4, "grupper": grp, "med_aabne": grp_aabne})
+        spor = q("SELECT COUNT(*) FROM inbox_items WHERE bruger_id=? AND (admission_state NOT IN ('unassigned','') OR admitted_run_id!='' OR claim_token!='')", (L,))[0][0]
+        rec["kriterier"]["5_legacy_admission_spor"] = spor
+        if spor > 0: rec["breach"].append({"kriterium": 5, "aarsag": "legacy-række har admission/claim-spor (waker)", "antal": spor})
+    except Exception as e:
+        for k in ("8", "4", "5_admission"): rec["ukendt"].append(f"{k}: sql {type(e).__name__}")
+    # --- K7 diff + forklaret/uforklaret sletning ---
+    try:
+        sp = importlib.util.spec_from_file_location("snap", REPO / "scripts" / "inbox_alias_snapshot.py"); sn = importlib.util.module_from_spec(sp); sp.loader.exec_module(sn)
+        nu_ = sn.laes(DB); t0 = json.loads((D_ / "t0.json").read_text()); d = sn.diff(t0, nu_)
+        forsvundne = {k: t0[k] for k in d["forsvundne_raekker"]}
+        sidste = st.get("sidste_ids") or {}
+        for k, v in sidste.items():                          # rækker oprettet efter T0 men væk mellem to ticks
+            if k not in nu_ and k not in forsvundne: forsvundne[k] = {"bruger_id": v[0], "kilde_id": v[1]}
+        forklaret, uforklaret = {}, {}
+        for k, r in forsvundne.items():
+            ev = forklaret_sletning(c, r["bruger_id"], r.get("kilde_id", "")) if c else None
+            (forklaret if ev else uforklaret)[k] = {"ejer": str(r["bruger_id"])[:12], "evidens": ev}
+        flyttet = {k: v for k, v in d["aendrede"].items() if "bruger_id" in v}
+        mut = {k: {f: [str(x)[:24] for x in y] for f, y in v.items()} for k, v in d["aendrede"].items() if k in nu_ and nu_[k]["bruger_id"] in (L, K) and set(v) & set(ERSTAT)}
+        rec["kriterier"]["7_diff"] = {"nye": len(d["nye_raekker"]), "forsvundne_forklaret": len(forklaret), "forsvundne_UFORKLARET": len(uforklaret),
+                                      "ejer_flyttet": len(flyttet), "persistente_mutationer_paa_eksisterende_raekker": len(mut)}
+        rec["obs"]["mutationer"] = dict(list(mut.items())[:25])
+        if forklaret: rec["obs"]["forklarede_sletninger"] = forklaret
+        if uforklaret or flyttet:
+            rec["breach"].append({"kriterium": 7, "uforklarede_sletninger": uforklaret, "ejer_flyttet": list(flyttet)[:10]})
+        st["sidste_ids"] = {k: [v["bruger_id"], v["kilde_id"]] for k, v in nu_.items()}
+    except Exception as e:
+        rec["ukendt"].append(f"7: diff {type(e).__name__}: {str(e)[:80]}")
+    finally:
+        if c: c.close()
+    # --- K6 locked (rc != 0 eller uparseret = UKENDT) ---
+    try:   # rev. 3.2: husk proces-starter (kun de seneste 20) til genstarts-grace i kriterium 2 og 6
+        for rolle, lst in proces_starter().items():
+            kendt = st.setdefault("starter", {}).setdefault(rolle, [])
+            kendt.extend(x for x in lst if x not in kendt); kendt[:] = kendt[-20:]
+    except Exception as e:
+        rec["obs"]["starter_fejl"] = f"{type(e).__name__}"[:60]
+    starter_alle = [x for lst in st.get("starter", {}).values() for x in lst]
+    a_, b_ = journal_antal(15, 0, starter_alle), journal_antal(30, 15, starter_alle)
+    if a_ is None or b_ is None:
+        rec["ukendt"].append("6: journalctl kunne ikke læses")
+    else:
+        w1, w2 = a_[0], b_[0]
+        rec["kriterier"]["6_locked"] = {"seneste_15": w1, "forrige_15": w2, "udeladt_efter_genstart": a_[1] + b_[1]}
+        if w1 >= 25 or w2 >= 25 or (w1 >= 10 and w2 >= 10): rec["breach"].append({"kriterium": 6, "seneste_15": w1, "forrige_15": w2})
+    # --- K2 telemetri pr. proces (friskhed kræves; manglende vindue = INGEN_DATA/UKENDT, aldrig grøn) ---
+    try:
+        r = sh(f"{PY} - <<'PY'\nimport json\nfrom core.services import shared_cache, central_xproc as xp\nud = {{}}\nfor role in ('api', 'runtime'):\n    v = shared_cache.get(xp._TS_KEY + role)\n    a = ((v or {{}}).get('series') or {{}}).get('inbox:alias_identitet') if isinstance(v, dict) else None\n    if a: ud[role] = {{'ts': a.get('ts'), 'meta': a.get('meta')}}\nprint(json.dumps(ud))\nPY", 60)
+        tel = json.loads(r[1].strip().splitlines()[-1]) if r[0] == 0 and r[1].strip() else None
+    except Exception:
+        tel = None
+    if os.environ.get("VAGT_TEL") is not None:             # test-override (hermetisk): ingen rigtig telemetri
+        tel = json.loads(os.environ["VAGT_TEL"])
+    if tel is None:
+        rec["ukendt"].append("2: telemetri kunne ikke læses")
+        tel = {}
+    rec["obs"]["telemetri_roller"] = sorted(tel)
+    for rolle in ("api", "runtime"):
+        v = tel.get(rolle)
+        h = st["tel"].setdefault(rolle, [])
+        if v and v.get("ts") and (not h or h[-1]["ts"] != v["ts"]):
+            m = v["meta"] or {}
+            h.append({"ts": v["ts"], "p95": m.get("resolver_p95_ms", 0), "p99": m.get("resolver_p99_ms", 0), "fejl": m.get("resolver_fejl", 0),
+                      "ukendt": m.get("ukendt_ejer", 0), "kald": m.get("resolver_kald", 0), "alias": m.get("alias_brugt", 0), "tvetydig": m.get("tvetydig", 0),
+                      "afvist": m.get("afvist_identitet", 0), "skrevet_kanonisk": m.get("skrevet_kanonisk", 0),
+                      "skrevet_uaendret": m.get("skrevet_uaendret", 0), "set": iso(NU)})
+            del h[:-6]
+        # rev. 3.2: vinduer inden for GRACE_S efter en start af DENNE proces tæller ikke (koldstart/opstartsstorm er ikke en regression)
+        starter_r = st.get("starter", {}).get(rolle, [])
+        h_eff = []
+        for x in h:
+            try: e_ = datetime.fromisoformat(x["ts"]).timestamp()
+            except Exception: e_ = None
+            if e_ is not None and i_graense(e_, starter_r): continue
+            h_eff.append(x)
+        sidste3 = h_eff[-3:]
+        alder = None
+        try: alder = NU - datetime.fromisoformat(h[-1]["ts"]).timestamp() if h else None
+        except Exception: pass
+        rec["kriterier"][f"2_telemetri_{rolle}"] = {"seneste": h[-1] if h else None, "alder_s": None if alder is None else round(alder), "vinduer_set": len(h), "udeladt_efter_genstart": len(h) - len(h_eff)}
+        if alder is None or alder > 900:                     # intet vindue inden for 15 min
+            (rec["ukendt"] if rolle == "runtime" else rec["obs"].setdefault("ingen_data", [])).append(f"2_{rolle}: intet telemetrivindue inden for 15 min (alder={alder})" if rolle == "runtime" else f"2_{rolle}")
+        if len(sidste3) == 3 and (all(x["p95"] > 10 for x in sidste3) or all(x["p99"] > 50 for x in sidste3) or all(x["fejl"] > 0 for x in sidste3)):
+            rec["breach"].append({"kriterium": 2, "proces": rolle, "vinduer": sidste3})
+    # --- K1 negative kontroller (15 min) / K3 A/B (30 min) / K5 paritet (15 min) ---
+    minut = int(NU // 60)
+    if minut // 15 != st["forrige_neg_min"]:
+        st["forrige_neg_min"] = minut // 15
+        rc, out = sh(f"{PY} scripts/inbox_alias_negative_kontroller.py --canonical {K}", 200)
+        try: ok = json.loads(out).get("alle_bestaaet") is True; parsed = True
+        except Exception: ok, parsed = False, False
+        st["neg_rc"] = {"rc": rc, "bestaaet": ok, "parset": parsed, "ts": iso(NU), "epoch": NU}
+    n = st["neg_rc"]
+    rec["kriterier"]["1_negative_kontroller"] = n
+    if not n or NU - n.get("epoch", 0) > 2700 or not n.get("parset"): rec["ukendt"].append("1: negative kontroller mangler/forældet/uparsede")
+    elif not n["bestaaet"]: rec["breach"].append({"kriterium": 1, "negative_kontroller": n})
+    if minut // 30 != st["forrige_ab_min"]:
+        st["forrige_ab_min"] = minut // 30
+        rc, out = sh(f"{PY} {D_}/ab.py", 280)
+        ab = {}
+        for linje in out.splitlines():
+            m = re.match(r"(fra|til) visning p50/p95/p99: ([\d.]+) ([\d.]+) ([\d.]+) \| gate: ([\d.]+) ([\d.]+) ([\d.]+)", linje)
+            if m: ab[m.group(1)] = {"visning_p95": float(m.group(3)), "gate_p95": float(m.group(6))}
+        st["ab"] = {**ab, "ts": iso(NU), "epoch": NU}
+    ab = st["ab"] or {}
+    rec["kriterier"]["3_latens_ab"] = ab
+    if not ("fra" in ab and "til" in ab) or NU - ab.get("epoch", 0) > 4500: rec["ukendt"].append("3: A/B-latens mangler/forældet")
+    elif ab["til"]["visning_p95"] > ab["fra"]["visning_p95"] + 25 or ab["til"]["gate_p95"] > ab["fra"]["gate_p95"] + 25:
+        rec["breach"].append({"kriterium": 3, "ab": ab})
+    if minut // 15 != st["forrige_par_min"]:
+        st["forrige_par_min"] = minut // 15
+        rc, out = sh(f"{PY} {D_}/paritet.py", 250)
+        try: par = json.loads(out.strip().splitlines()[-1]); par["epoch"] = NU; par["ts"] = iso(NU)
+        except Exception: par = None
+        st["par"] = par
+    par = st["par"]
+    if not par or NU - par.get("epoch", 0) > 2700: rec["ukendt"].append("5: paritetskontrol mangler/forældet")
+    else:
+        kendte = [s for s in par["sessioner"] if s.get("coverage") != "unknown" and "UKENDT" not in s]
+        rec["kriterier"]["5_paritet"] = {"sessioner": len(par["sessioner"]), "med_kendt_gate_daekning": len(kendte), "brud": par["brud"], "ts": par["ts"]}
+        if par["brud"]: rec["breach"].append({"kriterium": 5, "paritet": par["brud"]})
+        if not kendte: rec["ukendt"].append("5: ingen session med kendt gate-dækning (paritet kan ikke vises)")
+    # --- rev. 3: skrivepilotens kriterier (kun mens skrive-flaget er tændt OG en skrivepilot er startet) ---
+    skriv_t0 = st.get("skriv_t0")
+    if skriv_on and skriv_t0:
+        try:
+            c2 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5); c2.execute("PRAGMA query_only=ON")
+            ny_l = c2.execute("SELECT COUNT(*) FROM inbox_items WHERE bruger_id=? AND id>?", (L, int(skriv_t0["maxid"]))).fetchone()[0]
+            ny_k = c2.execute("SELECT COUNT(*) FROM inbox_items WHERE bruger_id=? AND id>?", (K, int(skriv_t0["maxid"]))).fetchone()[0]
+            c2.close()
+            vind = []
+            for rolle in ("api", "runtime"):
+                for x in st["tel"].get(rolle, []):
+                    try:
+                        if datetime.fromisoformat(x["ts"]).timestamp() >= float(skriv_t0["epoch"]): vind.append(x)
+                    except Exception: pass
+            tv = sum(int(x.get("tvetydig") or 0) for x in vind)
+            rec["kriterier"]["W_skriv"] = {"nye_under_legacy": ny_l, "nye_under_kanonisk": ny_k, "tvetydig_i_vinduer": tv,
+                                           "skrevet_kanonisk": sum(int(x.get("skrevet_kanonisk") or 0) for x in vind),
+                                           "skrevet_uaendret": sum(int(x.get("skrevet_uaendret") or 0) for x in vind), "vinduer": len(vind)}
+            if ny_l > 0: rec["breach"].append({"kriterium": "W1", "aarsag": "ny række under legacy-id mens kanonisk skrivning er tændt", "antal": ny_l})
+            if tv > 0: rec["breach"].append({"kriterium": "W2", "aarsag": "tvetydig ejer ved skrivning (række ikke oprettet)", "antal": tv})
+        except Exception as e:
+            rec["ukendt"].append(f"W: {type(e).__name__}: {str(e)[:80]}")
+    # --- håndhævelse: SKRIVNING SLUKKES FØR LÆSNING (ellers synlighedstab) ---
+    if rec["breach"] and skriv_on:
+        res_s = sluk_flag(SKRIV)
+        rec["handling_skriv"] = {**res_s, "ts": iso(NU)}
+        st["skriv_off_siden"] = iso(NU)
+        atomisk_skriv(D_ / "BRUD_skriv.json", json.dumps({"ts": iso(NU), "breach": rec["breach"], "handling": res_s, "tilstand": rec["kriterier"], "obs": rec["obs"],
+                                                          "ukendt": rec["ukendt"]}, ensure_ascii=False, indent=1))
+        skriv_on = False
+    laes_breach = [b for b in rec["breach"] if not str(b.get("kriterium", "")).startswith("W")]
+    # --- håndhævelse: den ENESTE mutation for læsning ---
+    fail_closed = [b for b in laes_breach if klasse(b) in ("sikkerhed", "ukendt_klasse")]
+    usikker, usikker_detalje = rollback_usikker(st) if laes_breach else (False, {})
+    if laes_breach and flag_on and usikker and not fail_closed:
+        # rev. 4: dataintegritets-/ydelsesbrud + usikker rollback → alarm i stedet for slukning (skrivning er allerede slukket ovenfor).
+        _alarm("BRUD_ALARM_UDEN_ROLLBACK.json", rec, "brud uden sikkerhedsklasse; automatisk slukning af alias-læsning er usikker",
+               {"breach": rec["breach"], "klasser": sorted({klasse(b) for b in laes_breach}), **usikker_detalje})
+        rec["obs"]["brud_alarm_uden_rollback"] = {"klasser": sorted({klasse(b) for b in laes_breach}), **usikker_detalje}
+        laes_alarm = True
+    else:
+        laes_alarm = False
+    if laes_breach and flag_on and not laes_alarm:
+        if not fail_closed and not usikker: _forbrug(st, usikker_detalje)
+        res = sluk_flag()
+        rec["handling"] = {**res, "ts": iso(NU)}
+        st["off_siden"] = iso(NU)
+        atomisk_skriv(D_ / "BRUD.json", json.dumps({"ts": iso(NU), "breach": rec["breach"], "handling": res, "tilstand": rec["kriterier"], "obs": rec["obs"], "ukendt": rec["ukendt"]}, ensure_ascii=False, indent=1))
+    # --- status: ALDRIG grøn ved huller ---
+    st["ukendt_traek"] = st["ukendt_traek"] + 1 if rec["ukendt"] else 0
+    if st["off_siden"]: status = "SLUKKET_VED_BRUD"
+    elif not flag_on: status = "flag_slukket_udefra"
+    elif laes_alarm: status = "ALARM_LAESNING_BEVARET"
+    elif laes_breach: status = "BRUD_FLAG_ALLEREDE_SLUKKET"
+    elif st["ukendt_traek"] >= 3: status = "BLIND"
+    elif rec["ukendt"] or rec["obs"].get("ingen_data"): status = "ok_med_huller"
+    else: status = "ok"
+    if rec.get("handling_skriv") and status in ("ok", "ok_med_huller", "BLIND"): status = "SKRIV_SLUKKET_VED_BRUD"
+    rec["status"] = status
+    rec["ukendt_traek"] = st["ukendt_traek"]
+    _hjerteslag(st, rec, status)
+    return 0
+
+
+def _hjerteslag(st, rec, status):
+    atomisk_skriv(D / "vagt_state.json", json.dumps(st, ensure_ascii=False))
+    with open(D / "vagt_log.jsonl", "a") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    atomisk_skriv(D / "heartbeat.json", json.dumps({"ts": rec["ts"], "epoch": NU, "seq": rec["seq"], "status": status, "naeste_senest": iso(NU + 600),
+                                                     "udloeber": iso(st.get("deadline", DEADLINE0)), "breach": len(rec["breach"]), "ukendt": rec["ukendt"][:6],
+                                                     "ukendt_traek": st.get("ukendt_traek", 0)}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

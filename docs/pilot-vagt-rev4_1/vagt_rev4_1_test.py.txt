@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Kontrakt-test af pilotvagten (kører på CT105 mod isolerede mapper; rører ALDRIG den ægte runtime.json/cron/pilotmappe)."""
+import json, os, shutil, sqlite3, subprocess, sys, time, hashlib, threading
+from pathlib import Path
+HOME = Path.home(); PIL = HOME / ".jarvis-v2" / "pilot"; REAL_RT = HOME / ".jarvis-v2" / "config" / "runtime.json"
+PY = "/opt/conda/envs/ai/bin/python"
+real_hash = hashlib.sha256(REAL_RT.read_bytes()).hexdigest()
+res = []
+def ok(navn, cond, detalje=""):
+    res.append((navn, bool(cond), detalje)); print(("PASS " if cond else "FAIL ") + navn + (" — " + str(detalje) if detalje and not cond else ""))
+
+def mk(navn, *, flag_on=True, extra=None, seed=True):
+    d = Path(f"/tmp/vtest/{navn}"); shutil.rmtree(d, ignore_errors=True); (d / "home" / "config").mkdir(parents=True); 
+    for f in ("t0.json", "ab.py", "paritet.py"): shutil.copy(PIL / f, d / f)
+    rt = json.loads(REAL_RT.read_text()); rt["inbox_alias_laesning"] = "on" if flag_on else None
+    if extra: rt.update(extra)
+    p = d / "home" / "config" / "runtime.json"; p.write_text(json.dumps(rt, indent=2)); os.chmod(p, 0o600)
+    return d, p
+
+def seed(d, nu, *, neg=True, ab=True, par=True, **st):
+    s = {"seq": 0, "tel": {}, "off_siden": None, "forrige_neg_min": int(nu // 60) // 15, "forrige_ab_min": int(nu // 60) // 30, "forrige_par_min": int(nu // 60) // 15,
+         "neg_rc": {"rc": 0, "bestaaet": True, "parset": True, "ts": "x", "epoch": nu} if neg else None,
+         "ab": {"fra": {"visning_p95": 60.0, "gate_p95": 1.0}, "til": {"visning_p95": 60.0, "gate_p95": 1.5}, "ts": "x", "epoch": nu} if ab else None,
+         "par": (par if isinstance(par, dict) else {"sessioner": [{"session": "s", "coverage": None, "visning_til": 1, "visning_fra": 1, "gate": 0}], "brud": [], "epoch": nu, "ts": "x"}) if par else None,
+         "ukendt_traek": 0, "sidste_ids": None, "deadline": 4102444800.0}
+    s.update(st); (d / "vagt_state.json").write_text(json.dumps(s))
+
+def kor(d, rt, nu=None, **env):
+    e = {**os.environ, "VAGT_DIR": str(d), "JARVIS_HOME": str(d / "home"), "VAGT_UDEN_CRON": "1", "VAGT_DEADLINE": "2099-01-01T00:00:00+01:00", **{k: str(v) for k, v in env.items()}}
+    if nu: e["VAGT_NU"] = str(nu)
+    r = subprocess.run([PY, os.environ.get("VAGT_UNDER_TEST", str(PIL / "vagt.py"))], env=e, capture_output=True, text=True, timeout=400)
+    log = [json.loads(l) for l in (d / "vagt_log.jsonl").read_text().splitlines()] if (d / "vagt_log.jsonl").exists() else []
+    return r, (log[-1] if log else None)
+
+def rt_json(p): return json.loads(Path(p).read_text())
+
+
+import importlib.util
+from datetime import datetime, timezone
+def iso_(t): return datetime.fromtimestamp(t, timezone.utc).isoformat()
+def flag(p): return rt_json(p).get("inbox_alias_laesning")
+def run(navn, *, skriv_maxid=0, breach="data", godkendt=False, udloeb=False, nu=None):
+    nu = time.time(); d, p = mk(navn, extra={"inbox_kanonisk_skrivning": None})
+    kw = {"skriv_t0": {"maxid": skriv_maxid, "epoch": nu - 3600, "ts": "x"}} if skriv_maxid is not None else {}
+    kw["deadline"] = nu - 10 if udloeb else 4102444800.0
+    seed(d, nu, neg=(breach not in ("sikkerhed", "blandet")), **kw)
+    if breach in ("sikkerhed", "blandet"):
+        s = json.loads((d/"vagt_state.json").read_text()); s["neg_rc"] = {"rc": 1, "bestaaet": False, "parset": True, "ts": "x", "epoch": nu}; (d/"vagt_state.json").write_text(json.dumps(s))
+    if godkendt:
+        g = {"godkendt_af": "test", "scope": "alias_laesning_rollback", "nonce": "n-" + navn, "godkendt_ts": iso_(nu - 60), "gyldig_til": iso_(nu + 3600), "skriv_t0_epoch": nu - 3600}
+        if isinstance(godkendt, dict): g.update(godkendt)
+        gp = d/"ROLLBACK_GODKENDT.json"; gp.write_text(json.dumps(g)); os.chmod(gp, 0o644)
+        if godkendt == "symlink": gp.unlink(); (d/"x.json").write_text(json.dumps(g)); os.chmod(d/"x.json", 0o644); gp.symlink_to(d/"x.json")
+        if godkendt == "skrivbar": os.chmod(gp, 0o666)
+    env = {"VAGT_AABNE_GRAENSE": 1, "VAGT_GODKENDER_UID": os.getuid()} if breach in ("data", "blandet") else {"VAGT_GODKENDER_UID": os.getuid()}
+    if isinstance(godkendt, dict) and godkendt.get("_uid_default"): env.pop("VAGT_GODKENDER_UID")
+    r, rec = kor(d, p, nu, **env)
+    return d, p, r, rec
+
+d, p, r, rec = run("R1", breach="data")
+ok("R1 dataintegritetsbrud + usikker rollback: læsning BEVARET", flag(p) == "on" and rec["status"] == "ALARM_LAESNING_BEVARET", (flag(p), rec and rec["status"], r.stderr[-200:]))
+ok("R1b alarmfil skrevet, ingen BRUD.json", (d/"BRUD_ALARM_UDEN_ROLLBACK.json").exists() and not (d/"BRUD.json").exists())
+d, p, r, rec = run("R2", breach="data", godkendt=True)
+ok("R2 med ROLLBACK_GODKENDT: som før (slukket)", flag(p) is None and rec["status"] == "SLUKKET_VED_BRUD", (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R3", breach="data", skriv_maxid=10**12)
+ok("R3 ingen K-rækker siden skrivestart → rollback sikker → slukket", flag(p) is None and (d/"BRUD.json").exists(), (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R3b", breach="data", skriv_maxid=None)
+ok("R3b skrivepilot aldrig startet → slukket som før", flag(p) is None, (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R4", breach="sikkerhed")
+ok("R4 autorisationsbrud (negative kontroller) + usikker rollback: FAIL-CLOSED, slukket", flag(p) is None and (d/"BRUD.json").exists() and not (d/"BRUD_ALARM_UDEN_ROLLBACK.json").exists(), (flag(p), rec and rec["status"], rec and rec["breach"]))
+d, p, r, rec = run("R5", breach="blandet")
+ok("R5 blandet sikkerhed+data: FAIL-CLOSED, slukket", flag(p) is None and (d/"BRUD.json").exists(), (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R6", breach="ingen", udloeb=True)
+ok("R6 udløb + usikker rollback: læsning bevaret, alarm, vagten fortsætter", flag(p) == "on" and (d/"UDLOEB_ALARM.json").exists() and not (d/"UDLOEB.json").exists() and rec["status"] != "udloebet_flag_slukket", (flag(p), rec and rec["status"], r.stderr[-200:]))
+d, p, r, rec = run("R7", breach="ingen", udloeb=True, skriv_maxid=None)
+ok("R7 udløb uden skrivepilot: som før (slukket + UDLOEB.json)", flag(p) is None and (d/"UDLOEB.json").exists(), (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R8", breach="ingen", udloeb=True, godkendt=True)
+ok("R8 udløb med ROLLBACK_GODKENDT: slukket", flag(p) is None, (flag(p), rec and rec["status"]))
+
+for navn, g, hvad in (("R11", {"_uid_default": True}, "ejet af vagtens egen bruger (default kræver anden uid) → afvist"),
+                      ("R12", {"gyldig_til": iso_(time.time() - 5)}, "udløbet"),
+                      ("R13", {"scope": "noget_andet"}, "forkert scope"),
+                      ("R14", {"skriv_t0_epoch": 12345}, "bundet til en anden pilot"),
+                      ("R15", {"gyldig_til": iso_(time.time() + 48 * 3600)}, "gyldighed > 24 t"),
+                      ("R16", "symlink", "symlink"),
+                      ("R17", "skrivbar", "skrivbar for andre"),
+                      ("R18", {"nonce": ""}, "mangler nonce")):
+    d, p, r, rec = run(navn, breach="data", godkendt=g)
+    ok(f"{navn} ugyldig godkendelse ({hvad}): læsning BEVARET + alarm", flag(p) == "on" and (d/"BRUD_ALARM_UDEN_ROLLBACK.json").exists(), (flag(p), rec and rec["status"]))
+d, p, r, rec = run("R19", breach="data", godkendt=True)
+st = json.loads((d/"vagt_state.json").read_text())
+ok("R19 gyldig godkendelse slukker og nonce FORBRUGES", flag(p) is None and st.get("forbrugte_godkendelser") == ["n-R19"], (flag(p), st.get("forbrugte_godkendelser")))
+# genbrug: flag tændes igen, samme godkendelse + samme state → afvist (engangsbrug)
+rt = rt_json(p); rt["inbox_alias_laesning"] = "on"; p.write_text(json.dumps(rt)); os.chmod(p, 0o600)
+(d/"BRUD.json").unlink(); st["off_siden"] = None; (d/"vagt_state.json").write_text(json.dumps(st))
+r, rec = kor(d, p, time.time(), VAGT_AABNE_GRAENSE=1, VAGT_GODKENDER_UID=os.getuid())
+ok("R20 forbrugt godkendelse kan ikke genbruges: læsning bevaret", flag(p) == "on", (flag(p), rec and rec["status"]))
+# ── rev. 4.1: kriterium 3 = interleavet A/B, serie af sammenhængende støjkorrigerede punkter; sikkerhed uændret ──
+def pkt(nu, min_siden, med, mad=2.0, fra95=60.0):
+    return {"fra": {"visning_p95": fra95, "gate_p95": 1.4}, "til": {"visning_p95": fra95 + med, "gate_p95": 1.8},
+            "par": {"n": 40, "median_diff_visning": med, "mad_visning": mad, "median_diff_gate": 0.4, "mad_gate": 0.2}, "epoch": nu - min_siden * 60, "ts": "x"}
+
+def run41(navn, punkter_fn, *, sikkerhed=False):
+    nu = time.time(); d, p = mk(navn, extra={"inbox_kanonisk_skrivning": None})
+    pk = punkter_fn(nu)
+    kg = json.loads((PIL / "vagt_state.json").read_text()).get("kendte_grupper")   # produktionens kendte duplet-grupper (kriterium 4-baseline), kun LAEST
+    seed(d, nu, neg=not sikkerhed)
+    st = json.loads((d / "vagt_state.json").read_text())
+    st.update(kendte_grupper=kg, ab_hist=pk, ab=pk[-1] if pk else None, forrige_ab15=int(nu // 60) // 15)   # (seed()s egen `ab`-parameter er et flag, ikke en vaerdi)
+    (d / "vagt_state.json").write_text(json.dumps(st))
+    if sikkerhed:
+        s = json.loads((d/"vagt_state.json").read_text()); s["neg_rc"] = {"rc": 1, "bestaaet": False, "parset": True, "ts": "x", "epoch": nu}; (d/"vagt_state.json").write_text(json.dumps(s))
+    r, rec = kor(d, p, nu, VAGT_GODKENDER_UID=os.getuid())
+    return d, p, r, rec
+
+def k3(rec): return [b for b in (rec or {}).get("breach", []) if b.get("kriterium") == 3]
+d, p, r, rec = run41("R21", lambda nu: [pkt(nu, 30, 3), pkt(nu, 15, 4), pkt(nu, 0, 41, mad=3)])
+ok("R21 ÉT signifikant punkt (+41 ms) efter rolige: INGEN brud, læsning bevaret", flag(p) == "on" and not k3(rec), (flag(p), rec and rec["status"], k3(rec)))
+d, p, r, rec = run41("R22", lambda nu: [pkt(nu, 30, 40, mad=3), pkt(nu, 15, 45, mad=3), pkt(nu, 0, 41, mad=3)])
+ok("R22 TRE sammenhængende signifikante punkter: kriterium 3 bryder → slukket (ingen skrivepilot)", flag(p) is None and len(k3(rec)) == 1, (flag(p), rec and rec["status"], k3(rec)))
+d, p, r, rec = run41("R23", lambda nu: [pkt(nu, 30, 40, mad=3), pkt(nu, 15, 6, mad=3), pkt(nu, 0, 41, mad=3)])
+ok("R23 to signifikante med et rolig punkt imellem: INGEN brud", flag(p) == "on" and not k3(rec), (flag(p), k3(rec)))
+d, p, r, rec = run41("R24", lambda nu: [pkt(nu, 90, 40, mad=3), pkt(nu, 15, 45, mad=3), pkt(nu, 0, 41, mad=3)])
+ok("R24 hul i serien (>1,5 interval): ikke sammenhængende → INGEN brud", flag(p) == "on" and not k3(rec), (flag(p), k3(rec)))
+d, p, r, rec = run41("R25", lambda nu: [pkt(nu, 30, 40, mad=40, fra95=320), pkt(nu, 15, 45, mad=45, fra95=330), pkt(nu, 0, 41, mad=38, fra95=320)])
+ok("R25 samme middeldifferens men MAD ≈ differens (ren støj, travl vært): INGEN brud", flag(p) == "on" and not k3(rec), (flag(p), k3(rec)))
+d, p, r, rec = run41("R26", lambda nu: [pkt(nu, 150, 40, mad=3), pkt(nu, 135, 40, mad=3), pkt(nu, 120, 40, mad=3)])
+ok("R26 tre signifikante men FORÆLDEDE (>75 min): UKENDT, ikke brud", flag(p) == "on" and not k3(rec) and any(str(x).startswith("3:") for x in rec["ukendt"]), (flag(p), rec and rec["ukendt"]))
+d, p, r, rec = run41("R27", lambda nu: [pkt(nu, 30, 3), pkt(nu, 15, 4), pkt(nu, 0, 5)], sikkerhed=True)
+ok("R27 SIKKERHEDSBRUD (negative kontroller) ÉN gang: slukkes STRAKS, uændret fra rev4", flag(p) is None and (d/"BRUD.json").exists(), (flag(p), rec and rec["status"]))
+d, p, r, rec = run41("R28", lambda nu: [pkt(nu, 30, 3), pkt(nu, 15, 4), pkt(nu, 0, 5)], sikkerhed=True)
+ok("R28 sikkerhedsbrud kræver ingen serie og ingen godkendelse", rec["status"] == "SLUKKET_VED_BRUD" and not (d/"BRUD_ALARM_UDEN_ROLLBACK.json").exists(), rec and rec["status"])
+# punkt_signifikant + ab_v2.analyser som rene funktioner
+os.environ.update({"VAGT_DB": "/nonexistent/x.db", "VAGT_DIR": "/tmp/vtest/R29"}); Path("/tmp/vtest/R29").mkdir(parents=True, exist_ok=True)
+spec41 = importlib.util.spec_from_file_location("v41", os.environ.get("VAGT_UNDER_TEST")); m41 = importlib.util.module_from_spec(spec41); spec41.loader.exec_module(m41)
+ok("R29 punkt_signifikant: 41/MAD3 ja; 41/MAD40 nej; 24/MAD1 nej; gate alene kan udløse", 
+   [m41.punkt_signifikant(pkt(0, 0, *a)) for a in ((41, 3), (41, 40), (24, 1))] == [True, False, False]
+   and m41.punkt_signifikant({"par": {"median_diff_visning": 1, "mad_visning": 1, "median_diff_gate": 60, "mad_gate": 2}}) is True)
+spec_ab = importlib.util.spec_from_file_location("abv2", str(PIL / "ab_v2.py")); mab = importlib.util.module_from_spec(spec_ab); spec_ab.loader.exec_module(mab)
+vis = {"fra": [10, 12, 11, 300, 10, 11], "til": [16, 18, 17, 306, 16, 17]}; gat = {"fra": [1.0] * 6, "til": [1.5] * 6}
+an = mab.analyser(vis, gat)
+ok("R30 ab_v2.analyser: parret differens +6 ms uanset en fælles støjtop (300 ms i begge arme); MAD ≈ 0", an["par"]["median_diff_visning"] == 6 and an["par"]["mad_visning"] == 0 and an["par"]["n"] == 6, an["par"])
+import ast
+kilde = (PIL / "ab_v2.py").read_text()
+ok("R31 ab_v2 afvikler armene INTERLEAVET (rækkefølge skifter pr. iteration) og skriver aldrig", "i % 2 == 0" in kilde and "mode=ro" in kilde and "INSERT" not in kilde and "UPDATE" not in kilde)
+
+# R9: DB ikke læsbar → usikker (fail-closed mod synlighedstab)
+os.environ.update({"VAGT_DB": "/nonexistent/x.db", "VAGT_DIR": "/tmp/vtest/R9"}); Path("/tmp/vtest/R9").mkdir(parents=True, exist_ok=True)
+spec = importlib.util.spec_from_file_location("v", os.environ.get("VAGT_UNDER_TEST")); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+u, det = m.rollback_usikker({"skriv_t0": {"maxid": 0}})
+ok("R9 ulæselig DB → usikker", u is True and "kan_ikke_afgoeres" in det, (u, det))
+ok("R10 klasser: 1,5 sikkerhed; 4,7,8 data; 2,3,6 ydelse; ukendt → sikkerhed-behandling",
+   [m.klasse({"kriterium": k}) for k in (1, 5, 4, 7, 8, 2, 3, 6, 99)] == ["sikkerhed", "sikkerhed", "dataintegritet", "dataintegritet", "dataintegritet", "ydelse", "ydelse", "ydelse", "ukendt_klasse"])
+ok("Z ægte runtime.json urørt", hashlib.sha256(REAL_RT.read_bytes()).hexdigest() == real_hash)
+print(sum(1 for _, c, _ in res if c), "/", len(res))
+sys.exit(0 if all(c for _, c, _ in res) else 1)

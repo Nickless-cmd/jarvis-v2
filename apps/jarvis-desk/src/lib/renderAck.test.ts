@@ -27,8 +27,9 @@ describe('render ack coordinator', () => {
     expect(send).not.toHaveBeenCalled()
     c.mounted(2, 5, 10)
     expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
-    // Serveren accepterer kun interactive_ready EFTER rendered for samme tilbud.
+    // Serveren accepterer kun interactive_ready EFTER rendered for samme tilbud (sendes når rendered-svaret er kommet).
     c.interactive(2, 5, 10)
+    await new Promise(r => setTimeout(r, 0))
     expect(send).toHaveBeenCalledTimes(2)
     expect(JSON.parse(send.mock.calls[1]![1].body)).toMatchObject({
       run_id:'run', session_id:'session', surface_id:'surface', outcome:'interactive_ready' })
@@ -206,7 +207,7 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
     expect(c.status(2, 5, 10, 'turn')).toBe('monteret')
   })
 
-  it('kvitterer positivt EFTER runtime-terminal når fladen først præsenteres senere (inden ticketens levetid), og interactive_ready følger op', () => {
+  it('kvitterer positivt EFTER runtime-terminal når fladen først præsenteres senere (inden ticketens levetid), og interactive_ready følger op', async () => {
     vi.useFakeTimers()
     try {
       const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
@@ -217,6 +218,7 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
       c.mounted(2, 5, 10, 'turn')
       c.interactive(2, 5, 10, 'turn')
       c.mounted(2, 5, 10, 'turn')                        // duplikat
+      await vi.advanceTimersByTimeAsync(0)
       expect(send.mock.calls.map(x => JSON.parse(x[1].body).outcome)).toEqual(['rendered', 'interactive_ready'])
     } finally { vi.useRealTimers() }
   })
@@ -292,12 +294,13 @@ describe('transport (24/12-2026: «Illegal invocation»)', () => {
     return { f: f as unknown as typeof fetch, kald }
   }
 
-  it('sender rendered og interactive_ready med en fetch der afviser metodekald', () => {
+  it('sender rendered og interactive_ready med en fetch der afviser metodekald', async () => {
     const { f, kald } = striktFetch()
     const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', f, () => 0, 'turn')
     c.offer(offer)
     c.mounted(2, 5, 10, 'turn')
     c.interactive(2, 5, 10, 'turn')
+    await new Promise(r => setTimeout(r, 0))
     expect(kald).toEqual(['rendered', 'interactive_ready'])
   })
 

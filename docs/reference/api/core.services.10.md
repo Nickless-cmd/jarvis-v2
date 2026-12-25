@@ -576,7 +576,7 @@ _Contextual Resolution — relevansbaseret kontekst-resolver (P2)._
 | function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L434) |
 | function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L449) |
 | function | `filtrer_dubletter` | `(res, *, user_message, session_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L453) |
-| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L492) |
+| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L499) |
 
 ## `core/services/contextual_resolution_chat.py`
 _Contextual Resolution — Chat Mode-kontrakten (P3, L2)._

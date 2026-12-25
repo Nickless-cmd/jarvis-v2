@@ -472,7 +472,14 @@ def filtrer_dubletter(
     beholdt: list[Candidate] = []
     for c in res.candidates:
         titel = _norm_tekst(c.title)
-        if c.kind == "samtalespor" and titel and titel == aktuel:
+        # Milepælstitlen er ofte en AFKORTNING af beskeden (målt på Smoke6:
+        # «E-målingen kræver 30 ture efter genstart; jeg har 7.» mod den fulde
+        # 95-tegns besked), så streng lighed fanger den ikke. Et præfiks er
+        # stadig samme besked.
+        er_aktuel = bool(titel) and (
+            titel == aktuel or aktuel.startswith(titel) or titel.startswith(aktuel)
+        )
+        if c.kind == "samtalespor" and er_aktuel:
             continue  # aktuel besked: ren dublering, ingen relation at markere
         if c.kind == "samtalespor" and titel:
             c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")

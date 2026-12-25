@@ -84,3 +84,33 @@ def test_tokenvolumen_falder_naar_aktuel_besked_fjernes():
     ud = filtrer_dubletter(res, user_message="kør E-målingen nu", session_id="s")
     efter = sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for c in ud.candidates)
     assert efter < foer
+
+
+def test_afkortet_milepaelstitel_af_aktuel_besked_fjernes():
+    """Målt på Smoke6 m02: titlen er beskedens første 47 tegn, ikke hele beskeden."""
+    besked = (
+        "E-målingen kræver 30 ture efter genstart; jeg har 7. "
+        "Målingen kan ikke bære konklusionen endnu."
+    )
+    res = Resolution(
+        candidates=[_cand("samtalespor", "E-målingen kræver 30 ture efter genstart; jeg har 7.")],
+        abstain=False,
+        budget=800,
+    )
+    ud = filtrer_dubletter(res, user_message=besked, session_id="s")
+    assert ud.abstain is True
+    assert ud.candidates == []
+
+
+def test_historik_post_med_afkortet_titel_bevares():
+    """En afkortning af en TIDLIGERE besked er ikke den aktuelle besked."""
+    res = Resolution(
+        candidates=[_cand("samtalespor", "kør E-målingen nu")],
+        abstain=False,
+        budget=800,
+    )
+    ud = filtrer_dubletter(
+        res, user_message="E-målingen kræver 30 ture efter genstart; jeg har 7.", session_id="s"
+    )
+    assert ud.abstain is False
+    assert len(ud.candidates) == 1

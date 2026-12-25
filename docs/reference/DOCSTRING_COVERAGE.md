@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12905/23186 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12907/23188 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12905/23186 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8835 | 15953 | 55% |
+| `core.services` | 8836 | 15954 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -41,7 +41,7 @@ Generated from source. 12905/23186 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 465 | 950 | 48% |
+| `scripts` | 466 | 951 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3193,7 +3193,7 @@ Generated from source. 12905/23186 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L465)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L461)
-- `scripts/run_flade_acceptance.py` :: `main` (L1257)
+- `scripts/run_flade_acceptance.py` :: `main` (L1270)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

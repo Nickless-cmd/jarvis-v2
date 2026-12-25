@@ -445,3 +445,35 @@ def vurder(maaling: dict[str, Any], db_tekst: dict[str, str],
                    f"ui[{mode}]: fladen er gemt i databasen",
                    str(db_tekst.get(mode) or "")[-160:]))
     return ud
+
+
+def vurder_sen_kvittering(k: Any, maaling: dict[str, Any], run_info: dict[str, dict[str, Any] | None], modes: tuple[str, ...]) -> None:
+    """Sen positiv kvittering (Q): `rendered` holdt tilbage i browseren, saa den rammer serveren EFTER runtime-terminal.
+
+    Dommen (pr. ticket i DB, ikke pr. seneste run): kvitteringen fik 204, den kom efter TICKETENS runs `finished_at`, tickets
+    `observation` er `rendered`/`interactive_ready`, og runnen er stadig terminal (turen er ikke genaabnet)."""
+    for navn in modes:
+        out = maaling.get(navn) or {}
+        acks = [a for a in (out.get("senAck") or []) if isinstance(a, dict)]
+        positive = [a for a in acks if a.get("outcome") in ("rendered", "interactive_ready")]
+        k.sig(bool(positive) and all(a.get("status") == 204 for a in positive),
+              f"sen[{navn}]: den forsinkede positive kvittering fik 204", str(positive)[:200])
+        sid = ((run_info or {}).get(navn) or {}).get("session_id")
+        con = sqlite3.connect(str(k.db), timeout=20)
+        try:
+            rows = con.execute(
+                "SELECT t.run_id, t.observation, t.terminal, v.status, v.finished_at FROM flade_late_tickets t "
+                "JOIN visible_runs v ON v.run_id = t.run_id WHERE t.session_id = (SELECT session_id FROM visible_runs ORDER BY started_at LIMIT 1) "
+                "ORDER BY v.started_at").fetchall()
+        except sqlite3.Error as exc:  # tabellen mangler = intet bevis
+            rows = [("FEJL", str(exc), 0, "", "")]
+        finally:
+            con.close()
+        forste = rows[0] if rows else None
+        finished = _epoch(forste[4]) if forste else None
+        k.sig(bool(positive) and finished is not None and min(a["ts"] for a in positive) > finished + 1,
+              f"sen[{navn}]: kvitteringen ramte serveren EFTER den foerste turs runtime-terminal",
+              f"ack={[a['ts'] for a in positive][:2]} finished_at={finished}")
+        k.sig(bool(forste) and forste[1] in ("rendered", "interactive_ready") and forste[2] == 1,
+              f"sen[{navn}]: ticketens observation er registreret som positiv paa en terminal ticket", str(rows)[:240])
+        k.sig(bool(forste) and forste[3] in ("completed", "done"), f"sen[{navn}]: turen er uaendret terminal (ikke genaabnet)", str(forste)[:160])

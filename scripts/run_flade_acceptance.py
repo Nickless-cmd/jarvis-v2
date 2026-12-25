@@ -959,7 +959,8 @@ def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: 
 
 
 def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "kode"),
-                             navn_ui: str = "intelligent-ui", pwa: bool = False) -> None:
+                             navn_ui: str = "intelligent-ui", pwa: bool = False, desk: bool = False,
+                             sen_kvittering_ms: int = 0) -> None:
     """De fire Intelligent UI-forløb gennem den autentificerede kæde.
 
     Flade med data og handling, valget der når modellen, fremtvunget renderfejl
@@ -1008,6 +1009,14 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
                "PROBE_MODES": ",".join(modes),
                "PROBE_CHAT_SESSION": sessioner.get("chat", ""), "PROBE_CODE_SESSION": sessioner.get("kode", ""),
                "PROBE_CHAT_FEJL": sessioner.get("chat-fejl", ""), "PROBE_CODE_FEJL": sessioner.get("kode-fejl", "")}
+        if sen_kvittering_ms:
+            env["PROBE_SEN_KVITTERING_MS"] = str(sen_kvittering_ms)
+        if desk:
+            env.update({"PROBE_ELECTRON": "1", "PROBE_BACKEND": k.api,
+                        "HOME": str(k.home), "XDG_CONFIG_HOME": str(k.home / '.config')})
+            for name in ("DISPLAY", "XAUTHORITY"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
         try:
             maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
         except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
@@ -1037,6 +1046,8 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
         run_info = {n: _iui.seneste_run(k.db, sid) for n, sid in sessioner.items()}
         for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder, run_info, modes=modes):
             k.sig(ok, navn, detalje)
+        if sen_kvittering_ms:
+            _iui.vurder_sen_kvittering(k, maaling, run_info, modes)
     finally:
         _stop(vite)
         (k.artefakt_dir / f"runde-{k.runde}-{navn_ui}-modelkald.json").write_text(
@@ -1071,6 +1082,8 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "e2e": _scenarie_e2e,
     "intelligent_ui": _scenarie_intelligent_ui,
     "code_mode": _scenarie_code_mode,
+    "intelligent_ui-desk": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-desk", desk=True),
+    "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
     "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
     "fold": _scenarie_fold,
     "fold-desk": lambda k: _scenarie_fold(k, desk=True),
@@ -1109,7 +1122,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "intelligent_ui" in scenarier or "code_mode" in scenarier or "intelligent_ui-pwa" in scenarier:
+        if any(x.startswith("intelligent_ui") or x == "code_mode" for x in scenarier):
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
         if any(s in scenarier for s in ("fold", "fold-desk", "fold-pwa", "fold-real-pwa", "fold-real-desk")):
@@ -1143,7 +1156,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # A browser probe needs the API and visible-run path, not Jarvis' live
         # schedulers, local project processes, gateways or curriculum jobs.
         api_env = {**_basis_env(), "HOME": str(home), "JARVIS_ENABLE_RUNTIME_SERVICES": "0"}
-        if any(x in scenarier for x in ("intelligent_ui", "intelligent_ui-pwa", "code_mode")):
+        if any(x in scenarier for x in ("intelligent_ui", "intelligent_ui-pwa", "intelligent_ui-desk", "intelligent_ui-sen", "code_mode")):
             # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
             api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
         if udbyder is not None:
@@ -1163,7 +1176,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # Konto-rækken skal findes før tokenet: generationen ER users.id, og
         # issue_token verificerer den mod samme række.
         _iui.seed_probe_account(db)
-        token = _udsted_token(home, betroet_desk=any(s in scenarier for s in ('fold-desk', 'fold-real-desk')))
+        token = _udsted_token(home, betroet_desk=any(s in scenarier for s in ('fold-desk', 'fold-real-desk', 'intelligent_ui-desk')))
         # Hver session der skal bruges verificeres FØR nogen browser starter.
         for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
             _kendt_starttilstand(api_url, token, _s)
@@ -1277,7 +1290,7 @@ def main(argv: list[str] | None = None) -> int:
     if ukendte or not scenarier:
         parser.error(f"ukendte scenarier: {ukendte or 'ingen'}; gyldige: {', '.join(SCENARIER)}")
     if any(s.startswith('fold-real-') for s in scenarier) and any(
-        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'intelligent_ui-pwa', 'code_mode')
+        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'intelligent_ui-pwa', 'intelligent_ui-desk', 'intelligent_ui-sen', 'code_mode')
     ):
         parser.error('Ægte model og testudbyder skal køres i hver sin isolerede runde.')
 

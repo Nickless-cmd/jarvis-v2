@@ -10,6 +10,8 @@ ud som en klaret opgave — saa ville en nedetid tomme feeden.
 """
 from __future__ import annotations
 
+import re
+
 import logging
 import time
 from typing import Any
@@ -57,6 +59,15 @@ def _hydrer_approval(raekke: dict[str, Any]) -> dict[str, Any] | None:
             "tekst": str(raekke["tekst"] or "")}
 
 
+_FLADE_HEGN = re.compile(r"```jarvis-ui[^\n]*\n.*?(?:```|\Z)", re.DOTALL)
+
+
+def uden_flade_hegn(tekst: str) -> str:
+    """Notifikationens forhaandsvisning maa ikke vise en flades raa JSON (maalt i Electron-Desk 25/12-2026: toasten viste
+    «```jarvis-ui…»). Et helt eller afkortet jarvis-ui-hegn erstattes af et kort mærke; ren tekst er uaendret."""
+    XX
+
+
 def _hydrer_run(raekke: dict[str, Any]) -> dict[str, Any] | None:
     """None = koerslen er ikke laengere i den tilstand der skabte raekken.
 
@@ -90,7 +101,7 @@ def _hydrer_run(raekke: dict[str, Any]) -> dict[str, Any] | None:
         # sandt — men et kort med en tom krop ser ud som en fejl.
         svar = svar_for_run(str(raekke["ref"] or ""))
         if svar:
-            return {"titel": raekke["titel"], "tekst": svar}
+            return {"titel": raekke["titel"], "tekst": uden_flade_hegn(svar)}
     return {"titel": raekke["titel"], "tekst": raekke["tekst"]}
 
 

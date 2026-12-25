@@ -13,16 +13,20 @@
  *  - `probe.tokenPresent` / `probe.randomUUID`: klientens to forudsætninger
  *    for at danne ack-objektet.
  */
-import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { chromium, _electron } from 'playwright'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const {
   PROBE_URL, PROBE_TOKEN, PROBE_MODEL, PROBE_SKAERM, PROBE_VIDEO_DIR,
   PROBE_CHAT_SESSION, PROBE_CODE_SESSION, PROBE_CHAT_FEJL, PROBE_CODE_FEJL,
+  PROBE_ELECTRON, PROBE_BACKEND,
 } = process.env
 
 mkdirSync(PROBE_VIDEO_DIR, { recursive: true })
-const browser = await chromium.launch()
+const browser = PROBE_ELECTRON ? null : await chromium.launch()
 const ud = {}
 
 function init(context, sessionId, forcerFejl) {
@@ -47,12 +51,21 @@ function init(context, sessionId, forcerFejl) {
 }
 
 // Måle-krog i sidens fetch: hvilke headere blev sendt, og hvad stod i SSE-svaret.
-function probe(context) {
-  return context.addInitScript(() => {
-    window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [] }
+function probe(context, senMs = 0) {
+  return context.addInitScript((senMs) => {
+    window.__probe = { sse: { offers: 0, releases: 0, feedback: 0 }, requests: [], acks: [] }
     const origFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : (input && input.url) || ''
+      if (url.includes('/chat/render-ack')) {
+        // Sen positiv kvittering: hold `rendered`/`interactive_ready` tilbage i klienten, saa den rammer serveren efter runtime-terminal.
+        let outcome = null
+        try { outcome = JSON.parse((init && init.body) || '{}').outcome || null } catch { outcome = null }
+        if (senMs > 0 && (outcome === 'rendered' || outcome === 'interactive_ready')) await new Promise((r) => setTimeout(r, senMs))
+        const r = await origFetch(input, init)
+        window.__probe.acks.push({ outcome, status: r.status, ts: Date.now() / 1000 })
+        return r
+      }
       if (url.includes('/chat/stream/v2')) {
         const h = (init && init.headers) || {}
         const has = (name) => {
@@ -84,7 +97,7 @@ function probe(context) {
       }
       return res
     }
-  })
+  }, senMs)
 }
 
 const probePage = (page) => page.evaluate(() => {
@@ -103,7 +116,41 @@ const probePage = (page) => page.evaluate(() => {
   }
 })
 
+// Electron-Desk (rigtig app, file://-renderer, config.json i brugerdata): en «kontekst» er én app-instans.
+// Init-scripts køres paa hvert dokument via app.context(); aabn() navigerer til dist/index.html.
+function nyElectronContext() {
+  const scripts = []
+  let app = null
+  const ctx = {
+    addInitScript: async (fn, arg) => { scripts.push([fn, arg]) },
+    newPage: async () => {
+      const profile = mkdtempSync(join(tmpdir(), 'iui-desk-profile-'))
+      writeFileSync(join(profile, 'config.json'), JSON.stringify({ apiBaseUrl: PROBE_BACKEND, authToken: PROBE_TOKEN, appId: 'fold-probe-desk' }), { mode: 0o600 })
+      app = await _electron.launch({ executablePath: resolve('node_modules/electron/dist/electron'),
+        args: ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`], env: process.env })
+      await app.firstWindow()
+      let page = null
+      for (let i = 0; i < 100 && !page; i++) {
+        page = app.windows().find((p) => p.url().startsWith('file:') && !p.url().includes('#'))
+        if (!page) await new Promise((r) => setTimeout(r, 100))
+      }
+      if (!page) { await app.close().catch(() => {}); throw new Error('Desk-hovedvinduet blev ikke oprettet') }
+      for (const [fn, arg] of scripts) await page.addInitScript(fn, arg)
+      return page
+    },
+    close: async () => {
+      if (!app) return
+      // En Electron-app der ikke lukker inden for 8 s draebes: ellers haenger harnessen paa en forældreløs instans.
+      const proc = app.process()
+      await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 8000))])
+      if (proc.exitCode === null) proc.kill('SIGKILL')
+    },
+  }
+  return ctx
+}
+
 function nyContext() {
+  if (PROBE_ELECTRON) return nyElectronContext()
   return browser.newContext({
     viewport: { width: 1280, height: 900 },
     recordVideo: { dir: PROBE_VIDEO_DIR, size: { width: 1280, height: 900 } },
@@ -127,8 +174,13 @@ const ventTekst = (page, tekst) => page.waitForFunction((t) => {
 }, tekst, { timeout: 45000 })
 
 async function aabn(page, erKode, sessionId) {
-  await page.goto(erKode ? PROBE_URL : `${PROBE_URL}?session=${encodeURIComponent(sessionId)}`,
+  const rod = PROBE_ELECTRON ? pathToFileURL(resolve('dist/index.html')).href : PROBE_URL
+  await page.goto(erKode ? rod : `${rod}?session=${encodeURIComponent(sessionId)}`,
     { waitUntil: 'domcontentloaded' })
+  if (PROBE_ELECTRON && erKode) {
+    await page.locator('.mode-dd-btn').first().click()
+    await page.getByRole('option', { name: 'Code', exact: true }).click()
+  }
   await page.locator('textarea').first().waitFor({ timeout: 60000 })
   await page.waitForTimeout(1500)
 }
@@ -143,12 +195,13 @@ async function send(page, tekst) {
 async function koerFlade(navn, sessionId, erKode) {
   const context = await nyContext()
   await init(context, sessionId, false)
-  await probe(context)
+  await probe(context, Number(process.env.PROBE_SEN_KVITTERING_MS || 0))
   const page = await context.newPage()
   const fejlLog = []
   page.on('pageerror', (e) => fejlLog.push(`pageerror: ${e}`))
   page.on('console', (m) => { if (m.type() === 'error') fejlLog.push(`console: ${m.text()}`) })
   page.on('response', (r) => { if (r.status() >= 400) fejlLog.push(`http ${r.status()}: ${r.url()}`) })
+  const SEN_MS = Number(process.env.PROBE_SEN_KVITTERING_MS || 0)
   const out = { fejlLog }
   try {
     await aabn(page, erKode, sessionId)
@@ -156,6 +209,12 @@ async function koerFlade(navn, sessionId, erKode) {
     await ventTekst(page, 'UIPROBE-total')
     await page.waitForTimeout(1500)
     out.live = await maal(page)
+    if (SEN_MS > 0) {
+      await page.waitForFunction(() => (window.__probe?.acks || []).some((a) => a.outcome === 'rendered' || a.outcome === 'interactive_ready'),
+        null, { timeout: SEN_MS + 60000 }).catch(() => {})
+      await page.waitForTimeout(1500)
+      out.senAck = ((await probePage(page).catch(() => null))?.probe?.acks) || []
+    }
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-live.png`, fullPage: true })
 
     await page.getByRole('button', { name: 'Vælg rød', exact: true }).first().click()
@@ -198,7 +257,7 @@ async function koerFlade(navn, sessionId, erKode) {
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl.png` }).catch(() => {})
   }
   out.probe = await probePage(page).catch(() => null)
-  const video = page.video()
+  const video = page.video?.()
   await context.close()
   if (video) await video.saveAs(`${PROBE_SKAERM}-${navn}.webm`).catch(() => {})
   ud[navn] = out
@@ -246,7 +305,7 @@ async function koerFejl(navn, sessionId, erKode) {
     await page.screenshot({ path: `${PROBE_SKAERM}-${navn}-fejl-fejl.png` }).catch(() => {})
   }
   out.probe = await probePage(page).catch(() => null)
-  const video = page.video()
+  const video = page.video?.()
   await context.close()
   if (video) await video.saveAs(`${PROBE_SKAERM}-${navn}-fejl.webm`).catch(() => {})
   ud[`${navn}-fejl`] = out
@@ -258,5 +317,5 @@ if (MODES.includes('chat')) await koerFlade('chat', PROBE_CHAT_SESSION, false)
 if (MODES.includes('kode')) await koerFlade('kode', PROBE_CODE_SESSION, true)
 if (MODES.includes('chat')) await koerFejl('chat', PROBE_CHAT_FEJL, false)
 if (MODES.includes('kode')) await koerFejl('kode', PROBE_CODE_FEJL, true)
-await browser.close()
+if (browser) await browser.close()
 console.log(`MAALING ${JSON.stringify(ud)}`)

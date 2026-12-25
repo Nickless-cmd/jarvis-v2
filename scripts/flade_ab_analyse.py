@@ -79,16 +79,46 @@ def tidsstempler(raekker: list[dict], db: str) -> list[dict]:
     return ud
 
 
+def tidsstempler_fra_poll(raekker: list[dict]) -> list[dict]:
+    """Afstemning pr. kørsel fra de tider harnessen selv opsamlede (ticketen er væk efter 120 s). Alle tider i sekunder RELATIVT til førsteturens terminal."""
+    ud = []
+    for r in raekker:
+        po, term = r.get("poll") or {}, r.get("terminal")
+        if not (r.get("ack_tider") and term and (po.get("ticket") or {}).get("failure_context")):
+            continue
+        t0 = datetime.fromisoformat(term).timestamp()
+        a = r["ack_tider"][0]
+        fa = json.loads(po["ticket"]["failure_context"])["failed_at"]
+        bc = datetime.fromisoformat(po["besked"]["created_at"]).timestamp() if po.get("besked") else None
+        ud.append({"run": r["navn"], "tilbud_modtaget": round(a["tilbud_modtaget"] - t0, 3), "klient_sendte": round(a["sendt"] - t0, 3),
+                   "besked_created_at": None if bc is None else round(bc - t0, 3), "ticket_failed_at": round(fa - t0, 3),
+                   "set_i_db_ticket": round(po["ticket"]["set_kl"] - t0, 3), "klient_fik_204": round(a["ts"] - t0, 3)})
+    return ud
+
+
 def main() -> int:
-    raekker = [json.loads(x) for x in open(sys.argv[1], encoding="utf-8") if x.strip()]
+    """Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl."""
+    import os
+    raekker: list[dict] = []
+    ts_alle: list[dict] = []
+    for arg in sys.argv[1:]:
+        sti, _, maks = arg.partition(":")
+        batch = [json.loads(x) for x in open(sti, encoding="utf-8") if x.strip()][: int(maks) if maks else None]
+        db = os.path.join(os.path.dirname(sti), "runde-1-jarvis.db")
+        for r in batch:
+            r["batch"] = os.path.basename(os.path.dirname(sti))
+        raekker += batch
+        if os.path.exists(db):
+            ts_alle += tidsstempler(batch, db)
     print(json.dumps(analyser(raekker), ensure_ascii=False, indent=1))
-    if len(sys.argv) > 2:
-        ts = tidsstempler(raekker, sys.argv[2])
-        print("tidsstempler (s efter terminal):")
-        for t in ts:
-            f = lambda k: None if t[k] is None or t["terminal"] is None else round(t[k] - t["terminal"], 3)
-            print(" ", t["session"], "besked", f("besked_created_at"), "ticket", f("ticket_failed_at"),
-                  "ticket−besked", None if not (t["ticket_failed_at"] and t["besked_created_at"]) else round(t["ticket_failed_at"] - t["besked_created_at"], 3))
+    print("tidslinje pr. kørsel (s efter førsteturens terminal; poll = harnessens eget 20 Hz-ur):")
+    for t in tidsstempler_fra_poll(raekker):
+        print(" ", t)
+    print("tidsstempler (sekunder efter foerste turs terminal):")
+    for t in ts_alle:
+        f = lambda k: None if t[k] is None or t["terminal"] is None else round(t[k] - t["terminal"], 3)
+        print(" ", t["session"], "besked_created_at", f("besked_created_at"), "ticket_failed_at", f("ticket_failed_at"),
+              "ticket−besked", None if not (t["ticket_failed_at"] and t["besked_created_at"]) else round(t["ticket_failed_at"] - t["besked_created_at"], 3))
     return 0
 
 

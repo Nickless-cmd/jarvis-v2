@@ -26,7 +26,8 @@ _Analyse af adaptiv-ab (rigtig model, neutrale prompts): feedbacktilgaengelighed
 | function | `klassificer` | `(m)` | tur 1-fladetyper vs tur 2: ingen_flade (prosa) / samme_type / anden_type. | [src](../../../scripts/flade_ab_analyse.py#L20) |
 | function | `analyser` | `(raekker)` | — | [src](../../../scripts/flade_ab_analyse.py#L28) |
 | function | `tidsstempler` | `(raekker, db)` | Afstem render_failed: klientens afsendelse/svar, ticketens failed_at og beskedens created_at (pr. session, brugbare kørsler). | [src](../../../scripts/flade_ab_analyse.py#L62) |
-| function | `main` | `()` | — | [src](../../../scripts/flade_ab_analyse.py#L82) |
+| function | `tidsstempler_fra_poll` | `(raekker)` | Afstemning pr. kørsel fra de tider harnessen selv opsamlede (ticketen er væk efter 120 s). Alle tider i sekunder RELATIVT til førsteturens terminal. | [src](../../../scripts/flade_ab_analyse.py#L82) |
+| function | `main` | `()` | Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl. | [src](../../../scripts/flade_ab_analyse.py#L99) |
 
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._

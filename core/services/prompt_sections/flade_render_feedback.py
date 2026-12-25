@@ -9,6 +9,8 @@ skrevet i samme transaktion som notitsen) og gives som en kort systemnote i den 
 REGLER
 * Samme binding som resten af ticketmekanismen: principal, workspace, session, sessionsgeneration og authority-epoch skal matche (ingen anden brugers/sessions fejl).
 * AKTUALITET: kun ticketens egen levetid (``expires``); rækken er væk derefter. Ingen permanent injektion, ingen ekstra ventetid og ingen modelrunde.
+* RELEVANS: kun SENE fejl hvis tekstnotits er committet (``failure_context`` + ``followup_id`` sat af ``deliver``). En fejl observeret i den aktive tur
+  (``flade_ack_authority`` saetter også ``observation='render_failed'``) er håndteret af turens egen korrektionsvej og må ikke blive en gammel «nyhed» næste tur.
 * DEDUPLIKERING: én linje pr. fladetype (nyeste vinder); højst ``_MAX`` linjer.
 * Fremstilling: proveniens og «ikke din egen observation» står eksplicit; ingen faktaudsagn ud over det klienten rapporterede.
 * Self-safe: enhver fejl giver tom streng.
@@ -91,7 +93,7 @@ def flade_render_feedback_section() -> str | None:
                   AND s.flade_authority_epoch=t.authority_epoch AND s.owner_user_id=t.principal
                 JOIN users u ON u.user_id=t.principal AND u.workspace=t.workspace AND u.deleted_at IS NULL
                 WHERE t.principal=? AND t.workspace=? AND t.session_id=? AND t.terminal=1 AND t.expires>?
-                  AND t.observation='render_failed'
+                  AND t.observation='render_failed' AND t.failure_context IS NOT NULL AND t.followup_id<>''
                 ORDER BY t.rowid DESC LIMIT 12''', (principal, workspace, session, time.time())).fetchall()
     except Exception:  # noqa: BLE001 — en prompt-sektion maa aldrig vaelte en tur
         logger.debug('flade_render_feedback: kunne ikke laese', exc_info=True)

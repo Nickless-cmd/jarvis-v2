@@ -337,13 +337,13 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 | function | `_scenarie_intelligent_ui` | `(k, *, modes=…, navn_ui=…, pwa=…, desk=…, sen_kvittering_ms=…)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L963) |
 | function | `_udsted_legacy_token` | `(home)` | Et token UDEN canonical_generation (legacy-form), udstedt mens piloten er FRA i den isolerede db. | [src](../../../scripts/run_flade_acceptance.py#L1062) |
 | function | `_scenarie_flagskift` | `(k, *, graense=…)` | Aktive koersler mens token-piloten (og evt. legacy-iat-graensen) skifter og rulles tilbage — stemplet og legacy token. | [src](../../../scripts/run_flade_acceptance.py#L1073) |
-| function | `_scenarie_adaptiv_real` | `(k)` | MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen. | [src](../../../scripts/run_flade_acceptance.py#L1110) |
-| function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1190) |
-| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1247) |
-| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1280) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1327) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1500) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1579) |
+| function | `_scenarie_adaptiv_real` | `(k)` | MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen. | [src](../../../scripts/run_flade_acceptance.py#L1112) |
+| function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1192) |
+| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1278) |
+| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1311) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1358) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1531) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1610) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._

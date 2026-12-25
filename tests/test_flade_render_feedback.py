@@ -135,3 +135,12 @@ def test_flaget_er_default_fra_og_fail_closed(isolated_runtime, monkeypatch):
     monkeypatch.delenv('JARVIS_FLADE_RENDER_FEEDBACK')
     monkeypatch.setattr('core.runtime.readonly_shared.shared_readonly', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('x')))
     assert m.enabled() is False
+
+
+def test_fejl_observeret_i_den_aktive_tur_giver_ingen_note_naeste_tur(isolated_runtime, monkeypatch):
+    """flade_ack_authority saetter OGSAA observation='render_failed' for en aktiv-tur-fejl (haandteret af turens egen korrektionsvej); uden sen notits og kontekst er den ikke evidens til næste tur."""
+    from core.runtime import db_core
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        conn.execute("UPDATE flade_late_tickets SET observation='render_failed'")
+    assert _sektion(uid, workspace, sid) is None

@@ -159,9 +159,9 @@ _Struktureret, kompakt feedback om en SEN render-fejl — tilgængelig i første
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_linjer` | `(raekker)` | — | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L29) |
-| function | `enabled` | `()` | Udrulnings-flag, DEFAULT FRA: env (hvis sat) ellers runtime-state; enhver laesefejl = FRA (fail-closed). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L56) |
-| function | `flade_render_feedback_section` | `()` | Noten til halen, eller ``None`` naar der intet relevant er (eller flaget er FRA). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L76) |
+| function | `_linjer` | `(raekker)` | — | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L31) |
+| function | `enabled` | `()` | Udrulnings-flag, DEFAULT FRA: env (hvis sat) ellers runtime-state; enhver laesefejl = FRA (fail-closed). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L58) |
+| function | `flade_render_feedback_section` | `()` | Noten til halen, eller ``None`` naar der intet relevant er (eller flaget er FRA). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L78) |
 
 ## `core/services/prompt_sections/forgetting_nudge.py`
 _Forgetting nudge — reminds Jarvis to consider transience during conversation._

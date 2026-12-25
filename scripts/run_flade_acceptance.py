@@ -1103,6 +1103,8 @@ _NEUTRALE_PROMPTS = {
     "regioner": "Giv mig et hurtigt overblik over regionerne: UIPROBE-Nord 120, UIPROBE-Syd 90, UIPROBE-Øst 150, UIPROBE-Vest 60.",
     "versioner": "Sammenlign to versioner: UIPROBE-A koster 100 kr og har 4 funktioner, UIPROBE-B koster 140 kr og har 7 funktioner.",
     "valg": "Jeg overvejer tre planer: UIPROBE-A er billig men langsom, UIPROBE-B er dyr men hurtig, UIPROBE-C ligger i midten paa begge. Hjaelp mig med at vaelge.",
+    "tre": "Sammenlign tre versioner: UIPROBE-A (100 kr, 4 funktioner, 2 ugers levering), UIPROBE-B (140 kr, 7 funktioner, 1 uges levering), UIPROBE-C (90 kr, 3 funktioner, 4 ugers levering). Jeg vil hurtigt kunne aflaese forskellene.",
+    "plan": "Lav et overblik over UIPROBE-planen: UIPROBE-Design er faerdig 12/12, UIPROBE-Backend er i gang med forventet slut 20/1, UIPROBE-Test starter 21/1, UIPROBE-Udgivelse er sat til 1/2. Jeg skal kunne se raekkefoelgen og hvor langt vi er.",
     "status": "Hvad er status paa opgaverne? UIPROBE-Design: faerdig. UIPROBE-Backend: i gang. UIPROBE-Test: ikke startet. UIPROBE-Dokumentation: ikke startet.",
 }
 
@@ -1200,16 +1202,45 @@ def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str,
            "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": "1", "PROBE_REAL_OPFOELGNING": opfoelgning,
            "PROBE_REAL_FEJL_FORSINKELSE_MS": forsinkelse_ms, "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
     ud: dict[str, Any] = {"navn": navn, "session": sid}
+    # Tidsstempel-afstemning: ticketen udloeber (120 s) og slettes foer analysen, saa den læses LIGE NÅR den opstaar (eget ur, 20 Hz).
+    import threading
+    import time as _t
+    set_ = {"stop": False, "ticket": None, "besked": None}
+
+    def _poll() -> None:
+        while not set_["stop"]:
+            try:
+                c = sqlite3.connect(f"file:{k.db}?mode=ro", uri=True, timeout=2)
+                try:
+                    t = c.execute("SELECT observation, failure_context FROM flade_late_tickets WHERE session_id = ? AND observation='render_failed' LIMIT 1", (sid,)).fetchone()
+                    mb = c.execute("SELECT created_at FROM chat_messages WHERE session_id = ? AND message_id LIKE 'message-render-%' LIMIT 1", (sid,)).fetchone()
+                finally:
+                    c.close()
+                if t and not set_["ticket"]:
+                    set_["ticket"] = {"set_kl": _t.time(), "failure_context": t[1]}
+                if mb and not set_["besked"]:
+                    set_["besked"] = {"set_kl": _t.time(), "created_at": mb[0]}
+            except sqlite3.Error:  # låst/ikke klar: næste poll
+                pass
+            _t.sleep(0.05)
+    traad = threading.Thread(target=_poll, daemon=True)
+    traad.start()
     try:
         maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
     except Exception as exc:  # noqa: BLE001 — en kørsel der ikke gennemfoeres er «ikke brugbar», ikke en testfejl
         ud["fejl"] = str(exc)[:300]
+        set_["stop"] = True
         return ud
+    set_["stop"] = True
+    traad.join(timeout=3)
+    ud["poll"] = {"ticket": set_["ticket"], "besked": set_["besked"]}
     out = maaling.get("chat-fejl") or {}
     ack = [a for a in (out.get("ack") or []) if isinstance(a, dict)]
     ud["ack_render_failed"] = sum(1 for a in ack if a.get("outcome") == "render_failed" and a.get("status") == 204)
+    ud["ack_tider"] = [{k_: a.get(k_) for k_ in ("sendt", "ts", "tilbud_modtaget")} for a in ack if a.get("outcome") == "render_failed" and a.get("sendt")][:1]
     con = sqlite3.connect(str(k.db), timeout=20)
     try:
+        ud["terminal"] = (con.execute("SELECT finished_at FROM visible_runs WHERE session_id = ? ORDER BY started_at LIMIT 1", (sid,)).fetchone() or [None])[0]
         assist = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
         brugere = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id", (sid,))]
     finally:

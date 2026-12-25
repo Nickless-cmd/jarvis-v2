@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12926/23217 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12928/23218 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12926/23217 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 478 | 971 | 49% |
+| `scripts` | 480 | 972 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3205)
+## Undocumented public functions (3204)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -3004,7 +3004,6 @@ Generated from source. 12926/23217 functions/methods documented (55%). The list 
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_ab_analyse.py` :: `analyser` (L28)
-- `scripts/flade_ab_analyse.py` :: `main` (L82)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
@@ -3199,7 +3198,7 @@ Generated from source. 12926/23217 functions/methods documented (55%). The list 
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
 - `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
-- `scripts/run_flade_acceptance.py` :: `main` (L1500)
+- `scripts/run_flade_acceptance.py` :: `main` (L1531)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

@@ -450,18 +450,48 @@ def _norm_tekst(text: str) -> str:
     return " ".join(str(text or "").split()).strip().lower()
 
 
+def _aktuelt_besked_id(session_id: str) -> str:
+    """Den aktuelle brugerbeskeds autoritative identitet (message_id).
+
+    Beskeden persisteres i ``chat_messages`` før runnet starter, så den seneste
+    user-række i sessionen ER den aktuelle besked. Uden identiteten kan
+    filteret kun sammenligne tekst — og tekst kan ikke skelne to beskeder der
+    begynder ens.
+    """
+    sid = (session_id or "").strip()
+    if not sid:
+        return ""
+    try:
+        from core.runtime.db_core import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT message_id FROM chat_messages WHERE session_id = ? "
+                "AND role = 'user' ORDER BY id DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
+        return str(row[0] or "") if row else ""
+    except Exception:  # identiteten er en berigelse — fejl falder tilbage til eksakt lighed
+        return ""
+
+
 def filtrer_dubletter(
     res: Resolution,
     *,
     user_message: str,
     session_id: str = "",
+    current_message_id: str | None = None,
 ) -> Resolution:
     """Fjern poster hvis indhold prompten allerede bærer.
 
-    Målt på Smoke5 (behandling, 8 ture, 23 relationer): 11 poster dublerede
-    prompten — 5 var den AKTUELLE besked (står ordret i prompten som den
-    aktuelle tur, nul informationsværdi) og 6 var tidligere beskeder/svar fra
-    sessionens historik (gentagelse, men kan være en markering af relationen).
+    Identiteten afgør, ikke teksten: en milepæls ``ref`` er beskedens
+    ``message_id``, og posten er den AKTUELLE besked hvis og kun hvis dens
+    ``ref`` er den aktuelle beskeds id. Tekstlig lighed (præfiks) kunne ikke
+    skelne to beskeder med samme begyndelse og kunne fjerne en historisk
+    relation der blot startede ens.
+
+    Kan identiteten ikke slås op (fx ingen session), er kun NØJAGTIG
+    normaliseret lighed nok til at kalde posten aktuel — aldrig præfiks.
 
     Den aktuelle besked fjernes. Historik-posterne bevares, men markeres som
     ``fremhaevelse`` — de gentager noget der findes, men peger på en relation.
@@ -469,20 +499,22 @@ def filtrer_dubletter(
     if res.abstain or not res.candidates:
         return res
     aktuel = _norm_tekst(user_message)
+    if current_message_id is None:
+        aktuel_id = _aktuelt_besked_id(session_id)
+    else:
+        aktuel_id = str(current_message_id or "").strip()
     beholdt: list[Candidate] = []
     for c in res.candidates:
         titel = _norm_tekst(c.title)
-        # Milepælstitlen er ofte en AFKORTNING af beskeden (målt på Smoke6:
-        # «E-målingen kræver 30 ture efter genstart; jeg har 7.» mod den fulde
-        # 95-tegns besked), så streng lighed fanger den ikke. Et præfiks er
-        # stadig samme besked.
-        er_aktuel = bool(titel) and (
-            titel == aktuel or aktuel.startswith(titel) or titel.startswith(aktuel)
-        )
-        if c.kind == "samtalespor" and er_aktuel:
-            continue  # aktuel besked: ren dublering, ingen relation at markere
-        if c.kind == "samtalespor" and titel:
-            c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
+        if c.kind == "samtalespor":
+            if aktuel_id:
+                er_aktuel = str(c.ref or "").strip() == aktuel_id
+            else:
+                er_aktuel = bool(titel) and titel == aktuel
+            if er_aktuel:
+                continue  # aktuel besked: ren dublering, ingen relation at markere
+            if titel:
+                c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
         beholdt.append(c)
     if not beholdt:
         return Resolution(

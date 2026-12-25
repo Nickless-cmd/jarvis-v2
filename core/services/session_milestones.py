@@ -115,9 +115,16 @@ def _generate(turns: list[dict[str, str]]) -> list[dict[str, str]]:
     return _llm_segment(turns) or _per_turn_milestones(turns)[:_MAX_MILESTONES]
 
 
-def get_session_milestones(session_id: str) -> list[dict[str, str]]:
+def get_session_milestones(session_id: str, *, tillad_llm: bool = True) -> list[dict[str, str]]:
     """Milepæle for rail'en: [{anchor_id, title}]. Cached pr. session+turn-antal; regenereres
-    kun når der er kommet ≥_REGEN_DELTA nye user-turns. Self-safe → rå turns ved fejl."""
+    kun når der er kommet ≥_REGEN_DELTA nye user-turns. Self-safe → rå turns ved fejl.
+
+    ``tillad_llm=False`` er hot-path-varianten (contextual resolution inde i
+    prompt-bygningen): den kalder ALDRIG segmenterings-LLM'en. Målt i Smoke7
+    (25/12-2026): kaldet fra prompt-assembly udløste cheap-lane-poolens
+    SSL-retries (~20 s pr. forsøg) og gjorde m13/m25 til 101 s / 81 s.
+    Uden LLM bruges per-turn milepæle — samme resultat som fallback'en gav.
+    """
     turns = _user_turns(session_id)
     if not turns:
         return []
@@ -135,6 +142,9 @@ def get_session_milestones(session_id: str) -> list[dict[str, str]]:
                 return ms  # frisk nok
     except Exception:
         pass
+
+    if not tillad_llm:
+        return _per_turn_milestones(turns)[:_MAX_MILESTONES]
 
     milestones = _generate(turns)
     try:

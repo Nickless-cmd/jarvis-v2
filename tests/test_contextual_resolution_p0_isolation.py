@@ -33,7 +33,7 @@ BRUGERE = {
 def verden(monkeypatch):
     monkeypatch.setattr(users, "find_user_by_discord_id", lambda uid: BRUGERE.get(uid))
     ejere: dict[str, str] = {}
-    monkeypatch.setattr(cs, "get_session_owner", lambda sid: ejere.get(sid))
+    monkeypatch.setattr(cs, "get_session_owner", lambda sid, **kw: ejere.get(sid))
 
     def som(uid: str, rolle: str) -> None:
         monkeypatch.setattr(wc, "current_user_id", lambda: uid)
@@ -103,7 +103,7 @@ def test_endpoint_gate_giver_tom_liste_for_fremmed(verden, monkeypatch):
     kaldt: list[str] = []
     monkeypatch.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: kaldt.append(sid) or [{"anchor_id": "m0", "title": "x"}],
+        lambda sid, **kw: kaldt.append(sid) or [{"anchor_id": "m0", "title": "x"}],
     )
     out = asyncio.run(rute.chat_session_milestones("lottes"))
     assert out == {"milestones": []}

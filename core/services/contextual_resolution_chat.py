@@ -30,13 +30,44 @@ CHAT_MODE_RULES: tuple[str, ...] = (
 )
 
 
+def _emit_timing(session_id: str, res: Resolution) -> None:
+    """Én målelinje pr. kald med samme korrelations-id som hale-timingen.
+
+    Sessionen alene kan ikke skelne to ture eller to runder i samme samtale —
+    derfor bærer linjen ``session``, ``run_id`` og ``round`` som
+    ``prompt-assembly-timing-tail`` gør det.
+    """
+    try:
+        import sys as _sys
+
+        from core.services.run_autonomy_context import current_round_key, current_run_id
+
+        dele = " ".join(f"{k}_ms={v}" for k, v in sorted(res.timings.items()))
+        print(
+            f"contextual-resolution-timing session={str(session_id or '')[:24]} "
+            f"run_id={current_run_id() or '-'} round={current_round_key() or '-'} "
+            f"abstain={res.abstain} kandidater={len(res.candidates)} {dele}",
+            file=_sys.stderr,
+            flush=True,
+        )
+    except Exception:  # en maaling maa ikke vaelte prompt-build
+        pass
+
+
 def build_chat_mode_contract_section(user_message: str, session_id: str = "") -> str:
     """Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant."""
     if not contextual_resolution_enabled():
         return ""
+    import time as _time
+
+    _t_fase = _time.monotonic()
     res = resolve_context(user_message, session_id=session_id)
     res = filtrer_dubletter(res, user_message=user_message, session_id=session_id)
+    _t = _time.monotonic()
     block = format_resolution(res)
+    res.timings["formatering"] = round((_time.monotonic() - _t) * 1000.0, 2)
+    res.timings["fase"] = round((_time.monotonic() - _t_fase) * 1000.0, 2)
+    _emit_timing(session_id, res)
     if not block:
         return ""
     text = "\n".join(

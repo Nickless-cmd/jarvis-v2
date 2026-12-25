@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -106,6 +107,9 @@ class Resolution:
     tokens_used: int = 0
     budget: int = DEFAULT_TOKEN_BUDGET
     consulted: list[str] = field(default_factory=list)
+    #: Interne målepunkter i ms (scope, source:*, scoring, identitet,
+    #: filtrering, formatering, total) — fyldes af resolve_context og chat-kontrakten.
+    timings: dict[str, float] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -160,7 +164,7 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
     try:
         from core.services.session_milestones import get_session_milestones
 
-        ms = get_session_milestones(session_id)
+        ms = get_session_milestones(session_id, tillad_llm=False)
     except Exception as exc:  # én kilde blandt fem — en fejl må ikke vælte resten
         logger.debug("contextual_resolution: milestones fejlede (%s)", exc)
         return []
@@ -313,6 +317,12 @@ def _recall_candidates(query: str, session_id: str, now: datetime) -> list[Candi
     return out
 
 
+def _timing_result(res: Resolution, timings: dict[str, float], started: float) -> Resolution:
+    timings["total"] = round((time.monotonic() - started) * 1000.0, 2)
+    res.timings = dict(timings)
+    return res
+
+
 def resolve_context(
     user_message: str,
     *,
@@ -320,18 +330,36 @@ def resolve_context(
     token_budget: int | None = None,
     now: datetime | None = None,
 ) -> Resolution:
-    """Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention."""
+    """Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention.
+
+    Interne målepunkter lægges i ``Resolution.timings`` (ms): ``scope``, hver
+    kandidatkilde (``source:<navn>``), ``scoring`` og ``total``. Målt 25/12-2026
+    (Smoke7): hele fasen var 0,3–1,5 ms undtagen milepæls-kilden, der udløste
+    en LLM-segmentering (cheap-lane-poolens SSL-retries ~20 s pr. forsøg) →
+    101 s / 81 s. Hot-path kalder den nu med ``tillad_llm=False``.
+    """
+    _t0 = time.monotonic()
+    timings: dict[str, float] = {}
     query = " ".join(str(user_message or "").split()).strip()
     budget = DEFAULT_TOKEN_BUDGET if token_budget is None else max(1, int(token_budget))
     if not query:
-        return Resolution(abstain=True, reason="tom besked", budget=budget)
+        return _timing_result(
+            Resolution(abstain=True, reason="tom besked", budget=budget), timings, _t0
+        )
 
+    _ts = time.monotonic()
     try:
         from core.services.scoped_recall_policy import require_private_scope
 
         require_private_scope(session_id)
     except Exception as exc:  # manglende autoritativ scope → ingen kontekst, aldrig hele tabellen
-        return Resolution(abstain=True, reason=f"ingen autoritativ scope: {exc}", budget=budget)
+        timings["scope"] = round((time.monotonic() - _ts) * 1000.0, 2)
+        return _timing_result(
+            Resolution(abstain=True, reason=f"ingen autoritativ scope: {exc}", budget=budget),
+            timings,
+            _t0,
+        )
+    timings["scope"] = round((time.monotonic() - _ts) * 1000.0, 2)
 
     now_dt = now or _now_utc()
     sources: list[tuple[str, Any]] = [
@@ -344,16 +372,23 @@ def resolve_context(
     consulted: list[str] = []
     for name, fn in sources:
         consulted.append(name)
+        _tk = time.monotonic()
         candidates.extend(fn())
+        timings[f"source:{name}"] = round((time.monotonic() - _tk) * 1000.0, 2)
 
     if not candidates:
-        return Resolution(
-            abstain=True,
-            reason="ingen kandidater",
-            budget=budget,
-            consulted=consulted,
+        return _timing_result(
+            Resolution(
+                abstain=True,
+                reason="ingen kandidater",
+                budget=budget,
+                consulted=consulted,
+            ),
+            timings,
+            _t0,
         )
 
+    _tk = time.monotonic()
     seen: set[tuple[str, str, str]] = set()
     unique: list[Candidate] = []
     for c in candidates:
@@ -363,15 +398,20 @@ def resolve_context(
         seen.add(key)
         c.score = _weighted(c.axes)
         unique.append(c)
+    timings["scoring"] = round((time.monotonic() - _tk) * 1000.0, 2)
 
     ordered = sorted(unique, key=lambda c: c.score, reverse=True)
     top = ordered[0].score
     if top < ABSTAIN_THRESHOLD:
-        return Resolution(
-            abstain=True,
-            reason=f"bedste kandidat under tærsklen ({top:.2f})",
-            budget=budget,
-            consulted=consulted,
+        return _timing_result(
+            Resolution(
+                abstain=True,
+                reason=f"bedste kandidat under tærsklen ({top:.2f})",
+                budget=budget,
+                consulted=consulted,
+            ),
+            timings,
+            _t0,
         )
 
     # En kandidat uden semantisk overlap er ikke en relation — den bar kun
@@ -380,19 +420,27 @@ def resolve_context(
     # abstenérede aldrig. Semantik er derfor en forudsaetning, ikke en vaegt.
     ordered = [c for c in ordered if c.axes.get("semantics", 0.0) > 0.0]
     if not ordered:
-        return Resolution(
-            abstain=True,
-            reason="ingen semantisk relation",
-            budget=budget,
-            consulted=consulted,
+        return _timing_result(
+            Resolution(
+                abstain=True,
+                reason="ingen semantisk relation",
+                budget=budget,
+                consulted=consulted,
+            ),
+            timings,
+            _t0,
         )
     top = ordered[0].score
     if top < ABSTAIN_THRESHOLD:
-        return Resolution(
-            abstain=True,
-            reason=f"bedste kandidat under tærsklen ({top:.2f})",
-            budget=budget,
-            consulted=consulted,
+        return _timing_result(
+            Resolution(
+                abstain=True,
+                reason=f"bedste kandidat under tærsklen ({top:.2f})",
+                budget=budget,
+                consulted=consulted,
+            ),
+            timings,
+            _t0,
         )
 
     second = ordered[1].score if len(ordered) > 1 else 0.0
@@ -420,14 +468,18 @@ def resolve_context(
         if used >= budget:
             break
 
-    return Resolution(
-        candidates=selected,
-        abstain=False,
-        uncertain=uncertain,
-        reason="relevante kandidater fundet",
-        tokens_used=used,
-        budget=budget,
-        consulted=consulted,
+    return _timing_result(
+        Resolution(
+            candidates=selected,
+            abstain=False,
+            uncertain=uncertain,
+            reason="relevante kandidater fundet",
+            tokens_used=used,
+            budget=budget,
+            consulted=consulted,
+        ),
+        timings,
+        _t0,
     )
 
 
@@ -498,11 +550,14 @@ def filtrer_dubletter(
     """
     if res.abstain or not res.candidates:
         return res
+    _t_id = time.monotonic()
     aktuel = _norm_tekst(user_message)
     if current_message_id is None:
         aktuel_id = _aktuelt_besked_id(session_id)
     else:
         aktuel_id = str(current_message_id or "").strip()
+    res.timings["identitet"] = round((time.monotonic() - _t_id) * 1000.0, 2)
+    _t_fil = time.monotonic()
     beholdt: list[Candidate] = []
     for c in res.candidates:
         titel = _norm_tekst(c.title)
@@ -516,12 +571,14 @@ def filtrer_dubletter(
             if titel:
                 c.reason = f"{c.reason} · fremhaevelse (gentager historik)".strip(" ·")
         beholdt.append(c)
+    res.timings["filtrering"] = round((time.monotonic() - _t_fil) * 1000.0, 2)
     if not beholdt:
         return Resolution(
             abstain=True,
             reason="kun dubleringer tilbage efter selektivitet",
             budget=res.budget,
             consulted=res.consulted,
+            timings=dict(res.timings),
         )
     res.candidates = beholdt
     res.tokens_used = sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for c in beholdt)

@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime
 import os
 import sys
 import tempfile
@@ -279,7 +280,9 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
         total += 1
         content = str(msg.get("content") or "")
         expected = msg.get("expected") or {}
-        res = cr.resolve_context(content, session_id=session_id)
+        ts = msg.get("ts")
+        now = datetime.fromisoformat(ts) if ts else None
+        res = cr.resolve_context(content, session_id=session_id, now=now)
         refs = _selected_refs(res)
 
         if expected.get("must_abstain"):

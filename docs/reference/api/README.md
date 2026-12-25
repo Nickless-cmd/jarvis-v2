@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23200 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23219 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -31,10 +31,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23200 functions/
 - [`core.identity`](core.identity.md)
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
-- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive`
-- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive_utility` … `db_routine_health`
-- [`core.runtime.03`](core.runtime.03.md) — `db_routine_inbox` … `jarvisx_auth`
-- [`core.runtime.04`](core.runtime.04.md) — `ollamafreeapi_provider` … `ws_auth`
+- [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_claude_dispatch`
+- [`core.runtime.02`](core.runtime.02.md) — `db_cognitive` … `db_routine_delivery`
+- [`core.runtime.03`](core.runtime.03.md) — `db_routine_health` … `heartbeat_triggers`
+- [`core.runtime.04`](core.runtime.04.md) — `jarvisx_auth` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration`
 - [`core.services.02`](core.services.02.md) — `agent_integration_policy` … `agentic_tool_cache`
 - [`core.services.03`](core.services.03.md) — `agentic_working_conclusions` … `auto_remember_subscriber`
@@ -94,11 +94,11 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23200 functions/
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
-- [`scripts.01`](scripts.01.md) — `__init__` … `eval_contextual_resolution`
-- [`scripts.02`](scripts.02.md) — `eval_memory_selection` … `link_google_email`
-- [`scripts.03`](scripts.03.md) — `luk_foraeldede_flows` … `phase5_analyze`
-- [`scripts.04`](scripts.04.md) — `phase5_collect` … `user_md_learned_migration`
-- [`scripts.05`](scripts.05.md) — `vaert_boot_vagt` … `verify_vagt_graenser`
+- [`scripts.01`](scripts.01.md) — `__init__` … `enforce_test_coverage`
+- [`scripts.02`](scripts.02.md) — `eval_contextual_resolution` … `krypter_medlems_chat`
+- [`scripts.03`](scripts.03.md) — `laering_status` … `peer_models`
+- [`scripts.04`](scripts.04.md) — `peer_practice_runner` … `tool_latency_report`
+- [`scripts.05`](scripts.05.md) — `tool_result_cleanup` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

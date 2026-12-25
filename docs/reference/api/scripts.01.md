@@ -6,6 +6,16 @@
 
 _(no top-level classes or functions)_
 
+## `scripts/ab_contextual_resolution.py`
+_Tung A/B for Contextual Resolution (L4 §4) — rigtig model, isoleret runtime._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L37) |
+| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L41) |
+| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L56) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L133) |
+
 ## `scripts/api_docs_gen.py`
 _Generate per-package codebase reference under docs/reference/api/ from AST (static, stdlib only)._
 
@@ -500,22 +510,4 @@ _Pre-commit hook: enforces test coverage for core/ code changes._
 | function | `_is_covered` | `(path)` | Check if a file path falls under a directory we enforce tests for. | [src](../../../scripts/enforce_test_coverage.py#L244) |
 | function | `_expected_test_path` | `(staged_path, repo_root=…)` | Given a staged file path like 'core/services/foo.py', | [src](../../../scripts/enforce_test_coverage.py#L249) |
 | function | `main` | `(argv=…)` | Entry point.  Accept optional --repo-root to override REPO_ROOT. | [src](../../../scripts/enforce_test_coverage.py#L275) |
-
-## `scripts/eval_contextual_resolution.py`
-_Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L75) |
-| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L86) |
-| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L90) |
-| function | `_load_corpus` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L106) |
-| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L110) |
-| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L118) |
-| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L122) |
-| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L126) |
-| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L238) |
-| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L255) |
-| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L260) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L331) |
 

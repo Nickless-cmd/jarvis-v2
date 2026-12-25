@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/eval_contextual_resolution.py`
+_Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
+| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L87) |
+| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L91) |
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L107) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L111) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L119) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L123) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L127) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L239) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L256) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L261) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L334) |
+
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
 
@@ -20,6 +38,16 @@ _Offline deterministic smoke evaluation for research routing and gates._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
+
+## `scripts/eval_resolver_precision.py`
+_Præcision, recall, falske relationer og korrekt abstention for resolveren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_dedupe` | `(cands)` | — | [src](../../../scripts/eval_resolver_precision.py#L36) |
+| function | `_alle_kandidater` | `(cr, content, session_id, now)` | Alle kandidater fra de fire kilder — FØR valg/abstention. | [src](../../../scripts/eval_resolver_precision.py#L48) |
+| function | `_niveau` | `(refs, ref_to_thread, wanted)` | — | [src](../../../scripts/eval_resolver_precision.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/eval_resolver_precision.py#L80) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._
@@ -149,6 +177,20 @@ _Read-only god-fil-kort: alle egne .py-filer ≥1500 linjer, karakteriseret (lin
 |---|---|---|---|---|
 | function | `own_py_files` | `()` | — | [src](../../../scripts/god_file_map.py#L14) |
 | function | `blast` | `(dotted, target_rel)` | — | [src](../../../scripts/god_file_map.py#L24) |
+
+## `scripts/hermetic_adgangstest.py`
+_Hermetisk adgangstest — N1–N5 + positive kontroller gennem agentens værktøjsveje._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_call` | `(navn, args)` | Kald en rigtig værktøjs-handler og normalisér svaret til JSON-venligt. | [src](../../../scripts/hermetic_adgangstest.py#L56) |
+| function | `_afvist` | `(r)` | Et kald er afvist hvis det fejler eller returnerer intet indhold. | [src](../../../scripts/hermetic_adgangstest.py#L79) |
+| function | `_setup_kontekst` | `()` | Autoritativ principal + workspace-kontekst — det maa_laese_session kraever. | [src](../../../scripts/hermetic_adgangstest.py#L90) |
+| function | `_sikr_relevant_skema` | `()` | Relevant skemaparitet gennem eksisterende migrations- og initialiseringsmekanismer. | [src](../../../scripts/hermetic_adgangstest.py#L106) |
+| function | `_n3_run_code` | `()` | N3 med gyldig run-identitet og autoritativt kald-id. | [src](../../../scripts/hermetic_adgangstest.py#L166) |
+| function | `_n2_soeg` | `()` | N2: bred søgning + syntetisk canary (ingen maskeringsliste — projektionen). | [src](../../../scripts/hermetic_adgangstest.py#L226) |
+| function | `_positive_og_resten` | `()` | — | [src](../../../scripts/hermetic_adgangstest.py#L262) |
+| function | `main` | `()` | — | [src](../../../scripts/hermetic_adgangstest.py#L323) |
 
 ## `scripts/hollow_verify.py`
 _Vagt for hollow-promise-fixet (a19939854, 9/10-2026)._
@@ -417,26 +459,4 @@ _Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
 | function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
 | function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
 | function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
-
-## `scripts/laering_status.py`
-_Hvad fangede laeringskredsloebet siden nulpunktet?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/laering_status.py#L23) |
-
-## `scripts/ledger_rehearsal.py`
-_Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
-| function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
-
-## `scripts/link_google_email.py`
-_Admin-migration: knyt Google-email til eksisterende konti (§12)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12904/23200 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12916/23219 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8831 | 15958 | 55% |
+| `core.runtime` | 1128 | 1951 | 57% |
+| `core.services` | 8832 | 15959 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -41,13 +41,13 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 468 | 959 | 48% |
+| `scripts` | 477 | 975 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3205)
+## Undocumented public functions (3208)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1245,10 +1245,10 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
-- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L79)
-- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L102)
-- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L114)
-- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L118)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L87)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L110)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L122)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L126)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -2941,6 +2941,7 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 - `core/tools/workspace_capabilities.py` :: `load_workspace_capabilities` (L147)
 - `core/undo/message_edits.py` :: `capture_after` (L168)
 - `core/util/timezone.py` :: `dk_weekday_en` (L70)
+- `scripts/ab_contextual_resolution.py` :: `main` (L133)
 - `scripts/acceptance/migration_gate.py` :: `main` (L203)
 - `scripts/acceptance/migration_gate.py` :: `run_suites` (L99)
 - `scripts/api_reference_gen.py` :: `main` (L74)
@@ -3002,12 +3003,13 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
 - `scripts/enforce_commit_hygiene.py` :: `main` (L114)
-- `scripts/eval_contextual_resolution.py` :: `main` (L331)
-- `scripts/eval_contextual_resolution.py` :: `production_db_path` (L86)
-- `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L90)
+- `scripts/eval_contextual_resolution.py` :: `main` (L334)
+- `scripts/eval_contextual_resolution.py` :: `production_db_path` (L87)
+- `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L91)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)
+- `scripts/eval_resolver_precision.py` :: `main` (L80)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
@@ -3033,6 +3035,7 @@ Generated from source. 12904/23200 functions/methods documented (55%). The list 
 - `scripts/goal_report.py` :: `main` (L17)
 - `scripts/god_file_map.py` :: `blast` (L24)
 - `scripts/god_file_map.py` :: `own_py_files` (L14)
+- `scripts/hermetic_adgangstest.py` :: `main` (L323)
 - `scripts/hollow_verify.py` :: `main` (L179)
 - `scripts/honesty_metrics.py` :: `main` (L45)
 - `scripts/identity_formation_monitor.py` :: `main` (L36)

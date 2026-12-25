@@ -12,9 +12,17 @@ aldrig et gæt. Flaget er default fra; uden det er sektionen tom.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+
+def _now_utc() -> datetime:
+    """Nu i UTC fra det fælles ur — simuleret kun i det hermetiske evalueringsmiljø."""
+    from core.runtime.clock import now_utc
+
+    return now_utc()
 
 from core.runtime.db_core import get_runtime_state_value
 from core.services.recall import _terms
@@ -325,7 +333,7 @@ def resolve_context(
     except Exception as exc:  # manglende autoritativ scope → ingen kontekst, aldrig hele tabellen
         return Resolution(abstain=True, reason=f"ingen autoritativ scope: {exc}", budget=budget)
 
-    now_dt = now or datetime.now(timezone.utc)
+    now_dt = now or _now_utc()
     sources: list[tuple[str, Any]] = [
         ("samtalespor", lambda: _milestone_candidates(query, session_id)),
         ("forpligtelse", lambda: _open_loop_candidates(query, now_dt)),

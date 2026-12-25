@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/peer_practice_runner.py`
+_Peer practice runner — kører kontinuerligt i ~7 dage per peer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_build_prompt` | `(mood, seed_expressions=…)` | Build per-tick prompt fra protokol + mood + valgfri seed. | [src](../../../scripts/peer_practice_runner.py#L39) |
+| function | `run_one_tick` | `(*, peer_id, mood_trace, use_seed=…)` | Generér og persistér én expression for peer. Returnér expression eller None ved fejl. | [src](../../../scripts/peer_practice_runner.py#L69) |
+| function | `main` | `()` | — | [src](../../../scripts/peer_practice_runner.py#L106) |
+
+## `scripts/perception_mix.py`
+_Hvad består Jarvis' perception af — og hvor meget af den er hans egen støj?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hent` | `(siden)` | — | [src](../../../scripts/perception_mix.py#L42) |
+| function | `_tabel` | `(navn, taelling, i_alt)` | — | [src](../../../scripts/perception_mix.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/perception_mix.py#L72) |
+
+## `scripts/phase5_analyze.py`
+_Fase 5 «Bor der nogen?» — analyse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `embed` | `(text)` | — | [src](../../../scripts/phase5_analyze.py#L36) |
+| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase5_analyze.py#L50) |
+| function | `choice_of` | `(probe_id, text)` | — | [src](../../../scripts/phase5_analyze.py#L58) |
+| function | `main` | `()` | — | [src](../../../scripts/phase5_analyze.py#L82) |
+
 ## `scripts/phase5_collect.py`
 _Fase 5 «Bor der nogen?» — indsamler._
 
@@ -459,26 +487,4 @@ _Read-only report for visible tool latency and prompt assembly cache behavior._
 | function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
 | function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
 | function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
-
-## `scripts/tool_result_cleanup.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
-
-## `scripts/tool_router_bootstrap.py`
-_One-shot bootstrap: generate tool tags via cheap LLM and warm embedding cache._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/tool_router_bootstrap.py#L22) |
-
-## `scripts/user_md_learned_migration.py`
-_Flyt USER.md «## Durable Preferences» ind i «## Lært» (lærings-sløjfe, blok A)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_user_md_path` | `(workspace)` | — | [src](../../../scripts/user_md_learned_migration.py#L40) |
-| function | `migrate` | `(*, workspace, apply)` | — | [src](../../../scripts/user_md_learned_migration.py#L48) |
-| function | `main` | `()` | — | [src](../../../scripts/user_md_learned_migration.py#L118) |
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12950/23310 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12962/23327 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8836 | 15965 | 55% |
+| `core.services` | 8846 | 15980 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -41,13 +41,13 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 505 | 1057 | 47% |
+| `scripts` | 507 | 1059 | 47% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3224)
+## Undocumented public functions (3225)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1245,10 +1245,11 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
-- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L95)
-- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L121)
-- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L133)
-- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L137)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L130)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L156)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L168)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L172)
+- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L41)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -1284,14 +1285,14 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 - `core/services/creative_projects.py` :: `list_projects` (L115)
 - `core/services/creative_projects.py` :: `set_project_status` (L101)
 - `core/services/crisis_marker_detector.py` :: `list_crisis_markers` (L271)
-- `core/services/cross_session_threads.py` :: `build_cross_session_threads_surface` (L150)
+- `core/services/cross_session_threads.py` :: `build_cross_session_threads_surface` (L166)
 - `core/services/cross_session_threads.py` :: `close_thread` (L112)
 - `core/services/cross_session_threads.py` :: `create_thread` (L57)
-- `core/services/cross_session_threads.py` :: `get_thread` (L143)
-- `core/services/cross_session_threads.py` :: `list_threads` (L136)
+- `core/services/cross_session_threads.py` :: `get_thread` (L159)
+- `core/services/cross_session_threads.py` :: `list_threads` (L152)
 - `core/services/cross_session_threads.py` :: `pause_thread` (L83)
 - `core/services/cross_session_threads.py` :: `resume_thread` (L96)
-- `core/services/cross_session_threads.py` :: `update_synopsis` (L125)
+- `core/services/cross_session_threads.py` :: `update_synopsis` (L141)
 - `core/services/cross_signal_analysis.py` :: `build_cross_signal_analysis_surface` (L87)
 - `core/services/curiosity_budget.py` :: `idle_window_open` (L197)
 - `core/services/curiosity_budget.py` :: `remaining_today` (L121)
@@ -3003,7 +3004,7 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
 - `scripts/enforce_commit_hygiene.py` :: `main` (L114)
-- `scripts/eval_contextual_resolution.py` :: `main` (L335)
+- `scripts/eval_contextual_resolution.py` :: `main` (L372)
 - `scripts/eval_contextual_resolution.py` :: `production_db_path` (L87)
 - `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L91)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
@@ -3017,9 +3018,9 @@ Generated from source. 12950/23310 functions/methods documented (55%). The list 
 - `scripts/eval_resolver_calibration.py` :: `kalibrering` (L401)
 - `scripts/eval_resolver_calibration.py` :: `main` (L496)
 - `scripts/eval_resolver_precision.py` :: `main` (L91)
-- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L605)
-- `scripts/eval_sequential_resolution.py` :: `konfigurationer` (L334)
-- `scripts/eval_sequential_resolution.py` :: `main` (L626)
+- `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L804)
+- `scripts/eval_sequential_resolution.py` :: `konfigurationer` (L533)
+- `scripts/eval_sequential_resolution.py` :: `main` (L828)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)

@@ -285,6 +285,205 @@ def kør_sekventiel(
     }
 
 
+def kør_kontinuitet(
+    data: list[dict],
+    ref_to_thread: dict[str, str],
+    *,
+    threshold: float | None = None,
+    max_c: int = 6,
+    filtrer: bool = True,
+    entydig: bool = True,
+) -> dict:
+    """Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er.
+
+    Forrige turs valgte runtime-tråde (``ref = thr-…``) er EKSPLICIT input til
+    næste turs scoring — samme formel som ``resolve_context`` bruger
+    (``cr._continuity_score``). Eval-mappingen (``ref_to_thread``) bruges KUN
+    til at måle mod facit, aldrig som input til valget. Ingen facit, ingen
+    ``thread_refs``, ingen ``genoptagelser``.
+
+    ``entydig=True`` kræver at netop ÉN prior-tråd har semantisk støtte i
+    beskeden — ellers er kontinuiteten tvetydig og tilføjer ingen information.
+    """
+    from core.services import contextual_resolution as cr
+
+    th = cr.ABSTAIN_THRESHOLD if threshold is None else threshold
+    prior_ids: set[str] = set()
+    tp = fp = fn = 0
+    abst_ok = abst_exp = wrong_abst = 0
+    tok = 0
+    per_tur: list[dict] = []
+    genvundne: list[dict] = []
+    nye_falske: list[dict] = []
+    aktiv_falsk: dict[str, dict] = {}
+    afsluttet_falsk: list[dict] = []
+    ture_med_prior = 0
+    ture_hvor_prior_valgt = 0
+    tur = 0
+
+    def _vælg(d: dict, prior: set[str]) -> tuple[bool, list]:
+        if entydig and prior:
+            hits = {
+                str(c.ref)
+                for c in d["kand"]
+                if c.kind == "runtime-tråd"
+                and str(c.ref) in prior
+                and float(c.axes.get("semantics", 0.0)) > 0.0
+            }
+            if len(hits) != 1:
+                prior = set()
+        scored: list[tuple[float, object]] = []
+        for c in d["kand"]:
+            ax = dict(c.axes)
+            if float(ax.get("semantics", 0.0)) <= 0.0:
+                continue
+            strength = 1.0 if (c.kind == "runtime-tråd" and c.ref in prior) else 0.0
+            scored.append((cr._weighted(ax) + cr._continuity_score(ax, strength), c))
+        scored.sort(key=lambda x: -x[0])
+        top = scored[0][0] if scored else 0.0
+        if top < th:
+            return True, []
+        sel = [s for s in scored[:max_c] if s[0] >= th]
+        if filtrer and sel:
+            res = cr.Resolution(candidates=[c for _, c in sel], abstain=False)
+            res = cr.filtrer_dubletter(
+                res,
+                user_message=d["content"],
+                session_id=ev.EVAL_SESSION,
+                current_message_id=str(d["id"]),
+            )
+            if res.abstain or not res.candidates:
+                return True, []
+            beholdt = {id(c) for c in res.candidates}
+            sel = [s for s in sel if id(s[1]) in beholdt]
+        return False, sel
+
+    for d in data:
+        tur += 1
+        wanted = set(d["wanted"])
+        if prior_ids:
+            ture_med_prior += 1
+        abst, sel = _vælg(d, prior_ids)
+        _, sel_b = _vælg(d, set())
+
+        rel_sel = {ref_to_thread.get(str(c.ref)) for _, c in sel} - {None}
+        rel_base = {ref_to_thread.get(str(c.ref)) for _, c in sel_b} - {None}
+        rel_ok = rel_sel & wanted
+        tp += len(rel_ok)
+        fp += len(rel_sel - wanted)
+        fn += len(wanted - rel_sel)
+        tok += sum(max(1, len(f"{c.title} {c.text}".strip()) // 4) for _, c in sel)
+
+        if d["must_abstain"]:
+            abst_exp += 1
+            if abst:
+                abst_ok += 1
+        elif abst:
+            wrong_abst += 1
+
+        nye = sorted(rel_sel - rel_base)
+        if nye:
+            genvundne.append(
+                {
+                    "id": d["id"],
+                    "nye": nye,
+                    "genvundet_korrekt": sorted((rel_sel - rel_base) & wanted),
+                    "nye_falske": sorted((rel_sel - rel_base) - wanted),
+                    "mistet": sorted(rel_base - rel_sel),
+                }
+            )
+            if (rel_sel - rel_base) & wanted:
+                ture_hvor_prior_valgt += 1
+
+        falske_nu = rel_sel - wanted
+        for t in falske_nu:
+            if t not in aktiv_falsk:
+                aktiv_falsk[t] = {"født": tur, "længde": 0}
+            aktiv_falsk[t]["længde"] += 1
+        for t in list(aktiv_falsk):
+            if t in falske_nu:
+                continue
+            årsag = (
+                "blev_korrekt"
+                if t in rel_ok
+                else ("droppet_abstain" if abst else "droppet_anden_valgt")
+            )
+            afsluttet_falsk.append(
+                {
+                    "tråd": t,
+                    "født": aktiv_falsk[t]["født"],
+                    "længde": aktiv_falsk[t]["længde"],
+                    "brudt_tur": tur,
+                    "årsag": årsag,
+                }
+            )
+            del aktiv_falsk[t]
+
+        prior_ids = (
+            set()
+            if abst
+            else {
+                str(c.ref)
+                for _, c in sel
+                if c.kind == "runtime-tråd" and str(c.ref).startswith("thr-")
+            }
+        )
+
+        per_tur.append(
+            {
+                "id": d["id"],
+                "abstain": abst,
+                "valgte": sorted(rel_sel),
+                "wanted": sorted(wanted),
+                "tp": sorted(rel_ok),
+                "fp": sorted(rel_sel - wanted),
+                "fn": sorted(wanted - rel_sel),
+                "prior": sorted(prior_ids),
+            }
+        )
+
+    for t, info in aktiv_falsk.items():
+        afsluttet_falsk.append(
+            {
+                "tråd": t,
+                "født": info["født"],
+                "længde": info["længde"],
+                "brudt_tur": None,
+                "årsag": "overlever_til_slut",
+            }
+        )
+
+    P = tp / (tp + fp) if tp + fp else 0.0
+    R = tp / (tp + fn) if tp + fn else 0.0
+    F1 = 2 * P * R / (P + R) if P + R else 0.0
+    leve = [x["længde"] for x in afsluttet_falsk]
+    årsager: dict[str, int] = {}
+    for x in afsluttet_falsk:
+        årsager[x["årsag"]] = årsager.get(x["årsag"], 0) + 1
+    return {
+        "P": round(P, 3),
+        "R": round(R, 3),
+        "F1": round(F1, 3),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "abst": f"{abst_ok}/{abst_exp}",
+        "wrong_abst": wrong_abst,
+        "tok": tok,
+        "ture_med_prior": ture_med_prior,
+        "ture_hvor_prior_valgt": ture_hvor_prior_valgt,
+        "genvundne": genvundne,
+        "fejlpropagering": {
+            "falske_forløb": len(afsluttet_falsk),
+            "levetid_gns": round(sum(leve) / len(leve), 2) if leve else 0.0,
+            "levetid_max": max(leve) if leve else 0,
+            "levetid_fordeling": {str(k): leve.count(k) for k in sorted(set(leve))},
+            "brudårsager": årsager,
+        },
+        "per_tur": per_tur,
+    }
+
+
 def kategorier(data: list[dict], per_tur: list[dict]) -> dict:
     """Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori."""
     msgs = {d["id"]: d for d in data}
@@ -620,6 +819,9 @@ def evaluer_corpus(corpus: dict) -> dict:
         ud["konfigurationer"][navn] = res
         if navn in ("baseline", "støjfri+trådobl=0", "støjfri+trådobl=0+floor0.25"):
             ud.setdefault("kategorier", {})[navn] = kategorier(data, per_tur)
+    kont = kør_kontinuitet(data, ref_to_thread)
+    kont.pop("per_tur", None)
+    ud["kontinuitet"] = kont
     return ud
 
 

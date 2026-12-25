@@ -104,6 +104,37 @@ def resolve_db_path(explicit: str | None = None) -> Path:
     return resolved
 
 
+def isoler_home(tmp_home: Path) -> None:
+    """Sæt HOME og re-bind de config-stier der blev udledt ved IMPORTTID.
+
+    ``core.runtime.config`` udleder JARVIS_HOME/CONFIG_DIR ved importtid fra
+    ``Path.home()``. Bliver modulet importeret FØR HOME skiftes, peger
+    CONFIG_DIR fortsat på produktions-config'en: ``add_user`` læser
+    produktions users.json, afviser «workspace 'bjorn' already used», og
+    tråd-kilden kan ikke slå eval-principalen op. Målingen blev derfor
+    afhængig af importrækkefølgen (780 mod 1365 kandidater, målt 25/12-2026).
+    Denne helper gør harnessen rækkefølge-uafhængig.
+    """
+    os.environ["HOME"] = str(tmp_home)
+    from core.runtime import config as cfg
+
+    home = Path(tmp_home) / ".jarvis-v2"
+    cfg.JARVIS_HOME = home
+    cfg.CONFIG_DIR = home / "config"
+    cfg.SETTINGS_FILE = cfg.CONFIG_DIR / "runtime.json"
+    cfg.PROVIDER_ROUTER_FILE = cfg.CONFIG_DIR / "provider_router.json"
+    cfg.STATE_DIR = home / "state"
+    cfg.DB_PATH = cfg.STATE_DIR / "jarvis.db"
+    cfg.LOG_DIR = home / "logs"
+    cfg.CACHE_DIR = home / "cache"
+    cfg.SESSIONS_DIR = home / "sessions"
+    cfg.TOOL_RESULTS_DIR = home / "tool_results"
+    cfg.PASTE_STORE_DIR = home / "paste_store"
+    cfg.AUTH_DIR = home / "auth"
+    cfg.AUTH_PROFILES_DIR = cfg.AUTH_DIR / "profiles"
+    cfg.WORKSPACES_DIR = home / "workspaces"
+
+
 def _load_corpus(path: str | Path | None = None) -> dict:
     p = Path(path) if path else CORPUS
     return json.loads(p.read_text(encoding="utf-8"))
@@ -175,8 +206,14 @@ def _seed_sources(corpus: dict) -> dict[str, str]:
                 ref_to_thread[str(m.get("id"))] = str(tid)
 
     # Erklærede tråde: corpus' 9 tråde som cross_session_threads.
+    # Idempotent: hvert kald oprettede tidligere 9 NYE tråde oveni de gamle
+    # (målt 25/12-2026: 18 tråde efter to kald → 1365 mod 780 kandidater).
     from core.services import cross_session_threads as cst
 
+    try:
+        cst.delete_threads_by_session(EVAL_SESSION)
+    except Exception as exc:  # uden brugerkontekst (unit-test) er tråd-kilden valgfri
+        print(f"advarsel: eval-tråde kunne ikke ryddes: {exc}")
     for t in corpus.get("threads", []):
         if not isinstance(t, dict):
             continue
@@ -344,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Isolér HOME så users.json og workspace-filer ikke rører produktionens config.
     tmp_home = Path(tempfile.mkdtemp(prefix="jarvis-p5-home-"))
-    os.environ["HOME"] = str(tmp_home)
+    isoler_home(tmp_home)
     (tmp_home / ".jarvis-v2" / "config").mkdir(parents=True, exist_ok=True)
 
     from core.runtime import db_core

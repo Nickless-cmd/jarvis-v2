@@ -48,7 +48,7 @@ def _setup(db_path_arg: str | None = None):
     db_path = ev.resolve_db_path(db_path_arg)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_home = Path(tempfile.mkdtemp(prefix="jarvis-cal-home-"))
-    os.environ["HOME"] = str(tmp_home)
+    ev.isoler_home(tmp_home)
     (tmp_home / ".jarvis-v2" / "config").mkdir(parents=True, exist_ok=True)
 
     from core.runtime import db_core

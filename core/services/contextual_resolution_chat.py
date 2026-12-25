@@ -61,13 +61,50 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
     import time as _time
 
     _t_fase = _time.monotonic()
-    res = resolve_context(user_message, session_id=session_id)
+    # Kontinuitet: forrige turs relationer er EKSPLICIT input — resolveren er
+    # fortsat tilstandsløs. Valgte og faktisk injicerede registreres separat.
+    prior = None
+    message_id = ""
+    run_id = ""
+    kont = None
+    try:
+        from core.services import contextual_resolution_continuity as kont
+        from core.services.run_autonomy_context import current_run_id
+
+        run_id = str(current_run_id() or "")
+        message_id = kont.current_message_id(session_id)
+        if message_id:
+            prior = kont.prior_for(session_id=session_id, message_id=message_id)
+    except Exception:  # kontinuitet maa aldrig vaelte prompt-build
+        prior = None
+    res = resolve_context(user_message, session_id=session_id, prior=prior)
+    try:
+        if kont is not None and message_id:
+            kont.record_selection(
+                session_id=session_id,
+                message_id=message_id,
+                run_id=run_id,
+                selected=kont.entries_from_resolution(res),
+                abstain=res.abstain,
+            )
+    except Exception:  # registrering maa aldrig vaelte prompt-build
+        pass
     res = filtrer_dubletter(res, user_message=user_message, session_id=session_id)
     _t = _time.monotonic()
     block = format_resolution(res)
     res.timings["formatering"] = round((_time.monotonic() - _t) * 1000.0, 2)
     res.timings["fase"] = round((_time.monotonic() - _t_fase) * 1000.0, 2)
     _emit_timing(session_id, res)
+    try:
+        if kont is not None and message_id:
+            kont.record_injection(
+                session_id=session_id,
+                message_id=message_id,
+                run_id=run_id,
+                injected=kont.entries_from_resolution(res) if block else [],
+            )
+    except Exception:  # registrering maa aldrig vaelte prompt-build
+        pass
     if not block:
         return ""
     text = "\n".join(

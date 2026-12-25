@@ -71,3 +71,64 @@ def test_expected_felter_er_laesbare():
     assert sum(1 for m in msgs if m["expected"].get("must_abstain")) == 1
     assert sum(1 for m in msgs if m["expected"].get("ask_question")) == 1
     assert sum(1 for m in msgs if m["expected"].get("relevant_threads")) > 0
+
+
+def _isolér_setup(monkeypatch):
+    """Kør ec._setup med gendannede process-globale stier bagefter."""
+    import os
+
+    from core.runtime import db_core
+
+    monkeypatch.setenv("HOME", os.environ.get("HOME", ""))
+    monkeypatch.setattr(db_core, "DB_PATH", db_core.DB_PATH)
+    import scripts.eval_resolver_calibration as ec
+
+    ec._setup()
+    return ec
+
+
+def test_importraekkefoelge_afgoer_ikke_eval_principalen(monkeypatch):
+    """Regression: importrækkefølgen må ikke afgøre om eval-principalen findes.
+
+    Fejlen (målt 25/12-2026): ``core.runtime.config`` udleder CONFIG_DIR ved
+    importtid. Blev modulet importeret før HOME blev skiftet, læste add_user
+    produktions users.json, afviste «workspace 'bjorn' already used», og
+    tråd-kilden kunne ikke slå p5-eval-owner op (780 mod 1365 kandidater).
+    Her er core.runtime.config allerede importeret (via conftest/import),
+    så testen rammer netop den rækkefølge der fejlede.
+    """
+    import core.runtime.config as cfg
+    from core.identity import users as users_mod
+
+    _isolér_setup(monkeypatch)
+    bruger = users_mod.find_user_by_discord_id(ev.EVAL_OWNER)
+    assert bruger is not None, "eval-principalen skal registreres uanset importrækkefølge"
+    assert bruger.workspace == "bjorn"
+    assert "jarvis-cal-home" in str(cfg.CONFIG_DIR), (
+        "CONFIG_DIR skal pege på den isolerede home, ikke produktion")
+    assert "jarvis-cal-home" in str(users_mod._users_file())
+
+
+def test_seed_sources_er_idempotent(monkeypatch):
+    """Regression: to seed-kald må give samme trådantal og samme kandidattal.
+
+    Fejlen (målt 25/12-2026): hvert kald oprettede 9 NYE tråde oveni de gamle
+    (18 efter to kald → 1365 mod 780 kandidater).
+    """
+    from core.services import cross_session_threads as cst
+
+    ec = _isolér_setup(monkeypatch)
+    corpus = ev._load_corpus()
+
+    r1 = ev._seed_sources(corpus)
+    n1 = len(cst.list_threads(status="active"))
+    r2 = ev._seed_sources(corpus)
+    n2 = len(cst.list_threads(status="active"))
+
+    assert n1 == n2 == len(corpus["threads"])
+    assert len(r1) == len(r2)
+    assert set(r1.values()) == set(r2.values())
+
+    data1, _ = ec._prepare(corpus)
+    data2, _ = ec._prepare(corpus)
+    assert sum(len(d["kand"]) for d in data1) == sum(len(d["kand"]) for d in data2)

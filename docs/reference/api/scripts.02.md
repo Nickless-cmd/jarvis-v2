@@ -10,15 +10,16 @@ _Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 | function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
 | function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L87) |
 | function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L91) |
-| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L107) |
-| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L112) |
-| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L120) |
-| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L124) |
-| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L128) |
-| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L240) |
-| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L257) |
-| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L262) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L335) |
+| function | `isoler_home` | `(tmp_home)` | Sæt HOME og re-bind de config-stier der blev udledt ved IMPORTTID. | [src](../../../scripts/eval_contextual_resolution.py#L107) |
+| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L138) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L143) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L151) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L155) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L159) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L277) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L294) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L299) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L372) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
@@ -113,14 +114,15 @@ _Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
 | function | `_tråd_for` | `(kandidat, ref_to_thread)` | — | [src](../../../scripts/eval_sequential_resolution.py#L84) |
 | function | `_score_støjfri` | `(ax, cr)` | Kun de akser der varierer i corpus: semantik, relationer, obligation. | [src](../../../scripts/eval_sequential_resolution.py#L88) |
 | function | `kør_sekventiel` | `(data, ref_to_thread, *, arv_w=…, ent_w=…, tråd_obligation=…, gate_mode=…, sem_floor=…, arv_mode=…, filtrer=…, score_mode=…, threshold=…, arv_decay=…, arv_max_alder=…, max_c=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
-| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L288) |
-| function | `konfigurationer` | `()` | — | [src](../../../scripts/eval_sequential_resolution.py#L334) |
-| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L391) |
-| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L430) |
-| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L461) |
-| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L495) |
-| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L605) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L626) |
+| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L288) |
+| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L487) |
+| function | `konfigurationer` | `()` | — | [src](../../../scripts/eval_sequential_resolution.py#L533) |
+| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L590) |
+| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L629) |
+| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L660) |
+| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L694) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L804) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L828) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._

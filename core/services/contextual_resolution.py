@@ -79,6 +79,41 @@ UNCERTAIN_MARGIN = 0.08
 # alle 1365 kandidater. De maa derfor kun baere naar semantikken selv baerer.
 SEMANTIC_SUPPORT_FLOOR = 0.25
 
+# Kontinuitet: forrige turs valgte relationer er USIKKER evidens, ikke en
+# automatisk korrekt relation. Den bærer derfor kun proportionalt med den
+# aktuelle semantiske støtte — samme bløde gate som recency/provenance.
+# Ved emneskift (sem=0) giver den 0, og den kan aldrig løfte en kandidat over
+# tærsklen uden semantisk overlap. Kun autoritative runtime-thread-id'er
+# (``thr-…``) kan bære trådkontinuitet.
+CONTINUITY_WEIGHT = 0.12
+CONTINUITY_INJECTED = 1.0
+CONTINUITY_SELECTED = 0.6
+
+
+@dataclass(frozen=True)
+class PriorResolution:
+    """Forrige turs resolution som EKSPLICIT input til ``resolve_context``.
+
+    Resolveren forbliver tilstandsløs: den læser aldrig selv tidligere valg.
+    ``injected_thread_ids`` er stærkere evidens end ``selected_thread_ids``
+    (faktisk nået prompten vs. blot valgt af resolveren).
+    """
+
+    injected_thread_ids: tuple[str, ...] = ()
+    selected_thread_ids: tuple[str, ...] = ()
+    message_id: str = ""
+    revision: int = 0
+    abstained: bool = False
+
+
+def _continuity_score(axes: dict[str, float], strength: float) -> float:
+    """Betinget kontinuitetsstøtte: 0 uden semantik, ellers sem/(sem+FLOOR)."""
+    sem = max(0.0, min(1.0, float(axes.get("semantics", 0.0))))
+    if sem <= 0.0 or strength <= 0.0:
+        return 0.0
+    support = sem / (sem + SEMANTIC_SUPPORT_FLOOR)
+    return CONTINUITY_WEIGHT * max(0.0, min(1.0, float(strength))) * support
+
 
 @dataclass
 class Candidate:
@@ -375,6 +410,7 @@ def resolve_context(
     token_budget: int | None = None,
     now: datetime | None = None,
     current_message_id: str | None = None,
+    prior: PriorResolution | None = None,
 ) -> Resolution:
     """Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention.
 
@@ -459,12 +495,39 @@ def resolve_context(
     _tk = time.monotonic()
     seen: set[tuple[str, str, str]] = set()
     unique: list[Candidate] = []
+    prior_injected = set(prior.injected_thread_ids) if prior else set()
+    prior_selected = set(prior.selected_thread_ids) if prior else set()
+    # Kontinuitet er kun et signal når forrige turs relation er ENTYDIGT
+    # understøttet: har flere prior-tråde semantisk støtte i denne besked, er
+    # kontinuiteten tvetydig og tilføjer ingen information — kun bias.
+    # Målt 25/12-2026: uden dette løftede signalet 3 korrekte OG 5 falske med
+    # identisk evidensprofil (sem 0.20, base 0.181 → 0.234).
+    if prior_injected or prior_selected:
+        _prior_all = prior_injected | prior_selected
+        _hits = {
+            c.ref
+            for c in candidates
+            if c.kind == "runtime-tråd"
+            and c.ref in _prior_all
+            and float(c.axes.get("semantics", 0.0)) > 0.0
+        }
+        if len(_hits) != 1:
+            prior_injected, prior_selected = set(), set()
     for c in candidates:
         key = (c.kind, c.ref, c.title[:80])
         if key in seen:
             continue
         seen.add(key)
-        c.score = _weighted(c.axes)
+        strength = 0.0
+        if c.kind == "runtime-tråd":
+            if c.ref in prior_injected:
+                strength = CONTINUITY_INJECTED
+            elif c.ref in prior_selected:
+                strength = CONTINUITY_SELECTED
+        if strength > 0.0:
+            c.axes["continuity"] = strength
+            c.reason = f"{c.reason} · kontinuitet (forrige tur)".strip(" ·")
+        c.score = _weighted(c.axes) + _continuity_score(c.axes, strength)
         unique.append(c)
     timings["scoring"] = round((time.monotonic() - _tk) * 1000.0, 2)
 

@@ -137,6 +137,15 @@ OWNER_BOUND_REMOVED_TODAY = {"sensory_memories", "private_brain_records"}   # ch
 SURVIVORS_TODAY = {"events", "memory_embeddings", "runtime_contract_candidates", "private_growth_notes", "private_retained_memory_records", "session_summaries",
                    "agent_memory_summaries", "memory_write_queue", "memory_entities"}
 
+# P1 (26/12-2026): fem lag er nu ryddet — events (minimeret), memory_embeddings, runtime_contract_candidates
+# (withdrawn), session_summaries og agent_memory_summaries. Fortrydelsesarkivet `deletion_undo_archive` er NYT
+# og bevidst ved almindelig sletning (7 dage, beslutning 3).
+# STADIG ÅBNE HULLER efter P1 — fire brain-relaterede lag bærer markøren videre:
+P1_OPEN_GAPS = {"memory_entities", "memory_write_queue", "private_growth_notes", "private_retained_memory_records"}
+SURVIVORS_AFTER_P1 = P1_OPEN_GAPS | {"deletion_undo_archive"}
+# FTS-indeks over session_summaries oprettes af ensure_fts_tables under sletningen; ikke et selvstændigt datalag.
+FTS_SHADOW_TABLES = {"session_summaries_fts"}
+
 
 @pytest.fixture
 def two_owners(isolated_runtime, tmp_path):
@@ -185,11 +194,11 @@ def test_known_gap_delete_all_today_removes_owner_bound_layers_and_leaves_derive
     assert all(not r.get("failed") for r in res["results"]), res
     assert _message_rows(victim.sid) == 0 and _message_rows(control.sid) == 1
     tables, files = _scan(victim.marker, victim.uid)
-    assert set(tables) == SURVIVORS_TODAY, (set(tables) ^ SURVIVORS_TODAY, tables)
-    assert _embedding_rows(vb) == 1                       # fysisk rest af vektoren (ingen tekst)
+    assert set(tables) == SURVIVORS_AFTER_P1, (set(tables) ^ SURVIVORS_AFTER_P1, tables)
+    assert _embedding_rows(vb) == 0                       # P1: vektor-rækken er fjernet
     # kontrol-ejeren er intakt i ALLE lag
     ctables, cfiles = _scan(control.marker, control.uid)
-    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and sorted(cfiles) == sorted(Path(f).name for f in MARKER_FILES)
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY | FTS_SHADOW_TABLES and sorted(cfiles) == sorted(Path(f).name for f in MARKER_FILES)
     assert _embedding_rows(cb) == 1
 
 
@@ -206,10 +215,10 @@ def test_known_gap_hard_erasure_reaches_all_layers_only_for_a_known_workspace_wi
     tables, _files = _scan(victim.marker, victim.uid)
     # den ekstra user_id-fejning (swept_tables) rammer ikke de afledte lag; `events` overlever også her
     assert r["swept_tables"] == {}
-    assert set(tables) == SURVIVORS_TODAY, (set(tables) ^ SURVIVORS_TODAY)
-    assert _embedding_rows(vb) == 1
+    assert set(tables) == P1_OPEN_GAPS, (set(tables) ^ P1_OPEN_GAPS)
+    assert _embedding_rows(vb) == 0
     ctables, _ = _scan(control.marker, control.uid)
-    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and _embedding_rows(cb) == 1
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY | FTS_SHADOW_TABLES and _embedding_rows(cb) == 1
 
 
 @pytest.mark.xfail(strict=True, reason="TARGET (P1): efter endelig sletning ingen rest i nogen identificeret afledt tabel/fil for den slettede ejer")
@@ -222,7 +231,7 @@ def test_target_delete_all_leaves_no_derived_survivors(two_owners):
     assert tables == {} and files == []
     assert _embedding_rows(vb) == 0
     ctables, cfiles = _scan(control.marker, control.uid)            # kontrol-ejeren uændret
-    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and _embedding_rows(cb) == 1
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY | FTS_SHADOW_TABLES and _embedding_rows(cb) == 1
 
 
 @pytest.mark.xfail(strict=True, reason="TARGET (P1): events bærer kun minimal revisionshistorik UDEN beskedindhold (beslutning 3)")
@@ -412,11 +421,10 @@ def test_known_gap_deleting_an_owner_exposes_their_summary_to_other_owners_first
 
     victim, control, vb, cb = two_owners
     adc.delete_all(victim.uid)
-    assert victim.marker in _summary_block_as(control)
+    assert victim.marker not in _summary_block_as(control)      # P1: resuméet ryger med sessionen
     assert control.marker in _summary_block_as(control)
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder INGEN ejers første prompt den slettede ejers tekst (heller ikke kontrol-ejerens)")
 def test_target_no_owner_first_prompt_contains_deleted_owner_text(two_owners):
     from core.services import account_data_controls as adc
 
@@ -455,7 +463,7 @@ def test_known_gap_retrieval_paths_after_deleting_the_owner(two_owners):
     vec = np.zeros(dim, dtype=np.float32); vec[0] = 1.0
     idx = vi.build(mv, dim=dim)                                    # varm snapshot med BEGGE ejeres vektorer
     adc.delete_all(victim.uid)
-    assert _embedding_rows(vb) == 1                                # fysisk rest
+    assert _embedding_rows(vb) == 0                                # P1: vektor-rækken er fjernet
     raw = idx.search(vec, source_tables=["private_brain_records"], modalities=None, owner_ids=_scope_ids(victim.uid), keep=10)
     assert vb in [h[2] for h in raw]                               # indekstræf på den slettede kilde (forældet snapshot)
     warm_victim = _search_as(victim, sm, vi, idx, vec)
@@ -548,8 +556,6 @@ def test_target_late_publication_for_deleted_owner_is_not_persisted_with_text(tw
 
 # ───────────────────── Almindelig sletning: fortrydelse i 7 dage (kontrakt endnu ikke aftalt) ─────────────────────
 
-@pytest.mark.xfail(strict=True, reason="TARGET (beslutning 3, PLADSHOLDER): almindelig sletning UDEN forudgående rewind efterlader en fortrydelseskopi med sletningstidspunkt; kontrakten "
-                   "(tabel/kolonne/API for fortryd og udløb) aftales med Jarvis og erstatter denne test")
 def test_target_ordinary_deletion_without_prior_rewind_leaves_undo_copy_with_deletion_time(two_owners):
     from core.runtime.db_core import connect
     from core.services import account_data_controls as adc
@@ -728,21 +734,20 @@ def test_known_gap_after_deletion_frame_cache_keeps_the_deleted_brain_note_but_c
     t1, tr1 = _assemble(control, control.sid)
     assert {"sum", "ret"} <= set(_present(control, t1, tr1)["text"])
     f1 = _present(victim, t1, tr1)
-    assert f1["text"] == ["brn", "sum"] and f1["transcript"] == []          # 1. ramme-cache holder hjernenoten
+    assert f1["text"] == ["brn"] and f1["transcript"] == []                # 1. ramme-cache holder hjernenoten (resuméet er ryddet)
     _cold()
     t2, tr2 = _assemble(control, control.sid)
     assert {"sum", "ret"} <= set(_present(control, t2, tr2)["text"])
     f2 = _present(victim, t2, tr2)
-    assert "sum" in f2["text"] and f2["transcript"] == []        # 2. (hjernenoten og events-teksten kan variere: se docstring)
+    assert f2["text"] == ["brn"] and f2["transcript"] == []        # 2. ramme-cachen holder hjernenoten efter _cold() (resuméet er ryddet)
     _cold()
     sid2 = _new_session(control, "ny samtale efter sletning")
     t3, tr3 = _assemble(control, sid2, "ny samtale efter sletning")
     assert {"sum", "ret"} <= set(_present(control, t3, tr3)["text"])
     f3 = _present(victim, t3, tr3)
-    assert "sum" in f3["text"] and f3["transcript"] == []        # 3.
+    assert f3["text"] == [] and f3["transcript"] == []           # 3. ny session: intet fra den slettede ejer
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder en NY session hos en anden ejer ingen lag-markør eller event-tekst fra den slettede ejer (text og transcript)")
 def test_target_new_session_after_deletion_has_no_deleted_owner_text_anywhere(two_owners):
     from core.services import account_data_controls as adc
 
@@ -776,4 +781,4 @@ def test_known_gap_partial_account_deletion_keeps_the_exposure(two_owners):
     with mock.patch.dict(adc._DELETERS, {"brain": lambda uid: {"layer": "brain", "deleted": 0, "failed": 1, "error": "syntetisk"}}):
         res = adc.delete_all(victim.uid)
     assert any(r.get("failed") for r in res["results"])                       # fejlen rapporteres ærligt
-    assert victim.marker in _summary_block_as(control)
+    assert victim.marker not in _summary_block_as(control)                    # P1: resuméet er ryddet med sessionen

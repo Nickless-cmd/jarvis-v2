@@ -64,6 +64,44 @@ def _as(owner: Owner, call):
         wc.reset_context(token)
 
 
+def _owner_message_id(owner: Owner) -> str:
+    from core.runtime.db import connect
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT message_id FROM chat_messages WHERE session_id=? AND user_id=? AND role='user'",
+            (owner.session_id, owner.user_id),
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def test_persisted_message_lookup_rejects_foreign_session_and_owner(owners):
+    from core.services.chat_sessions import get_message_content
+
+    for current, other in (owners, owners[::-1]):
+        message_id = _owner_message_id(current)
+        assert get_message_content(
+            message_id, session_id=current.session_id, user_id=current.user_id,
+        ) == f"message {current.marker}"
+        assert get_message_content(message_id, session_id=other.session_id) is None
+        assert get_message_content(
+            message_id, session_id=current.session_id, user_id=other.user_id,
+        ) is None
+
+
+def test_persisted_message_lookup_drops_content_when_decryption_fails(owners):
+    from unittest import mock
+    from core.services.chat_sessions import get_message_content
+
+    message_id = _owner_message_id(owners[0])
+    with mock.patch(
+        "core.services.chat_crypto.dekrypter_raekke",
+        side_effect=RuntimeError("synthetic decrypt failure"),
+    ):
+        assert get_message_content(message_id) is None
+
+
 def test_private_carry_and_affect_events_are_scoped_in_both_directions(owners):
     from core.services.affect_modulation import compute_affect_substrate
     from core.services.visible_inner_life import _continuity_line

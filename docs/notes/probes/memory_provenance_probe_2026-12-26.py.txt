@@ -1,0 +1,84 @@
+"""Syntetiske prober (isoleret DB, ingen model, ingen produktion) til rapporten side-a16492167e. Skriver observerede facts; ASSERTER KUN det der er målt."""
+from __future__ import annotations
+from uuid import uuid4
+from pathlib import Path
+
+
+def _session(owner="bjorn", text="ok"):
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+    sid = f"probe-{uuid4().hex}"
+    get_or_create_named_session(sid, "probe")
+    append_chat_message(session_id=sid, role="user", content=text, user_id=owner, workspace_name=owner)
+    return sid
+
+
+def _items(line, evidence="explicit"):
+    from core.services.end_of_run_memory_consolidation import _normalize_memory_items
+    return _normalize_memory_items([{"target": "USER.md", "kind": "preference", "confidence": "high", "evidence": evidence,
+                                     "summary": "synthetic preference", "reason": "synthetic", "line": line}])
+
+
+def _cands(db):
+    return [(c["status"], c["evidence_class"], c["source_kind"], c["session_id"][:12]) for c in db.list_runtime_contract_candidates(target_file="USER.md", limit=20)]
+
+
+def test_probe_p1_label_without_matching_message(isolated_runtime):
+    """P1: sessionens ENESTE brugerbesked er «ok»; modellen mærker en præference «explicit»."""
+    from core.services import end_of_run_memory_consolidation as m
+    db = isolated_runtime.db
+    sid = _session(text="ok")
+    out = m._persist_memory_candidates(items=_items("- Bjørn vil altid have svar som tabel med tre kolonner"), session_id=sid, run_id="r1")
+    res = m.auto_apply_safe_user_md_candidates()
+    print("P1 persisted:", [(x.get("evidence_class"), x.get("status")) for x in out], "apply:", res.get("auto_applied"), "cands:", _cands(db))
+
+
+def test_probe_p2_copy_across_sessions_inferred(isolated_runtime):
+    """P2: samme linje, evidence=inferred, to sessioner uden nogen ny brugerbevis."""
+    from core.services import end_of_run_memory_consolidation as m
+    db = isolated_runtime.db
+    line = "- Bjørn foretrækker korte svar uden indledning"
+    s1, s2 = _session(text="hej"), _session(text="hej")
+    m._persist_memory_candidates(items=_items(line, "inferred"), session_id=s1, run_id="r1")
+    a1 = m.auto_apply_safe_user_md_candidates()
+    after1 = _cands(db)
+    m._persist_memory_candidates(items=_items(line, "inferred"), session_id=s2, run_id="r2")
+    a2 = m.auto_apply_safe_user_md_candidates()
+    print("P2 after first:", a1.get("auto_applied"), after1, "| after second:", a2.get("auto_applied"), _cands(db))
+
+
+def test_probe_p3_delete_then_reproposed(isolated_runtime):
+    """P3: en anvendt linje fjernes fra USER.md; samme linje genforeslås i en ny session."""
+    from core.services import end_of_run_memory_consolidation as m
+    db = isolated_runtime.db
+    line = "- Bjørn vil have flader tegnet før slutbeskeden"
+    s1, s2 = _session(text="tegn"), _session(text="ok")
+    m._persist_memory_candidates(items=_items(line), session_id=s1, run_id="r1"); m.auto_apply_safe_user_md_candidates()
+    cands1 = _cands(db)
+    from core.identity.candidate_workflow import ensure_default_workspace
+    owner = db.list_runtime_contract_candidates(target_file="USER.md", limit=1)[0].get("owner_workspace") or ""
+    f = Path(ensure_default_workspace(owner)) / "USER.md" if owner else None
+    files = [f] if f and f.exists() else []
+    removed = 0
+    for f in files:
+        t = f.read_text(encoding="utf-8")
+        if "flader tegnet før slutbeskeden" in t:
+            f.write_text("\n".join(l for l in t.splitlines() if "flader tegnet før slutbeskeden" not in l) + "\n", encoding="utf-8"); removed += 1
+    print("P3 owner:", repr(owner), "file_exists:", bool(files))
+    m._persist_memory_candidates(items=_items(line), session_id=s2, run_id="r2"); res = m.auto_apply_safe_user_md_candidates()
+    back = sum("flader tegnet før slutbeskeden" in f.read_text(encoding="utf-8") for f in files)
+    print("P3 files:", len(files), "removed:", removed, "| cands before:", cands1, "| second apply:", res.get("auto_applied"), "line back in files:", back, "| cands:", _cands(db))
+
+
+def test_probe_p3b_paraphrase_after_delete(isolated_runtime):
+    """P3b: som P3, men modellen genformulerer den slettede præference i en ny session."""
+    from core.services import end_of_run_memory_consolidation as m
+    from core.identity.candidate_workflow import ensure_default_workspace
+    db = isolated_runtime.db
+    s1, s2 = _session(text="tegn"), _session(text="ok")
+    m._persist_memory_candidates(items=_items("- Bjørn vil have flader tegnet før slutbeskeden"), session_id=s1, run_id="r1"); m.auto_apply_safe_user_md_candidates()
+    f = Path(ensure_default_workspace("bjorn")) / "USER.md"
+    f.write_text("\n".join(l for l in f.read_text(encoding="utf-8").splitlines() if "flader tegnet" not in l) + "\n", encoding="utf-8")
+    gone = "flader tegnet" not in f.read_text(encoding="utf-8")
+    m._persist_memory_candidates(items=_items("- Bjørn foretrækker at fladerne tegnes først, før den afsluttende besked"), session_id=s2, run_id="r2"); res = m.auto_apply_safe_user_md_candidates()
+    back = "fladerne tegnes først" in f.read_text(encoding="utf-8")
+    print("P3b deleted:", gone, "| paraphrase applied:", res.get("auto_applied"), "back in file:", back, "| cands:", _cands(db))

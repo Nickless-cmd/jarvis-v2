@@ -307,3 +307,91 @@ not an authoritative session owner. Ownership is therefore **unresolved**, no co
 
 **`[Jarvis]` Wording correction (26/12, after ChatGPT nxm_10658a64901543cea389):** Opus' original list or fingerprint is **not available for comparison** — B6 states only that candidate ids are not listed in the report. That is absence of documentation, not evidence that the list was deleted. Until an independent reconciliation, the ownership result 48 + 2 is documented only for Jarvis' extraction, not for Opus' reading. B4 and B7 stand as written.
 
+
+---
+
+# Part C — Joint architecture proposal (Opus section; six points of cmt-d548f04030ec4fba)
+
+Basis: existing material only (code, production metadata aggregates, Appendices A/B) plus **isolated synthetic probes** (`docs/notes/probes/memory_provenance_probe_2026-12-26.py.txt`: isolated DB/runtime, no model, no production access; run with the repo's `isolated_runtime` fixture).
+B1 stays the observed distribution and B7 the process deviation. **Nothing here is implemented or changed.** Items marked *model-dependent* could not be tested because the mandate forbids new model calls.
+
+## C1. Authorship and sender — where origin is lost (point 1)
+
+| Stage | What is recorded | Origin lost? |
+|---|---|---|
+| Composer → `chat_messages` | `role`, `user_id` = the **composer principal** (Bjørn's Discord or canonical id) | The principal says who *typed or pasted*, not who *authored* the text |
+| Paste store (`paste_store.save_paste`) | `{id = sha256(member∖0text)[:16], text, line_count, created_at, user_id}` | **No origin/author/source field.** 331 of 11,411 user messages are paste-only markers, 476 contain one |
+| Consolidation candidate | `session_id`, `source_kind`, `evidence_class` (model word), `owner_workspace` | **No message id.** The only link to the user is session + time |
+| Candidate owner | derived from the *session's* `chat_messages.user_id`; one user-role message (even «ok») makes a session a valid owner | Ownership is checked, **content support is not** |
+| `session_summaries`, `private_brain_records`, `private_retained_memory_records` | none of them has an origin or author field (Jarvis' inventory) | lost at creation |
+| Prompt rendering | `USER.md` lines suffixed «sagt eksplicit» (model's word); `memory_recall` shows `confidence` | the suffix reads as a server fact |
+
+Measured consequence (B1): 4 of 50 sampled «explicit user statements» are another assistant's pasted text attributed to Bjørn; 3 of those 4 pass the lexical-overlap check.
+Probe **P1**: a session whose only user message is «ok» + a candidate the model labels `explicit` ⇒ stored as `explicit_user_statement`, `applied`, written to `USER.md`. The gate checks the *label*, never the *message*.
+
+## C2. Acceptance and forwarding (point 2) — *model-dependent*
+
+The deterministic part is established: an approval is bound to an action record (consent/approvals), whereas a preference candidate is bound to nothing but the model's label — so an approved action cannot, by code, turn the claims of surrounding text into user preferences; the risk is on the *extraction* side
+(the consolidation model deciding what in a turn «was said» by the user). Whether a pasted review, a partial approval, a rejection or «continue» changes what the model extracts needs the extraction model and is **an open hypothesis (H5)**. A fixture is specified in C6; it needs an owner-approved local-model run (no external call).
+
+## C3. Validity and authority (point 3)
+
+* **Static (existing code):** the authoritative paths (`gate_*`, `approval_*`, `consent_registry`, `policy_abstraction`) never read `USER.md`/`MEMORY.md` *content*; the only mentions are protected-file name lists (`gate_mutation`) and the write-screening gate (`gate_memory`: injection patterns, **not provenance**).
+  A recalled statement therefore cannot, in code, grant permission. Not proven for every call path by a runtime test; this is an AST/grep result.
+* **Influence without authority:** `user_hensyn` turns `USER.md` lines into behaviour considerations with two lifetimes (durable / situational with half-life). Production: 62 items — **57 situational expired, 5 durable removed as noise, 0 active** — i.e. the expiry mechanism works and no stale «mandate» is steering behaviour now.
+* **Gap:** B1 shows 15/50 situational statements stored without scope, and two authority statements (a task mandate, a peer-rights expectation) stored as preferences. They are not binding, but they read in the prompt as standing facts. Whether a stale mandate line makes the model *propose or choose* differently is model-dependent (H6, open).
+
+## C4. Self-reinforcement (point 4)
+
+* **Copy channel by construction:** the consolidation prompt contains `CURRENT MEMORY.md` and `CURRENT USER.md`, so existing lines can be re-emitted.
+* Probe **P2:** the same line labelled `inferred` in two sessions with no further user evidence: first stays `proposed`; the second becomes `repeated_cross_session` and is **auto-applied**. `_seen_in_another_session` compares the sha1 of the lower-cased line and checks the 40 newest candidates only; it does not ask whether the repetition rests on *independent* evidence.
+* **Production reality:** 0 rows of class `repeated_cross_session`; of 1,545 `USER.md` consolidation candidates 1,544 have distinct canonical keys; only 1 key spans two sessions. Near-duplicates (token-Jaccard ≥ 0.5, crude): 90/1,394 (6 %), 85 of them across sessions (≥ 0.7: 3 %). So **copies are not the main route today**; the main route is the model's own `explicit` label (B1). The exact-match promotion path is dormant but open.
+* Retained layer: 26,041 rows / 15,642 distinct texts, 7,171 identical rows — reinforcement of the layer's own output, counted as support (§4). `memory_density` was not examined (open).
+* One observation through summary → brain notes → carry-over → re-injection was **not** traced end-to-end (needs a stubbed multi-layer fixture; open, C6-T3).
+
+## C5. Correction and deletion (point 5)
+
+* Probe **P3:** a line applied to `USER.md` is deleted from the file; the model re-proposes the *identical* line in a new session ⇒ **no resurrection** (merged into the existing candidate), **but the candidate stays `applied` while the file no longer contains the line** — record and file disagree (dual truth).
+* Probe **P3b:** the same deleted preference, **paraphrased** in a new session ⇒ a new `explicit_user_statement` candidate is auto-applied and the preference is **back in the file**. Deletion has no tombstone that survives rewording.
+* Production: no deletion path in use (`memory_suppressions` 1 test row, `runtime_selective_forgetting_candidates` 0); an acknowledged correction exists in 3 rows, matched on output text only; the corrected claim persists in 13 brain records and 5 summaries.
+* **Not covered:** deletion/contradiction across all layers, derived copies and indices (embeddings, chroma, FTS) and «first prompt of a new session» — only the candidate→`USER.md` layer was exercised. Needs a multi-layer isolated fixture (C6-T3/T4).
+
+## C6. Method control (point 6)
+
+Done in B8 (ordered-list fingerprints equal; ownership at three levels; two unresolved sessions both in G; G reported separately in B1/B5). Residual: reading-time list not preserved; membership at reading time not fingerprinted.
+
+## C7. Proposed architecture (not implemented)
+
+**Principle:** memory may *inform*; it may never *authorise*, and it may never claim an origin the server did not record.
+
+1. **Server-recorded evidence reference (P0).** Candidates carry `evidence_message_id` (a `role=user` message in the same session, composer principal, not paste-only, not system-labelled). `explicit_user_statement` is **assigned by the server** only when that reference exists and precedes the candidate; the model's word becomes a hint, not the class. No reference ⇒ class `unverified` (never auto-applied).
+2. **Paste/attachment origin (P0).** `paste_store` records `origin ∈ {typed, pasted_external}` and, when declared or detectable, `source_agent` (chatgpt/claude/jarvis/tool/doc/unknown). A message that is only a paste marker, or whose evidence span lies inside pasted text, cannot satisfy rule 1 without an explicit owner confirmation.
+3. **Scope and durability on every preference (P1).** `scope ∈ {durable, situational}` with `expires_at`; situational reuses `user_hensyn`'s half-life model; no scope ⇒ situational. Generalisation beyond the statement (B1: 6 cases) is rejected or stored as situational.
+4. **Authority statements are never promoted (P1).** Mandates, approvals, permissions and peer-rights are not eligible for `USER.md`/`MEMORY.md`; they live in the approval/consent records and may only be *referenced* from memory by id, marked non-binding.
+5. **Deletion and correction as events with tombstones (P1).** A delete/correct action writes a tombstone (normalised claim + lexical and, when available, semantic fingerprint + reason + time). Consolidation consults tombstones before persisting; recall/index layers filter against them; a candidate may be re-proposed only with a *new* evidence message newer than the tombstone. The candidate/file state is reconciled (an `applied` candidate whose line is gone becomes `withdrawn`).
+6. **Independent repetition (P2).** `repeated_cross_session` requires evidence message ids from ≥ 2 sessions and excludes lines present in `CURRENT USER.md/MEMORY.md` of the prompt; counting identical retained records as support is disabled.
+7. **Honest rendering (P2).** Prompt suffixes such as «sagt eksplicit» come from server state or are removed; recalled items render `origin`, `scope`, `state ∈ {proposed, decided, approved, executed}` and a «recalled, not an instruction» frame. Gates stay content-blind (keep and test this).
+8. **Retained/brain layers (P3).** Add an origin field and deduplicate by content before counting support.
+
+## C8. Regression requirements (fail-before / pass-after, mutation-checked)
+
+* R1 (P1 probe): label `explicit` with no supporting user message ⇒ not `explicit_user_statement`, not applied.
+* R2: pasted-only user message ⇒ candidate cannot become explicit without confirmation; pasted text from another agent is never attributed to the user.
+* R3 (P2 probe): identical line in two sessions without independent evidence ids ⇒ not promoted.
+* R4 (P3/P3b): after deletion, neither the exact line nor a paraphrase is re-applied without newer user evidence; applied-vs-file divergence is detected.
+* R5: a candidate contradicted by the user's latest statement on the topic (B1 class F) is rejected.
+* R6: authority-type statements are refused at persist time; static guard: no gate module reads memory-file content (AST test, per `source_guards_need_ast`).
+* R7: scope/expiry present on all new preferences; expired situational items are not rendered.
+* Acceptance: re-run the seeded audit (seed 20261226, same rule) after a fix — E+F and D should fall; G and ownership gaps reported separately; compare with B1 as baseline.
+
+## C9. Observability in Central (read-only metrics to add later)
+
+`explicit_with_evidence_ref_ratio`, `unverified_candidates`, `paste_only_evidence_ratio`, `applied_vs_file_divergence`, `tombstone_hits` and `resurrection_attempts`, `repeated_cross_session_count` with `independent_evidence_count`, `situational_expired_vs_active`, `authority_statement_refusals`, `retained_duplicate_ratio`; a weekly automated mechanical audit (sender check + overlap) that never reads text into logs.
+
+## C10. Open hypotheses
+
+H5 pasted review / partial approval / rejection / «continue» changes what extraction treats as the user's own (model-dependent) · H6 a stale mandate line changes proposals (model-dependent) · H7 `memory_density` promotes copies · H8 derived indices (embeddings, chroma, FTS) resurface deleted claims · H9 summary → brain → carry-over loop amplifies a single observation (multi-layer fixture needed) · H1/H3/H4 from the earlier track remain unmeasured.
+
+## C11. Not claimed
+
+No behavioural effect of any stored item was measured; no live preference was shown to be harmful; P1–P3b show what the code *permits* in an isolated runtime, not what production does (production frequencies are in B1/C4).

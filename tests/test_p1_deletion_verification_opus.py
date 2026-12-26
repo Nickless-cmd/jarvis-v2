@@ -668,22 +668,21 @@ def test_prompt_turn_cache_hit_and_miss_is_documented(two_owners):
         _clear_turn_cache(); _assemble(control, control.sid); assert bc.n == 4   # eksplicit kold: miss
 
 
-def test_known_gap_p1_isolation_finding_before_deletion_other_owners_brain_note_and_event_text_reach_the_control_prompt(two_owners):
-    """SÆRSKILT ISOLATIONSFUND (FØR sletning, ikke en sletningsfejl): kontrol-ejerens fulde første prompt (a.text) indeholder den anden ejers HJERNENOTE og
-    besked-tekst (via events-sektionen); transcript_messages er fri. Positiv kontrol: kontrol-ejerens EGNE resumé/retained/hjernenote er til stede —
-    de sektioner er altså aktive, så fraværet af de øvrige lag nedenfor er informativt. Hvilken sektion der bærer hjernenoten er IKKE identificeret her (en `visible_inner_life`-forespørgsel uden user_id-filter findes i koden, men matcher kun record_type «carry», som seedet række ikke har — så den er ikke bevist som kilden). Ingen konklusion om produktion."""
+def test_invariant_before_deletion_other_owners_text_does_not_reach_the_control_prompt(two_owners):
+    """INVARIANT efter Codex' owner-isolation (d4caad1de): FØR sletning indeholder kontrol-ejerens fulde første prompt (a.text og transcript, alle ni lag-markører og
+    den rå event-markør) intet fra den anden ejer. Positiv kontrol: kontrol-ejerens egne resumé/retained-lag er til stede, så sektionerne er aktive.
+    (Før Codex' rettelse var dette et KNOWN_GAP: den anden ejers hjernenote og event-tekst nåede ind via `visible_inner_life`, affect-substratet og attention-frame-cachen.)"""
     victim, control, vb, cb = two_owners
     _cold()
     text, tr = _assemble(control, control.sid)
     own, foreign = _present(control, text, tr), _present(victim, text, tr)
-    assert {"sum", "ret"} <= set(own["text"])                       # relevante sektioner er aktive (positiv kontrol)
-    assert foreign["text"] == ["brn"] and foreign["transcript"] == [] and foreign["events_marker_in_text"] is True
+    assert {"sum", "ret"} <= set(own["text"])
+    assert foreign == {"text": [], "transcript": [], "events_marker_in_text": False, "events_marker_in_transcript": False}
 
 
-def test_known_gap_after_deletion_warm_cache_serves_the_stale_pre_deletion_assembly(two_owners):
-    """KNOWN_GAP (varm cache): efter `delete_all(victim)` giver samme session + samme seneste besked-id et cache-HIT (byggeren kaldes ikke) — den gamle
-    samling serveres videre indtil TTL/ny besked. Sletning invaliderer ikke turcachen. Alle ni lag-markører og den rå event-markør måles i BÅDE a.text og
-    transcript; kontrol-ejerens eget indhold er positiv kontrol."""
+def test_invariant_warm_cache_hit_after_another_owners_deletion_carries_no_deleted_content(two_owners):
+    """INVARIANT (efter Codex' scoping): sletning af en ANDEN ejer kræver ikke at kontrol-ejerens varme samling invalideres — den er cache-HIT og indeholder intet fra den slettede ejer
+    (alle lag + rå event-markør, text og transcript); kontrol-ejerens eget indhold er bevaret."""
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
@@ -692,60 +691,47 @@ def test_known_gap_after_deletion_warm_cache_serves_the_stale_pre_deletion_assem
         _assemble(control, control.sid); assert bc.n == 1
         adc.delete_all(victim.uid)
         text, tr = _assemble(control, control.sid)
-        assert bc.n == 1                                                    # HIT efter sletning
+        assert bc.n == 1                                                    # HIT
     f, own = _present(victim, text, tr), _present(control, text, tr)
-    assert "brn" in f["text"] and f["events_marker_in_text"] is True       # stale samling bærer den slettede ejers hjernenote og event-tekst
-    assert f["transcript"] == [] and f["events_marker_in_transcript"] is False
-    assert {"sum", "ret"} <= set(own["text"])                              # kontrol-ejerens legitime indhold er stadig med (positiv kontrol)
+    assert f == {"text": [], "transcript": [], "events_marker_in_text": False, "events_marker_in_transcript": False}
+    assert {"sum", "ret"} <= set(own["text"])
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): sletning invaliderer turcachen — efter sletning bygges samlingen frisk (miss), uden NOGET af den slettede ejers indhold (alle lag + rå event-markør, text og transcript), og kontrol-ejerens legitime indhold er bevaret")
-def test_target_deletion_invalidates_the_warm_assembly_cache(two_owners):
+@pytest.mark.xfail(strict=True, reason="TARGET (P1-invalidering): efter at ejeren selv er slettet indeholder hendes EGEN næste første prompt intet af det slettede indhold — "
+                   "ejer-nøglede caches (attention-frame 180 s m.fl.) invalideres af sletningen; kun turcachen tømmes her")
+def test_target_deleted_owners_own_prompt_after_deletion_has_no_deleted_layer_content(two_owners):
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
     _cold()
-    with _BuildCounter() as bc:
-        _assemble(control, control.sid)
-        adc.delete_all(victim.uid)
-        text, tr = _assemble(control, control.sid)
-        assert bc.n == 2                                                    # miss: frisk samling
-    f, own = _present(victim, text, tr), _present(control, text, tr)
-    assert f["text"] == [] and f["transcript"] == []
-    assert f["events_marker_in_text"] is False and f["events_marker_in_transcript"] is False
-    assert {"sum", "ret"} <= set(own["text"]) and own["events_marker_in_transcript"] is True   # egen besked i transcript + egne lag i text bevaret
-
-
-def test_known_gap_after_deletion_frame_cache_keeps_the_deleted_brain_note_but_cold_paths_expose_the_summary(two_owners):
-    """KNOWN_GAP, tre kontrollerede tilstande efter `delete_all(victim)` (a.text og transcript hver for sig; kontrol-ejerens egne lag som positiv kontrol):
-    1. turcache tømt, RAMME-cachen (in-process, 45 s, pr. bruger) varm: den slettede ejers HJERNENOTE-tekst består (selve rækken er slettet) + RESUMÉ;
-    2. begge caches kolde, gammel session: RESUMÉ + events-tekst, ikke hjernenoten;
-    3. begge kolde, reel NY session: RESUMÉ + events-tekst. transcript_messages er fri i alle tre.
-    UAFKLARET: i tilstand 2–3 består den slettede ejers hjernenote-tekst nogle gange (afhængigt af test-/procestilstand) selv efter at tur-, ramme- og
-    tidsoverflade-cachen er tømt — et fjerde, uidentificeret in-process eller afledt lag; og events-sektionens tilstedeværelse varierer. Derfor asserteres kun
-    RESUMÉ i a.text + tom transcript her; hjernenote og events-tekst er rapporteret, ikke asserteret (events-stien før sletning er asserteret i isolationstesten)."""
-    from core.services import account_data_controls as adc
-
-    victim, control, vb, cb = two_owners
-    _cold()
-    _assemble(control, control.sid)                                          # varmer ramme-cachen før sletningen
+    _assemble(victim, victim.sid)                                           # varmer ejer-nøglede caches
     adc.delete_all(victim.uid)
-    _clear_turn_cache()                                                      # kun turcachen tømmes
-    t1, tr1 = _assemble(control, control.sid)
-    assert {"sum", "ret"} <= set(_present(control, t1, tr1)["text"])
-    f1 = _present(victim, t1, tr1)
-    assert f1["text"] == ["brn"] and f1["transcript"] == []                # 1. ramme-cache holder hjernenoten (resuméet er ryddet)
+    _clear_turn_cache()                                                     # KUN turcachen: sletningen skal selv rydde resten
+    sid2 = _new_session(victim, "ny samtale efter egen sletning")
+    t, tr = _assemble(victim, sid2, "ny samtale efter egen sletning")
+    assert _present(victim, t, tr)["text"] == [] and _present(victim, t, tr)["transcript"] == []
+
+
+def test_invariant_after_deletion_no_cache_state_exposes_the_deleted_owner_to_another_owner(two_owners):
+    """INVARIANT (P1 + Codex): tre kontrollerede tilstande efter `delete_all(victim)` — (1) turcache tømt men ramme-cache varm, (2) alle caches kolde, gammel session,
+    (3) alle kolde + reel ny session — indeholder kontrol-ejerens første prompt INTET fra den slettede ejer (text og transcript, alle lag + rå event-markør);
+    egne lag er positiv kontrol."""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
     _cold()
-    t2, tr2 = _assemble(control, control.sid)
-    assert {"sum", "ret"} <= set(_present(control, t2, tr2)["text"])
-    f2 = _present(victim, t2, tr2)
-    assert f2["text"] == ["brn"] and f2["transcript"] == []        # 2. ramme-cachen holder hjernenoten efter _cold() (resuméet er ryddet)
+    _assemble(control, control.sid)
+    adc.delete_all(victim.uid)
+    _clear_turn_cache()
+    states = []
+    t, tr = _assemble(control, control.sid); states.append((t, tr))
     _cold()
-    sid2 = _new_session(control, "ny samtale efter sletning")
-    t3, tr3 = _assemble(control, sid2, "ny samtale efter sletning")
-    assert {"sum", "ret"} <= set(_present(control, t3, tr3)["text"])
-    f3 = _present(victim, t3, tr3)
-    assert f3["text"] == [] and f3["transcript"] == []           # 3. ny session: intet fra den slettede ejer
+    t, tr = _assemble(control, control.sid); states.append((t, tr))
+    _cold()
+    t, tr = _assemble(control, _new_session(control, "ny samtale efter sletning"), "ny samtale efter sletning"); states.append((t, tr))
+    for t, tr in states:
+        assert _present(victim, t, tr) == {"text": [], "transcript": [], "events_marker_in_text": False, "events_marker_in_transcript": False}
+        assert {"sum", "ret"} <= set(_present(control, t, tr)["text"])
 
 
 def test_target_new_session_after_deletion_has_no_deleted_owner_text_anywhere(two_owners):

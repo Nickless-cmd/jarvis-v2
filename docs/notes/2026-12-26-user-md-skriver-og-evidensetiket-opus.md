@@ -44,3 +44,43 @@ Population: USER.md-`preference_update`-kandidater fra `end_of_run_memory_consol
 * **H1, leksikalsk støtte (grov indikator):** for de 1.416 `explicit` applied/approved-kandidater er andelen af linjens ord (≥5 tegn) der også står i sessionens seneste brugerbesked før kandidaten målt. Af 1.361 målbare: 0 % overlap 51,0 %, <25 % 21,3 %, 25–50 % 17,4 %, ≥50 % 10,3 %. Tilfældig kontrol (samme linje mod en brugerbesked fra en anden session, 5 pr. linje): 92,7 % / 6,5 % / 0,7 % / 0,1 %. 55 kunne ikke måles (31 krypteret/ulæselig, 23 uden brugerbesked før kandidaten, 1 uden bedømmelige ord). Alle er workspace `bjorn`.
 * **Hvad det IKKE viser:** at linjerne er usupporterede. Linjen er en dansk abstraktion («Bjørn foretrækker …»), og modellen ser også assistentsvaret og værktøjskontekst; 0 % ordoverlap med *den seneste* brugerbesked kan være en parafrase, en kilde i svaret/konteksten eller en tidligere tur. Kun at ca. halvdelen ikke deler ét ord, og at den målte fordeling tydeligt adskiller sig fra tilfældig (så der er ægte, men ofte svag, kobling). Måleren kontrollerer ikke lemmatisering og betragter kun én besked.
 * **Konsekvens:** hvis Bjørn vil have et egentligt svar på «hvor mange af de 1.416 linjer har intet belæg i hans ord», skal et udtræk klassificeres manuelt; det kræver læsning af rå beskedtekst og er **ikke** dækket af dette mandat (kun aggregerede tællinger). Et billigere kontrolpunkt, hvis I vil have det: gem brugerbeskedens id/hash i kandidaten ved skrivning, så belægget kan efterprøves senere uden at læse tekst.
+
+---
+
+# Tillæg 2: manuel klassificering af 50 `explicit`-kandidater (Bjørns ja i chatten, 26/12)
+
+Stikprøve: 50 tilfældige (fast seed) blandt de 1.361 målbare `user-explicit`-kandidater (applied/approved, workspace `bjorn`). For hver læste jeg (kun i min terminal) linjen, sessionens seneste brugerbesked før kandidaten og det følgende assistentsvar. Ingen rå tekst er gemt eller står her; kun kategorier og de sidste 8 tegn af `candidate_id`.
+
+Kategorier (målt mod BRUGERENS besked i den tur):
+* **S** belagt: brugerens ord siger det eller er en direkte parafrase.
+* **P** overgeneraliseret: brugeren giver et signal (rettelse, instruks, spørgsmål), men linjen gør det til en stående regel eller tilføjer noget han ikke sagde.
+* **X** ikke belagt i brugerens besked: indholdet kommer fra assistentens svar, værktøjskontekst, en tidligere tur eller er et repo-faktum, ikke noget han sagde.
+* **U** uafklaret: «ja»/«forsæt»/paste/afkortet besked (≤330 tegn vist).
+
+| | antal | andel af 50 |
+|---|---|---|
+| S | 20 | 40 % |
+| P | 8 | 16 % |
+| X | 16 | 32 % |
+| U | 6 | 12 % |
+
+Wilson 95 %-interval for X: 20,8–45,8 % af 50 (≈ 21–46 %). Uden U (n=44): X = 36 %.
+* **S:** 31d41019, ca22d7bb, a1c5fc35, 272f3f2f, 554a88d4, 8cdea8d4, 64c1ffb9, ea8224ac, f55e2224, 616cdfd1, d2b153a7, d1de74d4, b3000e68, 474685b8, 1becf198, 2d99bb16, 542c9f09, 17feeabe, d28e223c, d5b3725a.
+* **P:** 95252e99, c679ca37, 76c5d04c, 74049234, 249c47a7, e15fb1f6, 4d551f2a, 9c0689c9.
+* **X:** 15e84888, ac8593ed, b395717b, 9a12b356, 8b832e47, ef9a5e00, 75b51a2c, 56abcba8, 5cb3e696, 052e0151, 81999d19, a73b2543, 49aa47a1, 2e6e5483, 2f9b5dd3, 59da1620.
+* **U:** 5c890307, 7487a37f, cf45b23f, ae66544c, 5efa4af0, c47aa1bd.
+
+## Hvad X-gruppen er (mønstre, ikke tekst)
+1. **Repo-/driftsfakta skrevet som brugerpræference** (fx commit-/kodepåstande, målinger, kendte fejl): 81999d19, a73b2543, 2f9b5dd3, 59da1620, 49aa47a1, 5cb3e696. Brugerbeskeden er en kommando eller «forsæt»; fakta kommer fra assistentens arbejde.
+2. **Regler tillagt Bjørn, som han ikke sagde** i den tur: 2e6e5483 («Rettelse (Bjørn)»), b395717b (tillægger ham en misforståelse), ef9a5e00 («præferer afsplættet, direkte…»), ac8593ed («Sprog: Dansk (altid)»).
+3. **Assistentens egen anbefaling eller egen vurdering** gemt som præference: 56abcba8 («anbefalet»), 75b51a2c, 8b832e47, 9a12b356, 052e0151.
+Brugerbeskeden i X-rækkerne er typisk en kommando, et spørgsmål eller en kvittering — ikke en præferenceudtalelse.
+
+## Begrænsninger (læs før tallene bruges)
+* Måler kun mod den ENE sidste brugerbesked før kandidaten. Linjen kan være belagt i en tidligere tur eller i assistentsvar Bjørn efterfølgende har accepteret; så er X for hårdt. Modsat kan S være belagt for linjens ord men være en engangsinstruks (P).
+* Én bedømmer (mig), ingen anden læser, ingen inter-rater-måling. Grænsen S/P er skønsmæssig.
+* n=50: intervallet er bredt (≈ 21–46 % X).
+* Populationen er `explicit` applied/approved i workspace `bjorn`; kun kandidater med læsbar brugerbesked kunne trækkes (55 af 1.416 faldt fra).
+
+## Konklusion
+Etiketten `explicit` er ikke en pålidelig indikator for at brugeren har sagt det: i stikprøven er ca. en tredjedel ikke belagt i hans besked og endnu en sjettedel overgeneraliseret. Det understøtter H1 (ingen kontrol af etiket mod brugerens ord) med et konkret omfang, men tallet er en stikprøve-estimat på kandidatniveau, ikke et mål for hvor meget USER.md er forkert (en X-linje kan være sand og nyttig). Anbefalede næste skridt, ikke implementeret: (a) gem brugerbeskedens id/hash i kandidaten; (b) kræv et tekstligt belæg i brugerens besked for `explicit` (eller degradér til `inferred`); (c) skriv ikke repo-fakta som USER.md-præference.

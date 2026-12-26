@@ -99,7 +99,9 @@ def test_persisted_message_lookup_drops_content_when_decryption_fails(owners):
         "core.services.chat_crypto.dekrypter_raekke",
         side_effect=RuntimeError("synthetic decrypt failure"),
     ):
-        assert get_message_content(message_id) is None
+        assert get_message_content(
+            message_id, session_id=owners[0].session_id, user_id=owners[0].user_id,
+        ) is None
 
 
 def test_persisted_event_listener_does_not_bind_foreign_message_to_session(owners, monkeypatch):

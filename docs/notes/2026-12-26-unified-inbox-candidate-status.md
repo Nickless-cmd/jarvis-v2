@@ -16,6 +16,34 @@ closure eligibility. The count was taken without running this candidate's
 planner against the live database. It is an aggregate measurement, not a
 row-level closure decision.
 
+## Source growth versus historical closure
+
+The same read-only inventory showed 168 open Nexus, 16 wake, 9 digest and 2
+worktree-decision rows created on 26 December. A separate, non-atomic read of
+the Nexus JSON store found 239 currently open Nexus SQL rows with matching
+message records: 172 records say `processed`, 67 `pending`; 149 carry
+`response_refs`. These are **diagnostic aggregates only**. The JSON state and
+SQLite row were not fenced together, and `processed` alone does not close an
+SQL row. Closing even all 172 processed Nexus rows would leave at least 419
+of the measured 591 K+L rows, still above criterion 8's threshold.
+
+Future source-side changes should emit an exact occurrence and owner/home
+receipt when a source becomes terminal, then reconcile that receipt into a
+serialized inbox transition. Nexus needs its message, response-gate and reply
+obligation fenced together; wakes need the fired wait, admitted run, terminal
+outcome and represented follow-up; digests need a chosen owner-retention rule.
+Worktree decisions need their exact decision outcome. A message type, view,
+delivery, expiry or `kraever_handling=0` is insufficient for every source.
+Do not suppress registration merely to lower the count: that would hide new
+obligations. Historical rows require their own source-specific evidence and
+must not be cleaned by a generic sweep.
+
+The isolated fixtures currently prove **zero safe closures**: they make one
+positive *eligibility proposal* for a directly bound agent result, and the
+historical 403/416-row fixtures stay in `review`. There is no serialized
+closure transition, durable receipt or crash/concurrency proof yet. The
+production count of eligible rows is unknown.
+
 ## Implemented
 
 - Expiry releases an expired gate but preserves the open item and its delivery

@@ -37,6 +37,39 @@ logger = logging.getLogger(__name__)
 _KEY_PREFIX = "session_tool_pin:"
 _MAX_NAMES = 400
 
+# B0 (26/12-2026, fase 0B, Bjørn): session-pin garanterede 0/4
+# fladeværktøjer. Routeren vælger dem i 100 % af multi-round runs, men det
+# faktiske wire-sæt post-pin var umålt — tilbud på papiret er ikke tilbud
+# på wire. `vaelg_flade` er indgangen til kataloget og garanteres derfor i
+# CHAT-scope alene. `vis_widget` garanteres bevidst IKKE: den fejler i
+# 34,8 % af produktionskald (fase 0B) og skal forstås først. Garantien
+# gælder inden for scopets katalog: `_intersect_allowed` skærer stadig mod
+# `allowed_names`, så et navn uden for det autoriserede katalog aldrig
+# slipper igennem garantien.
+CHAT_GARANTEREDE: tuple[str, ...] = ("vaelg_flade",)
+
+
+def _er_chat_scope(session_id: str) -> bool:
+    """Er sessionen i chat-scope? Self-safe: tvivl → False (ingen garanti).
+
+    To kilder, begge eksisterende: den ambient ContextVar (sættes kun få
+    steder) og det gemte session-scope (`session_tool_scope`, ét scope pr.
+    session siden 16/11-2026). Den gemte værdi er den bærende: den sættes
+    af ruten før turen bygger sit værktøjssæt og er sticky, så garantien
+    er den samme fra tur til tur og præfikset holder.
+    """
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+        if str(current_tool_scope() or "").strip().lower() == "chat":
+            return True
+    except Exception:
+        pass
+    try:
+        from core.services.session_tool_scope import _read
+        return _read(str(session_id or "")) == "chat"
+    except Exception:
+        return False
+
 
 def pin_enabled() -> bool:
     """Er låsen slået til? Fail-safe: enhver fejl → til (den nye adfærd)."""
@@ -121,7 +154,7 @@ def clear(session_id: str) -> None:
     _state_set(str(session_id or "").strip(), {})
 
 
-def _med_garanterede(navne: list[str]) -> list[str]:
+def _med_garanterede(navne: list[str], *, chat_scope: bool = False) -> list[str]:
     """Foren med de vaerktoejer der ALTID skal kunne kaldes — og sorter.
 
     `REQUIRED_LAZY_TOOL_NAMES` er listen hvis formaal er «maa altid overleve
@@ -144,7 +177,12 @@ def _med_garanterede(navne: list[str]) -> list[str]:
 
     Self-sikker: kan listerne ikke importeres, returneres navnene uaendret.
     En forening der kaster ville braekke hvert vaerktoejskald.
+
+    ``chat_scope`` (B0): i chat-scope forenes ogsaa ``CHAT_GARANTEREDE``
+    (`vaelg_flade`). Uden for chat-scope er saettet byte-identisk med foer,
+    saa Code-arrayet aendres ikke af garantien.
     """
+    chat_ekstra = set(CHAT_GARANTEREDE) if chat_scope else set()
     op_core: set[str] = set()
     try:
         from core.tools.operational_core_tools import OPERATIONAL_CORE_TOOL_NAMES
@@ -158,7 +196,7 @@ def _med_garanterede(navne: list[str]) -> list[str]:
         )
     except Exception as exc:  # en forening maa ikke braekke tool-stien
         logger.debug("session_tool_pin: kunne ikke hente de garanterede: %s", exc)
-        return sorted(set(navne) | op_core)
+        return sorted(set(navne) | op_core | chat_ekstra)
     try:
         from core.tools.copilot_tool_pruning import agent_contract_pinned
         agent = set(agent_contract_pinned())
@@ -171,16 +209,17 @@ def _med_garanterede(navne: list[str]) -> list[str]:
         | set(SAFETY_FLOOR)
         | op_core
         | agent
+        | chat_ekstra
     )
 
 
-def uleverbare_garanterede(leverbare: set[str]) -> list[str]:
+def uleverbare_garanterede(leverbare: set[str], *, chat_scope: bool = False) -> list[str]:
     """De garanterede navne som `leverbare` (katalog + prunerens egne) IKKE har.
 
     Ren funktion: det er de navne `_med_garanterede` lover, men som intet array
     bygget af det katalog kan baere. Tom liste = garantien holder fuldt ud.
     """
-    return sorted(set(_med_garanterede([])) - set(leverbare))
+    return sorted(set(_med_garanterede([], chat_scope=chat_scope)) - set(leverbare))
 
 
 def _intersect_allowed(names: list[str], allowed_set: set[str] | None) -> list[str]:
@@ -218,6 +257,7 @@ def resolve(
         if allowed_names is not None
         else None
     )
+    chat_scope = _er_chat_scope(sid) if sid else False
     picked = [str(n).strip() for n in (selected_names or []) if str(n).strip()]
     ekstra = [str(n).strip() for n in (extra_required or []) if str(n).strip()]
     if allowed_set is not None:
@@ -227,7 +267,7 @@ def resolve(
     if not sid or not pin_enabled():
         if allowed_set is None:
             return picked, "router"
-        return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "router"
+        return _intersect_allowed(_med_garanterede([*picked, *ekstra], chat_scope=chat_scope), allowed_set), "router"
 
     if not picked and not ekstra:
         if allowed_set is None:
@@ -239,11 +279,11 @@ def resolve(
                 if valid_existing:
                     if len(valid_existing) != len(existing):
                         pin(sid, valid_existing)
-                    return _intersect_allowed(_med_garanterede(valid_existing), allowed_set), "pinned"
+                    return _intersect_allowed(_med_garanterede(valid_existing, chat_scope=chat_scope), allowed_set), "pinned"
                 clear(sid)
         except Exception as exc:
             logger.debug("session_tool_pin: resolve(tom) faldt tilbage: %s", exc)
-        return _intersect_allowed(_med_garanterede([]), allowed_set), "router"
+        return _intersect_allowed(_med_garanterede([], chat_scope=chat_scope), allowed_set), "router"
 
     try:
         existing = get_pinned(sid)
@@ -259,26 +299,26 @@ def resolve(
                 if not valid_existing:
                     pin(sid, [*picked, *ekstra])
                     return (
-                        _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set),
+                        _intersect_allowed(_med_garanterede([*picked, *ekstra], chat_scope=chat_scope), allowed_set),
                         "pinned-new",
                     )
                 if dropped_forbidden or (ekstra and not set(ekstra) <= set(valid_existing)):
                     updated = pin(sid, [*valid_existing, *ekstra])
-                    return _intersect_allowed(_med_garanterede(updated), allowed_set), "pinned"
-                return _intersect_allowed(_med_garanterede(valid_existing), allowed_set), "pinned"
+                    return _intersect_allowed(_med_garanterede(updated, chat_scope=chat_scope), allowed_set), "pinned"
+                return _intersect_allowed(_med_garanterede(valid_existing, chat_scope=chat_scope), allowed_set), "pinned"
             if ekstra and not set(ekstra) <= set(existing):
-                return _med_garanterede(pin(sid, [*existing, *ekstra])), "pinned"
-            return _med_garanterede(existing), "pinned"
+                return _med_garanterede(pin(sid, [*existing, *ekstra]), chat_scope=chat_scope), "pinned"
+            return _med_garanterede(existing, chat_scope=chat_scope), "pinned"
         # FOERSTE tur i sessionen. Foreningen skal ogsaa gaelde HER: uden den
         # var de garanterede vaerktoejer fravaerende praecis paa den tur der
         # laaser saettet — og saa manglede de i hele sessionens levetid.
         # Det er samtidig aabneren, som baerer ~35 % af al cache-miss.
         pin(sid, [*picked, *ekstra])
-        return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "pinned-new"
+        return _intersect_allowed(_med_garanterede([*picked, *ekstra], chat_scope=chat_scope), allowed_set), "pinned-new"
     except Exception as exc:
         logger.debug("session_tool_pin: resolve faldt tilbage til routeren: %s", exc)
         if allowed_set is not None:
-            return _intersect_allowed(_med_garanterede([*picked, *ekstra]), allowed_set), "router"
+            return _intersect_allowed(_med_garanterede([*picked, *ekstra], chat_scope=chat_scope), allowed_set), "router"
         return picked, "router"
 
 

@@ -199,3 +199,53 @@ def test_resultatet_er_SORTERET_ellers_er_arrayet_ikke_byte_stabilt(monkeypatch)
     monkeypatch.setattr(sp, "get_pinned", lambda sid: ["zebra", "alfa", "beta"])
     navne, _ = sp.resolve("s1", ["edit_file"])
     assert navne == sorted(navne), navne
+
+
+# ── B0: vaelg_flade garanteret i chat-scope (26/12-2026, fase 0B) ──────────
+# Pin garanterede 0/4 fladevaerktoejer. vaelg_flade er katalog-indgangen og
+# garanteres i chat alene; vis_widget (34,8 % fejl i produktion) garanteres
+# bevidst ikke. Garantien gaelder inden for det autoriserede katalog.
+
+def test_b0_vaelg_flade_garanteret_i_chat_scope(state, monkeypatch):
+    monkeypatch.setattr(STP, "_er_chat_scope", lambda _sid: True)
+    allowed = {"bash", "read_file", "vaelg_flade"}
+    names, src = STP.resolve("chat1", ["bash"], allowed_names=allowed)
+    assert src == "pinned-new"
+    assert "vaelg_flade" in names
+    assert "vis_widget" not in names
+    # Genoptaget session: garantien holder, selvom routeren vaelger andet.
+    again, src2 = STP.resolve("chat1", ["calendar_create"], allowed_names=allowed)
+    assert src2 == "pinned" and "vaelg_flade" in again
+    assert again == sorted(again)
+
+
+def test_b0_ingen_garanti_uden_for_chat_scope(state, monkeypatch):
+    monkeypatch.setattr(STP, "_er_chat_scope", lambda _sid: False)
+    allowed = {"bash", "read_file", "vaelg_flade"}
+    names, _ = STP.resolve("code1", ["bash"], allowed_names=allowed)
+    # Code-arrayet aendres ikke af garantien: vaelg_flade kun hvis valgt/laast.
+    assert "vaelg_flade" not in names
+
+
+def test_b0_garantien_skaeres_mod_autoriseret_katalog(state, monkeypatch):
+    monkeypatch.setattr(STP, "_er_chat_scope", lambda _sid: True)
+    # Non-owner / katalog uden vaelg_flade: garantien maa ikke smugle den ind.
+    names, _ = STP.resolve("chat2", ["bash"], allowed_names={"bash", "read_file"})
+    assert "vaelg_flade" not in names
+
+
+def test_b0_chat_scope_laeses_fra_gemt_session_scope(state, monkeypatch):
+    store = state
+    store["session_tool_scope:chat3"] = {"scope": "chat"}
+    store["session_tool_scope:code3"] = {"scope": "code"}
+    monkeypatch.setattr("core.tools.tool_scoping.current_tool_scope", lambda: "")
+    assert STP._er_chat_scope("chat3") is True
+    assert STP._er_chat_scope("code3") is False
+    assert STP._er_chat_scope("ukendt") is False
+
+
+def test_b0_uleverbare_melder_vaelg_flade_i_chat():
+    assert "vaelg_flade" in STP.uleverbare_garanterede(set(), chat_scope=True)
+    assert "vaelg_flade" not in STP.uleverbare_garanterede(set(), chat_scope=False)
+    assert "vaelg_flade" not in STP.uleverbare_garanterede(
+        set(STP._med_garanterede([], chat_scope=True)), chat_scope=True)

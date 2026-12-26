@@ -583,10 +583,13 @@ ipcMain.handle('config:set', (_event, cfg: Partial<AppConfig>) => {
   jb.saetApiAuth(next.apiBaseUrl, next.authToken)
   runApiBaseUrl = next.apiBaseUrl
   runAuthToken = next.authToken
-  // Genstart operator-broen + lokale kanal-gateways med de nye credentials/plugins.
-  void bootstrapBridge()
-  void bootstrapLocalDiscord()
-  void bootstrapAppDispatch()
+  // Afvist/logget ud login maa ikke efterlade baggrundsklienter med gammelt token.
+  if (!next.authToken) stopBackgroundClients()
+  else {
+    void bootstrapBridge()
+    void bootstrapLocalDiscord()
+    void bootstrapAppDispatch()
+  }
   return true
 })
 
@@ -598,9 +601,7 @@ ipcMain.handle('config:clearRejectedAuth', (_event, rejected: { apiBaseUrl: stri
   if (runApiBaseUrl === rejected.apiBaseUrl && runAuthToken === rejected.authToken) {
     runAuthToken = null
   }
-  void bootstrapBridge()
-  void bootstrapLocalDiscord()
-  void bootstrapAppDispatch()
+  stopBackgroundClients()
   return true
 })
 
@@ -1220,6 +1221,8 @@ async function bootstrapBridge(): Promise<void> {
       if (r.ok) userId = String((await r.json() as { user_id?: string })?.user_id || '')
     } catch { /* serveren udleder user_id fra token-claims hvis tom */ }
     const bridgeMod = await import('./bridge.js')
+    const current = loadConfig()
+    if (current.apiBaseUrl !== cfg.apiBaseUrl || current.authToken !== cfg.authToken) return
     // ── FRA HER OG TIL `start()` MAA DER IKKE VAERE ET TAVST HUL ─────────
     //
     // Maalt paa Bjoern 8/10-2026: broen lukkede 05:58:40 med `client_stop`
@@ -1288,12 +1291,20 @@ function planlaegBootstrapGenforsoeg(): void {
 let activeLocalDiscord: { stop(): void; sendToChannel(c: string, t: string): Promise<boolean> } | null = null
 let activeAppDispatch: { stop(): void } | null = null
 
+function stopBackgroundClients(): void {
+  if (activeBridge) { try { activeBridge.stop() } catch { /* noop */ } activeBridge = null }
+  if (activeLocalDiscord) { try { activeLocalDiscord.stop() } catch { /* noop */ } activeLocalDiscord = null }
+  if (activeAppDispatch) { try { activeAppDispatch.stop() } catch { /* noop */ } activeAppDispatch = null }
+}
+
 async function bootstrapLocalDiscord(): Promise<void> {
   try {
     const cfg = loadConfig()
     if (activeLocalDiscord) { try { activeLocalDiscord.stop() } catch { /* noop */ } activeLocalDiscord = null }
-    if (!cfg.channelPlugins.length || !cfg.apiBaseUrl) return
+    if (!cfg.channelPlugins.length || !cfg.apiBaseUrl || !cfg.authToken) return
     const mod = await import('./localDiscordGateway.js')
+    const current = loadConfig()
+    if (current.apiBaseUrl !== cfg.apiBaseUrl || current.authToken !== cfg.authToken) return
     const gw = new mod.LocalDiscordGateway({
       apiBaseUrl: cfg.apiBaseUrl,
       authToken: cfg.authToken ?? undefined,
@@ -1312,8 +1323,10 @@ async function bootstrapAppDispatch(): Promise<void> {
   try {
     const cfg = loadConfig()
     if (activeAppDispatch) { try { activeAppDispatch.stop() } catch { /* noop */ } activeAppDispatch = null }
-    if (!cfg.apiBaseUrl) return
+    if (!cfg.apiBaseUrl || !cfg.authToken) return
     const mod = await import('./appDispatchWatcher.js')
+    const current = loadConfig()
+    if (current.apiBaseUrl !== cfg.apiBaseUrl || current.authToken !== cfg.authToken) return
     const w = new mod.AppDispatchWatcher({
       apiBaseUrl: cfg.apiBaseUrl,
       authToken: cfg.authToken ?? undefined,

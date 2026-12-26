@@ -11,6 +11,7 @@ import { clearPrivateComposerStorage } from '../lib/composerPrefs'
 export interface AppSettings {
   apiBaseUrl: string
   authToken: string | null
+  appId?: string
   theme: 'dark'
   defaultModel: string
   defaultThinking: 'think' | 'fast'
@@ -34,7 +35,7 @@ const DEFAULTS: Omit<AppSettings, 'apiBaseUrl' | 'authToken'> = {
 
 interface DeskBridge {
   config: {
-    get: () => Promise<{ apiBaseUrl: string; authToken: string | null }>
+    get: () => Promise<{ apiBaseUrl: string; authToken: string | null; appId?: string }>
     set: (cfg: { apiBaseUrl: string; authToken: string | null }) => Promise<boolean>
     clearRejectedAuth: (cfg: { apiBaseUrl: string; authToken: string }) => Promise<boolean>
   }
@@ -96,6 +97,7 @@ export function SettingsProvider({
       if (current?.apiBaseUrl !== rejected.apiBaseUrl ||
           current?.authToken !== rejected.authToken) return
       stopAllLiveSubscriptions()
+      void purgeLocalPastes()
       clearBrowserConfig()
       setAuth(null)
       setAuthStatus('idle')

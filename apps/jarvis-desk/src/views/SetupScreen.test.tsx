@@ -43,6 +43,16 @@ describe('SetupScreen', () => {
     expect(popup.opener).toBeNull()
   })
 
+  it('sends the native installation app ID during Google recovery', async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('jarvisDesk', { openExternal })
+    vi.mocked(googleLoginStart).mockResolvedValue({ authorize_url: 'https://accounts.example/authorize', nonce: 'nonce' })
+    render(<SetupScreen appId="installation-1" onSave={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /log ind med google/i }))
+    expect(googleLoginStart).toHaveBeenCalledWith('https://api.srvlab.dk/', 'installation-1')
+    await waitFor(() => expect(openExternal).toHaveBeenCalledWith('https://accounts.example/authorize'))
+  })
+
   it('viser Log ind med Google', () => {
     render(<SetupScreen onSave={vi.fn()} />)
     expect(screen.getByRole('button', { name: /log ind med google/i })).toBeInTheDocument()

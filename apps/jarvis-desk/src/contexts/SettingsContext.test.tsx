@@ -95,9 +95,13 @@ describe('SettingsContext', () => {
     const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
     const { result } = renderHook(() => useSettings(), { wrapper })
     await waitFor(() => expect(result.current.auth?.role).toBe('owner'))
+    const pastes = getLocalPasteStore(`${apiBaseUrl}|u1`, true)
+    const saved = await pastes.put('private paste')
+    expect(saved.durable).toBe(true)
     act(() => reportUnauthorized({ apiBaseUrl, authToken: 'test-token' }))
     await waitFor(() => expect(result.current.isConfigured).toBe(false))
     expect(readBrowserConfig().authToken).toBeNull()
+    await waitFor(async () => expect(await getLocalPasteStore(`${apiBaseUrl}|u1`, true).get(saved.paste.localId)).toBeNull())
   })
 
   it('keeps a newer PWA login when an old request reports 401', async () => {
@@ -108,11 +112,16 @@ describe('SettingsContext', () => {
     await waitFor(() => expect(result.current.authStatus).toBe('ready'))
     await act(async () => { await result.current.update({ authToken: 'new-token' }) })
     await waitFor(() => expect(result.current.authStatus).toBe('ready'))
+    const pastes = getLocalPasteStore(`${apiBaseUrl}|u1`, true)
+    const saved = await pastes.put('new session paste')
+    expect(saved.durable).toBe(true)
     act(() => reportUnauthorized({ apiBaseUrl, authToken: 'old-token' }))
     expect(result.current.settings?.authToken).toBe('new-token')
     expect(readBrowserConfig().authToken).toBe('new-token')
+    expect(await pastes.get(saved.paste.localId)).not.toBeNull()
     act(() => reportUnauthorized({ apiBaseUrl, authToken: 'new-token' }))
     await waitFor(() => expect(result.current.isConfigured).toBe(false))
+    await waitFor(async () => expect(await getLocalPasteStore(`${apiBaseUrl}|u1`, true).get(saved.paste.localId)).toBeNull())
   })
 
   it('keeps browser login when whoami is unreachable', async () => {

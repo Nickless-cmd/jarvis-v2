@@ -14,12 +14,10 @@ def test_retained_prompt_signal_hidden_for_empty_topic():
     def _proj(focus):
         return {"active": True, "retained_focus": focus, "retained_kind": "reinforced pattern"}
 
-    with patch.object(pss, "get_private_retained_memory_record", return_value=None), \
-         patch.object(pss, "recent_private_retained_memory_records", return_value=[]), \
+    with patch.object(pss, "recent_owner_retained_records", return_value=[]), \
          patch.object(pss, "build_private_retained_memory_projection", return_value=_proj("hmm")):
         assert pss._retained_memory_support_signal_instruction() is None
-    with patch.object(pss, "get_private_retained_memory_record", return_value=None), \
-         patch.object(pss, "recent_private_retained_memory_records", return_value=[]), \
+    with patch.object(pss, "recent_owner_retained_records", return_value=[]), \
          patch.object(pss, "build_private_retained_memory_projection", return_value=_proj("pfsense nøgle i .env")):
         out = pss._retained_memory_support_signal_instruction()
     assert out and "pfsense" in out

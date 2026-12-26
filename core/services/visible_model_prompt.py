@@ -15,15 +15,14 @@ from core.memory.private_retained_memory_projection import (
 )
 from core.runtime.db import (
     get_private_temporal_promotion_signal,
-    get_private_retained_memory_record,
     get_private_self_model,
     recent_private_growth_notes,
     recent_private_inner_notes,
-    recent_private_retained_memory_records,
     recent_capability_invocations,
     recent_visible_runs,
     visible_session_continuity,
 )
+from core.services.retained_owner_reader import recent_owner_retained_records
 from core.tools.workspace_capabilities import load_workspace_capabilities
 
 
@@ -251,9 +250,12 @@ def _self_model_support_signal_instruction() -> str | None:
 
 
 def _retained_memory_support_signal_instruction() -> str | None:
+    from core.identity.workspace_context import current_user_id
+
+    records = recent_owner_retained_records(str(current_user_id() or ""), limit=5)
     projection = build_private_retained_memory_projection(
-        current_record=get_private_retained_memory_record(),
-        recent_records=recent_private_retained_memory_records(limit=5),
+        current_record=records[0] if records else None,
+        recent_records=records,
     )
     if not projection.get("active"):
         return None

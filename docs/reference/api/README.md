@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23268 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23276 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -61,20 +61,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23268 functions/
 - [`core.services.24`](core.services.24.md) — `nexus_ops_task_relations` … `operator_channel`
 - [`core.services.25`](core.services.25.md) — `orb_phase` … `principal_mandate`
 - [`core.services.26`](core.services.26.md) — `priors_feedback` … `prompt_curated_index`
-- [`core.services.27`](core.services.27.md) — `prompt_dump` … `provider_self_heal`
-- [`core.services.28`](core.services.28.md) — `ptc_bridge` … `registered_tool_cards`
-- [`core.services.29`](core.services.29.md) — `regret_engine` … `routine_attachment_authority`
-- [`core.services.30`](core.services.30.md) — `routine_authorization` … `run_follow`
-- [`core.services.31`](core.services.31.md) — `run_guard` … `search_quota`
-- [`core.services.32`](core.services.32.md) — `secret_redaction` … `semantic_memory`
-- [`core.services.33`](core.services.33.md) — `semantic_vector_index` … `side_task_authority`
-- [`core.services.34`](core.services.34.md) — `side_task_inbox_adapter` … `stream_degeneration`
-- [`core.services.35`](core.services.35.md) — `stream_failure_kind` … `think_language`
-- [`core.services.36`](core.services.36.md) — `thought_action_proposal_daemon` … `turens_vaerktoejer`
-- [`core.services.37`](core.services.37.md) — `turn_changelog` … `visible_delivery_adapters`
-- [`core.services.38`](core.services.38.md) — `visible_first_pass_output` … `visible_run_recovery_coordinator`
-- [`core.services.39`](core.services.39.md) — `visible_run_recovery_dispatcher` … `visual_memory`
-- [`core.services.40`](core.services.40.md) — `voice_anchor` … `world_model_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `prompt_dump` … `provider_retry_policy`
+- [`core.services.28`](core.services.28.md) — `provider_self_heal` … `reflective_critic_tracking`
+- [`core.services.29`](core.services.29.md) — `registered_tool_cards` … `routine_action_manifest_v2`
+- [`core.services.30`](core.services.30.md) — `routine_action_prepare_v2` … `run_event_log`
+- [`core.services.31`](core.services.31.md) — `run_finding_accounting` … `scout_inbox_delivery`
+- [`core.services.32`](core.services.32.md) — `search_quality` … `selvmodel_kobling`
+- [`core.services.33`](core.services.33.md) — `semantic_indexer` … `short_ttl_cache`
+- [`core.services.34`](core.services.34.md) — `shutdown_window_daemon` … `state_file_retention`
+- [`core.services.35`](core.services.35.md) — `state_flag_store` … `theory_of_mind`
+- [`core.services.36`](core.services.36.md) — `theory_of_mind_engine` … `totp_verifier`
+- [`core.services.37`](core.services.37.md) — `truth_gate_v2` … `visible_content_phases`
+- [`core.services.38`](core.services.38.md) — `visible_delivery` … `visible_run_outcome_state`
+- [`core.services.39`](core.services.39.md) — `visible_run_presentation_invariants` … `vision_backend`
+- [`core.services.40`](core.services.40.md) — `vision_preview` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

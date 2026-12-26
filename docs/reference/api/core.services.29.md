@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/registered_tool_cards.py`
+_Owner-scoped native card evidence, bound to the session instance._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_scope` | `(session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L25) |
+| function | `_encoded` | `(card, scope)` | — | [src](../../../core/services/registered_tool_cards.py#L48) |
+| function | `remember_native` | `(tool, raw)` | — | [src](../../../core/services/registered_tool_cards.py#L55) |
+| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L95) |
+| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L105) |
+| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L127) |
+| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L146) |
+
 ## `core/services/regret_engine.py`
 _Regret Engine — systematisk tracking af fortrydelser og læring._
 
@@ -529,6 +542,14 @@ _Resonance Decay — how emotional signals persist and fade over time._
 | function | `build_resonance_decay_surface` | `()` | — | [src](../../../core/services/resonance_decay.py#L410) |
 | function | `_emit_decay_event` | `(signal_id, half_life)` | — | [src](../../../core/services/resonance_decay.py#L419) |
 
+## `core/services/retained_owner_reader.py`
+_Read retained-memory support only when its run has one proven owner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_has_columns` | `(conn, table, required)` | — | [src](../../../core/services/retained_owner_reader.py#L10) |
+| function | `recent_owner_retained_records` | `(user_id, *, limit=…)` | Return this owner's newest retained records, excluding uncertain rows. | [src](../../../core/services/retained_owner_reader.py#L15) |
+
 ## `core/services/retention.py`
 _Retention-sweep — bremser ubegrænset vækst på høj-volumen tabeller._
 
@@ -640,23 +661,4 @@ _Experimental immutable action manifests; deliberately not wired to dispatch._
 | function | `_mac` | `(key, action_id, values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L98) |
 | function | `issue` | `(conn, *, key, **values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L104) |
 | function | `verify` | `(conn, action_id, *, key, **values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L122) |
-
-## `core/services/routine_action_prepare_v2.py`
-_Unwired server producer for a source-bound routine archive intention._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `prepare_archive` | `(routine_id)` | — | [src](../../../core/services/routine_action_prepare_v2.py#L20) |
-
-## `core/services/routine_attachment_authority.py`
-_Attachment authority derived from a fenced background routine run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_claim` | `(conn, run_id, holder, generation)` | — | [src](../../../core/services/routine_attachment_authority.py#L10) |
-| function | `ensure_claimed_session` | `(run_id, holder, generation, title)` | Stamp only a newly created session using the owner from a live claim. | [src](../../../core/services/routine_attachment_authority.py#L24) |
-| function | `bind` | `(run_id, holder, generation, session_id)` | — | [src](../../../core/services/routine_attachment_authority.py#L54) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/routine_attachment_authority.py#L58) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/routine_attachment_authority.py#L62) |
-| function | `principal` | `()` | None means no routine binding; empty means a rejected routine binding. | [src](../../../core/services/routine_attachment_authority.py#L67) |
 

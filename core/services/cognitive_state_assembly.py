@@ -81,7 +81,24 @@ _CACHE_INVALIDATION_SNAPSHOT: dict[str, object] = {}
 
 
 def _cognitive_cache_key(mode_key: str) -> str:
-    return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+
+    user_id = str(current_user_id() or "").strip()
+    workspace = str(current_workspace_name() or "").strip()
+    if user_id and workspace:
+        from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+        epoch = owner_prompt_cache_epoch(user_id)
+        if epoch is None:
+            from uuid import uuid4
+            return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:unavailable:{uuid4().hex}"
+        # A digest keeps principal identifiers out of the shared-cache key
+        # while making old mode-only entries unreachable from user prompts.
+        import hashlib
+
+        scope = hashlib.sha256(f"{user_id}\0{workspace}".encode()).hexdigest()[:32]
+        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}:epoch:{epoch}"
+    return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"  # autonomous legacy scope
 
 
 def _cache_ttl_seconds() -> float:
@@ -157,7 +174,7 @@ def _is_cache_valid(cache_key: str) -> bool:
     return entry is not None
 
 
-def _get_cached_state(cache_key: str) -> str | None:
+def _get_cached_state(cache_key: str, *, full_key: str | None = None) -> str | None:
     """Return cached cognitive state string if valid, None otherwise.
 
     Now reads from shared_cache (SQLite-backed, cross-worker shared).
@@ -168,7 +185,7 @@ def _get_cached_state(cache_key: str) -> str | None:
     if not _cache_enabled():
         return None
     from core.services import shared_cache as _sc
-    full_key = _cognitive_cache_key(cache_key)
+    full_key = full_key or _cognitive_cache_key(cache_key)
     entry = _sc.get(full_key)
     if not entry:
         return None
@@ -203,17 +220,23 @@ def _get_cached_state(cache_key: str) -> str | None:
     # oftere end TTL'en, så stabil tilstand kan blive varm uden en periodisk,
     # dyr rebuild. `cached_at` bevares som indholdets reelle alder; kun cache-
     # TTL'en flyttes. Ændrer snapshotten sig, returnerede vi allerede None.
+    if _cognitive_cache_key(cache_key) != full_key:
+        return None  # Invalidation raced with the cache lookup.
     _sc.set(full_key, entry, ttl_seconds=_cache_ttl_seconds())
     text = str(entry.get("text") or "")
     logger.debug("cognitive_state_cache: HIT for %s", cache_key)
     return text
 
 
-def _set_cached_state(cache_key: str, text: str, sources: list[str]) -> None:
+def _set_cached_state(
+    cache_key: str, text: str, sources: list[str], *, full_key: str | None = None,
+) -> None:
     """Store assembled cognitive state in shared_cache (cross-worker)."""
     global _CACHE_INVALIDATION_SNAPSHOT
     if not _cache_enabled():
         return
+    if full_key is not None and _cognitive_cache_key(cache_key) != full_key:
+        return  # A build started before invalidation cannot warm the new epoch.
 
     # Frisk snapshot ved WRITE-tid: det er den tilstand cachen repræsenterer.
     # Hit-path'en (_get_cached_state) sammenligner mod en frisk snapshot → ægte
@@ -225,7 +248,7 @@ def _set_cached_state(cache_key: str, text: str, sources: list[str]) -> None:
     from core.services import shared_cache as _sc
     ttl = _cache_ttl_seconds()
     _sc.set(
-        _cognitive_cache_key(cache_key),
+        full_key or _cognitive_cache_key(cache_key),
         {
             "text": text,
             "sources": sources,
@@ -326,6 +349,13 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     """
     global _LAST_COGNITIVE_INJECTION, _LAST_COGNITIVE_INJECTION_AT
 
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+    if visible_prompt_assembly_active():
+        from core.identity.workspace_context import current_user_id, current_workspace_name
+
+        if not current_user_id() or not current_workspace_name():
+            return None  # Unknown caller cannot consume the autonomous legacy cache.
+
     # A/B toggle — can be disabled at runtime without restart
     try:
         from core.runtime.settings import load_settings
@@ -337,7 +367,8 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
 
     # --- Option 2: Cache lookup (springes over ved force = heartbeat-warmer) ---
     cache_key = "visible_compact" if compact else "visible_full"
-    cached = None if force else _get_cached_state(cache_key)
+    build_cache_key = _cognitive_cache_key(cache_key)
+    cached = None if force else _get_cached_state(cache_key, full_key=build_cache_key)
     if cached is not None:
         # Update MC transparency to reflect cache hit
         _LAST_COGNITIVE_INJECTION = {
@@ -1039,8 +1070,7 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     _LAST_COGNITIVE_INJECTION_AT = _LAST_COGNITIVE_INJECTION["assembled_at"]
 
     # Option 2: Cache the assembled state for reuse within TTL window
-    cache_key = "visible_compact" if compact else "visible_full"
-    _set_cached_state(cache_key, result, sources_used)
+    _set_cached_state(cache_key, result, sources_used, full_key=build_cache_key)
 
     # LivingNeuron HUB 2: [COGNITIVE STATE]-prompt-tragten (importerer 53 moduler) — ét egress-frit
     # observe gør hele tragtens bidrag synligt (kun kilde-tælling, aldrig prompt-teksten).

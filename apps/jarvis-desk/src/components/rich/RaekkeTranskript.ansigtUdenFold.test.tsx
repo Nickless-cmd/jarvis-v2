@@ -122,10 +122,10 @@ describe('fase 1 — før svaret begynder', () => {
     expect(runderEfterFold(container)).toHaveLength(0)
   })
 
-  it('serverens arbejdstrin bliver inde i den aktive runde, ikke uden for folden', () => {
+  it('serverens arbejdstrin bliver inde i den aktive runde, ikke uden for folden', async () => {
     const { container } = vis({ blocks: [kald('bash', 'b1', 'running')], streaming: true, workingStep: 'Læser app.ts' })
 
-    expect(container.textContent).toContain('Læser app.ts')
+    await waitFor(() => expect(container.textContent).toContain('Læser app.ts'))
     expect(runderEfterFold(container)).toHaveLength(0)
   })
 })

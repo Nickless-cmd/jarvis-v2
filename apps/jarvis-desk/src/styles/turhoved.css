@@ -159,6 +159,11 @@
 .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
 .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
 
+/* Titlens shimmer venter på den samme synlige tekstcursor. */
+.rv-titelCrossfade.shimmer:has(.rv-titelCrossfadeTekst[data-titel-pacing]) { animation-play-state: paused; }
+.shimmer .rv-titelGlidInd[data-titel-pacing] { animation-play-state: paused; }
+.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-pacing] { animation-play-state: running, paused; }
+
 @media (prefers-reduced-motion: reduce) {
   .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }
   .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlidInd { animation: none; }

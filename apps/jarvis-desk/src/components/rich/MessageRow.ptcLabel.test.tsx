@@ -11,7 +11,7 @@ for(const presentation of ['chat','code'] as const)describe(`${presentation} PTC
   const {container,rerender}=render(view([answer,batch(1,'{"description":"Undersøger')]))
   const line=container.querySelector('.rv-arbejdsrunde')!
   const button=line.querySelector('.rv-arbejdsknap') as HTMLElement
-  expect(button).toHaveTextContent('Kører code')
+  await waitFor(()=>expect(button).toHaveTextContent('Kører code'))
   expect(button).not.toHaveTextContent('Undersøger')
   fireEvent.click(button)
   rerender(view([answer,batch(1,'{"description":"Undersøger leverancer","code":"')]))
@@ -25,12 +25,12 @@ for(const presentation of ['chat','code'] as const)describe(`${presentation} PTC
   await waitFor(()=>expect(button).toHaveTextContent('Kontrollerede leverancerne'))
   await waitFor(()=>expect(line).toHaveTextContent('1 fejlede'))
  })
- it('keeps the semantic summary on reload, and renders descriptions as text',()=>{
+ it('keeps the semantic summary on reload, and renders descriptions as text',async()=>{
   const done=render(view(JSON.parse(JSON.stringify([answer,batch(2,'{"description":"Gammel aktiv tekst"}','done')])),false))
   expect(done.container.querySelector('.rv-arbejdsknap')).toHaveTextContent('Kontrollerede leverancerne')
   done.unmount()
   const live=render(view([answer,batch(1,JSON.stringify({description:'<img src=x onerror=alert(1)>'}))]))
-  expect(live.container.querySelector('.rv-arbejdsknap')).toHaveTextContent('<img src=x onerror=alert(1)>')
+  await waitFor(()=>expect(live.container.querySelector('.rv-arbejdsknap')).toHaveTextContent('<img src=x onerror=alert(1)>'))
   expect(live.container.querySelector('.rv-arbejdsknap img')).toBeNull()
  })
 })

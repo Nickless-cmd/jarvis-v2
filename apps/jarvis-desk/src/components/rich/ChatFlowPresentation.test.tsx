@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -279,7 +279,7 @@ describe('ChatFlowPresentation — turhovedet fra første ord', () => {
   // skal turhoved vises hele tiden før de første ord») satte hovedet først,
   // men dengang var der ingen rundelinje at give scenen til. Resultatet var
   // en død etiket over en puls der sagde præcis det samme.
-  it('viser rundelinjen med det samme turen kører — hovedet står over den', () => {
+  it('viser rundelinjen med det samme turen kører — hovedet står over den', async () => {
     // VENDT 18/11-2026: hovedet venter ikke længere. Det står fra første
     // frame og bærer «Tænker», mens rundelinjen bærer det samme ord som
     // status. To linjer, to opgaver — men ingen af dem ankommer senere.
@@ -288,7 +288,7 @@ describe('ChatFlowPresentation — turhovedet fra første ord', () => {
     expect(hoved).not.toBeNull()
     expect(hoved).toHaveTextContent('Tænker')
     const runde = screen.getByTestId('chat-flow-round-line')
-    expect(runde).toHaveTextContent('Tænker')
+    await waitFor(() => expect(runde).toHaveTextContent('Tænker'))
   })
 
   it('holder skillelinjen slukket gennem hele chat-streamen', () => {

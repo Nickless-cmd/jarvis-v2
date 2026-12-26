@@ -1099,6 +1099,11 @@
   will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
 }
 .raekkevisning .shimmer-i::before { content: attr(data-t); }
+/* Lyskopien er altid samme præfiks som titlen. Sweepet står stille mens
+   præfikset vokser og fortsætter først, når titlens pace er færdig. */
+.raekkevisning .rv-arbejdsindhold.shimmer:has(.rv-titelCrossfadeTekst[data-titel-pacing]),
+.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-v,
+.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-i { animation-play-state: paused; }
 @keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
 @keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
 

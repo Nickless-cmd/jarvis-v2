@@ -317,11 +317,12 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep, udenIndgang: udenIndgangProp = false,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep, paceRateRef, udenIndgang: udenIndgangProp = false,
 }: {
   /** Afløser den ventende linje: står på samme plads med samme udseende, så den skal ikke glide ind igen. */
   udenIndgang?: boolean
   workingStep?: string | null
+  paceRateRef?: { current: number }
   elementer: ArbejdsElement[]
   streaming: boolean
   hale?: boolean
@@ -489,7 +490,7 @@ const aktivRunde = aktivSidste && !codeClosing
           </span>
         )}
         <span className={`rv-arbejdsindhold${aktivRunde ? (gpuShimmer ? ' shimmer shimmer-gpu' : ' shimmer') : ''}`}>
-          <TitelCrossfade tekst={beskrivelse || (aktivRunde ? 'Tænker' : 'Tænkte')} aktiv={aktivRunde} variant={laesTitelVariant()} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
+          <TitelCrossfade tekst={beskrivelse || (aktivRunde ? 'Tænker' : 'Tænkte')} aktiv={aktivRunde} pace={aktivRunde} paceRateRef={paceRateRef} variant={laesTitelVariant()} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {!overdraget && typeof frozenSeconds.current === 'number'
             ? <span className="rv-rundeur"><RullendeUr sek={frozenSeconds.current!} /></span>
@@ -515,11 +516,12 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
   && a.turSekunder === b.turSekunder
   && a.workingStep === b.workingStep && a.udenIndgang === b.udenIndgang
+  && a.paceRateRef === b.paceRateRef
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false, paceRateRef }: {
   /** Må en ventende aktiv linje stå efter en afsluttet syntese, mens modellen skriver næste kald? */
   ventLinje?: boolean
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
@@ -540,6 +542,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
   /** Working steppet hoerer til den linje der ER aktiv — ogsaa naar den ligger
    *  her og ikke i den ydre linje. */
   workingStep?: string | null
+  paceRateRef?: { current: number }
   turSekunder?: number | null
 }) {
   const labels = { ...etiketterFraBlokke(blocks), ...rundeEtiketter }
@@ -584,11 +587,12 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
       elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
       turSekunder={erAktiv ? turSekunder : undefined}
       workingStep={erAktiv ? workingStep : undefined}
+      paceRateRef={erAktiv ? paceRateRef : undefined}
       udenIndgang={erAktiv && afloeserVenter}
       config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
   })}
   {visVenter ? <Arbejdsrunde key="venter" elementer={VENTENDE_ELEMENTER} streaming={streaming} hale={hale} sidste
-    turSekunder={turSekunder} config={config} beskedId={beskedId} /> : null}</>
+    turSekunder={turSekunder} paceRateRef={paceRateRef} config={config} beskedId={beskedId} /> : null}</>
 }
 
 /** Den ventende linje er en tom tænke-blok: samme visning som turens første «Tænker». */

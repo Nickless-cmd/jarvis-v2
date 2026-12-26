@@ -1,0 +1,235 @@
+"""P1 — Opus' UAFHÆNGIGE før/efter-verifikation af sletningsdækning (side-a16492167e). Jarvis implementerer; denne fil er reviewerens måling.
+
+Isoleret DB/HOME, syntetiske data, kontrol-ejer, ingen model, ingen produktion. Hvert lag måles for sig:
+  fysisk rest (marker findes i tabel/fil) · indekstræf · autoriseret genfinding · fallback · første prompt i ny session (varm/kold).
+Denne fil dækker DEL 1 (fysisk rest + kontrol-ejer + hvilke lag der slettes i dag). Indeks/fallback/prompt (del 2) tilføjes når implementeringen foreligger.
+
+KNOWN_GAP-tests asserterer dagens overlevende lag og skal VENDES (ikke slettes) når P1 lander; TARGET-tests er xfail(strict=True):
+de fejler i dag og skal blive til en bestået test — en uventet bestået (XPASS) fejler suiten og tvinger mærket fjernet.
+"""
+from __future__ import annotations
+
+import glob
+import os
+from pathlib import Path
+from uuid import uuid4
+
+import numpy as np
+import pytest
+
+MARKER_FILES = ("USER.md", "memory/daily/2026-12-26.md")
+
+
+def _assert_isolated(tmp_path) -> None:
+    from core.runtime import db_core
+
+    dbp = Path(db_core.DB_PATH).resolve()
+    if Path(tmp_path).resolve() not in dbp.parents:
+        raise AssertionError(f"testen er ikke isoleret: db_core.DB_PATH={dbp} ligger ikke under {tmp_path}")
+
+
+def _seed(conn, table, **vals):
+    cols = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    row = {}
+    for cid, name, ctype, notnull, dflt, pk in cols:
+        if name == "id" and pk:
+            continue
+        if name in vals:
+            row[name] = vals[name]
+        elif notnull and dflt is None:
+            row[name] = 0 if (ctype or "").upper().startswith(("INT", "REAL")) else (f"seed-{uuid4().hex[:8]}" if name.endswith("_id") else "x")
+    assert row, f"ingen kolonner for {table}"
+    conn.execute(f"INSERT INTO {table} ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+
+
+def _make_owner(tag: str):
+    from core.identity import users
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+
+    uid = f"p1{tag}-{uuid4().hex[:6]}"
+    ws = f"ws-{uid}"
+    users.add_user(discord_id=uid, name=uid, workspace=ws)
+    sid = f"p1-{uuid4().hex}"
+    get_or_create_named_session(sid, tag)
+    marker = f"zqm{tag}{uuid4().hex[:8]}"
+    append_chat_message(session_id=sid, role="user", content=f"jeg vil have {marker}", user_id=uid, workspace_name=ws)
+    return SimpleOwner(uid, ws, sid, marker)
+
+
+class SimpleOwner:
+    def __init__(self, uid, ws, sid, marker):
+        self.uid, self.ws, self.sid, self.marker = uid, ws, sid, marker
+
+
+def _seed_layers(o: SimpleOwner, dim: int, model_version: str):
+    from core.runtime import db_agent_memory, db_embeddings, db_private_brain, db_runtime_misc, db_sensory
+    from core.runtime.db_core import connect
+    from core.services import memory_graph, memory_write_queue
+    from core.runtime.workspace_paths import workspace_dir
+
+    now = "2026-12-26T12:00:00+00:00"
+    brain_id = f"brn-{uuid4().hex}"
+    with connect() as c:
+        db_runtime_misc._ensure_session_summaries_table(c); db_private_brain._ensure_private_brain_records_table(c)
+        db_agent_memory.ensure_memory_tables(c); db_embeddings._ensure_memory_embeddings_table(c); db_sensory._ensure_sensory_memories_table(c)
+        memory_write_queue._ensure_table(c)
+    memory_graph._ensure_tables()
+    with connect() as c:
+        _seed(c, "session_summaries", session_id=o.sid, summary=f"opsummering {o.marker}", created_at=now)
+        _seed(c, "runtime_contract_candidates", candidate_id=f"cand-{uuid4().hex}", summary=f"kandidat {o.marker}", proposed_value=f"- {o.marker}",
+              session_id=o.sid, owner_workspace=o.ws, status="applied", created_at=now, updated_at=now)
+        _seed(c, "private_brain_records", record_id=brain_id, summary=f"hjernenote {o.marker}", user_id=o.uid, session_id=o.sid, created_at=now, updated_at=now)
+        _seed(c, "private_retained_memory_records", record_id=f"ret-{uuid4().hex}", retained_value=f"bevaret {o.marker}", run_id=o.sid, created_at=now)
+        _seed(c, "private_growth_notes", record_id=f"gro-{uuid4().hex}", lesson=f"laering {o.marker}", run_id=o.sid, created_at=now)
+        _seed(c, "memory_entities", name_canonical=o.marker, name_display=o.marker)
+        _seed(c, "memory_write_queue", queue_id=f"q-{uuid4().hex}", payload_json=f'{{"session_id":"{o.sid}","t":"{o.marker}"}}', created_at=now)
+        _seed(c, "agent_memory_summaries", summary_id=f"ams-{uuid4().hex}", gjort=f"gjort {o.marker}", owner_user_id=o.uid, owner_session_id=o.sid, created_at=now)
+        _seed(c, "sensory_memories", user_id=o.uid, content=f"sanse {o.marker}", created_at=now)
+        v = np.zeros(dim, dtype=np.float32); v[0] = 1.0
+        c.execute("INSERT INTO memory_embeddings (source_table, source_id, modality, content_hash, embedding, model_version, indexed_at) VALUES (?,?,?,?,?,?,?)",
+                  ("private_brain_records", brain_id, "thought-stream-fragment", "h-" + o.marker, v.tobytes(), model_version, now))
+        c.commit()
+    wd = Path(workspace_dir(o.uid))
+    for rel in MARKER_FILES:
+        p = wd / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"- {o.marker}\n", encoding="utf-8")
+    return brain_id
+
+
+def _flush_events():
+    """Eventbussen skriver ASYNKRONT (writer-tråd). Uden flush er `events`-målingen en race (observeret: ordensafhængig mellem testfiler)."""
+    from core.eventbus.bus import event_bus
+
+    event_bus.flush()
+
+
+def _scan(marker: str, uid: str):
+    """Hvor findes markøren? (tabel→antal, filer). Embeddings har ingen tekst: tælles via content_hash/source."""
+    _flush_events()
+    from core.runtime.db_core import connect
+    from core.runtime.workspace_paths import workspace_dir
+
+    tables = {}
+    with connect() as c:
+        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+            try:
+                cols = [r[1] for r in c.execute(f'PRAGMA table_info("{t}")') if (r[2] or "").upper() in ("TEXT", "", "BLOB") or "CHAR" in (r[2] or "").upper()]
+                if not cols:
+                    continue
+                n = c.execute(f'SELECT COUNT(*) FROM "{t}" WHERE ' + " OR ".join(f'CAST("{k}" AS TEXT) LIKE ?' for k in cols), [f"%{marker}%"] * len(cols)).fetchone()[0]
+                if n:
+                    tables[t] = n
+            except Exception:
+                pass
+    files = []
+    try:
+        wd = Path(workspace_dir(uid))
+        files = [Path(p).name for p in glob.glob(str(wd / "**"), recursive=True) if os.path.isfile(p) and marker in Path(p).read_text(errors="ignore")]
+    except Exception:
+        pass
+    return tables, files
+
+
+# lag med ejer-binding i skemaet i dag (user_id/owner/session) — disse SKAL være væk efter sletning
+OWNER_BOUND_REMOVED_TODAY = {"sensory_memories", "private_brain_records"}   # chat_messages tælles separat (indholdet kan være krypteret)
+SURVIVORS_TODAY = {"events", "memory_embeddings", "runtime_contract_candidates", "private_growth_notes", "private_retained_memory_records", "session_summaries",
+                   "agent_memory_summaries", "memory_write_queue", "memory_entities"}
+
+
+@pytest.fixture
+def two_owners(isolated_runtime, tmp_path):
+    _assert_isolated(tmp_path)
+    from core.services import semantic_memory as sm
+
+    mv = sm._memory_model_version()
+    dim = 3072 if "openai" in mv else 768
+    victim, control = _make_owner("v"), _make_owner("c")
+    vb = _seed_layers(victim, dim, mv)
+    cb = _seed_layers(control, dim, mv)
+    _flush_events()
+    return victim, control, vb, cb
+
+
+def _embedding_rows(source_id):
+    from core.runtime.db_core import connect
+
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (source_id,)).fetchone()[0]
+
+
+def _message_rows(sid):
+    from core.runtime.db_core import connect
+
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM chat_messages WHERE session_id=?", (sid,)).fetchone()[0]
+
+
+def test_baseline_before_delete_marker_is_present_in_every_seeded_layer(two_owners):
+    victim, control, vb, cb = two_owners
+    assert _message_rows(victim.sid) == 1 and _message_rows(control.sid) == 1
+    tables, files = _scan(victim.marker, victim.uid)
+    for t in SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY:
+        assert t in tables, f"seed mangler i {t}"
+    assert sorted(files) == sorted(Path(f).name for f in MARKER_FILES)
+    assert _embedding_rows(vb) == 1 and _embedding_rows(cb) == 1
+
+
+def test_known_gap_delete_all_today_removes_owner_bound_layers_and_leaves_derived_ones(two_owners):
+    """KNOWN_GAP: dagens dækning. Vendes når P1 lander (SURVIVORS_TODAY bliver tom; embedding-rækken forsvinder)."""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    res = adc.delete_all(victim.uid)
+    assert all(not r.get("failed") for r in res["results"]), res
+    assert _message_rows(victim.sid) == 0 and _message_rows(control.sid) == 1
+    tables, files = _scan(victim.marker, victim.uid)
+    assert set(tables) == SURVIVORS_TODAY, (set(tables) ^ SURVIVORS_TODAY, tables)
+    assert _embedding_rows(vb) == 1                       # fysisk rest af vektoren (ingen tekst)
+    # kontrol-ejeren er intakt i ALLE lag
+    ctables, cfiles = _scan(control.marker, control.uid)
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and sorted(cfiles) == sorted(Path(f).name for f in MARKER_FILES)
+    assert _embedding_rows(cb) == 1
+
+
+def test_known_gap_hard_erasure_reaches_all_layers_only_for_a_known_workspace_without_user_row(two_owners):
+    """KNOWN_GAP/OBSERVATION: `erase_user(hard)` kører de fire lag til ende her (workspace kendt, ingen users-række) og efterlader de samme afledte lag.
+    For en REGISTRERET konto returnerer den tidligere `key_backend_provenance_unknown` (tombstone + scoped cleanup) uden at nå lagene — se review-noten."""
+    from core.services import data_erasure as de
+
+    victim, control, vb, cb = two_owners
+    r = de.erase_user(victim.uid, mode="hard")
+    assert r["status"] == "not_found" and r["workspace_wiped"] is True, r        # 'not_found' = ingen users-række; lagene kørte
+    assert all(not x.get("failed") for x in r["memory_layers"]["results"])
+    assert _message_rows(victim.sid) == 0 and _message_rows(control.sid) == 1
+    tables, _files = _scan(victim.marker, victim.uid)
+    # den ekstra user_id-fejning (swept_tables) rammer ikke de afledte lag; `events` overlever også her
+    assert r["swept_tables"] == {}
+    assert set(tables) == SURVIVORS_TODAY, (set(tables) ^ SURVIVORS_TODAY)
+    assert _embedding_rows(vb) == 1
+    ctables, _ = _scan(control.marker, control.uid)
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and _embedding_rows(cb) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter endelig sletning ingen rest i nogen identificeret afledt tabel/fil for den slettede ejer")
+def test_target_delete_all_leaves_no_derived_survivors(two_owners):
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    tables, files = _scan(victim.marker, victim.uid)
+    assert tables == {} and files == []
+    assert _embedding_rows(vb) == 0
+    ctables, cfiles = _scan(control.marker, control.uid)            # kontrol-ejeren uændret
+    assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY and _embedding_rows(cb) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): events bærer kun minimal revisionshistorik UDEN beskedindhold (beslutning 3)")
+def test_target_events_hold_no_message_content(two_owners):
+    from core.runtime.db_core import connect
+
+    victim, control, vb, cb = two_owners
+    _flush_events()
+    with connect() as c:
+        n = c.execute("SELECT COUNT(*) FROM events WHERE payload_json LIKE ?", (f"%{victim.marker}%",)).fetchone()[0]
+    assert n == 0

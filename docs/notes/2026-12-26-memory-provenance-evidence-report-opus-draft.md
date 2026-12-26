@@ -100,3 +100,41 @@ exactly one `render_failed` observation (`via sen`), one notice message, no seco
 ## 10. Not claimed
 
 No claim that any preference was actually *wrong*, or that behaviour changed because of a stored item. The findings concern what the stores can and cannot tell apart.
+
+## Appendix A — H2 grounding, reproducible (read-only, answers nxm_0eac786695604de48a38)
+
+Code path (not `remember_this`): `core/services/end_of_run_memory_consolidation.py` (`consolidate_run_memory`, `_normalize_evidence`, `_EVIDENCE_CLASSES`, `_persist_memory_candidates`)
+→ `core/identity/candidate_workflow.py::auto_apply_safe_user_md_candidates` (called at `end_of_run_memory_consolidation.py:136` and from `visible_runs_cognitive.py:594`). The class written to the candidate is the model's own
+evidence word mapped 1:1 (`explicit→explicit_user_statement`, `confirmed→explicit_assistant_confirmation`, `inferred→runtime_inference`).
+
+All queries run with `sqlite3 "file:$HOME/.jarvis-v2/state/jarvis.db?mode=ro"`.
+
+```sql
+-- A1. What reaches USER.md, by class and status
+SELECT evidence_class, status, COUNT(*) FROM runtime_contract_candidates
+WHERE target_file LIKE '%USER%' GROUP BY 1,2;
+-- 26/12: explicit_user_statement/applied 1393, /approved 37; runtime_inference/proposed 86; explicit_assistant_confirmation/proposed 25.
+
+-- A2. Applied "explicit" rows whose session has no user message in the 30 min before the candidate
+WITH c AS (SELECT candidate_id, session_id, created_at FROM runtime_contract_candidates
+           WHERE target_file LIKE '%USER%' AND status='applied' AND evidence_class='explicit_user_statement')
+SELECT COUNT(*) total,
+  SUM(EXISTS(SELECT 1 FROM chat_messages m WHERE m.session_id=c.session_id AND m.role='user'
+     AND m.created_at<=c.created_at AND m.created_at>=strftime('%Y-%m-%dT%H:%M:%S',c.created_at,'-30 minutes')
+     AND (m.content LIKE '[Test af%' OR m.content LIKE '[Opus%' OR m.content LIKE '[test%'))) AS after_test_prompt,
+  SUM(NOT EXISTS(SELECT 1 FROM chat_messages m WHERE m.session_id=c.session_id AND m.role='user'
+     AND m.created_at<=c.created_at AND m.created_at>=strftime('%Y-%m-%dT%H:%M:%S',c.created_at,'-30 minutes'))) AS no_user_msg_30min,
+  SUM((SELECT COUNT(*) FROM chat_messages m WHERE m.session_id=c.session_id)=0) AS session_without_messages
+FROM c;
+-- 26/12: 1393 | 2 | 25 | 17
+```
+
+Classification the report uses (as GPT asked), with what the data supports:
+
+| Category | Definition used | Count | Basis |
+|---|---|---|---|
+| **Test origin** | the preceding user message in the same session is a test-driver prompt (`[Test af …]`) | **2** (both presentation-related, 24/12: «Flader via værktøj, ikke håndskrift», «Flade-levering») | A2 column 2; session messages `chat-35c16a20…`, `chat-9f26d357…` |
+| **Single explicit user wish** | a user message exists in the 30 min before and the content is a plain request | **not separable by SQL** — requires reading each message; no message id is stored | needs [Jarvis]/manual sample |
+| **Model-invented preference** | class says «explicit» but no supporting user message | **25 (no user message in 30 min), of which 17 have no stored messages at all (unverifiable, not necessarily false)** | A2 columns 3–4 |
+
+Open for the joint report: a sample audit of ~50 of the 1,393 (user message vs. candidate text) to estimate the single-wish vs. invented split; no model call needed.

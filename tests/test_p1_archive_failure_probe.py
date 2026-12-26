@@ -5,6 +5,7 @@ import importlib.util
 import asyncio
 import sys
 from pathlib import Path
+import pytest
 
 
 def _helpers():
@@ -130,3 +131,31 @@ def test_verified_empty_layer_needs_no_undo_key(two_owners, monkeypatch):
     result = adc.delete_layer(empty_owner.uid, "senses")
     assert result["deleted"] == 0
     assert result.get("failed") in (0, None)
+
+
+@pytest.mark.parametrize("layer", ["identity", "all"])
+def test_unreadable_daily_file_stops_identity_before_loss(two_owners, monkeypatch, layer):
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, workspace_crypto
+    victim, control, *_ = two_owners
+    daily = Path(workspace_dir(victim.uid)) / "memory" / "daily" / "2026-12-26.md"
+    control_daily = Path(workspace_dir(control.uid)) / "memory" / "daily" / "2026-12-26.md"
+    before = daily.read_bytes()
+    control_before = control_daily.read_bytes()
+    before_counts, control_counts = _counts(victim), _counts(control)
+    real_read = workspace_crypto.read_text_for_path
+
+    def fail_daily(path):
+        if Path(path) == daily:
+            raise OSError("synthetic daily read failure")
+        return real_read(path)
+
+    monkeypatch.setattr(workspace_crypto, "read_text_for_path", fail_daily)
+    stopped = _stopped(lambda: adc.delete_all(victim.uid) if layer == "all"
+                       else adc.delete_layer(victim.uid, "identity"))
+    remaining = daily.read_bytes() if daily.exists() else None
+    assert stopped, f"{layer} continued despite daily read failure; daily remains={remaining is not None}"
+    assert remaining == before
+    assert control_daily.read_bytes() == control_before
+    assert _counts(victim) == before_counts
+    assert _counts(control) == control_counts

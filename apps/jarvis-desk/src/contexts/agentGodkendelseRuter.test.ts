@@ -39,8 +39,8 @@ describe('agent-godkendelser i StreamContext', () => {
   })
 
   it('bærer agent-kortets digest og session med i afgørelsen', () => {
-    expect(stream).toContain('post.digest')
-    expect(stream).toContain('post.sessionId')
+    expect(stream).toContain('agentPost.digest')
+    expect(stream).toContain('agentPost.sessionId')
   })
 
   it('kender kun to slags — og fraværende kind betyder tool', () => {

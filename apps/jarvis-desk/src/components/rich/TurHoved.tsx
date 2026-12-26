@@ -32,6 +32,7 @@ import {
   type VisuelTransition,
 } from '../../lib/visuelTransition'
 import { HURTIG_OPDATERING_MS, klassificerTitelSkift, type TitelSkift } from '../../lib/titelSkift'
+import { PACE_GULV } from '../../lib/paceRate'
 import { RullendeTid } from './RullendeTid'
 import '../../styles/turhoved.css'
 
@@ -56,6 +57,9 @@ export interface TitelCrossfadeProps {
   variant?: 'original' | 'organisk' | 'glid'
   /** Kun `glid`: et lysbånd af selve teksten glider hen over titlen på compositoren (`.shimmer-v`/`.shimmer-i` i raekkevisning.css). Kopien er `data-t` + `::before`, så `textContent` er uændret. */
   shimmer?: boolean
+  /** Kun den aktive rundelinjes tekst paces. */
+  pace?: boolean
+  paceRateRef?: { current: number }
 }
 
 /** Skift tættere end dette (ms) på forrige glids start opdateres på stedet. */
@@ -67,6 +71,51 @@ const TITEL_TRANSITION = {
   curve: 'ease-out',
   crossfade: true,
 } satisfies VisuelTransition
+
+function useTitelPace(tekst: string, aktiv: boolean, rateRef?: { current: number }) {
+  const tegn = Array.from(tekst)
+  const maal = tegn.length
+  const [cursor, setCursor] = useState(() => ({ kilde: tekst, vist: aktiv ? 0 : tegn.length }))
+  const cursorRef = useRef(cursor)
+  cursorRef.current = cursor
+  if (aktiv && cursor.kilde !== tekst) {
+    const gamle = Array.from(cursor.kilde)
+    let faelles = 0
+    while (faelles < cursor.vist && faelles < tegn.length && gamle[faelles] === tegn[faelles]) faelles++
+    setCursor({ kilde: tekst, vist: aktiv ? faelles : tegn.length })
+  }
+  const antal = cursor.kilde === tekst ? cursor.vist : 0
+  useEffect(() => {
+    const start = cursorRef.current
+    if (!aktiv || start.kilde !== tekst || start.vist >= maal) return
+    let frame = 0
+    let sidst = 0
+    let kredit = 0
+    let position = start.vist
+    const tick = (nu: number) => {
+      const dt = sidst ? Math.min((nu - sidst) / 1000, 0.05) : 1 / 60
+      sidst = nu
+      // Samme grundtempo som svarstrømmen. Korte titler får et læsbart loft,
+      // selv hvis svarets indhentningsrate midlertidigt er meget høj.
+      const rate = Math.min(96, Math.max(PACE_GULV, rateRef?.current || PACE_GULV))
+      kredit += rate * dt
+      const skridt = Math.floor(kredit)
+      if (skridt > 0) {
+        kredit -= skridt
+        position = Math.min(maal, position + skridt)
+        setCursor((forrige) => forrige.kilde === tekst && forrige.vist < position
+          ? { kilde: tekst, vist: position } : forrige)
+      }
+      if (position < maal) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [tekst, aktiv, maal, rateRef])
+  return {
+    synlig: aktiv ? tegn.slice(0, antal).join('') : tekst,
+    skriver: aktiv && antal < maal,
+  }
+}
 
 /**
  * Rundelinjens titeltransition som et loft — ikke et ur der roterer fraser.
@@ -96,7 +145,10 @@ export function TitelCrossfade({
   className = '',
   variant = 'original',
   shimmer = false,
+  pace = false,
+  paceRateRef,
 }: TitelCrossfadeProps) {
+  const pacet = useTitelPace(tekst, aktiv && pace, paceRateRef)
   const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null; forrige?: string }>({ tekst, transition: 0, skift: null })
   const sidsteStart = useRef(0)
   const transitionCss = visuelTransitionTilCss(transition)
@@ -143,6 +195,8 @@ export function TitelCrossfade({
     return () => window.clearTimeout(timer)
   }, [aktiv, intervalMs, tekst, variant])
 
+  const synligTekst = pace && aktiv && vist.tekst === tekst ? pacet.synlig : vist.tekst
+
   if (variant === 'glid') {
     // Wrapperen nøgles på overgangen, så ::before (den gamle tekst) og den indglidende tekst starter sammen; en ny overgang genstarter begge.
     return (
@@ -154,10 +208,11 @@ export function TitelCrossfade({
         <span
           className="rv-titelCrossfadeTekst rv-titelGlidInd"
           style={transitionStyle}
+          {...(pacet.skriver && pace ? { 'data-titel-pacing': '' } : {})}
           {...(vist.skift && vist.forrige ? { 'data-titel-skift': vist.skift } : {})}
         >
-          {vist.tekst}
-          {shimmer ? <span className="shimmer-v" aria-hidden="true"><span className="shimmer-i" data-t={vist.tekst} /></span> : null}
+          {synligTekst}
+          {shimmer ? <span className="shimmer-v" aria-hidden="true"><span className="shimmer-i" data-t={synligTekst} /></span> : null}
         </span>
       </span>
     )
@@ -169,11 +224,12 @@ export function TitelCrossfade({
         key={vist.transition}
         className="rv-titelCrossfadeTekst"
         style={transitionStyle}
+        {...(pacet.skriver && pace ? { 'data-titel-pacing': '' } : {})}
         {...(variant === 'organisk'
           ? (vist.skift && transitionCss.crossfade ? { 'data-titel-skift': vist.skift } : {})
           : (vist.transition > 0 && transitionCss.crossfade ? { 'data-crossfade': '' } : {}))}
       >
-        {vist.tekst}
+        {synligTekst}
       </span>
     </span>
   )

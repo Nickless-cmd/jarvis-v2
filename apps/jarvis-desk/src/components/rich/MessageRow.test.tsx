@@ -144,11 +144,11 @@ describe('MessageRow', () => {
     render(<MessageRow role="assistant" blocks={[{ type: 'text', text: '**hej**' }]} density="compact" streaming={false} />)
     expect(screen.getByText('hej').tagName).toBe('STRONG')
   })
-  it('tænkning er én linje: live med tid, bagefter foldbar — monologen står aldrig åben i tråden', () => {
+  it('tænkning er én linje: live med tid, bagefter foldbar — monologen står aldrig åben i tråden', async () => {
     // 16/9-2026: live strømmede hele monologen ind i tråden, og bagefter var
     // den væk. Nu en linje begge steder, som mobilen.
     const { rerender } = render(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern' }]} density="compact" streaming />)
-    expect(screen.getByRole('button', { name: /Tænker/ })).toBeVisible()
+    expect(await screen.findByRole('button', { name: /Tænker/ })).toBeVisible()
     for (const line of screen.queryAllByText('intern')) expect(line).not.toBeVisible()
     rerender(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern', seconds: 8 }]} density="compact" streaming={false} />)
     fireEvent.click(screen.getByRole('button', { name: /Tænkte i 8s/ }))

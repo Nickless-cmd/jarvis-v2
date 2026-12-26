@@ -240,7 +240,7 @@ describe('RaekkeTranskript', () => {
     expect(gruppe.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(2)
   })
 
-  it('tegner rundelinjen på sin egen plads — syntesen efter den må ikke overhale', () => {
+  it('tegner rundelinjen på sin egen plads — syntesen efter den må ikke overhale', async () => {
     const første = [
       tekst('Jeg undersøger først.'),
       statusKald('read_file', { path: 'a.ts' }, 'running'),
@@ -278,7 +278,7 @@ describe('RaekkeTranskript', () => {
     expect(runder[0]).toBe(aktivRunde)
     expect(runder[0]?.querySelector('.rv-arbejdsknap')).toBe(aktivKnap)
     expect(runder[1]).toHaveAttribute('data-aktiv-runde')
-    expect(runder[1]?.querySelector('.rv-arbejdsknap')).toHaveTextContent('Redigerer a.ts')
+    await waitFor(() => expect(runder[1]?.querySelector('.rv-arbejdsknap')).toHaveTextContent('Redigerer a.ts'))
   })
 
   it('lader rundens livscyklus være uafhængig af pacerens skjul-signal', () => {
@@ -338,12 +338,12 @@ describe('RaekkeTranskript', () => {
       .toContain('Læser')
   })
 
-  it('skifter tekst mens den aktive runde beholder liveness-pulsen', () => {
+  it('skifter tekst mens den aktive runde beholder liveness-pulsen', async () => {
     const start = [tekst('Jeg undersøger problemet.'),
       statusKald('read_file', { path: 'app.ts' }, 'running')]
     const { container, rerender } = render(<FoldScenarie blocks={start} streaming />)
     expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(1)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts'))
     expect(container.querySelector('.rv-arbejdsknap .jarvis-ring')).toBeInTheDocument()
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     expect(container.querySelector('.rv-arbejdsindhold')).toHaveClass('shimmer')
@@ -354,18 +354,18 @@ describe('RaekkeTranskript', () => {
       statusKald('edit_file', { path: 'app.ts' }, 'running'),
     ]} streaming />)
     expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(1)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Redigerer app.ts')
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Redigerer app.ts'))
     expect(container.querySelector('.rv-arbejdsknap .jarvis-ring')).toBeInTheDocument()
   })
 
-  it('opdaterer teksten mens argumenterne til samme kald strømmer ind', () => {
+  it('opdaterer teksten mens argumenterne til samme kald strømmer ind', async () => {
     const start: ContentBlock[] = [{ type: 'tool_use', id: 'r1', name: 'read_file', input: {}, status: 'running' }]
     const { container, rerender } = render(<FoldScenarie blocks={start} streaming />)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser')
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser'))
     rerender(<FoldScenarie blocks={[
       { ...start[0], partialJson: '{"path":"src/app.ts"' } as ContentBlock,
     ]} streaming />)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts'))
     rerender(<FoldScenarie blocks={[
       { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'src/app.ts' }, status: 'done' },
     ]} streaming />)
@@ -378,7 +378,7 @@ describe('RaekkeTranskript', () => {
     // så linjen er stadig aktiv — og 2/12-2026 står den på det SENESTE step («Læser app.ts…»), ikke «Tænker» og ikke en datid om et afsluttet kald.
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læste')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Tænker')
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts'))
     // Værktøjet er færdigt, men Jarvis er stadig i samme runde.
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     rerender(<FoldScenarie blocks={[
@@ -994,27 +994,27 @@ describe('shimmer og glimt på compositoren i den aktive rundelinje (2/12-2026, 
     } finally { localStorage.removeItem('jarvis-desk:titel-crossfade') }
   }
 
-  it('den aktive linje bærer shimmer-gpu ved siden af shimmer, og titlen har en lyskopi i et vindue', () => {
+  it('den aktive linje bærer shimmer-gpu ved siden af shimmer, og titlen har en lyskopi i et vindue', async () => {
     const { container } = aktiv()
     const indhold = container.querySelector('.rv-arbejdsindhold')!
     expect(indhold.className).toContain('shimmer')
     expect(indhold.className).toContain('shimmer-gpu')
     const kopi = container.querySelector('.rv-titelGlidInd > .shimmer-v > .shimmer-i')
     expect(kopi).not.toBeNull()
-    expect(kopi!.getAttribute('data-t')).toBe('Læser kildefilerne')
+    await waitFor(() => expect(kopi!.getAttribute('data-t')).toBe('Læser kildefilerne'))
   })
 
-  it('lyskopien ændrer IKKE textContent: titlen læses og testes uændret (kopien er data-t + ::before)', () => {
+  it('lyskopien ændrer IKKE textContent: titlen læses og testes uændret (kopien er data-t + ::before)', async () => {
     const { container } = aktiv()
-    expect(container.querySelector('.rv-titelGlidInd')!.textContent).toBe('Læser kildefilerne')
+    await waitFor(() => expect(container.querySelector('.rv-titelGlidInd')!.textContent).toBe('Læser kildefilerne'))
     expect(container.querySelector('.rv-arbejdsfortaelling')!.textContent).toBe('Læser kildefilerne')
     expect(container.querySelector('.shimmer-v')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('kopien følger titlen når den skifter', () => {
+  it('kopien følger titlen når den skifter', async () => {
     const { container, rerender } = aktiv()
     rerender(<FoldScenarie blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Kører testsuiten" />)
-    expect(container.querySelector('.shimmer-i')!.getAttribute('data-t')).toBe('Kører testsuiten')
+    await waitFor(() => expect(container.querySelector('.shimmer-i')!.getAttribute('data-t')).toBe('Kører testsuiten'))
   })
 
   it('de to andre titelvarianter (organisk, original) har hverken lyskopi eller shimmer-gpu og beholder den gamle shimmer', () => {

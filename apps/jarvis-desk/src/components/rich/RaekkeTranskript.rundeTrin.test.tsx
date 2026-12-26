@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
@@ -41,7 +41,7 @@ function aabnTur(c: HTMLElement) {
 }
 
 describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
-  it('1. den aktive linje viser serverens working_step — uden en voksende trin-liste', () => {
+  it('1. den aktive linje viser serverens working_step — uden en voksende trin-liste', async () => {
     const { container } = render(
       <FoldScenarie
         blocks={[
@@ -51,7 +51,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
         streaming workingStep="Tester rendering i Chromium…" />)
 
     // Linjen ER beskrivelsen — serverens egen formulering.
-    expect(overskrift(container)).toBe('Tester rendering i Chromium…')
+    await waitFor(() => expect(overskrift(container)).toBe('Tester rendering i Chromium…'))
     // Bjørn 1/12-2026: listen under linjen er fjernet fra den automatiske
     // aktive præsentation. Ingen trin-rækker, ingen trin-container.
     expect(trin(container)).toHaveLength(0)
@@ -76,7 +76,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
     expect(container.textContent).toContain('npx vitest')
   })
 
-  it('2. beskrivelsen falder IKKE til datid mens runden afventer sin syntese', () => {
+  it('2. beskrivelsen falder IKKE til datid mens runden afventer sin syntese', async () => {
     // Kaldet er mekanisk færdigt (`koerer` er falsk), men runden er endnu ikke
     // visuelt overdraget. Bjørn: «Når runden afventer sin syntese, må
     // beskrivelsen ikke falde tilbage til datid før den visuelle overdragelse.»
@@ -84,7 +84,7 @@ describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
       <FoldScenarie
         blocks={[kald('t1', { command: 'git status' }, 'done')]}
         streaming workingStep="Læser resultatet…" />)
-    expect(overskrift(container)).toBe('Læser resultatet…')
+    await waitFor(() => expect(overskrift(container)).toBe('Læser resultatet…'))
   })
 
   it('3. kun den sidste runde er aktiv — de afsluttede bærer ingen staffage', () => {
@@ -148,7 +148,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
     expect(meta(container)).toBeNull()
   })
 
-  it('6. samme DOM-node og ikon gennem hele runden — identiteten skifter ikke', () => {
+  it('6. samme DOM-node og ikon gennem hele runden — identiteten skifter ikke', async () => {
     const { container, rerender } = render(
       <FoldScenarie
         blocks={[kald('t1', { command: 'git status' }, 'running')]}
@@ -165,7 +165,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
         streaming workingStep="Skriver…" />)
     expect(container.querySelector('.rv-arbejdsknap')).toBe(knap)
     expect(container.querySelector('.rv-arbejdsikon')).toBe(ikon)
-    expect(overskrift(container)).toBe('Skriver…')
+    await waitFor(() => expect(overskrift(container)).toBe('Skriver…'))
   })
 
   it('7. historikken kan foldes ud efter runden er afsluttet', () => {

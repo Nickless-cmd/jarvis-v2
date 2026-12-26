@@ -151,6 +151,9 @@ def _ensure_skema(conn: sqlite3.Connection) -> None:
 _SENERE_KOLONNER: Final[tuple[tuple[str, str], ...]] = (
     ("expires_at", "TEXT NOT NULL DEFAULT ''"),
     ("bloker", "INTEGER NOT NULL DEFAULT 0"),
+    # Udløb frigiver kun gatens virkning. Det oprindelige handlingskrav bliver
+    # stående i kraever_handling på den åbne række som historisk kildefaktum.
+    ("gate_frigivet_at", "TEXT NOT NULL DEFAULT ''"),
     # Vækkerens EGET spor (10/10-2026). Målt i drift: gaten og vækkeren delte
     # `sidste_paamindelse_tur`, og fordi gaten skriver sit run-id der når den
     # nægter en mutation, blev enhver post der havde fået bare én
@@ -267,6 +270,8 @@ def _post_fra_raekke(r: sqlite3.Row) -> dict[str, Any]:
         "afgjort_grund": str(r["afgjort_grund"] or ""),
         "expires_at": _felt(r, "expires_at"),
         "bloker": _felt(r, "bloker") in ("1", "True", "true"),
+        "handlingskrav_registreret": bool(r["kraever_handling"]),
+        "gate_frigivet_at": _felt(r, "gate_frigivet_at"),
         "session_id": _felt(r, "session_id"),
         "vist_at": _felt(r, "vist_at"),
         "importance": _felt(r, "importance") or "normal",
@@ -292,7 +297,7 @@ def _post_fra_raekke(r: sqlite3.Row) -> dict[str, Any]:
     # Fristen frigiver en tidsbegrænset gate. Den afgør ikke, om levering,
     # behandling eller en beslutning er færdig; posten forbliver synlig.
     post["udloebet"] = er_udloebet(post)
-    if post["udloebet"]:
+    if post["udloebet"] or post["gate_frigivet_at"]:
         post["kraever_handling"] = False
         post["bloker"] = False
     return post
@@ -651,7 +656,7 @@ def genaabn_af_kilde(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
             # beregnet ved læsning. Genåbningen sætter samtidig
             # `kraever_handling = 0`, så posten ikke længere kan gate og
             # derfor heller ikke har brug for en frist.
-            "expires_at = '', "
+            "expires_at = '', gate_frigivet_at = '', "
             # `vist_at` ryddes SAMME sted (10/11-2026), af samme grund som
             # fristen: `luk_forældede_informerende` dropper en informerende post
             # hvis `vist_at` er ældre end 6 timer. Blev feltet ikke ryddet,
@@ -1039,18 +1044,20 @@ def fej_udloebne(*, maks: int = 500) -> dict[str, Any]:
         frist = (datetime.now(UTC) + timedelta(days=_FRIST_DAGE)).isoformat()
         bagud = conn.execute(
             "UPDATE inbox_items SET expires_at = ? "
-            "WHERE status = ? AND kraever_handling = 1 AND expires_at = ''",
+            "WHERE status = ? AND kraever_handling = 1 "
+            "AND gate_frigivet_at = '' AND expires_at = ''",
             (frist, STATUS_AABEN))
         bagudfyldt = bagud.rowcount
         # julianday normaliserer offset/naive UTC og giver NULL for ugyldige
         # stempler. Tekstsortering af ISO-stempler ville fejlfortolke offsets.
         cur = conn.execute(
-            "UPDATE inbox_items SET kraever_handling = 0, bloker = 0 "
-            "WHERE status = ? AND kraever_handling = 1 AND id IN ("
+            "UPDATE inbox_items SET gate_frigivet_at = ?, bloker = 0 "
+            "WHERE status = ? AND kraever_handling = 1 AND gate_frigivet_at = '' AND id IN ("
             "SELECT id FROM inbox_items WHERE status = ? AND kraever_handling = 1 "
+            "AND gate_frigivet_at = '' "
             "AND expires_at != '' AND julianday(expires_at) <= julianday('now') "
             "ORDER BY id LIMIT ?)",
-            (STATUS_AABEN, STATUS_AABEN, max(int(maks), 1)))
+            (_nu(), STATUS_AABEN, STATUS_AABEN, max(int(maks), 1)))
         n = cur.rowcount
     if bagudfyldt:
         logger.info("db_inbox: gav %d gatende post(er) en frist (bagudfyldning)",

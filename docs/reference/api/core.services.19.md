@@ -125,8 +125,8 @@ _Read-only, row-complete assessment of Unified Inbox closure evidence._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_identity` | `(row)` | — | [src](../../../core/services/inbox_closure_plan.py#L18) |
-| function | `assess_row` | `(conn, row)` | Return one disposition for one stored row; unknown always needs review. | [src](../../../core/services/inbox_closure_plan.py#L45) |
-| function | `assess_all` | `(conn, *, canonical_owner=…, legacy_owner=…)` | Inspect every open row in one read snapshot, including unresolved owners. | [src](../../../core/services/inbox_closure_plan.py#L79) |
+| function | `assess_row` | `(conn, row)` | Return one disposition for one stored row; unknown always needs review. | [src](../../../core/services/inbox_closure_plan.py#L51) |
+| function | `assess_all` | `(conn, *, canonical_owner=…, legacy_owner=…)` | Inspect every open row in one read snapshot, including unresolved owners. | [src](../../../core/services/inbox_closure_plan.py#L88) |
 
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._
@@ -296,20 +296,20 @@ _Bounded M4 native inbox read query layer (overview, items, detail)._
 | function | `_classify_attention` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L157) |
 | function | `_namespaced_id` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L180) |
 | function | `_normalize_item` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L191) |
-| function | `_sort_key` | `(it)` | — | [src](../../../core/services/inbox_query.py#L233) |
-| function | `_scope_hash` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L245) |
-| function | `_compute_snapshot_id` | `(snapshot, items, sc_hash)` | Clock-independent fingerprint invalidated by scope, binding, revision, item, or coverage changes. | [src](../../../core/services/inbox_query.py#L256) |
-| function | `_encode_cursor` | `(sc_hash, kind, attention, snapshot_id, offset)` | — | [src](../../../core/services/inbox_query.py#L282) |
-| function | `_decode_and_verify_cursor` | `(cursor, *, sc_hash, kind, attention, snapshot_id, total_filtered)` | — | [src](../../../core/services/inbox_query.py#L290) |
-| function | `_compact_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L317) |
-| function | `_detail_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L329) |
-| function | `_coverage_summary` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L344) |
-| function | `_resolve_detail` | `(items, query_id)` | — | [src](../../../core/services/inbox_query.py#L355) |
-| function | `_coverage_line` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L372) |
-| function | `_format_overview_text` | `(snapshot, counts, preview, has_more, sel)` | — | [src](../../../core/services/inbox_query.py#L381) |
-| function | `_format_items_text` | `(snapshot, counts, page, offset, has_more)` | — | [src](../../../core/services/inbox_query.py#L411) |
-| function | `_format_detail_text` | `(snapshot, item)` | — | [src](../../../core/services/inbox_query.py#L425) |
-| function | `query_inbox` | `(bruger_id, arguments=…, *, nu_ts=…, kilder=…, collector=…)` | Execute a bounded native inbox read query over the canonical scoped snapshot. | [src](../../../core/services/inbox_query.py#L438) |
+| function | `_sort_key` | `(it)` | — | [src](../../../core/services/inbox_query.py#L235) |
+| function | `_scope_hash` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L247) |
+| function | `_compute_snapshot_id` | `(snapshot, items, sc_hash)` | Clock-independent fingerprint invalidated by scope, binding, revision, item, or coverage changes. | [src](../../../core/services/inbox_query.py#L258) |
+| function | `_encode_cursor` | `(sc_hash, kind, attention, snapshot_id, offset)` | — | [src](../../../core/services/inbox_query.py#L284) |
+| function | `_decode_and_verify_cursor` | `(cursor, *, sc_hash, kind, attention, snapshot_id, total_filtered)` | — | [src](../../../core/services/inbox_query.py#L292) |
+| function | `_compact_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L319) |
+| function | `_detail_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L331) |
+| function | `_coverage_summary` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L346) |
+| function | `_resolve_detail` | `(items, query_id)` | — | [src](../../../core/services/inbox_query.py#L357) |
+| function | `_coverage_line` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L374) |
+| function | `_format_overview_text` | `(snapshot, counts, preview, has_more, sel)` | — | [src](../../../core/services/inbox_query.py#L383) |
+| function | `_format_items_text` | `(snapshot, counts, page, offset, has_more)` | — | [src](../../../core/services/inbox_query.py#L413) |
+| function | `_format_detail_text` | `(snapshot, item)` | — | [src](../../../core/services/inbox_query.py#L427) |
+| function | `query_inbox` | `(bruger_id, arguments=…, *, nu_ts=…, kilder=…, collector=…)` | Execute a bounded native inbox read query over the canonical scoped snapshot. | [src](../../../core/services/inbox_query.py#L440) |
 
 ## `core/services/inbox_reminders_view.py`
 _Read-only reminder projection into the existing scoped inbox collector._

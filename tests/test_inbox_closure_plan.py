@@ -68,7 +68,8 @@ def test_exact_agent_result_requires_both_outbox_and_feed_ack():
     result = _assess(conn)
     assert result["disposition"] == "eligible"
     assert result["target_status"] == "done"
-    assert result["reason_code"] == "agent_result_acknowledged"
+    assert result["reason_code"] == "agent_result_delivery_acknowledged"
+    assert result["delivery_proven"] is True and result["treatment_proven"] is False
     assert result["source_revision"] and len(result["evidence_refs"]) == 3
     assert conn.execute("SELECT status FROM inbox_items").fetchone()[0] == "aaben"
     conn.close()
@@ -133,7 +134,9 @@ def test_full_inventory_keeps_unknown_and_legacy_rows_visible():
     assert {row["row_id"] for row in snapshot["rows"]} == {1, 2, 3}
     assert snapshot["dispositions"] == {"eligible": 1, "review": 2}
     assert all(row["target_status"] is None for row in snapshot["rows"][1:])
+    assert snapshot["rows"][1]["reason_code"] == "unknown_source_kind"
     assert snapshot["transition_authorized"] is False
+    assert snapshot["criterion_8"]["status"] == "unavailable"
     conn.close()
 
 

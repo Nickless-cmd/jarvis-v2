@@ -312,7 +312,8 @@ def assess_closure(
     """
     result: dict[str, Any] = {
         "disposition": "review", "reason_code": "agent_result_identity_unverified",
-        "obligations": ["assignment_result_acknowledgement"],
+        "obligations": ["assignment_result_delivery"],
+        "delivery_proven": False, "treatment_proven": False,
         "remaining_work": "Verify exact assignment, outbox, feed and source binding",
     }
     asg_id, msg_id = identity["source_id"], identity["occurrence_id"]
@@ -411,12 +412,13 @@ def assess_closure(
         result.update(disposition="retain", reason_code="result_ack_pending",
                       remaining_work="Acknowledge this exact result in the owner session")
         return result
+    result["delivery_proven"] = True
     if a["status"] != "completed":
         result.update(disposition="review", reason_code="terminal_failure_followup_unverified",
                       remaining_work="Verify any follow-up is fulfilled or durably represented")
         return result
     result.update(disposition="eligible", target_status="done",
-                  reason_code="agent_result_acknowledged",
+                  reason_code="agent_result_delivery_acknowledged",
                   remaining_work="Serialized source recheck and durable inbox closure receipt")
     return result
 

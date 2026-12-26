@@ -54,6 +54,7 @@ def test_expired_open_item_is_due_not_terminal():
     assert inbox_query._classify_attention(item) == "due"
     normalized = inbox_query._normalize_item(item)
     assert normalized["blocker"] is False and normalized["kraever_handling"] is False
+    assert normalized["handlingskrav_registreret"] is True
 
 
 def _snap(

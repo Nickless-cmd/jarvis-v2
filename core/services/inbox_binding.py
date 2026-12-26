@@ -211,7 +211,7 @@ def evaluate_authority(kind: str, source_id: str, occurrence_id: str, *,
                 if (stamp > now) if future else (stamp <= now):
                     # A deadline can end dispatch authority, but it does not
                     # erase the outstanding item from its authorized reader.
-                    if action == 'wake':
+                    if action == 'wake' or (action == 'register' and reason == 'expired'):
                         return AdmissionDecision(False, reason)
         if action not in {'wake', 'read', 'register'}:
             return AdmissionDecision(False, 'unknown_action')

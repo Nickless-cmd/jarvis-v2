@@ -7,9 +7,11 @@ guard, stored owner, source record, or inbox status was changed.
 ## Implemented
 
 - Expiry releases an expired gate but preserves the open item and its delivery
-  or processing obligation in the DTO and views. Generic age/view sweeping no
-  longer closes items. Nexus message type alone no longer marks a message
-  processed.
+  or processing obligation in the DTO and views. The original handling flag
+  remains stored, and `gate_frigivet_at` records the release separately.
+  Expired source authority can be read but cannot register or wake. Generic
+  age/view sweeping no longer closes items. Nexus message type alone no
+  longer marks a message processed.
 - `scripts/inbox_closure_plan.py --db <offline snapshot>` walks every open row
   in one read-only SQLite snapshot. It reports exact stored owner, home,
   binding/source identity, row hash, disposition, reason and source references.
@@ -19,13 +21,15 @@ guard, stored owner, source record, or inbox status was changed.
 - The first positive source rule is for **direct agent results only**. It
   requires exact assignment/binding owner and session, terminal assignment,
   matching outbox and feed records, acknowledged outbox and feed timestamp.
-  The result is a proposal for a future serialized transition, not a closure.
+  Its acknowledgement proves delivery, not treatment or follow-up. The result
+  is a proposal for a future serialized transition, not a closure.
   Agent waits and every other source class remain review or retain until their
   own historical evidence rules are implemented.
 - `scripts/inbox_rollback_reachability.py` checks canonical rows, including
   viewed nongating rows and closed history, without trusting `skriv_t0`. It
-  never returns automatic safe. A reader inventory and serialized recheck at
-  the flag writer remain prerequisites. The live guard is untouched.
+  never returns automatic safe, and both unsafe and unknown exit nonzero. A
+  reader inventory and serialized recheck at the flag writer remain
+  prerequisites. The live guard is untouched.
 
 ## T01–T48 coverage
 

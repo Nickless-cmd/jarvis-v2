@@ -70,7 +70,9 @@ def main() -> int:
         result = {"verdict": "unknown", "reason": "source_unavailable",
                   "error_type": type(exc).__name__, "automatic_rollback_safe": False}
     print(json.dumps(result, sort_keys=True))
-    return 0 if result["verdict"] != "unknown" else 2
+    # Shell callers must never mistake an unsafe or unproven verdict for a
+    # successful preflight. There is deliberately no safe exit path yet.
+    return 1 if result["verdict"] == "unsafe" else 2
 
 
 if __name__ == "__main__":

@@ -191,7 +191,7 @@ def _namespaced_id(raw: dict[str, Any]) -> str:
 def _normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
     kind = _classify_kind(raw)
     attention = _classify_attention(raw)
-    gate_expired = bool(raw.get("udloebet")) and str(raw.get("status") or "") == "aaben"
+    gate_expired = (bool(raw.get("udloebet")) or bool(raw.get("gate_frigivet_at"))) and str(raw.get("status") or "") == "aaben"
     sk = str(raw.get("source_kind") or "").strip()
     sid = str(raw.get("source_id") or raw.get("kilde_id") or "").strip()
     oid = str(raw.get("occurrence_id") or "").strip()
@@ -206,6 +206,8 @@ def _normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
         "status": str(raw.get("status") or ""),
         "blocker": not gate_expired and (attention == "blocked" or bool(raw.get("kraever_handling")) or bool(raw.get("bloker"))),
         "kraever_handling": not gate_expired and bool(raw.get("kraever_handling")),
+        "handlingskrav_registreret": bool(raw.get("handlingskrav_registreret", raw.get("kraever_handling"))),
+        "gate_frigivet_at": str(raw.get("gate_frigivet_at") or ""),
         "bloker": not gate_expired and bool(raw.get("bloker")),
         "udloebet": bool(raw.get("udloebet")),
         "beskrivelse": str(raw.get("beskrivelse") or ""),

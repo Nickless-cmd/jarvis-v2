@@ -227,11 +227,11 @@ _Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
 | function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L179) |
 | function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L227) |
 | function | `assess_closure` | `(conn, row, identity)` | Historical direct-result evidence from the planner's read snapshot. | [src](../../../core/services/agent_result_inbox_adapter.py#L304) |
-| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L424) |
-| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L431) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L440) |
-| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L448) |
-| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L515) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L426) |
+| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L433) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L442) |
+| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L450) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L517) |
 
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._

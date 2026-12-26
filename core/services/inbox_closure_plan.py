@@ -26,6 +26,11 @@ def _identity(row: dict[str, Any]) -> dict[str, Any]:
     # A legacy display type is useful for review, but cannot create a trusted
     # source binding or a positive closure finding.
     source_kind = str(binding.get("source_kind") or "")
+    has_structured_binding = bool(
+        row.get("binding_version") and source_kind
+        and binding.get("source_id") and binding.get("occurrence_id")
+        and isinstance(binding.get("scope"), dict)
+    )
     if not source_kind and str(row.get("kildetype") or "") in inbox_source_adapters.BUILTINS:
         source_kind = str(row["kildetype"])
     digest = hashlib.sha256(json.dumps(row, sort_keys=True, default=str,
@@ -38,6 +43,7 @@ def _identity(row: dict[str, Any]) -> dict[str, Any]:
         "source_id": str(binding.get("source_id") or ""),
         "occurrence_id": str(binding.get("occurrence_id") or ""),
         "binding_version": row.get("binding_version") or 0,
+        "has_structured_binding": has_structured_binding,
         "row_revision": digest,
     }
 
@@ -55,6 +61,9 @@ def assess_row(conn: sqlite3.Connection, row: dict[str, Any]) -> dict[str, Any]:
         base["reason_code"] = "already_terminal"
         return base
     kind = identity["source_kind"]
+    if not identity["has_structured_binding"]:
+        base["reason_code"] = "unbound_legacy_source" if kind else "unknown_source_kind"
+        return base
     assessor = inbox_source_adapters.closure_assessor(kind) if kind else None
     if assessor is None:
         base["reason_code"] = "unknown_source_kind" if not kind else "source_policy_unavailable"
@@ -97,4 +106,7 @@ def assess_all(
                                  "open": scoped, "threshold": 400,
                                  "breach": scoped >= 400,
                                  "other_or_unresolved_open": count - scoped}
+    else:
+        result["criterion_8"] = {"status": "unavailable", "reason": "owner_pair_required",
+                                 "threshold": 400, "all_owner_open": count}
     return result

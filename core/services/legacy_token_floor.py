@@ -30,7 +30,11 @@ _FREMTID_S = 300
 
 
 class FloorViolation(ValueError):
-    """Tokenet er under graensen, eller graensen/tokenets iat kan ikke vurderes."""
+    """Tokenets iat er ugyldigt eller ligger under den laesbare graense."""
+
+
+class FloorUnavailable(RuntimeError):
+    """Graensen kan ikke laeses; adgang skal afvises uden at doemme tokenet ugyldigt."""
 
 
 def _connect():
@@ -55,11 +59,11 @@ def read_floor() -> int | None:
 
 
 def kraev_over_graensen(iat: object, *, now: float | None = None) -> None:
-    """``FloorViolation`` hvis et legacy-token med dette ``iat`` er under graensen. Ingen graense sat → ingen effekt."""
+    """Afvis legacy-token ved brud; en ulæselig graense fejler lukket separat."""
     try:
         floor = read_floor()
     except Exception as exc:  # graensen er sat men ulaeselig: legacy-tokens kan ikke frikendes
-        raise FloorViolation("legacy token floor unreadable") from exc
+        raise FloorUnavailable("legacy token floor unreadable") from exc
     if floor is None:
         return
     if type(iat) not in (int, float) or isinstance(iat, bool) or not math.isfinite(iat) or iat <= 0:

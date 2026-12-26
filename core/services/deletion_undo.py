@@ -234,7 +234,8 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
     key = encryption_key(user_id)   # FØR transaktionen: get_user_key læser DB
     restored: dict[str, int] = {}
     files_restored: list[str] = []
-    pending_files: dict[str, str] = {}
+    failed_files: list[str] = []
+    pending: list[tuple[str, dict[str, Any], dict[str, str]]] = []
     with connect() as conn:
         if not _has_table(conn):
             return {"restored": restored, "files": files_restored, "expired_removed": 0}
@@ -260,31 +261,57 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
                     restored[table] = restored.get(table, 0) + int(conn.execute(sql, [_dec(v) for v in r]).rowcount or 0)
             # Filer skrives EFTER commit: workspace_crypto kan åbne en nested pooled connect(), som ruller den ydre
             # transaktion tilbage (samme fælde som beskrevet i user_erasure_jobs.account_blocked).
-            pending_files.update(payload.get("files") or {})
-            conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
+            pending.append((archive_id, payload, dict(payload.get("files") or {})))
         conn.commit()
-    for path, text in pending_files.items():
-        if _restore_file(path, text):
-            files_restored.append(path)
-    return {"restored": restored, "files": files_restored, "expired_removed": removed}
+    # Arkivrækken slettes FØRST når alle dens filer er gendannet eller sprunget over (filen har nyere indhold).
+    # En fejlet filskrivning må ikke tabe fortrydelseskopien: rækken beholdes da med kun de resterende filer,
+    # så et genforsøg kan skrive dem (tabel-delen er idempotent via INSERT OR IGNORE).
+    for archive_id, payload, files in pending:
+        remaining: dict[str, str] = {}
+        for path, text in files.items():
+            outcome = _restore_file(path, text)
+            if outcome == "restored":
+                files_restored.append(path)
+            elif outcome == "failed":
+                remaining[path] = text
+                failed_files.append(path)
+        with connect() as conn:
+            if not remaining:
+                conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
+            else:
+                rest = dict(payload)
+                rest["files"] = remaining
+                raw = json.dumps(rest, ensure_ascii=False)
+                conn.execute(f"UPDATE {_TABLE} SET payload_json=? WHERE archive_id=?",
+                             (_encrypt_payload(raw, key) if key is not None else raw, archive_id))
+            conn.commit()
+    out: dict[str, Any] = {"restored": restored, "files": files_restored, "expired_removed": removed}
+    if failed_files:
+        out["status"] = "partial"
+        out["failed_files"] = failed_files
+    return out
 
 
-def _restore_file(path: str, text: str) -> bool:
-    """Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold."""
+def _restore_file(path: str, text: str) -> str:
+    """Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold.
+
+    Returnerer ``"restored"`` (skrevet), ``"skipped"`` (filen har nyere indhold) eller ``"failed"``
+    (skrivningen kunne ikke gennemføres — arkivrækken skal bevares til et genforsøg).
+    """
     from pathlib import Path
     from core.services.workspace_crypto import read_text_for_path, write_text_for_path
     p = Path(path)
     try:
         if (read_text_for_path(p) or "").strip():
-            return False
+            return "skipped"
     except Exception:  # ulaeselig/udekrypterbar fil: intet arkiveret indhold at beskytte; skrivningen nedenfor afgoer
         pass
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-    except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar False
-        return False
+    except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar "failed"
+        return "failed"
     try:
         write_text_for_path(p, text)
-    except Exception:  # skrivefejl = intet arkiv; kalderen faar False
-        return False
-    return True
+    except Exception:  # skrivefejl = intet arkiv; kalderen faar "failed"
+        return "failed"
+    return "restored"

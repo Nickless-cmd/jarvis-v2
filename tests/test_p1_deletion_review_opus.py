@@ -695,3 +695,25 @@ def test_invariant_growth_deleter_removes_only_what_the_reader_would_show(two_ow
     with connect() as c:
         left = sorted(r[0].rsplit("-", 1)[-1] for r in c.execute("SELECT lesson FROM private_growth_notes WHERE lesson LIKE ?", (f"%{victim.marker}-%",)).fetchall())
     assert left == ["conf", "mm", "unb", "wo"]
+
+
+def test_invariant_growth_row_with_work_id_x_is_negative_control_neither_shown_nor_deleted(two_owners):
+    """Negativ kontrol (Codex): en growth-række med bevist ejet run men `work_id='x'` (den gamle `_seed`-default) er hverken konsistent med producenten eller vist; den slettes heller ikke (dokumenteret rest).
+    Egen positiv kontrol: producenttro række (work_id tom) vises og slettes."""
+    from core.runtime.db_core import connect
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    rx, rp = f"gx-{uuid4().hex[:6]}", f"gp-{uuid4().hex[:6]}"
+    with connect() as c:
+        for run in (rx, rp):
+            c.execute("INSERT INTO visible_runs (run_id, lane, provider, model, status, finished_at, user_id) VALUES (?, 'chat', 'synthetic', 'synthetic', 'completed', '2026-12-26', ?)", (run, victim.uid))
+        _growth_row(c, rx, "x", "xneg", victim.marker, when="2026-12-26T12:00:09+00:00")   # NYESTE
+        _growth_row(c, rp, "", "xpos", victim.marker, when="2026-12-26T12:00:01+00:00")
+        c.commit()
+    for path, text in _growth_signals(victim).items():
+        assert f"{victim.marker}-xpos" in text and f"{victim.marker}-xneg" not in text, (path, text)
+    adc.delete_all(victim.uid)
+    with connect() as c:
+        left = sorted(r[0].rsplit("-", 1)[-1] for r in c.execute("SELECT lesson FROM private_growth_notes WHERE lesson LIKE ?", (f"%{victim.marker}-x%",)).fetchall())
+    assert left == ["xneg"]

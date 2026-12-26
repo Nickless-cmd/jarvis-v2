@@ -468,6 +468,9 @@ def get_message_content(
     normalized = (message_id or "").strip()
     if not normalized:
         return None
+    if not str(session_id or "").strip() and not str(user_id or "").strip():
+        logger.warning("get_message_content: afvist uscopet opslag message_id=%s", normalized)
+        return None
     with connect() as conn:
         row = conn.execute(
             "SELECT content, user_id, workspace_name, session_id, role "

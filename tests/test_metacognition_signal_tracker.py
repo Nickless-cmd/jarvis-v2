@@ -187,3 +187,44 @@ def test_surfaces_when_contradiction_high(tmp_db):
     section = latest_signals_section()
     assert section is not None
     assert "contradiction-rate" in section
+
+
+def test_listener_passes_session_scope_to_lookup(tmp_db, monkeypatch):
+    """P1: lytteren sender eventets session_id med til det scopede opslag."""
+    import sqlite3
+    import time
+    import core.services.metacognition_signal_tracker as mod
+    from core.services import chat_sessions
+
+    with mod._connect() as conn:
+        conn.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, kind TEXT, payload_json TEXT)")
+        conn.commit()
+
+    seen: dict = {}
+
+    def fake_lookup(message_id, *, session_id=None, user_id=None):
+        seen["message_id"] = message_id
+        seen["session_id"] = session_id
+        return None
+
+    monkeypatch.setattr(chat_sessions, "get_message_content", fake_lookup)
+
+    def fake_sleep(_seconds):
+        with sqlite3.connect(str(tmp_db)) as conn:
+            conn.execute(
+                "INSERT INTO events (id, kind, payload_json) VALUES (1, 'channel.chat_message_appended', ?)",
+                (json.dumps({
+                    "session_id": "sess-1",
+                    "source": "visible-run",
+                    "message": {"id": "mid-1", "role": "assistant", "content": ""},
+                }),),
+            )
+            conn.commit()
+        mod._listener_running = False
+
+    monkeypatch.setattr(time, "sleep", fake_sleep)
+    mod._listener_running = True
+    mod._listener_loop()
+
+    assert seen.get("message_id") == "mid-1"
+    assert seen.get("session_id") == "sess-1"

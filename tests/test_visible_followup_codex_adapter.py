@@ -45,6 +45,21 @@ def test_tool_result_becomes_function_call_output():
     assert out["call_id"] == "call-1" and out["output"] == "ok"
 
 
+def test_four_calls_and_results_replay_with_exact_ids():
+    a = CodexFollowupAdapter()
+    calls = [{"id": f"call-{i}", "function": {"name": "read_file",
+              "arguments": {"path": f"/tmp/{i}"}}} for i in range(4)]
+    results = [type("TR", (), {"tool_call_id": f"call-{i}",
+              "content": f"result-{i}"})() for i in range(4)]
+    items = a._build_input([{"role": "user", "content": "Læs fire filer"}],
+                           [_exch(tool_calls=calls, results=results)])
+    assert [item["call_id"] for item in items if item.get("type") == "function_call"] == [
+        f"call-{i}" for i in range(4)]
+    assert [(item["call_id"], item["output"]) for item in items
+            if item.get("type") == "function_call_output"] == [
+        (f"call-{i}", f"result-{i}") for i in range(4)]
+
+
 def test_trailing_messages_come_last():
     a = CodexFollowupAdapter()
     items = a._build_input([{"role": "user", "content": "a"}], [],

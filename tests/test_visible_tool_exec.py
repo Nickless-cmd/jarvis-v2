@@ -18,6 +18,7 @@ Det eneste der er aendret er at parringen holder.
 from __future__ import annotations
 
 import inspect
+import pytest
 
 import core.services.visible_tool_exec as vte
 
@@ -229,6 +230,28 @@ def test_receipt_stempling_adskiller_to_autoriserede_kald_i_samme_boelge(tmp_pat
     assert received_by_path["/tmp/first.txt"].get("_runtime_operation_key") == op1
     assert received_by_path["/tmp/second.txt"].get("_runtime_tool_use_id") == "call-second-2"
     assert received_by_path["/tmp/second.txt"].get("_runtime_operation_key") == op2
+
+
+@pytest.mark.parametrize("count", [1, 2, 4])
+def test_uafhaengige_laesninger_bevarer_alle_call_ids_og_resultater(tmp_path, monkeypatch, count):
+    """One model batch must execute and return every distinct read, even at four calls."""
+    from core.tools import simple_tools
+
+    _isoler_budget_db(tmp_path, monkeypatch, max_dispatched=10, max_concurrent=5)
+    run = _DummyRun(autonomous=False)
+    calls = [{"id": f"read-{i}", "function": {"name": "read_file",
+              "arguments": {"path": f"/tmp/read-{i}.txt"}}} for i in range(count)]
+    executed = []
+
+    def _read(_name, args, **_kw):
+        executed.append((args["_runtime_tool_use_id"], args["path"]))
+        return {"status": "ok", "content": args["path"]}
+
+    monkeypatch.setattr(simple_tools, "execute_tool", _read)
+    out = _koer_batch(calls, run=run, round_key=f"{run.run_id}:round:0")
+    assert executed == [(f"read-{i}", f"/tmp/read-{i}.txt") for i in range(count)]
+    assert [r["call_id"] for r in out["results"]] == [f"read-{i}" for i in range(count)]
+    assert [r["status"] for r in out["results"]] == ["ok"] * count
 
 
 def test_autonom_kontekst_saenker_rundens_adaptiv_loft_og_deles_med_ptc(tmp_path, monkeypatch):

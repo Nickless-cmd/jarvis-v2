@@ -654,6 +654,7 @@ def _iter_openai_codex_chat_events(
 
     Yields dicts with shape:
       {"kind": "delta", "text": "..."}                — text token
+      {"kind": "tool_call", "id":..., "name":..., "arguments":...}
       {"kind": "done", "input_tokens": N,
                        "output_tokens": M,
                        "model_used": "...",
@@ -711,9 +712,10 @@ def _iter_openai_codex_chat_events(
     #   2. zero or more response.function_call_arguments.delta events
     #      → arguments accumulate as a JSON string
     #   3. response.output_item.done with the same item
-    #      → final commit; we yield the tool_call event then
+    #      → final commit; completed calls are emitted in output_index order
     # We key by item_id (Responses uses a stable id per output item).
     pending_tool_calls: dict[str, dict] = {}
+    completed_tool_calls: list[dict] = []
     # Track whether the model emitted any tool call. A tool-call-only response
     # (reasoning models routinely answer a turn purely with a function_call and
     # NO output_text) is valid — we must surface it, not raise "no text content".
@@ -797,6 +799,8 @@ def _iter_openai_codex_chat_events(
                                 "id": call_id,
                                 "name": name,
                                 "arguments": str(item.get("arguments") or ""),
+                                "output_index": event.get("output_index"),
+                                "arrival_index": len(pending_tool_calls) + len(completed_tool_calls),
                             }
                             yield {
                                 "kind": "tool_call_start",
@@ -823,12 +827,10 @@ def _iter_openai_codex_chat_events(
                             # Some servers include the final arguments here too
                             final_args = str(item.get("arguments") or "") or tc["arguments"]
                             tool_calls_emitted = True
-                            yield {
-                                "kind": "tool_call",
-                                "id": tc["id"],
-                                "name": tc["name"],
-                                "arguments": final_args,
-                            }
+                            tc["arguments"] = final_args
+                            if isinstance(event.get("output_index"), int):
+                                tc["output_index"] = event["output_index"]
+                            completed_tool_calls.append(tc)
                 elif event_type == "response.completed":
                     response_obj = event.get("response") or event.get("result") or {}
                     usage = response_obj.get("usage") or {}
@@ -850,6 +852,18 @@ def _iter_openai_codex_chat_events(
             message=f"Request timed out after {_DEFAULT_TIMEOUT_SECONDS}s",
             retry_after_seconds=60,
         ) from exc
+
+    # output_item.done can arrive after another item's completion even when
+    # its output_index is earlier. Execution order must follow the response's
+    # output order, not stream completion timing. Incomplete items stay out.
+    completed_tool_calls.sort(key=lambda tc: (
+        tc["output_index"] if isinstance(tc["output_index"], int)
+        and tc["output_index"] >= 0 else tc["arrival_index"],
+        tc["arrival_index"],
+    ))
+    for tc in completed_tool_calls:
+        yield {"kind": "tool_call", "id": tc["id"],
+               "name": tc["name"], "arguments": tc["arguments"]}
 
     full_text = "".join(text_parts).strip()
     # Only a genuinely empty response (no text AND no tool call) is an error.

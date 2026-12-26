@@ -115,6 +115,22 @@ describe('flade-revisioner i rendereren', () => {
     await waitFor(() => expect(screen.getByText('Gemt')).toBeInTheDocument())
   })
 
+  it('gemmer ændring foretaget mens historikken hentes', async () => {
+    let loesHentning: (v: unknown) => void = () => {}
+    apiFetch.mockReturnValueOnce(new Promise((resolve) => { loesHentning = resolve }))
+    apiFetch.mockResolvedValueOnce({
+      flade_id: 'flade:x', revision: 1, state: { antal: 55 }, created_at: '2026-12-08T00:00:00Z',
+    })
+    vis(kontrol([slider]))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
+    loesHentning(null)
+    await waitFor(() => {
+      const gem = apiFetch.mock.calls.find((c) => (c[2] as { method?: string })?.method === 'POST')
+      expect(gem).toBeTruthy()
+      expect((gem?.[2] as { body: { state: Record<string, unknown> } }).body.state).toEqual({ antal: 55 })
+    })
+  })
+
   it('rører ikke netværket uden config', async () => {
     vis(kontrol([slider]), null)
     fireEvent.change(screen.getByRole('slider'), { target: { value: '33' } })

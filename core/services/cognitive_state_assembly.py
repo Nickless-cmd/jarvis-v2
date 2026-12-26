@@ -81,7 +81,18 @@ _CACHE_INVALIDATION_SNAPSHOT: dict[str, object] = {}
 
 
 def _cognitive_cache_key(mode_key: str) -> str:
-    return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+
+    user_id = str(current_user_id() or "").strip()
+    workspace = str(current_workspace_name() or "").strip()
+    if user_id and workspace:
+        # A digest keeps principal identifiers out of the shared-cache key
+        # while making old mode-only entries unreachable from user prompts.
+        import hashlib
+
+        scope = hashlib.sha256(f"{user_id}\0{workspace}".encode()).hexdigest()[:32]
+        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}"
+    return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"  # autonomous legacy scope
 
 
 def _cache_ttl_seconds() -> float:
@@ -325,6 +336,13 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     RuntimeSettings.cognitive_state_assembly_enabled (A/B toggle).
     """
     global _LAST_COGNITIVE_INJECTION, _LAST_COGNITIVE_INJECTION_AT
+
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+    if visible_prompt_assembly_active():
+        from core.identity.workspace_context import current_user_id, current_workspace_name
+
+        if not current_user_id() or not current_workspace_name():
+            return None  # Unknown caller cannot consume the autonomous legacy cache.
 
     # A/B toggle — can be disabled at runtime without restart
     try:

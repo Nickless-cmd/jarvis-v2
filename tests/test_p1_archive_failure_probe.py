@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import asyncio
 import sys
+import sqlite3
 from pathlib import Path
 import pytest
 
@@ -159,3 +160,54 @@ def test_unreadable_daily_file_stops_identity_before_loss(two_owners, monkeypatc
     assert control_daily.read_bytes() == control_before
     assert _counts(victim) == before_counts
     assert _counts(control) == control_counts
+
+
+def test_delete_all_archive_commit_failure_preserves_data_and_prior_archive(two_owners, monkeypatch):
+    from core.runtime import db
+    from core.runtime.db_core import connect
+    from core.services import account_data_controls as adc, deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    with connect() as conn:
+        prior = deletion_undo.archive(conn, victim.uid, "identity",
+                                      files={"prior": "keep"},
+                                      key=deletion_undo.encryption_key(victim.uid))
+        conn.commit()
+    with connect() as conn:
+        archive_ids = [r[0] for r in conn.execute(
+            "SELECT archive_id FROM deletion_undo_archive WHERE user_id=? ORDER BY archive_id",
+            (victim.uid,))]
+    assert archive_ids == [prior["archive_id"]]
+    real_connect, real_archive = db.connect, adc._archive_all_undo
+
+    class CommitFailure:
+        def __init__(self):
+            self.conn = real_connect()
+
+        def __enter__(self):
+            self.conn.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.conn.__exit__(*args)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+        def commit(self):
+            raise sqlite3.OperationalError("synthetic undo commit failure")
+
+    def fail_archive_commit(uid, collected):
+        with monkeypatch.context() as patch:
+            patch.setattr(db, "connect", CommitFailure)
+            return real_archive(uid, collected)
+
+    monkeypatch.setattr(adc, "_archive_all_undo", fail_archive_commit)
+    assert _stopped(lambda: adc.delete_all(victim.uid))
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+    with connect() as conn:
+        after_ids = [r[0] for r in conn.execute(
+            "SELECT archive_id FROM deletion_undo_archive WHERE user_id=? ORDER BY archive_id",
+            (victim.uid,))]
+    assert after_ids == archive_ids

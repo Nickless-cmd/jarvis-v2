@@ -45,10 +45,17 @@ sample() {
     esac
 }
 
+top_processes() {
+    # No command arguments: a process argv can contain credentials.
+    ps -eo pid=,ppid=,rss=,comm= --sort=-rss 2>/dev/null |
+        awk 'NR <= 8 { if (NR > 1) printf ","; printf "%s:%s:%s:%s", $1, $2, $3, $4 }'
+}
+
 {
     printf '%s' "$(date -Is)"
     sample api jarvis-api.service
     sample runtime jarvis-runtime.service
     sample user user.slice
+    printf ' top_rss_kib=%s' "$(top_processes)"
     printf '\n'
 } >> "$LOG_FILE"

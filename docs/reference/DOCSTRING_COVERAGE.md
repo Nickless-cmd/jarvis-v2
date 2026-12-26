@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12961/23278 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12964/23281 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12961/23278 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8863 | 16003 | 55% |
+| `core.services` | 8866 | 16006 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2736,7 +2736,7 @@ Generated from source. 12961/23278 functions/methods documented (55%). The list 
 - `core/services/user_model_daemon.py` :: `build_user_model_surface` (L135)
 - `core/services/user_model_daemon.py` :: `get_user_model_summary` (L131)
 - `core/services/user_temperature_runtime.py` :: `stop_user_temperature_runtime` (L101)
-- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L124)
+- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L123)
 - `core/services/user_understanding_signal_tracking.py` :: `build_runtime_user_understanding_signal_surface` (L79)
 - `core/services/user_understanding_signal_tracking.py` :: `refresh_runtime_user_understanding_signal_statuses` (L75)
 - `core/services/user_understanding_signal_tracking.py` :: `track_runtime_user_understanding_signals_for_visible_turn` (L33)

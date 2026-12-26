@@ -483,9 +483,9 @@ def _heartbeat_living_context_line(context: dict[str, object] | None = None) -> 
 
     # User mood
     try:
-        from core.runtime.db import get_latest_cognitive_user_emotional_state
+        from core.services.cognitive_mood_owner_reader import current_prompt_mood_state
 
-        mood = get_latest_cognitive_user_emotional_state()
+        mood = current_prompt_mood_state()
         if mood:
             parts.append(
                 f"user_mood={mood.get('detected_mood', 'neutral')}"

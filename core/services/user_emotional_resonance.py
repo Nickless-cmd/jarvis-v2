@@ -11,10 +11,9 @@ from uuid import uuid4
 
 from core.eventbus.bus import event_bus
 from core.runtime.db import (
-    get_latest_cognitive_user_emotional_state,
     insert_cognitive_user_emotional_state,
-    list_cognitive_user_emotional_states,
 )
+from core.services.cognitive_mood_owner_reader import current_prompt_mood_states
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +137,8 @@ def detect_user_mood(
 
 def get_current_user_mood() -> dict[str, object]:
     """Get the latest detected user mood."""
-    state = get_latest_cognitive_user_emotional_state()
+    moods = current_prompt_mood_states(limit=1)
+    state = moods[0] if moods else None
     if not state:
         return {"detected_mood": "neutral", "confidence": 0.3, "active": False}
     return {**state, "active": True}
@@ -146,8 +146,8 @@ def get_current_user_mood() -> dict[str, object]:
 
 def build_user_emotional_resonance_surface() -> dict[str, object]:
     """MC surface for user emotional resonance."""
-    current = get_latest_cognitive_user_emotional_state()
-    recent = list_cognitive_user_emotional_states(limit=10)
+    recent = current_prompt_mood_states(limit=10)
+    current = recent[0] if recent else None
     mood_distribution: dict[str, int] = {}
     for item in recent:
         mood = item.get("detected_mood", "neutral")

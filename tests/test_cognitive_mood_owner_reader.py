@@ -30,7 +30,10 @@ def test_mood_reader_requires_unique_run_owner_in_both_directions(isolated_runti
     from core.runtime.db import connect
     from core.runtime.db_cognitive import _ensure_cognitive_user_emotional_states_table
     from core.runtime.db_private_brain import _ensure_private_brain_records_table
-    from core.services.cognitive_mood_owner_reader import latest_owner_mood_state
+    from core.services.cognitive_mood_owner_reader import (
+        current_prompt_mood_state, current_prompt_mood_states,
+        latest_owner_mood_state, recent_owner_mood_states,
+    )
 
     with connect() as conn:
         _ensure_cognitive_user_emotional_states_table(conn)
@@ -62,6 +65,39 @@ def test_mood_reader_requires_unique_run_owner_in_both_directions(isolated_runti
     assert latest_owner_mood_state("owner-b")["detected_mood"] == "own-b"
     assert latest_owner_mood_state("owner-c") is None
     assert latest_owner_mood_state("") is None
+    assert [m["detected_mood"] for m in recent_owner_mood_states("owner-a")] == ["brain-a", "own-a"]
+    assert _as("owner-a", current_prompt_mood_state)["detected_mood"] == "brain-a"
+    assert _as("owner-b", current_prompt_mood_state)["detected_mood"] == "own-b"
+    assert _as("", current_prompt_mood_states) == []
+
+
+def test_prompt_mood_surfaces_keep_own_content(isolated_runtime):
+    from core.runtime.db import connect
+    from core.runtime.db_cognitive import _ensure_cognitive_user_emotional_states_table
+    from core.services.user_emotional_resonance import build_user_emotional_resonance_surface
+    from core.services.user_theory_of_mind import build_user_mental_model
+
+    with connect() as conn:
+        _ensure_cognitive_user_emotional_states_table(conn)
+        for owner in ("owner-a", "owner-b"):
+            run = f"prompt-mood-{owner}"
+            conn.execute(
+                "INSERT INTO visible_runs "
+                "(run_id, lane, provider, model, status, finished_at, user_id) "
+                "VALUES (?, 'chat', 'synthetic', 'synthetic', 'completed', '2026-12-26', ?)",
+                (run, owner),
+            )
+            _mood(conn, run, f"marker-{owner}", "2026-12-26T01:00:00Z")
+        conn.commit()
+
+    for owner, foreign in (("owner-a", "owner-b"), ("owner-b", "owner-a")):
+        resonance = _as(owner, build_user_emotional_resonance_surface)
+        mental = _as(owner, build_user_mental_model)
+        assert resonance["current"]["detected_mood"] == f"marker-{owner}"
+        assert [m["detected_mood"] for m in resonance["recent"]] == [f"marker-{owner}"]
+        assert mental["current_state"]["mood"] == f"marker-{owner}"
+        assert foreign not in str(resonance) + str(mental)
+    assert _as("", build_user_emotional_resonance_surface)["current"] is None
 
 
 def test_conductor_cache_invalidation_is_owner_scoped(isolated_runtime, monkeypatch):

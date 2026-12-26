@@ -61,17 +61,17 @@ _Brugerens egne data — tælle, eksportere, slette. Lagvis._
 | function | `_identity_paths` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L135) |
 | function | `data_overview` | `(user_id)` | Hvad har vi om dig, lag for lag. Rene tal — ingen indhold. | [src](../../../core/services/account_data_controls.py#L150) |
 | function | `delete_sessions` | `(user_id)` | Slet ALLE brugerens samtaler. Én ad gangen, så en enkelt der fejler ikke | [src](../../../core/services/account_data_controls.py#L177) |
-| function | `_snapshot_session` | `(sid, final)` | Fortrydelseskopi af én sessions base-rækker (ikke ved endelig sletning). | [src](../../../core/services/account_data_controls.py#L260) |
-| function | `_table_missing` | `(conn, table)` | En tabel der ikke findes har 0 rækker at slette. FØR P1 kastede DELETE «no such table» på en konto der aldrig | [src](../../../core/services/account_data_controls.py#L271) |
-| function | `delete_senses` | `(user_id)` | Tøm Sansernes Arkiv for denne bruger. | [src](../../../core/services/account_data_controls.py#L277) |
-| function | `delete_brain` | `(user_id)` | Slet det han selv har udledt om brugeren. | [src](../../../core/services/account_data_controls.py#L302) |
-| function | `reset_identity` | `(user_id)` | Nulstil MEMORY.md og USER.md — hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L329) |
-| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L392) |
-| function | `delete_all` | `(user_id, *, final=…)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L402) |
-| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L440) |
-| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L506) |
-| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L527) |
-| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L576) |
+| function | `_snapshot_session` | `(sid, final)` | Fortrydelseskopi af én sessions base-rækker (ikke ved endelig sletning). | [src](../../../core/services/account_data_controls.py#L261) |
+| function | `_table_missing` | `(conn, table)` | En tabel der ikke findes har 0 rækker at slette. FØR P1 kastede DELETE «no such table» på en konto der aldrig | [src](../../../core/services/account_data_controls.py#L272) |
+| function | `delete_senses` | `(user_id)` | Tøm Sansernes Arkiv for denne bruger. | [src](../../../core/services/account_data_controls.py#L278) |
+| function | `delete_brain` | `(user_id)` | Slet det han selv har udledt om brugeren. | [src](../../../core/services/account_data_controls.py#L305) |
+| function | `reset_identity` | `(user_id)` | Nulstil MEMORY.md og USER.md — hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L333) |
+| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L397) |
+| function | `delete_all` | `(user_id, *, final=…)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L407) |
+| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L445) |
+| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L511) |
+| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L532) |
+| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L581) |
 
 ## `core/services/action_router.py`
 _Action Router — close the loop: signal → handling._

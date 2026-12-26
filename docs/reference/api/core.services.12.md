@@ -454,16 +454,19 @@ _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 | function | `_now` | `()` | — | [src](../../../core/services/deletion_undo.py#L48) |
 | function | `_iso` | `(dt)` | — | [src](../../../core/services/deletion_undo.py#L52) |
 | function | `ensure_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L56) |
-| function | `_enc` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L68) |
-| function | `_dec` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L72) |
-| function | `snapshot_rows` | `(conn, table, where_sql, params=…)` | Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker. | [src](../../../core/services/deletion_undo.py#L76) |
-| function | `archive` | `(conn, user_id, layer, *, tables=…, files=…)` | Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``. | [src](../../../core/services/deletion_undo.py#L86) |
-| function | `_has_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L104) |
-| function | `purge_expired` | `(conn, now=…)` | Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger. | [src](../../../core/services/deletion_undo.py#L108) |
-| function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L115) |
-| function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L122) |
-| function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L131) |
-| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L167) |
+| function | `encryption_key` | `(user_id)` | Ejerens nøgle til arkiv-kryptering. Kaldes FØR transaktionen: get_user_key læser DB. | [src](../../../core/services/deletion_undo.py#L71) |
+| function | `_enc` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L86) |
+| function | `_dec` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L90) |
+| function | `_encrypt_payload` | `(payload, key)` | — | [src](../../../core/services/deletion_undo.py#L94) |
+| function | `_decrypt_payload` | `(stored, key)` | — | [src](../../../core/services/deletion_undo.py#L99) |
+| function | `snapshot_rows` | `(conn, table, where_sql, params=…)` | Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker. | [src](../../../core/services/deletion_undo.py#L108) |
+| function | `archive` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``. | [src](../../../core/services/deletion_undo.py#L118) |
+| function | `_has_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L144) |
+| function | `purge_expired` | `(conn, now=…)` | Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger. | [src](../../../core/services/deletion_undo.py#L148) |
+| function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L155) |
+| function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L162) |
+| function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L171) |
+| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L208) |
 
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._

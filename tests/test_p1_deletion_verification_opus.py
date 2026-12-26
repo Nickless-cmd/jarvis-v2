@@ -142,7 +142,10 @@ SURVIVORS_TODAY = {"events", "memory_embeddings", "runtime_contract_candidates",
 # og bevidst ved almindelig sletning (7 dage, beslutning 3).
 # STADIG ÅBNE HULLER efter P1 — fire brain-relaterede lag bærer markøren videre:
 P1_OPEN_GAPS = {"memory_entities", "memory_write_queue", "private_growth_notes", "private_retained_memory_records"}
-SURVIVORS_AFTER_P1 = P1_OPEN_GAPS | {"deletion_undo_archive"}
+# Fortrydelsesarkivet `deletion_undo_archive` er krypteret med ejerens nøgle (P1, 26/12-2026: Opus' review
+# 4fb1a7fb3 fund 3) — en klartekst-scan efter markøren finder den derfor IKKE længere. Rækken findes stadig;
+# den kan kun læses med ejerens nøgle.
+SURVIVORS_AFTER_P1 = P1_OPEN_GAPS
 # FTS-indeks over session_summaries oprettes af ensure_fts_tables under sletningen; ikke et selvstændigt datalag.
 FTS_SHADOW_TABLES = {"session_summaries_fts"}
 

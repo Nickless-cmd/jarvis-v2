@@ -65,12 +65,44 @@ def ensure_table(conn) -> None:
     conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{_TABLE}_user ON {_TABLE}(user_id, expires_at)")
 
 
+_ENC_PREFIX = "enc:v1:"
+
+
+def encryption_key(user_id: str) -> bytes | None:
+    """Ejerens nøgle til arkiv-kryptering. Kaldes FØR transaktionen: get_user_key læser DB.
+
+    Returnerer None hvis nøglen ikke kan hentes — archive() arkiverer da IKKE i klartekst.
+    """
+    uid = (user_id or "").strip()
+    if not uid:
+        return None
+    try:
+        from core.services.keyring_store import get_user_key
+        return get_user_key(uid)
+    except Exception:  # nøgle-backenden utilgængelig: hellere ingen kopi end en læsbar kopi
+        return None
+
+
 def _enc(value: Any) -> Any:
     return {"__b64": base64.b64encode(value).decode("ascii")} if isinstance(value, (bytes, bytearray)) else value
 
 
 def _dec(value: Any) -> Any:
     return base64.b64decode(value["__b64"]) if isinstance(value, dict) and "__b64" in value else value
+
+
+def _encrypt_payload(payload: str, key: bytes) -> str:
+    from core.services.encryption import encrypt
+    return _ENC_PREFIX + base64.b64encode(encrypt(payload.encode("utf-8"), key)).decode("ascii")
+
+
+def _decrypt_payload(stored: str, key: bytes | None) -> str:
+    if not str(stored).startswith(_ENC_PREFIX):
+        return stored  # række arkiveret før krypteringen
+    if key is None:
+        raise RuntimeError("arkiv-nøgle utilgængelig: kan ikke dekryptere fortrydelseskopien")
+    from core.services.encryption import decrypt
+    return decrypt(base64.b64decode(str(stored)[len(_ENC_PREFIX):]), key).decode("utf-8")
 
 
 def snapshot_rows(conn, table: str, where_sql: str, params: tuple | list = ()) -> dict[str, Any] | None:
@@ -84,19 +116,27 @@ def snapshot_rows(conn, table: str, where_sql: str, params: tuple | list = ()) -
 
 
 def archive(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = None,
-            files: dict[str, str] | None = None) -> str | None:
-    """Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``."""
+            files: dict[str, str] | None = None, key: bytes | None = None) -> str | None:
+    """Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``.
+
+    Payload krypteres med ejerens nøgle (``key`` hentet i kalderen FØR transaktionen — get_user_key læser DB).
+    Arkivet bærer indhold, og uden kryptering ville en member få en læsbar kopi af sine krypterede filer i
+    7 dage (Opus' review 4fb1a7fb3, fund 3). Uden nøgle arkiveres intet — hellere ingen kopi end klartekst.
+    """
     tables = {k: v for k, v in (tables or {}).items() if v}
     files = {k: v for k, v in (files or {}).items() if v}
     if not user_id or not (tables or files):
+        return None
+    if key is None:
         return None
     ensure_table(conn)
     purge_expired(conn)
     now = _now()
     archive_id = f"undo-{uuid.uuid4().hex}"
+    payload = json.dumps({"tables": tables, "files": files}, ensure_ascii=False)
     conn.execute(
         f"INSERT INTO {_TABLE}(archive_id,user_id,layer,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?)",
-        (archive_id, user_id, layer, json.dumps({"tables": tables, "files": files}, ensure_ascii=False),
+        (archive_id, user_id, layer, _encrypt_payload(payload, key),
          _iso(now), _iso(now + timedelta(days=UNDO_DAYS))))
     return archive_id
 
@@ -134,6 +174,7 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
     Udløbne kopier fjernes i stedet for at blive genskabt. Endeligt slettede brugere har intet arkiv.
     Flaget ``account_deletion_paused`` læses IKKE her."""
     from core.runtime.db import connect
+    key = encryption_key(user_id)   # FØR transaktionen: get_user_key læser DB
     restored: dict[str, int] = {}
     files_restored: list[str] = []
     pending_files: dict[str, str] = {}
@@ -144,7 +185,7 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
         rows = conn.execute(
             f"SELECT archive_id, payload_json FROM {_TABLE} WHERE user_id=? ORDER BY created_at", (user_id,)).fetchall()
         for archive_id, payload_json in rows:
-            payload = json.loads(payload_json)
+            payload = json.loads(_decrypt_payload(payload_json, key))
             for table, spec in (payload.get("tables") or {}).items():
                 if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     continue

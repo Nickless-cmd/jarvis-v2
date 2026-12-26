@@ -911,3 +911,19 @@ async def account_delete_layer(layer: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/restore")
+async def account_restore() -> dict[str, Any]:
+    """Fortryd en almindelig sletning inden for 7 dage.
+
+    Self-scoped: brugeren er den aktive session, aldrig et parameter — ruten kan
+    ikke gendanne en andens data. Kun BASE-lag (samtaler, sanser, brain, identitet)
+    ligger i arkivet; afledte lag genopbygges ikke.
+    """
+    snap = current_context_snapshot()
+    user_id = snap.get("user_id") or ""
+    if not user_id:
+        raise HTTPException(status_code=403, detail="Ingen fortrydelse for denne konto")
+    from core.services.deletion_undo import restore_user
+    return await asyncio.to_thread(restore_user, user_id)
+
+

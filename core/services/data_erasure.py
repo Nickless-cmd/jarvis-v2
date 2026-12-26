@@ -73,6 +73,16 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
     if mode not in ("soft", "hard"):
         return {"status": "error", "error": "invalid_mode"}
 
+    # P1 (26/12-2026, Opus' review 4fb1a7fb3 fund 1): flaget skal stoppe FØR første
+    # irreversible skridt. Før dette løb connector-revoke, tombstone og de afledte
+    # brain-/sanse-trin uanset flaget — kun delete_all nedenfor nåede sin egen check.
+    from core.services.deletion_undo import DeletionPaused, assert_deletions_allowed
+    try:
+        assert_deletions_allowed()
+    except DeletionPaused as exc:  # flaget er sat: sletningen stoppes FØR noget skridt (Opus' review 4fb1a7fb3 fund 1)
+        return {"status": "error", "error": "deletion_paused", "mode": mode,
+                "revoked_connectors": [], "detail": str(exc)}
+
     # 1. Revoke connector-tokens straks (uanset mode) — stopper data-adgang hos providers.
     revoked: list[str] = []
     try:

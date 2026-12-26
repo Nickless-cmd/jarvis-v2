@@ -235,6 +235,7 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
         try:
             from core.runtime.db import connect
             from core.services import derived_data_erasure as dde
+            undo_key = None if final else deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
             with connect() as conn:
                 derived = dde.erase_session_derived(conn, uid, deleted_sids)
                 if not final:
@@ -244,7 +245,7 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
                             if spec:
                                 cur = tables.setdefault(tbl, {"columns": spec["columns"], "rows": []})
                                 cur["rows"].extend(spec["rows"])
-                    deletion_undo.archive(conn, uid, "sessions", tables=tables)
+                    deletion_undo.archive(conn, uid, "sessions", tables=tables, key=undo_key)
                 conn.commit()
             out["derived"] = derived["counts"]
             chroma = dde.erase_chroma_for_sessions(derived["chroma_session_ids"])
@@ -282,6 +283,7 @@ def delete_senses(user_id: str) -> dict[str, Any]:
     deletion_undo.assert_deletions_allowed()
     uid = (user_id or "").strip()
     derived: dict[str, int] = {}
+    undo_key = deletion_undo.encryption_key(uid) if uid else None   # FØR transaktionen: get_user_key læser DB
     with connect() as conn:
         if _table_missing(conn, "sensory_memories"):
             return {"layer": "senses", "deleted": 0, "failed": 0, "derived": {}}
@@ -289,7 +291,8 @@ def delete_senses(user_id: str) -> dict[str, Any]:
             derived = dde.erase_sense_derived(conn, uid)   # embeddings FØR kilderne (ejerskab via source_id)
             if not _FINAL.get():
                 deletion_undo.archive(conn, uid, "senses", tables={
-                    "sensory_memories": deletion_undo.snapshot_rows(conn, "sensory_memories", "user_id=?", (uid,))})
+                    "sensory_memories": deletion_undo.snapshot_rows(conn, "sensory_memories", "user_id=?", (uid,))},
+                    key=undo_key)
             cur = conn.execute("DELETE FROM sensory_memories WHERE user_id = ?", (uid,))
         else:
             # Owner uden eksplicit uid: hans egne poster bærer NULL/tom scope.
@@ -307,6 +310,7 @@ def delete_brain(user_id: str) -> dict[str, Any]:
     deletion_undo.assert_deletions_allowed()
     uid = (user_id or "").strip()
     derived: dict[str, int] = {}
+    undo_key = deletion_undo.encryption_key(uid) if uid else None   # FØR transaktionen: get_user_key læser DB
     with connect() as conn:
         if _table_missing(conn, "private_brain_records"):
             return {"layer": "brain", "deleted": 0, "failed": 0, "derived": {}}
@@ -317,7 +321,7 @@ def delete_brain(user_id: str) -> dict[str, Any]:
             if not _FINAL.get():
                 deletion_undo.archive(conn, uid, "brain", tables={
                     "private_brain_records": deletion_undo.snapshot_rows(
-                        conn, "private_brain_records", "user_id=?", (uid,))})
+                        conn, "private_brain_records", "user_id=?", (uid,))}, key=undo_key)
             cur = conn.execute("DELETE FROM private_brain_records WHERE user_id = ?", (uid,))
         else:
             cur = conn.execute(
@@ -375,8 +379,9 @@ def reset_identity(user_id: str) -> dict[str, Any]:
         out["failed"] = list(failed) + (["memory/daily"] * int(daily["daily_files_failed"]))
         if not final and snapshot:
             from core.runtime.db import connect
+            undo_key = deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
             with connect() as conn:
-                deletion_undo.archive(conn, uid, "identity", files=snapshot)
+                deletion_undo.archive(conn, uid, "identity", files=snapshot, key=undo_key)
                 conn.commit()
     return out
 

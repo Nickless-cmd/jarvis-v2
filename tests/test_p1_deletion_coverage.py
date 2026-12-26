@@ -465,13 +465,16 @@ def _archive_rows():
 
 def test_ordinary_delete_keeps_a_7_day_undo_copy_of_base_layers_only(world):
     from core.services import account_data_controls as adc
+    from core.services.deletion_undo import _decrypt_payload, encryption_key
     adc.delete_all(world.a["uid"])
     rows = _archive_rows()
     assert {r[1] for r in rows} == {"sessions", "senses", "brain", "identity"} and {r[0] for r in rows} == {world.a["uid"]}
+    key = encryption_key(world.a["uid"])
     for _uid, _layer, created, expires, payload in rows:
+        assert payload.startswith("enc:v1:"), "arkivets payload må ikke ligge i klartekst"
         d = datetime.fromisoformat(expires) - datetime.fromisoformat(created)
         assert d == timedelta(days=7)
-        tables = set(json.loads(payload)["tables"])
+        tables = set(json.loads(_decrypt_payload(payload, key))["tables"])
         assert tables <= {"chat_sessions", "chat_messages", "sensory_memories", "private_brain_records"}   # intet afledt lag
     assert all(world.b["uid"] != r[0] for r in rows)
 
@@ -551,9 +554,13 @@ def test_pause_flag_stops_future_deletions_and_never_restores(world, monkeypatch
     assert physical(world.b)["private_brain_records"] == 0
 
 
-def test_pause_flag_makes_erase_user_hard_report_cleanup_incomplete(world, monkeypatch):
+def test_pause_flag_stops_erase_user_hard_before_any_step(world, monkeypatch):
+    """P1 (Opus' review 4fb1a7fb3 fund 1): flaget skal stoppe FØR første irreversible skridt —
+    før connector-revoke, tombstone og de afledte brain-/sanse-trin."""
     from core.services import data_erasure
     monkeypatch.setenv("JARVIS_ACCOUNT_DELETION_PAUSED", "1")
+    before = physical(world.a)
     res = data_erasure.erase_user(world.a["uid"], mode="hard")
-    assert res["status"] == "error" and res["error"] == "cleanup_incomplete"
+    assert res["status"] == "error" and res["error"] == "deletion_paused"
+    assert physical(world.a) == before                        # intet slettet mens pauset
     assert physical(world.a)["chat_messages"] == 1

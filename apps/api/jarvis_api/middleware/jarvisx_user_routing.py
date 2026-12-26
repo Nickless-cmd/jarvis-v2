@@ -25,6 +25,8 @@ Resolution order:
 Failure modes:
   • Token expired/forged AND auth required → 401, no fallback. The
     client must reissue.
+  • Token authority unreadable AND auth required → 503, no fallback.
+    The client keeps its token and retries later.
   • Unknown user_id (token or header) → bind to "public" workspace.
     This avoids leaking Bjørn's workspace to anyone who happens to
     know his discord_id.
@@ -39,6 +41,7 @@ from typing import Awaitable, Callable
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
+from core.runtime.jarvisx_auth import AuthBackendUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -350,12 +353,17 @@ async def jarvisx_user_routing_middleware(
     # ── Step 1: try to verify a bearer token (canonical identity) ─
     token_claims: dict | None = None
     token_error: str | None = None
+    token_backend_unavailable = False
     if raw_auth.lower().startswith("bearer "):
         try:
             from core.runtime.jarvisx_auth import verify_token
             _nexus_sti = request.url.path == "/nexus" or request.url.path.startswith("/nexus/")
             # Serviceformen er default-deny; kun /nexus opt'er ind (kwarg kun dér, saa andre stier er uaendret).
             token_claims = (verify_token(raw_auth, allow_service_principal=True) if _nexus_sti else verify_token(raw_auth))
+        except AuthBackendUnavailable:
+            token_backend_unavailable = True
+            token_error = "token floor unavailable"  # noqa: literal-credential — fejlstreng, ikke en hemmelighed
+            token_claims = None
         except Exception as exc:
             token_error = str(exc)
             token_claims = None
@@ -422,6 +430,11 @@ async def jarvisx_user_routing_middleware(
             )
             require = True
         if require:
+            if token_backend_unavailable:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "authentication temporarily unavailable", "error": "token floor unavailable"},
+                )
             grund = token_error or "missing or invalid bearer token"
             # Grunden stod KUN i svaret til klienten (8/9-2026). Serveren
             # loggede 401 uden at sige hvorfor, saa da Mikkels telefon gav 927

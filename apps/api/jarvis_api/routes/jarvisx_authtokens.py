@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from apps.api.jarvis_api.routes.jarvisx_common import _require_owner
+from core.runtime.jarvisx_auth import AuthBackendUnavailable
 
 router = APIRouter(prefix="/api", tags=["jarvisx"])
 
@@ -68,7 +69,8 @@ def renew_auth_token(authorization: str | None = Header(default=None)) -> dict[s
     from core.runtime.token_renewal import renew
     res = renew(authorization)
     if not res.get("ok"):
-        raise HTTPException(status_code=401, detail=res.get("reason", "cannot renew"))
+        reason = res.get("reason", "cannot renew")
+        raise HTTPException(status_code=503 if reason == "token floor unavailable" else 401, detail=reason)
     return {
         "token": res["token"],
         "expires_at": res["expires_at"],
@@ -119,6 +121,8 @@ def whoami_token(authorization: str | None = Header(default=None)) -> dict[str, 
     try:
         from core.runtime.jarvisx_auth import verify_token
         claims = verify_token(authorization)
+    except AuthBackendUnavailable:
+        raise HTTPException(status_code=503, detail="token floor unavailable") from None
     except Exception as exc:
         return {"valid": False, "error": str(exc)}
     return {

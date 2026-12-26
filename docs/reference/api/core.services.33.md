@@ -2,6 +2,37 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/semantic_vector_index.py`
+_Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke en blob-skanning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L63) |
+| function | `_cache_dir` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L72) |
+| function | `_unit` | `(m)` | Raekkevis enhedsvektor. Nul-vektorer forbliver nul (score 0), de bliver aldrig NaN. | [src](../../../core/services/semantic_vector_index.py#L77) |
+| class | `_Segment` | `` | En blok raekker. ``n`` er antal brugte pladser; resten er reserveret kapacitet. | [src](../../../core/services/semantic_vector_index.py#L84) |
+| class | `SemanticVectorIndex` | `` | — | [src](../../../core/services/semantic_vector_index.py#L96) |
+| method | `SemanticVectorIndex.__init__` | `(self, *, version, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L97) |
+| method | `SemanticVectorIndex._code` | `(self, vocab, value)` | — | [src](../../../core/services/semantic_vector_index.py#L111) |
+| method | `SemanticVectorIndex.live_count` | `(self)` | — | [src](../../../core/services/semantic_vector_index.py#L116) |
+| method | `SemanticVectorIndex.search` | `(self, q_vec, *, source_tables, modalities, owner_ids, keep)` | (score, source_table, source_id, modality, indexed_at), bedste foerst. | [src](../../../core/services/semantic_vector_index.py#L121) |
+| method | `SemanticVectorIndex._modality_name` | `(self, code)` | — | [src](../../../core/services/semantic_vector_index.py#L163) |
+| method | `SemanticVectorIndex.apply` | `(self, rows)` | Tilfoej eller erstat raekker: (tabel, id, modalitet, indexed_at, vektor, ejer). | [src](../../../core/services/semantic_vector_index.py#L170) |
+| method | `SemanticVectorIndex._grow` | `(seg, cap)` | — | [src](../../../core/services/semantic_vector_index.py#L199) |
+| function | `_decode_row` | `(blob, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L213) |
+| function | `_owner_map` | `(conn)` | — | [src](../../../core/services/semantic_vector_index.py#L220) |
+| function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L231) |
+| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L306) |
+| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L312) |
+| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L329) |
+| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L365) |
+| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L402) |
+| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L434) |
+| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L471) |
+| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L496) |
+| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L515) |
+| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L536) |
+
 ## `core/services/sensory_archive.py`
 _Sansernes Arkiv — service layer for sensory memories._
 
@@ -537,19 +568,4 @@ _Side-task execution authorization, extracted before rev3 admission changes._
 | function | `authorize_by_owner` | `(side_task_id, *, accepted_by, role)` | Explicit owner accept of the concrete execution. Needs the verified owner role. | [src](../../../core/services/side_task_authority.py#L77) |
 | function | `accept_handover` | `(side_task_id, *, accepted_by, approved_hash, title, prompt, handover_key=…)` | The owner approved an exact proposal version and handed it over: that is an explicit | [src](../../../core/services/side_task_authority.py#L87) |
 | function | `governance_state` | `(record)` | received/registered/authorized/activated/executed — kept distinct (reviewed/integrated | [src](../../../core/services/side_task_authority.py#L116) |
-
-## `core/services/side_task_inbox_adapter.py`
-_Authenticated side-task origin and current execution authority for the inbox._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `capture_origin` | `(owner, supplied_session)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L7) |
-| function | `authorization_evidence` | `(record, auth)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L19) |
-| function | `occurrence` | `(record)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L37) |
-| function | `authority_for` | `(record, occurrence_id, *, require_occurrence=…)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L42) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L65) |
-| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L71) |
-| function | `submit` | `(source_id)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L83) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L97) |
-| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Execute a bounded done/drop decision under side_tasks lock reusing resolve lifecycle. | [src](../../../core/services/side_task_inbox_adapter.py#L148) |
 

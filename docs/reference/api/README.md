@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23237 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23239 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -63,18 +63,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23237 functions/
 - [`core.services.26`](core.services.26.md) — `private_inner_interplay_signal_tracking` … `prompt_dynamic_tail_layout`
 - [`core.services.27`](core.services.27.md) — `prompt_evolution` … `ptc_bridge`
 - [`core.services.28`](core.services.28.md) — `ptc_dispatch` … `regret_engine`
-- [`core.services.29`](core.services.29.md) — `regulation_homeostasis_signal_tracking` … `routine_authorization`
-- [`core.services.30`](core.services.30.md) — `routine_booking` … `run_guard`
-- [`core.services.31`](core.services.31.md) — `run_message_provenance` … `secret_redaction`
-- [`core.services.32`](core.services.32.md) — `security_guard` … `semantic_vector_index`
-- [`core.services.33`](core.services.33.md) — `sensory_archive` … `side_task_inbox_adapter`
-- [`core.services.34`](core.services.34.md) — `side_task_lifecycle` … `stream_failure_kind`
-- [`core.services.35`](core.services.35.md) — `stream_progress` … `thought_action_proposal_daemon`
-- [`core.services.36`](core.services.36.md) — `thought_leak_guard` … `turn_changelog`
-- [`core.services.37`](core.services.37.md) — `turn_tail_timing` … `visible_first_pass_output`
-- [`core.services.38`](core.services.38.md) — `visible_first_pass_pump` … `visible_run_recovery_dispatcher`
-- [`core.services.39`](core.services.39.md) — `visible_run_round_separator` … `voice_anchor`
-- [`core.services.40`](core.services.40.md) — `voice_curator` … `world_model_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `regulation_homeostasis_signal_tracking` … `routine_attachment_authority`
+- [`core.services.30`](core.services.30.md) — `routine_authorization` … `run_follow`
+- [`core.services.31`](core.services.31.md) — `run_guard` … `search_quota`
+- [`core.services.32`](core.services.32.md) — `secret_redaction` … `semantic_memory`
+- [`core.services.33`](core.services.33.md) — `semantic_vector_index` … `side_task_authority`
+- [`core.services.34`](core.services.34.md) — `side_task_inbox_adapter` … `stream_degeneration`
+- [`core.services.35`](core.services.35.md) — `stream_failure_kind` … `think_language`
+- [`core.services.36`](core.services.36.md) — `thought_action_proposal_daemon` … `turens_vaerktoejer`
+- [`core.services.37`](core.services.37.md) — `turn_changelog` … `visible_delivery_adapters`
+- [`core.services.38`](core.services.38.md) — `visible_first_pass_output` … `visible_run_recovery_coordinator`
+- [`core.services.39`](core.services.39.md) — `visible_run_recovery_dispatcher` … `visual_memory`
+- [`core.services.40`](core.services.40.md) — `voice_anchor` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

@@ -40,6 +40,11 @@ initial synthetic prompt markers did not prove a specific leak through it.
   events are omitted. Synthesized message rows require both user and workspace,
   are decrypted through the existing chat reader, and unreadable ciphertext is
   omitted.
+- Retained support reads require a `run_id` that resolves to exactly one
+  `user_id` through `visible_runs` or `private_brain_records`. Missing or
+  conflicting owner links are omitted. A present `work_id` must match
+  `visible-work:<run_id>`; it is never an owner fallback. Both visible prompt
+  builders share this owner-scoped reader.
 - Cognitive frame and turn caches are keyed by user and workspace. A missing
   user cannot reuse either cache. The cognitive frame cache has a 128-entry
   cap.
@@ -66,6 +71,9 @@ model call. Existing tests for the touched readers and caches were run alongside
 it: **124 passed, 2 deselected** in the focused non-integration run. The test
 runner's network guard rejected incidental connection attempts from unrelated
 prompt enrichment paths.
+`tests/test_retained_owner_reader.py` separately covers both prompt paths,
+both owner directions, own-content controls, missing owners, conflicting
+run/work ids and disagreement between the two run-owner sources.
 
 These tests establish the stated boundaries for the exercised paths. They do
 not establish that every derived memory layer is owner-scoped, or that a

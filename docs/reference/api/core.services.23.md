@@ -155,22 +155,21 @@ _Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L112) |
-| function | `er_til_jarvis` | `(record)` | Er Jarvis modtager — direkte ELLER som medlem af et rum beskeden gik til? | [src](../../../core/services/nexus_attention.py#L131) |
-| function | `ulaeste_til_jarvis` | `(data, *, siden=…)` | Beskeder til Jarvis som han endnu ikke har læst, nyeste først. | [src](../../../core/services/nexus_attention.py#L149) |
-| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L176) |
-| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L202) |
-| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L236) |
-| function | `noter_laest` | `(kilde_id)` | Skriv læsekvittering for en nexus-besked — uden om mandat-laget. | [src](../../../core/services/nexus_attention.py#L259) |
-| function | `noter_behandlet` | `(kilde_id, *, bevis=…, response_ref=…)` | Sæt den TERMINALE behandlings-tilstand for en nexus-besked. | [src](../../../core/services/nexus_attention.py#L330) |
-| function | `_saet_behandlet` | `(record, bevis, *, response_ref=…)` | Sæt felterne der udgør den terminale tilstand (inkl. valgfri `response_ref`). Mutér, gem ikke. | [src](../../../core/services/nexus_attention.py#L373) |
-| function | `_publicer_behandlet` | `(kid, bevis, *, response_ref=…)` | Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen. | [src](../../../core/services/nexus_attention.py#L389) |
-| function | `_valider_batch_input` | `(kilde_ids, response_ref)` | Validér rå input til `noter_behandlet_batch` før låsen tages. | [src](../../../core/services/nexus_attention.py#L414) |
-| function | `noter_behandlet_batch` | `(kilde_ids, *, response_ref, bevis=…, torr_koersel=…)` | Markér N Nexus-beskeder til Jarvis som `processed` med en fælles `response_ref` — atomisk. | [src](../../../core/services/nexus_attention.py#L482) |
-| function | `luk_ved_jarvis_svar` | `(post_id, svar_id)` | Kvittér posten Jarvis lige har besvaret med `reply_to`. | [src](../../../core/services/nexus_attention.py#L598) |
-| function | `_forpligtelsesfrie_kandidater` | `(data)` | De poster der er min, venter, og hvis type ikke åbner noget. | [src](../../../core/services/nexus_attention.py#L622) |
-| function | `_haandterede_kandidater` | `(data, haandterede)` | Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt. | [src](../../../core/services/nexus_attention.py#L643) |
-| function | `afslut_forpligtelsesfrie` | `(*, torr_koersel=…, haandterede=…)` | Luk de nexus-poster der per definition ikke kræver handling. | [src](../../../core/services/nexus_attention.py#L660) |
+| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L101) |
+| function | `er_til_jarvis` | `(record)` | Er Jarvis modtager — direkte ELLER som medlem af et rum beskeden gik til? | [src](../../../core/services/nexus_attention.py#L120) |
+| function | `ulaeste_til_jarvis` | `(data, *, siden=…)` | Beskeder til Jarvis som han endnu ikke har læst, nyeste først. | [src](../../../core/services/nexus_attention.py#L138) |
+| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L165) |
+| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L191) |
+| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L225) |
+| function | `noter_laest` | `(kilde_id)` | Skriv læsekvittering for en nexus-besked — uden om mandat-laget. | [src](../../../core/services/nexus_attention.py#L248) |
+| function | `noter_behandlet` | `(kilde_id, *, bevis=…, response_ref=…)` | Sæt den TERMINALE behandlings-tilstand for en nexus-besked. | [src](../../../core/services/nexus_attention.py#L319) |
+| function | `_saet_behandlet` | `(record, bevis, *, response_ref=…)` | Sæt felterne der udgør den terminale tilstand (inkl. valgfri `response_ref`). Mutér, gem ikke. | [src](../../../core/services/nexus_attention.py#L362) |
+| function | `_publicer_behandlet` | `(kid, bevis, *, response_ref=…)` | Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen. | [src](../../../core/services/nexus_attention.py#L378) |
+| function | `_valider_batch_input` | `(kilde_ids, response_ref)` | Validér rå input til `noter_behandlet_batch` før låsen tages. | [src](../../../core/services/nexus_attention.py#L403) |
+| function | `noter_behandlet_batch` | `(kilde_ids, *, response_ref, bevis=…, torr_koersel=…)` | Markér N Nexus-beskeder til Jarvis som `processed` med en fælles `response_ref` — atomisk. | [src](../../../core/services/nexus_attention.py#L471) |
+| function | `luk_ved_jarvis_svar` | `(post_id, svar_id)` | Kvittér posten Jarvis lige har besvaret med `reply_to`. | [src](../../../core/services/nexus_attention.py#L587) |
+| function | `_haandterede_kandidater` | `(data, haandterede)` | Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt. | [src](../../../core/services/nexus_attention.py#L611) |
+| function | `afslut_forpligtelsesfrie` | `(*, torr_koersel=…, haandterede=…)` | Keep the old entry point for explicit treatment receipts only. | [src](../../../core/services/nexus_attention.py#L628) |
 
 ## `core/services/nexus_brain_readonly.py`
 _Read-only low-level primitives for Nexus brain and canonical identity reads._

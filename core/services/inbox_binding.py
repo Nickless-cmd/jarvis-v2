@@ -209,7 +209,9 @@ def evaluate_authority(kind: str, source_id: str, occurrence_id: str, *,
                 if stamp.tzinfo is None:
                     return AdmissionDecision(False, 'invalid_time')
                 if (stamp > now) if future else (stamp <= now):
-                    if action == 'wake' or reason == 'expired':
+                    # A deadline can end dispatch authority, but it does not
+                    # erase the outstanding item from its authorized reader.
+                    if action == 'wake':
                         return AdmissionDecision(False, reason)
         if action not in {'wake', 'read', 'register'}:
             return AdmissionDecision(False, 'unknown_action')
@@ -281,8 +283,6 @@ def scoped_items(scope: InboxScope | None, *, limit: int | None = 50, offset: in
         selected, unresolved = [], 0
         for row in rows:
             post = db_inbox._post_fra_raekke(row)
-            if post.get('udloebet'):
-                continue
             decision = decision_for_item(post, action='read')
             if decision.allowed and decision.authority.scope == scope:
                 selected.append(post)

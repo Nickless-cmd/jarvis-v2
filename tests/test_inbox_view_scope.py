@@ -144,6 +144,16 @@ def test_newer_same_owner_other_chat_and_code_excluded(monkeypatch):
     assert _all_ids(v) == ["own-1"]
 
 
+def test_expired_open_item_remains_visible_without_gate(monkeypatch):
+    auth = _auth(CHAT1, "expired", expires_at="2026-01-01T00:00:00+00:00")
+    _setup_env(monkeypatch, CHAT1, {(auth.source_id, auth.occurrence_id): auth})
+    row = _post(CHAT1, "expired", auth, expires_at="2026-01-01T00:00:00+00:00",
+                udloebet=True, kraever_handling=False, bloker=False)
+    view = byg_indbakke(BJORN, nu_ts=TID, kilder=_kilder(poster=lambda _b: [row]))
+    assert "expired" in _all_ids(view)
+    assert not any(p.get("kraever_handling") for section in _SECTIONS for p in view.get(section, []))
+
+
 def test_foreign_before_own_filtered_before_cap(monkeypatch):
     auths: dict[tuple[str, str], SourceAuthority] = {}
     rows: list[dict[str, Any]] = []
@@ -247,7 +257,7 @@ def test_501_own_and_500_foreign_plus_1_own_counts(monkeypatch):
     assert v_mix.get("completeness") == "complete"
 
 
-def test_stable_id_and_future_notify_only_readable_expired_omitted(monkeypatch):
+def test_stable_id_and_future_notify_only_readable_expired_retained(monkeypatch):
     a_fut = _auth(CHAT1, "wake-stable-42", due_at="2099-01-01T00:00:00+00:00", wake_allowed=True)
     a_not = _auth(CHAT1, "wake-notify-1", wake_allowed=False)
     a_exp = _auth(CHAT1, "wake-expired-1", expires_at="2020-01-01T00:00:00+00:00", wake_allowed=True)
@@ -255,9 +265,13 @@ def test_stable_id_and_future_notify_only_readable_expired_omitted(monkeypatch):
     rows = [
         _post(CHAT1, "wake-stable-42", a_fut, beskrivelse="mentions fake occ-999 wake-other"),
         _post(CHAT1, "wake-notify-1", a_not, beskrivelse="notify only item"),
-        _post(CHAT1, "wake-expired-1", a_exp, beskrivelse="expired item"),
+        _post(CHAT1, "wake-expired-1", a_exp, beskrivelse="expired item",
+              expires_at="2020-01-01T00:00:00+00:00", udloebet=True,
+              kraever_handling=False, bloker=False),
     ]
     v = byg_indbakke(BJORN, nu_ts=TID, kilder=_kilder(poster=lambda _b: rows))
     by_id = {p["id"]: p for p in v["venter_paa_dig"]}
     assert set(by_id) == {"wake-stable-42", "wake-notify-1"}
+    assert "wake-expired-1" in _all_ids(v)
+    assert next(p for p in v["orientering"] if p["id"] == "wake-expired-1")["kraever_handling"] is False
     assert by_id["wake-stable-42"]["kilde_ider"] == ["wake-stable-42"]

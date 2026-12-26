@@ -1,10 +1,4 @@
-"""Regressionsevidens for den indsnævrede seks-timers-fejer (`luk_forældede_informerende`).
-
-Fejeren ændrede produktionsadfærd i 758ef7dda: den lukkede før ALLE ikke-gatende poster 6 timer efter visning; nu lukker den
-kun poster hvis kildetype IKKE bærer en behandlings-/leveringsforpligtelse. Tabellen herunder er de kildetyper der FAKTISK er
-fejet i produktion (målt 23/12-2026, CT105: 1.748 historiske sweeps) — hver med den forventede afgørelse, og hele resultatet
-(status, grund, antal) asserteres, ikke kun tælleren.
-"""
+"""Alder og prompt-visning må ikke lukke nogen kilde uden disposition."""
 from __future__ import annotations
 
 import sqlite3
@@ -18,7 +12,7 @@ from core.runtime import db_inbox
 BRUGER = "cec46ec0-kanonisk"
 GRUND = "informerende post — vist og udsat efter 6 timer"
 
-#: (kildetype, antal historisk fejet i produktion, bliver den fejet nu?)
+#: (kildetype, antal historisk fejet i produktion, tidligere beskyttet?)
 PRODUKTION = [
     ("digest", 848, False), ("nexus", 561, False), ("run_closure", 104, True), ("genstart", 51, True),
     ("vaekning", 33, False), ("dream", 26, True), ("background_attention", 25, True), ("scheduled", 24, False),
@@ -61,21 +55,20 @@ def _raekke(kilde: str) -> dict:
         return dict(c.execute("SELECT status, afgjort_grund, kraever_handling FROM inbox_items WHERE kilde_id = ?", (kilde,)).fetchone())
 
 
-@pytest.mark.parametrize("kt,antal,fejes", PRODUKTION)
-def test_hver_produktions_kildetype_faar_den_forventede_afgoerelse(db, kt, antal, fejes):
+@pytest.mark.parametrize("kt,antal,var_beskyttet", PRODUKTION)
+def test_hver_produktions_kildetype_bevares_uden_disposition(db, kt, antal, var_beskyttet):
     assert antal > 0
     _post(f"p-{kt}", kt, vist=_ts(-7 * 3600))
     r = db_inbox.luk_forældede_informerende()
-    forventet = ({"status": "drop", "afgjort_grund": GRUND, "kraever_handling": 0} if fejes
-                 else {"status": "aaben", "afgjort_grund": "", "kraever_handling": 0})
-    assert r == {"status": "ok", "opryddet": 1 if fejes else 0}
+    forventet = {"status": "aaben", "afgjort_grund": "", "kraever_handling": 0}
+    assert r == {"status": "ok", "opryddet": 0}
     assert {k: (v or "") if k == "afgjort_grund" else v for k, v in _raekke(f"p-{kt}").items()} == forventet
 
 
-def test_de_beskyttede_typer_daekker_praecis_de_forpligtende_produktionstyper(db):
-    beskyttet = {kt for kt, _, fejes in PRODUKTION if not fejes}
-    assert beskyttet <= db_inbox.FORPLIGTENDE_KILDETYPER
-    assert {kt for kt, _, fejes in PRODUKTION if fejes}.isdisjoint(db_inbox.FORPLIGTENDE_KILDETYPER)
+def test_ukendt_fremtidig_kildetype_bevares(db):
+    _post("future", "new_required_report", vist=_ts(-48 * 3600))
+    assert db_inbox.luk_forældede_informerende() == {"status": "ok", "opryddet": 0}
+    assert _raekke("future")["status"] == "aaben"
 
 
 @pytest.mark.parametrize("navn,vist,kraever,bloker", [
@@ -94,6 +87,5 @@ def test_en_blandet_pulje_fejes_praecis_som_tabellen_siger(db):
     for kt, _, _ in PRODUKTION:
         _post(f"m-{kt}", kt, vist=_ts(-48 * 3600))
     r = db_inbox.luk_forældede_informerende()
-    fejet = {kt for kt, _, f in PRODUKTION if f}
-    assert r == {"status": "ok", "opryddet": len(fejet)}
-    assert {kt for kt, _, _ in PRODUKTION if _raekke(f"m-{kt}")["status"] == "drop"} == fejet
+    assert r == {"status": "ok", "opryddet": 0}
+    assert all(_raekke(f"m-{kt}")["status"] == "aaben" for kt, _, _ in PRODUKTION)

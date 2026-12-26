@@ -158,20 +158,20 @@ def _post(**felter):
     return grund
 
 
-def test_forpligtelsesfri_kvittering_lukkes_med_bevis(store) -> None:
-    """En `answer` er svaret på noget jeg spurgte om — den har intet udestående."""
+def test_afsenderens_answer_type_lukker_ikke_uden_behandling(store) -> None:
+    """En answer kan indeholde en ny anmodning; typen er ikke bevis."""
     import json
 
-    store.write_text(json.dumps({"nxm_svar": _post(message_id="nxm_svar")}))
+    store.write_text(json.dumps({"nxm_svar": _post(
+        message_id="nxm_svar", body="Kan du også undersøge det nye problem?")}))
 
     res = nexus_attention.afslut_forpligtelsesfrie()
 
     assert res["status"] == "ok"
-    assert res["lukket"] == 1
+    assert res["lukket"] == 0
     row = json.loads(store.read_text())["nxm_svar"]
-    assert row["processing_status"] == "processed"
-    assert row["processed_at"]
-    assert "forpligtelsesfri" in row["processed_evidence"]
+    assert row["processing_status"] == "pending"
+    assert "processed_at" not in row
 
 
 @pytest.mark.parametrize("typ", ["question", "followup", "finding", "proposal", "task_request"])
@@ -198,20 +198,20 @@ def test_lukke_vejen_roerer_ikke_andres_poster(store) -> None:
 
     res = nexus_attention.afslut_forpligtelsesfrie()
 
-    assert res["lukket"] == 1
+    assert res["lukket"] == 0
     data = json.loads(store.read_text())
-    assert data["nxm_min"]["processing_status"] == "processed"
+    assert data["nxm_min"]["processing_status"] == "pending"
     assert data["nxm_anden"]["processing_status"] == "pending"
 
 
 def test_lukke_vejen_er_idempotent(store) -> None:
-    """Anden kørsel må ikke lukke noget igen — posten er allerede terminal."""
+    """Kun eksplicit behandlingsbevis kan lukke, og anden kørsel er idempotent."""
     import json
 
     store.write_text(json.dumps({"nxm_svar": _post(message_id="nxm_svar")}))
 
-    assert nexus_attention.afslut_forpligtelsesfrie()["lukket"] == 1
-    assert nexus_attention.afslut_forpligtelsesfrie()["lukket"] == 0
+    assert nexus_attention.afslut_forpligtelsesfrie(haandterede={"nxm_svar": "behandlet i run"})["lukket"] == 1
+    assert nexus_attention.afslut_forpligtelsesfrie(haandterede={"nxm_svar": "behandlet i run"})["lukket"] == 0
 
 
 def test_torr_koersel_skriver_intet_men_ser_de_samme(store) -> None:
@@ -228,21 +228,12 @@ def test_torr_koersel_skriver_intet_men_ser_de_samme(store) -> None:
 
     assert res["torr_koersel"] is True
     assert res["lukket"] == 0
-    assert [kid for kid, _ in res["kandidater"]] == ["nxm_svar"]
+    assert res["kandidater"] == []
     assert store.read_text() == foer, "tør-kørsel må ikke skrive"
 
 
-def test_lukke_vejen_har_et_kaldested_i_vaekkerens_poll() -> None:
-    """En lukke-vej uden kaldested er præcis den døde vej den erstatter.
+def test_kvittering_uden_bevis_er_heller_ikke_torr_koersel_kandidat(store) -> None:
+    import json
 
-    Vagten er kodeinspektion, ikke en kørsel: den beviser at kaldedelen står i
-    `vaek_paa_aabne_poster`, hvor gaten allerede kører. Uden den ville en
-    fremtidig refaktor kunne fjerne kaldet og genskabe hullet uden at nogen
-    test blev rød.
-    """
-    import inspect
-
-    from core.services import inbox_idle_waker
-
-    kilde = inspect.getsource(inbox_idle_waker.vaek_paa_aabne_poster)
-    assert "afslut_forpligtelsesfrie" in kilde
+    store.write_text(json.dumps({"nxm_svar": _post(message_id="nxm_svar", message_type="ack")}))
+    assert nexus_attention.afslut_forpligtelsesfrie(torr_koersel=True)["kandidater"] == []

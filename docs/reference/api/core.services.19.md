@@ -114,10 +114,10 @@ _Exact inbox homes and closed source policy, backed by existing identity/state._
 | function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L166) |
 | function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L172) |
 | function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L176) |
-| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L231) |
-| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L244) |
-| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L256) |
-| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L261) |
+| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L233) |
+| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L246) |
+| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L258) |
+| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L263) |
 
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._
@@ -285,22 +285,22 @@ _Bounded M4 native inbox read query layer (overview, items, detail)._
 | function | `_validate_selectors` | `(arguments)` | — | [src](../../../core/services/inbox_query.py#L91) |
 | function | `_classify_kind` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L143) |
 | function | `_classify_attention` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L157) |
-| function | `_namespaced_id` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L179) |
-| function | `_normalize_item` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L190) |
-| function | `_sort_key` | `(it)` | — | [src](../../../core/services/inbox_query.py#L231) |
-| function | `_scope_hash` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L243) |
-| function | `_compute_snapshot_id` | `(snapshot, items, sc_hash)` | Clock-independent fingerprint invalidated by scope, binding, revision, item, or coverage changes. | [src](../../../core/services/inbox_query.py#L254) |
-| function | `_encode_cursor` | `(sc_hash, kind, attention, snapshot_id, offset)` | — | [src](../../../core/services/inbox_query.py#L280) |
-| function | `_decode_and_verify_cursor` | `(cursor, *, sc_hash, kind, attention, snapshot_id, total_filtered)` | — | [src](../../../core/services/inbox_query.py#L288) |
-| function | `_compact_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L315) |
-| function | `_detail_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L327) |
-| function | `_coverage_summary` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L342) |
-| function | `_resolve_detail` | `(items, query_id)` | — | [src](../../../core/services/inbox_query.py#L353) |
-| function | `_coverage_line` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L370) |
-| function | `_format_overview_text` | `(snapshot, counts, preview, has_more, sel)` | — | [src](../../../core/services/inbox_query.py#L379) |
-| function | `_format_items_text` | `(snapshot, counts, page, offset, has_more)` | — | [src](../../../core/services/inbox_query.py#L409) |
-| function | `_format_detail_text` | `(snapshot, item)` | — | [src](../../../core/services/inbox_query.py#L423) |
-| function | `query_inbox` | `(bruger_id, arguments=…, *, nu_ts=…, kilder=…, collector=…)` | Execute a bounded native inbox read query over the canonical scoped snapshot. | [src](../../../core/services/inbox_query.py#L436) |
+| function | `_namespaced_id` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L180) |
+| function | `_normalize_item` | `(raw)` | — | [src](../../../core/services/inbox_query.py#L191) |
+| function | `_sort_key` | `(it)` | — | [src](../../../core/services/inbox_query.py#L233) |
+| function | `_scope_hash` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L245) |
+| function | `_compute_snapshot_id` | `(snapshot, items, sc_hash)` | Clock-independent fingerprint invalidated by scope, binding, revision, item, or coverage changes. | [src](../../../core/services/inbox_query.py#L256) |
+| function | `_encode_cursor` | `(sc_hash, kind, attention, snapshot_id, offset)` | — | [src](../../../core/services/inbox_query.py#L282) |
+| function | `_decode_and_verify_cursor` | `(cursor, *, sc_hash, kind, attention, snapshot_id, total_filtered)` | — | [src](../../../core/services/inbox_query.py#L290) |
+| function | `_compact_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L317) |
+| function | `_detail_item` | `(it)` | — | [src](../../../core/services/inbox_query.py#L329) |
+| function | `_coverage_summary` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L344) |
+| function | `_resolve_detail` | `(items, query_id)` | — | [src](../../../core/services/inbox_query.py#L355) |
+| function | `_coverage_line` | `(snapshot)` | — | [src](../../../core/services/inbox_query.py#L372) |
+| function | `_format_overview_text` | `(snapshot, counts, preview, has_more, sel)` | — | [src](../../../core/services/inbox_query.py#L381) |
+| function | `_format_items_text` | `(snapshot, counts, page, offset, has_more)` | — | [src](../../../core/services/inbox_query.py#L411) |
+| function | `_format_detail_text` | `(snapshot, item)` | — | [src](../../../core/services/inbox_query.py#L425) |
+| function | `query_inbox` | `(bruger_id, arguments=…, *, nu_ts=…, kilder=…, collector=…)` | Execute a bounded native inbox read query over the canonical scoped snapshot. | [src](../../../core/services/inbox_query.py#L438) |
 
 ## `core/services/inbox_reminders_view.py`
 _Read-only reminder projection into the existing scoped inbox collector._
@@ -427,29 +427,28 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | function | `_empty_section_counts` | `()` | — | [src](../../../core/services/inbox_view_scope.py#L142) |
 | function | `_unknown_scope_view` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L157) |
 | function | `_error_reason` | `(exc)` | — | [src](../../../core/services/inbox_view_scope.py#L201) |
-| function | `_safe_er_udloebet` | `(post)` | — | [src](../../../core/services/inbox_view_scope.py#L207) |
-| function | `_capture_verified_scope` | `(bruger_id)` | — | [src](../../../core/services/inbox_view_scope.py#L214) |
-| function | `_safe_decision_for_item` | `(post)` | — | [src](../../../core/services/inbox_view_scope.py#L246) |
-| function | `_safe_evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…)` | — | [src](../../../core/services/inbox_view_scope.py#L254) |
-| function | `_authorize_durable_row` | `(post, scope)` | Verify a durable inbox_items row without touching body/summary fields. | [src](../../../core/services/inbox_view_scope.py#L274) |
-| function | `_extract_native_id` | `(raw, id_keys)` | — | [src](../../../core/services/inbox_view_scope.py#L289) |
-| function | `_authorize_raw_record` | `(raw, scope, *, default_kind, id_keys)` | Verify a raw source dict through fresh M1 authority. | [src](../../../core/services/inbox_view_scope.py#L297) |
-| function | `_compose_reason` | `(*parts)` | — | [src](../../../core/services/inbox_view_scope.py#L346) |
-| function | `_filter_raw_rows` | `(source, raw_rows, scope, *, default_kind, id_keys, capped=…, cap_reason=…, extra_errors=…, subsource_failed=…)` | — | [src](../../../core/services/inbox_view_scope.py#L354) |
-| function | `_failed_source` | `(source, reason)` | — | [src](../../../core/services/inbox_view_scope.py#L407) |
-| function | `_read_default_poster` | `(scope)` | Prefer M1 `scoped_items`, requesting all locally authorized rows in one scan. | [src](../../../core/services/inbox_view_scope.py#L427) |
-| function | `_read_injected_poster` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L514) |
-| function | `_read_vaekninger` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L579) |
-| function | `_read_side_opgaver` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L622) |
-| function | `_read_jobs` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L664) |
-| function | `_read_godkendelser` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L724) |
-| function | `_read_optional_list_source` | `(source, scope, reader, *, default_kind)` | — | [src](../../../core/services/inbox_view_scope.py#L764) |
-| function | `_read_gentagende` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L795) |
-| class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L809) |
-| function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L836) |
-| function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
-| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1082) |
-| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1145) |
+| function | `_capture_verified_scope` | `(bruger_id)` | — | [src](../../../core/services/inbox_view_scope.py#L207) |
+| function | `_safe_decision_for_item` | `(post)` | — | [src](../../../core/services/inbox_view_scope.py#L239) |
+| function | `_safe_evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…)` | — | [src](../../../core/services/inbox_view_scope.py#L247) |
+| function | `_authorize_durable_row` | `(post, scope)` | Verify a durable inbox_items row without touching body/summary fields. | [src](../../../core/services/inbox_view_scope.py#L267) |
+| function | `_extract_native_id` | `(raw, id_keys)` | — | [src](../../../core/services/inbox_view_scope.py#L282) |
+| function | `_authorize_raw_record` | `(raw, scope, *, default_kind, id_keys)` | Verify a raw source dict through fresh M1 authority. | [src](../../../core/services/inbox_view_scope.py#L290) |
+| function | `_compose_reason` | `(*parts)` | — | [src](../../../core/services/inbox_view_scope.py#L339) |
+| function | `_filter_raw_rows` | `(source, raw_rows, scope, *, default_kind, id_keys, capped=…, cap_reason=…, extra_errors=…, subsource_failed=…)` | — | [src](../../../core/services/inbox_view_scope.py#L347) |
+| function | `_failed_source` | `(source, reason)` | — | [src](../../../core/services/inbox_view_scope.py#L400) |
+| function | `_read_default_poster` | `(scope)` | Prefer M1 `scoped_items`, requesting all locally authorized rows in one scan. | [src](../../../core/services/inbox_view_scope.py#L420) |
+| function | `_read_injected_poster` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L505) |
+| function | `_read_vaekninger` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L568) |
+| function | `_read_side_opgaver` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L611) |
+| function | `_read_jobs` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L653) |
+| function | `_read_godkendelser` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L713) |
+| function | `_read_optional_list_source` | `(source, scope, reader, *, default_kind)` | — | [src](../../../core/services/inbox_view_scope.py#L753) |
+| function | `_read_gentagende` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L784) |
+| class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L798) |
+| function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L825) |
+| function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L844) |
+| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1071) |
+| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1134) |
 
 ## `core/services/inbox_vist.py`
 _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._

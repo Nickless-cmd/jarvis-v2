@@ -204,13 +204,6 @@ def _error_reason(exc: Exception) -> str:
     return "source_error"
 
 
-def _safe_er_udloebet(post: dict[str, Any]) -> bool:
-    try:
-        return bool(db_inbox.er_udloebet(post))
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _capture_verified_scope(
     bruger_id: str,
 ) -> tuple[inbox_binding.InboxScope | None, str]:
@@ -471,8 +464,6 @@ def _read_default_poster(scope: inbox_binding.InboxScope) -> _SourceReadResult:
         ):
             extra_unresolved = True
             continue
-        if bool(row.get("udloebet")) or _safe_er_udloebet(row):
-            continue
         authorized.append((row, auth))
 
     raw_known = res.get("known_total")
@@ -535,8 +526,6 @@ def _read_injected_poster(
         ok, auth, reason = _authorize_durable_row(row, scope)
         if ok and auth is not None:
             if is_open:
-                if bool(row.get("udloebet")) or _safe_er_udloebet(row):
-                    continue
                 authorized.append((row, auth))
             else:
                 rid = str(row.get("id") or "").strip()

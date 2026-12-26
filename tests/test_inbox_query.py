@@ -48,6 +48,14 @@ def _make_item(
     }
 
 
+def test_expired_open_item_is_due_not_terminal():
+    item = _make_item("expired", blocker=True)
+    item["udloebet"] = True
+    assert inbox_query._classify_attention(item) == "due"
+    normalized = inbox_query._normalize_item(item)
+    assert normalized["blocker"] is False and normalized["kraever_handling"] is False
+
+
 def _snap(
     items: list[dict[str, Any]], *, scope: inbox_binding.InboxScope | None = None,
     nu_ts: float = 1_800_000_000.0, complete: bool = True, unknown: tuple[str, ...] = (),

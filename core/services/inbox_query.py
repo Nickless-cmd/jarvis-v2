@@ -157,7 +157,7 @@ def _classify_kind(raw: dict[str, Any]) -> str:
 def _classify_attention(raw: dict[str, Any]) -> str:
     st = str(raw.get("status") or "").strip().lower()
     sec = str(raw.get("section") or "").strip().lower()
-    if bool(raw.get("udloebet")) or st in _TERMINAL_STATUSES:
+    if st in _TERMINAL_STATUSES:
         return "terminal"
     if raw.get("source_kind") == "routine" and str(raw.get("occurrence_id", "")).startswith("definition:"):
         if st == "paused":
@@ -165,7 +165,8 @@ def _classify_attention(raw: dict[str, Any]) -> str:
         if st == "stopped":
             return "terminal"
         return "upcoming"
-    if bool(raw.get("bloker")) or bool(raw.get("kraever_handling")) or st in {"blokeret", "blocked"}:
+    if (not bool(raw.get("udloebet")) and
+            (bool(raw.get("bloker")) or bool(raw.get("kraever_handling")))) or st in {"blokeret", "blocked"}:
         return "blocked"
     if sec == "i_gang" or st in {"koerer", "i gang", "running", "starter", "activated"}:
         return "active"
@@ -190,6 +191,7 @@ def _namespaced_id(raw: dict[str, Any]) -> str:
 def _normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
     kind = _classify_kind(raw)
     attention = _classify_attention(raw)
+    gate_expired = bool(raw.get("udloebet")) and str(raw.get("status") or "") == "aaben"
     sk = str(raw.get("source_kind") or "").strip()
     sid = str(raw.get("source_id") or raw.get("kilde_id") or "").strip()
     oid = str(raw.get("occurrence_id") or "").strip()
@@ -202,9 +204,9 @@ def _normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
         "attention": attention,
         "section": str(raw.get("section") or ""),
         "status": str(raw.get("status") or ""),
-        "blocker": attention == "blocked" or bool(raw.get("kraever_handling")) or bool(raw.get("bloker")),
-        "kraever_handling": bool(raw.get("kraever_handling")),
-        "bloker": bool(raw.get("bloker")),
+        "blocker": not gate_expired and (attention == "blocked" or bool(raw.get("kraever_handling")) or bool(raw.get("bloker"))),
+        "kraever_handling": not gate_expired and bool(raw.get("kraever_handling")),
+        "bloker": not gate_expired and bool(raw.get("bloker")),
         "udloebet": bool(raw.get("udloebet")),
         "beskrivelse": str(raw.get("beskrivelse") or ""),
         "udfald": str(raw.get("udfald") or ""),

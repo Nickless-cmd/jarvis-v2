@@ -102,6 +102,33 @@ def test_persisted_message_lookup_drops_content_when_decryption_fails(owners):
         assert get_message_content(message_id) is None
 
 
+def test_persisted_event_listener_does_not_bind_foreign_message_to_session(owners, monkeypatch):
+    from core.eventbus.bus import event_bus
+    from core.services import selvmodel_kobling
+
+    current, other = owners
+    seen = []
+    monkeypatch.setattr(selvmodel_kobling, "_sidste_id", lambda: 1)
+    monkeypatch.setattr(selvmodel_kobling, "_gem_sidste_id", lambda _id: None)
+    monkeypatch.setattr(
+        event_bus, "recent_since_id", lambda *_args, **_kwargs: [{
+            "id": 2,
+            "kind": "channel.chat_message_appended",
+            "payload": {
+                "session_id": current.session_id,
+                "message": {"id": _owner_message_id(other), "role": "assistant"},
+            },
+        }],
+    )
+    monkeypatch.setattr(
+        selvmodel_kobling, "behandl_svar",
+        lambda session_id, message: seen.append((session_id, message)),
+    )
+
+    selvmodel_kobling.poll_en_gang()
+    assert all(other.marker not in str(message) for _session_id, message in seen)
+
+
 def test_private_carry_and_affect_events_are_scoped_in_both_directions(owners):
     from core.services.affect_modulation import compute_affect_substrate
     from core.services.visible_inner_life import _continuity_line

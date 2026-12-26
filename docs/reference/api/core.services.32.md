@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/scheduled_tasks.py`
+_Scheduled reminders service — Unified Inbox M2/M3 exact-home reminder lifecycle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_effective_due_and_timezone` | `(dt_utc)` | — | [src](../../../core/services/scheduled_tasks.py#L33) |
+| function | `_format_due_from_iso` | `(run_at_iso, stored_tz=…)` | — | [src](../../../core/services/scheduled_tasks.py#L41) |
+| function | `_home_dict_from_task` | `(task)` | — | [src](../../../core/services/scheduled_tasks.py#L56) |
+| function | `_schedule_response` | `(task, *, delay_minutes, deduplicated)` | — | [src](../../../core/services/scheduled_tasks.py#L67) |
+| function | `push_scheduled_task` | `(*, focus, delay_minutes, delivery_mode=…, source=…, session_id=…, mirror_google_tasks=…)` | Validate and durably persist an exact-home reminder. | [src](../../../core/services/scheduled_tasks.py#L93) |
+| function | `cancel_scheduled_task_scoped` | `(task_id)` | Cancel a reminder within the exact authenticated home/role and claim fence. | [src](../../../core/services/scheduled_tasks.py#L234) |
+| function | `cancel_scheduled_task` | `(task_id)` | Cancel a reminder within exact authenticated scope/claim fence. Returns bool. | [src](../../../core/services/scheduled_tasks.py#L258) |
+| function | `edit_scheduled_task` | `(task_id, *, focus=…, delay_minutes=…, delivery_mode=…, session_id=…, owner_id=…, domain=…, workspace=…)` | Edit a pending un-registered reminder in exact current home with revision update. | [src](../../../core/services/scheduled_tasks.py#L263) |
+| function | `list_pending_for_current_user` | `()` | Return pending reminders strictly scoped to the verified current Chat/Code home. | [src](../../../core/services/scheduled_tasks.py#L379) |
+| function | `get_scheduled_tasks_state` | `()` | Return strictly scoped reminder state for the verified current Chat/Code home. | [src](../../../core/services/scheduled_tasks.py#L389) |
+| function | `_fire_due_tasks` | `(*, now=…, notification_transport=…)` | Poll due reminders and perform canonical gateway registration or notify-only. | [src](../../../core/services/scheduled_tasks.py#L435) |
+| function | `_poller_loop` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L482) |
+| function | `start_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L534) |
+| function | `stop_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L546) |
+| function | `build_scheduled_tasks_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/scheduled_tasks.py#L551) |
+
 ## `core/services/scoped_recall_policy.py`
 _Fail-closed policy and independent kill switches for private recall._
 
@@ -751,31 +772,4 @@ _M2 self-wakeup source adapter for the unified inbox architecture._
 | function | `build_execution_prompt` | `(post)` | Read-only runtime prompt builder re-reading live wakeup state (incl. extra). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1001) |
 | function | `register_self_wakeup_occurrence` | `(record)` | Register the single canonical inbox projection via `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1049) |
 | function | `handle_operator_wakeup_fired` | `(payload, *, callback_authenticated=…, authenticated_owner_id=…, authenticated_workspace=…, authenticated_role=…)` | Verified API operator callback helper — gateway registration only. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1093) |
-
-## `core/services/selfhood_proposal_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_selfhood_proposals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L30) |
-| function | `refresh_runtime_selfhood_proposal_statuses` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L52) |
-| function | `build_runtime_selfhood_proposal_surface` | `(*, limit=…)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L83) |
-| function | `_extract_selfhood_proposals` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L112) |
-| function | `_persist_selfhood_proposals` | `(*, proposals, session_id, run_id)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L198) |
-| function | `_build_snapshots` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L272) |
-| function | `_snapshot_entry` | `(snapshots, domain_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L283) |
-| function | `_with_runtime_view` | `(item, proposal)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L291) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L302) |
-| function | `_proposal_type_from_prompt_type` | `(prompt_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L314) |
-| function | `_selfhood_target_for_type` | `(proposal_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L324) |
-| function | `_proposed_shift_for_type` | `(proposal_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L334) |
-| function | `_proposal_confidence` | `(*, prompt_confidence, snapshot)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L344) |
-| function | `_proposal_reason` | `(*, proposal_type, selfhood_target, proposal_confidence)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L354) |
-| function | `_source_anchor` | `(*, item, snapshot)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L364) |
-| function | `_proposal_confidence_from_summary` | `(summary)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L372) |
-| function | `_source_anchor_from_support_summary` | `(summary)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L381) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L386) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L391) |
-| function | `_merge_fragments` | `(*values)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L396) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L408) |
-| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L417) |
 

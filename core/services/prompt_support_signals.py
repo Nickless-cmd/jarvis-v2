@@ -26,10 +26,10 @@ from core.runtime.db import (
     list_runtime_development_focuses,
     list_runtime_goal_signals,
     list_runtime_reflection_signals,
-    recent_private_growth_notes,
     recent_private_inner_notes,
 )
 from core.services.retained_owner_reader import recent_owner_retained_records
+from core.services.growth_owner_reader import recent_owner_growth_notes
 from core.services.world_facts import (
     build_world_fact_prompt_section,
     list_world_facts,
@@ -54,7 +54,9 @@ def _private_support_signal_instruction() -> str | None:
 
 
 def _growth_support_signal_instruction() -> str | None:
-    notes = recent_private_growth_notes(limit=1)
+    from core.identity.workspace_context import current_user_id
+
+    notes = recent_owner_growth_notes(current_user_id(), limit=1)
     if not notes:
         return None
     note = notes[0]

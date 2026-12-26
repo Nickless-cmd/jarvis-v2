@@ -16,7 +16,6 @@ from core.memory.private_retained_memory_projection import (
 from core.runtime.db import (
     get_private_temporal_promotion_signal,
     get_private_self_model,
-    recent_private_growth_notes,
     recent_private_inner_notes,
     recent_capability_invocations,
     recent_visible_runs,
@@ -183,7 +182,10 @@ def _private_support_signal_instruction() -> str | None:
 
 
 def _growth_support_signal_instruction() -> str | None:
-    recent_notes = recent_private_growth_notes(limit=1)
+    from core.identity.workspace_context import current_user_id
+    from core.services.growth_owner_reader import recent_owner_growth_notes
+
+    recent_notes = recent_owner_growth_notes(current_user_id(), limit=1)
     if not recent_notes:
         return None
 

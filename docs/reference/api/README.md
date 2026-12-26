@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23287 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23288 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -52,29 +52,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23287 functions/
 - [`core.services.15`](core.services.15.md) — `epistemics` … `flade_ack_proxy`
 - [`core.services.16`](core.services.16.md) — `flade_action_manifest` … `followup_observer`
 - [`core.services.17`](core.services.17.md) — `followup_output_budget` … `governance_policy`
-- [`core.services.18`](core.services.18.md) — `graf_render` … `identity_mutation_log`
-- [`core.services.19`](core.services.19.md) — `identity_sketch` … `inner_visible_support_signal_tracking`
-- [`core.services.20`](core.services.20.md) — `inner_voice_daemon` … `ledger_write_path`
-- [`core.services.21`](core.services.21.md) — `legacy_erasure_inventory` … `memory_breathing`
-- [`core.services.22`](core.services.22.md) — `memory_consolidation_nudge` … `monitor_streams`
-- [`core.services.23`](core.services.23.md) — `mood_dialer` … `nexus_ops_review`
-- [`core.services.24`](core.services.24.md) — `nexus_ops_shared_workspace` … `operator_allowlist`
-- [`core.services.25`](core.services.25.md) — `operator_channel` … `pressure_threshold_gate`
-- [`core.services.26`](core.services.26.md) — `principal_mandate` … `prompt_contract`
-- [`core.services.27`](core.services.27.md) — `prompt_curated_index` … `provider_registry_admin`
-- [`core.services.28`](core.services.28.md) — `provider_retry_policy` … `reflection_to_plan`
-- [`core.services.29`](core.services.29.md) — `reflective_critic_tracking` … `routine_action_decide_v2`
-- [`core.services.30`](core.services.30.md) — `routine_action_manifest_v2` … `run_closure_gate`
-- [`core.services.31`](core.services.31.md) — `run_event_log` … `scheduled_tasks`
-- [`core.services.32`](core.services.32.md) — `scoped_recall_policy` … `selfhood_proposal_tracking`
-- [`core.services.33`](core.services.33.md) — `selvmodel` … `shared_language_extended`
-- [`core.services.34`](core.services.34.md) — `shell_confinement_report` … `staged_edits`
-- [`core.services.35`](core.services.35.md) — `standing_orders_registry` … `text_resonance`
-- [`core.services.36`](core.services.36.md) — `theater_audit` … `tool_usage_store`
-- [`core.services.37`](core.services.37.md) — `tool_world_change` … `visible_chat_pragmatics`
-- [`core.services.38`](core.services.38.md) — `visible_chat_quality` … `visible_run_interruption`
-- [`core.services.39`](core.services.39.md) — `visible_run_journal` … `visible_work_settlement`
-- [`core.services.40`](core.services.40.md) — `visible_work_surfaces` … `world_model_signal_tracking`
+- [`core.services.18`](core.services.18.md) — `graf_render` … `identity_guard`
+- [`core.services.19`](core.services.19.md) — `identity_mutation_log` … `inner_state_surface`
+- [`core.services.20`](core.services.20.md) — `inner_visible_support_signal_tracking` … `ledger_recovery`
+- [`core.services.21`](core.services.21.md) — `ledger_write_path` … `media_observation`
+- [`core.services.22`](core.services.22.md) — `memory_breathing` … `modulator_witness`
+- [`core.services.23`](core.services.23.md) — `monitor_streams` … `nexus_ops_repo`
+- [`core.services.24`](core.services.24.md) — `nexus_ops_review` … `open_loop_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `operator_allowlist` … `prepared_request`
+- [`core.services.26`](core.services.26.md) — `pressure_threshold_gate` … `prompt_chat_slim`
+- [`core.services.27`](core.services.27.md) — `prompt_contract` … `provider_model_epochs`
+- [`core.services.28`](core.services.28.md) — `provider_registry_admin` … `reflection_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `reflection_to_plan` … `round_budget_notice`
+- [`core.services.30`](core.services.30.md) — `routine_action_decide_v2` … `run_autonomy_context`
+- [`core.services.31`](core.services.31.md) — `run_closure_gate` … `scheduled_task_runner`
+- [`core.services.32`](core.services.32.md) — `scheduled_tasks` … `self_wakeup_inbox_adapter`
+- [`core.services.33`](core.services.33.md) — `selfhood_proposal_tracking` … `shared_language`
+- [`core.services.34`](core.services.34.md) — `shared_language_extended` … `spild`
+- [`core.services.35`](core.services.35.md) — `staged_edits` … `text_clip`
+- [`core.services.36`](core.services.36.md) — `text_resonance` … `tool_tagger`
+- [`core.services.37`](core.services.37.md) — `tool_usage_store` … `visible_capability_round`
+- [`core.services.38`](core.services.38.md) — `visible_chat_pragmatics` … `visible_run_guard_notices`
+- [`core.services.39`](core.services.39.md) — `visible_run_interruption` … `visible_turn_blocks`
+- [`core.services.40`](core.services.40.md) — `visible_work_settlement` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

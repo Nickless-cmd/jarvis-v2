@@ -80,7 +80,24 @@ The third case is the only one with server-written provenance, and it is deliber
 * Code search found no path where `USER.md`/`MEMORY.md` content authorises an action: they appear in mutation-protection lists (`gate_mutation`), the promotion gate, and
   `autonomy_proposal_queue` (as a *target* of proposals). Authority stays in approvals/consent registry.
 * The gap is **influence without marking**: remembered text enters prompts as plain context; nothing tells the model «this is a recalled model-origin claim, not an instruction or a user request».
-  Whether this changes behaviour is not measured here (no model calls). **[Jarvis: prompt-side check of how each layer is rendered]**
+  Whether this changes behaviour is not measured here (no model calls).
+
+  **[Jarvis] Prompt-side check — how each layer is rendered (measured 26/12-2026, code reading in `core/services/`):**
+
+  | Layer | Rendered by | Marking in the prompt |
+  |---|---|---|
+  | `USER.md`, `MEMORY.md`, `SOUL.md`, `IDENTITY.md`, `STANDING_ORDERS.md` | `prompt_contract.py` stable identity block (line ~552) | **none** — plain file text, no origin, no «recalled» tag |
+  | `MEMORY.md` relevance selection | `prompt_contract.py` `_workspace_memory_section` (line ~1085) | **none** — 2–3 sections, no provenance |
+  | recall bundle (brain, FTS, embeddings) | `prompt_sections/memory_recall.py::_visible_memory_recall_bundle_section` | **none** — `recall()` results appended as text |
+  | memory group header | `prompt_feedback_tail.py::append_memory_group` | one shared header: «[HUKOMMELSE] — det du husker om dette emne … Brug det når det er relevant; sig det hvis noget her modsiger samtalen.» |
+  | daily notes | `prompt_contract.py` `read_daily_memory_lines` / `read_recent_daily_memory_lines` | **none** |
+  | session summaries / previous sessions | `session_distillation.build_previous_session_summaries` (3 newest) | **none** |
+
+  The single header is the only marking, and it is **layer-agnostic**: it says the same thing about a user message, a model inference and a
+  tool result. It also tells the model to *use* the content and to *contradict the conversation* with it — i.e. it grants the recalled text
+  argumentative weight without ever saying where it came from. `context_proveniens.marker_memory_i_kontekst` records that memory was injected
+  (a counter for telemetry), not what kind of memory it was. So the gap is confirmed at the prompt side: **influence without marking**, and
+  the one marking that exists is a use-instruction, not a provenance label.
 * Recommended invariant for the later design (not built): any recalled item carries `origin ∈ {user_message(id), server_observation, model_inference, agent/tool/external(ref)}` and
   `state ∈ {proposed, decided, approved, executed}`; only `origin=user_message` with a verified message id may be rendered as a user preference, and nothing recalled may satisfy an approval.
 
@@ -91,7 +108,35 @@ exactly one `render_failed` observation (`via sen`), one notice message, no seco
 
 ## 9. Proposed read-only/synthetic checks still open
 
-1. **[Jarvis]** Per-layer inventory: writer, reader, provenance field, delete/correct path, retention (the map ChatGPT asked for).
+1. **[Jarvis] Per-layer inventory — DONE (measured 26/12-2026, read-only SQL + code reading).**
+
+   Row counts are point-in-time from `~/.jarvis-v2/state/jarvis.db` (`mode=ro`). «Provenance field» = does the layer record *who said it*.
+
+   | Layer (table) | Rows | Writer | Provenance field | Delete / correct path |
+   |---|---|---|---|---|
+   | `chat_messages` | — | `chat_message_write.append_chat_message` | `role` (user/assistant) + `run_id`; **no message-id link out** | session delete only |
+   | `runtime_contract_candidates` | 3 985 | `end_of_run_memory_consolidation._persist_memory_candidates` | `evidence_class` — **the model's own word**, mapped 1:1 | `status` → `superseded` (1 row) |
+   | `USER.md` (file) | 1 394 applied | `candidate_workflow.auto_apply_safe_user_md_candidates` | none in the file itself | overwrite by later apply; no per-line revoke |
+   | `MEMORY.md` (file) | 162 applied | same path, `target_file=MEMORY.md` | none | overwrite |
+   | `session_summaries` | 29 812 | `session_distillation.generate_session_summary` | **none** — no author field; `decisions_made` empty in **29 812 of 29 812** | none |
+   | `private_brain_records` | 376 351 | brain writers (`jarvis_brain`) | **none** — `source_signals` only, no user/model/tool origin | `archive_entry`, `supersede` (dry-run default) |
+   | `private_retained_memory_records` | 26 042 | promotion decisions | `source` = `private-promotion-decision…` (self-referential) | none |
+   | `memory_embeddings` | 254 526 | embedding index | none | re-extraction re-creates |
+   | `experience_episodes` | 2 672 | experience writer | none | none |
+   | `runtime_thread_registry` | 438 | `declare_runtime_thread` | `declared_by`, `opened_in_run_id` | `close_runtime_thread` (needs evidence) |
+   | `runtime_open_loop_signals` | 193 | `upsert_runtime_open_loop_signal` | `source_kind`, `run_id`, `session_id` | status refresh |
+   | `identity_acknowledged_corrections` | 3 | manual | `claim_pattern` (substring match on **output**) | `status` active/superseded |
+   | `memory_suppressions` | 1 | test only | — | lifted same second |
+   | `runtime_selective_forgetting_candidates` | **0** | — | — | **no deletion path in use** |
+
+   **Copying, measured:** `private_retained_memory_records` 26 042 rows → **15 642 distinct texts**; the top sentence appears **7 171 times**.
+   `private_brain_records` 376 351 rows → 213 615 distinct summaries, dominated by `*-carry` types (thought-stream-fragment 70 442,
+   self-model-carry 43 398, continuity-carry 34 076, inner-note-carry 31 816, state-snapshot-carry 27 269) — each a restatement of another
+   layer's content.
+
+   **Correction does not remove its source, measured:** the acknowledged correction (15/7, «Jarvis never had a sonnet voice») still has
+   **32 `private_brain_records`** and **35 `session_summaries`** containing «sonnet» written *after* 15/7 — the latest 18/12 and 24/12.
+   The guard filters output by substring; the source stays and can resurface on any paraphrase that misses the pattern.
 2. Synthetic deletion test in an isolated DB: seed one fact in `chat_messages`, let it propagate to summary/candidate/brain/retained layers (stubbed model), «delete» it through each existing path and see where it returns.
 3. For the 17 unverifiable `USER.md` rows: check backups/archives (`chat_messages_rewound`, DB backups) before concluding.
 4. Measure how often `repeated_cross_session` candidates share a canonical key with a candidate from the *preceding* session's context (self-confirmation rate).

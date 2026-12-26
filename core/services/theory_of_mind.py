@@ -443,7 +443,12 @@ def _listener_loop() -> None:
                     # Persisterede events bærer kun minimal historik (beslutning 3)
                     # — slå beskedteksten op i chat_messages, som er sandheden.
                     from core.services.chat_sessions import get_message_content
-                    content = str(get_message_content(str(msg_id)) or "")
+                    content = str(
+                        get_message_content(
+                            str(msg_id),
+                            session_id=str(payload.get("session_id") or message.get("session_id") or ""),
+                        ) or ""
+                    )
                 if len(content) < 12:
                     continue
                 session_id = payload.get("session_id") or message.get("session_id")

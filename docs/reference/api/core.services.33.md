@@ -105,8 +105,8 @@ _Selvmodellens første lodrette skive: fra hans svar til hans prompt._
 | function | `_sidste_id` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L148) |
 | function | `_gem_sidste_id` | `(event_id)` | — | [src](../../../core/services/selvmodel_kobling.py#L156) |
 | function | `poll_en_gang` | `(*, limit=…)` | Behandl nye assistant-svar fra eventbussens tabel. Returnerer antal svar set. | [src](../../../core/services/selvmodel_kobling.py#L161) |
-| function | `_loop` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L202) |
-| function | `start_lytter` | `()` | Idempotent. Startes KUN i runtime-processen (én poller, ingen dobbelt-behandling). | [src](../../../core/services/selvmodel_kobling.py#L216) |
+| function | `_loop` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L204) |
+| function | `start_lytter` | `()` | Idempotent. Startes KUN i runtime-processen (én poller, ingen dobbelt-behandling). | [src](../../../core/services/selvmodel_kobling.py#L218) |
 
 ## `core/services/semantic_indexer.py`
 _Semantic indexer — auto-embedding of new memory records._

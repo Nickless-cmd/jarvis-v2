@@ -327,7 +327,9 @@ def _process_visible_assistant_turn(payload: dict) -> None:
     if not assistant_text and message_id:
         # Persisterede events bærer kun minimal historik (beslutning 3).
         from core.services.chat_sessions import get_message_content
-        assistant_text = str(get_message_content(message_id) or "").strip()
+        assistant_text = str(
+            get_message_content(message_id, session_id=session_id) or ""
+        ).strip()
     if len(assistant_text) < _MIN_ASSISTANT_CHARS:
         return
 

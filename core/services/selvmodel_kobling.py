@@ -189,7 +189,9 @@ def poll_en_gang(*, limit: int = 200) -> int:
             if not mid:
                 continue
             from core.services.chat_sessions import get_message_content
-            besked["content"] = str(get_message_content(mid) or "")
+            besked["content"] = str(
+                get_message_content(mid, session_id=str(payload.get("session_id") or "")) or ""
+            )
         set_ += 1
         try:
             behandl_svar(str(payload.get("session_id") or ""), besked)

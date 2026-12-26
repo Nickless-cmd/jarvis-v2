@@ -29,7 +29,12 @@ def resolve_registered_owner(principal_id: str) -> dict[str, Any] | None:
     except Exception:  # an unreadable identity registry must never create a grant
         logger.warning("nexus: registered owner identity unavailable", exc_info=True)
         return None
-    if not owner or str(owner.role) != "owner" or str(owner.discord_id).strip() != uid:
+    if not owner or str(owner.role) != "owner":
+        return None
+    # Samme ejer under begge id-former (Discord-id L og kanonisk K): `samme_identitet` kræver præcis lighed eller at BEGGE opløses til samme aktive konto; ukendt,
+    # tvetydigt og workspace-navne giver aldrig en ejer. Den returnerede principal forbliver det PRÆCISE id der blev præsenteret (uid).
+    from core.services.bridge_identity import samme_identitet
+    if not samme_identitet(str(owner.discord_id).strip(), uid):
         return None
     from core.services.nexus_collaboration import peer_recipients
     return {

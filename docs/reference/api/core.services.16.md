@@ -2,6 +2,47 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_ack_authority.py`
+_Atomic, conservative authorization for connection-bound render reports._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `record_scoped` | `(authorization, scope, connection, ticket, outcome, broker)` | Som `_record_scoped_inner`, men tæller afvist/ukendt status særskilt (række 78/81). | [src](../../../core/services/flade_ack_authority.py#L16) |
+| function | `_record_scoped_inner` | `(authorization, scope, connection, ticket, outcome, broker)` | Linearize fresh SQLite authority checks and the bounded in-memory record. | [src](../../../core/services/flade_ack_authority.py#L33) |
+
+## `core/services/flade_ack_connections.py`
+_Bounded process-local evidence for authenticated live stream connections._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_same_producer_scope` | `(wire, producer)` | — | [src](../../../core/services/flade_ack_connections.py#L17) |
+| class | `AckConnections` | `` | — | [src](../../../core/services/flade_ack_connections.py#L34) |
+| method | `AckConnections.__init__` | `(self, *, clock=…, max_connections=…)` | — | [src](../../../core/services/flade_ack_connections.py#L35) |
+| method | `AckConnections._prune` | `(self)` | — | [src](../../../core/services/flade_ack_connections.py#L46) |
+| method | `AckConnections.open` | `(self, scope)` | — | [src](../../../core/services/flade_ack_connections.py#L63) |
+| method | `AckConnections.offer` | `(self, connection, surface_id, revision)` | Only a verified server-release event may supply this identity. | [src](../../../core/services/flade_ack_connections.py#L75) |
+| method | `AckConnections.record` | `(self, scope, connection, ticket, outcome, *, before_publish=…)` | — | [src](../../../core/services/flade_ack_connections.py#L89) |
+| method | `AckConnections.close` | `(self, connection)` | — | [src](../../../core/services/flade_ack_connections.py#L113) |
+| method | `AckConnections.was_recovered` | `(self, scope)` | Whether the active producer already consumed its one recovery. | [src](../../../core/services/flade_ack_connections.py#L123) |
+| method | `AckConnections.observed_failure` | `(self, scope, surface_ids)` | Read explicit failure evidence WITHOUT consuming the one recovery. | [src](../../../core/services/flade_ack_connections.py#L129) |
+| method | `AckConnections.confirmed_render` | `(self, scope, surface_ids)` | Read explicit positive render evidence without consuming anything. | [src](../../../core/services/flade_ack_connections.py#L149) |
+| method | `AckConnections.observed_outcomes` | `(self, scope, surface_ids)` | Read per-surface outcomes without consuming anything. | [src](../../../core/services/flade_ack_connections.py#L166) |
+| method | `AckConnections.consume_failure` | `(self, scope, surface_ids, *, final=…)` | Claim at most one authenticated failure for this active run. | [src](../../../core/services/flade_ack_connections.py#L194) |
+
+## `core/services/flade_ack_observation.py`
+_Partial observations of retained durable offers, never ACK authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `retained_cohort_locked` | `(conn, scope)` | Aggregate a previously authorized scope without returning identifiers. | [src](../../../core/services/flade_ack_observation.py#L20) |
+
+## `core/services/flade_ack_proxy.py`
+_Private loopback delivery of an ACK to the live stream owner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `forward_to_owner` | `(location, scope, authorization, body)` | — | [src](../../../core/services/flade_ack_proxy.py#L15) |
+
 ## `core/services/flade_action_manifest.py`
 _Fail-closed, owner-only pilot for one registered, immutable surface action._
 
@@ -54,8 +95,9 @@ _One bounded, client-reported degradation at an active run checkpoint._
 | function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L170) |
 | function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L195) |
 | function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L218) |
-| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L233) |
-| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L257) |
+| function | `_marker_aktiv_fejl` | `(run, turn, surface_ids)` | Uafklaret fejl i den AKTIVE tur → samme ticket-evidens som en sen fejl (`failure_context`), så den også kan nå næste turs første request. | [src](../../../core/services/flade_active_recovery.py#L233) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L244) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L272) |
 
 ## `core/services/flade_adoption.py`
 _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
@@ -70,9 +112,9 @@ _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
 | function | `_gennemgaa` | `(node, ud, dybde=…)` | Saml type -> felter for en blok og alle dens børn (rekursivt, maks 6). | [src](../../../core/services/flade_adoption.py#L134) |
 | function | `udtraek_flader` | `(tekst)` | Bladtype -> felter brugt, for alle parsebare ``jarvis-ui``-blokke. | [src](../../../core/services/flade_adoption.py#L155) |
 | function | `noter_svar` | `(tekst, *, run_id=…)` | Ét assistent-svar ved udgangen: bar det en flade, og hvilke typer/felter. | [src](../../../core/services/flade_adoption.py#L166) |
-| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade. | [src](../../../core/services/flade_adoption.py#L185) |
-| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L194) |
-| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L198) |
+| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…, uafklaret=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade; ``uafklaret`` = opgaven kunne ikke læses (hverken flade eller prosa). | [src](../../../core/services/flade_adoption.py#L185) |
+| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L197) |
+| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L201) |
 
 ## `core/services/flade_chart.py`
 _Bounded chart validation, called by the existing surface guard._
@@ -152,7 +194,7 @@ _Conservative atomic persistence for a scoped late render failure._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L26) |
-| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L101) |
+| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L102) |
 
 ## `core/services/flade_late_positive.py`
 _Sen POSITIV render-kvittering efter runtime-terminal (Q, 24/12-2026)._
@@ -169,16 +211,17 @@ _Bounded durable evidence for an offered surface after a normal terminal._
 | class | `AuthorityStamp` | `` | — | [src](../../../core/services/flade_late_tickets.py#L26) |
 | function | `_connect` | `()` | — | [src](../../../core/services/flade_late_tickets.py#L31) |
 | function | `initialize` | `()` | Install the bounded store and automatic session/account deletion hooks. | [src](../../../core/services/flade_late_tickets.py#L36) |
-| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L83) |
-| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L89) |
-| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L105) |
-| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L123) |
-| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L168) |
-| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L190) |
-| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L213) |
-| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L234) |
-| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L239) |
-| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L248) |
+| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L86) |
+| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L92) |
+| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L108) |
+| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L126) |
+| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L171) |
+| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L201) |
+| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L225) |
+| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L247) |
+| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L252) |
+| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L261) |
+| function | `mark_active_failure` | `(scope, surfaces)` | Skriv `failure_context` (via='aktiv') paa tickets for flader hvis render_failed blev observeret i den AKTIVE tur og forblev uafklaret. | [src](../../../core/services/flade_late_tickets.py#L270) |
 
 ## `core/services/flade_layout.py`
 _Optional box layout contract shared by the existing guard and native renderer._
@@ -357,6 +400,7 @@ _Conservative, bounded textual projection of selected native surfaces._
 | function | `_unique_object` | `(pairs)` | — | [src](../../../core/services/flade_semantic_fallback.py#L13) |
 | function | `_text` | `(value, *, optional=…, limit=…)` | — | [src](../../../core/services/flade_semantic_fallback.py#L22) |
 | function | `semantic_fallback` | `(fence, *, _depth=…)` | Return exact facts from a small recognized surface, else an empty string. | [src](../../../core/services/flade_semantic_fallback.py#L35) |
+| function | `fence_meta` | `(fence)` | Fladens type og (hvis sikker) titel til metadata — aldrig til visning af indhold. Tom dict ved enhver tvivl (samme parser som ``semantic_fallback``). | [src](../../../core/services/flade_semantic_fallback.py#L325) |
 
 ## `core/services/flade_sene_kvitteringer.py`
 _Sene klient-kvitteringer som kontekst for EFTERFØLGENDE ture (Q, 24/12-2026)._
@@ -475,59 +519,4 @@ _Translate a verified terminal release into conservative v2 surface offsets._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `map_terminal_release` | `(source, raw, block_index, start, text)` | — | [src](../../../core/services/flade_surface_wire.py#L12) |
-
-## `core/services/flade_terminal_provenance.py`
-_Private object-identity evidence for an authoritative terminal frame._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_Origin` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L15) |
-| class | `_ProducerTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L22) |
-| class | `_DeliveredTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L26) |
-| function | `_put` | `(registry, key, value, now)` | — | [src](../../../core/services/flade_terminal_provenance.py#L37) |
-| function | `origin` | `(run, session, capability, *, producer_run=…)` | — | [src](../../../core/services/flade_terminal_provenance.py#L43) |
-| function | `register_detached` | `(source)` | — | [src](../../../core/services/flade_terminal_provenance.py#L51) |
-| function | `detached_origin` | `(run, session)` | Resolve only the verified producer alias belonging to this live log. | [src](../../../core/services/flade_terminal_provenance.py#L59) |
-| function | `producer_terminal` | `(frame, source, *, outcome)` | — | [src](../../../core/services/flade_terminal_provenance.py#L73) |
-| function | `transfer` | `(frame, source, producer_capability, subscriber_capability, *, destination_run=…)` | Transfer only the intact producer object to one subscriber capability. | [src](../../../core/services/flade_terminal_provenance.py#L84) |
-| function | `delivered` | `(frame, run, session, subscriber_capability)` | — | [src](../../../core/services/flade_terminal_provenance.py#L102) |
-
-## `core/services/flade_ui_kill_switch.py`
-_Samlet master kill-switch for Intelligent UI-feature-piloter (acceptrække 85)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `parse_value` | `(value, *, strict=…)` | Fortolk en dekodet kill-switch-værdi. | [src](../../../core/services/flade_ui_kill_switch.py#L39) |
-| function | `parse_row` | `(row, *, strict=…)` | Fortolk en rå SQL-række ``(value_json,)`` fra ``runtime_state_kv``. | [src](../../../core/services/flade_ui_kill_switch.py#L70) |
-| function | `_read_row` | `(conn=…)` | — | [src](../../../core/services/flade_ui_kill_switch.py#L83) |
-| function | `is_active` | `(conn=…)` | Returnér True når master kill-switchen er aktiv (eller ulæselig/ugyldig). | [src](../../../core/services/flade_ui_kill_switch.py#L98) |
-| function | `is_active_strict` | `(conn=…)` | Som ``is_active``, men kaster ved korrupt værdi eller læsefejl. | [src](../../../core/services/flade_ui_kill_switch.py#L110) |
-
-## `core/services/flow_state_detection.py`
-_Flow State Detection — when everything clicks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `update_flow_detection` | `(*, recent_outcomes, correction_count=…, sustained_minutes=…)` | — | [src](../../../core/services/flow_state_detection.py#L11) |
-| function | `get_flow_state` | `()` | — | [src](../../../core/services/flow_state_detection.py#L33) |
-| function | `build_flow_state_surface` | `()` | — | [src](../../../core/services/flow_state_detection.py#L37) |
-
-## `core/services/followup_observer.py`
-_Followup-cluster — gør den agentiske followup-loop synlig i Den Intelligente Central._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_observe` | `(nerve, run_id, **data)` | — | [src](../../../core/services/followup_observer.py#L24) |
-| function | `note_round` | `(run_id, round_num, provider=…, model=…, *, exchanges=…)` | En agentisk followup-runde startede. Metadata-only. | [src](../../../core/services/followup_observer.py#L33) |
-| function | `note_round_failed` | `(run_id, round_num, provider=…, error=…, **data)` | En followup-runde fejlede (provider-fejl) → synlig. Det er her copilot-400 / | [src](../../../core/services/followup_observer.py#L41) |
-| function | `note_round_retry` | `(run_id, round_num, attempt, reason=…, *, outcome=…, **data)` | RUND-NIVEAU RETRY (spec §4.1/S7): en forbigående runde-fejl blev retry'et | [src](../../../core/services/followup_observer.py#L49) |
-| function | `note_lean_prompt` | `(run_id, round_num, *, provider=…, model=…, before_chars=…, after_chars=…, saved_tokens=…, applied=…)` | LEAN AGENTIC-PROMPT (spec §4.7/I7): på runde ≥2 trimmede vi den tunge per-turn- | [src](../../../core/services/followup_observer.py#L67) |
-| function | `note_loop_complete` | `(run_id, *, rounds=…, exit_reason=…, provider=…, model=…)` | Followup-loopet sluttede → observe runder kørt + exit-grund (completed/ | [src](../../../core/services/followup_observer.py#L81) |
-| function | `note_empty_completion` | `(run_id, *, provider=…, model=…, rounds=…, tools_executed=…, session_id=…, path=…)` | TAVS CUT-OFF: loopet sluttede 'completed' men producerede INTET synligt svar. | [src](../../../core/services/followup_observer.py#L90) |
-| function | `note_truncation` | `(run_id, *, provider=…, model=…, text_len=…, round_num=…)` | AFKORTET SVAR (finish_reason='length'): provideren lukkede streamen tidligt, | [src](../../../core/services/followup_observer.py#L129) |
-| function | `note_hollow_promise` | `(run_id, *, provider=…, model=…, round_index=…, session_id=…, resolved=…)` | TOM LØFTE (4. jul): modellen lovede imminent handling men kaldte NUL værktøj hele | [src](../../../core/services/followup_observer.py#L163) |
-| function | `note_resend` | `(run_id, *, provider=…, model=…, recovered=…)` | RESEND-PÅ-TOM (Bjørn option 1): runtimen fangede en transient tom completion | [src](../../../core/services/followup_observer.py#L206) |
-| function | `note_leak` | `(run_id, *, provider=…, model=…, chars=…, reason=…)` | LEAK/DUMP: modellen echoede et råt (kæmpe) tool-result som prosa-svar i stedet | [src](../../../core/services/followup_observer.py#L215) |
-| function | `note_degeneration` | `(run_id, *, provider=…, model=…, reason=…, chars=…)` | MODEL-LOOP: streaming-laget fangede en runaway-repetition og dræbte den ved | [src](../../../core/services/followup_observer.py#L234) |
-| function | `followup_summary` | `(*, window=…)` | Read-only: nylig followup-loop-aktivitet (til MC). Self-safe. | [src](../../../core/services/followup_observer.py#L253) |
 

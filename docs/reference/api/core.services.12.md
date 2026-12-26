@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/curriculum_prompt.py`
+_Bounded prompt projection of the generated learning curriculum._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_learning_curriculum_prompt_section` | `(*, limit=…)` | Render classified curriculum items for the visible prompt. | [src](../../../core/services/curriculum_prompt.py#L12) |
+
+## `core/services/daemon_health.py`
+_Daemon-helbred (Fase 1) — gør de standalone daemon-tråde + silent eventbus-listeners_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `note_error` | `(daemon, error, **data)` | En daemon/listener fejlede. → observe (cluster=system, nerve=daemon_health, ok=False). | [src](../../../core/services/daemon_health.py#L17) |
+| function | `note_tick` | `(daemon, *, ok=…, **data)` | En daemon kørte en cyklus. Valgfri helbreds-puls (brug sparsomt — fejl er hovedsignalet). | [src](../../../core/services/daemon_health.py#L30) |
+| function | `daemon_health_summary` | `(*, window=…)` | Read-only: hvilke daemons har fejlet i seneste trace (til MC/debug). Self-safe. | [src](../../../core/services/daemon_health.py#L42) |
+
 ## `core/services/daemon_lane_switch.py`
 _Live kill switch for daemon-lanens public-safe-rute._
 
@@ -125,9 +141,11 @@ _GDPR Art. 17 (ret til at blive glemt) — orkestrering._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_user_id_tables` | `(conn)` | Tabeller der HAR en user_id-kolonne (minus beskyttede). Eksplicit opdaget, | [src](../../../core/services/data_erasure.py#L23) |
-| function | `_sweep_user_tables` | `(user_id, *, connect=…)` | — | [src](../../../core/services/data_erasure.py#L40) |
-| function | `_wipe_workspace` | `(user_id)` | Slet brugerens workspace-mappe — med STRAM sti-sikkerhed (kun en undermappe | [src](../../../core/services/data_erasure.py#L51) |
-| function | `erase_user` | `(user_id, *, mode=…, actor=…, connect=…)` | Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent). | [src](../../../core/services/data_erasure.py#L66) |
+| function | `_sweep_user_tables` | `(user_id, *, connect=…)` | — | [src](../../../core/services/data_erasure.py#L41) |
+| function | `_wipe_workspace` | `(user_id)` | Slet brugerens workspace-mappe — med STRAM sti-sikkerhed (kun en undermappe | [src](../../../core/services/data_erasure.py#L52) |
+| function | `erase_user` | `(user_id, *, mode=…, actor=…, connect=…)` | Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent). | [src](../../../core/services/data_erasure.py#L67) |
+| function | `_invalidate_after_erasure` | `(uid)` | — | [src](../../../core/services/data_erasure.py#L85) |
+| function | `_erase_user_steps` | `(user_id, *, mode=…, actor=…, connect=…)` | Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent). | [src](../../../core/services/data_erasure.py#L90) |
 
 ## `core/services/day_shape_memory.py`
 _Day Shape Memory — sensory depth over time._
@@ -495,6 +513,35 @@ _Slette-model — hvem må slette hvad, og hvor hårdt (spec §4.3)._
 | function | `resolve_delete_action` | `(*, role, is_own_workspace, gdpr_erasure=…)` | Afgør slette-mode for (rolle, om det er eget workspace). | [src](../../../core/services/delete_policy.py#L22) |
 | function | `is_delete_confirmed` | `(*, role, confirmations_received)` | True hvis sletningen må udføres givet antal modtagne bekræftelser. | [src](../../../core/services/delete_policy.py#L55) |
 
+## `core/services/deletion_undo.py`
+_7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `DeletionPaused` | `` | Fremtidige sletninger er stoppet af flaget. Allerede slettede data påvirkes ikke. | [src](../../../core/services/deletion_undo.py#L30) |
+| function | `deletions_paused` | `()` | Flaget kan kun STOPPE sletninger. Fravær/læsefejl = ikke sat. | [src](../../../core/services/deletion_undo.py#L34) |
+| function | `assert_deletions_allowed` | `()` | — | [src](../../../core/services/deletion_undo.py#L43) |
+| function | `_now` | `()` | — | [src](../../../core/services/deletion_undo.py#L48) |
+| function | `_iso` | `(dt)` | — | [src](../../../core/services/deletion_undo.py#L52) |
+| function | `ensure_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L56) |
+| function | `encryption_key` | `(user_id)` | Ejerens nøgle til arkiv-kryptering. Kaldes FØR transaktionen: get_user_key læser DB. | [src](../../../core/services/deletion_undo.py#L71) |
+| function | `_enc` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L86) |
+| function | `_dec` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L90) |
+| function | `_encrypt_payload` | `(payload, key)` | — | [src](../../../core/services/deletion_undo.py#L94) |
+| function | `_decrypt_payload` | `(stored, key)` | — | [src](../../../core/services/deletion_undo.py#L99) |
+| function | `snapshot_rows` | `(conn, table, where_sql, params=…)` | Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker. | [src](../../../core/services/deletion_undo.py#L108) |
+| function | `archive` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). | [src](../../../core/services/deletion_undo.py#L118) |
+| class | `DeletionStopped` | `` | Almindelig sletning stoppet FØR datatab: den krævede krypterede fortrydelseskopi kunne ikke sikres. | [src](../../../core/services/deletion_undo.py#L148) |
+| method | `DeletionStopped.__init__` | `(self, reason, *, layer=…, detail=…)` | — | [src](../../../core/services/deletion_undo.py#L155) |
+| function | `archive_or_stop` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Arkivér i kalderens transaktion — eller STOP før datatab. | [src](../../../core/services/deletion_undo.py#L167) |
+| function | `_has_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L188) |
+| function | `purge_expired` | `(conn, now=…)` | Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger. | [src](../../../core/services/deletion_undo.py#L192) |
+| function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L199) |
+| function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L206) |
+| function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L215) |
+| function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L232) |
+| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L272) |
+
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 
@@ -534,53 +581,26 @@ _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_
 | function | `noter_laesning` | `(noegle, *, blokeret_s, behandlet_s)` | Registrér ÉN læsning fra udbyderens stream — og hvor tiden gik. | [src](../../../core/services/delta_trace.py#L180) |
 | function | `afslut_laesning` | `(noegle, *, run_id=…)` | Skriv læse-opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L232) |
 
-## `core/services/desire_daemon.py`
-_Desire daemon — emergent appetites based on Jarvis' actual experiences._
+## `core/services/derived_data_erasure.py`
+_Afledte lag under sletning (P1, plan 26/12-2026). Bruges AF de eksisterende deleters i_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_persist_appetites` | `()` | — | [src](../../../core/services/desire_daemon.py#L61) |
-| function | `tick_desire_daemon` | `(signals, skip_event_gate=…)` | Update appetites based on current signals. | [src](../../../core/services/desire_daemon.py#L69) |
-| function | `get_active_appetites` | `()` | Return active appetites sorted by intensity descending. | [src](../../../core/services/desire_daemon.py#L136) |
-| function | `build_desire_surface` | `()` | — | [src](../../../core/services/desire_daemon.py#L141) |
-| function | `_apply_decay` | `(now)` | — | [src](../../../core/services/desire_daemon.py#L155) |
-| function | `_prune_expired` | `()` | — | [src](../../../core/services/desire_daemon.py#L165) |
-| function | `_find_appetite_by_type` | `(appetite_type)` | — | [src](../../../core/services/desire_daemon.py#L171) |
-| function | `_appetite_intensity` | `(appetite_type)` | Current intensity of an appetite type (0.0 when absent). Non-LLM. | [src](../../../core/services/desire_daemon.py#L178) |
-| function | `_text_signal` | `(value)` | Deterministic 0..1 proxy of a short text state so the event-gate can | [src](../../../core/services/desire_daemon.py#L184) |
-| function | `_spawn_appetite` | `(label, appetite_type, now)` | — | [src](../../../core/services/desire_daemon.py#L192) |
-| function | `raw_signal_mode_enabled` | `()` | Kill-switch for rå-signal-mode. Default OFF — flip via runtime-state. | [src](../../../core/services/desire_daemon.py#L228) |
-| function | `_build_raw_appetite_label` | `(spawning_type)` | Byg label udelukkende fra rå intensiteter — ingen LLM. | [src](../../../core/services/desire_daemon.py#L242) |
-| function | `_generate_appetite_label` | `(signal_text, appetite_type)` | — | [src](../../../core/services/desire_daemon.py#L260) |
-
-## `core/services/desk_pacing_capability.py`
-_Pacing- og rytme-domænerne — fra skøn til måling._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_json_runner` | `(timeout_s)` | Kør målefilerne med BÅDE text- og JSON-reporter. | [src](../../../core/services/desk_pacing_capability.py#L114) |
-| function | `parse_maalinger` | `(data)` | Aggreger vitest-JSON til ét resultat pr. domæne. Ren funktion. | [src](../../../core/services/desk_pacing_capability.py#L150) |
-| function | `measure` | `(*, runner=…, timeout_s=…, koersel=…)` | Kør målingen. Skriver intet. | [src](../../../core/services/desk_pacing_capability.py#L220) |
-| function | `record` | `(*, runner=…, timeout_s=…, koersel=…)` | Mål og skriv hvert domæne ind. Ét kald = op til fire målte sandheder. | [src](../../../core/services/desk_pacing_capability.py#L266) |
-
-## `core/services/desk_render_capability.py`
-_Desk render capabilities — fra gæt til måling._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_standard_runner` | `(timeout_s)` | Kør browser-målingerne. Returnerer (exit-kode, samlet output). | [src](../../../core/services/desk_render_capability.py#L82) |
-| function | `koer_suiten` | `(timeout_s=…)` | Kør HELE desk-suiten ÉN gang og returnér (exit-kode, text, JSON). | [src](../../../core/services/desk_render_capability.py#L93) |
-| function | `parse_vitest` | `(output)` | Læs vitest-opsummeringen. Ren funktion — testbar uden browser. | [src](../../../core/services/desk_render_capability.py#L148) |
-| function | `measure` | `(*, runner=…, timeout_s=…, koersel=…)` | Kør målingen og returnér en MÅLT confidence. Skriver intet. | [src](../../../core/services/desk_render_capability.py#L197) |
-| function | `record` | `(*, runner=…, timeout_s=…, koersel=…)` | Mål og skriv resultatet ind i domænet. Ét kald = én målt sandhed. | [src](../../../core/services/desk_render_capability.py#L282) |
-
-## `core/services/desktop_notifications.py`
-_Per-bruger in-memory kø af proaktive desktop-notifikationer. Desktop poller_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reset` | `()` | — | [src](../../../core/services/desktop_notifications.py#L15) |
-| function | `enqueue` | `(user_id, item)` | — | [src](../../../core/services/desktop_notifications.py#L20) |
-| function | `drain` | `(user_id)` | — | [src](../../../core/services/desktop_notifications.py#L30) |
-| function | `prune` | `()` | — | [src](../../../core/services/desktop_notifications.py#L37) |
+| function | `_has` | `(conn, table)` | — | [src](../../../core/services/derived_data_erasure.py#L52) |
+| function | `_cols` | `(conn, table)` | — | [src](../../../core/services/derived_data_erasure.py#L56) |
+| function | `_chunks` | `(items, n=…)` | — | [src](../../../core/services/derived_data_erasure.py#L60) |
+| function | `owned_session_ids` | `(conn, uid)` | Sessioner brugeren ejer. En session ejet af en ANDEN ikke-tom ejer medtages aldrig. | [src](../../../core/services/derived_data_erasure.py#L65) |
+| function | `_own_runs_sql` | `(conn)` | SQL-fragment (parameter ``:u``) over brugerens run-id'er. | [src](../../../core/services/derived_data_erasure.py#L85) |
+| function | `_withdraw_runtime_candidates` | `(conn, where_sql, params)` | — | [src](../../../core/services/derived_data_erasure.py#L97) |
+| function | `_minimal_payload` | `(raw)` | — | [src](../../../core/services/derived_data_erasure.py#L108) |
+| function | `minimize_events` | `(conn, session_ids)` | Events der nævner et EJET session_id beholder kun minimal historik (kind, tidspunkt, id'er) — ingen | [src](../../../core/services/derived_data_erasure.py#L122) |
+| function | `erase_session_derived` | `(conn, uid, session_ids)` | Afledt af brugerens samtaler. Kaldes FØR baserækkerne slettes. Returnerer tællere + Chroma-oprydning | [src](../../../core/services/derived_data_erasure.py#L143) |
+| function | `erase_chroma_for_sessions` | `(session_ids)` | Fjern brugerens episoder i BEGGE Chroma-lagre (``experience_substrate`` og ``experience_episodes``). | [src](../../../core/services/derived_data_erasure.py#L174) |
+| function | `erase_sense_derived` | `(conn, uid)` | — | [src](../../../core/services/derived_data_erasure.py#L212) |
+| function | `erase_brain_derived` | `(conn, uid)` | Afledt af brugerens brain-poster/runs. Kaldes FØR private_brain_records slettes. | [src](../../../core/services/derived_data_erasure.py#L224) |
+| function | `erasure_workspace_dir` | `(uid)` | ``workspace_dir(uid)``, men også for en TOMBSTONET konto med et erasure-job. | [src](../../../core/services/derived_data_erasure.py#L302) |
+| function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L328) |
+| function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L346) |
+| function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L359) |
+| function | `erase_daily_files` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L380) |
 

@@ -1,15 +1,34 @@
 """Turn-cache orchestration for visible prompt assembly.
 
 Extracted from ``prompt_contract`` so the large contract module only describes
-prompt content. The cache remains strictly keyed by the newest persisted user
-message id; it can reuse post-tool rounds but never a later user turn.
+prompt content. The cache is keyed by the newest persisted user message id and
+the explicit principal/workspace; it cannot cross a user turn or owner.
 """
 from __future__ import annotations
 
 import time
+from contextvars import ContextVar
 from typing import Any, Callable
 
 from core.services import prompt_assembly_turn_cache as turn_cache
+from core.services.prompt_owner_cache_epoch import (
+    bump_owner_prompt_cache_epoch, owner_prompt_cache_epoch,
+)
+
+
+_VISIBLE_ASSEMBLY_ACTIVE: ContextVar[bool] = ContextVar(
+    "visible_prompt_assembly_active", default=False,
+)
+
+
+def visible_prompt_assembly_active() -> bool:
+    """Whether this context is building a visible prompt, including workers."""
+    return _VISIBLE_ASSEMBLY_ACTIVE.get()
+
+
+def invalidate_owner_prompt_caches(user_id: str) -> None:
+    """Make one owner's turn, attention, conductor and cognitive caches miss."""
+    bump_owner_prompt_cache_epoch(user_id)
 
 
 def _query_latest_user_msg_id(session_id: str) -> int:
@@ -53,6 +72,13 @@ def build_with_turn_cache(
     # genbygning efter et rums-skift kunne servere den anden modes assembly —
     # inkl. den forkerte vaerktoejsoverblik og den forkerte orientering.
     from core.tools.tool_scoping import current_tool_scope
+    from core.identity.workspace_context import (
+        current_role, current_user_id, current_workspace_name,
+    )
+
+    user_id = str(current_user_id() or "").strip()
+    workspace = str(current_workspace_name() or "").strip()
+    owner_epoch = owner_prompt_cache_epoch(user_id)
 
     key = (
         (
@@ -62,8 +88,12 @@ def build_with_turn_cache(
             model,
             name,
             current_tool_scope(),
+            user_id,
+            workspace,
+            current_role(),
+            owner_epoch,
         )
-        if latest_message_id > 0 else None
+        if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )
     now = time.monotonic()
     lookup_started = time.monotonic()
@@ -82,11 +112,15 @@ def build_with_turn_cache(
         from core.services.semantic_memory import prompt_assembly_local_only
 
         with prompt_assembly_local_only(), audit.collect() as account:
-            result = builder(
-                provider=provider, model=model, user_message=user_message,
-                session_id=session_id, name=name,
-                runtime_self_report_context=runtime_self_report_context,
-            )
+            token = _VISIBLE_ASSEMBLY_ACTIVE.set(True)
+            try:
+                result = builder(
+                    provider=provider, model=model, user_message=user_message,
+                    session_id=session_id, name=name,
+                    runtime_self_report_context=runtime_self_report_context,
+                )
+            finally:
+                _VISIBLE_ASSEMBLY_ACTIVE.reset(token)
             if account is not None:
                 try:
                     result.section_audit = audit.snapshot(account)

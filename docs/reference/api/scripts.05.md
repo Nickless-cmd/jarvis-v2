@@ -2,6 +2,66 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/seed_cognitive_state.py`
+_Seed cognitive state tables with initial values based on known context._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `seed_personality_vector` | `()` | Seed personality-vektoren (confidence/stil/præferencer/fejl/styrker/baseline). | [src](../../../scripts/seed_cognitive_state.py#L33) |
+| function | `seed_taste_profile` | `()` | Seed taste-profilen (kode-/design-/kommunikations-smag + evidence_count). | [src](../../../scripts/seed_cognitive_state.py#L84) |
+| function | `seed_relationship_texture` | `()` | Seed relations-teksturen (humor, inside-referencer, korrektions-mønstre, | [src](../../../scripts/seed_cognitive_state.py#L118) |
+| function | `seed_compass` | `()` | Seed kompas-tilstanden (bearing, rationale, open_loop_count). | [src](../../../scripts/seed_cognitive_state.py#L164) |
+| function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
+| function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
+| function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
+
+## `scripts/setup_google_calendar.py`
+_One-time OAuth setup for Google Calendar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
+
+## `scripts/signal_noise_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../scripts/signal_noise_cleanup.py#L31) |
+| function | `_archive_row` | `(conn, *, table, id_column, row, reason)` | — | [src](../../../scripts/signal_noise_cleanup.py#L52) |
+| function | `_row_is_noise` | `(row)` | — | [src](../../../scripts/signal_noise_cleanup.py#L87) |
+| function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
+| function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
+| function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
+
+## `scripts/silent_chain_verify.py`
+_Bagud-maaling af tavse kaede-knaek (10/10-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kald` | `(db, since)` | Shell-kald der baerer en exit-kode — substansen bagud-maalingen kraever. | [src](../../../scripts/silent_chain_verify.py#L48) |
+| function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
+| function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
+| function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
+
+## `scripts/smoke_hermetic.py`
+_Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L58) |
+| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L62) |
+| function | `_norm_tekst` | `(s)` | — | [src](../../../scripts/smoke_hermetic.py#L73) |
+| function | `_kort_titel` | `(tekst, n=…)` | Samme klip som ``session_milestones._short_title`` bruger. | [src](../../../scripts/smoke_hermetic.py#L77) |
+| function | `_ts_le` | `(a, b)` | a <= b som ISO-tidspunkter; ukendt format kan ikke bevise tilgængelighed. | [src](../../../scripts/smoke_hermetic.py#L84) |
+| function | `_prompt_sektioner` | `(data, run_id, session_id, *, fallback_latest=…)` | — | [src](../../../scripts/smoke_hermetic.py#L98) |
+| function | `_blok_kandidater` | `(sektioner)` | De faktisk injicerede kontekstposter, parset ud af prompt-sektionerne. | [src](../../../scripts/smoke_hermetic.py#L127) |
+| function | `_milepael_ankre` | `(conn, msgs)` | Kapiteltitel → ankret besked-id fra gemte milepæls-segmenteringer. | [src](../../../scripts/smoke_hermetic.py#L141) |
+| function | `_besked_binding` | `(base, m, *, seq_target, ts_target, db_rows, ejer, workspace, kilde, kapiteltitel)` | — | [src](../../../scripts/smoke_hermetic.py#L192) |
+| function | `_bind_kandidat` | `(kind, titel, *, msgs, threads, seq_target, ts_target, milepael_ankre, db_rows, ejer, workspace)` | Bind én injiceret kontekstpost til en autoritativ kilde. | [src](../../../scripts/smoke_hermetic.py#L244) |
+| function | `_verificer_relationer` | `(*, sektioner, msgs, threads, seq_target, ts_target, ejer, workspace, db_rows=…, milepael_ankre=…, flag)` | Bind de faktisk injicerede kontekstposter og mål de tre dimensioner. | [src](../../../scripts/smoke_hermetic.py#L318) |
+| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf, run_id=…, offline=…)` | — | [src](../../../scripts/smoke_hermetic.py#L381) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L569) |
+
 ## `scripts/smoke_preflight.py`
 _Mekanisk preflight før første modelkald i den hermetiske smoke-test._
 

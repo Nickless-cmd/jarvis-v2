@@ -27,8 +27,9 @@ describe('render ack coordinator', () => {
     expect(send).not.toHaveBeenCalled()
     c.mounted(2, 5, 10)
     expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
-    // Serveren accepterer kun interactive_ready EFTER rendered for samme tilbud.
+    // Serveren accepterer kun interactive_ready EFTER rendered for samme tilbud (sendes når rendered-svaret er kommet).
     c.interactive(2, 5, 10)
+    await new Promise(r => setTimeout(r, 0))
     expect(send).toHaveBeenCalledTimes(2)
     expect(JSON.parse(send.mock.calls[1]![1].body)).toMatchObject({
       run_id:'run', session_id:'session', surface_id:'surface', outcome:'interactive_ready' })
@@ -206,7 +207,7 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
     expect(c.status(2, 5, 10, 'turn')).toBe('monteret')
   })
 
-  it('kvitterer positivt EFTER runtime-terminal når fladen først præsenteres senere (inden ticketens levetid), og interactive_ready følger op', () => {
+  it('kvitterer positivt EFTER runtime-terminal når fladen først præsenteres senere (inden ticketens levetid), og interactive_ready følger op', async () => {
     vi.useFakeTimers()
     try {
       const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
@@ -217,6 +218,7 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
       c.mounted(2, 5, 10, 'turn')
       c.interactive(2, 5, 10, 'turn')
       c.mounted(2, 5, 10, 'turn')                        // duplikat
+      await vi.advanceTimersByTimeAsync(0)
       expect(send.mock.calls.map(x => JSON.parse(x[1].body).outcome)).toEqual(['rendered', 'interactive_ready'])
     } finally { vi.useRealTimers() }
   })
@@ -257,5 +259,104 @@ describe('tilbuddet følger præsentationen, ikke modtagelsen (24/12-2026)', () 
     expect(c.status(2, 5, 10, 'turn')).toBe('fejlet')
     expect(c.status(9, 5, 10, 'turn')).toBe('ukendt')
     expect(c.status(2, 5, 10, 'andet-turn')).toBe('ukendt')
+  })
+})
+
+
+describe('blok-register (attribution til den committede besked)', () => {
+  it('kun egen tur, levende koordinator og gyldigt blokId giver attribution; registeret er begrænset', () => {
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', vi.fn(), () => 0, 'turn')
+    c.noteBlock(3, 'blk_a'); c.noteBlock(-1, 'blk_neg'); c.noteBlock(1.5, 'blk_frac'); c.noteBlock(2, '')
+    expect(c.attribution('blk_a')).toEqual({ ackTurn: 'turn', streamIndex: 3 })
+    expect(c.attribution('blk_neg')).toBeUndefined()
+    expect(c.attribution('blk_frac')).toBeUndefined()
+    expect(c.attribution(undefined)).toBeUndefined()
+    for (let i = 0; i < 300; i++) c.noteBlock(i, `blk_${i}`)
+    expect(c.attribution('blk_299')).toBeUndefined()                     // loftet på 256 holder
+    c.close()
+    expect(c.attribution('blk_a')).toBeUndefined()
+  })
+})
+
+
+describe('transport (24/12-2026: «Illegal invocation»)', () => {
+  const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+
+  /** Efterligner browserens `fetch`: kastes hvis den kaldes som metode på et objekt (this !== undefined). */
+  const striktFetch = () => {
+    const kald: string[] = []
+    const f = function (this: unknown, _input: unknown, init?: RequestInit) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      kald.push(JSON.parse(String(init?.body)).outcome)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    return { f: f as unknown as typeof fetch, kald }
+  }
+
+  it('sender rendered og interactive_ready med en fetch der afviser metodekald', async () => {
+    const { f, kald } = striktFetch()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', f, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    await new Promise(r => setTimeout(r, 0))
+    expect(kald).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('sender render_failed med en fetch der afviser metodekald', async () => {
+    const { f, kald } = striktFetch()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', f, () => 0, 'turn')
+    c.offer(offer)
+    c.failed(2, 5, 10, 'turn')
+    await Promise.resolve()
+    expect(kald).toEqual(['render_failed'])
+  })
+})
+
+
+describe('serialisering af interactive_ready efter rendered', () => {
+  const offer = { type:'flade_ack_offer', session_id:'session', run_id:'run', connection_id:'c',
+    surface_id:'surface', revision:1, nonce:'synthetic-nonce', block_index:2, start:5, end:10 }
+
+  it('sender interactive_ready først når rendered-svaret er kommet, i den rækkefølge', async () => {
+    let frigiv!: (r: Response) => void
+    const udfald: string[] = []
+    const send = vi.fn((_u: unknown, init?: RequestInit) => {
+      const o = JSON.parse(String(init?.body)).outcome as string
+      udfald.push(o)
+      return o === 'rendered' ? new Promise<Response>(res => { frigiv = res }) : Promise.resolve(new Response(null, { status: 204 }))
+    })
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    await Promise.resolve()
+    expect(udfald).toEqual(['rendered'])                               // opfølgningen venter på rendered-svaret
+    frigiv(new Response(null, { status: 204 }))
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('en tabt rendered-kvittering blokerer ikke opfølgningen for evigt, og lukning sender intet', async () => {
+    const udfald: string[] = []
+    const send = vi.fn((_u: unknown, init?: RequestInit) => {
+      const o = JSON.parse(String(init?.body)).outcome as string
+      udfald.push(o)
+      return o === 'rendered' ? Promise.reject(new Error('net')) : Promise.resolve(new Response(null, { status: 204 }))
+    })
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c.offer(offer)
+    c.mounted(2, 5, 10, 'turn')
+    c.interactive(2, 5, 10, 'turn')
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald).toEqual(['rendered', 'interactive_ready'])
+    const c2 = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as unknown as typeof fetch, () => 0, 'turn')
+    c2.offer(offer)
+    c2.mounted(2, 5, 10, 'turn')
+    c2.interactive(2, 5, 10, 'turn')
+    c2.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(udfald.filter(x => x === 'interactive_ready')).toHaveLength(1)    // c2 sendte ikke efter close
   })
 })

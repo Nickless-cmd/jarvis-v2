@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { MessageRow } from './MessageRow'
@@ -41,13 +41,13 @@ it.each(['chat', 'code'] as const)('fryser rundens ur ved synlig overdragelse i 
   expect(round.querySelector('.rv-rundeur [role="timer"]')).toHaveAttribute('aria-label', '1m 5s')
 })
 
-it.each(['chat', 'code'] as const)('viser ikke et working step fra en anden runde i %s', presentation => {
+it.each(['chat', 'code'] as const)('viser ikke et working step fra en anden runde i %s', async presentation => {
   const tool: ContentBlock = { type: 'tool_use', id: 'step-tool', name: 'read_file', input: { path: 'report.txt' }, status: 'running', roundKey: 'run:round:1' }
   pacing.shown = [tool]
   const props = { role: 'assistant' as const, presentation, density: 'compact' as const,
     streaming: true, status: 'working' as const, runId: `step-${presentation}`, blocks: [tool] }
   const { container, rerender } = render(<MessageRow {...props} workingStep="Læser rapporten" workingStepRunde="run:round:1" />)
-  expect(container.querySelector('[data-code-round]')).toHaveTextContent('Læser rapporten')
+  await waitFor(() => expect(container.querySelector('[data-code-round]')).toHaveTextContent('Læser rapporten'))
   rerender(<MessageRow {...props} workingStep="Et forsinket fremmed trin" workingStepRunde="run:round:2" />)
   expect(container.querySelector('[data-code-round]')).not.toHaveTextContent('Et forsinket fremmed trin')
 })

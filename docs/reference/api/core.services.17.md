@@ -2,6 +2,61 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_terminal_provenance.py`
+_Private object-identity evidence for an authoritative terminal frame._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Origin` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L15) |
+| class | `_ProducerTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L22) |
+| class | `_DeliveredTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L26) |
+| function | `_put` | `(registry, key, value, now)` | — | [src](../../../core/services/flade_terminal_provenance.py#L37) |
+| function | `origin` | `(run, session, capability, *, producer_run=…)` | — | [src](../../../core/services/flade_terminal_provenance.py#L43) |
+| function | `register_detached` | `(source)` | — | [src](../../../core/services/flade_terminal_provenance.py#L51) |
+| function | `detached_origin` | `(run, session)` | Resolve only the verified producer alias belonging to this live log. | [src](../../../core/services/flade_terminal_provenance.py#L59) |
+| function | `producer_terminal` | `(frame, source, *, outcome)` | — | [src](../../../core/services/flade_terminal_provenance.py#L73) |
+| function | `transfer` | `(frame, source, producer_capability, subscriber_capability, *, destination_run=…)` | Transfer only the intact producer object to one subscriber capability. | [src](../../../core/services/flade_terminal_provenance.py#L84) |
+| function | `delivered` | `(frame, run, session, subscriber_capability)` | — | [src](../../../core/services/flade_terminal_provenance.py#L102) |
+
+## `core/services/flade_ui_kill_switch.py`
+_Samlet master kill-switch for Intelligent UI-feature-piloter (acceptrække 85)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `parse_value` | `(value, *, strict=…)` | Fortolk en dekodet kill-switch-værdi. | [src](../../../core/services/flade_ui_kill_switch.py#L39) |
+| function | `parse_row` | `(row, *, strict=…)` | Fortolk en rå SQL-række ``(value_json,)`` fra ``runtime_state_kv``. | [src](../../../core/services/flade_ui_kill_switch.py#L70) |
+| function | `_read_row` | `(conn=…)` | — | [src](../../../core/services/flade_ui_kill_switch.py#L83) |
+| function | `is_active` | `(conn=…)` | Returnér True når master kill-switchen er aktiv (eller ulæselig/ugyldig). | [src](../../../core/services/flade_ui_kill_switch.py#L98) |
+| function | `is_active_strict` | `(conn=…)` | Som ``is_active``, men kaster ved korrupt værdi eller læsefejl. | [src](../../../core/services/flade_ui_kill_switch.py#L110) |
+
+## `core/services/flow_state_detection.py`
+_Flow State Detection — when everything clicks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `update_flow_detection` | `(*, recent_outcomes, correction_count=…, sustained_minutes=…)` | — | [src](../../../core/services/flow_state_detection.py#L11) |
+| function | `get_flow_state` | `()` | — | [src](../../../core/services/flow_state_detection.py#L33) |
+| function | `build_flow_state_surface` | `()` | — | [src](../../../core/services/flow_state_detection.py#L37) |
+
+## `core/services/followup_observer.py`
+_Followup-cluster — gør den agentiske followup-loop synlig i Den Intelligente Central._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_observe` | `(nerve, run_id, **data)` | — | [src](../../../core/services/followup_observer.py#L24) |
+| function | `note_round` | `(run_id, round_num, provider=…, model=…, *, exchanges=…)` | En agentisk followup-runde startede. Metadata-only. | [src](../../../core/services/followup_observer.py#L33) |
+| function | `note_round_failed` | `(run_id, round_num, provider=…, error=…, **data)` | En followup-runde fejlede (provider-fejl) → synlig. Det er her copilot-400 / | [src](../../../core/services/followup_observer.py#L41) |
+| function | `note_round_retry` | `(run_id, round_num, attempt, reason=…, *, outcome=…, **data)` | RUND-NIVEAU RETRY (spec §4.1/S7): en forbigående runde-fejl blev retry'et | [src](../../../core/services/followup_observer.py#L49) |
+| function | `note_lean_prompt` | `(run_id, round_num, *, provider=…, model=…, before_chars=…, after_chars=…, saved_tokens=…, applied=…)` | LEAN AGENTIC-PROMPT (spec §4.7/I7): på runde ≥2 trimmede vi den tunge per-turn- | [src](../../../core/services/followup_observer.py#L67) |
+| function | `note_loop_complete` | `(run_id, *, rounds=…, exit_reason=…, provider=…, model=…)` | Followup-loopet sluttede → observe runder kørt + exit-grund (completed/ | [src](../../../core/services/followup_observer.py#L81) |
+| function | `note_empty_completion` | `(run_id, *, provider=…, model=…, rounds=…, tools_executed=…, session_id=…, path=…)` | TAVS CUT-OFF: loopet sluttede 'completed' men producerede INTET synligt svar. | [src](../../../core/services/followup_observer.py#L90) |
+| function | `note_truncation` | `(run_id, *, provider=…, model=…, text_len=…, round_num=…)` | AFKORTET SVAR (finish_reason='length'): provideren lukkede streamen tidligt, | [src](../../../core/services/followup_observer.py#L129) |
+| function | `note_hollow_promise` | `(run_id, *, provider=…, model=…, round_index=…, session_id=…, resolved=…)` | TOM LØFTE (4. jul): modellen lovede imminent handling men kaldte NUL værktøj hele | [src](../../../core/services/followup_observer.py#L163) |
+| function | `note_resend` | `(run_id, *, provider=…, model=…, recovered=…)` | RESEND-PÅ-TOM (Bjørn option 1): runtimen fangede en transient tom completion | [src](../../../core/services/followup_observer.py#L206) |
+| function | `note_leak` | `(run_id, *, provider=…, model=…, chars=…, reason=…)` | LEAK/DUMP: modellen echoede et råt (kæmpe) tool-result som prosa-svar i stedet | [src](../../../core/services/followup_observer.py#L215) |
+| function | `note_degeneration` | `(run_id, *, provider=…, model=…, reason=…, chars=…)` | MODEL-LOOP: streaming-laget fangede en runaway-repetition og dræbte den ved | [src](../../../core/services/followup_observer.py#L234) |
+| function | `followup_summary` | `(*, window=…)` | Read-only: nylig followup-loop-aktivitet (til MC). Self-safe. | [src](../../../core/services/followup_observer.py#L253) |
+
 ## `core/services/followup_output_budget.py`
 _Output-token budget for agentic follow-up rounds + the "reasoning ate the_
 
@@ -489,56 +544,4 @@ _Google-pakke-connector — Calendar/Drive/Docs/Sheets/Slides (læse-tools)._
 | function | `create_sheet` | `(user_id, title, *, values=…)` | Opret et nyt Google Sheets-regneark. `values` skrives i første ark. | [src](../../../core/services/google_connector.py#L589) |
 | function | `create_slides` | `(user_id, title)` | Opret en ny Google Slides-præsentation (tom, med titel). | [src](../../../core/services/google_connector.py#L608) |
 | function | `write_sheet` | `(user_id, spreadsheet_id, cell_range, values)` | Skriv celler i et Google Sheets-regneark (overskriver range). values = liste af rækker. | [src](../../../core/services/google_connector.py#L621) |
-
-## `core/services/google_login.py`
-_Google app-login (§12) — kort-levende login-resultat-store + orkestrering._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_resolve_role` | `(user_id)` | Find brugerens faktiske rolle (SQLite-user_db → ellers users.json → member). | [src](../../../core/services/google_login.py#L28) |
-| function | `_gc` | `(now)` | — | [src](../../../core/services/google_login.py#L47) |
-| function | `begin_login` | `(app_id=…, *, now=…)` | Start et login. Returnerer (nonce, state_uid) — state_uid lægges i OAuth-state. | [src](../../../core/services/google_login.py#L52) |
-| function | `begin_link` | `(user_id, *, now=…)` | Start en Google-linking for en EKSISTERENDE (indlogget) bruger. | [src](../../../core/services/google_login.py#L61) |
-| function | `is_login_state` | `(state_uid)` | — | [src](../../../core/services/google_login.py#L70) |
-| function | `complete` | `(state_uid, google_email, *, now=…)` | Kaldt af callbacken med den VERIFICEREDE Google-email. Returnerer en kort | [src](../../../core/services/google_login.py#L74) |
-| function | `take_result` | `(nonce, *, now=…)` | Engangs-hent af login-resultatet (fjernes ved hentning når det er færdigt). | [src](../../../core/services/google_login.py#L132) |
-
-## `core/services/google_tasks_mirror.py`
-_Best-effort Google Tasks-spejl for Jarvis' lokale planlagte opgaver._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_token` | `(user_id)` | — | [src](../../../core/services/google_tasks_mirror.py#L26) |
-| function | `_headers` | `(token)` | — | [src](../../../core/services/google_tasks_mirror.py#L31) |
-| function | `_mapping` | `(user_id, local_task_id)` | — | [src](../../../core/services/google_tasks_mirror.py#L35) |
-| function | `_record` | `(user_id, local_task_id, remote_task_id)` | — | [src](../../../core/services/google_tasks_mirror.py#L42) |
-| function | `_forget` | `(user_id, local_task_id)` | — | [src](../../../core/services/google_tasks_mirror.py#L62) |
-| function | `_http_error` | `(status_code)` | — | [src](../../../core/services/google_tasks_mirror.py#L77) |
-| function | `create_task_mirror` | `(user_id, task)` | Opret en Google Task for en allerede gemt lokal opgave. | [src](../../../core/services/google_tasks_mirror.py#L85) |
-| function | `update_task_mirror` | `(user_id, task)` | Opdatér Google-kopien efter en vellykket lokal redigering. | [src](../../../core/services/google_tasks_mirror.py#L125) |
-| function | `cancel_task_mirror` | `(user_id, local_task_id)` | Slet Google-kopien efter en vellykket lokal annullering. | [src](../../../core/services/google_tasks_mirror.py#L157) |
-
-## `core/services/governance_bootstrap.py`
-_Governance bootstrap — idempotent setup of default windows, jobs handlers, automations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ensure_default_windows` | `()` | Ensure default scheduled job windows exist. Returns list of window_ids | [src](../../../core/services/governance_bootstrap.py#L15) |
-| function | `ensure_default_job_handlers` | `()` | Register default job-type handlers. Returns list of job_type names registered. | [src](../../../core/services/governance_bootstrap.py#L73) |
-| function | `ensure_default_automations` | `()` | Seed a couple of baseline automations so the DSL surface has examples. | [src](../../../core/services/governance_bootstrap.py#L431) |
-| function | `ensure_warmup_job` | `()` | Enqueue a single low-priority warmup job on first boot so the | [src](../../../core/services/governance_bootstrap.py#L495) |
-| function | `bootstrap_all` | `()` | Run all idempotent bootstrap helpers. Safe at any startup. | [src](../../../core/services/governance_bootstrap.py#L520) |
-
-## `core/services/governance_policy.py`
-_Owner-controlled switches for the standing Nexus-intake / agent-integration policy._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get` | `()` | — | [src](../../../core/services/governance_policy.py#L31) |
-| function | `_put` | `(update)` | — | [src](../../../core/services/governance_policy.py#L39) |
-| function | `intake_allowed` | `(principal_id)` | — | [src](../../../core/services/governance_policy.py#L47) |
-| function | `policy_integration_enabled` | `()` | — | [src](../../../core/services/governance_policy.py#L56) |
-| function | `emergency_stop` | `(reason)` | — | [src](../../../core/services/governance_policy.py#L60) |
-| function | `resume` | `(*, auto_intake=…, policy_integration=…)` | — | [src](../../../core/services/governance_policy.py#L68) |
-| function | `gate_report` | `()` | What the owner can read: which gates changed, which still hold. | [src](../../../core/services/governance_policy.py#L73) |
 

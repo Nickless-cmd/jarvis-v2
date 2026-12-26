@@ -135,6 +135,30 @@ _Find tests der går i stykker af sig selv når kalenderen skrider._
 | function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
 | function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
 
+## `scripts/flade_ab_analyse.py`
+_Analyse af adaptiv-ab (rigtig model, neutrale prompts): feedbacktilgaengelighed, adaptiv korrektion, gentagelse, TTFT, tokenvolumen, tidsstempler._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_med` | `(xs)` | — | [src](../../../scripts/flade_ab_analyse.py#L15) |
+| function | `klassificer` | `(m)` | tur 1-fladetyper vs tur 2: ingen_flade (prosa) / samme_type / anden_type. | [src](../../../scripts/flade_ab_analyse.py#L20) |
+| function | `analyser` | `(raekker)` | — | [src](../../../scripts/flade_ab_analyse.py#L28) |
+| function | `tidsstempler` | `(raekker, db)` | Afstem render_failed: klientens afsendelse/svar, ticketens failed_at og beskedens created_at (pr. session, brugbare kørsler). | [src](../../../scripts/flade_ab_analyse.py#L62) |
+| function | `tidsstempler_fra_poll` | `(raekker)` | Afstemning pr. kørsel fra de tider harnessen selv opsamlede (ticketen er væk efter 120 s). Alle tider i sekunder RELATIVT til førsteturens terminal. | [src](../../../scripts/flade_ab_analyse.py#L82) |
+| function | `udfald_pr_session` | `(apilog, db)` | API-logens `render-ack: udfald …niveau=…` pr. session (run→session via visible_runs). Skelner modtaget (204) / observation accepteret (aktiv tur) / | [src](../../../scripts/flade_ab_analyse.py#L99) |
+| function | `main` | `()` | Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl. | [src](../../../scripts/flade_ab_analyse.py#L117) |
+
+## `scripts/flade_ab_kvalitet.py`
+_Kvalitetsmaaling af tur-2-svar i adaptiv-ab: prosa er IKKE automatisk en vellykket korrektion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_udfold_tabeller` | `(tekst)` | Faar tabeller laest korrekt uanset orientering: en sammenligningsflade ({columns, rows}) og en markdown-tabel hvor versionerne er KOLONNER | [src](../../../scripts/flade_ab_kvalitet.py#L24) |
+| function | `daekning` | `(tekst)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L51) |
+| function | `_ollama` | `(model, system, bruger)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L63) |
+| function | `_tur2_fra_db` | `(sti)` | session → tur-2-svar (assistentbeskeder efter den anden brugerbesked, uden systemets render-notits) fra batchens egen db (aeldre jsonl mangler feltet). | [src](../../../scripts/flade_ab_kvalitet.py#L81) |
+| function | `main` | `()` | — | [src](../../../scripts/flade_ab_kvalitet.py#L101) |
+
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
 
@@ -164,6 +188,20 @@ _E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE 
 | method | `FalskUdbyder.antal` | `(self)` | Hvor mange markerede modelkald udbyderen fik — én pr. tur. | [src](../../../scripts/flade_e2e.py#L87) |
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
 | function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
+
+## `scripts/flade_flagskift.py`
+_Scenariet ``flagskift``: aktive koersler mens canonical_token_generation_pilot og legacy-iat-graensen skifter (isoleret API + falsk udbyder)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `saet_pilot` | `(db, til)` | — | [src](../../../scripts/flade_flagskift.py#L22) |
+| function | `saet_flag` | `(db, noegle, til=…)` | Saet et runtime_state_kv-flag i den ISOLEREDE db (produktionen har fx flade_delivery_projection_v1 = true; harnessen skal ligne den). | [src](../../../scripts/flade_flagskift.py#L34) |
+| function | `saet_graense` | `(db, epoch)` | Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen). | [src](../../../scripts/flade_flagskift.py#L47) |
+| function | `_post` | `(url, token, krop, timeout=…)` | — | [src](../../../scripts/flade_flagskift.py#L60) |
+| function | `tur` | `(api, token, session_id, besked, *, ved_tilbud, model)` | Aabn en tur og laes SSE til ende; kald ``ved_tilbud(offer)`` ved foerste flade_ack_offer (i laeserens traad). | [src](../../../scripts/flade_flagskift.py#L72) |
+| function | `ack_body` | `(offer, outcome)` | — | [src](../../../scripts/flade_flagskift.py#L105) |
+| function | `maal` | `(api, db, token, session_id, *, besked, model, skift, tilbage)` | Foer/efter-maaling for ét token: ack midt i turen med flagskift, og igen efter rollback. | [src](../../../scripts/flade_flagskift.py#L109) |
+| function | `vurder` | `(m, *, graense_sat)` | Forventningen følger arkitekturen: en allerede aabnet tur afsluttes; hvert NYT kald bedoemmes friskt mod flagene. | [src](../../../scripts/flade_flagskift.py#L141) |
 
 ## `scripts/flade_fold.py`
 _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte kæde._
@@ -198,12 +236,23 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L218) |
 | method | `FalskIntelligentUdbyder.antal_hjaelper` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L221) |
 | function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L225) |
-| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
-| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L266) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
-| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
-| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
-| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
+| function | `seed_token_pilot` | `(db)` | Tænd canonical_token_generation_pilot i den ISOLEREDE db (aldrig produktionen): legacy-tokens afvises, stemplede virker. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
+| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L259) |
+| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L281) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L306) |
+| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L325) |
+| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L334) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L351) |
+| function | `vurder_sen_kvittering` | `(k, maaling, run_info, modes)` | Sen positiv kvittering (Q): `rendered` holdt tilbage i browseren, saa den rammer serveren EFTER runtime-terminal. | [src](../../../scripts/flade_intelligent_ui.py#L450) |
+
+## `scripts/flade_optager.py`
+_Optagende fremsendelsesproxy foran en ollama-udbyder (kun til isolerede acceptkoersler)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Optager` | `` | — | [src](../../../scripts/flade_optager.py#L16) |
+| method | `Optager.__init__` | `(self, maal=…)` | — | [src](../../../scripts/flade_optager.py#L17) |
+| method | `Optager.luk` | `(self)` | — | [src](../../../scripts/flade_optager.py#L78) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
@@ -432,64 +481,4 @@ _Interim Phase 3 classifier — pre-registered method, partial data._
 | function | `featurize` | `(rows, embedder)` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L101) |
 | function | `permutation_p` | `(clf_template, X_train, y_train, X_test, y_test, observed_acc, n=…)` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L118) |
 | function | `main` | `()` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L136) |
-
-## `scripts/interlanguage_drift_classifier.py`
-_Phase 3 supplementary — drift-feature classifier for jarvis vs random._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_peer_expressions` | `(peer)` | Pull all post-cleanup expressions for one peer, chronologically ordered. | [src](../../../scripts/interlanguage_drift_classifier.py#L60) |
-| function | `featurize_snapshot` | `(expressions)` | 19-dim: 5 op-freqs + 14 vocab-freqs (relative to total ops + total vocab). | [src](../../../scripts/interlanguage_drift_classifier.py#L89) |
-| function | `featurize_chunk` | `(chunk)` | Return (snapshot_19, drift_19) where drift = late_half - early_half. | [src](../../../scripts/interlanguage_drift_classifier.py#L106) |
-| function | `build_chunks_for_peer` | `(peer)` | Chunk expressions chronologically; return [(snapshot, drift), ...]. | [src](../../../scripts/interlanguage_drift_classifier.py#L119) |
-| function | `run` | `(allow_early)` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L128) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L211) |
-
-## `scripts/interlanguage_llm_judge.py`
-_LLM-judge for interlanguage validation — Phase 3+4 pre-registered design._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_expressions` | `(peer_id, *, days=…, limit=…)` | Pull expression_text for a peer from the interlanguage_practice table. | [src](../../../scripts/interlanguage_llm_judge.py#L58) |
-| function | `_ollama_chat` | `(model, prompt, *, timeout=…, retries=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L73) |
-| function | `_parse_entity` | `(raw)` | Match first token of judge reply to an entity name (case-insensitive). | [src](../../../scripts/interlanguage_llm_judge.py#L98) |
-| function | `run_alpha` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L110) |
-| function | `run_delta` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L159) |
-| function | `_binomial_p` | `(k, n, p0)` | One-sided binomial p-value: P(X >= k) under H0 with prob p0. | [src](../../../scripts/interlanguage_llm_judge.py#L209) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_llm_judge.py#L225) |
-
-## `scripts/interlanguage_structural_classifier.py`
-_Structural-feature classifier for interlanguage expressions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_rows` | `()` | Mirror the official classifier's row loading + cleanup. | [src](../../../scripts/interlanguage_structural_classifier.py#L44) |
-| function | `split_clauses` | `(text)` | Split expression into clauses by | separator. | [src](../../../scripts/interlanguage_structural_classifier.py#L89) |
-| function | `first_token` | `(clause)` | First word/concept of a clause (before any operator). | [src](../../../scripts/interlanguage_structural_classifier.py#L94) |
-| function | `count_operators` | `(text)` | Count each operator occurrence. | [src](../../../scripts/interlanguage_structural_classifier.py#L100) |
-| function | `is_standalone_negation` | `(clause)` | A clause like '!lys' with no operator after the negated word. | [src](../../../scripts/interlanguage_structural_classifier.py#L105) |
-| function | `extract_features` | `(text)` | Engineered features per Bjørn's heuristics. | [src](../../../scripts/interlanguage_structural_classifier.py#L112) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_structural_classifier.py#L174) |
-
-## `scripts/jarvis.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `cmd_bootstrap` | `(_)` | Ensure runtime dirs, init the DB, create the default workspace, and print its path. | [src](../../../scripts/jarvis.py#L98) |
-| function | `cmd_events` | `(args)` | Print the most recent eventbus events as JSON, up to args.limit. | [src](../../../scripts/jarvis.py#L107) |
-| function | `cmd_health` | `(_)` | Print a health JSON with ok, app name and environment from loaded settings. | [src](../../../scripts/jarvis.py#L113) |
-| function | `cmd_overview` | `(_)` | Print a JSON overview: visible execution/run truth, event count, cost telemetry | [src](../../../scripts/jarvis.py#L130) |
-| function | `cmd_config` | `(_)` | Print the current config as JSON: visible execution truth, workspace capabilities, | [src](../../../scripts/jarvis.py#L168) |
-| function | `cmd_coding_lane_status` | `(_)` | Print the coding lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L205) |
-| function | `cmd_local_lane_status` | `(_)` | Print the local lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L218) |
-| function | `cmd_workspace` | `(args)` | Ensure the workspace named args.name exists and print its path, existence and file list as JSON. | [src](../../../scripts/jarvis.py#L231) |
-| function | `cmd_cancel_visible_run` | `(args)` | Cancel a visible run and print the result as JSON. | [src](../../../scripts/jarvis.py#L249) |
-| function | `cmd_discord_setup` | `(_)` | Interactive wizard to configure the Discord gateway. | [src](../../../scripts/jarvis.py#L333) |
-| function | `cmd_discord_status` | `(_)` | Show Discord gateway config and connection status. | [src](../../../scripts/jarvis.py#L414) |
-| function | `build_parser` | `()` | Build and return the argparse parser wiring every jarvis subcommand to its handler. | [src](../../../scripts/jarvis.py#L434) |
-| function | `_event_count` | `()` | — | [src](../../../scripts/jarvis.py#L679) |
-| function | `_visible_run_truth` | `()` | — | [src](../../../scripts/jarvis.py#L684) |
-| function | `_visible_execution_truth` | `()` | — | [src](../../../scripts/jarvis.py#L702) |
-| function | `_capability_invocation_truth` | `()` | — | [src](../../../scripts/jarvis.py#L751) |
-| function | `main` | `()` | CLI entry point: parse arguments and dispatch to the selected subcommand handler. | [src](../../../scripts/jarvis.py#L766) |
 

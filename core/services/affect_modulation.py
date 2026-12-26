@@ -514,49 +514,83 @@ def compute_affect_substrate(
 
     Each returned string is one line, format: ``HH:MM — label: kerne``.
 
-    Designed to be cheap and side-effect-free. On any failure, returns
-    [] — never raises into the prompt path.
+    Requires an explicit user/workspace scope; unattributed rows are omitted.
+    Designed to be cheap and side-effect-free. On any failure, returns [] —
+    never raises into the prompt path.
     """
     try:
         from datetime import UTC, datetime, timedelta
 
+        from core.identity.workspace_context import current_user_id
+        from core.runtime.db_embeddings import _scope_ids
         from core.runtime.db import connect
 
+        user_id = str(current_user_id() or "").strip()
+        workspace = aktuel_samtale_workspace()
+        if not user_id or not workspace:
+            return []
+        owner_ids = tuple(dict.fromkeys(_scope_ids(user_id)))
+        if not owner_ids:
+            return []
+        owner_slots = ",".join("?" for _ in owner_ids)
         cutoff = (
             datetime.now(UTC) - timedelta(minutes=max(1, int(window_min)))
         ).isoformat()
         kinds = list(_AFFECT_EVENT_FAMILIES.keys())
         placeholders = ",".join("?" for _ in kinds)
+        # A chat event has no owner field, so authorize it against the
+        # persisted message id, session and workspace. Other event kinds need
+        # an explicit matching principal. Unattributed events cannot supply
+        # private text to a visible prompt.
         sql = (
             f"SELECT id, kind, payload_json, created_at FROM events "
             f"WHERE kind IN ({placeholders}) AND created_at >= ? "
+            "AND CASE WHEN json_valid(payload_json) THEN ("
+            "(kind = 'channel.chat_message_appended' AND EXISTS ("
+            "SELECT 1 FROM chat_messages m "
+            "WHERE m.message_id = json_extract(events.payload_json, '$.message.id') "
+            "AND m.session_id = json_extract(events.payload_json, '$.session_id') "
+            "AND m.role = 'user' AND m.workspace_name = ? "
+            f"AND m.user_id IN ({owner_slots}))) "
+            "OR (kind != 'channel.chat_message_appended' AND ("
+            f"json_extract(payload_json, '$.user_id') IN ({owner_slots}) "
+            f"OR json_extract(payload_json, '$.owner') IN ({owner_slots})))"
+            ") ELSE 0 END "
             f"ORDER BY id DESC LIMIT ?"
         )
         # Pull more than we'll keep — empty-summary events get skipped.
-        params = kinds + [cutoff, max(1, int(max_events)) * 4]
+        params = kinds + [cutoff, workspace, *owner_ids, *owner_ids, *owner_ids,
+                          max(1, int(max_events)) * 4]
 
         with connect() as c:
             rows = list(c.execute(sql, params).fetchall())
-            # User messages are stored in chat_messages, not in event
-            # payloads. Pull them directly so user text actually surfaces.
-            # LÆKKEN 26/9-2026: uden workspace-filteret hentede denne
-            # ALLE brugeres beskeder ind i Bjørns affekt-substrat.
-            _ws = aktuel_samtale_workspace()
+            # Stored messages supplement authorized chat events. Both owner
+            # and workspace must match before any text is decrypted.
             chat_rows = c.execute(
-                "SELECT created_at, content FROM chat_messages "
-                "WHERE role='user' AND workspace_name = ? AND created_at >= ? "
+                "SELECT created_at, content, user_id, workspace_name FROM chat_messages "
+                f"WHERE role='user' AND workspace_name = ? AND user_id IN ({owner_slots}) "
+                "AND created_at >= ? "
                 "ORDER BY id DESC LIMIT ?",
-                (_ws, cutoff, max(1, int(max_events)) * 2),
-            ).fetchall() if _ws else []
+                (workspace, *owner_ids, cutoff, max(1, int(max_events)) * 2),
+            ).fetchall()
     except Exception as exc:  # pragma: no cover — defensive
         logger.debug("compute_affect_substrate query failed: %s", exc)
         return []
 
     # Synthesize user-message rows into the same shape as events-table rows.
+    try:
+        from core.services.chat_crypto import dekrypter_raekke, er_krypteret
+    except Exception:  # Without the decryptor, suppress synthesized private text.
+        return []
+
     synthesized: list[tuple[str, str, str]] = []  # (created_at, kind, kerne)
     for cr in chat_rows:
-        content = str(cr["content"] or "").strip().replace("\n", " ")
-        if not content:
+        try:
+            decoded = dekrypter_raekke(dict(cr))
+        except Exception:  # An unreadable row must never enter a prompt as ciphertext.
+            continue
+        content = str(decoded.get("content") or "").strip().replace("\n", " ")
+        if not content or er_krypteret(content):
             continue
         # Skip noise from file-upload echoes (the actual text comes separately)
         if content.startswith("[Fil modtaget"):

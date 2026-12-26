@@ -438,10 +438,20 @@ def _listener_loop() -> None:
                 if role not in ("user", "assistant"):
                     continue
                 content = str(message.get("content") or "")
+                msg_id = message.get("id") or message.get("message_id")
+                if not content and msg_id:
+                    # Persisterede events bærer kun minimal historik (beslutning 3)
+                    # — slå beskedteksten op i chat_messages, som er sandheden.
+                    from core.services.chat_sessions import get_message_content
+                    content = str(
+                        get_message_content(
+                            str(msg_id),
+                            session_id=str(payload.get("session_id") or message.get("session_id") or ""),
+                        ) or ""
+                    )
                 if len(content) < 12:
                     continue
                 session_id = payload.get("session_id") or message.get("session_id")
-                msg_id = message.get("id") or message.get("message_id")
                 record_message(
                     role=role,
                     content=content,

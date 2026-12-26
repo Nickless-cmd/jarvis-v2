@@ -41,12 +41,27 @@ export class RenderAckCoordinator {
   private readonly rendered = new Set<string>()
   /** Det forbrugte tilbud pr. span, så `interactive_ready` kan følge op på samme nonce. */
   private readonly consumed = new Map<string, RenderOffer>()
+  /** Blok-identitet → strømindeks. Den COMMITTEDE besked erstatter de levende blokke, men bevarer `blokId`; uden dette tabes attributionen ved commit. */
+  private readonly blokke = new Map<string, number>()
+  /** `rendered`-POST'ens løfte pr. span, så `interactive_ready` kan sendes EFTER det (serialisering). */
+  private readonly renderedSvar = new Map<string, Promise<unknown>>()
   private version = 0
 
   constructor(private readonly baseUrl: string, private readonly token: string,
               private readonly session: string, private readonly send: typeof fetch = fetch,
               private readonly clock: () => number = () => performance.now(),
               private readonly turn = '', private readonly onLateFailureAccepted?: (session: string) => void) {}
+
+  /**
+   * ROD-ÅRSAG (målt 25/12-2026 i Bjørns klient): `this.send(...)` kalder den globale `fetch` som METODE på koordinatoren, og browseren afviser det med
+   * `TypeError: Illegal invocation`. Fejlen blev kastet synkront inde i `try {}` og slugt (`loss is unknown`), så INGEN kvittering — hverken rendered,
+   * interactive_ready eller render_failed — er nogensinde nået serveren fra en rigtig browser. Tests brugte en mock, som ikke har den begrænsning.
+   * Funktionen hentes derfor først ud i en lokal og kaldes UDEN `this`.
+   */
+  private post(input: Parameters<typeof fetch>[0], init?: RequestInit): ReturnType<typeof fetch> {
+    const send = this.send
+    return send(input, init)
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -55,6 +70,20 @@ export class RenderAckCoordinator {
   snapshot = (): number => this.version
   unavailableFor(blockIndex: number, start: number, end: number, turn: string): boolean {
     return turn === this.turn && this.unavailable.has(`${blockIndex}:${start}:${end}`)
+  }
+
+  /** Kaldes fra strømmen når en tekstblok åbnes: knytter serverens `blok_id` til det strømindeks tilbuddets `block_index` refererer til. */
+  noteBlock(streamIndex: number, blokId: unknown): void {
+    if (!this.live || typeof blokId !== 'string' || !blokId || blokId.length > 200 || !Number.isSafeInteger(streamIndex) || streamIndex < 0) return
+    if (this.blokke.size >= 256 && !this.blokke.has(blokId)) return
+    this.blokke.set(blokId, streamIndex)
+  }
+
+  /** Attribution for en committet blok med kendt `blokId` (ellers undefined). Tilbuddet matcher stadig på blok/start/slut og surface-tekstens position. */
+  attribution(blokId: string | undefined): { ackTurn: string; streamIndex: number } | undefined {
+    if (!this.live || !this.turn || !blokId) return undefined
+    const i = this.blokke.get(blokId)
+    return i === undefined ? undefined : { ackTurn: this.turn, streamIndex: i }
   }
 
   offer(input: unknown): void {
@@ -140,11 +169,18 @@ export class RenderAckCoordinator {
       this.sendFailure(offer.nonce)
       return
     }
+    const span2 = span
+    const kor = (): ReturnType<typeof fetch> => this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
+    })
     try {
-      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
-        body: JSON.stringify(body), cache: 'no-store', signal: this.abortController.signal,
-      }).catch(() => { /* loss is unknown; never infer render failure */ })
+      // Serveren kræver `rendered` FØR `interactive_ready`: opfølgningen sendes først når `rendered`-svaret er kommet (uanset status), ikke samtidig.
+      const foer = outcome === 'interactive_ready' ? this.renderedSvar.get(span2) : undefined
+      const afsendt = foer ? foer.then(() => (this.live ? kor() : Promise.resolve(new Response(null, { status: 204 })))) : kor()
+      const svar = afsendt.catch(() => { /* loss is unknown; never infer render failure */ })
+      if (outcome === 'rendered') this.renderedSvar.set(span2, svar)
+      void svar
     } catch { /* loss is unknown */ }
     if (outcome === 'rendered') {
       this.rendered.add(span)
@@ -171,7 +207,7 @@ export class RenderAckCoordinator {
     }
     failure.waiting = false
     try {
-      void this.send(new URL('/chat/render-ack', this.baseUrl).toString(), {
+      void this.post(new URL('/chat/render-ack', this.baseUrl).toString(), {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
         body: failure.body, cache: 'no-store', signal: this.abortController.signal,
       }).then(response => {
@@ -237,6 +273,7 @@ export class RenderAckCoordinator {
     for (const failure of this.failures.values()) if (failure.timer !== undefined) clearTimeout(failure.timer)
     this.failures.clear()
     this.pending.length = 0
+    this.renderedSvar.clear()
     this.listeners.clear()
   }
 }

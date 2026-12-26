@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/contextual_resolution_chat.py`
+_Contextual Resolution — Chat Mode-kontrakten (P3, L2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_emit_timing` | `(session_id, res)` | Én målelinje pr. kald med samme korrelations-id som hale-timingen. | [src](../../../core/services/contextual_resolution_chat.py#L33) |
+| function | `build_chat_mode_contract_section` | `(user_message, session_id=…)` | Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant. | [src](../../../core/services/contextual_resolution_chat.py#L57) |
+
+## `core/services/contextual_resolution_code.py`
+_Contextual Resolution — Code Mode-kontrakten (P4, L3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_in_code_scope` | `()` | — | [src](../../../core/services/contextual_resolution_code.py#L33) |
+| function | `build_code_mode_contract_section` | `(user_message, session_id=…)` | Code-lanens kontrakt + relevansvalgt kontekst. Tom uden for code-scope. | [src](../../../core/services/contextual_resolution_code.py#L39) |
+
 ## `core/services/contextual_resolution_continuity.py`
 _Kontinuitet for Contextual Resolution — tidligere resolution som eksplicit input._
 
@@ -653,20 +669,4 @@ _Current pull — Jarvis' weekly self-set desire field._
 | function | `_expire_if_stale` | `()` | — | [src](../../../core/services/current_pull.py#L438) |
 | function | `_load_state` | `()` | — | [src](../../../core/services/current_pull.py#L459) |
 | function | `_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L464) |
-
-## `core/services/curriculum_prompt.py`
-_Bounded prompt projection of the generated learning curriculum._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_learning_curriculum_prompt_section` | `(*, limit=…)` | Render classified curriculum items for the visible prompt. | [src](../../../core/services/curriculum_prompt.py#L12) |
-
-## `core/services/daemon_health.py`
-_Daemon-helbred (Fase 1) — gør de standalone daemon-tråde + silent eventbus-listeners_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `note_error` | `(daemon, error, **data)` | En daemon/listener fejlede. → observe (cluster=system, nerve=daemon_health, ok=False). | [src](../../../core/services/daemon_health.py#L17) |
-| function | `note_tick` | `(daemon, *, ok=…, **data)` | En daemon kørte en cyklus. Valgfri helbreds-puls (brug sparsomt — fejl er hovedsignalet). | [src](../../../core/services/daemon_health.py#L30) |
-| function | `daemon_health_summary` | `(*, window=…)` | Read-only: hvilke daemons har fejlet i seneste trace (til MC/debug). Self-safe. | [src](../../../core/services/daemon_health.py#L42) |
 

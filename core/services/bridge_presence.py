@@ -58,4 +58,5 @@ def all_presence() -> dict[str, dict]:
 
 def process_for_user(user_id: str) -> str | None:
     """Hvilken proces holder en levende bro for user_id? None hvis ingen."""
-    return (all_presence().get(str(user_id)) or {}).get("process")
+    from core.services.bridge_identity import bro_noegle
+    return (all_presence().get(bro_noegle(user_id)) or {}).get("process")

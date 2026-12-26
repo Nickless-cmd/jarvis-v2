@@ -55,6 +55,7 @@ _Self-profile-route for cowork command center (spec §4.1 Account)._
 | function | `account_erase` | `(payload=…)` | GDPR Art. 17: slet dine EGNE data. Self-scoped + email-bekræftelse påkrævet. | [src](../../../apps/api/jarvis_api/routes/account.py#L816) |
 | function | `account_data_overview` | `()` | Hvad har vi om dig, lag for lag. Rene tal — intet indhold. | [src](../../../apps/api/jarvis_api/routes/account.py#L882) |
 | function | `account_delete_layer` | `(layer)` | Slet ét lag: sessions | senses | brain | identity — eller `all`. | [src](../../../apps/api/jarvis_api/routes/account.py#L895) |
+| function | `account_restore` | `()` | Fortryd en almindelig sletning inden for 7 dage. | [src](../../../apps/api/jarvis_api/routes/account.py#L924) |
 
 ## `apps/api/jarvis_api/routes/agent_approvals.py`
 _Agent-approvals: list og afgoer (agent-contract-v1 F4c, spec 8.2)._
@@ -204,9 +205,9 @@ _Auth-routes (spec 2026-06-15 §5): register / verify-email / login._
 | function | `google_link_start` | `()` | Start Google-linking for den INDLOGGEDE bruger (migration: knyt Gmail til | [src](../../../apps/api/jarvis_api/routes/auth.py#L155) |
 | class | `PairCreateReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth.py#L173) |
 | function | `pair_create` | `(req=…, request=…)` | Opret en kort-levende pairing-kode for den INDLOGGEDE bruger. Desktop viser | [src](../../../apps/api/jarvis_api/routes/auth.py#L178) |
-| class | `PairRedeemReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth.py#L213) |
-| function | `pair_redeem` | `(req)` | Indløs en pairing-kode → friskt Jarvis-token. PUBLIC (mobilen har intet token endnu). | [src](../../../apps/api/jarvis_api/routes/auth.py#L221) |
-| function | `pair_status` | `(code=…)` | Status på en pairing-kode (desktop poller): redeemed=mobil tilsluttet, | [src](../../../apps/api/jarvis_api/routes/auth.py#L231) |
+| class | `PairRedeemReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth.py#L217) |
+| function | `pair_redeem` | `(req)` | Indløs en pairing-kode → friskt Jarvis-token. PUBLIC (mobilen har intet token endnu). | [src](../../../apps/api/jarvis_api/routes/auth.py#L225) |
+| function | `pair_status` | `(code=…)` | Status på en pairing-kode (desktop poller): redeemed=mobil tilsluttet, | [src](../../../apps/api/jarvis_api/routes/auth.py#L235) |
 
 ## `apps/api/jarvis_api/routes/auth_enheder.py`
 _Enheder — list, fjern, registrér denne computer, og tænd/sluk reglen._
@@ -220,17 +221,17 @@ _Enheder — list, fjern, registrér denne computer, og tænd/sluk reglen._
 | function | `enheder` | `()` | Mine enheder, om reglen er tændt, og om DENNE klient er tilføjet. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L87) |
 | function | `fjern_enhed` | `(enheds_id)` | Fjern én af mine enheder. En telefon mister al adgang med det samme. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L95) |
 | function | `_token_med_app_id` | `(uid, app_id, request=…)` | Udsted et friskt token der BAERER `app_id` — og giv det til klienten. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L103) |
-| class | `TotpReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L164) |
-| class | `BrowserAnmodningReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L172) |
-| class | `BrowserBeslutningReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L177) |
-| function | `_kraev_betroet_desk` | `(uid)` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L181) |
-| function | `anmod_om_browser` | `(req)` | Browseren beder om Code Mode; en betroet Desk skal afgøre anmodningen. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L195) |
-| function | `browser_anmodning_status` | `(request_id, request=…)` | Browserens poll; et godkendt svar bærer et nyt browser-bundet token. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L210) |
-| function | `browser_anmodninger` | `()` | Pending browser-anmodninger, kun synlige fra en betroet Desk. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L224) |
-| function | `afgoer_browser` | `(request_id, req)` | Desk-godkendelse erstatter TOTP for denne konkrete browser-challenge. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L234) |
-| function | `registrer_denne_computer` | `(req, request=…)` | Tilføj den desk-installation der spørger (dens app_id) — med totrinskode. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L247) |
-| class | `KravReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L262) |
-| function | `saet_enheds_krav` | `(req, request=…)` | Tænd/sluk reglen «code mode kræver en tilføjet enhed». Kun ejeren. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L271) |
+| class | `TotpReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L169) |
+| class | `BrowserAnmodningReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L177) |
+| class | `BrowserBeslutningReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L182) |
+| function | `_kraev_betroet_desk` | `(uid)` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L186) |
+| function | `anmod_om_browser` | `(req)` | Browseren beder om Code Mode; en betroet Desk skal afgøre anmodningen. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L200) |
+| function | `browser_anmodning_status` | `(request_id, request=…)` | Browserens poll; et godkendt svar bærer et nyt browser-bundet token. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L215) |
+| function | `browser_anmodninger` | `()` | Pending browser-anmodninger, kun synlige fra en betroet Desk. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L229) |
+| function | `afgoer_browser` | `(request_id, req)` | Desk-godkendelse erstatter TOTP for denne konkrete browser-challenge. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L239) |
+| function | `registrer_denne_computer` | `(req, request=…)` | Tilføj den desk-installation der spørger (dens app_id) — med totrinskode. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L252) |
+| class | `KravReq` | `` | — | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L267) |
+| function | `saet_enheds_krav` | `(req, request=…)` | Tænd/sluk reglen «code mode kræver en tilføjet enhed». Kun ejeren. | [src](../../../apps/api/jarvis_api/routes/auth_enheder.py#L276) |
 
 ## `apps/api/jarvis_api/routes/billing.py`
 _Billing / Stripe-integration (spec §21.6) — SKELET._

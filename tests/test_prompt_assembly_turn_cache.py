@@ -34,6 +34,7 @@ def test_pruning_preserves_the_existing_clear_then_store_policy():
 
 
 def test_concurrent_misses_are_measured_without_singleflight(monkeypatch):
+    from core.identity import workspace_context as wc
     from core.services import prompt_contract
 
     cache.clear()
@@ -55,13 +56,20 @@ def test_concurrent_misses_are_measured_without_singleflight(monkeypatch):
     )
 
     def build():
-        return prompt_contract.build_visible_chat_prompt_assembly(
-            provider="deepseek",
-            model="m",
-            user_message="secret message",
-            session_id="secret-session",
-            caller_phase="post_tool",
+        token = wc.set_context(
+            workspace_name="synthetic-workspace", user_id="synthetic-owner",
+            role="member", session_id="secret-session",
         )
+        try:
+            return prompt_contract.build_visible_chat_prompt_assembly(
+                provider="deepseek",
+                model="m",
+                user_message="secret message",
+                session_id="secret-session",
+                caller_phase="post_tool",
+            )
+        finally:
+            wc.reset_context(token)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _n: build(), range(2)))

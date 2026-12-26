@@ -353,7 +353,9 @@ async def jarvisx_user_routing_middleware(
     if raw_auth.lower().startswith("bearer "):
         try:
             from core.runtime.jarvisx_auth import verify_token
-            token_claims = verify_token(raw_auth)
+            _nexus_sti = request.url.path == "/nexus" or request.url.path.startswith("/nexus/")
+            # Serviceformen er default-deny; kun /nexus opt'er ind (kwarg kun dér, saa andre stier er uaendret).
+            token_claims = (verify_token(raw_auth, allow_service_principal=True) if _nexus_sti else verify_token(raw_auth))
         except Exception as exc:
             token_error = str(exc)
             token_claims = None

@@ -145,3 +145,51 @@ it('a work-lane surface folded away once the final answer started is not mounted
     expect(send).not.toHaveBeenCalled()                                           // hverken rendered eller render_failed
   } finally { vi.useRealTimers() }
 })
+
+
+it('a surface block merged with the following transport fragment keeps its render attribution (24/12 Desk-måling: ackTurn gik tabt i fletningen)', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  offerFor(c, 0, 17, text.length)
+  const blocks: ContentBlock[] = [
+    { type:'text', text, phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 },
+    { type:'text', text:'\n\nTryk på knappen.', phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:1 },
+  ]
+  mount(c, blocks, { finalAnswerStarted: true })
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+})
+
+it('a surface in the APPENDED fragment is acknowledged with offsets local to its own block', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  const prose = 'Her er fladen:\n\n'
+  offerFor(c, 1, 0, fence.length)                                    // serveren: fladen er HELE blok 1 (offsets 0..len)
+  const blocks: ContentBlock[] = [
+    { type:'text', text:prose, phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:0 },
+    { type:'text', text:fence, phase:'final_answer', delivery:'terminal', roundKey:'r:round:0', ackTurn:'turn-a', streamIndex:1 },
+  ]
+  mount(c, blocks, { finalAnswerStarted: true })
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+})
+
+
+it('a committed block that lost ackTurn at message_stop is re-attributed by its blokId and acknowledged after the stream finished', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  c.noteBlock(4, 'blk_live')                                           // strømmen åbnede blokken med serverens blok_id
+  offerFor(c, 4, 17, text.length)
+  c.finish()                                                            // runtime-terminal
+  const committed: ContentBlock[] = [{ type:'text', text, phase:'final_answer', delivery:'terminal', blokId:'blk_live', roundKey:'r:round:0' }]   // ingen ackTurn
+  mount(c, committed, { finalAnswerStarted: true })
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
+})
+
+it('an unknown or foreign blokId is never attributed', () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const c = new RenderAckCoordinator('http://t', 'token', 'session', send, () => 0, 'turn-a')
+  c.noteBlock(4, 'blk_live')
+  offerFor(c, 4, 17, text.length)
+  mount(c, [{ type:'text', text, phase:'final_answer', delivery:'terminal', blokId:'blk_andet', roundKey:'r:round:0' }], { finalAnswerStarted: true })
+  expect(send).not.toHaveBeenCalled()
+})

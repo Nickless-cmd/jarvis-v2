@@ -230,6 +230,17 @@ def note_render_correction_failed(run, turn) -> None:
     state.unresolved = True
 
 
+def _marker_aktiv_fejl(run, turn, surface_ids) -> None:
+    """Uafklaret fejl i den AKTIVE tur → samme ticket-evidens som en sen fejl (`failure_context`), så den også kan nå næste turs første request.
+    Kun metadata; én række pr. flade (ingen dobbelt-injektion); fejl her ændrer aldrig leveringen."""
+    try:
+        from core.services.flade_late_tickets import mark_active_failure
+        metas = getattr(turn, 'render_surface_meta', None)
+        mark_active_failure(_scope(run), [(sid, (metas or {}).get(sid) or {}) for sid in surface_ids])
+    except Exception:  # noqa: BLE001 — evidens-skrivningen er sekundær; terminal levering må aldrig vaelte
+        logger.debug('flade_active_recovery: kunne ikke markere aktiv fejl', exc_info=True)
+
+
 def active_render_notice(run, turn) -> str:
     from core.services.flade_render_ack_state import enabled
     if not enabled() or not getattr(turn, 'render_surface_ids', None):
@@ -242,11 +253,15 @@ def active_render_notice(run, turn) -> str:
             # Fejlen nåede modellen ved rundeslut. En håndteret korrektion må
             # ikke efterfølges af en forældet fejlmeddelelse; en uafklaret
             # forbliver ukendt.
-            return '' if state.handled else ACTIVE_UNKNOWN
+            if state.handled:
+                return ''
+            _marker_aktiv_fejl(run, turn, list(state.reported))
+            return ACTIVE_UNKNOWN
         if surface_id:
             # The ACK's authority may change before stream delivery or the
             # later generic append. Until both paths are generation-fenced,
             # no surface-derived facts may be copied into this run.
+            _marker_aktiv_fejl(run, turn, [surface_id])
             return ACTIVE_UNKNOWN
     except Exception:
         # Absence of scoped evidence never becomes a failure claim.
@@ -263,11 +278,14 @@ def note_released_surfaces(run_id: str, turn, text: str, surfaces) -> None:
         fallbacks = getattr(turn, 'render_surface_fallbacks', None)
         if not isinstance(ids, set) or not isinstance(fallbacks, dict):
             return
-        from core.services.flade_semantic_fallback import semantic_fallback
+        from core.services.flade_semantic_fallback import fence_meta, semantic_fallback
         from core.services.flade_surface_provenance import provenance
+        metas = getattr(turn, 'render_surface_meta', None)
         for surface in surfaces:
             ids.add(surface.surface_id)
             source = text[surface.start:surface.end]
+            if isinstance(metas, dict):
+                metas[surface.surface_id] = fence_meta(source)
             provenance.remember(run_id, surface.surface_id, source)
             facts = semantic_fallback(source)
             if facts:

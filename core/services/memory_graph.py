@@ -60,10 +60,24 @@ def _ensure_tables() -> None:
                 evidence  TEXT,
                 weight    REAL NOT NULL DEFAULT 1.0,
                 created_at TEXT NOT NULL,
+                owner_user_id TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY (src_id) REFERENCES memory_entities(id),
                 FOREIGN KEY (dst_id) REFERENCES memory_entities(id)
             )
         """)
+        # P1 (26/12-2026): ejer-binding paa kanter. `evidence` er en fri label
+        # (fx "memory.md::<heading>") og matcher aldrig et record_id — maalt 0 af
+        # 18.569 kanter. Uden denne kolonne kan en sletning ikke attribuere en kant.
+        if "owner_user_id" not in {
+            str(r["name"]) for r in conn.execute("PRAGMA table_info(memory_edges)")
+        }:
+            conn.execute(
+                "ALTER TABLE memory_edges ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''"
+            )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_edges_owner "
+            "ON memory_edges(owner_user_id)"
+        )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_edges_src "
             "ON memory_edges(src_id)"
@@ -79,7 +93,7 @@ def _canonical(name: str) -> str:
     return re.sub(r"\s+", " ", name.strip().lower())
 
 
-def _upsert_entity(name: str, kind: str = "thing") -> int | None:
+def _upsert_entity(name: str, kind: str = "thing", owner_user_id: str = "") -> int | None:
     """Insert or refresh an entity. Returns its id, or None on failure."""
     name = (name or "").strip()
     if not name:
@@ -123,6 +137,7 @@ def _add_edge(
     *,
     evidence: str = "",
     weight: float = 1.0,
+    owner_user_id: str = "",
 ) -> bool:
     """Add a directed edge. Returns True on success.
 
@@ -140,9 +155,10 @@ def _add_edge(
         with connect() as conn:
             conn.execute(
                 "INSERT INTO memory_edges "
-                "(src_id, dst_id, relation, evidence, weight, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (src_id, dst_id, relation, evidence[:500], weight, datetime.now(UTC).isoformat()),
+                "(src_id, dst_id, relation, evidence, weight, created_at, owner_user_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (src_id, dst_id, relation, evidence[:500], weight,
+                 datetime.now(UTC).isoformat(), str(owner_user_id or "").strip()),
             )
             conn.commit()
             return True
@@ -159,13 +175,14 @@ def record_triple(
     src_kind: str = "thing",
     dst_kind: str = "thing",
     evidence: str = "",
+    owner_user_id: str = "",
 ) -> bool:
     """Convenience: upsert two entities and add the edge between them."""
-    src_id = _upsert_entity(src_name, src_kind)
-    dst_id = _upsert_entity(dst_name, dst_kind)
+    src_id = _upsert_entity(src_name, src_kind, owner_user_id=owner_user_id)
+    dst_id = _upsert_entity(dst_name, dst_kind, owner_user_id=owner_user_id)
     if src_id is None or dst_id is None:
         return False
-    return _add_edge(src_id, dst_id, relation, evidence=evidence)
+    return _add_edge(src_id, dst_id, relation, evidence=evidence, owner_user_id=owner_user_id)
 
 
 _EXTRACT_PROMPT = """You are extracting a small knowledge graph from a piece of text.
@@ -252,12 +269,12 @@ def extract_from_text(text: str, *, max_chars: int = 2000) -> list[tuple[str, st
     return triples
 
 
-def ingest_text(text: str, *, evidence_label: str = "text") -> int:
+def ingest_text(text: str, *, evidence_label: str = "text", owner_user_id: str = "") -> int:
     """Extract triples from text and persist them. Returns count of edges added."""
     triples = extract_from_text(text)
     added = 0
     for a, rel, b in triples:
-        if record_triple(a, rel, b, evidence=evidence_label[:200]):
+        if record_triple(a, rel, b, evidence=evidence_label[:200], owner_user_id=owner_user_id):
             added += 1
     if added:
         try:  # egress-fri central-binding (kun antal + kilde-label, ingen tekst-indhold)

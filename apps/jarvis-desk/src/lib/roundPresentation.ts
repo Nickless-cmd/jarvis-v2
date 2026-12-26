@@ -477,7 +477,7 @@ function groupBlocks(blokke: readonly ContentBlock[], nodes: readonly Presentati
       const tekst = b.text.trim()
       // Serverens offsets gælder blokkens RÅ tekst. At fjerne indledende blanktegn flytter dem, så attributionen bevares med forskydningen
       // (`ackLead`) i stedet for at droppes — ellers får en flade efter markørens linjeskift aldrig sin render-kvittering (24/12-2026).
-      const lead = b.text.length - b.text.trimStart().length
+      const lead = (b.ackLead ?? 0) + b.text.length - b.text.trimStart().length
       if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...noegleFor(b, 'tekst', i),
         ...(b.ackTurn ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex, ...(lead > 0 ? { ackLead: lead } : {}) } : {}) })
       continue

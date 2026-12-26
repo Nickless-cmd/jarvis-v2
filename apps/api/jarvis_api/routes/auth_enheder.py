@@ -134,21 +134,26 @@ def _token_med_app_id(uid: str, app_id: str, request: Request = None) -> dict:
         import uuid
         from core.identity.workspace_context import current_role
         from core.runtime.jarvisx_auth import issue_token, verify_token
+        from core.services.bridge_identity import samme_identitet
         generation = None
+        principal = uid
         if request is not None and request.headers.get('authorization'):
             claims = verify_token(request.headers['authorization'])
-            if str(claims.get('sub') or '') != uid:
+            # Tokenet udstedes for kalderens EGEN principal (`sub`; K for en kanonisk token, L for legacy) — ikke for kontekst-id'et — så generationen
+            # passer og tilbagekaldelsen (`_husk_jti`) nøgles på det id tokenet faktisk bærer. Samme ejer kræves (L↔K), aldrig en fremmed.
+            if not samme_identitet(claims.get('sub'), uid):
                 return {}
+            principal = str(claims.get('sub') or '').strip() or uid
             generation = claims.get('canonical_generation')
         jti = uuid.uuid4().hex
-        args = {"user_id": uid, "role": (current_role() or "member"),
+        args = {"user_id": principal, "role": (current_role() or "member"),
                 "extra_claims": {"jti": jti, "app_id": app_id}}
         if generation is not None:
             args['canonical_generation'] = generation
         ud = issue_token(**args)
         try:
             from core.runtime.token_renewal import _husk_jti
-            _husk_jti(uid, jti)
+            _husk_jti(principal, jti)
         except Exception:  # jti-bogen er til tilbagekaldelse; et token der
             # ikke naaede at blive husket er stadig gyldigt og kan fornys.
             pass

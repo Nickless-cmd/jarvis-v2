@@ -196,18 +196,22 @@ def pair_create(req: PairCreateReq | None = None, request: Request = None) -> JS
     except Exception:
         role = "member"
     generation = None
+    principal = uid
     if request is not None and request.headers.get('authorization'):
         try:
             from core.runtime.jarvisx_auth import verify_token
+            from core.services.bridge_identity import samme_identitet
             claims = verify_token(request.headers['authorization'])
-            if str(claims.get('sub') or '') != uid:
+            # Tokenets sub og kontekst-id'et skal være SAMME ejer (L↔K opløses til samme konto; ukendt/tvetydigt = kun præcis lighed).
+            if not samme_identitet(claims.get('sub'), uid):
                 raise ValueError('scope mismatch')
+            principal = str(claims.get('sub') or '').strip() or uid      # telefonens token udstedes for tokenets EGEN sub
             generation = claims.get('canonical_generation')
         except Exception:
             return JSONResponse({'error': 'not_authenticated'}, status_code=401)
     if generation is not None:
-        return JSONResponse(device_pairing.create_pairing(uid, role, canonical_generation=generation))
-    return JSONResponse(device_pairing.create_pairing(uid, role))
+        return JSONResponse(device_pairing.create_pairing(uid, role, canonical_generation=generation, principal=principal))
+    return JSONResponse(device_pairing.create_pairing(uid, role, principal=principal))
 
 
 class PairRedeemReq(BaseModel):

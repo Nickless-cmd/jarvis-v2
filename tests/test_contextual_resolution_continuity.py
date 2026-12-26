@@ -689,7 +689,7 @@ def test_erasure_stopper_naar_purge_fejler(monkeypatch):
 
     monkeypatch.setattr(user_db.db, "get_user_row", lambda uid: None)
     monkeypatch.setattr(
-        account_data_controls, "delete_all", lambda uid: {"results": [{"failed": 0}] * 4}
+        account_data_controls, "delete_all", lambda uid, **kw: {"results": [{"failed": 0}] * 4}
     )
     monkeypatch.setattr(data_erasure, "_wipe_workspace", lambda uid: True)
     monkeypatch.setattr(data_erasure, "_sweep_user_tables", lambda uid, **kw: {})

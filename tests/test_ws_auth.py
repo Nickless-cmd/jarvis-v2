@@ -142,12 +142,20 @@ def test_alle_desk_kaldesteder_bruger_hjaelperen():
     for f in rod.rglob("*.ts*"):
         if f.name == "api.ts":
             continue
-        for nr, linje in enumerate(f.read_text().split("\n"), 1):
+        linjer = f.read_text().split("\n")
+        for nr, linje in enumerate(linjer, 1):
             if "new WebSocket(" not in linje:
                 continue
             # Baerer linjen subprotokollen, er kaldet legitimeret — ogsaa naar
             # det raa kald staar som fallback i samme ternary.
             if "[SUBPROTOKOL" in linje or "[WS_SUBPROTOKOL" in linje:
+                continue
+            # Ternaryen kan vaere delt over linjer (apiRealtime.ts siden 18/12-2026):
+            #   token
+            #     ? new WebSocket(url, [WS_SUBPROTOKOL, token])
+            #     : new WebSocket(url)
+            # Det raa fallback er legitimt KUN som `:`-gren lige efter en gren der baerer subprotokollen.
+            if linje.strip().startswith(":") and nr >= 2 and ("[SUBPROTOKOL" in linjer[nr - 2] or "[WS_SUBPROTOKOL" in linjer[nr - 2]):
                 continue
             raa.append(f"{f.relative_to(rod)}:{nr}")
     assert not raa, f"raa WebSocket uden legitimation: {raa}"
@@ -159,7 +167,8 @@ def test_de_tre_navne_er_ENS():
     import pathlib
     assert ws_auth.SUBPROTOKOL == "jarvis-bearer"
     ui = pathlib.Path("apps/ui/src/lib/auth.js").read_text()
-    desk = pathlib.Path("apps/jarvis-desk/src/lib/api.ts").read_text()
+    # Hjaelperen `openEventSocket` blev flyttet fra api.ts til apiRealtime.ts (18-19/12-2026); navnet staar der.
+    desk = pathlib.Path("apps/jarvis-desk/src/lib/apiRealtime.ts").read_text()
     assert f"'{ws_auth.SUBPROTOKOL}'" in ui
     assert f"'{ws_auth.SUBPROTOKOL}'" in desk
 

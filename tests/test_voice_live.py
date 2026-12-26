@@ -65,3 +65,37 @@ def test_agentens_jarvis_billet_naar_aldrig_telefonen(monkeypatch):
     assert udstedt["ttl_seconds"] == vl._BILLET_SEKUNDER and udstedt["app_id"] == "app-9"
     krav = jwt.decode(svar["token"], "s" * 40, algorithms=["HS256"])
     assert krav["video"]["room"] == svar["rum"]
+
+
+def test_agent_billetten_baerer_kalderens_egen_sub_og_generation_uden_omskrivning(monkeypatch):
+    """Trin 1.2: billetten skal følge kalderen (K-token → K + generation; legacy-token → L uden generation) — den må ikke omskrives eller hæves."""
+    import core.runtime.jarvisx_auth as auth
+    monkeypatch.setattr(vl, "_livekit_noegler", lambda: ("k", "s" * 40))
+    monkeypatch.setattr(vl, "_send_agent", lambda k, s, rum, meta: None)
+    for krav, forventet_sub, forventet_gen in (
+        ({"sub": "kanon-ejer", "role": "owner", "canonical_generation": 15}, "kanon-ejer", 15),
+        ({"sub": "discord-ejer", "role": "owner"}, "discord-ejer", None),
+    ):
+        monkeypatch.setattr(auth, "verify_token", lambda raw, k=krav: dict(k))
+        udstedt = {}
+        monkeypatch.setattr(auth, "issue_token", lambda **kw: udstedt.update(kw) or {"token": "T"})
+        vl.aabn_samtale(vl.SamtaleRequest(), _Req("Bearer x"))
+        assert udstedt["user_id"] == forventet_sub and udstedt["role"] == "owner"
+        assert udstedt.get("canonical_generation") == forventet_gen
+
+
+def test_livekit_identiteten_er_den_samme_for_l_og_k(monkeypatch):
+    """Etiketten i LiveKit-billetten er kanonisk (ingen dobbelt-identitet for samme ejer); den bruges aldrig som nøgle."""
+    import core.runtime.jarvisx_auth as auth
+    import core.services.inbox_identity as ii
+    monkeypatch.setattr(ii, "resolve_canonical_identity", lambda t: {"discord-ejer": "kanon-ejer", "kanon-ejer": "kanon-ejer"}.get(str(t)))
+    ii.ryd_cache()
+    monkeypatch.setattr(vl, "_livekit_noegler", lambda: ("k", "s" * 40))
+    monkeypatch.setattr(vl, "_send_agent", lambda k, s, rum, meta: None)
+    monkeypatch.setattr(auth, "issue_token", lambda **kw: {"token": "T"})
+    etiketter = []
+    for sub in ("discord-ejer", "kanon-ejer"):
+        monkeypatch.setattr(auth, "verify_token", lambda raw, s=sub: {"sub": s, "role": "owner"})
+        svar = vl.aabn_samtale(vl.SamtaleRequest(), _Req("Bearer x"))
+        etiketter.append(jwt.decode(svar["token"], "s" * 40, algorithms=["HS256"])["sub"])
+    assert etiketter == ["bruger-kanon-ejer", "bruger-kanon-ejer"]

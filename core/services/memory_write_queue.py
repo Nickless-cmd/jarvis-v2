@@ -577,7 +577,13 @@ def _process_sidecar(payload: dict[str, Any], retry_count: int) -> tuple[bool, s
     if content:
         try:
             from core.services.memory_graph import ingest_text
-            ingest_text(content, evidence_label=f"memory.md::{heading[:80]}")
+            # Ejer-bindingen paa kanterne (P1, 26/12-2026): `enqueue_write` stempler
+            # altid `user_id` i payloaden, saa kanten kan attribueres ved en sletning.
+            ingest_text(
+                content,
+                evidence_label=f"memory.md::{heading[:80]}",
+                owner_user_id=str(payload.get("user_id") or ""),
+            )
         except Exception as exc:
             logger.debug("memory_write_queue: graph ingestion failed: %s", exc)
 

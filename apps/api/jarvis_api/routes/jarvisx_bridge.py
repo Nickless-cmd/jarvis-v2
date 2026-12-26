@@ -228,7 +228,9 @@ async def jarvisx_bridge_ws(ws: WebSocket) -> None:
         return
 
     # If auth was provided, the claim's user_id MUST match the registration's.
-    if claims and str(claims.get("sub") or "") != user_id:
+    # Samme ejer: identiske rå id'er, eller begge opløses til SAMME aktive kanoniske bruger (L↔K). Ukendt/tvetydigt = kun præcis lighed.
+    from core.services.bridge_identity import kontekst_id, samme_identitet
+    if claims and not samme_identitet(claims.get("sub"), user_id):
         await ws.close(code=1008, reason="user_id_mismatch")
         return
 
@@ -255,7 +257,7 @@ async def jarvisx_bridge_ws(ws: WebSocket) -> None:
     # agent-contract-v1 E: bed klienten oplyse status for uafgjorte agent-kald ved HVER (gen)forbindelse.
     try:
         from core.services.agent_bridge import status_query_for
-        pending_ids = status_query_for(user_id, conn.client_id)
+        pending_ids = status_query_for(kontekst_id(user_id), conn.client_id)
         if pending_ids:
             await ws.send_json({"type": "invocation_status_query", "invocation_ids": pending_ids})
     except Exception:
@@ -327,7 +329,7 @@ async def jarvisx_bridge_ws(ws: WebSocket) -> None:
                 try:
                     from core.services.agent_bridge import apply_client_report
                     reports = [r for r in (msg.get("reports") or []) if isinstance(r, dict)]
-                    apply_client_report(owner_user_id=user_id, client_id=conn.client_id, reports=reports)
+                    apply_client_report(owner_user_id=kontekst_id(user_id), client_id=conn.client_id, reports=reports)
                 except Exception:
                     logger.warning("jarvisx_bridge: invocation_status_report fejlede", exc_info=True)
             elif mtype == "ping":

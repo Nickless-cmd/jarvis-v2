@@ -45,16 +45,16 @@ def test_executor_says_prose_when_thresholds_fail():
 
 
 def test_executor_survives_garbage_input():
-    """En gal payload må give prosa, ikke en undtagelse."""
+    """En gal payload giver «uafklaret» (ikke en undtagelse og ikke en falsk prosa-anbefaling, 25/12-2026)."""
     out = _exec_vaelg_flade({"opgave": None, "antal": "ikke-et-tal", "delte_akser": -5})
     assert out["status"] == "ok"
-    assert out["valg"] == "prosa"
+    assert out["valg"] == "uafklaret"
 
 
 def test_executor_handles_missing_args_entirely():
     out = _exec_vaelg_flade({})
     assert out["status"] == "ok"
-    assert out["valg"] == "prosa"
+    assert out["valg"] == "uafklaret"
 
 
 # --- fladen bygges af runtime (2/12-2026) ---------------------------------
@@ -648,7 +648,7 @@ def test_negativ_type_der_ikke_er_gyldig_i_router_eller_guard_kan_ikke_vaelges(a
     )
     assert out["status"] == "ok"
     assert out["flade"] is None
-    assert out["valg"] == "prosa"
+    assert out["valg"] in ("prosa", "uafklaret")        # ukendt type = «uafklaret» (aldrig en flade); aldrig bygget
     assert "blok" not in out
 
     if afvist_type not in UDELADTE_FLADER:
@@ -694,3 +694,56 @@ def test_scene_text_element_skema_matcher_guarden():
     )
     assert "blok" not in fejl_out
     assert fejl_out.get("blok_fejl")
+
+
+# --- ukendt input er UAFKLARET, ikke en falsk prosa-anbefaling (25/12-2026) -----------------------------------------
+
+def test_fritekst_opgave_med_fladetype_hint_laeses_ud_fra_eksisterende_metadata():
+    """Målt med en rigtig model: fuld dansk beskrivelse + fladetype=stats + antal=4 gav «prosa». Nu læses hintet via flade→læseopgave-tabellen."""
+    out = _exec_vaelg_flade({"opgave": "Fire regioner skal aflæses som nøgletal", "fladetype": "stats", "antal": 4,
+                             "indhold": {"items": [{"label": "Nord", "value": "120"}, {"label": "Syd", "value": "90"},
+                                                   {"label": "Øst", "value": "150"}, {"label": "Vest", "value": "60"}]}})
+    assert out["valg"] == "stats" and out["flade"] == "stats" and out["opgave_laest_som"] == "scan_numbers"
+    assert "din fladetype «stats» er læst som scan_numbers" in out["text"] and out.get("blok")
+
+
+@pytest.mark.parametrize("ord_, forventet_flade", [("sammenligning", "comparison"), ("nøgletal", "stats"), ("tidslinje", "timeline"),
+                                                    ("valgmuligheder", "choices"), ("stats", "stats"), ("comparison", "comparison"), ("keyvalue", "keyvalue")])
+def test_flade_typenavne_og_danske_navne_er_aliaser_for_deres_laeseopgave(ord_, forventet_flade):
+    out = _exec_vaelg_flade({"opgave": ord_, "antal": 4, "delte_akser": 2})
+    assert out["flade"] == forventet_flade and out["opgave_laest_som"], out
+
+
+def test_ukendt_opgave_uden_hint_er_uafklaret_med_ordforraad_og_uden_prosa_anbefaling():
+    out = _exec_vaelg_flade({"opgave": "Fire tal skal aflæses", "antal": 4})
+    assert out["status"] == "ok" and out["valg"] == "uafklaret" and out["flade"] is None and out["vaerktoej"] is None
+    t = out["text"]
+    assert "Uafklaret" in t and "IKKE en anbefaling om prosa" in t and "scan_numbers" in t and "compare" in t
+    assert "antal=4" in t and "Tærsklerne er rådgivende" in t and "vælg selv" in t.lower()
+    assert "læseopgaven udløser ingen flade" not in t and "skriv prosa; en flade ville være dekoration" not in t
+
+
+def test_none_er_stadig_et_aegte_prosa_valg_og_taerskler_er_uaendret_raadgivende():
+    assert _exec_vaelg_flade({"opgave": "none"})["valg"] == "prosa"
+    lav = _exec_vaelg_flade({"opgave": "scan_numbers", "antal": 1})
+    assert lav["valg"] == "prosa" and "tre til otte" in lav["text"]            # tærsklen er uændret og forklarer sig
+    assert _exec_vaelg_flade({"opgave": "compare", "antal": 4, "delte_akser": 2})["valg"] == "comparison"
+    assert "opgave_laest_som" not in _exec_vaelg_flade({"opgave": "compare", "antal": 4, "delte_akser": 2})   # kendt ord: ingen omlaesning
+
+
+def test_uafklaret_tælles_i_adoption_uden_at_tælle_som_flade(monkeypatch):
+    set_ = []
+    import core.services.flade_adoption as ad
+    monkeypatch.setattr(ad, "_skriv", lambda post: set_.append(post))
+    _exec_vaelg_flade({"opgave": "noget uforståeligt"})
+    assert set_ == [{"haendelse": "valg", "kvalificerer": False, "bygget": False, "uafklaret": True}]
+
+
+def test_catalog_er_uberoert_af_opgaveordforraadet():
+    out = _exec_vaelg_flade({"opgave": "catalog"})
+    assert out.get("valg") != "uafklaret"
+
+
+def test_danske_navne_paa_udvidede_flader_er_ikke_aliaser_video_er_ikke_youtube():
+    for ord_ in ("video", "fakta", "tabel"):
+        assert _exec_vaelg_flade({"opgave": ord_, "antal": 3})["valg"] == "uafklaret", ord_

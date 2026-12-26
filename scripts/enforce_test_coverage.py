@@ -238,6 +238,13 @@ KNOWN_MAPPINGS: dict[str, str] = {
     "core/services/living_executive_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
     "core/services/message_feedback_inbox_adapter.py": "tests/test_system_wake_inbox_adapters.py",
     "core/services/inbox_wake_common.py": "tests/test_system_wake_inbox_adapters.py",
+    # P1 sletningsdækning (26/12-2026): to nye moduler skrevet af en
+    # executor-agent. Deres tests ligger i tests/test_p1_deletion_coverage.py,
+    # navngivet efter FUNKTIONEN (sletningsdækning), ikke modulet — samme
+    # grund som handover/session_titling ovenfor. Filen importerer og
+    # exercerer begge moduler direkte (24 tests).
+    "core/services/deletion_undo.py": "tests/test_p1_deletion_coverage.py",
+    "core/services/derived_data_erasure.py": "tests/test_p1_deletion_coverage.py",
 }
 
 

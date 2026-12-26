@@ -20,15 +20,15 @@ if TYPE_CHECKING:
 
 
 _FRAME_CACHE_TTL = 180.0  # 3 min — matches rule_conclusions
-_frame_cache: str | None = None
+_frame_cache: dict[tuple[str, str, str], tuple[float, str | None]] = {}
 _frame_cache_at: float = 0.0
 _frame_cache_lock = None  # threading.Lock, lazy init
 
 
 def invalidate_cognitive_frame_cache() -> None:
     """Force next call to rebuild. For tests + heartbeat-driven refresh."""
-    global _frame_cache, _frame_cache_at
-    _frame_cache = None
+    global _frame_cache_at
+    _frame_cache.clear()
     _frame_cache_at = 0.0
 
 
@@ -46,36 +46,55 @@ def _cognitive_frame_section() -> str | None:
 def _cognitive_frame_section_cached() -> str | None:
     """Build a compact cognitive frame section for prompt inclusion.
 
-    Cached for _FRAME_CACHE_TTL (180s). build_cognitive_frame() runs 30+
+    Cached per explicit user/workspace for _FRAME_CACHE_TTL (180s).
+    build_cognitive_frame() runs 30+
     sequential _safe_*() DB queries which contributes ~3-6s to assembly.
     Frame state changes slowly (mode, salience, affordances) — 3-min stale
     is acceptable in visible chat.
 
     Perf-fix 2026-05-12: identified via per-section instrumentation.
     """
-    global _frame_cache, _frame_cache_at, _frame_cache_lock
+    global _frame_cache_at, _frame_cache_lock
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+
+    user_id = str(current_user_id() or "").strip()
+    workspace = str(current_workspace_name() or "").strip()
+    if not user_id or not workspace:
+        return None  # Unknown principal cannot reuse or build a private frame.
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+    epoch = owner_prompt_cache_epoch(user_id)
+    if epoch is None:
+        return None  # An unreadable invalidation epoch cannot reuse a private frame.
+    key = (user_id, workspace, epoch)
     import time as _t_mod
     if _frame_cache_lock is None:
         import threading
         _frame_cache_lock = threading.Lock()
 
     now = _t_mod.monotonic()
-    if _frame_cache is not None and (now - _frame_cache_at) < _FRAME_CACHE_TTL:
-        return _frame_cache
+    entry = _frame_cache.get(key)
+    if entry is not None and (now - entry[0]) < _FRAME_CACHE_TTL:
+        return entry[1]
 
     with _frame_cache_lock:
         now = _t_mod.monotonic()
-        if _frame_cache is not None and (now - _frame_cache_at) < _FRAME_CACHE_TTL:
-            return _frame_cache
+        entry = _frame_cache.get(key)
+        if entry is not None and (now - entry[0]) < _FRAME_CACHE_TTL:
+            return entry[1]
         try:
             from core.services.runtime_cognitive_conductor import (
                 build_cognitive_frame_prompt_section,
             )
-            _frame_cache = build_cognitive_frame_prompt_section()
+            value = build_cognitive_frame_prompt_section()
         except Exception:
-            _frame_cache = None
+            value = None
+        if len(_frame_cache) >= 128 and key not in _frame_cache:
+            oldest = min(_frame_cache, key=lambda item: _frame_cache[item][0])
+            _frame_cache.pop(oldest, None)
+        _frame_cache[key] = (now, value)
         _frame_cache_at = now
-        return _frame_cache
+        return value
 
 
 def _micro_cognitive_frame_section() -> str | None:

@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-26 from AST fallback — 749 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-26 from AST fallback — 750 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -507,6 +507,7 @@
 | POST | `/reload` |  | tool_hooks |
 | POST | `/render-ack` |  | chat_stream_v2 |
 | POST | `/report` |  | internal_errors |
+| POST | `/restore` |  | account |
 | POST | `/restore` |  | provider_registry |
 | GET | `/reverse` |  | geo |
 | POST | `/revoke` |  | totp |

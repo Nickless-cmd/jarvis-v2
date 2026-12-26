@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Intelligent UI-deploy (Opus, 26/12-2026): kandidat e8249cab8 oven paa f2877602a. Jarvis' WIP bevares (rores ikke).
+set -uo pipefail
+REPO=/media/projects/jarvis-v2; CAND=e8249cab84fd5d050ad110faf7ed93b87569b32d; BASE=f2877602afda4f4ffacaf81901bec1f3b23f7cd4
+LOG=/tmp/iui-deploy.log; PY=/opt/conda/envs/ai/bin/python3; HIST=$HOME/.jarvis-v2/logs/deploy-historik.log
+: > $LOG
+h(){ printf '%s %s commit=e8249cab8 bruger=%s tty=ingen forælder=iui_deploy_opus\n' "$(date -Is)" "$1" "$(id -un)" >> $HIST; }
+trap 'h "SLUT rc=$?"' EXIT; h START
+cd $REPO || exit 1
+[ "$(git rev-parse HEAD)" = "$BASE" ] || { echo "HEAD er ikke BASE: $(git rev-parse HEAD)" >> $LOG; exit 1; }
+git status --porcelain --untracked-files=no > /tmp/iui-wip-before.txt; cp /tmp/iui-wip-before.txt /tmp/iui-wip-before.keep
+git diff > /tmp/iui-wip-before.patch
+if ! git checkout -q --detach $CAND >> $LOG 2>&1; then echo "checkout fejlede" >> $LOG; exit 1; fi
+echo "$(date -Is) HEAD=$(git rev-parse HEAD)" >> $LOG
+if [ -n "$(git diff --name-only HEAD -- core apps/api scripts)" ]; then echo "UVENTET runtime-diff" >> $LOG; git checkout -q --detach $BASE; exit 1; fi
+git status --porcelain --untracked-files=no > /tmp/iui-wip-after.txt
+diff -q /tmp/iui-wip-before.txt /tmp/iui-wip-after.txt >> $LOG 2>&1 || { echo "WIP aendret af checkout!" >> $LOG; exit 1; }
+"$PY" scripts/deferred_restart.py "" jarvis-api,jarvis-runtime >> $LOG 2>&1; rc=$?
+echo "$(date -Is) deferred_restart rc=$rc" >> $LOG
+if [ $rc -ne 0 ]; then echo "UDSKUDT/FEJL rc=$rc — ruller koden tilbage til BASE (ingen genstart sket)" >> $LOG; git checkout -q --detach $BASE; exit $rc; fi
+for i in $(seq 1 20); do
+  A=$(curl -fsS --max-time 3 http://127.0.0.1:8080/health 2>/dev/null | "$PY" -c 'import sys,json;print(json.load(sys.stdin).get("commit_full",""))' 2>/dev/null)
+  R=$(curl -fsS --max-time 3 http://127.0.0.1:8011/health 2>/dev/null | "$PY" -c 'import sys,json;print(json.load(sys.stdin).get("commit_full",""))' 2>/dev/null)
+  [ -n "$A" ] && [ -n "$R" ] && break; sleep 3
+done
+echo "$(date -Is) api=$A runtime=$R forventet=$CAND" >> $LOG
+[ "$A" = "$CAND" ] && [ "$R" = "$CAND" ] && { echo "FAERDIG: begge paa $CAND" >> $LOG; exit 0; }
+echo "KODEIDENTITET MATCHER IKKE" >> $LOG; exit 3

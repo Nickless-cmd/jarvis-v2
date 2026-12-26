@@ -274,3 +274,13 @@ def test_location_and_tool_labels_fallback_without_private_arguments():
     assert len(released.surfaces) == 1
     surface = released.surfaces[0]
     assert semantic_fallback(released.text[surface.start:surface.end]) == 'Sted\nTorvet 4\nKortet kan ikke åbnes her.'
+
+
+def test_fence_meta_giver_kun_sikker_type_og_titel():
+    from core.services.flade_semantic_fallback import fence_meta
+    f = lambda body: '```jarvis-ui\n' + body + '\n```'
+    assert fence_meta(f('{"type":"comparison","title":"A mod B","columns":["A"]}')) == {'type': 'comparison', 'title': 'A mod B'}
+    assert fence_meta(f('{"type":"stats","title":"**fed**"}')) == {'type': 'stats'}                # markup i titel udelades, typen bevares
+    for daarlig in ('{"type":"Stats"}', '{"type":"x y"}', '{"type":5}', '{"title":"x"}', '[1]', '{"type":"a","type":"b"}', 'ikke json'):
+        assert fence_meta(f(daarlig)) == {}
+    assert fence_meta('ingen fence') == {} and fence_meta(None) == {} and fence_meta(f('{"type":"stats"}' + ' ' * 20_000)) == {}

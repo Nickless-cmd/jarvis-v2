@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { RenderAckContext } from '../../lib/renderAckContext'
 import type { ApiConfig } from '../../lib/api'
 import { deriveChatFlow } from '../../lib/chatFlowModel'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -101,7 +102,7 @@ function udenPladsMarkoer(text: string): string {
 const SENT_SVAR_MIN_PX = 48
 
 export function ChatFlowPresentation({
-  blocks,
+  blocks: blocksIn,
   density,
   streaming,
   status,
@@ -126,6 +127,16 @@ export function ChatFlowPresentation({
   onAnswerPaced,
   rateRef,
 }: ChatFlowPresentationProps) {
+  // Den COMMITTEDE besked erstatter de levende blokke og mister `ackTurn`/`streamIndex`, men bevarer serverens `blokId`: gendan attributionen ud fra
+  // koordinatorens blok-register, så en flade der først præsenteres EFTER message_stop stadig kan kvitteres (målt 25/12-2026).
+  const ackKoordinator = useContext(RenderAckContext)
+  const blocks = useMemo(() => (ackKoordinator
+    ? blocksIn.map((b) => {
+        if (b.type !== 'text' || b.ackTurn || !b.blokId) return b
+        const a = ackKoordinator.attribution(b.blokId)
+        return a ? { ...b, ackTurn: a.ackTurn, streamIndex: a.streamIndex } : b
+      })
+    : blocksIn), [blocksIn, ackKoordinator])
   const deferredTurn = useMemo(() => (
     config && sessionId && beskedId
       ? {
@@ -304,7 +315,14 @@ export function ChatFlowPresentation({
       if (b.type === 'text' && previous?.type === 'text' && !b.blokId
         && !previous.blokId && b.delivery === previous.delivery
         && !(previous.text.includes('```jarvis-ui') && b.text.includes('```jarvis-ui'))) {
-        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text, ackTurn: undefined, streamIndex: undefined }
+        // Transportfragmenter flettes til ÉN tekst, så serverens offsets (relative til det enkelte fragment) skal følge med — ellers mister den flettede
+        // flade sin render-kvittering (målt 25/12-2026: «fladen» + det efterfølgende svarfragment blev ét blok uden attribution).
+        // Fladen i FØRSTE fragment: dets offsets er uændrede. Fladen i det TILFØJEDE fragment: forskyd med det foranstillede stykkes længde.
+        const fladeI = (t: string) => t.includes('```jarvis-ui')
+        const bæres = fladeI(b.text) && !fladeI(previous.text)
+          ? (b.ackTurn ? { ackTurn: b.ackTurn, streamIndex: b.streamIndex, ackLead: (b.ackLead ?? 0) - previous.text.length } : { ackTurn: undefined, streamIndex: undefined, ackLead: undefined })
+          : { ackTurn: previous.ackTurn, streamIndex: previous.streamIndex, ackLead: previous.ackLead }
+        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text, ...bæres }
       } else blokke.push(b)
     }
     const grupper: Array<{ slags: 'tekst' | 'leverance'; blokke: ContentBlock[] }> = []
@@ -637,7 +655,7 @@ export function ChatFlowPresentation({
                       <JarvisRing size={15} spinning tone="working" />
                     </span>
                     <span className="chat-flow-round-label" data-testid="chat-flow-round-label">
-                      <TitelCrossfade tekst={model.hovedTekst} aktiv className="linje-titel shimmer" />
+                      <TitelCrossfade tekst={model.hovedTekst} aktiv pace paceRateRef={rateRef} className="linje-titel shimmer" />
                     </span>
                   </div>
                 </div>
@@ -665,7 +683,7 @@ export function ChatFlowPresentation({
                 <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
                   rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
                   aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder}
-                  ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} />
+                  ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} paceRateRef={rateRef} />
               </div>
             ) : null}
             </div>
@@ -703,7 +721,7 @@ export function ChatFlowPresentation({
                       <Arbejdsforloeb blocks={segment.blokke.filter(block => !(block.type === 'tool_use' && block.registeredPresentation))}
                         streaming={turenKoerer} hale={turenKoerer} rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                         beskedId={beskedId} config={config} aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
-                        workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} />
+                        workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
                     </div>
                   </div>
                 ) : null}
@@ -721,7 +739,7 @@ export function ChatFlowPresentation({
                     rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
-                    workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} />
+                    workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
                 </div>
               </div>
             ) : null)}

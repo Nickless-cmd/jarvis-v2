@@ -142,6 +142,21 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
             )
     except Exception:  # én tabel der fejler må ikke stoppe de øvrige rydninger
         logger.warning("retention: kontinuitet-rydning fejlede", exc_info=True)
+    # P1: udløbne fortrydelseskopier (7 dage). Uden dette kaldtes purge_expired kun når
+    # nogen tilfældigvis arkiverede eller fortryd — en kopi kunne overleve sin egen frist
+    # (Opus' review 4fb1a7fb3, fund 2). Sweep'en kaldes af heartbeat_runtime_influence.
+    try:
+        from core.runtime.db import connect
+        from core.services.deletion_undo import purge_expired
+
+        conn = connect()
+        try:
+            removed["deletion_undo_archive"] = purge_expired(conn, now=now)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        logger.warning("retention: udløb af fortrydelsesarkiv fejlede", exc_info=True)
 
     # G2-referencelaget: udløbne og revokerede revisioner ryddes; pinnede
     # revisioner overlever indtil deres pin udløber. Kører her fordi sweep'en

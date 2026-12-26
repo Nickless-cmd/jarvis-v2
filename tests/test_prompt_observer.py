@@ -170,7 +170,11 @@ def test_blacklisten_indeholder_kun_labels_der_findes():
     if not kilde.exists():  # kørt uden for repoet
         return
     tekst = kilde.read_text(encoding="utf-8")
-    brugte = set(re.findall(r'_(?:awareness|tail)_add\(\s*(?:\d+,\s*)?"([^"]+)"', tekst))
+    # Sektioner kan være udskilt fra prompt_contract (Boy Scout, 25/12-2026): `tail_procedural.add_procedural_tail_sections(tail_add, …)`.
+    udskilt = Path("core/services/prompt_sections/tail_procedural.py")
+    if udskilt.exists():
+        tekst += "\n" + udskilt.read_text(encoding="utf-8")
+    brugte = set(re.findall(r'(?:_(?:awareness|tail)_add|tail_add)\(\s*(?:\d+,\s*)?"([^"]+)"', tekst))
     ukendte = sorted(
         (DIAGNOSTIC_NOISE_LABELS | TAIL_NOISE_LABELS) - brugte
     )

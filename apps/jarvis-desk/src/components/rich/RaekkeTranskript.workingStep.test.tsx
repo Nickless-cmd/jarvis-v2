@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
+import { render, fireEvent, waitFor } from '@testing-library/react'
 import { FoldScenarie } from '../../test-support/FoldScenarie'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
@@ -18,23 +18,23 @@ const afsluttet = (name: string): ContentBlock[] => [
 const linje = (c: HTMLElement) => c.querySelector('.rv-arbejdsfortaelling')?.textContent ?? null
 
 describe('RaekkeTranskript — workingStep som levende kilde', () => {
-  it('viser serverens working_step mens runden kører', () => {
+  it('viser serverens working_step mens runden kører', async () => {
     const { container } = render(
       <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep="Venter på agenter…" />)
-    expect(linje(container)).toBe('Venter på agenter…')
+    await waitFor(() => expect(linje(container)).toBe('Venter på agenter…'))
   })
 
-  it('viser IKKE et råt værktøjsnavn — falder tilbage til describeTool', () => {
+  it('viser IKKE et råt værktøjsnavn — falder tilbage til describeTool', async () => {
     const { container } = render(
       <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep="operator_bash" />)
     expect(linje(container)).not.toContain('operator_bash')
-    expect(linje(container)).toBeTruthy()
+    await waitFor(() => expect(linje(container)).toBeTruthy())
   })
 
-  it('workingStep=null falder tilbage uden at kaste', () => {
+  it('workingStep=null falder tilbage uden at kaste', async () => {
     const { container } = render(
       <FoldScenarie blocks={koerende('wait_agents')} streaming workingStep={null} />)
-    expect(linje(container)).toBeTruthy()
+    await waitFor(() => expect(linje(container)).toBeTruthy())
   })
 
   it('rundeetiketten vinder når runden er AFSLUTTET (ikke når den blot venter på syntese)', () => {

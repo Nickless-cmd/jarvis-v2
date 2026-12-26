@@ -358,7 +358,7 @@ def _recall_hints_line() -> Optional[str]:
     return None
 
 
-def _continuity_line() -> Optional[str]:
+def _continuity_line(*, require_explicit_user: bool = False) -> Optional[str]:
     """Boot continuity — 'I recognize myself' proprioception.
     Reads from identity_sketch (cached), reboot_awareness (in-memory), and
     latest chronicle carry (DB, already warm). No new indexes, no cache to break."""
@@ -391,17 +391,30 @@ def _continuity_line() -> Optional[str]:
             logger.debug("inner-life: reboot awareness failed", exc_info=True)
         # Latest carry-thread (warm DB read)
         try:
+            from core.identity.workspace_context import current_user_id
+            from core.runtime.db_embeddings import _scope_ids
             from core.runtime.db import connect
-            with connect() as conn:
-                row = conn.execute(
-                    "SELECT summary FROM private_brain_records "
-                    "WHERE record_type LIKE '%carry%' "
-                    "ORDER BY created_at DESC LIMIT 1"
-                ).fetchone()
-                if row and row[0]:
-                    carry = _truncate_clean(str(row[0]), 80)
-                    if carry:
-                        parts.append(f"bærer: {carry}")
+            # Visible prompts require an explicit principal. The owner-gated
+            # somatic snapshot may retain the daemon's owner fallback.
+            user_id = str(current_user_id() or "").strip()
+            if not user_id and not require_explicit_user:
+                from core.services.user_scope import scope_uid
+                user_id = scope_uid()
+            owner_ids = tuple(dict.fromkeys(_scope_ids(user_id))) if user_id else ()
+            if owner_ids:
+                placeholders = ",".join("?" for _ in owner_ids)
+                with connect() as conn:
+                    row = conn.execute(
+                        "SELECT summary FROM private_brain_records "
+                        "WHERE record_type LIKE '%carry%' "
+                        f"AND user_id IN ({placeholders}) "
+                        "ORDER BY created_at DESC LIMIT 1",
+                        owner_ids,
+                    ).fetchone()
+                    if row and row[0]:
+                        carry = _truncate_clean(str(row[0]), 80)
+                        if carry:
+                            parts.append(f"bærer: {carry}")
         except Exception:
             logger.debug("inner-life: carry read failed", exc_info=True)
         if not parts:
@@ -410,6 +423,10 @@ def _continuity_line() -> Optional[str]:
     except Exception:
         logger.debug("inner-life: continuity failed", exc_info=True)
     return None
+
+
+def _visible_continuity_line() -> Optional[str]:
+    return _continuity_line(require_explicit_user=True)
 
 
 def _room_line() -> Optional[str]:
@@ -1273,7 +1290,7 @@ def build_inner_life_section() -> str | None:
     for fn in (_mood_line, _somatic_line, _hardware_body_line, _emotional_line,
                _self_narrative_line, _file_awareness_line,
                _governance_line, _pulse_line,
-               _mc_whisper_line, _recall_hints_line, _continuity_line, _room_line):
+               _mc_whisper_line, _recall_hints_line, _visible_continuity_line, _room_line):
         line = fn()
         if line:
             lines.append("· " + line)
@@ -1336,7 +1353,12 @@ def build_inner_life_section() -> str | None:
     # Imens ligger den LEVENDE selvmodel i private_self_models: 436 raekker,
     # destilleret dagligt, nyeste for faa minutter siden. To forskellige
     # selvmodeller, og indre liv pegede paa den doede.
-    if not any(l.startswith("· Selv-model:") for l in lines):
+    from core.identity.workspace_context import current_user_id
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+
+    if (not any(l.startswith("· Selv-model:") for l in lines)
+            and not current_user_id()
+            and not visible_prompt_assembly_active()):
         try:
             from core.runtime.db import get_private_self_model
             levende = get_private_self_model() or {}

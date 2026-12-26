@@ -188,7 +188,7 @@ export type ContentBlock =
    * forskubber sig når huller udfyldes eller en skill-flade præpendes.
    * Persisterede blokke har den ikke — deres liste er til gengæld frossen.
    */
-  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string; ackTurn?: string; streamIndex?: number; rettedeFlader?: ReadonlyArray<{ noegle: string; start: number; delta: number }>; fladeBindinger?: ReadonlyArray<{ surfaceId: string; revision: number }> }
+  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string; ackTurn?: string; streamIndex?: number; ackLead?: number; rettedeFlader?: ReadonlyArray<{ noegle: string; start: number; delta: number }>; fladeBindinger?: ReadonlyArray<{ surfaceId: string; revision: number }> }
   | { type: 'routine_pause_approval'; approvalId: string; revision: 1; name: string }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter

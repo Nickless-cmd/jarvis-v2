@@ -1,14 +1,14 @@
 # Docstring coverage
 
-Generated from source. 12999/23368 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13089/23507 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 67 | 84 | 79% |
+| `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 838 | 1213 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1215 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -23,38 +23,38 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 | `core.context` | 80 | 108 | 74% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 27 | 45 | 60% |
+| `core.eventbus` | 28 | 48 | 58% |
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8873 | 16007 | 55% |
+| `core.services` | 8932 | 16097 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 166 | 255 | 65% |
+| `core.services.prompt_sections` | 168 | 259 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 37 | 55 | 67% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 747 | 1426 | 52% |
+| `core.tools` | 751 | 1430 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 511 | 1062 | 48% |
+| `scripts` | 532 | 1097 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3228)
+## Undocumented public functions (3242)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1127)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1120)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_tools` (L1113)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1181)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1139)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1132)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_tools` (L1125)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1193)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
@@ -103,7 +103,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `opret_projekt` (L89)
-- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L84)
+- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L85)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `audit` (L192)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `capacity` (L123)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `control` (L218)
@@ -367,11 +367,11 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/costing/ledger.py` :: `telemetry_summary` (L250)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
-- `core/eventbus/bus.py` :: `EventBus.recent` (L293)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L364)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L389)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L411)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L419)
+- `core/eventbus/bus.py` :: `EventBus.recent` (L329)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L400)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L425)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L447)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L455)
 - `core/eventbus/events.py` :: `Event.create` (L399)
 - `core/eventbus/events.py` :: `Event.family` (L395)
 - `core/eventbus/events.py` :: `Event.from_record` (L405)
@@ -998,7 +998,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
 - `core/services/auto_code_review.py` :: `review_pending_commit` (L77)
-- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L467)
+- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L473)
 - `core/services/automation_dsl.py` :: `build_automation_dsl_surface` (L228)
 - `core/services/automation_dsl.py` :: `deactivate_automation` (L180)
 - `core/services/automation_dsl.py` :: `list_automations` (L190)
@@ -1151,7 +1151,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L909)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L954)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1331,6 +1331,12 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.as_dict` (L87)
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.total_input_tokens` (L80)
 - `core/services/delegation_advisor.py` :: `advise` (L46)
+- `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L43)
+- `core/services/deletion_undo.py` :: `ensure_table` (L56)
+- `core/services/deletion_undo.py` :: `pending_for` (L206)
+- `core/services/derived_data_erasure.py` :: `erase_daily_files` (L380)
+- `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
+- `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)
 - `core/services/desire_daemon.py` :: `build_desire_surface` (L141)
 - `core/services/desktop_notifications.py` :: `drain` (L30)
 - `core/services/desktop_notifications.py` :: `enqueue` (L20)
@@ -1469,11 +1475,11 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/flade_action_manifest.py` :: `enabled` (L21)
 - `core/services/flade_action_manifest.py` :: `resolve` (L66)
 - `core/services/flade_action_receipt.py` :: `finish` (L361)
-- `core/services/flade_active_recovery.py` :: `active_render_notice` (L233)
-- `core/services/flade_adoption.py` :: `noter_widget` (L194)
+- `core/services/flade_active_recovery.py` :: `active_render_notice` (L244)
+- `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
-- `core/services/flade_late_tickets.py` :: `lookup_locked` (L234)
+- `core/services/flade_late_tickets.py` :: `lookup_locked` (L247)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)
@@ -1625,7 +1631,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L291)
 - `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L278)
-- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L430)
+- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L440)
 - `core/services/jobs_engine.py` :: `build_jobs_engine_surface` (L558)
 - `core/services/jobs_engine.py` :: `list_jobs` (L551)
 - `core/services/key_backend_provenance.py` :: `create_headless_key` (L73)
@@ -1747,7 +1753,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/metabolism_state_signal_tracking.py` :: `build_runtime_metabolism_state_signal_surface` (L52)
 - `core/services/metabolism_state_signal_tracking.py` :: `refresh_runtime_metabolism_state_signal_statuses` (L48)
 - `core/services/metabolism_state_signal_tracking.py` :: `track_runtime_metabolism_state_signals_for_visible_turn` (L38)
-- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L370)
+- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L379)
 - `core/services/metacognitive_integration.py` :: `build_metacognitive_integration_surface` (L494)
 - `core/services/mirror_engine.py` :: `build_mirror_surface` (L56)
 - `core/services/missions_pipeline.py` :: `build_missions_surface` (L350)
@@ -1995,8 +2001,8 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/projection_chat_messages.py` :: `register` (L276)
 - `core/services/projection_runtime.py` :: `registered` (L82)
 - `core/services/projection_tool_router.py` :: `register` (L236)
-- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L36)
-- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L26)
+- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L55)
+- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L45)
 - `core/services/prompt_assembly_turn_cache.py` :: `clear` (L46)
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
@@ -2005,13 +2011,13 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3846)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3717)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3983)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3818)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3689)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3955)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4907)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4879)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2044,6 +2050,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
 - `core/services/prompt_sections/learned_about_user.py` :: `selection_counts` (L184)
 - `core/services/prompt_sections/pattern_counterfactuals.py` :: `invalidate_cache` (L94)
+- `core/services/prompt_sections/tail_procedural.py` :: `add_procedural_tail_sections` (L12)
 - `core/services/prompt_sections/transcript_sections.py` :: `chat_session_messages_since_last_compact` (L154)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages` (L175)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages_by_user_turns` (L180)
@@ -2644,7 +2651,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/text_resonance.py` :: `reset_text_resonance` (L246)
 - `core/services/theater_audit.py` :: `build_theater_audit_surface` (L93)
 - `core/services/theory_of_mind.py` :: `recent_facts` (L297)
-- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L482)
+- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L492)
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)
@@ -2734,7 +2741,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/user_model_daemon.py` :: `build_user_model_surface` (L135)
 - `core/services/user_model_daemon.py` :: `get_user_model_summary` (L131)
 - `core/services/user_temperature_runtime.py` :: `stop_user_temperature_runtime` (L101)
-- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L124)
+- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L123)
 - `core/services/user_understanding_signal_tracking.py` :: `build_runtime_user_understanding_signal_surface` (L79)
 - `core/services/user_understanding_signal_tracking.py` :: `refresh_runtime_user_understanding_signal_statuses` (L75)
 - `core/services/user_understanding_signal_tracking.py` :: `track_runtime_user_understanding_signals_for_visible_turn` (L33)
@@ -2772,9 +2779,9 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
 - `core/services/visible_model.py` :: `stream_visible_model` (L344)
 - `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
-- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L314)
-- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L355)
-- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L346)
+- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
+- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
+- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)
 - `core/services/visible_outcome_text.py` :: `preview_text` (L5)
 - `core/services/visible_preview_crypto.py` :: `member_for_run` (L11)
 - `core/services/visible_preview_crypto.py` :: `protect_preview` (L23)
@@ -2812,10 +2819,10 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L233)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L479)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L237)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L241)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L235)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L481)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L239)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L243)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)
@@ -3025,6 +3032,9 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `scripts/eval_sequential_resolution.py` :: `evaluer_corpus` (L836)
 - `scripts/eval_sequential_resolution.py` :: `main` (L860)
 - `scripts/find_tidsbomber.py` :: `main` (L54)
+- `scripts/flade_ab_analyse.py` :: `analyser` (L28)
+- `scripts/flade_ab_kvalitet.py` :: `daekning` (L51)
+- `scripts/flade_ab_kvalitet.py` :: `main` (L101)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.antal` (L141)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.luk` (L93)
 - `scripts/flade_degradering.py` :: `FalskUdbyder.manuskript` (L97)
@@ -3032,6 +3042,8 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `scripts/flade_e2e.py` :: `FalskUdbyder.luk` (L68)
 - `scripts/flade_e2e.py` :: `FalskUdbyder.manuskript` (L72)
 - `scripts/flade_e2e.py` :: `koer_browser` (L92)
+- `scripts/flade_flagskift.py` :: `ack_body` (L105)
+- `scripts/flade_flagskift.py` :: `saet_pilot` (L22)
 - `scripts/flade_fold.py` :: `FalskFoldUdbyder.luk` (L106)
 - `scripts/flade_fold.py` :: `FalskFoldUdbyder.manuskript` (L110)
 - `scripts/flade_fold.py` :: `koer_browser` (L187)
@@ -3039,7 +3051,8 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.antal_hjaelper` (L221)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.luk` (L171)
 - `scripts/flade_intelligent_ui.py` :: `FalskIntelligentUdbyder.noter_hjaelper` (L179)
-- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L291)
+- `scripts/flade_intelligent_ui.py` :: `koer_browser` (L306)
+- `scripts/flade_optager.py` :: `Optager.luk` (L78)
 - `scripts/flade_projektion.py` :: `main` (L13)
 - `scripts/forced_tool_choice_report.py` :: `main` (L65)
 - `scripts/generate_puls_icons.py` :: `main` (L90)
@@ -3093,6 +3106,7 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `scripts/laering_status.py` :: `main` (L23)
 - `scripts/ledger_rehearsal.py` :: `kopiér` (L39)
 - `scripts/ledger_rehearsal.py` :: `main` (L70)
+- `scripts/legacy_floor.py` :: `main` (L24)
 - `scripts/link_google_email.py` :: `main` (L21)
 - `scripts/luk_foraeldede_flows.py` :: `annuller_testdata` (L66)
 - `scripts/luk_foraeldede_flows.py` :: `find_foraeldede` (L78)
@@ -3214,9 +3228,9 @@ Generated from source. 12999/23368 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L465)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L461)
-- `scripts/run_flade_acceptance.py` :: `main` (L1253)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L467)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L463)
+- `scripts/run_flade_acceptance.py` :: `main` (L1631)
 - `scripts/run_intelligent_ui_browser_fixture.py` :: `main` (L24)
 - `scripts/run_isolated_api.py` :: `main` (L77)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)

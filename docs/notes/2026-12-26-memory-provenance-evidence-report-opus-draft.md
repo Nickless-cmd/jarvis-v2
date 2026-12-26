@@ -254,7 +254,7 @@ Strong overlap does **not** protect against wrong sender: 3 of the 4 E cases hav
 
 The «14 weak cases» reported by Jarvis came from his earlier *unseeded* draw (`ORDER BY RANDOM()`) and cannot be identified by id; they could not be re-read. As the nearest reproducible stand-in, the weak-overlap cases among the seeded 40
 (23 by my tokeniser; 20 by Jarvis') were read in depth. They are part of the random sample, so they are **not** used to estimate the distribution; B1 uses all 50 draws. Their classes: A 3, B 3, C 2, D 13, E 1, F 1 (n = 23).
-Diagnostic findings: (i) 13 of the 14 D cases in the whole sample sit here; (ii) the two F cases and one of the E cases sit here; (iii) the 3 A and 3 B cases are paraphrases — the user said it in other words.
+Diagnostic findings: (i) 13 of the 14 D cases in the whole sample sit here; (ii) one of the two F cases and one of the E cases sit here (the other F case is among the 10 new draws); (iii) the 3 A and 3 B cases are paraphrases — the user said it in other words.
 Request to Jarvis: if the 14 ids from the unseeded draw were stored, add them; otherwise the stand-in stands.
 
 ### B5. Findings that follow

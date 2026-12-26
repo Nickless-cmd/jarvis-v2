@@ -1,0 +1,101 @@
+"""P1 negative controls: ordinary deletion requires a durable encrypted undo copy."""
+from __future__ import annotations
+
+import importlib.util
+import asyncio
+import sys
+from pathlib import Path
+
+
+def _helpers():
+    name = "_codex_p1_archive_probe_helpers"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).with_name("test_p1_deletion_verification_opus.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+two_owners = _helpers().two_owners
+
+
+def _counts(owner):
+    from core.runtime.db_core import connect
+    with connect() as conn:
+        return {
+            "messages": conn.execute(
+                "SELECT COUNT(*) FROM chat_messages WHERE session_id=? AND user_id=?",
+                (owner.sid, owner.uid)).fetchone()[0],
+            "senses": conn.execute(
+                "SELECT COUNT(*) FROM sensory_memories WHERE user_id=?", (owner.uid,)).fetchone()[0],
+            "brain": conn.execute(
+                "SELECT COUNT(*) FROM private_brain_records WHERE user_id=?", (owner.uid,)).fetchone()[0],
+        }
+
+
+def _stopped(call):
+    try:
+        result = call()
+    except Exception:
+        return True
+    return isinstance(result, dict) and result.get("status") == "error"
+
+
+def test_missing_undo_key_stops_single_layer_before_data_loss(two_owners, monkeypatch):
+    from core.services import account_data_controls as adc, deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    assert before_v["senses"] > 0
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda _uid: None)
+
+    stopped = _stopped(lambda: adc.delete_layer(victim.uid, "senses"))
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+    assert stopped
+
+
+def test_missing_undo_key_stops_delete_all_without_partial_deletion(two_owners, monkeypatch):
+    from core.services import account_data_controls as adc, deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    assert all(before_v.values())
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda _uid: None)
+
+    stopped = _stopped(lambda: adc.delete_all(victim.uid))
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+    assert stopped
+
+
+def test_later_archive_failure_cannot_leave_earlier_layers_deleted(two_owners, monkeypatch):
+    from core.services import account_data_controls as adc, deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    original = deletion_undo.archive
+
+    def fail_brain(conn, user_id, layer, **kwargs):
+        if layer == "brain":
+            raise RuntimeError("synthetic archive write failure")
+        return original(conn, user_id, layer, **kwargs)
+
+    monkeypatch.setattr(deletion_undo, "archive", fail_brain)
+    stopped = _stopped(lambda: adc.delete_all(victim.uid))
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+    assert stopped
+
+
+def test_account_api_reports_stopped_deletion_and_keeps_data(two_owners, monkeypatch):
+    from apps.api.jarvis_api.routes import account
+    from core.services import deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    monkeypatch.setattr(account, "current_context_snapshot", lambda: {"user_id": victim.uid})
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda _uid: None)
+
+    stopped = _stopped(lambda: asyncio.run(account.account_delete_layer("senses")))
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+    assert stopped

@@ -100,6 +100,55 @@ def test_prompt_mood_surfaces_keep_own_content(isolated_runtime):
     assert _as("", build_user_emotional_resonance_surface)["current"] is None
 
 
+def test_full_first_prompt_keeps_proven_own_mood_in_both_directions(isolated_runtime):
+    from core.identity import users
+    from core.identity.workspace_context import reset_context, set_context
+    from core.runtime.db import connect
+    from core.runtime.db_cognitive import _ensure_cognitive_user_emotional_states_table
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+    from core.services.prompt_contract import build_visible_chat_prompt_assembly
+
+    owners = []
+    for tag in ("a", "b"):
+        owner = f"prompt-mood-{tag}-{uuid4().hex[:8]}"
+        workspace = f"ws-{owner}"
+        session = f"session-{owner}"
+        run = f"run-{owner}"
+        marker = f"ownmood{tag}{uuid4().hex[:8]}"
+        users.add_user(discord_id=owner, name=owner, workspace=workspace)
+        get_or_create_named_session(session, tag)
+        append_chat_message(
+            session_id=session, role="user", content="hej", user_id=owner,
+            workspace_name=workspace,
+        )
+        with connect() as conn:
+            _ensure_cognitive_user_emotional_states_table(conn)
+            conn.execute(
+                "INSERT INTO visible_runs "
+                "(run_id, lane, provider, model, status, finished_at, user_id) "
+                "VALUES (?, 'chat', 'synthetic', 'synthetic', 'completed', '2026-12-26', ?)",
+                (run, owner),
+            )
+            _mood(conn, run, marker, f"2026-12-26T0{len(owners) + 1}:00:00Z")
+            conn.commit()
+        owners.append((owner, workspace, session, marker))
+
+    for current, other in (owners, owners[::-1]):
+        owner, workspace, session, marker = current
+        token = set_context(
+            workspace_name=workspace, user_id=owner, role="member", session_id=session,
+        )
+        try:
+            assembly = build_visible_chat_prompt_assembly(
+                provider="deepseek", model="deepseek-v4-flash",
+                user_message="hej", session_id=session,
+            )
+        finally:
+            reset_context(token)
+        assert marker in assembly.text
+        assert other[3] not in assembly.text
+
+
 def test_conductor_cache_invalidation_is_owner_scoped(isolated_runtime, monkeypatch):
     from core.services import runtime_cognitive_conductor as conductor
     from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches

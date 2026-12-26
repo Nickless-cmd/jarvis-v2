@@ -589,7 +589,8 @@ def _assemble(owner, session_id, message="hej"):
 def _present(owner, text, transcript):
     """Hvilke lag-markører (og den rå besked-markør = events) fra `owner` findes i text og i transcript — hver for sig."""
     return {"text": sorted(t for t in LAYER_TAGS if f"{owner.marker}-{t}" in text), "transcript": sorted(t for t in LAYER_TAGS if f"{owner.marker}-{t}" in transcript),
-            "events_marker_in_text": owner.marker in text.replace(f"{owner.marker}-", "")}
+            "events_marker_in_text": owner.marker in text.replace(f"{owner.marker}-", ""),
+            "events_marker_in_transcript": owner.marker in transcript.replace(f"{owner.marker}-", "")}
 
 
 class _BuildCounter:
@@ -675,7 +676,8 @@ def test_known_gap_p1_isolation_finding_before_deletion_other_owners_brain_note_
 
 def test_known_gap_after_deletion_warm_cache_serves_the_stale_pre_deletion_assembly(two_owners):
     """KNOWN_GAP (varm cache): efter `delete_all(victim)` giver samme session + samme seneste besked-id et cache-HIT (byggeren kaldes ikke) — den gamle
-    samling med den slettede ejers hjernenote og event-tekst serveres videre indtil TTL/ny besked. Sletning invaliderer ikke turcachen."""
+    samling serveres videre indtil TTL/ny besked. Sletning invaliderer ikke turcachen. Alle ni lag-markører og den rå event-markør måles i BÅDE a.text og
+    transcript; kontrol-ejerens eget indhold er positiv kontrol."""
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
@@ -685,10 +687,13 @@ def test_known_gap_after_deletion_warm_cache_serves_the_stale_pre_deletion_assem
         adc.delete_all(victim.uid)
         text, tr = _assemble(control, control.sid)
         assert bc.n == 1                                                    # HIT efter sletning
-    assert "brn" in _present(victim, text, tr)["text"] and _present(victim, text, tr)["events_marker_in_text"] is True
+    f, own = _present(victim, text, tr), _present(control, text, tr)
+    assert "brn" in f["text"] and f["events_marker_in_text"] is True       # stale samling bærer den slettede ejers hjernenote og event-tekst
+    assert f["transcript"] == [] and f["events_marker_in_transcript"] is False
+    assert {"sum", "ret"} <= set(own["text"])                              # kontrol-ejerens legitime indhold er stadig med (positiv kontrol)
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): sletning invaliderer turcachen, så en samling bygget før sletningen ikke serveres bagefter")
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): sletning invaliderer turcachen — efter sletning bygges samlingen frisk (miss), uden NOGET af den slettede ejers indhold (alle lag + rå event-markør, text og transcript), og kontrol-ejerens legitime indhold er bevaret")
 def test_target_deletion_invalidates_the_warm_assembly_cache(two_owners):
     from core.services import account_data_controls as adc
 
@@ -698,7 +703,11 @@ def test_target_deletion_invalidates_the_warm_assembly_cache(two_owners):
         _assemble(control, control.sid)
         adc.delete_all(victim.uid)
         text, tr = _assemble(control, control.sid)
-        assert bc.n == 2 and _present(victim, text, tr)["text"] == []
+        assert bc.n == 2                                                    # miss: frisk samling
+    f, own = _present(victim, text, tr), _present(control, text, tr)
+    assert f["text"] == [] and f["transcript"] == []
+    assert f["events_marker_in_text"] is False and f["events_marker_in_transcript"] is False
+    assert {"sum", "ret"} <= set(own["text"]) and own["events_marker_in_transcript"] is True   # egen besked i transcript + egne lag i text bevaret
 
 
 def test_known_gap_after_deletion_frame_cache_keeps_the_deleted_brain_note_but_cold_paths_expose_the_summary(two_owners):

@@ -313,6 +313,7 @@
 .raekkevisning .rv-rundeur {
   flex: none; display: inline-flex; align-items: baseline;
   color: var(--rv-tertiary); font-size: 13px; line-height: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .raekkevisning .rv-arbejdsknap .rv-turC { flex: none; }
 
@@ -1047,7 +1048,14 @@
 .rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
   opacity: 0;
 }
+/* Uret tæller videre på sin faste plads, mens titlen skrives ind. Ved næste
+   frame uden pace-flag får det den normale opacity-transition ind igen. */
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-rundeur {
+  opacity: 0;
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-rundeur,
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,
   .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
   .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,

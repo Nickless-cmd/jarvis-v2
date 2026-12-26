@@ -555,7 +555,8 @@ _Afledte lag under sletning (P1, plan 26/12-2026). Bruges AF de eksisterende del
 | function | `erasure_workspace_dir` | `(uid)` | ``workspace_dir(uid)``, men også for en TOMBSTONET konto med et erasure-job. | [src](../../../core/services/derived_data_erasure.py#L302) |
 | function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L328) |
 | function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L346) |
-| function | `erase_daily_files` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L359) |
+| function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L359) |
+| function | `erase_daily_files` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L375) |
 
 ## `core/services/desire_daemon.py`
 _Desire daemon — emergent appetites based on Jarvis' actual experiences._

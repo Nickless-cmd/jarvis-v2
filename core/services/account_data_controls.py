@@ -499,7 +499,13 @@ def reset_identity(user_id: str) -> dict[str, Any]:
                     "read_failed", layer="identity",
                     detail=f"{path.name}: {type(exc).__name__}: {exc}") from exc
         # workspaces/<user>/memory/daily/* — samme krypterede sti som MEMORY.md/USER.md (workspace_crypto).
-        snapshot.update(dde.read_daily_snapshot(uid))
+        # P1 (26/12-2026): ulaeselig daglig fil → STOP, intet tømmes uden kopi (Codex' probe).
+        try:
+            snapshot.update(dde.read_daily_snapshot_strict(uid))
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "read_failed", layer="identity",
+                detail=f"memory/daily: {type(exc).__name__}: {exc}") from exc
         if snapshot:
             from core.runtime.db import connect
             undo_key = deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
@@ -635,7 +641,14 @@ def _identity_undo_files(uid: str) -> dict[str, str]:
             raise deletion_undo.DeletionStopped(
                 "read_failed", layer="identity",
                 detail=f"{path.name}: {type(exc).__name__}: {exc}") from exc
-    snap.update(dde.read_daily_snapshot(uid))
+    try:
+        snap.update(dde.read_daily_snapshot_strict(uid))
+    except deletion_undo.DeletionStopped:
+        raise
+    except Exception as exc:
+        raise deletion_undo.DeletionStopped(
+            "read_failed", layer="identity",
+            detail=f"memory/daily: {type(exc).__name__}: {exc}") from exc
     return snap
 
 

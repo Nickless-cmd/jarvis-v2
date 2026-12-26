@@ -880,3 +880,63 @@ def test_residue_categories_are_the_same_after_another_owner_is_deleted(world):
     first = adc.delete_all(world.a["uid"])["unattributed_residue"]
     second = adc.delete_all(world.b["uid"])["unattributed_residue"]
     assert first == second
+
+
+# ── ulæselig daglig fil (P1, Codex' probe 26/12-2026) ───────────────────────
+
+def _daily_file_bytes(ws: Path) -> bytes | None:
+    p = ws / "memory" / "daily" / "2026-12-01.md"
+    for cand in (p, p.with_name(p.name + ".enc")):
+        if cand.exists():
+            return cand.read_bytes()
+    return None
+
+
+@pytest.mark.parametrize("layer", ["identity", "all"])
+def test_unreadable_daily_file_stops_ordinary_deletion_before_loss(world, monkeypatch, layer):
+    """P1: en ulæselig daily-fil må ikke springes over — sletningen stopper FØR datatab.
+
+    Codex' probe 26/12-2026: ``read_daily_snapshot`` slugte læsefejl med ``continue``, så
+    ``reset_identity`` arkiverede de øvrige filer og ``erase_daily_files`` slettede den ulæselige
+    bagefter. Begge veje (``delete_layer('identity')`` og ``delete_all``) skal nu stoppe.
+    """
+    from core.services import account_data_controls as adc
+    from core.services import deletion_undo, workspace_crypto
+    from core.services.workspace_crypto import read_text_for_path
+
+    victim, control = world.a, world.b
+    daily = victim["ws"] / "memory" / "daily" / "2026-12-01.md"
+    before_daily = _daily_file_bytes(victim["ws"])
+    before_control_daily = _daily_file_bytes(control["ws"])
+    assert before_daily is not None and before_control_daily is not None
+    before_victim, before_control = physical(victim), physical(control)
+    real_read = workspace_crypto.read_text_for_path
+
+    def fail_daily(path):
+        if Path(path) == daily:
+            raise OSError("synthetic daily read failure")
+        return real_read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_crypto, "read_text_for_path", fail_daily)
+        with pytest.raises(deletion_undo.DeletionStopped) as exc:
+            adc.delete_all(victim["uid"]) if layer == "all" else adc.delete_layer(victim["uid"], "identity")
+    assert exc.value.reason == "read_failed" and exc.value.layer == "identity"
+    assert _daily_file_bytes(victim["ws"]) == before_daily          # filen står byte-identisk
+    assert _daily_file_bytes(control["ws"]) == before_control_daily
+    assert physical(victim) == before_victim                        # intet slettet
+    assert physical(control) == before_control                      # kontrol uberørt
+
+    # uden læsefejlen lykkes sletningen, og fortrydelsen genskaber base + filer
+    result = adc.delete_all(victim["uid"]) if layer == "all" else adc.delete_layer(victim["uid"], "identity")
+    if layer == "all":
+        assert not any(r.get("failed") for r in result["results"])
+    else:
+        assert not result.get("failed")
+    restored = deletion_undo.restore_user(victim["uid"])
+    assert restored.get("status") != "error"
+    after = physical(victim)
+    assert after["chat_messages"] == before_victim["chat_messages"]
+    assert (after["memory_file_MEMORY"], after["memory_file_USER"], after["memory_file_daily"]) == (1, 1, 1)
+    assert (read_text_for_path(daily) or "").strip()               # daglig fil gendannet med indhold
+    assert physical(control) == before_control

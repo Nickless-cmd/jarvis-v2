@@ -356,6 +356,22 @@ def read_daily_snapshot(uid: str) -> dict[str, str]:
     return out
 
 
+def read_daily_snapshot_strict(uid: str) -> dict[str, str]:
+    """Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over.
+
+    P1 (26/12-2026): slette-stien maa ikke arkivere et ufuldstaendigt snapshot og derefter slette
+    resten — den ulaeselige fil ville forsvinde uden fortrydelseskopi. Best-effort-varianten
+    bevares til ikke-destruktive laesere.
+    """
+    from core.services.workspace_crypto import read_text_for_path
+    out: dict[str, str] = {}
+    for p in daily_memory_files(uid):
+        text = read_text_for_path(p)
+        if text:
+            out[str(p)] = text
+    return out
+
+
 def erase_daily_files(uid: str) -> dict[str, Any]:
     deleted, failed = 0, 0
     for p in daily_memory_files(uid):

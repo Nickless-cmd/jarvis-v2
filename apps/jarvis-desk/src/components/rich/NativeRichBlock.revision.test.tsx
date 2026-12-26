@@ -69,7 +69,7 @@ describe('flade-revisioner i rendereren', () => {
     expect(await screen.findByText('Gemt')).toBeInTheDocument()
     expect(screen.queryByText('Gemt som revision 3')).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
-    expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/)).toBeInTheDocument()
+    expect(await screen.findByText(/Revisionshistorik er midlertidigt utilgængelig/, {}, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.queryByText('Gemt')).not.toBeInTheDocument()
   })
   it('marker tidlige ændringer som ikke gemt mens historikken hentes', async () => {
@@ -98,7 +98,13 @@ describe('flade-revisioner i rendereren', () => {
   })
 
   it('gemmer når håndtaget flyttes', async () => {
-    apiFetch.mockResolvedValueOnce(null) // ingen gemt revision endnu
+    // GET holdes åben med vilje: flytningen sker FØR historikken er hentet,
+    // så testen dækker kø-vejen deterministisk i stedet for at race mod
+    // hvornår mocken tilfældigvis resolver. Før ventede testen kun på at
+    // GET var STARTET; under browserbelastning kunne kø-flush + 600 ms
+    // debounce sprænge waitFor's standardvindue på 1000 ms (ustabil 1/3).
+    let loesHentning: (v: unknown) => void = () => {}
+    apiFetch.mockReturnValueOnce(new Promise((resolve) => { loesHentning = resolve }))
     apiFetch.mockResolvedValueOnce({
       flade_id: 'flade:x', revision: 1, state: { antal: 55 }, created_at: '2026-12-08T00:00:00Z',
     })
@@ -106,13 +112,15 @@ describe('flade-revisioner i rendereren', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1))
 
     fireEvent.change(screen.getByRole('slider'), { target: { value: '55' } })
+    loesHentning(null) // ingen gemt revision endnu
 
+    // Vinduet skal rumme kø-flush + 600 ms debounce med margin.
     await waitFor(() => {
       const gem = apiFetch.mock.calls.find((c) => (c[2] as { method?: string })?.method === 'POST')
       expect(gem).toBeTruthy()
       expect((gem?.[2] as { body: { state: Record<string, unknown> } }).body.state).toEqual({ antal: 55 })
-    })
-    await waitFor(() => expect(screen.getByText('Gemt')).toBeInTheDocument())
+    }, { timeout: 3000 })
+    await waitFor(() => expect(screen.getByText('Gemt')).toBeInTheDocument(), { timeout: 3000 })
   })
 
   it('gemmer ændring foretaget mens historikken hentes', async () => {
@@ -128,7 +136,7 @@ describe('flade-revisioner i rendereren', () => {
       const gem = apiFetch.mock.calls.find((c) => (c[2] as { method?: string })?.method === 'POST')
       expect(gem).toBeTruthy()
       expect((gem?.[2] as { body: { state: Record<string, unknown> } }).body.state).toEqual({ antal: 55 })
-    })
+    }, { timeout: 3000 })
   })
 
   it('rører ikke netværket uden config', async () => {

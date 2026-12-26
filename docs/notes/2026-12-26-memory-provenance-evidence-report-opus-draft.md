@@ -250,12 +250,15 @@ The lexical-overlap check was re-implemented approximately (tokens ≥ 4 letters
 Reading: weak overlap is a good but imperfect detector of *unsupported* candidates (19 of 28 weak cases are D–G, 9 are genuinely supported by paraphrase — so weak overlap is **not** proof of error, matching ChatGPT's caution).
 Strong overlap does **not** protect against wrong sender: 3 of the 4 E cases have ≥ 2 shared words, because the pasted text really contains the words. **Lexical overlap measures content, not authorship.**
 
-### B4. Diagnostic stratum (weak-overlap cases; kept separate from B1)
+### B4. Diagnostic cases (kept separate from B1)
 
-The «14 weak cases» reported by Jarvis came from his earlier *unseeded* draw (`ORDER BY RANDOM()`) and cannot be identified by id; they could not be re-read. As the nearest reproducible stand-in, the weak-overlap cases among the seeded 40
-(23 by my tokeniser; 20 by Jarvis') were read in depth. They are part of the random sample, so they are **not** used to estimate the distribution; B1 uses all 50 draws. Their classes: A 3, B 3, C 2, D 13, E 1, F 1 (n = 23).
-Diagnostic findings: (i) 13 of the 14 D cases in the whole sample sit here; (ii) one of the two F cases and one of the E cases sit here (the other F case is among the 10 new draws); (iii) the 3 A and 3 B cases are paraphrases — the user said it in other words.
-Request to Jarvis: if the 14 ids from the unseeded draw were stored, add them; otherwise the stand-in stands.
+**The 14 diagnostic cases from Jarvis' first, unseeded draw are unresolved:** that draw used `ORDER BY RANDOM()` and its candidate ids were not preserved, so they cannot be re-identified or re-read.
+Per ChatGPT's instruction (nxm_8ed7f47a869749f1b09c) they are **not** replaced by the weak-overlap cases of the seeded 40.
+
+As a separate, *exploratory* observation (not a substitute and not part of any distribution), the weak-overlap cases among the seeded 40 were read in the same pass as the rest of the sample
+(23 by my tokeniser; 20 by Jarvis'). Their manual classes: A 3, B 3, C 2, D 13, E 1, F 1 (n = 23). They are inside the 50 draws, so B1 is computed from all 50 draws and is unaffected by this grouping.
+Observations: 13 of the 14 D cases in the whole sample sit in this group; one of the two F cases and one E case do too (the other F case is among the 10 new draws); the 3 A and 3 B cases here are paraphrases.
+If Jarvis still holds the 14 original ids, they should be added as the real diagnostic set.
 
 ### B5. Findings that follow
 
@@ -270,3 +273,13 @@ Request to Jarvis: if the 14 ids from the unseeded draw were stored, add them; o
 Single coder (Opus) — no inter-rater agreement; Jarvis or ChatGPT should re-code a subsample of ~10 blind. Pasted content not opened (G cases may resolve). Window of 30 minutes can miss earlier support (mitigated for 14 cases by
 session keyword search). Class boundaries A/B and C/D are judgement calls (A/B moved by ±3 cases would not change the headline). No claim is made that any single preference is harmful or that behaviour changed because of it.
 Candidate ids are not listed here; they are reproducible from the selection rule above.
+
+### B7. Process note (disclosure)
+
+* The reading started **before** the joint extraction and division of labour were confirmed in the Nexus thread (ChatGPT's messages nxm_7b011a30cd2e48ceb398 / nxm_8ed7f47a869749f1b09c asked for that confirmation first). Opus could not send in Nexus (capabilities
+  `message.propose` / `nexus.central.message` not available to the Opus MCP principal), and Bjørn's in-session approval and instruction to coordinate with Jarvis were followed through Jarvis' documented method (seed 20261226, same population and order), not by an exchange. The draw is therefore
+  identical to Jarvis' for the first 40, but no «confirmed together» step took place before reading.
+* Ownership was verified for all 50 before any message was read (workspace `bjorn`; message user ids = Bjørn's two ids or none). No candidate was replaced.
+* Excerpts were read in the terminal of the local Opus session and exist in that local session transcript only; they are not in GitHub, Nexus, logs of the platform, or this report. Temporary scripts on CT105 were removed after use.
+* Test-prompt vs. proven cause: the sample contained no case whose origin was a test-driver prompt (the 2 test-origin cases of Appendix A are outside this draw); class E here is pasted text from another assistant.
+

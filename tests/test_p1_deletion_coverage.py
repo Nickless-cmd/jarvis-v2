@@ -118,9 +118,9 @@ def _seed(uid: str, mk: str, tmp_path) -> dict:
         c.execute("INSERT INTO private_retained_memory_records(record_id,source,run_id,work_id,retained_value,retained_kind,retention_scope,confidence,created_at) "
                   "VALUES (?,?,?,?,?,?,?,?,?)", (f"ret-{mk}", "s", run, f"visible-work:{run}", f"retained {mk}", "k", "sc", "m", NOW))
         c.execute("INSERT INTO private_growth_notes(record_id,source,run_id,work_id,learning_kind,lesson,created_at) VALUES (?,?,?,?,?,?,?)",
-                  (f"gro-{mk}", "s", f"{run}-g", run, "k", f"laering {mk}", NOW))
+                  (f"gro-{mk}", "s", run, f"visible-work:{run}", "k", f"laering {mk}", NOW))
         c.execute("INSERT INTO private_promotion_decisions(decision_id,source,run_id,work_id,promotion_target,promotion_action,promotion_scope,confidence,created_at) "
-                  "VALUES (?,?,?,?,?,?,?,?,?)", (f"pro-{mk}", "s", f"{run}-p", run, f"mål {mk}", "a", "sc", "m", NOW))
+                  "VALUES (?,?,?,?,?,?,?,?,?)", (f"pro-{mk}", "s", run, f"visible-work:{run}", f"mål {mk}", "a", "sc", "m", NOW))
         c.execute("INSERT INTO agent_memory_summaries(summary_id,agent_id,owner_user_id,owner_session_id,assignment_id,status,gjort,besluttet,aabent,created_at) "
                   "VALUES (?,?,?,?,?,?,?,?,?,?)", (f"ams-{mk}", f"ag-{mk}", uid, sid, f"asg-{mk}", "done", f"gjort {mk}", "", "", NOW))
         c.execute("INSERT INTO agent_memory_notes(note_id,agent_id,owner_user_id,owner_session_id,version,content,author,created_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -740,3 +740,55 @@ def test_retained_deletion_requires_unambiguous_run_owner_and_consistent_work_id
     assert {"ret-own-empty", "ret-own-consistent"}.isdisjoint(left)   # egen gyldig slettet
     assert {"ret-work-only", "ret-mismatch", "ret-conflict"} <= left  # uafklaret bevaret
     assert counts.get("private_retained_memory_records", 0) >= 2
+
+
+def test_growth_and_promotion_deletion_requires_unambiguous_run_owner_and_consistent_work_id(world):
+    """P1 (26/12/2026): growth/promotion har samme producentbinding som retained — samme stramme proof."""
+    from core.runtime.db_core import connect
+    from core.services.derived_data_erasure import erase_brain_derived
+    a, b = world.a, world.b
+    now = "2026-12-26T00:00:00Z"
+    with connect() as c:
+        for rid in ("g-own-1", "g-own-2", "g-own-3", "g-conflict"):
+            c.execute(
+                "INSERT INTO private_brain_records(record_id,run_id,session_id,summary,user_id,status,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,'active',?,?)", (f"brn-{rid}", rid, "", "s", a["uid"], now, now))
+        # konflikt: samme run_id baerer to forskellige ejere
+        c.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                  "VALUES ('g-conflict','chat','synthetic','synthetic','completed',?,?)", (now, a["uid"]))
+        c.execute("INSERT INTO private_brain_records(record_id,run_id,session_id,summary,user_id,status,created_at,updated_at) "
+                  "VALUES ('brn-g-conflict-b','g-conflict','','b',?,'active',?,?)", (b["uid"], now, now))
+        for rid, run, work, lesson in (
+            ("gro-own-empty", "g-own-1", "", "egen-tom"),
+            ("gro-own-consistent", "g-own-2", "visible-work:g-own-2", "egen-konsistent"),
+            ("gro-work-only", "g-work-only", "g-work-only", "kun-work"),
+            ("gro-mismatch", "g-own-3", "visible-work:g-fremmed", "fremmed-work"),
+            ("gro-conflict", "g-conflict", "", "konflikt"),
+        ):
+            c.execute(
+                "INSERT INTO private_growth_notes(record_id,source,run_id,work_id,learning_kind,lesson,created_at) "
+                "VALUES (?,?,?,?,?,?,?)", (rid, "s", run, work, "k", lesson, now))
+        for did, run, work, target in (
+            ("pro-own-empty", "g-own-1", "", "egen-tom"),
+            ("pro-own-consistent", "g-own-2", "visible-work:g-own-2", "egen-konsistent"),
+            ("pro-work-only", "g-work-only", "g-work-only", "kun-work"),
+            ("pro-mismatch", "g-own-3", "visible-work:g-fremmed", "fremmed-work"),
+            ("pro-conflict", "g-conflict", "", "konflikt"),
+        ):
+            c.execute(
+                "INSERT INTO private_promotion_decisions(decision_id,source,run_id,work_id,promotion_target,"
+                "promotion_action,promotion_scope,confidence,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (did, "s", run, work, target, "a", "sc", "m", now))
+        c.commit()
+        counts = erase_brain_derived(c, a["uid"])
+        c.commit()
+        left_g = {r[0] for r in c.execute(
+            "SELECT record_id FROM private_growth_notes WHERE record_id LIKE 'gro-%'")}
+        left_p = {r[0] for r in c.execute(
+            "SELECT decision_id FROM private_promotion_decisions WHERE decision_id LIKE 'pro-%'")}
+    assert {"gro-own-empty", "gro-own-consistent"}.isdisjoint(left_g)   # egen gyldig slettet
+    assert {"gro-work-only", "gro-mismatch", "gro-conflict"} <= left_g  # uafklaret bevaret
+    assert {"pro-own-empty", "pro-own-consistent"}.isdisjoint(left_p)
+    assert {"pro-work-only", "pro-mismatch", "pro-conflict"} <= left_p
+    assert counts.get("private_growth_notes", 0) >= 2
+    assert counts.get("private_promotion_decisions", 0) >= 2

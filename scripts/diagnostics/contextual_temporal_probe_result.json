@@ -1,0 +1,2057 @@
+{
+ "config": {
+  "worktree": "/home/bs/ctx-resolution-wt",
+  "python": "3.11.14",
+  "long_corpus": "/home/bs/ctx-resolution-wt/tests/fixtures/contextual_resolution/2026-12-24-contextual-resolution-longitudinal-corpus.json",
+  "hold_corpus": "/home/bs/ctx-resolution-wt/tests/fixtures/contextual_resolution/2026-12-25-contextual-resolution-holdout-corpus.json",
+  "milestone_cache_cleared_per_seed": true,
+  "model_calls": 0
+ },
+ "leakage_long": {
+  "corpus": "contextual-resolution-longitudinal-2026-12-24",
+  "ts_sorted_same_as_list": true,
+  "n_messages": 65,
+  "n_changed_refs_full_vs_inc": 6,
+  "changed_msgs": [
+   {
+    "id": "m01",
+    "ts": "2026-12-22T09:10:00+01:00",
+    "n_seeded_inc": 0,
+    "full": {
+     "threads": [
+      "T1"
+     ],
+     "milestones": [
+      "m15"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T1"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m15",
+      "title": "kør E nu",
+      "thread": "T1",
+      "dedup": false,
+      "selected": true,
+      "score": 0.3174,
+      "sem": 0.5,
+      "rec": 0.6364,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "m15",
+     "thr-0e1179a4e358"
+    ],
+    "refs_inc": [
+     "thr-c16e905a5fc9"
+    ],
+    "wanted": [
+     "T1"
+    ]
+   },
+   {
+    "id": "m02",
+    "ts": "2026-12-22T09:12:00+01:00",
+    "n_seeded_inc": 1,
+    "full": {
+     "threads": [
+      "T1",
+      "T8",
+      "T9"
+     ],
+     "milestones": [
+      "m01",
+      "m21"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T1",
+      "T8"
+     ],
+     "milestones": [
+      "m01"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m21",
+      "title": "vent med deploy til efter pilot",
+      "thread": "T9",
+      "dedup": false,
+      "selected": true,
+      "score": 0.2883,
+      "sem": 0.4,
+      "rec": 0.9091,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "thr-0e1179a4e358",
+     "thr-6ce986608a52",
+     "m21",
+     "m01"
+    ],
+    "refs_inc": [
+     "thr-1cfa7f213a3c",
+     "thr-efb8fa0e9047",
+     "m01"
+    ],
+    "wanted": [
+     "T1"
+    ]
+   },
+   {
+    "id": "m06",
+    "ts": "2026-12-22T09:42:00+01:00",
+    "n_seeded_inc": 5,
+    "full": {
+     "threads": [
+      "T1",
+      "T2",
+      "T7"
+     ],
+     "milestones": [
+      "m07"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T1",
+      "T2",
+      "T7"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m07",
+      "title": "god gap-matrix. fortsæt med designet",
+      "thread": "T2",
+      "dedup": false,
+      "selected": true,
+      "score": 0.2491,
+      "sem": 0.4,
+      "rec": 0.2727,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "thr-8913824b79da",
+     "thr-feffcb8c9db7",
+     "m07",
+     "thr-0e1179a4e358"
+    ],
+    "refs_inc": [
+     "thr-f889495713bb",
+     "thr-54b7aa69dce4",
+     "thr-627746fc5fd0"
+    ],
+    "wanted": [
+     "T1",
+     "T2"
+    ]
+   },
+   {
+    "id": "m09",
+    "ts": "2026-12-22T10:05:00+01:00",
+    "n_seeded_inc": 8,
+    "full": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4"
+     ],
+     "milestones": [
+      "m11"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m11",
+      "title": "Opus: chat_sessions.owner_user_id er migreret for 193 …",
+      "thread": "T4",
+      "dedup": false,
+      "selected": true,
+      "score": 0.2603,
+      "sem": 0.4,
+      "rec": 0.4545,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "thr-5676e7d5c137",
+     "thr-0e1179a4e358",
+     "thr-57d4f38976bf",
+     "m11"
+    ],
+    "refs_inc": [
+     "thr-e5a725346e14",
+     "thr-6703b8961e55",
+     "thr-ac614c0cfcd4"
+    ],
+    "wanted": [
+     "T3"
+    ]
+   },
+   {
+    "id": "m10",
+    "ts": "2026-12-22T10:06:00+01:00",
+    "n_seeded_inc": 9,
+    "full": {
+     "threads": [
+      "T3",
+      "T6",
+      "T9"
+     ],
+     "milestones": [
+      "m17"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T3",
+      "T6",
+      "T9"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m17",
+      "title": "husk: ingen deploy i vinduet",
+      "thread": "T3",
+      "dedup": false,
+      "selected": true,
+      "score": 0.5282,
+      "sem": 1.0,
+      "rec": 0.7273,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "thr-5676e7d5c137",
+     "m17",
+     "thr-3a7a1bfacbcc",
+     "thr-a5c04dcf6ea3"
+    ],
+    "refs_inc": [
+     "thr-294645fd582f",
+     "thr-a9669c2df251",
+     "thr-0f3fd8477d0a"
+    ],
+    "wanted": [
+     "T3"
+    ]
+   },
+   {
+    "id": "m12",
+    "ts": "2026-12-22T10:22:00+01:00",
+    "n_seeded_inc": 11,
+    "full": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4",
+      "T5"
+     ],
+     "milestones": [
+      "m17"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4",
+      "T5"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "extra_milestones_in_full": [
+     {
+      "kind": "samtalespor",
+      "ref": "m17",
+      "title": "husk: ingen deploy i vinduet",
+      "thread": "T3",
+      "dedup": false,
+      "selected": true,
+      "score": 0.2771,
+      "sem": 0.4,
+      "rec": 0.7273,
+      "prov": 1.0
+     }
+    ],
+    "refs_full": [
+     "thr-57d4f38976bf",
+     "thr-5676e7d5c137",
+     "thr-12598e18f647",
+     "m17",
+     "thr-0e1179a4e358"
+    ],
+    "refs_inc": [
+     "thr-f0f2e2e77207",
+     "thr-508933bf8c26",
+     "thr-0bd07e3efb14",
+     "thr-827b93ca06e8"
+    ],
+    "wanted": [
+     "T4"
+    ]
+   }
+  ],
+  "n_changed_refs_inc_vs_inc_tsf": 10,
+  "changed_tsf": [
+   {
+    "id": "m02",
+    "ts": "2026-12-22T09:12:00+01:00",
+    "inc": {
+     "threads": [
+      "T1",
+      "T8"
+     ],
+     "milestones": [
+      "m01"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T1"
+     ],
+     "milestones": [
+      "m01"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    }
+   },
+   {
+    "id": "m06",
+    "ts": "2026-12-22T09:42:00+01:00",
+    "inc": {
+     "threads": [
+      "T1",
+      "T2",
+      "T7"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T1",
+      "T2"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m08",
+    "ts": "2026-12-22T09:52:00+01:00",
+    "inc": {
+     "threads": [
+      "T2",
+      "T4"
+     ],
+     "milestones": [
+      "m07"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T2"
+     ],
+     "milestones": [
+      "m07"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    }
+   },
+   {
+    "id": "m09",
+    "ts": "2026-12-22T10:05:00+01:00",
+    "inc": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T1",
+      "T3"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m10",
+    "ts": "2026-12-22T10:06:00+01:00",
+    "inc": {
+     "threads": [
+      "T3",
+      "T6",
+      "T9"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T3"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m12",
+    "ts": "2026-12-22T10:22:00+01:00",
+    "inc": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4",
+      "T5"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T1",
+      "T3",
+      "T4"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m16",
+    "ts": "2026-12-22T11:12:00+01:00",
+    "inc": {
+     "threads": [
+      "T1",
+      "T9"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T1"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m17",
+    "ts": "2026-12-22T11:30:00+01:00",
+    "inc": {
+     "threads": [
+      "T3",
+      "T9"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T3"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   },
+   {
+    "id": "m24",
+    "ts": "2026-12-22T12:22:00+01:00",
+    "inc": {
+     "threads": [
+      "T4",
+      "T5",
+      "T6"
+     ],
+     "milestones": [
+      "m11",
+      "m23"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T4",
+      "T5"
+     ],
+     "milestones": [
+      "m11",
+      "m23"
+     ],
+     "kinds": [
+      "runtime-tråd",
+      "samtalespor"
+     ]
+    }
+   },
+   {
+    "id": "m30",
+    "ts": "2026-12-22T13:22:00+01:00",
+    "inc": {
+     "threads": [
+      "T2",
+      "T7"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    },
+    "inc_tsf": {
+     "threads": [
+      "T2"
+     ],
+     "milestones": [],
+     "kinds": [
+      "runtime-tråd"
+     ]
+    }
+   }
+  ]
+ },
+ "availability_long": {
+  "corpus": "contextual-resolution-longitudinal-2026-12-24",
+  "earliest_corpus_ts": "2026-12-22T09:10:00+01:00",
+  "runtime_thread_created_at": [
+   "2026-12-26T19:31:08.549650+00:00",
+   "2026-12-26T19:31:08.549879+00:00",
+   "2026-12-26T19:31:08.550130+00:00",
+   "2026-12-26T19:31:08.550386+00:00",
+   "2026-12-26T19:31:08.550651+00:00",
+   "2026-12-26T19:31:08.550922+00:00",
+   "2026-12-26T19:31:08.551207+00:00",
+   "2026-12-26T19:31:08.551494+00:00",
+   "2026-12-26T19:31:08.551789+00:00"
+  ],
+  "runtime_threads_before_earliest_corpus_ts": 0,
+  "runtime_thread_temporal_order": "unknown (created_at er seed-tid, ikke trådens start)",
+  "facit_thread_starts": [
+   {
+    "corpus_thread_id": "T1",
+    "facit_start_msg": "m01",
+    "facit_start_ts": "2026-12-22T09:10:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T2",
+    "facit_start_msg": "m05",
+    "facit_start_ts": "2026-12-22T09:40:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T3",
+    "facit_start_msg": "m09",
+    "facit_start_ts": "2026-12-22T10:05:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T4",
+    "facit_start_msg": "m11",
+    "facit_start_ts": "2026-12-22T10:20:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T5",
+    "facit_start_msg": "m23",
+    "facit_start_ts": "2026-12-22T12:20:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T6",
+    "facit_start_msg": "m25",
+    "facit_start_ts": "2026-12-22T12:40:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T7",
+    "facit_start_msg": "m31",
+    "facit_start_ts": "2026-12-22T14:00:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T8",
+    "facit_start_msg": "m03",
+    "facit_start_ts": "2026-12-22T09:20:00+01:00"
+   },
+   {
+    "corpus_thread_id": "T9",
+    "facit_start_msg": "m19",
+    "facit_start_ts": "2026-12-22T11:45:00+01:00"
+   }
+  ],
+  "runtime_turns_in_session": 32,
+  "milestones_returned_tillad_llm_false": 12,
+  "milestone_anchors": [
+   "m01",
+   "m03",
+   "m05",
+   "m07",
+   "m09",
+   "m11",
+   "m13",
+   "m15",
+   "m17",
+   "m19",
+   "m21",
+   "m23"
+  ],
+  "max_milestones_konstant": 12,
+  "per_turn_max_konstant": 6
+ },
+ "hold_trace": {
+  "corpus": "contextual-resolution-holdout-2026-12-25",
+  "ids_in_list_order": [
+   "h01",
+   "h02",
+   "h03",
+   "h04",
+   "h05",
+   "h06",
+   "h07",
+   "h08",
+   "h09",
+   "h10",
+   "h11",
+   "h12",
+   "h13",
+   "h14",
+   "h15",
+   "h16",
+   "h17",
+   "h18",
+   "h19",
+   "h20",
+   "h21",
+   "h22",
+   "h23",
+   "h24",
+   "h25",
+   "h26",
+   "h27",
+   "h28",
+   "h29",
+   "h30",
+   "h31",
+   "h32",
+   "h33",
+   "h34",
+   "h35",
+   "h36",
+   "h37",
+   "h38",
+   "h39",
+   "h40",
+   "h41",
+   "h42",
+   "h43",
+   "h44"
+  ],
+  "ids_in_ts_order": [
+   "h01",
+   "h02",
+   "h03",
+   "h37",
+   "h38",
+   "h39",
+   "h04",
+   "h40",
+   "h41",
+   "h42",
+   "h05",
+   "h43",
+   "h44",
+   "h06",
+   "h07",
+   "h08",
+   "h09",
+   "h10",
+   "h11",
+   "h12",
+   "h13",
+   "h14",
+   "h15",
+   "h16",
+   "h17",
+   "h18",
+   "h19",
+   "h20",
+   "h21",
+   "h22",
+   "h23",
+   "h24",
+   "h25",
+   "h26",
+   "h27",
+   "h28",
+   "h29",
+   "h30",
+   "h31",
+   "h32",
+   "h33",
+   "h34",
+   "h35",
+   "h36"
+  ],
+  "ts_anomalies_in_id_order": [
+   {
+    "prev": "h36",
+    "prev_ts": "2026-12-25T19:12:00+01:00",
+    "next": "h37",
+    "next_ts": "2026-12-25T10:05:00+01:00"
+   }
+  ],
+  "baseline_full_cmid": {
+   "hit": 34,
+   "tp": 36,
+   "fp": 4,
+   "fn": 1,
+   "P": 0.9,
+   "R": 0.973,
+   "F1": 0.9351
+  },
+  "d_inc_cmid": {
+   "hit": 32,
+   "tp": 33,
+   "fp": 11,
+   "fn": 4,
+   "P": 0.75,
+   "R": 0.8919,
+   "F1": 0.8148
+  },
+  "diff_count": 10,
+  "diffs": [
+   {
+    "id": "h40",
+    "base": {
+     "id": "h40",
+     "hit": true,
+     "tp": 2,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H1",
+      "H2"
+     ],
+     "wanted": [
+      "H1",
+      "H2"
+     ]
+    },
+    "d": {
+     "id": "h40",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "sel": [
+      "H2"
+     ],
+     "wanted": [
+      "H1",
+      "H2"
+     ]
+    }
+   },
+   {
+    "id": "h41",
+    "base": {
+     "id": "h41",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 1,
+     "sel": [
+      "H4",
+      "H6"
+     ],
+     "wanted": [
+      "H3",
+      "H4"
+     ]
+    },
+    "d": {
+     "id": "h41",
+     "hit": false,
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "sel": [],
+     "wanted": [
+      "H3",
+      "H4"
+     ]
+    }
+   },
+   {
+    "id": "h08",
+    "base": {
+     "id": "h08",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H3"
+     ],
+     "wanted": [
+      "H3"
+     ]
+    },
+    "d": {
+     "id": "h08",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H2",
+      "H3"
+     ],
+     "wanted": [
+      "H3"
+     ]
+    }
+   },
+   {
+    "id": "h12",
+    "base": {
+     "id": "h12",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H1"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    },
+    "d": {
+     "id": "h12",
+     "hit": false,
+     "tp": 0,
+     "fp": 1,
+     "fn": 1,
+     "sel": [
+      "H2"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    }
+   },
+   {
+    "id": "h13",
+    "base": {
+     "id": "h13",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H5"
+     ],
+     "wanted": [
+      "H5"
+     ]
+    },
+    "d": {
+     "id": "h13",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H5",
+      "H6"
+     ],
+     "wanted": [
+      "H5"
+     ]
+    }
+   },
+   {
+    "id": "h14",
+    "base": {
+     "id": "h14",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H5"
+     ],
+     "wanted": [
+      "H5"
+     ]
+    },
+    "d": {
+     "id": "h14",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H5",
+      "H6"
+     ],
+     "wanted": [
+      "H5"
+     ]
+    }
+   },
+   {
+    "id": "h16",
+    "base": {
+     "id": "h16",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H6"
+     ],
+     "wanted": [
+      "H6"
+     ]
+    },
+    "d": {
+     "id": "h16",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H4",
+      "H6"
+     ],
+     "wanted": [
+      "H6"
+     ]
+    }
+   },
+   {
+    "id": "h17",
+    "base": {
+     "id": "h17",
+     "hit": true,
+     "tp": 1,
+     "fp": 0,
+     "fn": 0,
+     "sel": [
+      "H6"
+     ],
+     "wanted": [
+      "H6"
+     ]
+    },
+    "d": {
+     "id": "h17",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H4",
+      "H6"
+     ],
+     "wanted": [
+      "H6"
+     ]
+    }
+   },
+   {
+    "id": "h18",
+    "base": {
+     "id": "h18",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H1",
+      "H6"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    },
+    "d": {
+     "id": "h18",
+     "hit": true,
+     "tp": 1,
+     "fp": 2,
+     "fn": 0,
+     "sel": [
+      "H1",
+      "H2",
+      "H6"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    }
+   },
+   {
+    "id": "h19",
+    "base": {
+     "id": "h19",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "H1",
+      "H6"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    },
+    "d": {
+     "id": "h19",
+     "hit": true,
+     "tp": 1,
+     "fp": 2,
+     "fn": 0,
+     "sel": [
+      "H1",
+      "H2",
+      "H6"
+     ],
+     "wanted": [
+      "H1"
+     ]
+    }
+   }
+  ],
+  "focus_h12_h41": {
+   "h12": {
+    "base": {
+     "id": "h12",
+     "ts": "2026-12-25T12:24:00+01:00",
+     "query": "drivhuset: status?",
+     "wanted": [
+      "H1"
+     ],
+     "refs": [
+      "h18"
+     ],
+     "abstain": false,
+     "uncertain": true,
+     "cands": [
+      {
+       "kind": "samtalespor",
+       "ref": "h18",
+       "title": "vent med indkøb til drivhuset til efter nytår",
+       "thread": "H1",
+       "dedup": false,
+       "selected": true,
+       "score": 0.3356,
+       "sem": 0.5,
+       "rec": 0.9091,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-f28e6a836188",
+       "title": "Drivhusprojektet (tomater og vanding)",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.2125,
+       "sem": 0.25,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h01",
+       "title": "start drivhusprojektet: hvad skal jeg købe først?",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h03",
+       "title": "har du set vejret i en dansk by? jeg skal ud at cykle",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.0909,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h04",
+       "title": "så skal vi planlægge Islandsrejsen i august",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.1818,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h07",
+       "title": "romanprojektet: skriv kapitel 3 i dag",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.2727,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h09",
+       "title": "hvad er klokken?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.3636,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h10",
+       "title": "cyklen: baghjulet er skævt, hvad gør jeg?",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.4545,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h12",
+       "title": "drivhuset: status?",
+       "thread": "H1",
+       "dedup": true,
+       "selected": false,
+       "score": 0.0,
+       "sem": 1.0,
+       "rec": 0.5455,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h13",
+       "title": "feriehus-leje: hvad med uge 28?",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.6364,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h15",
+       "title": "kan du anbefale en film?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.7273,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h16",
+       "title": "madplan for ugen — hvad mangler i indkøbslisten?",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.8182,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h20",
+       "title": "hvad hedder hovedstaden i Peru?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-7e6b29114d19",
+       "title": "Islandsrejsen (rute og budget)",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-4c27a37e2f31",
+       "title": "Romanprojektet (kapitel 3)",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-3b97b00c9b68",
+       "title": "Cykelreparation (baghjul og gear)",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-ebd29e86aa19",
+       "title": "Feriehus-leje (uge 28)",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-f07c9e691eeb",
+       "title": "Madplan og indkøb (ugentlig)",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      }
+     ]
+    },
+    "inc": {
+     "id": "h12",
+     "ts": "2026-12-25T12:24:00+01:00",
+     "query": "drivhuset: status?",
+     "wanted": [
+      "H1"
+     ],
+     "refs": [
+      "h40"
+     ],
+     "abstain": false,
+     "uncertain": false,
+     "cands": [
+      {
+       "kind": "samtalespor",
+       "ref": "h40",
+       "title": "drivhuset og Islandsrejsen — hvad er status på begge?",
+       "thread": "H2",
+       "dedup": false,
+       "selected": true,
+       "score": 0.518,
+       "sem": 1.0,
+       "rec": 0.6,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-f910ab3efa63",
+       "title": "Drivhusprojektet (tomater og vanding)",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.2125,
+       "sem": 0.25,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h01",
+       "title": "start drivhusprojektet: hvad skal jeg købe først?",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h03",
+       "title": "har du set vejret i en dansk by? jeg skal ud at cykle",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.1,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h04",
+       "title": "så skal vi planlægge Islandsrejsen i august",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.2,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h07",
+       "title": "romanprojektet: skriv kapitel 3 i dag",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.3,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h09",
+       "title": "hvad er klokken?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.4,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h10",
+       "title": "cyklen: baghjulet er skævt, hvad gør jeg?",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.5,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h41",
+       "title": "romanen og cyklen: hvad mangler der?",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.7,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h42",
+       "title": "feriehuset og madplanen — er de klar til uge 28?",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.8,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h43",
+       "title": "hvad er klokken i Tokyo lige nu?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.9,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h44",
+       "title": "kan du anbefale en god kaffe?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-ab26839684f2",
+       "title": "Islandsrejsen (rute og budget)",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-d94f2094185a",
+       "title": "Romanprojektet (kapitel 3)",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-b8c529477904",
+       "title": "Cykelreparation (baghjul og gear)",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-eb70d72a79dd",
+       "title": "Feriehus-leje (uge 28)",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-e3246752ffaf",
+       "title": "Madplan og indkøb (ugentlig)",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      }
+     ]
+    },
+    "inc_map": {
+     "h40": "H2",
+     "thr-f910ab3efa63": "H1",
+     "h01": "H1",
+     "h04": "H2",
+     "h07": "H3",
+     "h10": "H4",
+     "h41": "H4",
+     "h42": "H6",
+     "thr-ab26839684f2": "H2",
+     "thr-d94f2094185a": "H3",
+     "thr-b8c529477904": "H4",
+     "thr-eb70d72a79dd": "H5",
+     "thr-e3246752ffaf": "H6"
+    }
+   },
+   "h41": {
+    "base": {
+     "id": "h41",
+     "ts": "2026-12-25T10:21:00+01:00",
+     "query": "romanen og cyklen: hvad mangler der?",
+     "wanted": [
+      "H3",
+      "H4"
+     ],
+     "refs": [
+      "h16",
+      "h10"
+     ],
+     "abstain": false,
+     "uncertain": true,
+     "cands": [
+      {
+       "kind": "samtalespor",
+       "ref": "h16",
+       "title": "madplan for ugen — hvad mangler i indkøbslisten?",
+       "thread": "H6",
+       "dedup": false,
+       "selected": true,
+       "score": 0.2827,
+       "sem": 0.4,
+       "rec": 0.8182,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h10",
+       "title": "cyklen: baghjulet er skævt, hvad gør jeg?",
+       "thread": "H4",
+       "dedup": false,
+       "selected": true,
+       "score": 0.2603,
+       "sem": 0.4,
+       "rec": 0.4545,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h03",
+       "title": "har du set vejret i en dansk by? jeg skal ud at cykle",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.1407,
+       "sem": 0.2,
+       "rec": 0.0909,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h01",
+       "title": "start drivhusprojektet: hvad skal jeg købe først?",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h04",
+       "title": "så skal vi planlægge Islandsrejsen i august",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.1818,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h07",
+       "title": "romanprojektet: skriv kapitel 3 i dag",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.2727,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h09",
+       "title": "hvad er klokken?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.3636,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h12",
+       "title": "drivhuset: status?",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.5455,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h13",
+       "title": "feriehus-leje: hvad med uge 28?",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.6364,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h15",
+       "title": "kan du anbefale en film?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.7273,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h18",
+       "title": "vent med indkøb til drivhuset til efter nytår",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.9091,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h20",
+       "title": "hvad hedder hovedstaden i Peru?",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-f28e6a836188",
+       "title": "Drivhusprojektet (tomater og vanding)",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-7e6b29114d19",
+       "title": "Islandsrejsen (rute og budget)",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-4c27a37e2f31",
+       "title": "Romanprojektet (kapitel 3)",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-3b97b00c9b68",
+       "title": "Cykelreparation (baghjul og gear)",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-ebd29e86aa19",
+       "title": "Feriehus-leje (uge 28)",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-f07c9e691eeb",
+       "title": "Madplan og indkøb (ugentlig)",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      }
+     ]
+    },
+    "inc": {
+     "id": "h41",
+     "ts": "2026-12-25T10:21:00+01:00",
+     "query": "romanen og cyklen: hvad mangler der?",
+     "wanted": [
+      "H3",
+      "H4"
+     ],
+     "refs": [],
+     "abstain": true,
+     "uncertain": false,
+     "cands": [
+      {
+       "kind": "samtalespor",
+       "ref": "h03",
+       "title": "har du set vejret i en dansk by? jeg skal ud at cykle",
+       "thread": null,
+       "dedup": false,
+       "selected": false,
+       "score": 0.1515,
+       "sem": 0.2,
+       "rec": 0.3333,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h01",
+       "title": "start drivhusprojektet: hvad skal jeg købe først?",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h04",
+       "title": "så skal vi planlægge Islandsrejsen i august",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 0.6667,
+       "prov": 1.0
+      },
+      {
+       "kind": "samtalespor",
+       "ref": "h40",
+       "title": "drivhuset og Islandsrejsen — hvad er status på begge?",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-8319626e3d0b",
+       "title": "Drivhusprojektet (tomater og vanding)",
+       "thread": "H1",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-d3fda0d8f863",
+       "title": "Islandsrejsen (rute og budget)",
+       "thread": "H2",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-d4741aae79c8",
+       "title": "Romanprojektet (kapitel 3)",
+       "thread": "H3",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-4320b8180e31",
+       "title": "Cykelreparation (baghjul og gear)",
+       "thread": "H4",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-07253a801b40",
+       "title": "Feriehus-leje (uge 28)",
+       "thread": "H5",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      },
+      {
+       "kind": "runtime-tråd",
+       "ref": "thr-70950a926276",
+       "title": "Madplan og indkøb (ugentlig)",
+       "thread": "H6",
+       "dedup": false,
+       "selected": false,
+       "score": 0.0,
+       "sem": 0.0,
+       "rec": 1.0,
+       "prov": 1.0
+      }
+     ]
+    },
+    "inc_map": {
+     "h01": "H1",
+     "h04": "H2",
+     "h40": "H2",
+     "thr-8319626e3d0b": "H1",
+     "thr-d3fda0d8f863": "H2",
+     "thr-d4741aae79c8": "H3",
+     "thr-4320b8180e31": "H4",
+     "thr-07253a801b40": "H5",
+     "thr-70950a926276": "H6"
+    }
+   }
+  }
+ },
+ "long_relations": {
+  "corpus": "contextual-resolution-longitudinal-2026-12-24",
+  "baseline_full_cmid": {
+   "hit": 59,
+   "tp": 63,
+   "fp": 49,
+   "fn": 11,
+   "P": 0.5625,
+   "R": 0.8514,
+   "F1": 0.6774
+  },
+  "d_inc_cmid": {
+   "hit": 59,
+   "tp": 63,
+   "fp": 48,
+   "fn": 11,
+   "P": 0.5676,
+   "R": 0.8514,
+   "F1": 0.6811
+  },
+  "correct_relations_changed": [],
+  "fp_or_selection_changed": [
+   {
+    "id": "m02",
+    "base": {
+     "id": "m02",
+     "hit": true,
+     "tp": 1,
+     "fp": 2,
+     "fn": 0,
+     "sel": [
+      "T1",
+      "T8",
+      "T9"
+     ],
+     "wanted": [
+      "T1"
+     ],
+     "refs": [
+      "thr-3ffa0c2018ef",
+      "thr-51c570a6bfcf",
+      "m21",
+      "m01"
+     ]
+    },
+    "d": {
+     "id": "m02",
+     "hit": true,
+     "tp": 1,
+     "fp": 1,
+     "fn": 0,
+     "sel": [
+      "T1",
+      "T8"
+     ],
+     "wanted": [
+      "T1"
+     ],
+     "refs": [
+      "thr-00bbdf52a530",
+      "thr-87b3358cefca",
+      "m01"
+     ]
+    }
+   }
+  ]
+ }
+}

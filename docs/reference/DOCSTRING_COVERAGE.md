@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12991/23355 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12997/23366 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -43,11 +43,11 @@ Generated from source. 12991/23355 functions/methods documented (55%). The list 
 | `core.util` | 12 | 13 | 92% |
 | `scripts` | 511 | 1062 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
-| `scripts.diagnostics` | 1 | 7 | 14% |
+| `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3224)
+## Undocumented public functions (3228)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -2997,6 +2997,10 @@ Generated from source. 12991/23355 functions/methods documented (55%). The list 
 - `scripts/db_split_baseline.py` :: `measure` (L18)
 - `scripts/deferred_restart.py` :: `main` (L274)
 - `scripts/diagnostics/canary_measure.py` :: `main` (L56)
+- `scripts/diagnostics/contextual_temporal_probe.py` :: `main` (L457)
+- `scripts/diagnostics/contextual_temporal_probe.py` :: `score_rows` (L175)
+- `scripts/diagnostics/contextual_temporal_probe.py` :: `seed` (L91)
+- `scripts/diagnostics/contextual_temporal_probe.py` :: `setup` (L47)
 - `scripts/diagnostics/recall_canary.py` :: `main` (L138)
 - `scripts/discord_dm_ingestion_preflight.py` :: `main` (L12)
 - `scripts/dispatcher_adoption.py` :: `main` (L83)

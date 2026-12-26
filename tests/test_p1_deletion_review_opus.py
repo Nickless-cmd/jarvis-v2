@@ -192,28 +192,32 @@ def test_undo_archive_payload_is_encrypted_with_the_owners_key_and_other_owners_
         du._decrypt_payload(payloads[0], du.encryption_key(control.uid))                                    # en anden ejers nøgle gør ikke
 
 
-def test_invariant_key_backend_failure_reports_missing_undo_copy(two_owners):
-    """Uden ejerens nøgle slettes data uden klartekstarkiv, og hvert lag rapporterer at fortrydelse ikke er mulig."""
+def test_invariant_key_backend_failure_stops_deletion_before_data_loss(two_owners):
+    """Uden ejerens nøgle STOPPER almindelig sletning FØR datatab (26/12-2026-mandatet) og arkiverer intet i klartekst."""
     from unittest import mock
     from core.services import account_data_controls as adc
+    from core.services import deletion_undo
     from core.services import keyring_store
 
     victim, control, vb, cb = two_owners
     with mock.patch.object(keyring_store, "get_user_key", side_effect=RuntimeError("syntetisk nøgle-backend nede")):
-        res = adc.delete_all(victim.uid)
-    assert _archive_rows(victim.uid) == 0 and _message_rows(victim.sid) == 0
-    assert all(r.get("undo") == {"saved": False, "reason": "key_unavailable"} for r in res["results"]), res
+        with pytest.raises(deletion_undo.DeletionStopped):
+            adc.delete_all(victim.uid)
+    assert _archive_rows(victim.uid) == 0
+    assert _message_rows(victim.sid) == 1 and _embedding_rows(vb) == 1   # intet slettet
 
 
-def test_invariant_ordinary_deletion_without_undo_copy_reports_it_honestly(two_owners):
+def test_invariant_ordinary_deletion_without_undo_copy_stops_before_data_loss(two_owners):
     from unittest import mock
     from core.services import account_data_controls as adc
+    from core.services import deletion_undo
     from core.services import keyring_store
 
     victim, control, vb, cb = two_owners
     with mock.patch.object(keyring_store, "get_user_key", side_effect=RuntimeError("syntetisk nøgle-backend nede")):
-        res = adc.delete_all(victim.uid)
-    assert any("undo" in json.dumps(r, default=str).lower() for r in res["results"]) or _message_rows(victim.sid) == 1
+        with pytest.raises(deletion_undo.DeletionStopped):
+            adc.delete_all(victim.uid)
+    assert _message_rows(victim.sid) == 1
 
 
 def test_final_deletion_removes_the_undo_archive_immediately_and_voids_the_period(two_owners):

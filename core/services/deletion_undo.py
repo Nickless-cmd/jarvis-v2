@@ -145,6 +145,46 @@ def archive(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = N
     return {"saved": True, "archive_id": archive_id}
 
 
+class DeletionStopped(RuntimeError):
+    """Almindelig sletning stoppet FØR datatab: den krævede krypterede fortrydelseskopi kunne ikke sikres.
+
+    ``reason`` er en fast kode: ``key_unavailable`` | ``read_failed`` | ``archive_failed`` |
+    ``write_failed`` | ``commit_failed``. Kalderens transaktion ruller tilbage, så intet er slettet.
+    """
+
+    def __init__(self, reason: str, *, layer: str = "", detail: str = "") -> None:
+        self.reason = str(reason or "archive_failed")
+        self.layer = str(layer or "")
+        self.detail = str(detail or "")
+        parts = [f"sletning stoppet: fortrydelseskopien kunne ikke sikres ({self.reason})"]
+        if self.layer:
+            parts.append(f"lag {self.layer}")
+        if self.detail:
+            parts.append(self.detail)
+        super().__init__(" — ".join(parts))
+
+
+def archive_or_stop(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = None,
+                    files: dict[str, str] | None = None, key: bytes | None = None) -> dict[str, Any]:
+    """Arkivér i kalderens transaktion — eller STOP før datatab.
+
+    Returnerer ``{"saved": True, ...}`` eller ``{"saved": False, "reason": "no_content"}`` (indholdet er
+    VERIFICERET tomt). Kaster ``DeletionStopped`` ved manglende nøgle eller arkiveringsfejl; kalderens
+    transaktion ruller tilbage, så intet er slettet. Aldrig klartekst-fallback og aldrig videre uden kopi.
+    """
+    try:
+        undo = archive(conn, user_id, layer, tables=tables, files=files, key=key)
+    except Exception as exc:
+        raise DeletionStopped("archive_failed", layer=layer,
+                              detail=f"{type(exc).__name__}: {exc}") from exc
+    if undo.get("saved"):
+        return undo
+    reason = str(undo.get("reason") or "archive_failed")
+    if reason == "no_content":
+        return undo
+    raise DeletionStopped(reason, layer=layer)
+
+
 def _has_table(conn) -> bool:
     return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (_TABLE,)).fetchone())
 

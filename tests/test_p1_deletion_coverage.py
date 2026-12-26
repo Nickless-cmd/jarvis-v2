@@ -817,17 +817,18 @@ def test_encryption_key_failure_returns_none_instead_of_raising(monkeypatch):
     assert deletion_undo.encryption_key("u-1") is None
 
 
-def test_undo_key_failure_is_reported_and_never_archives_plaintext(world, monkeypatch):
-    """P1: uden nøgle arkiveres INTET — og sletningen siger det højt i stedet for at se fortrydelig ud."""
+def test_undo_key_failure_stops_deletion_before_data_loss(world, monkeypatch):
+    """P1 (26/12-2026, Bjørn/GPT-mandat): uden nøgle arkiveres INTET — og sletningen STOPPER før datatab."""
     from core.services import account_data_controls as adc
     from core.services import deletion_undo
 
+    before = physical(world.a)
     monkeypatch.setattr(deletion_undo, "encryption_key", lambda uid: None)
-    res = adc.delete_all(world.a["uid"])
-    for layer in res["results"]:
-        assert layer["undo"] == {"saved": False, "reason": "key_unavailable"}, layer
+    with pytest.raises(deletion_undo.DeletionStopped) as exc:
+        adc.delete_all(world.a["uid"])
+    assert exc.value.reason == "key_unavailable"
     assert _archive_rows() == []                      # intet klartekst-læk
-    assert physical(world.a)["chat_messages"] == 0    # sletningen er gennemført (GDPR-retten blokeres ikke)
+    assert physical(world.a) == before                # intet slettet — hverken base eller afledt
 
 
 def test_restore_without_key_reports_key_unavailable_and_leaves_archive_intact(world, monkeypatch):

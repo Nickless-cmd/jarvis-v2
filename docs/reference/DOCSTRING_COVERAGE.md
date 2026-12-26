@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12941/23239 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12943/23241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12941/23239 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8843 | 15962 | 55% |
+| `core.services` | 8845 | 15964 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1582,10 +1582,10 @@ Generated from source. 12941/23239 functions/methods documented (55%). The list 
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L24)
-- `core/services/inbox_source_adapters.py` :: `legacy_closure_assessor` (L40)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L29)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L45)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L28)
+- `core/services/inbox_source_adapters.py` :: `legacy_closure_assessor` (L44)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L33)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L49)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)
 - `core/services/inbox_vist.py` :: `ryd_til_test` (L106)
@@ -1809,12 +1809,12 @@ Generated from source. 12941/23239 functions/methods documented (55%). The list 
 - `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L69)
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
 - `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L92)
-- `core/services/nexus_inbox_adapter.py` :: `capture_outbound_origin` (L41)
-- `core/services/nexus_inbox_adapter.py` :: `resolve_authority` (L97)
-- `core/services/nexus_inbox_adapter.py` :: `source_event` (L132)
-- `core/services/nexus_inbox_adapter.py` :: `submit` (L119)
-- `core/services/nexus_inbox_adapter.py` :: `verified_routing` (L31)
-- `core/services/nexus_inbox_adapter.py` :: `wake_gate` (L102)
+- `core/services/nexus_inbox_adapter.py` :: `capture_outbound_origin` (L62)
+- `core/services/nexus_inbox_adapter.py` :: `resolve_authority` (L118)
+- `core/services/nexus_inbox_adapter.py` :: `source_event` (L153)
+- `core/services/nexus_inbox_adapter.py` :: `submit` (L140)
+- `core/services/nexus_inbox_adapter.py` :: `verified_routing` (L52)
+- `core/services/nexus_inbox_adapter.py` :: `wake_gate` (L123)
 - `core/services/nexus_inbox_changes.py` :: `read_changes` (L44)
 - `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
 - `core/services/nexus_ops_brain.py` :: `brain_read` (L438)

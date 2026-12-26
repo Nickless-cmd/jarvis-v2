@@ -18,7 +18,11 @@ BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
 
 # Historical, unbound rows can expose source evidence for review. These hooks
 # cannot authorize a closure or create active execution authority.
-LEGACY_CLOSURE = {'vaekning': 'core.services.agent_wake_inbox_adapter'}
+LEGACY_CLOSURE = {
+    'vaekning': 'core.services.agent_wake_inbox_adapter',
+    'nexus': 'core.services.nexus_inbox_adapter',
+    'digest': 'core.services.autonomous_run_digest',
+}
 
 
 def adapter(kind):

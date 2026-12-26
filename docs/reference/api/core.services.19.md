@@ -339,11 +339,11 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L24) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L29) |
-| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L34) |
-| function | `legacy_closure_assessor` | `(kildetype)` | — | [src](../../../core/services/inbox_source_adapters.py#L40) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L45) |
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L28) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L33) |
+| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L38) |
+| function | `legacy_closure_assessor` | `(kildetype)` | — | [src](../../../core/services/inbox_source_adapters.py#L44) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L49) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._

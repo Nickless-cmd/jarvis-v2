@@ -6,6 +6,27 @@ from dataclasses import asdict, replace
 from core.services import inbox_binding as binding
 
 
+def assess_legacy_closure(conn, row, identity):
+    """Keep old Nexus rows visible until their separate stores can be fenced.
+
+    SQLite delivery/view fields cannot attest to message treatment. Reading the
+    JSON message and response gate here would mix three unsynchronized snapshots.
+    """
+    message_id = str(row.get('kilde_id') or '')
+    if not message_id.startswith('nxm_') or len(message_id) <= len('nxm_'):
+        return {'disposition': 'review', 'reason_code': 'nexus_message_identity_unverified',
+                'obligations': ['identify_message', 'treatment', 'reply_or_followup'],
+                'remaining_work': 'Resolve the exact Nexus message and owner'}
+    return {'disposition': 'review', 'source_kind': 'nexus_legacy',
+            'source_id': message_id, 'occurrence_id': message_id,
+            'reason_code': 'nexus_cross_store_snapshot_required',
+            'obligations': ['message_delivery', 'read', 'treatment', 'reply_or_followup'],
+            'evidence_refs': [f'nexus_messages:{message_id}',
+                              f'nexus_response_gate:{message_id}'],
+            'remaining_work': 'Fence the exact message, response gate, owner and home '
+                              'before evaluating treatment'}
+
+
 def _routing_record(record):
     fields = {key: record.get(key) for key in (
         'recipient_principal', 'reply_to', 'task_id', 'run_id', 'assignment_id',

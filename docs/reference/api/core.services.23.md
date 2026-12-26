@@ -355,15 +355,16 @@ _Message-specific Nexus reply origins, backed by authenticated local task work._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_routing_record` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L9) |
-| function | `stamp_routing` | `(record)` | Use the existing signing implementation for this immutable routing proof. | [src](../../../core/services/nexus_inbox_adapter.py#L19) |
-| function | `verified_routing` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L31) |
-| function | `capture_outbound_origin` | `(fields)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L41) |
-| function | `_resolve` | `(data, source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L62) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L97) |
-| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L102) |
-| function | `submit` | `(record, *, owner)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L119) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L132) |
+| function | `assess_legacy_closure` | `(conn, row, identity)` | Keep old Nexus rows visible until their separate stores can be fenced. | [src](../../../core/services/nexus_inbox_adapter.py#L9) |
+| function | `_routing_record` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L30) |
+| function | `stamp_routing` | `(record)` | Use the existing signing implementation for this immutable routing proof. | [src](../../../core/services/nexus_inbox_adapter.py#L40) |
+| function | `verified_routing` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L52) |
+| function | `capture_outbound_origin` | `(fields)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L62) |
+| function | `_resolve` | `(data, source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L83) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L118) |
+| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L123) |
+| function | `submit` | `(record, *, owner)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L140) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L153) |
 
 ## `core/services/nexus_inbox_changes.py`
 _Bounded read-only hints from durable events, authorized by current inbox ACLs._

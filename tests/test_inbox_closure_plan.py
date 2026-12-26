@@ -134,7 +134,7 @@ def test_full_inventory_keeps_unknown_and_legacy_rows_visible():
     assert {row["row_id"] for row in snapshot["rows"]} == {1, 2, 3}
     assert snapshot["dispositions"] == {"eligible": 1, "review": 2}
     assert all(row["target_status"] is None for row in snapshot["rows"][1:])
-    assert snapshot["rows"][1]["reason_code"] == "unknown_source_kind"
+    assert snapshot["rows"][1]["reason_code"] == "digest_run_identity_unverified"
     assert snapshot["transition_authorized"] is False
     assert snapshot["criterion_8"]["status"] == "unavailable"
     conn.close()

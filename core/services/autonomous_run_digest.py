@@ -163,6 +163,23 @@ def byg_referat(
     return "\n".join(linjer)
 
 
+def assess_legacy_closure(conn, row, identity):
+    """Identify a historical digest without treating display or expiry as ACK."""
+    source_id = str(row.get('kilde_id') or '')
+    run_id = str(row.get('oprettende_run_id') or '')
+    if not run_id or source_id != f'referat-{run_id}':
+        return {'disposition': 'review', 'reason_code': 'digest_run_identity_unverified',
+                'obligations': ['identify_run', 'owner_review'],
+                'remaining_work': 'Verify the exact producing run and owner'}
+    return {'disposition': 'review', 'source_kind': 'digest_legacy',
+            'source_id': run_id, 'occurrence_id': source_id,
+            'reason_code': 'digest_treatment_policy_required',
+            'obligations': ['owner_review'],
+            'evidence_refs': [f'visible_runs:{run_id}'],
+            'remaining_work': 'Choose a retention and owner-review rule; '
+                              'display, delivery and expiry are not treatment'}
+
+
 def post_referat(
     *,
     run_id: str,

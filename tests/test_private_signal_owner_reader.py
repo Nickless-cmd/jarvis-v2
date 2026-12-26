@@ -201,3 +201,14 @@ def test_full_first_prompt_keeps_only_proven_private_signals(isolated_runtime):
         assert other[4] not in assembly.text
         assert current[5] not in assembly.text
         assert other[5] not in assembly.text
+
+    token = set_context(workspace_name=owners[0][1], user_id="", role="member")
+    try:
+        unknown = build_visible_chat_prompt_assembly(
+            provider="deepseek", model="deepseek-v4-flash",
+            user_message="hej", session_id=None,
+        )
+    finally:
+        reset_context(token)
+    for owner in owners:
+        assert all(marker not in unknown.text for marker in owner[3:])

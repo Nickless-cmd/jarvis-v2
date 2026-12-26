@@ -1,10 +1,12 @@
-const listeners = new Set<() => void>()
+interface RejectedSession { apiBaseUrl: string; authToken: string | null }
 
-export function onUnauthorized(listener: () => void): () => void {
+const listeners = new Set<(session: RejectedSession) => void>()
+
+export function onUnauthorized(listener: (session: RejectedSession) => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
-export function reportUnauthorized(): void {
-  for (const listener of listeners) listener()
+export function reportUnauthorized(session: RejectedSession): void {
+  for (const listener of listeners) listener(session)
 }

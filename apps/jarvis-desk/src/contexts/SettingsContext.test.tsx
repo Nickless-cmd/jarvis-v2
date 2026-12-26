@@ -95,9 +95,33 @@ describe('SettingsContext', () => {
     const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
     const { result } = renderHook(() => useSettings(), { wrapper })
     await waitFor(() => expect(result.current.auth?.role).toBe('owner'))
-    act(() => reportUnauthorized())
+    const pastes = getLocalPasteStore(`${apiBaseUrl}|u1`, true)
+    const saved = await pastes.put('private paste')
+    expect(saved.durable).toBe(true)
+    act(() => reportUnauthorized({ apiBaseUrl, authToken: 'test-token' }))
     await waitFor(() => expect(result.current.isConfigured).toBe(false))
     expect(readBrowserConfig().authToken).toBeNull()
+    await waitFor(async () => expect(await getLocalPasteStore(`${apiBaseUrl}|u1`, true).get(saved.paste.localId)).toBeNull())
+  })
+
+  it('keeps a newer PWA login when an old request reports 401', async () => {
+    const apiBaseUrl = new URL('/', window.location.origin).toString()
+    writeBrowserConfig({ apiBaseUrl, authToken: 'old-token' })
+    const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
+    const { result } = renderHook(() => useSettings(), { wrapper })
+    await waitFor(() => expect(result.current.authStatus).toBe('ready'))
+    await act(async () => { await result.current.update({ authToken: 'new-token' }) })
+    await waitFor(() => expect(result.current.authStatus).toBe('ready'))
+    const pastes = getLocalPasteStore(`${apiBaseUrl}|u1`, true)
+    const saved = await pastes.put('new session paste')
+    expect(saved.durable).toBe(true)
+    act(() => reportUnauthorized({ apiBaseUrl, authToken: 'old-token' }))
+    expect(result.current.settings?.authToken).toBe('new-token')
+    expect(readBrowserConfig().authToken).toBe('new-token')
+    expect(await pastes.get(saved.paste.localId)).not.toBeNull()
+    act(() => reportUnauthorized({ apiBaseUrl, authToken: 'new-token' }))
+    await waitFor(() => expect(result.current.isConfigured).toBe(false))
+    await waitFor(async () => expect(await getLocalPasteStore(`${apiBaseUrl}|u1`, true).get(saved.paste.localId)).toBeNull())
   })
 
   it('keeps browser login when whoami is unreachable', async () => {
@@ -184,6 +208,92 @@ describe('SettingsContext', () => {
       await act(async () => { await result.current.update({ defaultModel: 'anden-model' }) })
       await new Promise((r) => setTimeout(r, 50))
       expect(await getLocalPasteStore('http://t|u1', true).list()).toHaveLength(1)
+    })
+  })
+
+  describe('Electron login recovery', () => {
+    const apiBaseUrl = 'https://api.srvlab.dk'
+    const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
+
+    function nativeConfig(token = 'old-token') {
+      let stored = { apiBaseUrl, authToken: token as string | null, appId: 'installation-1' }
+      const get = vi.fn(async () => ({ ...stored }))
+      const set = vi.fn(async (cfg: { apiBaseUrl: string; authToken: string | null }) => {
+        stored = { ...stored, ...cfg }
+        return true
+      })
+      const clearRejectedAuth = vi.fn(async (rejected: { apiBaseUrl: string; authToken: string }) => {
+        if (stored.apiBaseUrl !== rejected.apiBaseUrl || stored.authToken !== rejected.authToken) return false
+        stored = { ...stored, authToken: null }
+        return true
+      })
+      vi.stubGlobal('jarvisDesk', { config: { get, set, clearRejectedAuth } })
+      return { get, set, clearRejectedAuth, stored: () => stored }
+    }
+
+    it('recovers from current whoami 401, relogs in and survives restart', async () => {
+      const native = nativeConfig()
+      vi.mocked(whoami).mockImplementation(async (cfg) => {
+        if (cfg.authToken === 'old-token') throw new StreamError('auth', 'HTTP 401', { statusCode: 401 })
+        return { user_id: 'u1', display_name: 'Bjørn', role: 'owner' }
+      })
+      const abort = vi.fn()
+      registerLiveSubscription(abort)
+      const first = renderHook(() => useSettings(), { wrapper })
+      await waitFor(() => expect(first.result.current.authStatus).toBe('idle'))
+      expect(first.result.current.isConfigured).toBe(false)
+      expect(first.result.current.auth).toBeNull()
+      expect(abort).toHaveBeenCalledTimes(1)
+      expect(native.clearRejectedAuth).toHaveBeenCalledWith({ apiBaseUrl, authToken: 'old-token' })
+      await waitFor(() => expect(native.stored().authToken).toBeNull())
+      expect(native.stored().appId).toBe('installation-1')
+      first.unmount()
+
+      const restarted = renderHook(() => useSettings(), { wrapper })
+      await waitFor(() => expect(restarted.result.current.settings?.authToken).toBeNull())
+      await act(async () => {
+        await restarted.result.current.update({ apiBaseUrl, authToken: 'new-token' })
+      })
+      await waitFor(() => expect(restarted.result.current.auth?.role).toBe('owner'))
+      expect(restarted.result.current.authStatus).toBe('ready')
+      expect(native.stored().authToken).toBe('new-token')
+      expect(native.stored().appId).toBe('installation-1')
+      restarted.unmount()
+      vi.unstubAllGlobals()
+    })
+
+    it('ignores a late 401 from the previous token after a new login', async () => {
+      const native = nativeConfig()
+      let rejectOld: ((error: Error) => void) | undefined
+      vi.mocked(whoami).mockImplementation((cfg) => cfg.authToken === 'old-token'
+        ? new Promise((_, reject) => { rejectOld = reject })
+        : Promise.resolve({ user_id: 'u2', display_name: 'Ny', role: 'member' }))
+      const session = renderHook(() => useSettings(), { wrapper })
+      await waitFor(() => expect(rejectOld).toBeDefined())
+      await act(async () => { await session.result.current.update({ authToken: 'new-token' }) })
+      await waitFor(() => expect(session.result.current.auth?.user_id).toBe('u2'))
+      await act(async () => { rejectOld!(new StreamError('auth', 'HTTP 401', { statusCode: 401 })) })
+      expect(session.result.current.settings?.authToken).toBe('new-token')
+      expect(native.stored().authToken).toBe('new-token')
+      expect(native.clearRejectedAuth).not.toHaveBeenCalled()
+      session.unmount()
+      vi.unstubAllGlobals()
+    })
+
+    it.each([
+      new StreamError('network', 'offline'),
+      new StreamError('network', 'timeout'),
+      new StreamError('server', 'HTTP 500', { statusCode: 500 }),
+    ])('keeps native credentials on %s', async (error) => {
+      const native = nativeConfig()
+      vi.mocked(whoami).mockRejectedValue(error)
+      const session = renderHook(() => useSettings(), { wrapper })
+      await waitFor(() => expect(session.result.current.authStatus).toBe('offline'))
+      expect(session.result.current.isConfigured).toBe(true)
+      expect(native.stored().authToken).toBe('old-token')
+      expect(native.clearRejectedAuth).not.toHaveBeenCalled()
+      session.unmount()
+      vi.unstubAllGlobals()
     })
   })
 })

@@ -26,6 +26,7 @@ export interface JarvisDeskBridge {
   config: {
     get: () => Promise<{ apiBaseUrl: string; authToken: string | null; appId?: string; channelPlugins?: ChannelPluginConfig[] }>
     set: (cfg: { apiBaseUrl?: string; authToken?: string | null; channelPlugins?: ChannelPluginConfig[] }) => Promise<boolean>
+    clearRejectedAuth: (cfg: { apiBaseUrl: string; authToken: string }) => Promise<boolean>
   }
   /** Jarvis' egen browser i panelet. Rendereren melder sit rektangel; main
    *  ejer visningen. Se electron/jarvisBrowser.ts. */
@@ -183,6 +184,7 @@ const bridge: JarvisDeskBridge = {
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),
+    clearRejectedAuth: (cfg) => ipcRenderer.invoke('config:clearRejectedAuth', cfg),
   },
   browser: {
     saetRect: (r) => ipcRenderer.invoke('browser:rect', r),

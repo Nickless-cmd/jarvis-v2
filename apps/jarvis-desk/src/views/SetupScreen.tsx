@@ -19,7 +19,7 @@ function openBrowser(url: string): void {
 /** Første-gangs login: Google ELLER token (§12). Google-login henter Jarvis-
  *  tokenet automatisk fra serveren for en forud-oprettet konto. Server-URL er
  *  hardcoded — kun login-metode vælges her. */
-export function SetupScreen({ onSave }: { onSave: (cfg: { apiBaseUrl: string; authToken: string }) => void }) {
+export function SetupScreen({ onSave, appId }: { onSave: (cfg: { apiBaseUrl: string; authToken: string }) => void; appId?: string }) {
   const [token, setToken] = useState('')
   const [googleBusy, setGoogleBusy] = useState(false)
   const [googleMsg, setGoogleMsg] = useState('')
@@ -35,7 +35,7 @@ export function SetupScreen({ onSave }: { onSave: (cfg: { apiBaseUrl: string; au
     if (popup) popup.opener = null
     try {
       const base = apiUrl()
-      const start = await googleLoginStart(base)
+      const start = await googleLoginStart(base, appId)
       if (!start.authorize_url || !start.nonce) {
         popup?.close()
         setGoogleMsg('Google-login er ikke konfigureret på serveren.'); setGoogleBusy(false); return

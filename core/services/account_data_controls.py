@@ -380,7 +380,7 @@ def delete_brain(user_id: str) -> dict[str, Any]:
                 "DELETE FROM private_brain_records WHERE user_id IS NULL OR user_id = ''")
         conn.commit()
     return {"layer": "brain", "deleted": int(cur.rowcount or 0), "failed": 0, "derived": derived,
-            "undo": undo}
+            "undo": undo, "unattributed_residue": unattributed_residue()}
 
 
 def reset_identity(user_id: str) -> dict[str, Any]:
@@ -443,6 +443,26 @@ def reset_identity(user_id: str) -> dict[str, Any]:
     return out
 
 
+# P1 (26/12-2026, GPT/Codex-kontrakt): rester som ikke kan knyttes til en ejer.
+# Rapporten er en FAST liste over de kendte lag — aldrig betinget af DB-indhold:
+# en anden ejers aktivitet må ikke ændre svarets kategorier, og ingen globale
+# antal lækker ind i brugerens svar (operatør-audit kan måle dem under ACL).
+_UNATTRIBUTED_RESIDUE_LAYERS = (
+    "private_retained_memory_records",
+    "memory_write_queue",
+    "memory_entities",
+)
+
+
+def unattributed_residue() -> list[dict[str, Any]]:
+    """Ærlig rest-rapport: lag hvor en uattribuerbar rest kan stå tilbage."""
+    return [
+        {"layer": layer, "attribution": "unknown", "count": None,
+         "manual_review_required": True}
+        for layer in _UNATTRIBUTED_RESIDUE_LAYERS
+    ]
+
+
 _DELETERS = {
     "sessions": delete_sessions,
     "senses": delete_senses,
@@ -492,7 +512,8 @@ def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
                                 "error": f"{type(exc).__name__}: {exc}"})
     finally:
         _FINAL.reset(token)
-    out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final)}
+    out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
+                           "unattributed_residue": unattributed_residue()}
     uid = (user_id or "").strip()
     if final and uid:
         # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.

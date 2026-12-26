@@ -846,3 +846,36 @@ def test_restore_without_key_reports_key_unavailable_and_leaves_archive_intact(w
     assert out["restored"] == {} and out["files"] == []
     assert _archive_rows() == before                  # arkivet står urørt
     assert physical(world.a)["chat_messages"] == 0    # intet halvt genskabt
+
+
+# ── restkontrakt (P1) ────────────────────────────────────────────────────────
+
+_RESIDUE_LAYERS = {"private_retained_memory_records", "memory_write_queue", "memory_entities"}
+
+
+def test_delete_all_reports_stable_unattributed_residue_without_counts(world):
+    """P1: uattribuerbar rest rapporteres ærligt — fast kategoriliste, ukendt ejer, intet antal."""
+    from core.services import account_data_controls as adc
+
+    res = adc.delete_all(world.a["uid"])
+    residue = res["unattributed_residue"]
+    assert {row["layer"] for row in residue} == _RESIDUE_LAYERS
+    for row in residue:
+        assert row["attribution"] == "unknown"
+        assert row["count"] is None
+        assert row["manual_review_required"] is True
+    # brain-lagets eget svar bærer samme rapport
+    brain = next(r for r in res["results"] if r.get("layer") == "brain")
+    assert {row["layer"] for row in brain["unattributed_residue"]} == _RESIDUE_LAYERS
+    # ingen fremmed ejers id eller markør i svaret
+    blob = json.dumps(res, default=str)
+    assert world.b["uid"] not in blob and world.b["mk"] not in blob
+
+
+def test_residue_categories_are_the_same_after_another_owner_is_deleted(world):
+    """P1: en anden ejers aktivitet må ikke ændre svarets kategorier."""
+    from core.services import account_data_controls as adc
+
+    first = adc.delete_all(world.a["uid"])["unattributed_residue"]
+    second = adc.delete_all(world.b["uid"])["unattributed_residue"]
+    assert first == second

@@ -96,6 +96,14 @@ _Name the source of model input without changing the user's stored text._
 | function | `current_run_source_notice` | `()` | Explicit system-level provenance for a scheduled model turn. | [src](../../../core/services/run_message_provenance.py#L7) |
 | function | `current_message_for_model` | `(message)` | A scheduled task uses a request slot, but it did not come from the user now. | [src](../../../core/services/run_message_provenance.py#L19) |
 
+## `core/services/run_owner_proof.py`
+_One strict run-to-owner proof for private reads and derived deletion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_has_columns` | `(conn, table, required)` | — | [src](../../../core/services/run_owner_proof.py#L5) |
+| function | `proven_owner_runs_sql` | `(conn)` | Return a run-id subquery using ``:owner``; unknown/conflicting runs fail closed. | [src](../../../core/services/run_owner_proof.py#L10) |
+
 ## `core/services/run_stream_locator.py`
 _Locate replayable run streams across API/runtime process boundaries._
 
@@ -782,17 +790,4 @@ _Scheduled reminders service — Unified Inbox M2/M3 exact-home reminder lifecyc
 | function | `start_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L534) |
 | function | `stop_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L546) |
 | function | `build_scheduled_tasks_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/scheduled_tasks.py#L551) |
-
-## `core/services/scoped_recall_policy.py`
-_Fail-closed policy and independent kill switches for private recall._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `MissingRecallScope` | `` | A private recall path has no authoritative user principal. | [src](../../../core/services/scoped_recall_policy.py#L13) |
-| function | `recall_enabled` | `()` | — | [src](../../../core/services/scoped_recall_policy.py#L17) |
-| function | `recall_migration_enabled` | `()` | — | [src](../../../core/services/scoped_recall_policy.py#L21) |
-| function | `set_recall_enabled` | `(enabled)` | — | [src](../../../core/services/scoped_recall_policy.py#L25) |
-| function | `set_recall_migration_enabled` | `(enabled)` | — | [src](../../../core/services/scoped_recall_policy.py#L29) |
-| function | `require_private_scope` | `(session_id=…)` | — | [src](../../../core/services/scoped_recall_policy.py#L33) |
-| function | `disabled_result` | `(path)` | Svar fra et recall-vaerktoej naar den private soegning er slaaet fra. | [src](../../../core/services/scoped_recall_policy.py#L51) |
 

@@ -179,11 +179,10 @@ _Read a user's mood only when the producing run proves its owner._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_has_columns` | `(conn, table, required)` | — | [src](../../../core/services/cognitive_mood_owner_reader.py#L5) |
-| function | `recent_owner_mood_states` | `(user_id, *, limit=…)` | Return recent proven moods for one owner, newest first. | [src](../../../core/services/cognitive_mood_owner_reader.py#L10) |
-| function | `latest_owner_mood_state` | `(user_id)` | Return the latest proven mood for this owner; omit uncertain runs. | [src](../../../core/services/cognitive_mood_owner_reader.py#L63) |
-| function | `current_prompt_mood_states` | `(*, limit=…)` | Return only moods proven for the current prompt principal. | [src](../../../core/services/cognitive_mood_owner_reader.py#L69) |
-| function | `current_prompt_mood_state` | `()` | Return the current prompt principal's latest proven mood. | [src](../../../core/services/cognitive_mood_owner_reader.py#L76) |
+| function | `recent_owner_mood_states` | `(user_id, *, limit=…)` | Return recent proven moods for one owner, newest first. | [src](../../../core/services/cognitive_mood_owner_reader.py#L8) |
+| function | `latest_owner_mood_state` | `(user_id)` | Return the latest proven mood for this owner; omit uncertain runs. | [src](../../../core/services/cognitive_mood_owner_reader.py#L41) |
+| function | `current_prompt_mood_states` | `(*, limit=…)` | Return only moods proven for the current prompt principal. | [src](../../../core/services/cognitive_mood_owner_reader.py#L47) |
+| function | `current_prompt_mood_state` | `()` | Return the current prompt principal's latest proven mood. | [src](../../../core/services/cognitive_mood_owner_reader.py#L54) |
 
 ## `core/services/cognitive_state_assembly.py`
 _Cognitive state assembly — closes the loop between accumulated state and visible prompt._

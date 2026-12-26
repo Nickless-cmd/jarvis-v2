@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 
-def _has_columns(conn, table: str, required: set[str]) -> bool:
-    columns = {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
-    return required <= columns
+from core.services.run_owner_proof import _has_columns, proven_owner_runs_sql
 
 
 def recent_owner_mood_states(user_id: str, *, limit: int = 20) -> list[dict[str, object]]:
@@ -22,37 +20,17 @@ def recent_owner_mood_states(user_id: str, *, limit: int = 20) -> list[dict[str,
         }
         if not _has_columns(conn, "cognitive_user_emotional_states", mood_columns):
             return []
-        owner_links = []
-        if _has_columns(conn, "visible_runs", {"run_id", "user_id"}):
-            owner_links.append(
-                "SELECT run_id AS linked_run_id, COALESCE(TRIM(user_id), '') AS owner_id "
-                "FROM visible_runs WHERE run_id != ''"
-            )
-        if _has_columns(conn, "private_brain_records", {"run_id", "user_id"}):
-            owner_links.append(
-                "SELECT run_id AS linked_run_id, COALESCE(TRIM(user_id), '') AS owner_id "
-                "FROM private_brain_records WHERE run_id != ''"
-            )
-        if not owner_links:
-            return []
-        links = " UNION ALL ".join(owner_links)
+        proven_runs = proven_owner_runs_sql(conn)
         rows = conn.execute(
             f"""
-            WITH owner_links AS ({links})
             SELECT mood.state_id, mood.detected_mood, mood.confidence,
                    mood.evidence, mood.user_message_preview,
                    mood.response_adjustment, mood.run_id, mood.created_at
             FROM cognitive_user_emotional_states AS mood
-            WHERE mood.run_id != ''
-              AND EXISTS (
-                SELECT COUNT(*) FROM owner_links AS link
-                WHERE link.linked_run_id = mood.run_id
-                HAVING COUNT(DISTINCT link.owner_id) = 1
-                   AND MIN(link.owner_id) = ?
-              )
-            ORDER BY mood.created_at DESC, mood.rowid DESC LIMIT ?
+            WHERE mood.run_id IN ({proven_runs})
+            ORDER BY mood.created_at DESC, mood.rowid DESC LIMIT :limit
             """,
-            (owner, max(1, min(int(limit), 100))),
+            {"owner": owner, "limit": max(1, min(int(limit), 100))},
         ).fetchall()
     result = [dict(row) for row in rows]
     for mood in result:

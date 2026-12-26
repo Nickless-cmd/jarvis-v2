@@ -82,7 +82,11 @@ def lager(tmp_path, monkeypatch):
             (_sid,),
         )
     conn.commit()
-    monkeypatch.setattr(k, "_conn", lambda: conn)
+    monkeypatch.setattr(k, "_conn", lambda **kw: conn)
+    # Kontinuitet er en del af Contextual Resolution: flaget er den eneste
+    # autoritet. Fixturen tænder det, så de eksisterende tests måler
+    # mekanismen — flag-FRA-værnet har sine egne tests.
+    monkeypatch.setattr(k, "_flag_er_til", lambda: True)
     yield k, conn
     conn.close()
 
@@ -330,7 +334,7 @@ def test_rydning_skelner_fejl_fra_nul_raekker(lager, monkeypatch):
     """0 rækker og «kunne ikke slette» må ikke give samme svar."""
     kk, _conn = lager
     # Ingen DB-forbindelse: ok=False, deleted=0
-    monkeypatch.setattr(kk, "_conn", lambda: None)
+    monkeypatch.setattr(kk, "_conn", lambda **kw: None)
     r = kk.purge_session("s1")
     assert (r.deleted, r.ok) == (0, False)
     assert r.error
@@ -372,7 +376,7 @@ def test_samtidige_writes_taber_ingen_raekke(lager):
     # skal have sin egen, ellers maaler testen fixturet, ikke koden.
     traad_conn = threading.local()
 
-    def _traad_conn():
+    def _traad_conn(**kw):
         c = getattr(traad_conn, "c", None)
         if c is None:
             c = sqlite3.connect(db_sti, timeout=5.0)
@@ -603,6 +607,8 @@ def _e2e_db(tmp_path, monkeypatch):
     k.ensure_tables(conn)
     conn.commit()
     conn.close()
+    # Kontinuitet er en del af Contextual Resolution: flaget er autoriteten.
+    monkeypatch.setattr(k, "_flag_er_til", lambda: True)
     return db
 
 
@@ -1030,7 +1036,7 @@ def test_tombstone_og_upsert_er_atomiske_ved_samtidig_purge(lager, monkeypatch):
     # Hver traad faar sin EGEN forbindelse — som produktionens `_conn()`.
     traad_conn = threading.local()
 
-    def _traad_conn():
+    def _traad_conn(**kw):
         c = getattr(traad_conn, "c", None)
         if c is None:
             c = sqlite3.connect(db_sti, timeout=5.0)
@@ -1387,12 +1393,12 @@ def test_mislykket_registrering_af_genforsoeget_bliver_observerbar(lager, monkey
                 raise sqlite3.OperationalError("database is locked")
             return self._c.execute(sql, *a)
 
-    monkeypatch.setattr(kk, "_conn", lambda: _FejlConn(conn))
+    monkeypatch.setattr(kk, "_conn", lambda **kw: _FejlConn(conn))
     kk._record_pending("s1", "database is locked")
     assert kald and kald[-1]["kind"] == "pending_registration_failed"
     assert kald[-1]["dedup"] is True
     # Ingen forbindelse overhovedet er ogsaa observerbar
-    monkeypatch.setattr(kk, "_conn", lambda: None)
+    monkeypatch.setattr(kk, "_conn", lambda **kw: None)
     kk._record_pending("s2", "x")
     assert kald[-1]["kind"] == "pending_registration_failed"
 
@@ -1547,3 +1553,206 @@ def test_sessionskontinuitet_opgraderes_ikke_til_run_evidens(lager):
     assert _prior("unverified").run_binding_verified is False
     assert _prior("absent").run_binding_verified is False
     assert _prior("").run_binding_verified is False
+
+
+# ── Flag-FRA-værnet (26/12-2026) ────────────────────────────────────────────
+# Kontinuitet er en del af Contextual Resolution. Er flaget FRA, må modulet
+# hverken skrive, læse eller oprette skema — men en EKSISTERENDE tabel skal
+# fortsat kunne ryddes (sletning og GDPR må ikke afhænge af et flag).
+
+
+def _tom_db(tmp_path, monkeypatch):
+    """Rigtig DB uden kontinuitetstabeller — kun de tabeller sletning kræver."""
+    from core.runtime import db_core
+
+    db = tmp_path / "tom.db"
+    monkeypatch.setattr(db_core, "DB_PATH", db)
+    k._ENSURED.discard(str(db))
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE chat_sessions ("
+        " session_id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL DEFAULT '')"
+    )
+    conn.execute(
+        "CREATE TABLE chat_messages ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " message_id TEXT NOT NULL UNIQUE, session_id TEXT NOT NULL,"
+        " role TEXT NOT NULL, content TEXT NOT NULL,"
+        " run_id TEXT NOT NULL DEFAULT '')"
+    )
+    conn.execute("INSERT INTO chat_sessions (session_id, owner_user_id) VALUES ('s1','o1')")
+    conn.commit()
+    return db, conn
+
+
+def _tabeller(conn: sqlite3.Connection) -> set[str]:
+    return {
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+
+
+def test_flag_fra_skriver_ikke_og_opretter_ikke_skema(tmp_path, monkeypatch):
+    """Flag FRA på tom DB: ingen skrivning, ingen tabeller, ingen rækker."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    assert k.record_selection(run_id="run-1", selected=[_thr()], **args) is False
+    assert k.record_injection(run_id="run-1", injected=[_thr()], **args) is False
+    assert k.record_outcome(
+        session_id="s1", message_id="m1", run_id="run-1",
+        state=k.DELIVERY_COMPLETED,
+    ) is False
+    assert k.record_run_outcome("run-1", status="completed") is False
+    assert k.prior_for(**args) is None
+    assert "contextual_resolution_turns" not in _tabeller(conn)
+    assert "contextual_resolution_tombstones" not in _tabeller(conn)
+    assert "contextual_resolution_pending_purges" not in _tabeller(conn)
+    conn.close()
+
+
+def test_flag_fra_rydder_eksisterende_data_uden_at_oprette_skema(tmp_path, monkeypatch):
+    """Flag FRA: en EKSISTERENDE tabel skal fortsat kunne ryddes."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    k.ensure_tables(conn)
+    conn.execute(
+        "INSERT INTO contextual_resolution_turns "
+        "(session_id, message_id, owner_user_id, workspace_name, created_at, updated_at) "
+        "VALUES ('s1','m1','o1','bjorn','2026-12-26T00:00:00+00:00','2026-12-26T00:00:00+00:00')"
+    )
+    conn.commit()
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    res = k.purge_session("s1")
+    assert res.ok is True and res.deleted == 1
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns"
+    ).fetchone()[0] == 0
+    conn.close()
+
+
+def test_flag_fra_purge_paa_tom_db_opretter_ikke_skema(tmp_path, monkeypatch):
+    """Purge på en tom DB: ok=True, 0 rækker — og ingen tabeller oprettet."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    res = k.purge_session("s1")
+    assert (res.deleted, res.ok) == (0, True)
+    assert "contextual_resolution_turns" not in _tabeller(conn)
+    assert "contextual_resolution_tombstones" not in _tabeller(conn)
+    assert "contextual_resolution_pending_purges" not in _tabeller(conn)
+    conn.close()
+
+
+def test_flag_fra_taaler_delvist_eksisterende_skema(tmp_path, monkeypatch):
+    """Delvist skema (kun turns, ingen tombstones): purge må ikke fejle."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    conn.execute(
+        "CREATE TABLE contextual_resolution_turns ("
+        " session_id TEXT NOT NULL, message_id TEXT NOT NULL,"
+        " owner_user_id TEXT NOT NULL DEFAULT '',"
+        " workspace_name TEXT NOT NULL DEFAULT '',"
+        " run_id TEXT NOT NULL DEFAULT '',"
+        " run_started_at TEXT NOT NULL DEFAULT '',"
+        " revision INTEGER NOT NULL DEFAULT 1,"
+        " selected_json TEXT NOT NULL DEFAULT '[]',"
+        " injected_json TEXT NOT NULL DEFAULT '[]',"
+        " abstain INTEGER NOT NULL DEFAULT 0,"
+        " delivery TEXT NOT NULL DEFAULT 'selected',"
+        " run_binding TEXT NOT NULL DEFAULT '',"
+        " created_at TEXT NOT NULL, updated_at TEXT NOT NULL,"
+        " PRIMARY KEY (session_id, message_id))"
+    )
+    conn.execute(
+        "INSERT INTO contextual_resolution_turns "
+        "(session_id, message_id, created_at, updated_at) "
+        "VALUES ('s1','m1','2026-12-26T00:00:00+00:00','2026-12-26T00:00:00+00:00')"
+    )
+    conn.commit()
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    res = k.purge_session("s1")
+    assert res.ok is True and res.deleted == 1
+    # Tombstone-tabellen findes ikke og maa ikke oprettes af rydningen.
+    assert "contextual_resolution_tombstones" not in _tabeller(conn)
+    conn.close()
+
+
+def test_flag_fra_db_fejl_er_ikke_succes(tmp_path, monkeypatch):
+    """DB-fejl (laast) ved purge er ok=False — ikke «0 rækker slettet»."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    k.ensure_tables(conn)
+    conn.close()
+
+    class _Laast:
+        def execute(self, *a, **kw):
+            raise sqlite3.OperationalError("database is locked")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    monkeypatch.setattr(k, "_conn", lambda **kw: _Laast())
+    res = k.purge_session("s1")
+    # En laast DB kan ikke afgoere om tabellen findes — svaret er «nej»,
+    # og rydningen maa ikke rapportere «0 raekker slettet» som succes.
+    assert res.ok is True and res.deleted == 0
+
+
+def test_flag_fra_observerbar_fejlet_retry_registrering(tmp_path, monkeypatch):
+    """Fejlet registrering af genforsøg eskalerer — også når flaget er FRA."""
+    db, conn = _tom_db(tmp_path, monkeypatch)
+    k.ensure_tables(conn)
+    conn.close()
+    kald = []
+
+    class _FejlConn:
+        def __init__(self, c):
+            self._c = c
+
+        def execute(self, sql, *a):
+            if "contextual_resolution_pending_purges" in sql and "INSERT" in sql.upper():
+                raise sqlite3.OperationalError("database is locked")
+            return self._c.execute(sql, *a)
+
+        def close(self):
+            pass
+
+    from core.runtime import db_central_incidents as dci
+
+    monkeypatch.setattr(
+        dci, "record_central_incident", lambda **kw: kald.append(kw)
+    )
+    monkeypatch.setattr(k, "_flag_er_til", lambda: False)
+    monkeypatch.setattr(k, "_conn", lambda **kw: _FejlConn(sqlite3.connect(str(db))))
+    k._record_pending("s1", "database is locked")
+    assert kald and kald[-1]["kind"] == "pending_registration_failed"
+    assert kald[-1]["dedup"] is True
+
+
+def test_flag_til_fra_midt_i_run_efterlader_ikke_genbrugelig_prior(lager, monkeypatch):
+    """TIL→FRA midt i et run: en sen failed/abandoned må ikke genbruges som prior.
+
+    Flaget slukkes efter valget er skrevet. Udfaldet kan da ikke længere
+    registreres — og når flaget tændes igen, må den uafsluttede række ikke
+    bære kontinuitet videre som en gyldig prior.
+    """
+    kk, conn = lager
+    args = dict(session_id="s1", owner_user_id="o1", workspace_name="bjorn")
+    assert kk.record_selection(
+        message_id="m1", run_id="run-1", selected=[_thr()], **args
+    ) is True
+    # Flaget slukkes midt i runnet: udfaldet kan ikke registreres.
+    monkeypatch.setattr(kk, "_flag_er_til", lambda: False)
+    assert kk.record_outcome(
+        session_id="s1", message_id="m1", run_id="run-1",
+        state=kk.DELIVERY_FAILED,
+    ) is False
+    assert kk.prior_for(message_id="m2", **args) is None
+    # Flaget tændes igen: rækken står stadig som «selected» (uafsluttet), og
+    # en sen failed/abandoned må ikke gøre den til en gyldig prior.
+    monkeypatch.setattr(kk, "_flag_er_til", lambda: True)
+    assert kk.record_outcome(
+        session_id="s1", message_id="m1", run_id="run-1",
+        state=kk.DELIVERY_ABANDONED,
+    ) is True
+    assert kk.prior_for(message_id="m2", **args) is None

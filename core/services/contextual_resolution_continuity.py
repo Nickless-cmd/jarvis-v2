@@ -188,7 +188,7 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
     )
 
 
-def _conn() -> sqlite3.Connection | None:
+def _conn(*, ensure: bool = True) -> sqlite3.Connection | None:
     """Frisk forbindelse pr. kald — aldrig den delte pool-forbindelse.
 
     Målt 25/12-2026: ``db_core.connect()`` returnerer ÉN thread-local
@@ -197,6 +197,10 @@ def _conn() -> sqlite3.Connection | None:
     skrivninger. Kontinuitet er en lille, kold skrivning pr. tur — en frisk
     forbindelse pr. kald koster intet på hot-path og gør samtidige writes
     sikre.
+
+    ``ensure=False`` (purge-stien): rydning må ikke oprette tabellerne. En
+    tom DB skal kunne ryddes uden at flaget tændes eller skemaet vokser —
+    ellers bliver en sletning til en skrivehandling.
     """
     try:
         from core.runtime import db_core
@@ -204,13 +208,28 @@ def _conn() -> sqlite3.Connection | None:
         conn = sqlite3.connect(str(db_core.DB_PATH), timeout=5.0)
         conn.isolation_level = None  # autocommit: hver execute committer selv
         key = str(db_core.DB_PATH)
-        if key not in _ENSURED:
+        if ensure and key not in _ENSURED:
             ensure_tables(conn)
             _ENSURED.add(key)
         return conn
     except Exception:
         logger.warning("continuity: kunne ikke åbne DB", exc_info=True)
         return None
+
+
+def _flag_er_til() -> bool:
+    """Er Contextual Resolution tændt? Kontinuitet er en del af den funktion.
+
+    Flaget er den eneste autoritet: er det FRA, må kontinuitet hverken skrive,
+    læse eller oprette skema. Fejl i flag-opslaget er fail-closed (FRA).
+    """
+    try:
+        from core.services.contextual_resolution import contextual_resolution_enabled
+
+        return bool(contextual_resolution_enabled())
+    except Exception:  # flag-opslaget kan fejle i baggrundskoersler — FRA er det sikre svar
+        logger.debug("continuity: flag-opslag fejlede", exc_info=True)
+        return False
 
 
 def current_binding() -> tuple[str, str]:
@@ -518,6 +537,8 @@ def record_selection(
     workspace_name: str | None = None,
 ) -> bool:
     """Registrér hvad resolveren VALGTE (før filtrering/budget)."""
+    if not _flag_er_til():
+        return False
     sid = str(session_id or "").strip()
     mid = str(message_id or "").strip()
     if not sid or not mid:
@@ -547,6 +568,8 @@ def record_injection(
     workspace_name: str | None = None,
 ) -> bool:
     """Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget."""
+    if not _flag_er_til():
+        return False
     sid = str(session_id or "").strip()
     mid = str(message_id or "").strip()
     if not sid or not mid:
@@ -579,6 +602,8 @@ def record_outcome(
     samme udfald to gange er en no-op der stadig svarer ``True``.
     """
     if state not in _OUTCOMES:
+        return False
+    if not _flag_er_til():
         return False
     sid = str(session_id or "").strip()
     mid = str(message_id or "").strip()
@@ -619,6 +644,8 @@ def record_run_outcome(run_id: str, *, status: str) -> bool:
     """
     rid = str(run_id or "").strip()
     if not rid:
+        return False
+    if not _flag_er_til():
         return False
     state = _RUN_STATUS_TIL_LEVERANCE.get(str(status or "").strip())
     if state is None:
@@ -678,6 +705,8 @@ def prior_for(
     fejlede eller blev opgivet bærer ikke kontinuitet videre. Fail-closed:
     ukendt binding, ingen tidligere tur eller læsefejl → ``None``.
     """
+    if not _flag_er_til():
+        return None
     sid = str(session_id or "").strip()
     mid = str(message_id or "").strip()
     if not sid or not mid:
@@ -917,7 +946,7 @@ def _escalate_registration_failure(session_id: str, error: str) -> None:
 
 def _record_pending(session_id: str, error: str) -> None:
     """Notér en fejlet sessionsrydning saa den kan genforsøges."""
-    conn = _conn()
+    conn = _conn(ensure=False)
     if conn is None:
         _escalate_registration_failure(session_id, "ingen db-forbindelse")
         return
@@ -950,7 +979,7 @@ def _record_pending(session_id: str, error: str) -> None:
 
 
 def _clear_pending(session_id: str) -> None:
-    conn = _conn()
+    conn = _conn(ensure=False)
     if conn is None:
         return
     try:
@@ -962,10 +991,26 @@ def _clear_pending(session_id: str) -> None:
         logger.warning("continuity: kunne ikke rydde pending-purge", exc_info=True)
 
 
+def _tabel_findes(conn: sqlite3.Connection, navn: str) -> bool:
+    """Findes tabellen? Rydning maa ikke oprette skema — kun rydde det der er."""
+    try:
+        return bool(
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
+                (navn,),
+            ).fetchone()
+        )
+    except Exception:  # kan skemaet ikke laeses, er svaret nej (fail-closed)
+        return False
+
+
 def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
-    conn = _conn()
+    conn = _conn(ensure=False)
     if conn is None:
         return PurgeResult(0, ok=False, error="ingen db-forbindelse")
+    if not _tabel_findes(conn, "contextual_resolution_turns"):
+        # Tom DB: intet at rydde, og rydning maa ikke oprette skemaet.
+        return PurgeResult(0, ok=True)
     try:
         # Sletning og tombstone i ÉN transaktion: enten sker begge eller ingen.
         # `_upsert` tager samme skrive-laas, saa den kan ikke naa ind imellem.
@@ -983,7 +1028,9 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
             # Tombstone ved sessionssletning: en forsinket skrivning fra et run
             # der stadig var i gang maa ikke genoprette rækken. Den baerer ejer
             # saa den kan ryddes ved erasure; den ryddes selv efter alder.
-            if navn == "purge_session" and params:
+            if navn == "purge_session" and params and _tabel_findes(
+                conn, "contextual_resolution_tombstones"
+            ):
                 conn.execute(
                     "INSERT INTO contextual_resolution_tombstones "
                     "(session_id, owner_user_id, deleted_at) VALUES (?, ?, ?) "
@@ -993,24 +1040,27 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
                     (str(params[0]), owner, _now_iso()),
                 )
             elif navn == "purge_owner" and params:
-                tcur = conn.execute(
-                    "DELETE FROM contextual_resolution_tombstones "
-                    "WHERE owner_user_id = ?",
-                    (str(params[0]),),
-                )
-                tombstone_deleted = int(tcur.rowcount or 0)
-                conn.execute(
-                    "DELETE FROM contextual_resolution_pending_purges "
-                    "WHERE owner_user_id = ?",
-                    (str(params[0]),),
-                )
+                if _tabel_findes(conn, "contextual_resolution_tombstones"):
+                    tcur = conn.execute(
+                        "DELETE FROM contextual_resolution_tombstones "
+                        "WHERE owner_user_id = ?",
+                        (str(params[0]),),
+                    )
+                    tombstone_deleted = int(tcur.rowcount or 0)
+                if _tabel_findes(conn, "contextual_resolution_pending_purges"):
+                    conn.execute(
+                        "DELETE FROM contextual_resolution_pending_purges "
+                        "WHERE owner_user_id = ?",
+                        (str(params[0]),),
+                    )
             elif navn == "purge_expired" and params:
-                tcur = conn.execute(
-                    "DELETE FROM contextual_resolution_tombstones "
-                    "WHERE deleted_at < ?",
-                    params,
-                )
-                tombstone_deleted = int(tcur.rowcount or 0)
+                if _tabel_findes(conn, "contextual_resolution_tombstones"):
+                    tcur = conn.execute(
+                        "DELETE FROM contextual_resolution_tombstones "
+                        "WHERE deleted_at < ?",
+                        params,
+                    )
+                    tombstone_deleted = int(tcur.rowcount or 0)
                 # Genforsoegekoeen ryddes IKKE efter alder. En sletnings-
                 # forpligtelse der forsvinder efter 30 dage uden gennemfoert
                 # sletning efterlader data for evigt (maalt 25/12-2026).
@@ -1084,7 +1134,7 @@ def retry_pending_purges() -> dict[str, Any]:
     faktisk lykkes. Indtil da afviser ``_upsert`` skrivninger til sessionen, saa
     en forsinket skrivning ikke genopretter rækken i mellemtiden.
     """
-    conn = _conn()
+    conn = _conn(ensure=False)
     if conn is None:
         return {"ok": False, "error": "ingen db-forbindelse", "retried": 0, "succeeded": 0}
     try:

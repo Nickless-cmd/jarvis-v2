@@ -41,6 +41,8 @@ def _binding_for(conn, message_id: str, session_id: str, user_id: str) -> str:
 
 
 def test_realistisk_forloeb_maaler_den_faktiske_run_binding(monkeypatch):
+    # Kontinuitet er en del af Contextual Resolution: flaget er autoriteten.
+    monkeypatch.setattr(kk, "_flag_er_til", lambda: True)
     # Tool-resultat-lageret ligger på en skrivebeskyttet sti i testmiljøet;
     # værktøjsrækken skal stadig skrives gennem den rigtige indgang.
     monkeypatch.setattr(
@@ -138,7 +140,8 @@ def test_realistisk_forloeb_maaler_den_faktiske_run_binding(monkeypatch):
     assert sum(1 for v in maalt.values() if v == w.RUN_BINDING_ABSENT) == 2
 
 
-def test_samtidige_runs_binder_hver_sin_tur_og_et_ukendt_run_er_uverificeret():
+def test_samtidige_runs_binder_hver_sin_tur_og_et_ukendt_run_er_uverificeret(monkeypatch):
+    monkeypatch.setattr(kk, "_flag_er_til", lambda: True)
     """To samtidige runs i samme session må ikke blande deres ture; et run uden
     række i visible_runs skrives, men markeres uverificeret."""
     sid = create_chat_session(title="t")["id"]

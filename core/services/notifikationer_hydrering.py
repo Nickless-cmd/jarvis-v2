@@ -65,7 +65,7 @@ _FLADE_HEGN = re.compile(r"```jarvis-ui[^\n]*\n.*?(?:```|\Z)", re.DOTALL)
 def uden_flade_hegn(tekst: str) -> str:
     """Notifikationens forhaandsvisning maa ikke vise en flades raa JSON (maalt i Electron-Desk 25/12-2026: toasten viste
     «```jarvis-ui…»). Et helt eller afkortet jarvis-ui-hegn erstattes af et kort mærke; ren tekst er uaendret."""
-    XX
+    return re.sub(r"[ \t]+\n", "\n", _FLADE_HEGN.sub("[flade]", tekst)).strip()
 
 
 def _hydrer_run(raekke: dict[str, Any]) -> dict[str, Any] | None:

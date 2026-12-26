@@ -177,9 +177,12 @@ def deliver(authorization: str, scope: RunScope, connection: str, ticket: Ticket
                     or not hmac.compare_digest(current_evidence[0], wanted) or not same_source
                     or chat_crypto.medlem_for_raekke(user_id=principal, workspace_name=scope.workspace, conn=conn) != member):
                 return 'rejected'
-            ticket_row = conn.execute('SELECT followup_id FROM flade_late_tickets WHERE connection_id=? AND surface_id=? AND revision=?',
+            ticket_row = conn.execute('SELECT followup_id, failure_context FROM flade_late_tickets WHERE connection_id=? AND surface_id=? AND revision=?',
                                       (connection, ticket.surface_id, ticket.revision)).fetchone()
             old = str(ticket_row[0] or '') if ticket_row else ''
+            if ticket_row and '"via":"aktiv"' in str(ticket_row[1] or ''):
+                return 'rejected'          # den aktive tur har allerede afsluttet med sin egen notits: ingen sen dublet-notits
+
             mode = storage_mode(scope.session, conn=conn)
             # The generic ledger projector cannot hold this authority check
             # through materialization. Do not commit or retry it unsafely.

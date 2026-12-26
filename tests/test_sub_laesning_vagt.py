@@ -40,6 +40,7 @@ TILLADT = {
     ('core/services/flade_ack_authority.py', '_record_scoped_inner'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
     ('core/services/flade_late_followup.py', 'deliver'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
     ('core/services/flade_late_positive.py', 'record'): (PROTOKOL, 'fallback EFTER canonical_principal; sammenlignes derefter med scope.principal'),
+    ('core/services/service_principal_token.py', 'valider_claims'): (PROTOKOL, 'serviceprincipalens EGET id sammenlignes med claimet service_principal og registret — aldrig en brugernoegle'),
     ('core/services/routine_pause_transaction.py', '_claims'): (PROTOKOL, 'læses til sammenligning med kontoens id i samme transaktion'),
 }
 

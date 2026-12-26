@@ -191,7 +191,7 @@ def test_uafklaret_aktiv_fejl_overlever_at_genopretningen_er_forbrugt_men_kan_ik
     assert finish(scope, conn_id, terminal=False)
     with sqlite3.connect(str(db_core.DB_PATH)) as conn:
         terminal, followup, ctx = conn.execute('SELECT terminal, followup_id, failure_context FROM flade_late_tickets').fetchone()
-    assert terminal == 1 and followup == 'aktiv-fejl' and 'comparison' in ctx
+    assert terminal == 1 and followup == '' and '"via":"aktiv"' in ctx and 'comparison' in ctx     # ingen sentinel i followup_id (se test nedenfor)
     assert 'uafklaret under turen' in _sektion(uid, workspace, sid)
     assert deliver(auth, scope, conn_id, ticket) == 'rejected'                      # ingen sen dublet-notits oven i den aktive
 
@@ -205,3 +205,39 @@ def test_finish_ikke_terminal_sletter_stadig_raekker_uden_evidens(isolated_runti
     assert finish(scope, conn_id, terminal=False)
     with sqlite3.connect(str(db_core.DB_PATH)) as conn:
         assert conn.execute('SELECT COUNT(*) FROM flade_late_tickets').fetchone()[0] == 0
+
+
+def test_udloebet_aktiv_fejl_raekke_ryddes_af_prune_og_laekker_ikke(isolated_runtime, monkeypatch):
+    """En followup_id-sentinel ville have gjort raekken «durable projection work» for evigt (`_prune_locked`); contexten alene goer det ikke."""
+    from core.runtime import db_core
+    from core.services.flade_late_tickets import finish, mark_active_failure, prune_expired
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        conn.execute("UPDATE flade_late_tickets SET terminal=0, observation='render_failed', followup_id=''")
+    assert mark_active_failure(scope, [('surface-0', {'type': 'stats'})]) == 1
+    assert finish(scope, conn_id, terminal=False)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM flade_late_tickets').fetchone()[0] == 1
+        conn.execute('UPDATE flade_late_tickets SET expires=?', (time.time() - 1,))
+    assert prune_expired() == 1
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM flade_late_tickets').fetchone()[0] == 0
+
+
+def test_bevaret_aktiv_fejl_er_usynlig_for_sene_og_aktive_opslag(isolated_runtime, monkeypatch):
+    """Invariant (tests/test_flade_ack_two_process.py): efter en forbrugt aktiv fejl maa ingen sen vej se ticketen. Den bevarede række er kun feedback-evidens."""
+    import time as _t
+    from core.runtime import db_core
+    from core.services.flade_late_tickets import active_offer_authorized_locked, finish, lookup_evidence_locked, lookup_locked, mark_active_failure
+    uid, workspace, sid, [(scope, conn_id, ticket)], auth, _ = _opsaet(monkeypatch)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        assert lookup_locked(conn, scope, conn_id, ticket, now=_t.time()) is not None          # foer markering: synlig (terminal ticket)
+        conn.execute("UPDATE flade_late_tickets SET terminal=0, observation='render_failed'")
+    assert mark_active_failure(scope, [('surface-0', {'type': 'stats'})]) == 1
+    assert finish(scope, conn_id, terminal=False)
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM flade_late_tickets').fetchone()[0] == 1       # bevaret som evidens til naeste tur …
+        assert lookup_locked(conn, scope, conn_id, ticket, now=_t.time()) is None               # … men usynlig for sene opslag
+        assert lookup_evidence_locked(conn, scope, conn_id, ticket, now=_t.time()) is None
+        assert active_offer_authorized_locked(conn, scope, conn_id, ticket, now=_t.time()) is False
+    assert 'uafklaret under turen' in _sektion(uid, workspace, sid)                              # og stadig synlig for feedback-sektionen

@@ -1468,7 +1468,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
 - `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
-- `core/services/flade_late_tickets.py` :: `lookup_locked` (L242)
+- `core/services/flade_late_tickets.py` :: `lookup_locked` (L247)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)
 - `core/services/flade_media.py` :: `consent_gated_map_source` (L5)

@@ -110,7 +110,8 @@ def run41(navn, punkter_fn, *, sikkerhed=False):
     (d / "vagt_state.json").write_text(json.dumps(st))
     if sikkerhed:
         s = json.loads((d/"vagt_state.json").read_text()); s["neg_rc"] = {"rc": 1, "bestaaet": False, "parset": True, "ts": "x", "epoch": nu}; (d/"vagt_state.json").write_text(json.dumps(s))
-    r, rec = kor(d, p, nu, VAGT_GODKENDER_UID=os.getuid())
+    # Kriterium 8 (antal aabne) læser den ÆGTE db og blev 403 ≥ 400 den 26/12: rev4.1-testene maaler KUN kriterium 3 og isolerer sig derfor fra livedata.
+    r, rec = kor(d, p, nu, VAGT_GODKENDER_UID=os.getuid(), VAGT_AABNE_GRAENSE=10**9)
     return d, p, r, rec
 
 def k3(rec): return [b for b in (rec or {}).get("breach", []) if b.get("kriterium") == 3]

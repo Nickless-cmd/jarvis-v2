@@ -1,6 +1,6 @@
 # Memory provenance — joint phased implementation plan (Jarvis + Opus, task side-a16492167e)
 
-**Status: plan only. No implementation mandate exists.** Nothing below may be coded, migrated, flagged or activated before Bjørn's separate approval — including P0. Basis: the joint evidence report (Parts B–E), Opus' draft plan at `c6f1871fe`, Jarvis' H8/H9 measurements at `be6087948`, and ChatGPT's six recommendations (`nxm_399d71be0c09407a8249`).
+**Status: plan only. No implementation mandate exists.** All seven decision points were settled by Bjørn on 26/12-2026 (see «Decision points for Bjørn»); that settles the plan but grants no mandate for new implementation phases, the 150-candidate draw, production reads, shadow, pilot or operation. Approvals are granted phase by phase. Nothing below may be coded, migrated, flagged or activated without a separate phase mandate. Basis: the joint evidence report (Parts B–E), Opus' draft plan at `c6f1871fe`, Jarvis' H8/H9 measurements at `be6087948`, and ChatGPT's six recommendations (`nxm_399d71be0c09407a8249`).
 
 This document merges Opus' P0–P7 with Jarvis' Phase 0–6 into ONE sequence. Where the two drafts disagreed on order, ChatGPT's recommendation 2 decides: **deletion coverage (P1) is the first runtime change.** Open items are marked **[open]**.
 
@@ -60,7 +60,7 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 * **Owner** Opus · **Reviewer** Jarvis · **Reuse** `consent_registry.classify_user_message`, `chat_messages`, `paste_store`.
 * **Change** nullable columns on candidates (`evidence_ref`, `evidence_status`, `origin`); `paste_store` gets `origin` (typed / pasted_external, `source_agent` when declared); at persist time compute the D1 outcome (`supported`/`unresolved`/`rejected`) and **record it without gating** (shadow).
 * **Tests** before/after: P1 (label without matching message), P4b pairs, E-case fixture (pasted agent text), contradiction fixture. **Accept** shadow outcome logged for 100 % of new candidates; agreement with a coded subsample measured; false-reject on legitimate preferences ≤ the pre-agreed bound. **Stop** shadow adds > agreed latency to consolidation or any extra model call.
-* **Metrics** `explicit_with_evidence_ref_ratio`, outcome distribution, `paste_only_evidence_ratio`. **Budget** ≈ 5 KB/day; one indexed lookup per candidate (background). **Rollback** drop to ignoring columns. **Mandate** implementation + schema; shadow activation separately. **[open — acceptance bounds must be fixed BEFORE shadow starts.]**
+* **Metrics** `explicit_with_evidence_ref_ratio`, outcome distribution, `paste_only_evidence_ratio`. **Budget** ≈ 5 KB/day; one indexed lookup per candidate (background). **Rollback** drop to ignoring columns. **Mandate** implementation + schema; shadow activation separately. **Bounds are fixed by Bjørn 26/12-2026** (see «Bounds»).
 
 ### P3 — Scope/expiry and authority boundary
 * **Owner** Opus · **Reviewer** Jarvis · **Reuse** `user_hensyn` lifetimes, `identity_acknowledged_corrections`, the approval/consent system (kept the sole mandate source).
@@ -75,24 +75,24 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 ### P5 — Correction, revocation and tombstones (4b)
 * **Owner** Jarvis · **Reviewer** Opus · **Reuse** P1 deleters, `identity_acknowledged_corrections`.
 * **Change** tombstone events (salted fingerprint, type, reason, time — **never the text**); consulted by consolidation and recall/index layers; relearning only with evidence newer than the tombstone that passes D1; reconcile `applied`-vs-file (candidate becomes `withdrawn` when its line is gone); distinguish deletion / correction / revocation / expiry.
-* **Tests** P3 and P3b flipped (exact and paraphrased re-proposal refused without new evidence; legitimate re-learning accepted); tombstone store contains no sensitive text. **Accept** resurrection attempts blocked and counted. **Rollback** flag. **Mandate** implementation. **[open — unresolved paraphrases: wait for async check; if still in doubt the owner must confirm before durable use.]**
+* **Tests** P3 and P3b flipped (exact and paraphrased re-proposal refused without new evidence; legitimate re-learning accepted); tombstone store contains no sensitive text. **Accept** resurrection attempts blocked and counted. **Rollback** flag. **Mandate** implementation. **Decided by Bjørn 26/12-2026:** supported statements may only be used within the documented scope. Unresolved paraphrases are checked **asynchronously** against the original evidence; if doubt remains, **Bjørn's confirmation is required before durable use**. Clarifications are collected naturally in the conversation, **at most 5 owner confirmations per day, preferably fewer**; surplus cases wait without automatic promotion.
 
 ### P6 — Historical compatibility
-* **Owner** Opus · **Reviewer** Jarvis. States `verified` / `historical_unverified` / `disputed` / `superseded`; all current items default to `historical_unverified`; read-time labelling only; `disputed` is set by an owner-approved audit, never by a job; historical items never count as support. **Accept** zero state changes without owner action. **Rollback** ignore columns. **Mandate** implementation; any backfill needs its own mandate (not requested). **[open — confirm no backfill.]**
+* **Owner** Opus · **Reviewer** Jarvis. States `verified` / `historical_unverified` / `disputed` / `superseded`; all current items default to `historical_unverified`; read-time labelling only; `disputed` is set by an owner-approved audit, never by a job; historical items never count as support. **Accept** zero state changes without owner action. **Rollback** ignore columns. **Mandate** implementation; any backfill needs its own mandate (not requested). **Decided by Bjørn 26/12-2026:** no automatic backfill and no mass cleanup. Historical items are treated as `historical_unverified` and may give context; they may **never confirm themselves or grant mandate**. New, independent evidence may ground later verification. Keep the distinction between `verified`, `disputed` and `superseded`.
 
 ### P7 — Isolated acceptance → shadow → pilot
-* **Owner** joint · **Independent reviewer** ChatGPT · **Pilot activation** only Bjørn can approve, separately. One seeded audit **per cohort** (list fingerprint stored at draw), n = 50 per cohort suffices for 40 % → 15 %; smaller effects need ≈ 150+; false-reject rate on legitimate preferences estimated from a coded subsample; `paraphrase-unverified` share reported next to the headline (guards against a fix that sends everything to «unverified»).
+* **Owner** joint — Jarvis and Opus implement and cross-review each other · **Independent acceptance review** Astra/ChatGPT; Muse and Agy may add adversarial review where needed, Codex complex technical fixes · **Pilot and production** only Bjørn can approve, separately. One seeded audit **per cohort** (list fingerprint stored at draw), n = 50 per cohort suffices for 40 % → 15 %; smaller effects need ≈ 150+; false-reject rate on legitimate preferences estimated from a coded subsample; `paraphrase-unverified` share reported next to the headline (guards against a fix that sends everything to «unverified»).
 * **Accept/stop bounds fixed BEFORE shadow starts.** **Stop** any cross-owner effect, any added latency beyond budget, any new model call on the critical path. **Rollback** flags per phase. **Mandate** pilot activation is a separate decision.
 
-## Proposed bounds (Opus proposal; Bjørn approves or amends them **before** shadow)
+## Bounds (fixed by Bjørn 26/12-2026 **before** shadow)
 
-Jarvis' earlier stop criterion «false-reject > 36 %» is the **B3 observation of an approximate lexical rule**, not a justified bound; the separate bounds below replace it.
+Jarvis' earlier stop criterion «false-reject > 36 %» is the **B3 observation of an approximate lexical rule**, not a justified bound; the separate bounds below replace it. These are now decided, not proposals.
 
 * **False-reject** (a legitimate preference *rejected*): ≤ 5 % on a coded subsample; stop if the upper 95 % bound exceeds 15 %.
-* **Unresolved share:** reported; starting bound ≤ 40 %. **Owner-confirmation load** ≤ 5 per day after the asynchronous check: with ≈ 87 candidates/day and ≈ 36 % unresolved (≈ 31/day) the asynchronous check must resolve ≥ 84 %; if it cannot, shadow stops.
+* **Unresolved share:** ≤ 40 % at the first check. **Owner-confirmation load** ≤ 5 per day after the asynchronous check: with ≈ 87 candidates/day and ≈ 36 % unresolved (≈ 31/day) the asynchronous check must resolve ≥ 84 %; if it cannot, shadow stops. Surplus cases wait without automatic promotion.
 * **Extra latency:** consolidation persist p95 ≤ +50 ms per candidate (background); no first-token change beyond static state tags; prompt growth ≤ 250 tokens; cache hit-rate may not fall by more than the **measured** noise floor (to be computed first, not assumed).
-* **Deletion:** as in P1 Accept; 0 residual hit via index, fallback or first prompt of a new session; 0 effect on another owner.
-* **New-cohort audit (n = 50, seeded, fingerprint stored at draw):** D–F upper bound ≤ 25 % (baseline 40 %, 28–54 %), E+F ≤ 5 %, G reported separately; smaller effects need ≥ 150 per cohort. **Nenner note (ChatGPT, 26/12-2026):** with a two-sided Wilson 95 % interval the upper bound for **0/50** on E+F is **7.14 %**; an upper bound of ≤ 5 % requires **at least 73 at zero failures**. Fix the sample size and bound before shadow — do not widen the draw now.
+* **Deletion:** as in P1 Accept; 0 effect on another owner's data and 0 re-finding after final deletion — including index, fallback and prompt. Decision 3 (7-day undo, immediate removal on final deletion) still applies.
+* **New-cohort audit (n = 150, seeded):** a fresh acceptance draw of **150 candidates**, kept separate from the historical B1 draw (50). Fixed seed; the fingerprint of the ordered id list is stored at draw time; denominators and the measurement date are fixed in advance. Upper bound of a two-sided Wilson 95 % interval: D–F (unsupported) ≤ 25 %, E+F (wrong sender or contradiction) ≤ 5 %; G reported separately; **insufficient data is a separate category**. **Nenner note (ChatGPT, 26/12-2026):** with a two-sided Wilson 95 % interval the upper bound for **0/50** on E+F is **7.14 %**; an upper bound of ≤ 5 % requires **at least 73 at zero failures**. Do not widen the draw now.
 * **Model calls on the critical path:** 0.
 
 ## Resource budget (estimates; to be measured in P2/P4)
@@ -107,15 +107,15 @@ DB: ≈ 5 KB/day for new columns; lineage ≈ 3–4 MB; tombstones ≈ 150 B eac
 * Real false-reject/unresolved rates of the D1 check · needs shadow data · medium · Opus · P2.
 * Approval card state `resolving` after a rejected/expired answer (E2) · may be intentional · low · approval-flow owner · confirm.
 
-## Decision points for Bjørn
+## Decision points for Bjørn — ALL SEVEN SETTLED 26/12-2026
 
 1. ~~Approve P0 (tests only)~~ — **approved by Bjørn 26/12 (nxm_de84a7558f14416e8706).** Opus' P0 guards: `tests/test_memory_provenance_p0_opus.py` (report `2026-12-26-memory-provenance-p0-opus-testrapport.md`); Jarvis' H8/H9 guards at a220ee78c. P1 implementation still needs its own mandate.
-2. Confirm priority: P1 (deletion coverage) is the first runtime change.
+2. ~~Confirm priority: P1 (deletion coverage) is the first runtime change~~ — **confirmed by Bjørn 26/12-2026.**
 3. ~~Policy for `events` payloads and the undo archive~~ — **decided by Bjørn 26/12-2026:** minimal revision history without message content; **7-day** undo window; expiry removes the copy; **final deletion removes immediately and voids any remaining window** (also from the undo archive).
-4. Whether `unresolved` paraphrases wait for an async check or an owner confirmation.
-5. Acceptance bounds (false-reject, latency) fixed before shadow.
-6. Confirm no backfill: historical rows stay `historical_unverified`.
-7. Who reviews P7 (ChatGPT) and who may grant pilot activation (only Bjørn).
+4. ~~Unresolved paraphrases: async check or owner confirmation~~ — **decided by Bjørn 26/12-2026:** supported statements only within the documented scope; unresolved paraphrases are checked asynchronously against the original evidence; if doubt remains, Bjørn's confirmation is required before durable use; clarifications collected naturally in the conversation, at most 5 owner confirmations per day (preferably fewer); surplus waits without automatic promotion.
+5. ~~Acceptance bounds (false-reject, latency)~~ — **decided by Bjørn 26/12-2026:** ≤ 5 % false-reject on legitimate statements; ≤ 40 % unresolved at first check; background latency p95 ≤ +50 ms per candidate; prompt growth ≤ 250 tokens; zero new model calls on the critical path; fresh 150-candidate acceptance draw separate from B1 (50), fixed seed and ordered-id fingerprint at draw, denominators and measurement date fixed in advance, two-sided Wilson 95 % upper bound: D–F ≤ 25 %, E+F ≤ 5 %, G separate, insufficient data a separate category; zero effect on other owners and zero re-finding after final deletion (index, fallback, prompt).
+6. ~~No backfill: historical rows stay `historical_unverified`~~ — **confirmed by Bjørn 26/12-2026:** no automatic backfill or mass cleanup; historical items may give context but never confirm themselves or grant mandate; new independent evidence may ground later verification; keep `verified`/`disputed`/`superseded` distinct.
+7. ~~Who reviews P7 and who may grant pilot activation~~ — **decided by Bjørn 26/12-2026:** Jarvis and Opus implement and cross-review; Astra/ChatGPT does independent acceptance review; Muse and Agy may add adversarial review, Codex complex technical fixes; only Bjørn approves pilot and production.
 
 **Joint recommendation:** start with P0 and P1; build P2 in shadow before any gating; keep the approval system the only mandate source; never auto-upgrade history.
 

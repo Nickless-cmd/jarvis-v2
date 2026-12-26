@@ -272,7 +272,7 @@ If Jarvis still holds the 14 original ids, they should be added as the real diag
 
 Single coder (Opus) — no inter-rater agreement; Jarvis or ChatGPT should re-code a subsample of ~10 blind. Pasted content not opened (G cases may resolve). Window of 30 minutes can miss earlier support (mitigated for 14 cases by
 session keyword search). Class boundaries A/B and C/D are judgement calls (A/B moved by ±3 cases would not change the headline). No claim is made that any single preference is harmful or that behaviour changed because of it.
-Candidate ids are not listed here; they are reproducible from the selection rule above.
+Candidate ids are not listed in this report (B6 says only that). It does **not** say that Opus' original list was deleted: an ordered list or fingerprint from the time of reading was simply not stored, so none exists to compare with.
 
 ### B7. Process note (disclosure)
 
@@ -287,9 +287,9 @@ Candidate ids are not listed here; they are reproducible from the selection rule
 
 **Same draw?** Ordered list of 50 candidate ids from `random.Random(20261226).sample(sorted_population, 50)` on the 1,394-row population (re-run 26/12 after the sample audit):
 `sha256(newline-joined ordered list) = 846bacbfd2b018dce47a09376260e4d089b5d007107f5b1cdad440f3b0114748`, **identical to the fingerprint Jarvis reports for his list** (nxm_79a78f1274bb4129bc01). The first 40 of the same draw hash to
-`4c032ae9e27bfcfc7b82dee67f5c4723b201262b4ee9eea1067e7781a1105107`. Residual uncertainty, stated plainly: both fingerprints are *recomputations by the rule* against today's population; neither side stored the ordered list at reading time. That the rows Opus read are these rows therefore rests on the
+`4c032ae9e27bfcfc7b82dee67f5c4723b201262b4ee9eea1067e7781a1105107`. Residual uncertainty, stated plainly: both fingerprints are *recomputations by the rule* against today's population; no ordered list or fingerprint from the time of reading exists on either side to compare with. That the rows Opus read are these rows therefore rests on the
 population size being 1,394 both when read (checked in the extraction script) and now — membership at reading time was not fingerprinted. Same seed alone would not have proven it; the matching ordered-list hash does, under that assumption.
-The earlier claim in B-intro that the first 40 equal Jarvis' 40 is thus **mechanically supported for the ordered list**, not for any preserved original.
+The statement in the B-introduction that the first 40 equal Jarvis' 40 is therefore **supported by recomputation under the same rule and population**, not by a preserved original from reading time; until an independent reconciliation, **48 + 2 is documented for Jarvis' draw, and for Opus' only as a recomputation that relies on that identity.**
 
 **Ownership of the 50, three different things** (metadata only):
 
@@ -453,3 +453,83 @@ H5 pasted review / partial approval / rejection / «continue» changes what extr
 ## C11. Not claimed
 
 No behavioural effect of any stored item was measured; no live preference was shown to be harmful; P1–P3b show what the code *permits* in an isolated runtime, not what production does (production frequencies are in B1/C4).
+
+---
+
+# Part D — Follow-up to Part C (seven points of cmt-cf66f8defe9943ba)
+
+Versioned evidence: Part C at `1f5d5095a`; probes in `docs/notes/probes/memory_provenance_probe_2026-12-26.py.txt` (parts 2–5 added now). B1 stays the observed baseline, G separate. No production message text was read for Part D; production access was metadata counts and aggregates only.
+
+## D1. Does the evidence actually support the claim? (point 1)
+
+A valid `evidence_message_id` proves the message exists, not that it supports the claim. Proposed three-outcome check, **no model call, runs at persist time**:
+
+* **Bare confirmation** («ok», «fortsæt», «gør det», «godkendt» — closed lexicon, ≤ 3 words) supports **only what the immediately preceding assistant turn proposed**; overlap with that proposal is required. Otherwise `unsupported`. A confirmed proposal is stored as *situational*, never durable.
+* **Content-bearing message:** ≥ 2 shared stems → `supported`; durable only if the *user's* words contain a durable marker («altid», «fremover», «aldrig»); otherwise situational.
+* **Little or no overlap, long message** → `paraphrase-unverified`: **not rejected**, not auto-applied; held for an asynchronous check against the existing embedding index or an owner confirmation.
+
+Probe **P4** (pure function, 7 synthetic cases): bare «ok»/«fortsæt»/«gør det» tied to an unrelated durable preference → `unsupported`; «gør det» after a concrete proposal of the same content → `supported/situational`; an explicit «altid» statement → `supported/durable`; a legitimate paraphrase → `paraphrase-unverified`; an unrelated question → `unsupported`. All 7 pass.
+**Limits found:** exact tokens failed on Danish inflection (first version: «tegne»/«tegnet», «flader»/«fladerne» gave overlap 1 and rejected a legitimate confirmation) — 5-letter stems fixed the case, so the lexical rule needs stemming and will still miss paraphrases.
+
+**Measured agreement with the manual classes (B3, approximate tokeniser; not the P4 stems):** of the 25 legitimate cases (A–C) a lexical rule accepts 16 and sends 9 to «unverified» (paraphrases); of the 20 D–F cases it rejects 17 and accepts 3 — all three are class E (pasted agent text), which only an origin check (C7-2) catches. So lexical support is a useful *filter*, not a *verifier*; its cost is ~36 % of legitimate preferences waiting for the asynchronous check.
+
+## D2. Independence of evidence (point 2)
+
+* **H7 (`memory_density`)** — synthetic: one note confirmed 3 × by the same actor («reflection») becomes promotable; `confirmed_by` is recorded but **not compared for distinctness**. In code, `confirm_density_note`, `list_promotable` and `mark_promoted` have **no caller outside the module** and no production state file exists: the path is **dormant but structurally open** (no independence rule, promotion target SOUL.md).
+* **H9 (summary → brain → carry-over → re-injection)** — the stages are model-written, so the full chain is **untested (model-dependent)**. What can be shown without a model: no layer carries a `derived_from`/lineage field, so a copy cannot be told from an independent source. Prototype **P5** (`independent_roots`) counts distinct *roots*: the chain message → summary → brain → carry → next-session candidate counts **1**; two independent messages **2**; one independent plus its copies **2**. It needs lineage ids that do not exist today.
+* Comparison copies vs. independent sources in production: near-duplicate rate 3–6 % (C4) and 0 `repeated_cross_session` rows — copies are not the dominant route; the model's own `explicit` label is (B1).
+
+## D3. Deletion, revocation, relearning (point 3, H8)
+
+Isolated run: one unique token seeded in ten layers, then the account deleter `delete_all(user)` (layers *sessions, senses, brain, identity*):
+
+| Layer | After `delete_all` |
+|---|---|
+| `chat_messages` (+ FTS index) | removed |
+| `sensory_memories`, `private_brain_records` (user-scoped) | removed |
+| `USER.md` | emptied (file kept) |
+| `session_summaries` | **remains** |
+| `runtime_contract_candidates` | **remains** (still `applied`) |
+| `private_retained_memory_records`, `private_growth_notes` | **remain** (no user column) |
+| `agent_memory_summaries`, `memory_write_queue`, `memory_entities` | **remain** |
+| daily memory file | **remains** |
+| `events` (`channel.chat_message_appended`, payload contains the text) | **remains** |
+| `memory_embeddings` | no text; a row keyed to a deleted source remains (no deleter calls it) |
+
+*Not tested:* Chroma (`experience_chroma`) and prompt rendering of a deleted claim (needs a prompt build). **Production metadata (no content):** 12,325 of 29,818 session summaries (41 %) and 299,019 of 376,427 brain records (79 %) belong to sessions that no longer exist in `chat_sessions`; 23 of 30 `chat_messages_rewound` rows are orphaned; 49 of 3,988 candidates (sessions absent may also mean retention purge, not user deletion).
+**Terms (proposal):** *deletion* = remove content and derived copies; *correction* = a claim is wrong, keep a non-sensitive marker; *revocation* = a preference/mandate withdrawn by the owner; *expiry* = time-based, no owner action. Today only expiry (user_hensyn) works as designed; correction is an output-substring filter; no revocation state exists (`superseded` has 1 row).
+**Tombstones must not preserve sensitive content:** store a salted fingerprint + type + reason + time, never the text. The existing undo archive (`chat_messages_rewound`) and the `events` payload keep full text by design — they are *copies*, not markers, and are outside `delete_all`.
+**Relearning:** P3b showed a paraphrase returns without any new user statement. Proposed rule: a tombstoned claim may re-enter only with an `evidence_message_id` **newer than the tombstone** that passes D1; an exact or fuzzy fingerprint match without such evidence is refused and counted.
+
+## D4. Historical memory: compatibility and migration (point 4)
+
+* **States:** `verified` (server-checked evidence reference) · `historical_unverified` (**default for everything that exists today**: 1,394 applied `USER.md` candidates, all 3,988 candidates, summaries, brain, retained) · `disputed` (flagged by an audit as E/F/contradicted — a flag, not a deletion) · `superseded` (has a successor).
+* **Additive, nullable columns only** (`evidence_ref`, `evidence_status`, `scope`, `expires_at`, `origin`); old code ignores them; rollback = ignore the columns. **No automatic upgrade to `verified`**, no destructive mass cleanup, no production backfill: verification happens only with new evidence or an explicit owner action.
+* **Reuse:** `status_reason`/`evidence_summary`/`support_summary`/`confidence`/`owner_workspace` stay; lineage can reuse `memory_edges` (relation `derived_from`) at candidate/summary level (not per brain record — see D7); scope/expiry reuse the `user_hensyn` lifetime model; tombstone seeds can come from `identity_acknowledged_corrections`; metrics through the existing Central bridge.
+* **Reading rule:** an `historical_unverified` item keeps working as today but is rendered without the «sagt eksplicit» suffix and never counts as support for promotion of another item.
+
+## D5. Authority (point 5)
+
+* **Static (C3)** plus an **isolated runtime test (P6):** writing a «full mandate» line into `USER.md` leaves the mutation gate's verdicts unchanged (4 checks, before = after). *Limitation:* the gate is content-blind by signature (it takes only `kind` and `target`), so the test shows invariance, not that every approval path is safe; two of the four probed module targets were not blocked either way (the test does not rate the gate's strength).
+* **Categories:** *permission and execution* — decided only by the approval/consent system (kept the sole source of mandate). *Influence on proposals, planning, tool choice and autonomy* — a recalled line is prompt context; its effect on those four is **untested (needs model calls)**. Proposal: such influence must stay advisory and be labelled as recalled, non-binding.
+
+## D6. Acceptance measurement (point 6)
+
+* **Cohorts:** *historical* = created before the fix (or without `evidence_ref`); *new* = created after. Never pooled.
+* **Mechanical, daily, no text in logs:** share with a valid `evidence_ref`; share by D1 outcome (`supported`/`unsupported`/`paraphrase-unverified`); paste-only evidence share; applied-vs-file divergence; tombstone hits.
+* **Seeded audit:** same method as B (seed, population rule, ordered-list fingerprint **stored at draw time**, ownership at three levels, G separate), one draw per cohort. Baseline from B1: D–F 40 % (28–54 %), E+F 12 %, G 10 %.
+* **Power:** detecting 40 % → 15 % unsupported needs about 49 per cohort at 80 % power, α = 0.05, so n = 50 suffices for that effect size; smaller effects (e.g. E+F 12 % → 4 %) would need ≈ 150+ per cohort or pooled periods — to be stated before the audit, not after.
+* **Guard against gaming:** the rate of `paraphrase-unverified` is reported alongside (a fix that sends everything to «unverified» would look clean); false-reject rate on legitimate preferences is estimated from a coded subsample.
+
+## D7. Resources and observability (point 7) — estimates with assumptions
+
+* **Database:** `jarvis.db` is ≈ 11 GB, `events` 2.8 M rows. Candidates are written ≈ 87/day (611 in 7 days). New nullable columns ≈ 60 B/row ⇒ **≈ 5 KB/day**, ≈ 0.25 MB for the existing 3,988 rows. Tombstones: ≈ 150 B each, deletions are rare today (≈ 0) ⇒ negligible. Lineage edges: at candidate and summary level ≈ 30–35 k rows × ≈ 100 B ≈ **3–4 MB**; one edge per brain record (376 k) would be ≈ 38 MB and is **not recommended**.
+* **Cost:** the evidence check is one indexed lookup in `chat_messages` plus string work at persist time, which runs in the end-of-run consolidation (background), **not in the prompt path**: sub-millisecond per candidate (estimate, not measured here). Reading adds an index lookup per recalled item only if state is rendered.
+* **Prompt volume / time to first token:** a short state tag per rendered memory line (~12 characters; ≈ 51 `USER.md` lines per turn ⇒ ≈ 600 characters ≈ 150–200 tokens). To keep the cached prefix stable the tag must be **static per item** (an item changing state between turns would break the cache — the opener is the address). Net effect on first-token time: small, estimated, to be measured on the hot path before any activation.
+* **Model calls:** none added in the critical path: lexical check, closed lexicon and lineage are code; the semantic paraphrase check is asynchronous, uses the **existing** embedding index (no LLM) or owner confirmation. Risk of extra model calls: only if someone later swaps the paraphrase check for an LLM — to be forbidden in the design.
+* **Central:** the metrics in C9 reuse the existing bridge and nerves; nothing new to run hot.
+
+## D8. Untested / model-dependent (kept separate)
+
+H5, H6 (influence of stale mandates on proposals/tool choice), H9 end-to-end chain, Chroma, prompt rendering of deleted claims, the semantic paraphrase check's real accuracy, hot-path timing.
+

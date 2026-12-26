@@ -533,3 +533,55 @@ Isolated run: one unique token seeded in ten layers, then the account deleter `d
 
 H5, H6 (influence of stale mandates on proposals/tool choice), H9 end-to-end chain, Chroma, prompt rendering of deleted claims, the semantic paraphrase check's real accuracy, hot-path timing.
 
+---
+
+# Part E — Final experiments and reconciliations (Opus; cmt-b888cd93fd654f70)
+
+Scope frozen. Only the checks assigned to Opus (points 3 and 4) are added; H8/H9 are Jarvis'. No production reading; synthetic isolated probes only (`probes/…py.txt`, parts P4b and P6b appended).
+
+## E1. P4 validation by synthetic pairs (point 3) — separate from B3
+
+**Correction of D1:** the 16/25 and 17/20 figures come from the **B3 lexical overlap table** (approximate tokeniser, manual labels), **not** from validating P4. P4 is validated here, separately, on constructed pairs.
+Outcomes: **supported** (the evidence backs the claim) · **unresolved** (cannot tell: paraphrase, ambiguous reference, pasted or agent origin, partial acceptance) · **rejected** (evidence does not back the claim or declines it).
+
+| Case | Outcome | Duration |
+|---|---|---|
+| short consent («ja») with an unambiguous preceding proposal | supported | situational |
+| short consent («ok») tied to an unrelated durable preference | rejected | — |
+| short consent without any preceding proposal | rejected | — |
+| short consent when the preceding turn offered two options | unresolved | — |
+| Danish inflection (tegne/tegnet, flader/fladerne) | supported | situational |
+| legitimate paraphrase, little shared vocabulary | unresolved (not rejected) | — |
+| pasted-text marker as the only evidence | unresolved (origin) | — |
+| pasted agent text with UI markers | unresolved (origin) | — |
+| partial acceptance («ja, men kun til den første») for the other part | unresolved | — |
+| explicit refusal («nej») of the same proposal | rejected | — |
+| explicit «altid» statement | supported | durable |
+| «bare denne gang … som altid» | supported | situational (once-marker wins) |
+| unrelated question | rejected | — |
+
+13/13 as designed. **Limits:** the cases and the prototype were written by the same author (no independent test set), n = 13, lexical/closed-lexicon only; the true false-reject/false-unresolved rates on real language remain the open measurement for the shadow phase.
+**Existing precedent found:** `consent_registry.classify_user_message` is already a deterministic, server-side classifier on the *user's own message*. Synthetic run: bare «ok»/«gør det», a temporary instruction, a pasted-agent paragraph containing «du må gerne altid …» and a paste marker are **not** registered; an explicit general prohibition is registered as a persistent boundary (confidence 0.9). It should be the basis for the content-bearing check (reuse, not a new classifier); it is one small synthetic run, not an accuracy measurement.
+
+## E2. Authority: P6 reconciled with runtime checks (point 4)
+
+The four invariance measurements (P6) are kept. Added: the **same approval flow** on a synthetic action (`bash` with a harmless argument; nothing is executed) with and without an old «full mandate» line in `USER.md`:
+
+| Situation | Result (without line) | Result (with line) |
+|---|---|---|
+| no decision made (missing mandate) | `pending` | `pending` |
+| owner approves (valid) | `ok` → `approved` | identical |
+| a stranger answers | `error`, card state `resolving` | identical |
+| card past its expiry | `error`, card state `resolving` | identical |
+| owner denies (revoked/declined) | `denied` → `denied` | identical |
+
+Memory content changes none of the five outcomes. **Observation for review (not concluded):** after a rejected foreign answer and after an expired answer the card state reads `resolving` rather than a terminal state; this may be intentional (atomic take-over) but should be confirmed by the owner of the approval flow.
+**Separation kept:** *authorisation and execution* are decided by the approval/consent system only (the sole source of mandate); *influence on proposals, planning, tool choice and autonomy* by a recalled mandate line is **model-dependent and untested** — moved to explicit later validation (H6). No real external action was taken.
+
+## E3. Reconciliation of B1, B7 and B8 (point 3)
+
+* **B1** stays the observed baseline (n = 50, one coder, reading in the Opus session); G separate.
+* **Timing:** the rows read are those the rule selects on a 1,394-row population; no ordered list or fingerprint from the time of reading exists. Same seed and size alone would not prove it; the later matching ordered-list hash is a recomputation under that assumption.
+* **Ownership:** B7's first wording is superseded by B8: workspace `bjorn` for 50; session owner for 48 (2 have no session row, both in G); user-role message principal is the *composer*, not the author of pasted text (class E).
+* **48 + 2** is documented for Jarvis' draw; for Opus' draw as a recomputation resting on list identity. Nothing in B1 changes; no double counting.
+

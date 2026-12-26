@@ -1,8 +1,8 @@
-"""P1 — Opus' uafhængige REVIEW-tests af Jarvis' implementering (gren agent/asg-9c7384223e8145f6 @ 612aac6d6). Isoleret, syntetisk, ingen model/produktion.
+"""P1 — syntetiske review-tests af ejerskab, afledt sletning og fortrydelse.
 
-Disse tests asserterer EFTER-adfærd efter Jarvis' diff (de fejler på main før integration, og lever derfor på review-grenen). Ejerskabs-seeding følger Jarvis'
-DOKUMENTEREDE relationer (derived_data_erasure): retained/growth via run_id ∈ ejede brain-runs, kø via payload.user_id, kanter via evidence = ejet record_id.
-Rækker UDEN sådan en relation skal blive stående (ingen sletning på gæt) — verificeres som negativ kontrol.
+Retained/growth kræver entydigt run-ejerbevis og konsistent work_id. Køen bruger
+payload.user_id, og nye grafkanter bruger owner_user_id. Rækker uden sikker
+relation bevares som negative kontroller. Ingen model eller produktionsdata.
 """
 from __future__ import annotations
 
@@ -192,9 +192,8 @@ def test_undo_archive_payload_is_encrypted_with_the_owners_key_and_other_owners_
         du._decrypt_payload(payloads[0], du.encryption_key(control.uid))                                    # en anden ejers nøgle gør ikke
 
 
-def test_known_gap_when_the_key_backend_fails_ordinary_deletion_proceeds_with_no_undo_copy_and_does_not_say_so(two_owners):
-    """KNOWN_GAP (beslutning 3): kan ejerens nøgle ikke hentes, arkiverer `archive()` INTET («hellere ingen kopi end klartekst») — men sletningen fortsætter uigenkaldeligt og
-    resultatet nævner ikke at der ikke blev lavet en fortrydelseskopi. Almindelig sletning lover 7 dages fortryd."""
+def test_invariant_key_backend_failure_reports_missing_undo_copy(two_owners):
+    """Uden ejerens nøgle slettes data uden klartekstarkiv, og hvert lag rapporterer at fortrydelse ikke er mulig."""
     from unittest import mock
     from core.services import account_data_controls as adc
     from core.services import keyring_store
@@ -202,12 +201,11 @@ def test_known_gap_when_the_key_backend_fails_ordinary_deletion_proceeds_with_no
     victim, control, vb, cb = two_owners
     with mock.patch.object(keyring_store, "get_user_key", side_effect=RuntimeError("syntetisk nøgle-backend nede")):
         res = adc.delete_all(victim.uid)
-    assert _archive_rows(victim.uid) == 0 and _message_rows(victim.sid) == 0                       # ingen kopi, men data er væk
-    assert not any("undo" in json.dumps(r, default=str).lower() for r in res["results"]) and "undo" not in json.dumps({k: v for k, v in res.items() if k != "results"}, default=str).lower()
+    assert _archive_rows(victim.uid) == 0 and _message_rows(victim.sid) == 0
+    assert all(r.get("undo") == {"saved": False, "reason": "key_unavailable"} for r in res["results"]), res
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (beslutning 3): når fortrydelseskopien ikke kan laves, rapporterer resultatet det eksplicit (eller sletningen afvises) — brugeren må ikke tro at 7 dages fortryd findes")
-def test_target_ordinary_deletion_without_undo_copy_reports_it_honestly(two_owners):
+def test_invariant_ordinary_deletion_without_undo_copy_reports_it_honestly(two_owners):
     from unittest import mock
     from core.services import account_data_controls as adc
     from core.services import keyring_store

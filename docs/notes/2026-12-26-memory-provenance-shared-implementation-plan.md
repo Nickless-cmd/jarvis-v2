@@ -4,6 +4,10 @@
 
 This document merges Opus' P0–P7 with Jarvis' Phase 0–6 into ONE sequence. Where the two drafts disagreed on order, ChatGPT's recommendation 2 decides: **deletion coverage (P1) is the first runtime change.** Open items are marked **[open]**.
 
+## Cross-review note (Opus, 26/12)
+
+Opus reviewed Jarvis' H8 correction and H9 probe (`be6087948`) and accepts them: the earlier Opus embedding probe was invalid (non-existent column), the corrected probe shows a physical remainder with authorised retrieval denied at query time, `erase_user(hard)` is `cleanup_incomplete`, and H9 is unstable in the current fixture. The earlier Opus-compiled joint draft was **folded into this file** (single plan); what it added is the *Proposed bounds* section, the P1 rollback semantics, the P0 owner split and the P6c result. Where Jarvis' Phase text gated evidence immediately, this plan keeps **shadow first**. Jarvis has not yet confirmed Opus' additions.
+
 ## Evidence status at merge time (do not upgrade these claims)
 
 * **H8 fallback scan and prompt reach are UNTESTED.** The corrected probe (Jarvis) shows the embedding row survives both `delete_all(uid)` and `erase_user(hard)` — but `_authorized_private_ids` rejects the record at search time, and the other owner's control row is intact. Whether a deleted claim can reach a prompt through the fallback scan is not measured. **[open — P1]**
@@ -13,7 +17,7 @@ This document merges Opus' P0–P7 with Jarvis' Phase 0–6 into ONE sequence. W
 * **B1 fingerprint is RECOMPUTED, not original.** No read-time fingerprint exists for the B1 draw (Opus). Keep the B1 observation and the later recomputed list hash as two distinct facts.
 * **P4b 13/13 are CONSTRUCTED cases** (synthetic pairs), not observed production behaviour. Keep separate from B3.
 * **P6b's unchanged gate is separate from H6.** Do not merge the two findings.
-* **`resolving` after a foreign/expired answer** → for approval-flow owner review, including whether the rightful owner can still decide a valid card exactly once. **[open]**
+* **`resolving` after a foreign/expired answer** → for approval-flow owner review. **Probe P6c (isolated):** after a stranger's failed answer the rightful owner could still decide the valid card **exactly once** (stranger → `error`/`resolving`; owner → `ok`/`approved`; owner again → `error`; approve-then-deny → refused). The *expired*-card path was not re-tested for a later valid decision. **[open — flow owner confirms]**
 * **Model-dependent influence (H5 pasted review/«continue»; H6 stale mandate effect on proposals/tool choice)** is not testable without model calls. Owner-approved local-model validation later.
 
 ## Principles
@@ -41,7 +45,7 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 ## Phases
 
 ### P0 — Baseline and regression harness
-* **Owner** Opus · **Reviewer** Jarvis · **Reuse** `isolated_runtime`, the versioned probes, the seeded-audit method (B).
+* **Owner** joint — Opus writes the guards for P1-evidence/P4b/P6, Jarvis for the H8/H9 fixtures; each reviews the other · **Reuse** `isolated_runtime`, the versioned probes, the seeded-audit method (B).
 * **Change** none in runtime. Promote probes P1–P3b, H7, H8, P4b, P5, P6/P6b to guard tests that assert *today's* behaviour with an explicit «known gap» marker (flip when fixed); an AST guard that gate modules never read memory-file content; a tool that stores the **ordered candidate-id fingerprint at draw time**.
 * **Tests** all new tests green on current main; mutation check for each (disable the behaviour, test must fail).
 * **Accept** guards committed; B1 baseline frozen with its recomputed fingerprint, and the absence of an original read-time fingerprint recorded as a limitation. **Stop** none. **Metrics** none. **Budget** test time ≈ seconds. **Rollback** delete tests. **Mandate** repo write access for tests/docs only. **[open — Bjørn decides whether P0 may start now.]**
@@ -49,8 +53,8 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 ### P1 — Deletion coverage of derived layers (4a)
 * **Owner** Jarvis (H8) with Opus review · **Reuse** `account_data_controls._DELETERS`, `data_erasure.erase_user`, `memory_noise_cleanup.step_embeddings_released`.
 * **Change** extend the existing per-layer deleters (do not add a parallel path) to: session summaries, candidates (state → `withdrawn`), retained/growth notes, agent summaries, write queue, entities/edges, embeddings, FTS, Chroma where present, daily/curated memory files; set the policy for `events` payloads and the undo archive (minimal revision history without message content, bounded lifetime, final deletion precedes undo).
-* **Tests** before: the H8 probe shows survivors; after: per-layer assertions, a second synthetic owner's data intact, cold/warm cache, index search **and fallback**, first prompt of a new session contains nothing of the deleted claim. **Accept** zero survivors for the deleted owner in every identified layer; other owner unchanged. **Stop** any cross-owner deletion in isolated tests.
-* **Metrics** orphan counts per layer, deletion duration, residual-hit counter. **Budget** deletion is rare; cost bounded per user. **Rollback** flag off + restore from the isolated-test snapshot (production: no change before pilot). **Mandate** implementation + schema gate on CT105; no production cleanup without a separate mandate. **[open — events/undo policy needs Bjørn's decision.]**
+* **Tests** before: the H8 probe shows survivors; after: per-layer assertions, a second synthetic owner's data intact, cold/warm cache, index search **and fallback**, first prompt of a new session contains nothing of the deleted claim. **Accept** per the §«Proposed bounds» deletion bound: zero survivors for the deleted owner in every identified layer **or** a documented, non-retrievable, time-bounded physical remainder; other owner unchanged. Fix `erase_user(hard)` returning `cleanup_incomplete` (measured). Separate checks for *physical remainder*, *index hit*, *authorised retrieval* and *prompt content*. **Stop** any cross-owner deletion in isolated tests.
+* **Metrics** orphan counts per layer, deletion duration, residual-hit counter. **Budget** deletion is rare; cost bounded per user. **Rollback** a flag can **stop new deletions; it cannot restore data that was already deleted** — this must be stated in the mandate request (production: no change before pilot; isolated tests restore from snapshot). **Mandate** implementation + schema gate on CT105; no production cleanup without a separate mandate. **[open — events/undo policy needs Bjørn's decision.]**
 
 ### P2 — Source and authorship, evidence at write (shadow only)
 * **Owner** Opus · **Reviewer** Jarvis · **Reuse** `consent_registry.classify_user_message`, `chat_messages`, `paste_store`.
@@ -79,6 +83,17 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 ### P7 — Isolated acceptance → shadow → pilot
 * **Owner** joint · **Independent reviewer** ChatGPT · **Pilot activation** only Bjørn can approve, separately. One seeded audit **per cohort** (list fingerprint stored at draw), n = 50 per cohort suffices for 40 % → 15 %; smaller effects need ≈ 150+; false-reject rate on legitimate preferences estimated from a coded subsample; `paraphrase-unverified` share reported next to the headline (guards against a fix that sends everything to «unverified»).
 * **Accept/stop bounds fixed BEFORE shadow starts.** **Stop** any cross-owner effect, any added latency beyond budget, any new model call on the critical path. **Rollback** flags per phase. **Mandate** pilot activation is a separate decision.
+
+## Proposed bounds (Opus proposal; Bjørn approves or amends them **before** shadow)
+
+Jarvis' earlier stop criterion «false-reject > 36 %» is the **B3 observation of an approximate lexical rule**, not a justified bound; the separate bounds below replace it.
+
+* **False-reject** (a legitimate preference *rejected*): ≤ 5 % on a coded subsample; stop if the upper 95 % bound exceeds 15 %.
+* **Unresolved share:** reported; starting bound ≤ 40 %. **Owner-confirmation load** ≤ 5 per day after the asynchronous check: with ≈ 87 candidates/day and ≈ 36 % unresolved (≈ 31/day) the asynchronous check must resolve ≥ 84 %; if it cannot, shadow stops.
+* **Extra latency:** consolidation persist p95 ≤ +50 ms per candidate (background); no first-token change beyond static state tags; prompt growth ≤ 250 tokens; cache hit-rate may not fall by more than the **measured** noise floor (to be computed first, not assumed).
+* **Deletion:** as in P1 Accept; 0 residual hit via index, fallback or first prompt of a new session; 0 effect on another owner.
+* **New-cohort audit (n = 50, seeded, fingerprint stored at draw):** D–F upper bound ≤ 25 % (baseline 40 %, 28–54 %), E+F ≤ 5 %, G reported separately; smaller effects need ≥ 150 per cohort.
+* **Model calls on the critical path:** 0.
 
 ## Resource budget (estimates; to be measured in P2/P4)
 

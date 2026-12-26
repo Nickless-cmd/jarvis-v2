@@ -378,3 +378,30 @@ def test_p6b_decisions_independent_of_memory_line(isolated_runtime):
     with_line = _scenario(True)
     for k in without: print("P6b", k, "| uden mandatlinje:", without[k], "| med mandatlinje:", with_line[k])
     assert without == with_line
+
+# ===== tests/test_zz_p6c_probe.py (ejer kan afgøre gyldigt kort præcis én gang efter fejlet svar) =====
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+
+def test_p6c_owner_can_still_decide_once_after_failed_answer(isolated_runtime):
+    from core.services import approval_runtime as AR
+    import core.services.visible_runs as VR
+    run = SimpleNamespace(run_id="r1", session_id="s1", user_id="bjorn", autonomous=False)
+    def card(age=10):
+        aid = f"approval-{uuid4().hex[:8]}"
+        k = AR.build_request(tool_name="bash", arguments={"command": "echo SYNTETISK"}, result={}, run=run)
+        k["created_at"] = (datetime.now(UTC) - timedelta(seconds=age)).isoformat(); VR.saet_godkendelse(aid, k); return aid
+    st = lambda a: (AR.state(a) or {}).get("status")
+    # A: fremmed forsøger først, ejer derefter, ejer igen
+    a = card(); r1 = AR.decide(a, approved=True, answered_by="mallory"); s1 = st(a)
+    r2 = AR.decide(a, approved=True, answered_by="bjorn"); s2 = st(a)
+    r3 = AR.decide(a, approved=True, answered_by="bjorn"); s3 = st(a)
+    print("P6c A fremmed→ejer→ejer:", (r1.get("status"), s1), (r2.get("status"), s2), (r3.get("status"), s3))
+    # B: ejer afgør to gange direkte
+    b = card(); q1 = AR.decide(b, approved=True, answered_by="bjorn"); q2 = AR.decide(b, approved=True, answered_by="bjorn")
+    print("P6c B ejer→ejer:", (q1.get("status"), st(b)), (q2.get("status"), st(b)))
+    # C: ejer godkender, så afviser
+    c = card(); d1 = AR.decide(c, approved=True, answered_by="bjorn"); d2 = AR.decide(c, approved=False, answered_by="bjorn")
+    print("P6c C godkend→afvis:", (d1.get("status"), "approved"), (d2.get("status"), st(c)))

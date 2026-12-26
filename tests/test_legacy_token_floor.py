@@ -250,10 +250,12 @@ def test_floor_read_error_returns_503_and_does_not_invalidate_login(m, monkeypat
     with monkeypatch.context() as patch:
         patch.setattr(lf, '_connect', unreadable)
         response = client.get('/api/whoami', headers=headers)
+        protected = client.get('/chat/sessions', headers=headers)
         renewal = client.post('/api/auth/renew', headers=headers)
         self_check = client.get('/api/auth/whoami-token', headers=headers)
     assert response.status_code == 503
     assert response.json()['error'] == 'token floor unavailable'
+    assert protected.status_code == 503
     assert renewal.status_code == 503
     assert self_check.status_code == 503
     assert client.get('/api/whoami', headers=headers).status_code == 200

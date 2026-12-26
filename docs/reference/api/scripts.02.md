@@ -16,10 +16,11 @@ _Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 | function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L151) |
 | function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L155) |
 | function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L159) |
-| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L277) |
-| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L294) |
-| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L299) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L372) |
+| function | `_seed_runtime_structure` | `(corpus, *, runs=…, threads=…, loops=…)` | Seed de fire runtime-tabeller fra korpus' faktiske hændelser. | [src](../../../scripts/eval_contextual_resolution.py#L277) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L383) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L400) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L405) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L478) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
@@ -114,15 +115,17 @@ _Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
 | function | `_tråd_for` | `(kandidat, ref_to_thread)` | — | [src](../../../scripts/eval_sequential_resolution.py#L84) |
 | function | `_score_støjfri` | `(ax, cr)` | Kun de akser der varierer i corpus: semantik, relationer, obligation. | [src](../../../scripts/eval_sequential_resolution.py#L88) |
 | function | `kør_sekventiel` | `(data, ref_to_thread, *, filtrer=…, prior_entydig=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
-| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L259) |
-| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L450) |
-| function | `konfigurationer` | `()` | De to varianter der stadig måles: runtime-kæden og den negative evidens. | [src](../../../scripts/eval_sequential_resolution.py#L496) |
-| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L510) |
-| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L549) |
-| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L580) |
-| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L614) |
-| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L724) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L748) |
+| function | `_kronologisk_prepare` | `(corpus)` | Som ``ec._prepare``, men hver tur ser KUN det der fandtes på tidspunktet. | [src](../../../scripts/eval_sequential_resolution.py#L259) |
+| function | `kør_kronologisk` | `(corpus)` | Kronologisk evaluering — samme kæde, men tidsisoleret seeding. | [src](../../../scripts/eval_sequential_resolution.py#L359) |
+| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L371) |
+| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L562) |
+| function | `konfigurationer` | `()` | De to varianter der stadig måles: runtime-kæden og den negative evidens. | [src](../../../scripts/eval_sequential_resolution.py#L608) |
+| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L622) |
+| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L661) |
+| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L692) |
+| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L726) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L836) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L860) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._

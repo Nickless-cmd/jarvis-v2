@@ -51,8 +51,15 @@ def _ejer_ens(a: str, b: str) -> bool | None:
 def run_binding_status(conn, run_id: str, session_id: str, user_id: str, workspace_name: str) -> str:
     """Klassificér run-bindingen: verified / contradictory / unverified / absent.
 
-    «verified»      rækken findes og session (samt ejer/workspace hvor rækken
-                    bærer dem) stemmer.
+    «verified»      rækken findes, dens ``session_id`` er sat og lig med
+                    turnens session, og ejer/workspace stemmer hvor BEGGE sider
+                    bærer dem. Autoriteten er run-rækkens egen ``session_id``
+                    (skrevet af runtime ved run-start). Ejer/workspace er
+                    korroborerende kontroller, ikke forudsætninger: mangler
+                    evidensen på én side (tom i rækken eller tom i kaldet),
+                    falder kontrollen væk, og verificeringen hviler på
+                    session-match alene. «verified» siger derfor kun at runnet
+                    hører til sessionen — aldrig at ejerforholdet er bevist.
     «contradictory» rækken findes og peger på en ANDEN session, ejer eller
                     workspace — bindingen afvises.
     «unverified»    rækken findes ikke, skemaet mangler eller opslaget fejler —

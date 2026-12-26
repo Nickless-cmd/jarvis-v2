@@ -182,3 +182,78 @@ Mål: P ≥ 60 %, R ≥ 90 %, F1 ≥ 72 %, lavere tokenvolumen end oprindelig ba
 ekstra LLM-kald på kritisk promptvej. LONG er fortsat under P/R/F1-målet (recall 0,878 og
 precision 0,565); HOLD er over. Næste skridt er fortsat relationel kvalitet — ikke mere
 infrastruktur og ingen evaluering af acceptcorpus før den endelige kandidat er valgt.
+
+## 10. Bindingskontrakten — afklaret 26/12-2026 (review af 1e66a362b)
+
+- **Hvem verificerer når ejer/workspace-evidens mangler?** `run_binding_status`
+  returnerer «verified» når `visible_runs`-rækkens egen `session_id` er sat og
+  lig turnens session. Autoriteten er run-rækkens `session_id` (skrevet af
+  runtime ved run-start); `user_id` og `workspace_name` er korroborerende
+  kontroller der kun køres når BEGGE sider bærer dem. Mangler evidensen på én
+  side, falder kontrollen væk — «verified» siger da kun at runnet hører til
+  sessionen, aldrig at ejerforholdet er bevist. Dokumenteret i docstringen.
+- **`prior_for` henter nu `run_binding`** og bærer den på `PriorResolution`
+  (`run_binding`, `run_binding_verified`). Før blev den ikke læst: unverified,
+  absent og historiske rækker (tom status fra før kolonnen fandtes) kunne
+  påvirke kontinuiteten uden at nogen kunne se det.
+- **Skillelinjen:** kontinuitet fra `prior_for` er SESSIONSKONTINUITET (samme
+  session, ejer, workspace; blød, betinget af aktuel semantisk støtte). Den er
+  ikke autoritativ run-baseret relationel evidens og opgraderes aldrig: samme
+  kontinuitetsscore for `verified`/`unverified`/`absent`/historisk (målt i
+  `test_sessionskontinuitet_opgraderes_ikke_til_run_evidens`). Kun
+  `run_binding_verified` kan bære run-baseret evidens.
+- **Regressionstests:** alle fire bindingstilstande + historisk tom række
+  (`test_prior_for_baerer_run_bindingens_tilstand`).
+
+## 11. Tidsmæssig isolation — målt 26/12-2026
+
+`_seed_sources` lagde alle beskeder og alle tråde ind på én gang, så m01 så
+tråde der først erklæres ved m31 og milepæle fra fremtidige beskeder. Ny
+`_kronologisk_prepare`/`kør_kronologisk` (`scripts/eval_sequential_resolution.py`)
+indlæser besked for besked i seq-rækkefølge; en tråd bliver først synlig når
+dens `start`-besked er nået.
+
+| Corpus | Baseline (P/R/F1 · tok) | Kronologisk (P/R/F1 · tok) | Abstention (baseline → kronologisk) |
+|---|---|---|---|
+| LONG | 0,565 / 0,878 / 0,688 · 4 188 | 0,615 / 0,865 / 0,719 · 3 731 | 0/1 → 0/1 · falsk abst. 4 → 4 |
+| HOLD | 0,857 / 0,973 / 0,911 · 1 026 | 0,875 / 0,946 / 0,909 · 1 005 | 5/10 → 6/10 · falsk abst. 0 → 1 |
+
+Kronologisk hæver LONG-præcision og F1 og sænker tokenvolumen, men recall
+falder under 90 % (0,865). Begge resultater bevares.
+
+## 12. Strukturel evidens i eval-miljøet — målt 26/12-2026
+
+`_seed_runtime_structure` (`scripts/eval_contextual_resolution.py`) seeder
+`visible_runs` (65), `chat_messages.run_id` (32), `runtime_thread_registry` (9)
+og `runtime_open_loop_signals` (9) gennem de eksisterende mekanismer
+(`declare_runtime_thread`, `upsert_runtime_open_loop_signal`) — KUN fra
+beskeder (id, ts) og tråde (navn, beskrivelse, start). Facit-uafhængigheden er
+verificeret mekanisk: fjernes `expected` og ændres `thread_refs`, er det
+genererede runtime-input identisk (`test_strukturel_seeding_er_uafhaengig_af_facit`).
+
+De to tråd-id-rum holdes adskilt: erklærede `thr-…` (cross_session_threads) og
+runtime `thread-…` (runtime_thread_registry) blandes ikke, og registry har
+ingen kobling tilbage til corpus-tråden (mappingen findes kun i målingen).
+
+**Marginaleffekt pr. signal (samme kæde, `kør_sekventiel`):**
+
+| Signal | LONG | HOLD |
+|---|---|---|
+| baseline | 0,565 / 0,878 / 0,688 · 4 188 | 0,857 / 0,973 / 0,911 · 1 026 |
+| + visible_runs + run_id | uændret | uændret |
+| + runtime_thread_registry | uændret | uændret |
+| + runtime_open_loop_signals | 0,404 / 0,905 / 0,558 · 8 892 | 0,837 / 0,973 / 0,900 · 1 871 |
+
+`runs` og `runtime-tråde` læses ikke af resolveren i dag → nul effekt (de er
+proveniens, ikke kandidater). Åbne løkker er den eneste kilde resolveren læser
+(`_open_loop_candidates`), og effekten er NEGATIV: løkkens titel/summary er
+trådens navn/beskrivelse — SAMME tekst som den erklærede tråd — så samme
+observation tælles to gange (erklæret tråd + løkke med obligation 1,0), og
+tokenvolumen fordobles. Det er den cirkulære dobbeltvægtning. Ingen løkke-regel
+er derfor indført; signalet ligger som negativ evidens.
+
+**Måleforbehold:** `_seed_sources` rydder ikke `runtime_open_loop_signals`, så
+rækkefølgen i samme eval-DB betyder noget (HOLD-baseline målt efter LONG+loops
+viste 2 539 tok og 4/10 abstention; efter rydning 1 026 tok og 5/10 = den
+opgivne baseline). Fremtidige målinger skal rydde eller køre i frisk DB pr.
+variant.

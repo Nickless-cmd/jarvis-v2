@@ -256,6 +256,118 @@ def kør_sekventiel(
     }
 
 
+def _kronologisk_prepare(corpus: dict) -> tuple[list[dict], dict[str, str]]:
+    """Som ``ec._prepare``, men hver tur ser KUN det der fandtes på tidspunktet.
+
+    ``ev._seed_sources`` lægger alle beskeder og alle tråde ind på én gang, så
+    m01 kan se tråde der først erklæres ved m31 og milepæle fra fremtidige
+    beskeder. Her indlæses besked for besked i seq-rækkefølge: en tråd bliver
+    først synlig når dens ``start``-besked er nået. ``expected`` og
+    ``thread_refs`` bruges KUN til måling (facit/oracle) — aldrig som input.
+    """
+    from datetime import datetime
+
+    from core.runtime.db_core import connect
+    from core.services import contextual_resolution as cr
+    from core.services import cross_session_threads as cst
+
+    import scripts.eval_resolver_precision as ep
+
+    messages = sorted(
+        corpus.get("messages", []), key=lambda m: int(m.get("seq") or 0)
+    )
+    threads_by_start: dict[str, list[dict]] = {}
+    for t in corpus.get("threads", []):
+        if isinstance(t, dict) and t.get("start"):
+            threads_by_start.setdefault(str(t["start"]), []).append(t)
+
+    with connect() as conn:
+        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (ev.EVAL_SESSION,))
+        conn.execute("DELETE FROM chat_sessions WHERE session_id = ?", (ev.EVAL_SESSION,))
+        conn.execute(
+            "INSERT INTO chat_sessions "
+            "(session_id, title, created_at, updated_at, owner_user_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                ev.EVAL_SESSION,
+                "p5-eval",
+                str(corpus.get("created_at") or ""),
+                str(corpus.get("created_at") or ""),
+                ev.EVAL_OWNER,
+            ),
+        )
+    try:
+        cst.delete_threads_by_session(ev.EVAL_SESSION)
+    except Exception as exc:
+        print(f"advarsel: eval-tråde kunne ikke ryddes: {exc}")
+
+    ref_to_thread: dict[str, str] = {}
+    data: list[dict] = []
+    for m in messages:
+        mid = str(m.get("id"))
+        if m.get("sender") == "bjorn":
+            with connect() as conn:
+                conn.execute(
+                    "INSERT INTO chat_messages "
+                    "(message_id, session_id, role, content, user_id, workspace_name, created_at) "
+                    "VALUES (?, ?, 'user', ?, ?, ?, ?)",
+                    (
+                        mid,
+                        ev.EVAL_SESSION,
+                        str(m.get("content") or ""),
+                        ev.EVAL_OWNER,
+                        "bjorn",
+                        str(m.get("ts") or ""),
+                    ),
+                )
+            for tid in m.get("thread_refs") or []:
+                ref_to_thread[mid] = str(tid)
+        for t in threads_by_start.get(mid, []):
+            th = cst.create_thread(
+                topic=str(t.get("navn") or ""),
+                synopsis=str(t.get("beskrivelse") or ""),
+                status="active",
+                opened_in_session=ev.EVAL_SESSION,
+            )
+            ref_to_thread[str(th.get("thread_id"))] = str(t.get("thread_id"))
+        content = str(m.get("content") or "")
+        ts = m.get("ts")
+        now = datetime.fromisoformat(ts) if ts else None
+        res = cr.resolve_context(content, session_id=ev.EVAL_SESSION, now=now)
+        kand = ep._alle_kandidater(cr, content, ev.EVAL_SESSION, now)
+        exp = m.get("expected") or {}
+        data.append(
+            {
+                "id": mid,
+                "seq": int(m.get("seq") or 0),
+                "ts": ts,
+                "sender": m.get("sender"),
+                "content": content,
+                "intention": ec._intention(m),
+                "wanted": set(ev._expected_threads(m)),
+                "must_abstain": bool(exp.get("must_abstain")),
+                "thread_refs": set(m.get("thread_refs") or []),
+                "kand": kand,
+                "valgte": list(res.candidates or []),
+                "abstain": bool(res.abstain),
+                "blok": cr.format_resolution(res),
+            }
+        )
+    return data, ref_to_thread
+
+
+def kør_kronologisk(corpus: dict) -> dict:
+    """Kronologisk evaluering — samme kæde, men tidsisoleret seeding."""
+    data, ref_to_thread = _kronologisk_prepare(corpus)
+    res = kør_sekventiel(data, ref_to_thread)
+    per_tur = res.pop("per_tur")
+    return {
+        "corpus": corpus.get("corpus_id") or "longitudinal",
+        "kronologisk": res,
+        "kategorier": kategorier(data, per_tur),
+    }
+
+
 def kør_kontinuitet(
     data: list[dict],
     ref_to_thread: dict[str, str],

@@ -274,6 +274,112 @@ def _seed_sources(corpus: dict) -> dict[str, str]:
     return ref_to_thread
 
 
+def _seed_runtime_structure(
+    corpus: dict, *, runs: bool = True, threads: bool = True, loops: bool = True
+) -> dict[str, str]:
+    """Seed de fire runtime-tabeller fra korpus' faktiske hændelser.
+
+    Kilder er KUN beskeder (id, ts) og tråde (navn, beskrivelse, start):
+    hver besked er en tur med et run i EVAL_SESSION, hver tråd er en eksplicit
+    deklaration der åbner en runtime-tråd i runnet for sin start-besked, og en
+    åben løkke bindes til den. ``expected`` og ``thread_refs`` læses ALDRIG
+    her — verificeret mekanisk i
+    ``test_strukturel_seeding_er_uafhaengig_af_facit``.
+
+    Flaggene findes KUN for at kunne måle marginaleffekten af hvert signal
+    separat. Returnerer ``{runtime-ref: corpus thread_id}`` — KUN til målingen.
+    """
+    from core.runtime.db_core import connect
+    from core.runtime.db_runtime_executive_signals import (
+        _ensure_runtime_open_loop_signal_table,
+        upsert_runtime_open_loop_signal,
+    )
+    from core.runtime.db_runtime_open_loop_threads import (
+        _ensure_runtime_thread_registry_table,
+        declare_runtime_thread,
+    )
+
+    with connect() as conn:
+        _ensure_runtime_thread_registry_table(conn)
+        _ensure_runtime_open_loop_signal_table(conn)
+
+    ref_to_thread: dict[str, str] = {}
+    messages = corpus.get("messages", [])
+    ts_by_id = {str(m.get("id")): str(m.get("ts") or "") for m in messages}
+    run_for = {str(m.get("id")): f"eval-run-{m.get('id')}" for m in messages}
+
+    with connect() as conn:
+        conn.execute("DELETE FROM visible_runs WHERE run_id LIKE 'eval-run-%'")
+        conn.execute(
+            "DELETE FROM runtime_open_loop_signals WHERE session_id = ?",
+            (EVAL_SESSION,),
+        )
+        conn.execute(
+            "DELETE FROM runtime_thread_registry "
+            "WHERE opened_in_run_id LIKE 'eval-run-%'"
+        )
+        if runs:
+            for m in messages:
+                mid = str(m.get("id"))
+                ts = str(m.get("ts") or "")
+                conn.execute(
+                    "INSERT INTO visible_runs "
+                    "(run_id, lane, provider, model, status, started_at, finished_at, "
+                    " user_id, session_id) "
+                    "VALUES (?, 'visible', 'eval', 'eval', 'completed', ?, ?, ?, ?)",
+                    (run_for[mid], ts, ts, EVAL_OWNER, EVAL_SESSION),
+                )
+            conn.execute(
+                "UPDATE chat_messages SET run_id = 'eval-run-' || message_id "
+                "WHERE session_id = ? AND role = 'user'",
+                (EVAL_SESSION,),
+            )
+
+    if not threads:
+        return ref_to_thread
+
+    for t in corpus.get("threads", []):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("thread_id") or "")
+        start = str(t.get("start") or "")
+        ts = ts_by_id.get(start, "")
+        run_id = run_for.get(start, "")
+        th = declare_runtime_thread(
+            name=str(t.get("navn") or ""),
+            declared_by="bjorn",
+            opened_at=ts,
+            opened_in_run_id=run_id if runs else "",
+        )
+        rtid = str(th.get("thread_id") or "")
+        ref_to_thread[rtid] = tid
+        if not loops:
+            continue
+        sig = upsert_runtime_open_loop_signal(
+            signal_id=f"eval-loop-{tid}",
+            signal_type="contextual_resolution_eval",
+            canonical_key=f"eval-loop-{tid}",
+            status="open",
+            title=str(t.get("navn") or ""),
+            summary=str(t.get("beskrivelse") or ""),
+            rationale="erklæret tråd",
+            source_kind="eval",
+            confidence="medium",
+            evidence_summary="",
+            support_summary="",
+            support_count=1,
+            session_count=1,
+            created_at=ts,
+            updated_at=ts,
+            run_id=run_id if runs else "",
+            session_id=EVAL_SESSION,
+            thread_id=rtid,
+        )
+        ref_to_thread[str(sig.get("signal_id") or f"eval-loop-{tid}")] = tid
+
+    return ref_to_thread
+
+
 def _is_obligation(msg: dict) -> bool:
     """Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale?
 

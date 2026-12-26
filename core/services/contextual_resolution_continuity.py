@@ -692,7 +692,7 @@ def prior_for(
         pladsholdere = ", ".join("?" for _ in _IKKE_LEVERET)
         row = conn.execute(
             "SELECT message_id, run_id, revision, selected_json, injected_json, "
-            "       abstain, delivery "
+            "       abstain, delivery, run_binding "
             "FROM contextual_resolution_turns "
             "WHERE session_id = ? AND owner_user_id = ? AND workspace_name = ? "
             "  AND message_id != ? "
@@ -726,6 +726,7 @@ def prior_for(
         message_id=str(row[0] or ""),
         revision=int(row[2] or 0),
         abstained=bool(row[5]),
+        run_binding=str(row[7] or ""),
     )
 
 

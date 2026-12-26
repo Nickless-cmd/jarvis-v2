@@ -97,6 +97,13 @@ class PriorResolution:
     Resolveren forbliver tilstandsløs: den læser aldrig selv tidligere valg.
     ``injected_thread_ids`` er stærkere evidens end ``selected_thread_ids``
     (faktisk nået prompten vs. blot valgt af resolveren).
+
+    ``run_binding`` er den FORRIGE TURS persisterede run-bindingstilstand
+    (``verified``/``unverified``/``absent`` eller ``""`` for historiske rækker).
+    Kontinuiteten er SESSIONSKONTINUITET: samme session, ejer og workspace,
+    blød og betinget af aktuel semantisk støtte. Den er IKKE autoritativ
+    run-baseret relationel evidens og må aldrig opgraderes til det — kun en
+    række med ``verified`` run-binding kan bære det (``run_binding_verified``).
     """
 
     injected_thread_ids: tuple[str, ...] = ()
@@ -104,6 +111,12 @@ class PriorResolution:
     message_id: str = ""
     revision: int = 0
     abstained: bool = False
+    run_binding: str = ""
+
+    @property
+    def run_binding_verified(self) -> bool:
+        """Kun en verificeret run-binding er autoritativ relationel evidens."""
+        return self.run_binding == "verified"
 
 
 def _continuity_score(axes: dict[str, float], strength: float) -> float:

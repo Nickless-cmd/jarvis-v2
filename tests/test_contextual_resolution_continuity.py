@@ -1448,3 +1448,102 @@ def test_forsinket_og_genoprettet_besked_genetablerer_ikke_kontinuitet(tmp_path,
         "SELECT COUNT(*) FROM contextual_resolution_turns WHERE session_id='s1'"
     ).fetchone()[0] == 0
     tjek.close()
+
+
+def test_prior_for_baerer_run_bindingens_tilstand(lager):
+    """prior_for henter run_binding: alle fire tilstande + historisk tom række.
+
+    Session-kontinuitet er IKKE autoritativ run-baseret evidens: kun «verified»
+    kan bære det (``run_binding_verified``). Uverificerede, fraværende og
+    historiske rækker (tom status fra før kolonnen fandtes) bærer stadig
+    sessionskontinuitet, men aldrig opgraderet evidensniveau.
+    """
+    import json
+
+    kk, conn = lager
+    args = dict(owner_user_id="o1", workspace_name="bjorn")
+
+    # verified: run-rækken findes og peger på samme session
+    _seed_run(conn, "visible-verif", "2026-12-25T10:00:00+00:00")
+    conn.execute("UPDATE visible_runs SET session_id = 's1' WHERE run_id = 'visible-verif'")
+    conn.commit()
+    assert kk.record_selection(
+        session_id="s1", message_id="m1", run_id="visible-verif",
+        selected=[_thr("thr-v")], **args,
+    ) is True
+    p = kk.prior_for(session_id="s1", message_id="m2", **args)
+    assert p is not None
+    assert p.run_binding == "verified" and p.run_binding_verified is True
+    assert p.injected_thread_ids == () and p.selected_thread_ids == ("thr-v",)
+
+    # unverified: ukendt run — skrives, men er ikke autoritativ
+    assert kk.record_selection(
+        session_id="s2", message_id="m1", run_id="run-ukendt",
+        selected=[_thr("thr-u")], **args,
+    ) is True
+    p = kk.prior_for(session_id="s2", message_id="m2", **args)
+    assert p is not None
+    assert p.run_binding == "unverified" and p.run_binding_verified is False
+    assert p.selected_thread_ids == ("thr-u",)
+
+    # absent: ingen run_id (legitim besked uden run-binding)
+    assert kk.record_selection(
+        session_id="s3", message_id="m1", run_id="",
+        selected=[_thr("thr-a")], **args,
+    ) is True
+    p = kk.prior_for(session_id="s3", message_id="m2", **args)
+    assert p is not None
+    assert p.run_binding == "absent" and p.run_binding_verified is False
+    assert p.selected_thread_ids == ("thr-a",)
+
+    # historisk række med TOM bindingsstatus (skrevet før kolonnen fandtes)
+    conn.execute(
+        "INSERT INTO contextual_resolution_turns "
+        "(session_id, message_id, owner_user_id, workspace_name, run_id, "
+        " run_started_at, revision, selected_json, injected_json, abstain, "
+        " delivery, run_binding, created_at, updated_at) "
+        "VALUES ('s4', 'm1', 'o1', 'bjorn', 'visible-gammel', '', 1, ?, '[]', 0, "
+        "        'selected', '', '2026-12-20T10:00:00+00:00', '2026-12-20T10:00:00+00:00')",
+        (json.dumps([_thr("thr-h")]),),
+    )
+    conn.commit()
+    p = kk.prior_for(session_id="s4", message_id="m2", **args)
+    assert p is not None
+    assert p.run_binding == "" and p.run_binding_verified is False
+    assert p.selected_thread_ids == ("thr-h",)
+
+
+def test_sessionskontinuitet_opgraderes_ikke_til_run_evidens(lager):
+    """Samme kontinuitetssignal uanset bindingsstatus — ingen automatisk opgradering.
+
+    Resolveren læser kun tråd-id'erne; run_binding er en EGENSKAB ved den
+    forrige tur, ikke et styrkeløft. En «unverified»/historisk række giver
+    derfor samme bløde kontinuitetsscore som en «verified» — og kun
+    ``run_binding_verified`` kan bruges som autoritativ run-baseret evidens.
+    """
+    from core.services import contextual_resolution as cr
+
+    def _prior(binding: str):
+        return cr.PriorResolution(
+            injected_thread_ids=("thr-abc",), run_binding=binding
+        )
+
+    def _kandidat():
+        return cr.Candidate(
+            kind="runtime-tråd", ref="thr-abc", title="tråd", text="",
+            axes={"semantics": 0.4, "relations": 0.0, "recency": 1.0,
+                  "obligation": 0.0, "provenance": 1.0},
+        )
+
+    scorer = {}
+    for binding in ("verified", "unverified", "absent", ""):
+        res = cr.select_candidates(
+            [_kandidat()], user_message="fortsæt tråden", session_id="s1",
+            current_message_id="m2", prior=_prior(binding), timings={},
+        )
+        scorer[binding] = res.candidates[0].score
+    assert len(set(round(v, 6) for v in scorer.values())) == 1
+    assert _prior("verified").run_binding_verified is True
+    assert _prior("unverified").run_binding_verified is False
+    assert _prior("absent").run_binding_verified is False
+    assert _prior("").run_binding_verified is False

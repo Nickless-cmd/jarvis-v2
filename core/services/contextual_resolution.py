@@ -228,7 +228,13 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
         ref = str(m.get("anchor_id") or "").strip()
         axes = {
             "semantics": _coverage(query, title),
-            "relations": _coverage(query, f"{title} {ref}"),
+            # Relations-aksen må ikke genbruge samme tekstoverlap som semantik:
+            # milepælstitlen er udledt af beskeden selv (``anchor_id`` = dens
+            # message_id), så overlap med titlen er SAMME observation som
+            # ``semantics`` — at tælle den i to akser er cirkulær dobbeltvægtning.
+            # Der findes intet autoritativt besked→tråd-link i runtime, så der
+            # er ingen uafhængig relation at bære her (målt 26/12-2026).
+            "relations": 0.0,
             "recency": i / n,
             "obligation": 0.0,
             "provenance": _provenance(ref),

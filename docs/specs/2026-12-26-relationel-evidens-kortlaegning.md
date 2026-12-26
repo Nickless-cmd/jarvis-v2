@@ -132,14 +132,53 @@ gendannes via `monkeypatch`) er verificeret i omvendt, varieret og OS-isoleret r
 **Regel:** corpora må IKKE læses eller bruges til tuning/modelvalg før den endelige model er
 valgt — kun til den endelige acceptmåling. Ingen facit-lækage.
 
-## 8. Status for målene (uændret siden 25/12)
+## 8. Relationel kvalitet — målt 26/12-2026 (LONG + HOLD, ikke acceptcorpus)
+
+### 8.1 Anti-cirkularitet: milepælens `relations` genbrugte `semantics`
+
+`_milestone_candidates` satte `relations = _coverage(query, f"{title} {ref}")`, men
+`ref` er beskedens `message_id` (ingen danske termer), så værdien var identisk med
+`semantics`: samme tekstoverlap blev talt i to akser (0,35 + 0,20 vægt). Rettet til
+`relations = 0.0` — der findes intet autoritativt besked→tråd-link i runtime, så der
+er ingen uafhængig relation at bære.
+
+| Corpus | Før (P/R/F1 · tok) | Efter (P/R/F1 · tok) |
+|---|---|---|
+| LONG runtime | 0,556 / 0,878 / 0,681 · 4 253 | **0,565 / 0,878 / 0,688 · 4 188** |
+| HOLD runtime | 0,837 / 0,973 / 0,900 · 1 041 | **0,857 / 0,973 / 0,911 · 1 026** |
+
+Abstention HOLD: 4/10 → 5/10 (ingen forkerte). Recall uændret på begge corpora.
+112 berørte tests grønne.
+
+### 8.2 Negativ evidens: cross-source semantisk enighed (runtime-variant)
+
+For svage erklærede tråde (sem ≤ 0,5) blev «en anden tekst i samme tur deler termer med
+tråden» målt som skelnen mellem korrekte og falske — uden eval-mappingen:
+
+| Corpus | Korrekte med enighed > 0,2 | Falske med enighed > 0,2 |
+|---|---|---|
+| LONG | 26/30 | 80/101 |
+| HOLD | 7/12 | 4/4 |
+
+Ingen skelnen — reglen er **ikke** implementeret. Den stærke skelnen fra 25/12 (67,8 % mod
+23,5 %) krævede eval-mappingen (`ref_to_thread`) og er fortsat ikke runtime-implementerbar.
+
+### 8.3 Strukturel evidens — status
+
+Kæden besked → run (verified) → session/runtime-tråd → åben forpligtelse findes i live-DB
+(§1.2), men `_seed_sources` indlæser endnu ikke `visible_runs`/`chat_messages.run_id` eller
+`runtime_open_loop_signals`, og ingen runtime-funktion mapper besked → erklæret tråd
+(`thr-…`). Strukturel evidens kan derfor ikke skelne i den nuværende eval-ramme uden at
+indlæse oracle — ikke bygget.
+
+## 9. Status for målene (26/12-2026)
 
 | Corpus | P | R | F1 | tok |
 |---|---|---|---|---|
-| LONG runtime | 0,556 | 0,878 | 0,681 | 4 253 |
-| LONG rå (negativ) | 0,532 | 0,892 | 0,667 | 4 533 |
-| HOLD runtime | 0,837 | 0,973 | 0,900 | 1 041 |
+| LONG runtime | 0,565 | 0,878 | 0,688 | 4 188 |
+| HOLD runtime | 0,857 | 0,973 | 0,911 | 1 026 |
 
 Mål: P ≥ 60 %, R ≥ 90 %, F1 ≥ 72 %, lavere tokenvolumen end oprindelig baseline, ingen
-ekstra LLM-kald på kritisk promptvej. LONG er fortsat under P/R/F1-målet — næste skridt er
-relationel kvalitet (strukturel evidens + anti-cirkularitet), ikke mere infrastruktur.
+ekstra LLM-kald på kritisk promptvej. LONG er fortsat under P/R/F1-målet (recall 0,878 og
+precision 0,565); HOLD er over. Næste skridt er fortsat relationel kvalitet — ikke mere
+infrastruktur og ingen evaluering af acceptcorpus før den endelige kandidat er valgt.

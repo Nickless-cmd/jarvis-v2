@@ -134,6 +134,21 @@ describe('SettingsContext', () => {
     expect(readBrowserConfig().authToken).toBe('test-token')
   })
 
+  it('keeps browser login and private pastes when whoami returns 503', async () => {
+    const apiBaseUrl = new URL('/', window.location.origin).toString()
+    writeBrowserConfig({ apiBaseUrl, authToken: 'test-token' })
+    const pastes = getLocalPasteStore(`${apiBaseUrl}|u1`, true)
+    const saved = await pastes.put('private paste during outage')
+    vi.mocked(whoami).mockRejectedValue(new StreamError('server', 'HTTP 503', { statusCode: 503 }))
+    const wrapper = ({ children }: { children: ReactNode }) => <SettingsProvider>{children}</SettingsProvider>
+    const { result } = renderHook(() => useSettings(), { wrapper })
+    await waitFor(() => expect(result.current.authStatus).toBe('offline'))
+    expect(result.current.isConfigured).toBe(true)
+    expect(result.current.auth).toBeNull()
+    expect(readBrowserConfig().authToken).toBe('test-token')
+    expect(await pastes.get(saved.paste.localId)).not.toBeNull()
+  })
+
   it('clears a rejected browser login but keeps a forbidden one', async () => {
     const apiBaseUrl = new URL('/', window.location.origin).toString()
     writeBrowserConfig({ apiBaseUrl, authToken: 'test-token' })
@@ -284,6 +299,7 @@ describe('SettingsContext', () => {
       new StreamError('network', 'offline'),
       new StreamError('network', 'timeout'),
       new StreamError('server', 'HTTP 500', { statusCode: 500 }),
+      new StreamError('server', 'HTTP 503', { statusCode: 503 }),
     ])('keeps native credentials on %s', async (error) => {
       const native = nativeConfig()
       vi.mocked(whoami).mockRejectedValue(error)

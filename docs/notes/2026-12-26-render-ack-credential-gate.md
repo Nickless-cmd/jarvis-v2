@@ -59,9 +59,10 @@ of overriding `enabled()`:
   epoch, revoked token, duplicate ACK, 425 retry, late persistence and
   fail-closed read errors. HTTP 204 is paired with stored observation checks.
 
-The real Desk-client 425 retry test requires its local Node dependencies;
-it was skipped in this worktree. The server-side retry and persistence tests
-ran. No production request was generated for this change.
+The real Desk-client 425 retry test passed after installing the worktree's
+locked Node dependencies. It observed repeated 425 responses followed by one
+204, one stored `render_failed` observation with late `failure_context`, and
+one follow-up message. No production request was generated for this change.
 
 ## Rollout and rollback
 

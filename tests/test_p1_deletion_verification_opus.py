@@ -768,3 +768,54 @@ def test_known_gap_partial_account_deletion_keeps_the_exposure(two_owners):
         res = adc.delete_all(victim.uid)
     assert any(r.get("failed") for r in res["results"])                       # fejlen rapporteres ærligt
     assert victim.marker not in _summary_block_as(control)                    # P1: resuméet er ryddet med sessionen
+
+
+# ───────────────────── Begge ejerretninger og ejer-skift på samme session (Codex' owner-isolation) ─────────────────────
+
+def _invalidate_attention_frame():
+    from core.services.prompt_sections import attention_frame as af
+
+    af.invalidate_cognitive_frame_cache()
+
+
+_NO_FOREIGN = {"text": [], "transcript": [], "events_marker_in_text": False, "events_marker_in_transcript": False}
+
+
+def test_invariant_owner_a_warm_build_does_not_leak_into_owner_b_in_either_direction(two_owners):
+    """INVARIANT (begge retninger, tekst og transcript adskilt, positiv kontrol): efter at ejer A har bygget en prompt (varmer 180 s attention-frame-cachen og de øvrige
+    ejer-nøglede caches) indeholder ejer B's prompt intet fra A — og omvendt. Turcachen tømmes mellem byggene så KUN de øvrige caches kan lække.
+    Fanger en global frame-cache (mutation: attention_frame uden ejer-nøgle)."""
+    victim, control, vb, cb = two_owners
+    for first, second in ((victim, control), (control, victim)):
+        _cold(); _invalidate_attention_frame()
+        t1, tr1 = _assemble(first, first.sid)
+        assert "sum" in _present(first, t1, tr1)["text"]                         # første ejers eget resumé er aktivt (retained-signalet følger «seneste række» og er derfor ikke ejer-stabilt)
+        _clear_turn_cache()
+        t2, tr2 = _assemble(second, second.sid)
+        assert "sum" in _present(second, t2, tr2)["text"]                        # positiv kontrol for den anden
+        f = _present(first, t2, tr2)
+        f["text"] = [t for t in f["text"] if t != "ret"]                        # retained-signalet har en kendt rest (se strict-xfail nedenfor)
+        assert f == _NO_FOREIGN, (first.uid[:4], f)
+
+
+def test_invariant_same_session_owner_switch_does_not_serve_the_previous_owners_assembly(two_owners):
+    """INVARIANT: samme session + samme seneste bruger-besked, men et ANDET verificeret princip ⇒ cache-MISS (nøglen indeholder ejeren) og intet fra den første ejer.
+    Fanger en turcache-nøgle uden ejer (mutation: prompt_assembly_runtime)."""
+    victim, control, vb, cb = two_owners
+    _cold(); _invalidate_attention_frame()
+    with _BuildCounter() as bc:
+        t1, tr1 = _assemble(victim, victim.sid); assert bc.n == 1
+        t2, tr2 = _assemble(control, victim.sid)                               # ejer-skift på victims session
+        assert bc.n == 2                                                       # miss: ikke victims cachede samling
+    assert _present(victim, t2, tr2)["text"] == [] and _present(victim, t2, tr2)["transcript"] == []
+
+
+@pytest.mark.xfail(strict=True, reason="REST efter Codex' owner-isolation: «Retained memory support signal» viser den NYESTE private_retained_memory_records-række til alle ejere "
+                   "(laget har ingen ejer-kolonne). I retningen kontrol→offer ses kontrol-ejerens retained-tekst i offerets prompt.")
+def test_target_retained_support_signal_does_not_show_another_owners_retained_text(two_owners):
+    victim, control, vb, cb = two_owners
+    _cold(); _invalidate_attention_frame()
+    _assemble(control, control.sid)
+    _clear_turn_cache()
+    t, tr = _assemble(victim, victim.sid)
+    assert "ret" not in _present(control, t, tr)["text"]

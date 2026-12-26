@@ -1,0 +1,185 @@
+"""7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026).
+
+Politik (Bjørn 26/12-2026):
+- Almindelig sletning (``delete_layer`` / ``delete_all``) gemmer en kopi af de slettede BASE-rækker og filer i
+  ``deletion_undo_archive`` i ``UNDO_DAYS`` (7) dage. Ved udløb fjernes kopien (``purge_expired``).
+- ENDELIG sletning (``delete_all(final=True)``, brugt af ``erase_user(hard)``) fjerner alle rester STRAKS — også i
+  arkivet — og ophæver resten af fortrydelsesperioden (``purge_user``). Endelig sletning går forud for fortryd.
+- Et flag (``account_deletion_paused``) kan STOPPE fremtidige sletninger. Det genskaber aldrig noget: intet i dette
+  modul læser flaget, og ``restore_user`` afhænger ikke af det.
+- Kun BASE-lag arkiveres (samtaler, sanser, brain, identitets-/daglige filer). Afledte lag (embeddings, FTS,
+  summaries, kandidater, graf, kø, Chroma) arkiveres IKKE og genopbygges ikke af fortryd — de er afledt og
+  slettes endeligt med det samme.
+- Arkivet bærer indhold (det er pointen med fortryd), men har en fast levetid og et ``user_id``, så den generiske
+  fejning i ``data_erasure`` også rammer det.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+UNDO_DAYS = 7
+_TABLE = "deletion_undo_archive"
+_PAUSE_KEY = "account_deletion_paused"
+_PAUSE_ENV = "JARVIS_ACCOUNT_DELETION_PAUSED"
+
+
+class DeletionPaused(RuntimeError):
+    """Fremtidige sletninger er stoppet af flaget. Allerede slettede data påvirkes ikke."""
+
+
+def deletions_paused() -> bool:
+    """Flaget kan kun STOPPE sletninger. Fravær/læsefejl = ikke sat."""
+    try:
+        from core.runtime.secrets import read_runtime_key
+        return str(read_runtime_key(_PAUSE_KEY, _PAUSE_ENV) or "").strip().lower() in ("on", "1", "true", "yes")
+    except Exception:  # flaget kan kun STOPPE sletninger; ulæseligt flag = ikke sat (sletning fortsætter)
+        return False
+
+
+def assert_deletions_allowed() -> None:
+    if deletions_paused():
+        raise DeletionPaused("sletning er sat på pause af flaget account_deletion_paused")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def ensure_table(conn) -> None:
+    conn.execute(
+        f"""CREATE TABLE IF NOT EXISTS {_TABLE} (
+            archive_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            layer TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL)""")
+    conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{_TABLE}_user ON {_TABLE}(user_id, expires_at)")
+
+
+def _enc(value: Any) -> Any:
+    return {"__b64": base64.b64encode(value).decode("ascii")} if isinstance(value, (bytes, bytearray)) else value
+
+
+def _dec(value: Any) -> Any:
+    return base64.b64decode(value["__b64"]) if isinstance(value, dict) and "__b64" in value else value
+
+
+def snapshot_rows(conn, table: str, where_sql: str, params: tuple | list = ()) -> dict[str, Any] | None:
+    """Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+        return None
+    cur = conn.execute(f"SELECT * FROM '{table}' WHERE {where_sql}", tuple(params))
+    cols = [d[0] for d in cur.description]
+    rows = [[_enc(v) for v in tuple(r)] for r in cur.fetchall()]
+    return {"columns": cols, "rows": rows} if rows else None
+
+
+def archive(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = None,
+            files: dict[str, str] | None = None) -> str | None:
+    """Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``."""
+    tables = {k: v for k, v in (tables or {}).items() if v}
+    files = {k: v for k, v in (files or {}).items() if v}
+    if not user_id or not (tables or files):
+        return None
+    ensure_table(conn)
+    purge_expired(conn)
+    now = _now()
+    archive_id = f"undo-{uuid.uuid4().hex}"
+    conn.execute(
+        f"INSERT INTO {_TABLE}(archive_id,user_id,layer,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?)",
+        (archive_id, user_id, layer, json.dumps({"tables": tables, "files": files}, ensure_ascii=False),
+         _iso(now), _iso(now + timedelta(days=UNDO_DAYS))))
+    return archive_id
+
+
+def _has_table(conn) -> bool:
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (_TABLE,)).fetchone())
+
+
+def purge_expired(conn, now: datetime | None = None) -> int:
+    """Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger."""
+    if not _has_table(conn):
+        return 0
+    return int(conn.execute(f"DELETE FROM {_TABLE} WHERE expires_at <= ?", (_iso(now or _now()),)).rowcount or 0)
+
+
+def purge_user(conn, user_id: str) -> int:
+    """ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden."""
+    if not user_id or not _has_table(conn):
+        return 0
+    return int(conn.execute(f"DELETE FROM {_TABLE} WHERE user_id=?", (user_id,)).rowcount or 0)
+
+
+def pending_for(conn, user_id: str, now: datetime | None = None) -> list[dict[str, str]]:
+    if not _has_table(conn):
+        return []
+    rows = conn.execute(
+        f"SELECT archive_id, layer, created_at, expires_at FROM {_TABLE} WHERE user_id=? AND expires_at > ? "
+        "ORDER BY created_at", (user_id, _iso(now or _now()))).fetchall()
+    return [{"archive_id": r[0], "layer": r[1], "created_at": r[2], "expires_at": r[3]} for r in rows]
+
+
+def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data).
+
+    Udløbne kopier fjernes i stedet for at blive genskabt. Endeligt slettede brugere har intet arkiv.
+    Flaget ``account_deletion_paused`` læses IKKE her."""
+    from core.runtime.db import connect
+    restored: dict[str, int] = {}
+    files_restored: list[str] = []
+    pending_files: dict[str, str] = {}
+    with connect() as conn:
+        if not _has_table(conn):
+            return {"restored": restored, "files": files_restored, "expired_removed": 0}
+        removed = purge_expired(conn, now)
+        rows = conn.execute(
+            f"SELECT archive_id, payload_json FROM {_TABLE} WHERE user_id=? ORDER BY created_at", (user_id,)).fetchall()
+        for archive_id, payload_json in rows:
+            payload = json.loads(payload_json)
+            for table, spec in (payload.get("tables") or {}).items():
+                if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                    continue
+                cols = spec["columns"]
+                sql = (f"INSERT OR IGNORE INTO '{table}' ({','.join(chr(34) + c + chr(34) for c in cols)}) "
+                       f"VALUES ({','.join('?' for _ in cols)})")
+                for r in spec["rows"]:
+                    restored[table] = restored.get(table, 0) + int(conn.execute(sql, [_dec(v) for v in r]).rowcount or 0)
+            # Filer skrives EFTER commit: workspace_crypto kan åbne en nested pooled connect(), som ruller den ydre
+            # transaktion tilbage (samme fælde som beskrevet i user_erasure_jobs.account_blocked).
+            pending_files.update(payload.get("files") or {})
+            conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
+        conn.commit()
+    for path, text in pending_files.items():
+        if _restore_file(path, text):
+            files_restored.append(path)
+    return {"restored": restored, "files": files_restored, "expired_removed": removed}
+
+
+def _restore_file(path: str, text: str) -> bool:
+    """Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold."""
+    from pathlib import Path
+    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+    p = Path(path)
+    try:
+        if (read_text_for_path(p) or "").strip():
+            return False
+    except Exception:  # ulaeselig/udekrypterbar fil: intet arkiveret indhold at beskytte; skrivningen nedenfor afgoer
+        pass
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+    except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar False
+        return False
+    try:
+        write_text_for_path(p, text)
+    except Exception:  # skrivefejl = intet arkiv; kalderen faar False
+        return False
+    return True

@@ -89,19 +89,38 @@ def test_unknown_key_backend_never_removes_canonical_account(isolated_runtime, m
     assert tuple(row) == ('blocked', 'key_backend_provenance_unknown')
 
 
-def test_erase_reports_unresolved_backend_without_starting_irreversible_cleanup(isolated_runtime, monkeypatch):
+def test_erase_hard_real_account_continues_through_data_layers_and_reports_only_the_key_gap(isolated_runtime, monkeypatch):
+    """P1 (26/12-2026): før returnerede en rigtig konto straks key_backend_provenance_unknown UDEN at kalde delete_all.
+    Nu fortsætter den gennem de eksisterende veje (endelig sletning); kun nøgle/konto-rækken er den rapporterede rest."""
     from core.identity import user_db
     from core.runtime.db_core import connect
     from core.services import account_data_controls, connectors, keyring_store
     monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
     monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
     user = user_db.create_user(email='pending@example.test', name='A', password='password123')
-    monkeypatch.setattr(account_data_controls, 'delete_all', lambda uid: (_ for _ in ()).throw(AssertionError('must not erase before backend proof')))
+    calls = []
+    real = account_data_controls.delete_all
+    monkeypatch.setattr(account_data_controls, 'delete_all', lambda uid, **kw: calls.append((uid, kw)) or real(uid, **kw))
     result = de.erase_user(user['user_id'], mode='hard')
+    assert calls == [(user['user_id'], {'final': True})]
     assert result['status'] == 'error' and result['error'] == 'key_backend_provenance_unknown'
-    assert user_db.get_user(user['user_id']) is not None
+    assert result['data_erased'] is True and result['workspace_wiped'] is True
+    assert user_db.get_user(user['user_id']) is not None   # konto-rækken bevares (fail-closed nøgle-backend)
     with connect() as conn:
         assert conn.execute('SELECT status FROM user_erasure_jobs WHERE user_id=?', (user['user_id'],)).fetchone()[0] == 'blocked'
+        # den frosne aliasmængde må ikke fejes af den generiske sletning (retry afhænger af den)
+        assert conn.execute('SELECT COUNT(*) FROM user_erasure_aliases WHERE user_id=?', (user['user_id'],)).fetchone()[0] >= 1
+
+
+def test_erase_hard_real_account_reports_cleanup_incomplete_when_a_layer_fails(isolated_runtime, monkeypatch):
+    from core.identity import user_db
+    from core.services import account_data_controls, connectors, keyring_store
+    monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
+    monkeypatch.setattr(connectors, 'list_for_user', lambda uid: [])
+    uid = user_db.create_user(email='partial-layer@example.test', name='A', password='password123')['user_id']
+    monkeypatch.setitem(account_data_controls._DELETERS, 'brain', lambda u: {'layer': 'brain', 'deleted': 0, 'failed': 1})
+    result = de.erase_user(uid, mode='hard')
+    assert result['status'] == 'error' and result['error'] == 'cleanup_incomplete'   # delvis sletning siger det stadig
 
 
 def test_erasure_start_atomically_deactivates_account_and_rejects_real_bearer(isolated_runtime, monkeypatch):

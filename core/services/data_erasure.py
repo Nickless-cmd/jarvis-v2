@@ -29,7 +29,8 @@ def _user_id_tables(conn) -> list[str]:
         name = row[0]
         # The canonical account and its key must survive until delete_user,
         # which fences attachment cleanup and handles key and row removal.
-        if name in {"users", "user_erasure_jobs"} or any(p in name.lower() for p in _PROTECTED_SUBSTR):
+        # user_erasure_aliases er den frosne aliasmængde som fence og retry afhænger af (user_erasure_jobs.py).
+        if name in {"users", "user_erasure_jobs", "user_erasure_aliases"} or any(p in name.lower() for p in _PROTECTED_SUBSTR):
             continue
         cols = [c[1] for c in conn.execute(f"PRAGMA table_info('{name}')").fetchall()]
         if "user_id" in cols:
@@ -52,8 +53,8 @@ def _wipe_workspace(user_id: str) -> bool:
     """Slet brugerens workspace-mappe — med STRAM sti-sikkerhed (kun en undermappe
     direkte under .../workspaces/, aldrig roden eller noget udenfor)."""
     try:
-        from core.runtime.workspace_paths import workspace_dir
-        wd = workspace_dir(user_id)
+        from core.services.derived_data_erasure import erasure_workspace_dir
+        wd = erasure_workspace_dir(user_id)
         if wd.parent.name == "workspaces" and wd.name and wd.name != "workspaces" and not wd.is_symlink():
             if wd.exists():
                 shutil.rmtree(wd)
@@ -86,26 +87,44 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
     swept: dict[str, int] = {}
     workspace_wiped = False
     layers: dict[str, object] = {}
+    real_account = False
+    scoped_cleanup: dict | None = None
     if mode == "hard":
         # Preserve identity and keys for retry while cleaning the two stores
         # whose explicit canonical owner stamp is independently verifiable.
         from core.identity import user_db
         if user_db.db.get_user_row(uid):
+            real_account = True
             from core.services.user_erasure_jobs import block_for_unknown_keys, cleanup_explicit_owner_rows
             # Den VERIFICEREDE aliasmængde frosses INDE i tombstone-transaktionen (efter skrivelåsen, før tombstone): se block_for_unknown_keys.
             def _frosne():
                 from core.services import inbox_identity
                 return list(inbox_identity.verificerede_aliaser(uid))
             block_for_unknown_keys(uid, aliases_fn=_frosne)
+            # ORDEN ER EJERSKAB: embeddings, retained/growth/promotion, graf, kø og kandidater finder deres ejer via
+            # private_brain_records/sensory_memories. cleanup_explicit_owner_rows sletter netop de rækker — kørte de
+            # afledte trin bagefter, ville de ikke længere kunne se hvem de tilhørte (målt: embeddings/kanter stod
+            # tilbage). Derfor først de afledte brain-/sanse-trin; delete_all nedenfor gentager dem idempotent.
+            try:
+                from core.runtime.db import connect as _pooled
+                from core.services import derived_data_erasure as _dde
+                with _pooled() as _conn:
+                    _dde.erase_sense_derived(_conn, uid)
+                    _dde.erase_brain_derived(_conn, uid)
+                    _conn.commit()
+            except Exception:  # afledte lag kunne ikke ryddes: returnér ærlig ufuldstændighed før den videre fejning
+                return {"status": "error", "error": "cleanup_incomplete", "mode": mode,
+                        "revoked_connectors": revoked, "key_backend": "unknown"}
             try:
                 scoped_cleanup = cleanup_explicit_owner_rows(uid)
             except Exception:
                 return {"status": "error", "error": "cleanup_incomplete",
                         "mode": mode, "revoked_connectors": revoked,
                         "key_backend": "unknown"}
-            return {"status": "error", "error": "key_backend_provenance_unknown",
-                    "mode": mode, "revoked_connectors": revoked,
-                    "scoped_cleanup": scoped_cleanup}
+            # P1 (26/12-2026): FØR gik en rigtig konto aldrig videre herfra — den returnerede straks
+            # key_backend_provenance_unknown, så hverken samtaler, afledte lag, workspace eller fejning blev ramt.
+            # Nu fortsætter den gennem de samme veje som en konto uden user-række. Kun SELVE konto-rækken og nøglerne
+            # bevares (delete_user(hard) er bevidst fail-closed indtil nøgle-backend er afklaret).
         # De fire hukommelses-lag FØRST, gennem deres egne API'er.
         #
         # Fejesken nedenfor finder tabeller på en user_id-kolonne, og det er en
@@ -120,7 +139,7 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
         # hvad de målrettede kald måtte have misset, aldrig omvendt.
         try:
             from core.services.account_data_controls import delete_all
-            layers = delete_all(uid)
+            layers = delete_all(uid, final=True)   # endelig: også fortrydelsesarkivet ryddes straks
         except Exception:
             return {"status": "error", "error": "cleanup_incomplete", "mode": mode,
                     "revoked_connectors": revoked, "memory_layers": {"error": "cleanup_failed"}}
@@ -137,6 +156,14 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
                     "revoked_connectors": revoked, "memory_layers": layers,
                     "workspace_wiped": False}
         swept = _sweep_user_tables(uid, connect=connect)
+        if real_account:
+            # Data-lagene er rømmet. Det eneste der står tilbage er konto-rækken + nøglerne, som delete_user(hard)
+            # med vilje ikke rører før nøgle-backend er afklaret — det er stadig en REEL ufuldstændighed og rapporteres.
+            return {"status": "error", "error": "key_backend_provenance_unknown",
+                    "mode": mode, "revoked_connectors": revoked,
+                    "scoped_cleanup": scoped_cleanup, "data_erased": True,
+                    "swept_tables": swept, "workspace_wiped": workspace_wiped,
+                    "memory_layers": layers}
 
     # 2. user-row + API-nøgle-revoke + keyring-DEK (hard) + audit — alt i delete_user.
     from core.identity import user_db

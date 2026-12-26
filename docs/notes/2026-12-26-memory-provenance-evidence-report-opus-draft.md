@@ -305,3 +305,5 @@ not an authoritative session owner. Ownership is therefore **unresolved**, no co
 
 **Empty user id:** none of the 50 has an empty owner or empty user-role message principal. Jarvis' population figure «1 session with empty owner» lies outside this draw.
 
+**`[Jarvis]` Wording correction (26/12, after ChatGPT nxm_10658a64901543cea389):** Opus' original list or fingerprint is **not available for comparison** — B6 states only that candidate ids are not listed in the report. That is absence of documentation, not evidence that the list was deleted. Until an independent reconciliation, the ownership result 48 + 2 is documented only for Jarvis' extraction, not for Opus' reading. B4 and B7 stand as written.
+

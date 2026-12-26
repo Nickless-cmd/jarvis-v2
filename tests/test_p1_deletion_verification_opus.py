@@ -233,3 +233,147 @@ def test_target_events_hold_no_message_content(two_owners):
     with connect() as c:
         n = c.execute("SELECT COUNT(*) FROM events WHERE payload_json LIKE ?", (f"%{victim.marker}%",)).fetchone()[0]
     assert n == 0
+
+
+# ───────────────────── Race: en event i køen når at blive skrevet EFTER sletningen (ChatGPT/Bjørn, nxm_bffa2758afb54ac8b941) ─────────────────────
+# Deterministisk synkronisering: skriveren holdes TILBAGE FØR DB-skrivningen (ingen DB-lås holdes), sletningen committer, skriveren frigives,
+# og først DEREFTER kaldes event_bus.flush(). Afgrænsede timeouts overalt. Positiv kontrol viser at eventen ellers ville være skrevet.
+
+import threading
+
+
+def _race_marker(owner):
+    return owner.marker + "-race"
+
+
+def _events_with(marker: str) -> int:
+    from core.runtime.db_core import connect
+
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM events WHERE payload_json LIKE ?", (f"%{marker}%",)).fetchone()[0]
+
+
+def _run_with_held_writer(owners, do_delete=None):
+    """Publicér en event pr. ejer, hold skriveren før DB-skrivningen, kør evt. sletningen, frigiv, flush. Returnerer observationer."""
+    from core.eventbus.bus import event_bus
+
+    entered, release = threading.Event(), threading.Event()
+    orig = event_bus._write_events_batch
+
+    def held(batch):
+        entered.set()
+        release.wait(timeout=20)          # afgrænset; ingen DB-lås holdes her (connect() kaldes først i orig)
+        return orig(batch)
+
+    event_bus._write_events_batch = held
+    obs = {"delete_blocked_on_queue": None, "delete_error": None}
+    try:
+        for o in owners:
+            event_bus.publish("channel.chat_message_appended", {"session_id": o.sid, "user_id": o.uid, "text": _race_marker(o)})
+        assert entered.wait(timeout=10), "skriveren nåede ikke at tage batchen"
+        before = {o.uid: _events_with(_race_marker(o)) for o in owners}
+        assert set(before.values()) == {0}, "eventen må ikke være skrevet endnu (skriveren holdes)"
+        if do_delete is not None:
+            err = []
+
+            def run():
+                try:
+                    do_delete()
+                except Exception as e:  # pragma: no cover
+                    err.append(repr(e))
+
+            t = threading.Thread(target=run, daemon=True)
+            t.start()
+            t.join(timeout=4)
+            obs["delete_blocked_on_queue"] = t.is_alive()   # sletningen venter selv på køen? (så ville frigivelse være nødvendig for at undgå deadlock)
+            release.set()
+            t.join(timeout=15)
+            assert not t.is_alive(), "sletningen hang efter frigivelse — deadlock"
+            obs["delete_error"] = err[0] if err else None
+        release.set()
+        event_bus.flush(timeout=15)                             # FØRST nu
+    finally:
+        release.set()
+        event_bus._write_events_batch = orig
+    obs["after"] = {o.uid: _events_with(_race_marker(o)) for o in owners}
+    return obs
+
+
+def test_race_positive_control_without_deletion_the_queued_event_is_written(two_owners):
+    victim, control, vb, cb = two_owners
+    obs = _run_with_held_writer([victim, control])
+    assert obs["after"] == {victim.uid: 1, control.uid: 1}
+
+
+@pytest.mark.parametrize("path", ["delete_all", "hard_erasure"])
+def test_known_gap_race_queued_event_text_is_written_after_deletion(two_owners, path):
+    """KNOWN_GAP: en event med beskedtekst der lå i køen FØR sletningen skrives EFTER den — teksten genopstår i `events` (begge stier);
+    kontrol-ejerens event er upåvirket. Vendes når P1 giver `events` uden beskedindhold og/eller dræner/filtrerer køen for den slettede ejer."""
+    from core.services import account_data_controls as adc
+    from core.services import data_erasure as de
+
+    victim, control, vb, cb = two_owners
+    fn = (lambda: adc.delete_all(victim.uid)) if path == "delete_all" else (lambda: de.erase_user(victim.uid, mode="hard"))
+    obs = _run_with_held_writer([victim, control], fn)
+    assert obs["delete_error"] is None and obs["delete_blocked_on_queue"] is False, obs   # i dag venter sletningen ikke på køen
+    assert obs["after"][control.uid] == 1                                                   # kontrol-ejeren intakt
+    assert obs["after"][victim.uid] == 1                                                    # resurrection i events
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): beskedtekst genopstår ikke i events efter sletning, heller ikke fra en event der var i køen")
+@pytest.mark.parametrize("path", ["delete_all", "hard_erasure"])
+def test_target_race_no_message_text_in_events_after_deletion(two_owners, path):
+    from core.services import account_data_controls as adc
+    from core.services import data_erasure as de
+
+    victim, control, vb, cb = two_owners
+    fn = (lambda: adc.delete_all(victim.uid)) if path == "delete_all" else (lambda: de.erase_user(victim.uid, mode="hard"))
+    obs = _run_with_held_writer([victim, control], fn)
+    assert obs["after"][victim.uid] == 0 and obs["after"][control.uid] == 1
+
+
+# ───────────────────── Fortrydelseskopi (rewind-arkiv): endelig sletning må ikke efterlade en ─────────────────────
+
+def _rewind_rows(sid):
+    from core.runtime.db_core import connect
+
+    with connect() as c:
+        try:
+            return c.execute("SELECT COUNT(*) FROM chat_messages_rewound WHERE session_id=?", (sid,)).fetchone()[0]
+        except Exception:
+            return 0
+
+
+def _make_undo_copy(owner):
+    from core.runtime.db_core import connect
+    from core.runtime.db_chat_rewind import spol_tilbage
+
+    with connect() as c:
+        mid = c.execute("SELECT message_id FROM chat_messages WHERE session_id=? AND role='user' ORDER BY id LIMIT 1", (owner.sid,)).fetchone()[0]
+    r = spol_tilbage(owner.sid, mid)
+    assert r["status"] == "ok" and _rewind_rows(owner.sid) >= 1
+
+
+def test_known_gap_ordinary_deletion_leaves_undo_copy_without_expiry(two_owners):
+    """KNOWN_GAP: `delete_all` (dagens «almindelige» sletning) lader rewind-arkivet (fortrydelseskopien) stå UDEN udløb; kontrol-ejerens kopi er intakt.
+    Beslutning 3: almindelig sletning → kopi i 7 dage, så fjernet. Der findes i dag ingen sletningstidsstempel eller udløbsmekanisme for arkivet
+    (rækkerne har kun `rewound_at`, som er tidspunktet for tilbagespolingen, ikke for sletningen)."""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    _make_undo_copy(victim); _make_undo_copy(control)
+    adc.delete_all(victim.uid)
+    assert _rewind_rows(victim.sid) >= 1 and _rewind_rows(control.sid) >= 1
+
+
+def test_invariant_final_deletion_removes_undo_copy_today_via_user_id_sweep(two_owners):
+    """INVARIANT (skal blive ved at holde efter P1): på den sti der når `user_id`-fejningen fjerner hård sletning fortrydelseskopien
+    (arkivet har en user_id-kolonne), og kontrol-ejerens kopi er intakt. Gælder IKKE en registreret konto, som stopper før fejningen
+    (`key_backend_provenance_unknown`) — dér er kopien ikke prøvet."""
+    from core.services import data_erasure as de
+
+    victim, control, vb, cb = two_owners
+    _make_undo_copy(victim); _make_undo_copy(control)
+    r = de.erase_user(victim.uid, mode="hard")
+    assert r["status"] == "not_found" and r["workspace_wiped"] is True
+    assert _rewind_rows(victim.sid) == 0 and _rewind_rows(control.sid) >= 1

@@ -172,6 +172,24 @@ def _has_unresolved_layer(result, layer: str) -> bool:
     return False
 
 
+def _unresolved_signature(result) -> tuple[str, ...]:
+    pending = [result]
+    layers: set[str] = set()
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if (value.get("attribution") == "unknown"
+                    and "count" in value and value["count"] is None
+                    and value.get("manual_review_required") is True):
+                if value.get("layer"):
+                    layers.add(str(value["layer"]))
+                layers.update(str(layer) for layer in (value.get("layers") or []))
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return tuple(sorted(layers))
+
+
 @pytest.fixture
 def two_owners(isolated_runtime, tmp_path):
     _assert_isolated(tmp_path)
@@ -258,6 +276,22 @@ def test_invariant_delete_all_reports_unattributed_residue_without_guessing(two_
     assert _embedding_rows(vb) == 0
     ctables, cfiles = _scan(control.marker, control.uid)            # kontrol-ejeren uændret
     assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY | FTS_SHADOW_TABLES and _embedding_rows(cb) == 1
+
+
+def test_unrelated_owner_activity_does_not_change_residue_report_categories(two_owners):
+    from core.services import account_data_controls as adc
+    from core.services import semantic_memory as sm
+
+    victim, _control, _vb, _cb = two_owners
+    before = _unresolved_signature(adc.delete_all(victim.uid))
+    assert set(before) == P1_OPEN_GAPS
+
+    other_victim = _make_owner("later")
+    model_version = sm._memory_model_version()
+    dim = 3072 if "openai" in model_version else 768
+    _seed_layers(other_victim, dim, model_version)
+    after = _unresolved_signature(adc.delete_all(other_victim.uid))
+    assert before == after
 
 
 def test_target_events_hold_no_message_content(two_owners):

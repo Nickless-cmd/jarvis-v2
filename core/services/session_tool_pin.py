@@ -60,14 +60,18 @@ def _er_chat_scope(session_id: str) -> bool:
     """
     try:
         from core.tools.tool_scoping import current_tool_scope
-        if str(current_tool_scope() or "").strip().lower() == "chat":
-            return True
-    except Exception:
-        pass
+        ctx = str(current_tool_scope() or "").strip().lower()
+        if ctx:
+            # Eksplicit ambient scope vinder over gemt session-scope: en
+            # code-tur i en chat-session (dual-scope/prewarm) er ikke chat.
+            return ctx == "chat"
+    except Exception as exc:
+        logger.debug("session_tool_pin: ambient scope kunne ikke laeses: %s", exc)
     try:
         from core.services.session_tool_scope import _read
         return _read(str(session_id or "")) == "chat"
-    except Exception:
+    except Exception as exc:
+        logger.debug("session_tool_pin: gemt scope kunne ikke laeses: %s", exc)
         return False
 
 
@@ -257,7 +261,9 @@ def resolve(
         if allowed_names is not None
         else None
     )
-    chat_scope = _er_chat_scope(sid) if sid else False
+    # Kill-switch slaar ogsaa B0-garantien fra: pin_enabled=False er gammel
+    # adfaerd, routerens raa valg uden garanti.
+    chat_scope = bool(sid) and pin_enabled() and _er_chat_scope(sid)
     picked = [str(n).strip() for n in (selected_names or []) if str(n).strip()]
     ekstra = [str(n).strip() for n in (extra_required or []) if str(n).strip()]
     if allowed_set is not None:

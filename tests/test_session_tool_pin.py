@@ -249,3 +249,21 @@ def test_b0_uleverbare_melder_vaelg_flade_i_chat():
     assert "vaelg_flade" not in STP.uleverbare_garanterede(set(), chat_scope=False)
     assert "vaelg_flade" not in STP.uleverbare_garanterede(
         set(STP._med_garanterede([], chat_scope=True)), chat_scope=True)
+
+
+def test_b0_ambient_code_vinder_over_gemt_chat(state, monkeypatch):
+    store = state
+    store["session_tool_scope:dual1"] = {"scope": "chat"}
+    monkeypatch.setattr("core.tools.tool_scoping.current_tool_scope", lambda: "code")
+    assert STP._er_chat_scope("dual1") is False
+    monkeypatch.setattr("core.tools.tool_scoping.current_tool_scope", lambda: "chat")
+    store["session_tool_scope:dual2"] = {"scope": "code"}
+    assert STP._er_chat_scope("dual2") is True
+
+
+def test_b0_kill_switch_slaar_garantien_fra(state, monkeypatch):
+    monkeypatch.setattr(STP, "_er_chat_scope", lambda _sid: True)
+    monkeypatch.setattr(STP, "pin_enabled", lambda: False)
+    names, src = STP.resolve("chat9", ["bash"], allowed_names={"bash", "vaelg_flade"})
+    assert src == "router"
+    assert "vaelg_flade" not in names

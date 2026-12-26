@@ -792,3 +792,57 @@ def test_growth_and_promotion_deletion_requires_unambiguous_run_owner_and_consis
     assert {"pro-work-only", "pro-mismatch", "pro-conflict"} <= left_p
     assert counts.get("private_growth_notes", 0) >= 2
     assert counts.get("private_promotion_decisions", 0) >= 2
+
+
+# ── nøglesvigt ved undo (P1) ─────────────────────────────────────────────────
+
+def test_ordinary_delete_reports_undo_saved_with_archive_id(world):
+    """P1: en almindelig sletning siger ærligt at fortrydelseskopien blev gemt."""
+    from core.services import account_data_controls as adc
+    res = adc.delete_all(world.a["uid"])
+    assert len(res["results"]) == 4
+    for layer in res["results"]:
+        assert layer["undo"]["saved"] is True, layer
+        assert str(layer["undo"]["archive_id"]).startswith("undo-")
+
+
+def test_encryption_key_failure_returns_none_instead_of_raising(monkeypatch):
+    """P1: nøgle-backenden kan fejle — encryption_key sluger det til None (aldrig klartekst-fallback)."""
+    from core.services import deletion_undo, keyring_store
+
+    def _no_key(uid):
+        raise RuntimeError("keyring utilgængelig")
+
+    monkeypatch.setattr(keyring_store, "get_user_key", _no_key)
+    assert deletion_undo.encryption_key("u-1") is None
+
+
+def test_undo_key_failure_is_reported_and_never_archives_plaintext(world, monkeypatch):
+    """P1: uden nøgle arkiveres INTET — og sletningen siger det højt i stedet for at se fortrydelig ud."""
+    from core.services import account_data_controls as adc
+    from core.services import deletion_undo
+
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda uid: None)
+    res = adc.delete_all(world.a["uid"])
+    for layer in res["results"]:
+        assert layer["undo"] == {"saved": False, "reason": "key_unavailable"}, layer
+    assert _archive_rows() == []                      # intet klartekst-læk
+    assert physical(world.a)["chat_messages"] == 0    # sletningen er gennemført (GDPR-retten blokeres ikke)
+
+
+def test_restore_without_key_reports_key_unavailable_and_leaves_archive_intact(world, monkeypatch):
+    """P1: uden nøgle kan fortrydelsen ikke læses — den fejler ærligt FØR nogen mutation."""
+    from core.services import account_data_controls as adc
+    from core.services import deletion_undo
+    from core.services.deletion_undo import restore_user
+
+    adc.delete_all(world.a["uid"])
+    before = _archive_rows()
+    assert len(before) == 4
+
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda uid: None)
+    out = restore_user(world.a["uid"])
+    assert out["status"] == "error" and out["error"] == "undo_key_unavailable"
+    assert out["restored"] == {} and out["files"] == []
+    assert _archive_rows() == before                  # arkivet står urørt
+    assert physical(world.a)["chat_messages"] == 0    # intet halvt genskabt

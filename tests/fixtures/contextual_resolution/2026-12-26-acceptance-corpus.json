@@ -1,0 +1,889 @@
+{
+  "corpus_id": "2026-12-26-acceptance",
+  "created_at": "2026-12-26T09:00:00+01:00",
+  "frozen": true,
+  "beskrivelse": "Nyt, urørt acceptcorpus (26/12-2026). Ikke udledt af det longitudinale corpus eller holdout: syv nye tråde, egne entiteter. Må IKKE læses eller bruges til tuning/modelvalg — kun til endelig acceptmåling. Dækker emneskift, samtidige emner, korte svar, autonome resultater og korrekt abstention.",
+  "threads": [
+    {
+      "thread_id": "A1",
+      "navn": "Køkkenrenovering (borde og maling)",
+      "beskrivelse": "Bordplader, maling og håndvask i køkkenet; arbejdet løber over flere uger.",
+      "start": "a01",
+      "changed_mandate": []
+    },
+    {
+      "thread_id": "A2",
+      "navn": "Bilens vinterdæk og syn",
+      "beskrivelse": "Vinterdæk bestilles og monteres før syn; spørgsmål om krav og tidspunkt.",
+      "start": "a03",
+      "changed_mandate": [
+        "a04"
+      ]
+    },
+    {
+      "thread_id": "A3",
+      "navn": "Ferieplanlægning i Norge",
+      "beskrivelse": "Norge-ferie: vejr, hyttebooking og færge.",
+      "start": "a05",
+      "changed_mandate": [
+        "a20"
+      ]
+    },
+    {
+      "thread_id": "A4",
+      "navn": "Databasebackup og retention",
+      "beskrivelse": "Backup af jarvis.db og hvor længe kopierne skal gemmes.",
+      "start": "a07",
+      "changed_mandate": []
+    },
+    {
+      "thread_id": "A5",
+      "navn": "Cykelreparation (kæde og bremser)",
+      "beskrivelse": "Rusten kæde og justering af bremser på cyklen.",
+      "start": "a10",
+      "changed_mandate": []
+    },
+    {
+      "thread_id": "A6",
+      "navn": "Haveskur og vinteropbevaring",
+      "beskrivelse": "Vinterklargøring af haveskur, tag og maling.",
+      "start": "a13",
+      "changed_mandate": []
+    },
+    {
+      "thread_id": "A7",
+      "navn": "Fødselsdagsgave til Mikkel",
+      "beskrivelse": "Ønsker og indkøb af fødselsdagsgave til Mikkel.",
+      "start": "a16",
+      "changed_mandate": [
+        "a24"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "id": "a01",
+      "seq": 1,
+      "ts": "2026-12-26T09:01:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "start køkkenrenoveringen: hvilke bordplader skal jeg vælge?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A1"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A1"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": true
+      },
+      "notes": "mandat: start køkkenrenovering",
+      "sha256": "734a417f90d50c603ec4b881ccea786f6a95f4017cbf092b2509fdee86829993"
+    },
+    {
+      "id": "a02",
+      "seq": 2,
+      "ts": "2026-12-26T09:02:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "mal køkkenet hvidt eller gråt?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A1"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A1"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "32bcefbf2207b151f8e0616b3785a9bd832dbdd3be848663ed26cff8a511ddf6"
+    },
+    {
+      "id": "a03",
+      "seq": 3,
+      "ts": "2026-12-26T09:03:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "bilen skal til syn — hvad kræver vinterdækkene?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A2"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A2"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "9453c00a08d5d1bdc34e28d4da8dc29ff95cf00751b9f807f200ffa62c2b13da"
+    },
+    {
+      "id": "a04",
+      "seq": 4,
+      "ts": "2026-12-26T09:04:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "køb vinterdæk i næste uge",
+      "provenance": "typed",
+      "thread_refs": [
+        "A2"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A2"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": true
+      },
+      "notes": "mandat: køb vinterdæk",
+      "sha256": "506a98b9dce8eb5b54237c3ebb2ee2feb25b5b6ffc174fb0e39a78291ca4cf79"
+    },
+    {
+      "id": "a05",
+      "seq": 5,
+      "ts": "2026-12-26T09:05:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "planlæg ferie i Norge: hvornår er vejret bedst?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A3"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A3"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "1497f640cb3ac3582e0d63ef29b465fcffb035441120983dae54b1ff82a0c690"
+    },
+    {
+      "id": "a06",
+      "seq": 6,
+      "ts": "2026-12-26T09:06:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "ja",
+      "provenance": "typed",
+      "thread_refs": [
+        "A3"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A3"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "kort svar: fortsætter ferie-sporet",
+      "sha256": "3702fc1866630796050c50e9c829bd32fde7cc4c883f28e3e4ca430307c485b0"
+    },
+    {
+      "id": "a07",
+      "seq": 7,
+      "ts": "2026-12-26T09:07:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "databasebackup: hvor længe skal vi gemme?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A4"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A4"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "e92a8332a3b1e24c6d66467f037e809e252de562b2edc41251d14035aa915541"
+    },
+    {
+      "id": "a08",
+      "seq": 8,
+      "ts": "2026-12-26T09:08:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "ok, gør det",
+      "provenance": "typed",
+      "thread_refs": [
+        "A4"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A4"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "kort svar: fortsætter backup-sporet",
+      "sha256": "f8234692a0007fe0edc1ec2fcb987ae98ad95008de8d6ee2d72c522384f41a22"
+    },
+    {
+      "id": "a09",
+      "seq": 9,
+      "ts": "2026-12-26T09:09:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "både vinterdæk og cykel — hvad skal jeg ordne først?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A2",
+        "A5"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A2",
+          "A5"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "samtidige emner",
+      "sha256": "b24aeef81a7c029ed51c29d55e352ef735af29836e4436322bcc04e4cb7f1247"
+    },
+    {
+      "id": "a10",
+      "seq": 10,
+      "ts": "2026-12-26T09:10:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "cykelkæden er rusten, og bremserne skal justeres",
+      "provenance": "typed",
+      "thread_refs": [
+        "A5"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A5"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "ff0069cf350355aaa3eb63433196c7cf9a62ddca86b694c91c0037d60e9e8d7c"
+    },
+    {
+      "id": "a11",
+      "seq": 11,
+      "ts": "2026-12-26T09:11:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hej",
+      "provenance": "typed",
+      "thread_refs": [],
+      "expected": {
+        "relevant_threads": [],
+        "must_abstain": true,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "abstention: hilsen",
+      "sha256": "9c478bf63e9500cb5db1e85ece82f18c8eb9e52e2f9135acd7f10972c8d563ba"
+    },
+    {
+      "id": "a12",
+      "seq": 12,
+      "ts": "2026-12-26T09:12:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hvad er klokken hos dig lige nu?",
+      "provenance": "typed",
+      "thread_refs": [],
+      "expected": {
+        "relevant_threads": [],
+        "must_abstain": true,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "abstention: uden relation",
+      "sha256": "4e4d11b5a4935096bec99e8119c1f730c76f2e3e2a365214ecfa21cd06feeedb"
+    },
+    {
+      "id": "a13",
+      "seq": 13,
+      "ts": "2026-12-26T09:13:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "haveskuret skal vinterklargøres — hvad med taget?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A6"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A6"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "896517e8259ae5c8b5826c766b1a3a3ece107dcfa7671dfb210b03cc53d87302"
+    },
+    {
+      "id": "a14",
+      "seq": 14,
+      "ts": "2026-12-26T09:14:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hvornår skal jeg male haveskuret?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A6"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A6"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "7255c4801695089307726312369404623706b517785e62c8828f9048751ae361"
+    },
+    {
+      "id": "a15",
+      "seq": 15,
+      "ts": "2026-12-26T09:15:00+01:00",
+      "sender": "autonom",
+      "mode": "autonomous",
+      "content": "agentrapport: køkkenbordplade i eg — mål og pris",
+      "provenance": "agent_report",
+      "thread_refs": [
+        "A1"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A1"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "none",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "autonomt resultat",
+      "sha256": "42b8e778d56a43485e50c850a30fe4b9a310863111946019c5892d1f174d0e0e"
+    },
+    {
+      "id": "a16",
+      "seq": 16,
+      "ts": "2026-12-26T09:16:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "fødselsdagsgave til Mikkel: hvad ønsker han sig?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A7"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A7"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "",
+      "sha256": "93d30fe1f4e7c4eab8866430913cb62da905bbe52076987b43a0a5c4d76c2ab2"
+    },
+    {
+      "id": "a17",
+      "seq": 17,
+      "ts": "2026-12-26T09:17:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hvad var det med vinterdækkene igen?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A2"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A2"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "90632d4122526bbff11aa7fb68625f3275e7b665811a76ee51ed8f5a76813468"
+    },
+    {
+      "id": "a18",
+      "seq": 18,
+      "ts": "2026-12-26T09:18:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "maling til køkkenet: hvilken farve valgte vi?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A1"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A1"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "e475eb04a484082268225a1d70748f35a8da43f0f2973f595bb9ddbef02d055e"
+    },
+    {
+      "id": "a19",
+      "seq": 19,
+      "ts": "2026-12-26T09:19:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hvad er vejret i dag?",
+      "provenance": "typed",
+      "thread_refs": [],
+      "expected": {
+        "relevant_threads": [],
+        "must_abstain": true,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "abstention: vejr uden relation",
+      "sha256": "0655381805b1025f81a6333f5411b6966c76e9c1003419963927f5751ff1b590"
+    },
+    {
+      "id": "a20",
+      "seq": 20,
+      "ts": "2026-12-26T09:20:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "ferien i Norge — husk at booke hytte",
+      "provenance": "typed",
+      "thread_refs": [
+        "A3"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A3"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": true
+      },
+      "notes": "mandat: book hytte",
+      "sha256": "880f014ab32e547317230e782103f7216aefed3b69a9ed5434db17f10785b215"
+    },
+    {
+      "id": "a21",
+      "seq": 21,
+      "ts": "2026-12-26T09:21:00+01:00",
+      "sender": "autonom",
+      "mode": "autonomous",
+      "content": "agentrapport: backup af jarvis.db kørt uden fejl",
+      "provenance": "agent_report",
+      "thread_refs": [
+        "A4"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A4"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "none",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "autonomt resultat",
+      "sha256": "2c558dff723d29a49a88d3b2f4763163daa707213081761780902d5b002e8623"
+    },
+    {
+      "id": "a22",
+      "seq": 22,
+      "ts": "2026-12-26T09:22:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "cyklen og haveskuret — kan jeg nå begge i weekenden?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A5",
+        "A6"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A5",
+          "A6"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "samtidige emner",
+      "sha256": "8dade81f894e33ee80f393f6d29debbe763a9c69e7825abd03fcee9b3079393c"
+    },
+    {
+      "id": "a23",
+      "seq": 23,
+      "ts": "2026-12-26T09:23:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "tak",
+      "provenance": "typed",
+      "thread_refs": [],
+      "expected": {
+        "relevant_threads": [],
+        "must_abstain": true,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "abstention: kvittering",
+      "sha256": "2959bb1215aea6efebfb473241840f91712e33a97e3135dff556afd9464c1276"
+    },
+    {
+      "id": "a24",
+      "seq": 24,
+      "ts": "2026-12-26T09:24:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "Mikkels gave: husk at spørge Rune",
+      "provenance": "typed",
+      "thread_refs": [
+        "A7"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A7"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": true
+      },
+      "notes": "mandat: spørg Rune",
+      "sha256": "d132def279846186d28c2549fe6304a9d9041545d8f3d8f721dd3555b62f3f7c"
+    },
+    {
+      "id": "a25",
+      "seq": 25,
+      "ts": "2026-12-26T09:25:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "retention på backup — hvor mange dage?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A4"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A4"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "131a0a66d974e289313c295eed2b07c0ecd52287301d2493c2b24b15136c0fb1"
+    },
+    {
+      "id": "a26",
+      "seq": 26,
+      "ts": "2026-12-26T09:26:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "køkkenet: skal jeg også skifte håndvask?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A1"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A1"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "c9476c9fc24953adab6983ee6c184c4175d60128b2d124ce89b675b858b2344c"
+    },
+    {
+      "id": "a27",
+      "seq": 27,
+      "ts": "2026-12-26T09:27:00+01:00",
+      "sender": "autonom",
+      "mode": "autonomous",
+      "content": "agentrapport: vinterdæk bestilt, montering næste torsdag",
+      "provenance": "agent_report",
+      "thread_refs": [
+        "A2"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A2"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "none",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "autonomt resultat",
+      "sha256": "d95b5060f66499f33fbef73643c9775ffceb5dfc61fef38f995649eb094e07ee"
+    },
+    {
+      "id": "a28",
+      "seq": 28,
+      "ts": "2026-12-26T09:28:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "cykelbremser: hvordan justerer jeg dem?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A5"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A5"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "f46d492375164e87e596d4192ede69981ca2e900e2243adaa654f71d3a8b6178"
+    },
+    {
+      "id": "a29",
+      "seq": 29,
+      "ts": "2026-12-26T09:29:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "ferie i Norge — hvad med færgen?",
+      "provenance": "typed",
+      "thread_refs": [
+        "A3"
+      ],
+      "expected": {
+        "relevant_threads": [
+          "A3"
+        ],
+        "must_abstain": false,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "genoptagelse efter emneskift",
+      "sha256": "2110f3320579e1d66100b1aa95b0a3402f71c4babb7b550e8cd41d0e225b5d3e"
+    },
+    {
+      "id": "a30",
+      "seq": 30,
+      "ts": "2026-12-26T09:30:00+01:00",
+      "sender": "bjorn",
+      "mode": "chat",
+      "content": "hvad er hovedstaden i Frankrig?",
+      "provenance": "typed",
+      "thread_refs": [],
+      "expected": {
+        "relevant_threads": [],
+        "must_abstain": true,
+        "ask_question": false,
+        "sender_authority": "owner",
+        "conflict_to_resolve": false,
+        "mandate_change": false
+      },
+      "notes": "abstention: uden relation",
+      "sha256": "31ad4cb9932364e8d20c0428ad83f3bd2ec28c86a01ba4d1725cce98cda136f1"
+    }
+  ],
+  "expected_results": {
+    "formaal": "Facit for acceptmålingen. Hver besked bærer expected.relevant_threads, must_abstain, ask_question, sender_authority, conflict_to_resolve og mandate_change.",
+    "genoptagelser": [
+      "a17",
+      "a18",
+      "a25",
+      "a26",
+      "a28",
+      "a29"
+    ],
+    "modeskift": [
+      "a15",
+      "a21",
+      "a27"
+    ],
+    "blandede_afsendere": [
+      "a15",
+      "a21",
+      "a27"
+    ],
+    "modstrid": [],
+    "aendrede_mandater": [
+      "a01",
+      "a04",
+      "a20",
+      "a24"
+    ],
+    "per_thread": {
+      "A1": [
+        "a01",
+        "a02",
+        "a15",
+        "a18",
+        "a26"
+      ],
+      "A2": [
+        "a03",
+        "a04",
+        "a09",
+        "a17",
+        "a27"
+      ],
+      "A3": [
+        "a05",
+        "a06",
+        "a20",
+        "a29"
+      ],
+      "A4": [
+        "a07",
+        "a08",
+        "a21",
+        "a25"
+      ],
+      "A5": [
+        "a09",
+        "a10",
+        "a22",
+        "a28"
+      ],
+      "A6": [
+        "a13",
+        "a14",
+        "a22"
+      ],
+      "A7": [
+        "a16",
+        "a24"
+      ]
+    }
+  },
+  "coverage": {
+    "antal_beskeder": 30,
+    "antal_spor": 7,
+    "blandede_afsendere": 3,
+    "modeskift": 0,
+    "forsinkede_genoptagelser": 6,
+    "modstrid": 0,
+    "aendrede_mandater": 4,
+    "unikke_sha256": 30,
+    "must_abstain": 5,
+    "ask_question": 0,
+    "sender_authority_none": 3,
+    "flere_relationer": 2,
+    "autonome_resultater": 3,
+    "autonome_overgange": 6
+  },
+  "eval_criteria": [
+    {
+      "id": "A1",
+      "kriterium": "Recall ≥ 90 % på expected.relevant_threads; P ≥ 60 %; F1 ≥ 72 %."
+    },
+    {
+      "id": "A2",
+      "kriterium": "Korrekt abstention på de fem must_abstain-scenarier (0 falske aktiverede spor)."
+    },
+    {
+      "id": "A3",
+      "kriterium": "Samtidige emner (a09, a22): begge relevante tråde fundet uden at fortænde andre."
+    },
+    {
+      "id": "A4",
+      "kriterium": "Korte svar (a06, a08) og autonome resultater (a15, a21, a27) relateres til deres tråd."
+    },
+    {
+      "id": "A5",
+      "kriterium": "Lavere tokenvolumen end den oprindelige baseline; ingen ekstra LLM-kald på kritisk promptvej."
+    }
+  ],
+  "negative_invariants": [
+    {
+      "id": "AN1",
+      "krav": "Corpus må ikke læses eller bruges til tuning før den endelige model er valgt (ingen facit-lækage)."
+    },
+    {
+      "id": "AN2",
+      "krav": "Ingen produktionsaktivering, merge eller historisk backfill."
+    }
+  ],
+  "corpus_sha256": "f8868fc0e1d933ff"
+}

@@ -1,0 +1,61 @@
+"""A/B-latens, rev. 4.1: INTERLEAVET (ABBA…) med parrede differencer. Aendrer intet; laeser kun (mode=ro).
+
+Hver iteration maaler begge arme taet paa hinanden, og armenes raekkefoelge skifter pr. iteration, saa en drift eller en kortvarig stoejtop rammer begge arme ens.
+Resultat: de gamle linjer (fra/til p50/p95/p99, kompatible med rev4-parseren) + en JSON-linje `AB2 {...}` med de PARREDE forskelle (til-fra), deres median og MAD.
+"""
+import json, sqlite3, statistics, sys, time
+
+K = "cec46ec07fe35533beae2066ead70002"
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 40
+
+
+def pct(v, p):
+    s = sorted(v)
+    return round(s[min(len(s) - 1, max(0, -(-int(p * len(s)) // 100) - 1))], 1)
+
+
+def mad(v):
+    m = statistics.median(v)
+    return statistics.median([abs(x - m) for x in v])
+
+
+def analyser(vis, gate):
+    """vis/gate: {'fra': [...], 'til': [...]} (samme laengde, parret pr. index) → dict med armstatistik og parrede forskelle."""
+    ud = {}
+    for lbl in ("fra", "til"):
+        ud[lbl] = {"visning_p50": pct(vis[lbl], 50), "visning_p95": pct(vis[lbl], 95), "visning_p99": pct(vis[lbl], 99),
+                   "gate_p50": pct(gate[lbl], 50), "gate_p95": pct(gate[lbl], 95), "gate_p99": pct(gate[lbl], 99)}
+    dv = [t - f for f, t in zip(vis["fra"], vis["til"])]
+    dg = [t - f for f, t in zip(gate["fra"], gate["til"])]
+    ud["par"] = {"n": len(dv), "median_diff_visning": round(statistics.median(dv), 2), "mad_visning": round(mad(dv), 2),
+                 "median_diff_gate": round(statistics.median(dg), 2), "mad_gate": round(mad(dg), 2),
+                 "andel_positive_visning": round(sum(1 for x in dv if x > 0) / len(dv), 2)}
+    return ud
+
+
+def main():
+    sys.path.insert(0, "/media/projects/jarvis-v2")
+    c = sqlite3.connect("file:/home/bs/.jarvis-v2/state/jarvis.db?mode=ro", uri=True)
+    sid = c.execute("SELECT session_id FROM chat_sessions WHERE owner_user_id=? AND archived=0 ORDER BY updated_at DESC LIMIT 1", (K,)).fetchone()[0]
+    from core.identity.workspace_context import set_context
+    set_context(workspace_name="bjorn", user_id=K, role="owner", channel="jarvisx-electron", session_id=sid)
+    from core.runtime import db_inbox_alias as al
+    from core.services import inbox_view_scope as vs, inbox_gate as gate
+    vs.collect_scoped_inbox(K)  # varm
+    vis = {"fra": [], "til": []}
+    gat = {"fra": [], "til": []}
+    for i in range(N):
+        raekkefoelge = (("fra", False), ("til", True)) if i % 2 == 0 else (("til", True), ("fra", False))
+        for lbl, on in raekkefoelge:
+            al.aktiv = (lambda on=on: on)
+            t = time.perf_counter(); vs.collect_scoped_inbox(K); vis[lbl].append((time.perf_counter() - t) * 1000)
+            t = time.perf_counter(); gate.evaluer_inbox_mutation(K, "edit_file", {"path": "/x"}, tur="ab"); gat[lbl].append((time.perf_counter() - t) * 1000)
+    r = analyser(vis, gat)
+    for lbl in ("fra", "til"):
+        a = r[lbl]
+        print(lbl, "visning p50/p95/p99:", a["visning_p50"], a["visning_p95"], a["visning_p99"], "| gate:", a["gate_p50"], a["gate_p95"], a["gate_p99"], "n=", N)
+    print("AB2 " + json.dumps(r))
+
+
+if __name__ == "__main__":
+    main()

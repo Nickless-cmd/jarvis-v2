@@ -1,0 +1,36 @@
+#!/bin/bash
+# Installation af vagt rev4.1. DEFAULT = TOERKOERSEL (aendrer intet). Kun `--apply` skriver. Rollback: `--rollback`.
+# Miljo: PILOT_DIR (default ~/.jarvis-v2/pilot). Kraever eksplicit godkendelse fra Bjoern for --apply (ikke noget dette script afgoer).
+set -u
+D="${PILOT_DIR:-$HOME/.jarvis-v2/pilot}"
+RT="${RUNTIME_JSON:-$HOME/.jarvis-v2/config/runtime.json}"
+PY=/opt/conda/envs/ai/bin/python
+SHA_REV31=f3c5e792402baabe; SHA_REV41=060da4a3716371a5; SHA_ABV2=1d491d0dee17342e
+sha(){ sha256sum "$1" | cut -c1-16; }
+fejl=0; ok(){ echo "OK    $1"; }; no(){ echo "FEJL  $1"; fejl=1; }
+case "${1:-}" in
+ --rollback)
+   [ -f "$D/vagt.py.rev3_3.bak" ] || { echo "ingen backup"; exit 2; }
+   cp "$D/vagt.py.rev3_3.bak" "$D/vagt.py" && echo "rollback udfoert: $(sha "$D/vagt.py")"; exit 0;;
+esac
+echo "== forhaandskontrol ($D) =="
+[ "$(sha "$D/vagt.py")" = "$SHA_REV31" ] && ok "vagt.py er rev3.3 ($SHA_REV31)" || no "vagt.py er ikke rev3.3 (sha $(sha "$D/vagt.py")) — installer kun over rev3.3"
+[ "$(sha "$D/vagt_rev4_1.py")" = "$SHA_REV41" ] && ok "vagt_rev4_1.py sha $SHA_REV41" || no "vagt_rev4_1.py sha afviger"
+[ "$(sha "$D/ab_v2.py")" = "$SHA_ABV2" ] && ok "ab_v2.py sha $SHA_ABV2" || no "ab_v2.py sha afviger"
+$PY -m py_compile "$D/vagt_rev4_1.py" "$D/ab_v2.py" && ok "kompilerer" || no "kompilerer ikke"
+RT0=$(sha256sum "$RT" | cut -c1-16); CR0=$(crontab -l 2>/dev/null | md5sum | cut -c1-12)
+res=$(cd "$D" && VAGT_UNDER_TEST="$D/vagt_rev4_1.py" timeout 280 $PY vagt_rev4_1_test.py 2>&1 | tail -1)
+[ "$res" = "34 / 34" ] && ok "tests $res" || no "tests: $res"
+[ "$(sha256sum "$RT" | cut -c1-16)" = "$RT0" ] && ok "runtime.json uaendret af testene" || no "runtime.json AENDRET"
+[ "$(crontab -l 2>/dev/null | md5sum | cut -c1-12)" = "$CR0" ] && ok "cron uaendret" || no "cron AENDRET"
+FLAG=$($PY - <<PY
+import json;d=json.load(open("$RT"));print({k:d.get(k) for k in ("inbox_alias_laesning","inbox_kanonisk_skrivning","inbox_stempl_afsendt")})
+PY
+)
+echo "flag-tilstand: $FLAG"
+echo "$FLAG" | grep -q "'inbox_kanonisk_skrivning': None" && ok "kanonisk skrivning FRA" || no "kanonisk skrivning er IKKE FRA — stop"
+[ $fejl -ne 0 ] && { echo "== forhaandskontrol FEJLEDE — intet aendret =="; exit 1; }
+if [ "${1:-}" != "--apply" ]; then echo "== toerkoersel faerdig: intet aendret. Koer med --apply efter Bjoerns godkendelse =="; exit 0; fi
+cp "$D/vagt.py" "$D/vagt.py.rev3_3.bak" && cp "$D/vagt_rev4_1.py" "$D/vagt.py" && ok "installeret: $(sha "$D/vagt.py") (backup vagt.py.rev3_3.bak)"
+[ "$(sha256sum "$RT" | cut -c1-16)" = "$RT0" ] && ok "runtime.json uaendret efter installation" || no "runtime.json AENDRET af installation"
+echo "== EFTERKONTROL manuelt: heartbeat.json og vagt_log.jsonl efter naeste tick (<=5 min); 3_serie efter 15-min-graensen =="

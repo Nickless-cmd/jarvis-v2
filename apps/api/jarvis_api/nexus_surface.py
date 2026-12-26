@@ -87,7 +87,7 @@ class ExternalPrincipalOnly:
             try:
                 from core.runtime.jarvisx_auth import verify_token
 
-                claims = verify_token(v.decode("latin-1"))
+                claims = verify_token(v.decode("latin-1"), allow_service_principal=True)
             except Exception:  # unreadable/expired/invalid token = no JIT path; the refusal stands
                 return False
             from core.services.nexus_jit import is_jit_claims

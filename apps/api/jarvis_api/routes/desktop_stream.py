@@ -13,9 +13,16 @@ _MAX_BESKED = 8192
 
 
 def _bruger_id(krav: dict | None, privilege: str) -> str:
-    """Hvem sessionen tilhører. Uden token (auth slået fra) er det ejeren."""
+    """Hvem sessionen tilhører. Uden token (auth slået fra) er det ejeren.
+
+    Med token er det KONTEKST-id'et, ikke rå ``sub`` (trin 1.2, 25/12-2026): skærmen deles med Jarvis' egne desktop-værktøjer, som nøgler sessionen på det rå
+    kontekst-id (``current_user_id()``, middlewaren binder Discord-id'et). En K-token ville ellers få en ANDEN X-session og et andet display end det Jarvis arbejder
+    på — og et medlem ville få en nøgle der aldrig matcher hendes værktøjer. ``kontekst_id`` spejler middlewaren; ukendt/tvetydigt id bevares uændret
+    (og afvises så af ``_workspace_for`` som før)."""
     if krav is not None:
-        return str(krav.get("sub") or "")
+        from core.services.bridge_identity import kontekst_id
+
+        return kontekst_id(str(krav.get("sub") or ""))
     if privilege == "owner":
         try:
             from core.identity.users import get_owner

@@ -181,6 +181,7 @@ def persist_approval_message(
             content=content,
             content_json=content_json,
             user_id=str(kort.get("owner_user_id") or ""),
+            run_id=str(kort.get("run_id") or ""),
         )
         # `append_chat_message` returnerer noeglen `id`, ikke `message_id` —
         # maalt 31/10-2026. At laese det forkerte felt gav en raekke der BLEV

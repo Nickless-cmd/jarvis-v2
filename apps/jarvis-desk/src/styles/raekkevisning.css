@@ -313,6 +313,7 @@
 .raekkevisning .rv-rundeur {
   flex: none; display: inline-flex; align-items: baseline;
   color: var(--rv-tertiary); font-size: 13px; line-height: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .raekkevisning .rv-arbejdsknap .rv-turC { flex: none; }
 
@@ -1047,7 +1048,14 @@
 .rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
   opacity: 0;
 }
+/* Uret tæller videre på sin faste plads, mens titlen skrives ind. Ved næste
+   frame uden pace-flag får det den normale opacity-transition ind igen. */
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-rundeur {
+  opacity: 0;
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-rundeur,
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,
   .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
   .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
@@ -1099,6 +1107,11 @@
   will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
 }
 .raekkevisning .shimmer-i::before { content: attr(data-t); }
+/* Lyskopien er altid samme præfiks som titlen. Sweepet står stille mens
+   præfikset vokser og fortsætter først, når titlens pace er færdig. */
+.raekkevisning .rv-arbejdsindhold.shimmer:has(.rv-titelCrossfadeTekst[data-titel-pacing]),
+.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-v,
+.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-i { animation-play-state: paused; }
 @keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
 @keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
 

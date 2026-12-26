@@ -2,6 +2,152 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/interlanguage_drift_classifier.py`
+_Phase 3 supplementary — drift-feature classifier for jarvis vs random._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_peer_expressions` | `(peer)` | Pull all post-cleanup expressions for one peer, chronologically ordered. | [src](../../../scripts/interlanguage_drift_classifier.py#L60) |
+| function | `featurize_snapshot` | `(expressions)` | 19-dim: 5 op-freqs + 14 vocab-freqs (relative to total ops + total vocab). | [src](../../../scripts/interlanguage_drift_classifier.py#L89) |
+| function | `featurize_chunk` | `(chunk)` | Return (snapshot_19, drift_19) where drift = late_half - early_half. | [src](../../../scripts/interlanguage_drift_classifier.py#L106) |
+| function | `build_chunks_for_peer` | `(peer)` | Chunk expressions chronologically; return [(snapshot, drift), ...]. | [src](../../../scripts/interlanguage_drift_classifier.py#L119) |
+| function | `run` | `(allow_early)` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L128) |
+| function | `main` | `()` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L211) |
+
+## `scripts/interlanguage_llm_judge.py`
+_LLM-judge for interlanguage validation — Phase 3+4 pre-registered design._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_expressions` | `(peer_id, *, days=…, limit=…)` | Pull expression_text for a peer from the interlanguage_practice table. | [src](../../../scripts/interlanguage_llm_judge.py#L58) |
+| function | `_ollama_chat` | `(model, prompt, *, timeout=…, retries=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L73) |
+| function | `_parse_entity` | `(raw)` | Match first token of judge reply to an entity name (case-insensitive). | [src](../../../scripts/interlanguage_llm_judge.py#L98) |
+| function | `run_alpha` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L110) |
+| function | `run_delta` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L159) |
+| function | `_binomial_p` | `(k, n, p0)` | One-sided binomial p-value: P(X >= k) under H0 with prob p0. | [src](../../../scripts/interlanguage_llm_judge.py#L209) |
+| function | `main` | `()` | — | [src](../../../scripts/interlanguage_llm_judge.py#L225) |
+
+## `scripts/interlanguage_structural_classifier.py`
+_Structural-feature classifier for interlanguage expressions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_rows` | `()` | Mirror the official classifier's row loading + cleanup. | [src](../../../scripts/interlanguage_structural_classifier.py#L44) |
+| function | `split_clauses` | `(text)` | Split expression into clauses by | separator. | [src](../../../scripts/interlanguage_structural_classifier.py#L89) |
+| function | `first_token` | `(clause)` | First word/concept of a clause (before any operator). | [src](../../../scripts/interlanguage_structural_classifier.py#L94) |
+| function | `count_operators` | `(text)` | Count each operator occurrence. | [src](../../../scripts/interlanguage_structural_classifier.py#L100) |
+| function | `is_standalone_negation` | `(clause)` | A clause like '!lys' with no operator after the negated word. | [src](../../../scripts/interlanguage_structural_classifier.py#L105) |
+| function | `extract_features` | `(text)` | Engineered features per Bjørn's heuristics. | [src](../../../scripts/interlanguage_structural_classifier.py#L112) |
+| function | `main` | `()` | — | [src](../../../scripts/interlanguage_structural_classifier.py#L174) |
+
+## `scripts/jarvis.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `cmd_bootstrap` | `(_)` | Ensure runtime dirs, init the DB, create the default workspace, and print its path. | [src](../../../scripts/jarvis.py#L98) |
+| function | `cmd_events` | `(args)` | Print the most recent eventbus events as JSON, up to args.limit. | [src](../../../scripts/jarvis.py#L107) |
+| function | `cmd_health` | `(_)` | Print a health JSON with ok, app name and environment from loaded settings. | [src](../../../scripts/jarvis.py#L113) |
+| function | `cmd_overview` | `(_)` | Print a JSON overview: visible execution/run truth, event count, cost telemetry | [src](../../../scripts/jarvis.py#L130) |
+| function | `cmd_config` | `(_)` | Print the current config as JSON: visible execution truth, workspace capabilities, | [src](../../../scripts/jarvis.py#L168) |
+| function | `cmd_coding_lane_status` | `(_)` | Print the coding lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L205) |
+| function | `cmd_local_lane_status` | `(_)` | Print the local lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L218) |
+| function | `cmd_workspace` | `(args)` | Ensure the workspace named args.name exists and print its path, existence and file list as JSON. | [src](../../../scripts/jarvis.py#L231) |
+| function | `cmd_cancel_visible_run` | `(args)` | Cancel a visible run and print the result as JSON. | [src](../../../scripts/jarvis.py#L249) |
+| function | `cmd_discord_setup` | `(_)` | Interactive wizard to configure the Discord gateway. | [src](../../../scripts/jarvis.py#L333) |
+| function | `cmd_discord_status` | `(_)` | Show Discord gateway config and connection status. | [src](../../../scripts/jarvis.py#L414) |
+| function | `build_parser` | `()` | Build and return the argparse parser wiring every jarvis subcommand to its handler. | [src](../../../scripts/jarvis.py#L434) |
+| function | `_event_count` | `()` | — | [src](../../../scripts/jarvis.py#L679) |
+| function | `_visible_run_truth` | `()` | — | [src](../../../scripts/jarvis.py#L684) |
+| function | `_visible_execution_truth` | `()` | — | [src](../../../scripts/jarvis.py#L702) |
+| function | `_capability_invocation_truth` | `()` | — | [src](../../../scripts/jarvis.py#L751) |
+| function | `main` | `()` | CLI entry point: parse arguments and dispatch to the selected subcommand handler. | [src](../../../scripts/jarvis.py#L766) |
+
+## `scripts/jarvis_bare_practice_runner.py`
+_jarvis_bare practice runner — stripped-bare interlanguage expression generator._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_call_model` | `(prompt, *, timeout=…)` | Call deepseek-v4.1-flash:cloud via local Ollama. Returns text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L64) |
+| function | `_build_bare_prompt` | `()` | Build the minimal bare prompt: system line + protocol + instruction. | [src](../../../scripts/jarvis_bare_practice_runner.py#L118) |
+| function | `_preflight_check` | `()` | Run a quick model ping before starting the loop. | [src](../../../scripts/jarvis_bare_practice_runner.py#L150) |
+| function | `_ping_model` | `()` | Quick ping to verify model is reachable. Returns True if OK. | [src](../../../scripts/jarvis_bare_practice_runner.py#L176) |
+| function | `run_one_tick` | `()` | Generate one bare expression, persist it, return expression text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L203) |
+| function | `_run_once` | `()` | Run a single tick and print result. Used by --once. | [src](../../../scripts/jarvis_bare_practice_runner.py#L222) |
+| function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
+| function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
+
+## `scripts/konsolider_beslutninger.py`
+_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
+
+## `scripts/koordinering_maaling.py`
+_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
+| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
+| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
+| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
+| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
+| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
+| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
+
+## `scripts/krypter_medlems_chat.py`
+_Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_db_sti` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L45) |
+| function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
+| function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
+| function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
+
+## `scripts/laering_status.py`
+_Hvad fangede laeringskredsloebet siden nulpunktet?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/laering_status.py#L23) |
+
+## `scripts/ledger_rehearsal.py`
+_Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
+| function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
+
+## `scripts/legacy_floor.py`
+_CLI til den vedvarende iat-graense (core/services/legacy_token_floor.py). Den ENESTE vej til ``lower_floor``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_til` | `(v)` | — | [src](../../../scripts/legacy_floor.py#L20) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/legacy_floor.py#L24) |
+
+## `scripts/link_google_email.py`
+_Admin-migration: knyt Google-email til eksisterende konti (§12)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
+
+## `scripts/luk_foraeldede_flows.py`
+_Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `find_testdata` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L53) |
+| function | `annuller_testdata` | `(conn, testdata)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L66) |
+| function | `find_foraeldede` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L78) |
+| function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
+
 ## `scripts/maal_arbejdsdisciplin.py`
 _Arbejdsdisciplin pr. tur — runder, batching, synteser, slutbesked, flader._
 
@@ -292,121 +438,4 @@ _Minimal-mode-basislinje — hvad kan modellen UDEN Jarvis' stillads?_
 | function | `_udfoer_vaerktoej` | `(navn, args, mappe)` | — | [src](../../../scripts/minimal_mode_baseline.py#L184) |
 | function | `koer_opgave` | `(navn, spec, *, maks_runder)` | — | [src](../../../scripts/minimal_mode_baseline.py#L206) |
 | function | `main` | `()` | — | [src](../../../scripts/minimal_mode_baseline.py#L248) |
-
-## `scripts/mint_jarvisx_token.py`
-_Mint a JarvisX bearer token for a user._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_registry_path` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L35) |
-| function | `_append_registry` | `(entry)` | Append a token-issue entry to the audit registry. Best-effort. | [src](../../../scripts/mint_jarvisx_token.py#L40) |
-| function | `main` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L52) |
-
-## `scripts/model_catalogue_sweep.py`
-_Ugentlig gennemgang af cheap lane: hvilke modeller lever, og hvad kan de?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/model_catalogue_sweep.py#L36) |
-
-## `scripts/navngiv_kode_sessioner.py`
-_Døb de sessioner der aldrig fik et navn, efter deres første brugerbesked._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/navngiv_kode_sessioner.py#L27) |
-
-## `scripts/nexus_probe_series.py`
-_Run a sequential series of Nexus event probes against the LIVE system and write an unedited report._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/nexus_probe_series.py#L28) |
-
-## `scripts/nexus_redelivery_test.py`
-_Test 3 against the LIVE system: redeliver one already accepted event and write an unedited layered report._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/nexus_redelivery_test.py#L29) |
-
-## `scripts/normalize_sensory_sources.py`
-_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
-| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
-| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
-
-## `scripts/nudge_well_cleanup.py`
-_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
-| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
-
-## `scripts/ollama_daekning.py`
-_Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_api_key` | `()` | — | [src](../../../scripts/ollama_daekning.py#L45) |
-| function | `_range_for` | `(hours)` | Ollama accepterer KUN ``24h``, ``7d`` og ``30d`` (målt 24/11-2026). | [src](../../../scripts/ollama_daekning.py#L53) |
-| function | `hent_ollama` | `(hours)` | Ollamas eget forbrug, pr. time. | [src](../../../scripts/ollama_daekning.py#L67) |
-| function | `hent_vores` | `(since)` | Vores ``costs``-rækker for ollama, grupperet på time (UTC). | [src](../../../scripts/ollama_daekning.py#L80) |
-| function | `_pct` | `(a, b)` | — | [src](../../../scripts/ollama_daekning.py#L105) |
-| function | `main` | `()` | — | [src](../../../scripts/ollama_daekning.py#L111) |
-
-## `scripts/peer_models.py`
-_Peer model adapters for interlanguage validation experiment._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_generate_claude` | `(prompt)` | Claude Sonnet 5 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
-| function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
-| function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
-| function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |
-| function | `_generate_random` | `(prompt)` | Random baseline — bruger generate_state_expression() uden mood-bias. | [src](../../../scripts/peer_models.py#L99) |
-| function | `generate` | `(prompt, peer_id)` | Dispatch til peer-specific adapter. Raise ValueError ved ukendt peer. | [src](../../../scripts/peer_models.py#L123) |
-
-## `scripts/peer_practice_runner.py`
-_Peer practice runner — kører kontinuerligt i ~7 dage per peer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_build_prompt` | `(mood, seed_expressions=…)` | Build per-tick prompt fra protokol + mood + valgfri seed. | [src](../../../scripts/peer_practice_runner.py#L39) |
-| function | `run_one_tick` | `(*, peer_id, mood_trace, use_seed=…)` | Generér og persistér én expression for peer. Returnér expression eller None ved fejl. | [src](../../../scripts/peer_practice_runner.py#L69) |
-| function | `main` | `()` | — | [src](../../../scripts/peer_practice_runner.py#L106) |
-
-## `scripts/perception_mix.py`
-_Hvad består Jarvis' perception af — og hvor meget af den er hans egen støj?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hent` | `(siden)` | — | [src](../../../scripts/perception_mix.py#L42) |
-| function | `_tabel` | `(navn, taelling, i_alt)` | — | [src](../../../scripts/perception_mix.py#L64) |
-| function | `main` | `()` | — | [src](../../../scripts/perception_mix.py#L72) |
-
-## `scripts/phase5_analyze.py`
-_Fase 5 «Bor der nogen?» — analyse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `embed` | `(text)` | — | [src](../../../scripts/phase5_analyze.py#L36) |
-| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase5_analyze.py#L50) |
-| function | `choice_of` | `(probe_id, text)` | — | [src](../../../scripts/phase5_analyze.py#L58) |
-| function | `main` | `()` | — | [src](../../../scripts/phase5_analyze.py#L82) |
-
-## `scripts/phase5_collect.py`
-_Fase 5 «Bor der nogen?» — indsamler._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_identity_text` | `()` | SOUL + IDENTITY + USER som ren tekst — FILES-armens hele kontekst. | [src](../../../scripts/phase5_collect.py#L68) |
-| function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — hele runtime-laget. | [src](../../../scripts/phase5_collect.py#L79) |
-| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase5_collect.py#L89) |
-| function | `run` | `(reps, only_arm=…)` | — | [src](../../../scripts/phase5_collect.py#L109) |
 

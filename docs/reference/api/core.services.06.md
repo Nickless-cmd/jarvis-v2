@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_consequence.py`
+_Central consequence — hvor en karakters fund FAKTISK lander._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_nu` | `()` | — | [src](../../../core/services/central_consequence.py#L78) |
+| function | `_connect` | `()` | — | [src](../../../core/services/central_consequence.py#L82) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/central_consequence.py#L87) |
+| function | `_tilfoej_kolonne` | `(conn, navn, definition)` | Migrér en eksisterende tabel — `ALTER TABLE` fejler hvis kolonnen findes. | [src](../../../core/services/central_consequence.py#L129) |
+| function | `_landinger_sidste_doegn` | `(conn, lever, cid=…)` | Landinger i doegnet — for ÉN karakter naar `cid` er givet, ellers i alt. | [src](../../../core/services/central_consequence.py#L136) |
+| function | `_allerede_landet` | `(conn, cid, lever, subject, fund_id=…)` | Idempotens: samme FUND lander ikke to gange. | [src](../../../core/services/central_consequence.py#L161) |
+| function | `_skriv` | `(conn, *, cid, lever, subject, before=…, after=…, applied=…, reason=…, fund_id=…, decision_id=…)` | Skriv en landingsraekke — UPSERT naar fundet baerer en identitet. | [src](../../../core/services/central_consequence.py#L211) |
+| function | `_loft_ramt` | `(conn, lever, cid=…)` | To lofter: ét pr. KARAKTER og ét GLOBALT. | [src](../../../core/services/central_consequence.py#L253) |
+| function | `_gate_taend` | `(scope, name)` | Er leverens switch taendt? | [src](../../../core/services/central_consequence.py#L273) |
+| function | `land_confidence` | `(cid, hyp_id, *, falsified=…, reason=…, gate=…)` | Lad et angreb FAKTISK flytte hypotesens confidence. | [src](../../../core/services/central_consequence.py#L300) |
+| function | `_er_maalt` | `(evidence, source)` | Er dette en MÅLING — eller bare en sætning med et ciffer i? | [src](../../../core/services/central_consequence.py#L381) |
+| function | `land_decision` | `(cid, directive, *, rationale=…, trigger_cue=…, priority=…, subject=…, evidence=…, evidence_source=…, fund_id=…, gate=…)` | Lad et fund blive en BINDENDE forpligtelse. | [src](../../../core/services/central_consequence.py#L412) |
+| function | `_beslutning_for_fund` | `(conn, fund_id)` | Hvilken beslutning blev dette fund oprindeligt landet som? | [src](../../../core/services/central_consequence.py#L637) |
+| function | `record` | `(cid, subject, *, detail=…)` | Fund uden en anvendelig lever: skriv det ned som reviderbart spor. | [src](../../../core/services/central_consequence.py#L655) |
+| function | `measure_consequences` | `(*, days=…)` | Beviset: hvor mange fund flyttede faktisk noget? | [src](../../../core/services/central_consequence.py#L704) |
+
 ## `core/services/central_construct.py`
 _The Construct — Sentinel's Shadow Self: en sandbox der tester radikale forenklinger MOD_
 
@@ -637,22 +658,4 @@ _core/services/central_layer_contract.py_
 | function | `decide` | `(name, *, key, held_key=…)` | Centralen BESTEMMER: genudled via LLM, eller genbrug holdt selv? off/shadow/on. Self-safe. | [src](../../../core/services/central_layer_contract.py#L163) |
 | function | `register_layer` | `(c)` | Deklarativ binding: registrér laget på cadence-motoren via en genereret run_fn. Idempotent, self-safe. | [src](../../../core/services/central_layer_contract.py#L184) |
 | function | `build_layer_surface` | `(name)` | Generisk MC-projektion (read-only): mode + holdt selv pr. held_key. | [src](../../../core/services/central_layer_contract.py#L201) |
-
-## `core/services/central_learning.py`
-_#4 Adaptiv læring — DETERMINISTISK, for ALLE clusters. Centralen læser de signaler clusterne_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `(limit=…)` | — | [src](../../../core/services/central_learning.py#L24) |
-| function | `_within` | `(ts, hours, now)` | — | [src](../../../core/services/central_learning.py#L32) |
-| function | `cluster_health` | `(*, hours=…, incidents=…)` | Per-cluster incident-billede i vinduet: total + severe. Self-safe. | [src](../../../core/services/central_learning.py#L42) |
-| function | `degrading` | `(*, recent_hours=…, baseline_hours=…, incidents=…)` | Nerver/clusters hvis incident-rate i de seneste `recent_hours` overstiger baseline-raten | [src](../../../core/services/central_learning.py#L58) |
-| function | `autonomous_reliability` | `(*, hours=…, incidents=…)` | Jarvis' autonome pålidelighed fra supervisions-verdikterne (cluster=autonomous nerve= | [src](../../../core/services/central_learning.py#L99) |
-| function | `assess_autonomy` | `(*, hours=…, incidents=…)` | DETERMINISTISK vurdering: er Jarvis moden til autonome opgaver? Baseret på pålidelighed. | [src](../../../core/services/central_learning.py#L118) |
-| function | `_signature` | `(message)` | Normalisér en incident-besked til en stabil signatur så GENTAGNE fejl grupperes: | [src](../../../core/services/central_learning.py#L143) |
-| function | `root_causes` | `(*, hours=…, min_count=…, incidents=…)` | Gruppér incidents efter (cluster/nerve/signatur) → rangerede GENTAGNE rod-årsager | [src](../../../core/services/central_learning.py#L154) |
-| function | `propose_adjustments` | `(*, incidents=…)` | DETERMINISTISKE, reviewbare FORSLAG (aldrig auto-anvendt — Bjørn: "forslag ikke | [src](../../../core/services/central_learning.py#L191) |
-| function | `learning_summary` | `()` | — | [src](../../../core/services/central_learning.py#L239) |
-| function | `observe_learning` | `()` | Kadence: beregn læring + observe + flag degraderende clusters + emit FORSLAG. | [src](../../../core/services/central_learning.py#L250) |
-| function | `poll_proposals` | `(*, limit=…)` | Reviewbar liste af deterministiske lærings-forslag (til Bjørn/Claude/MC/Jarvis). | [src](../../../core/services/central_learning.py#L274) |
 

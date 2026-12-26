@@ -1,0 +1,103 @@
+"""H8 korrekt — standalone isoleret probe (frisk proces, tmp HOME).
+
+Binder en gyldig syntetisk vektor til den FAKTISKE kildes source_table/source_id.
+Ingen model, ingen produktion, ingen cleanup i drift.
+"""
+import hashlib
+import os
+import sys
+import tempfile
+from uuid import uuid4
+
+tmp = tempfile.mkdtemp(prefix="h8probe-")
+os.environ["HOME"] = tmp
+os.environ["JARVIS_WORKSPACES_DIR"] = os.path.join(tmp, "workspaces")
+sys.path.insert(0, "/home/bs/.jarvis-v2/cache/wt-udkast")
+
+import numpy as np  # noqa: E402
+
+from core.runtime.db_core import connect  # noqa: E402
+from core.runtime import db_private_brain, db_embeddings  # noqa: E402
+from core.services import account_data_controls as adc  # noqa: E402
+from core.services import data_erasure  # noqa: E402
+from core.services import semantic_memory as sm  # noqa: E402
+
+print("HOME:", tmp)
+print("DB_PATH:", __import__("core.runtime.db_core", fromlist=["DB_PATH"]).DB_PATH)
+
+
+def vec(dim):
+    v = np.zeros(dim, dtype=np.float32)
+    v[0] = 1.0
+    return v.tobytes()
+
+
+def seed(conn, uid, marker, dim, model_version):
+    db_private_brain._ensure_private_brain_records_table(conn)
+    db_embeddings._ensure_memory_embeddings_table(conn)
+    rec_id = f"brn-{uuid4().hex}"
+    now = "2026-12-26T12:00:00+00:00"
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(private_brain_records)")]
+    print("private_brain_records cols:", cols[:20])
+    conn.execute(
+        "INSERT INTO private_brain_records (record_id, summary, user_id, status, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+        (rec_id, f"note {marker}", uid, "active", now, now),
+    )
+    conn.execute(
+        "INSERT INTO memory_embeddings (source_table, source_id, modality, content_hash, embedding, model_version, indexed_at) VALUES (?,?,?,?,?,?,?)",
+        ("private_brain_records", rec_id, "thought-stream-fragment",
+         hashlib.sha256(marker.encode()).hexdigest(), vec(dim), model_version, now),
+    )
+    conn.commit()
+    return rec_id
+
+
+def count(conn, sql, args=()):
+    return conn.execute(sql, args).fetchone()[0]
+
+
+model_version = sm._memory_model_version()
+dim = 3072 if "openai" in model_version else 768
+print("model_version:", model_version, "dim:", dim)
+
+uid1 = "probe-u1-" + uuid4().hex[:8]
+uid2 = "probe-u2-" + uuid4().hex[:8]
+marker = "zqprobe" + uuid4().hex[:10]
+
+with connect() as c:
+    rec1 = seed(c, uid1, marker, dim, model_version)
+    rec2 = seed(c, uid2, marker + "-kontrol", dim, model_version)
+    b1 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec1,))
+    b2 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec2,))
+    br1 = count(c, "SELECT COUNT(*) FROM private_brain_records WHERE record_id=?", (rec1,))
+print("BEFORE: emb1=%s emb2=%s brain1=%s" % (b1, b2, br1))
+
+res = adc.delete_all(uid1)
+print("delete_all layers:", [ (r.get("layer"), r.get("deleted")) if isinstance(r, dict) else r for r in (res.get("results") or []) ])
+
+with connect() as c:
+    a1 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec1,))
+    a2 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec2,))
+    br1a = count(c, "SELECT COUNT(*) FROM private_brain_records WHERE record_id=?", (rec1,))
+    br2a = count(c, "SELECT COUNT(*) FROM private_brain_records WHERE record_id=?", (rec2,))
+print("AFTER delete_all: emb1=%s emb2(kontrol)=%s brain1=%s brain2=%s" % (a1, a2, br1a, br2a))
+
+auth = sm._authorized_private_ids("private_brain_records", [rec1], (uid1,))
+print("authorized_private_ids for slettet record:", auth)
+auth2 = sm._authorized_private_ids("private_brain_records", [rec2], (uid2,))
+print("authorized_private_ids for kontrol-ejer:", auth2)
+
+# separat: data_erasure.erase_user hard
+uid3 = "probe-h3-" + uuid4().hex[:8]
+uid4 = "probe-h4-" + uuid4().hex[:8]
+with connect() as c:
+    rec3 = seed(c, uid3, marker + "-hard", dim, model_version)
+    rec4 = seed(c, uid4, marker + "-hard-kontrol", dim, model_version)
+res3 = data_erasure.erase_user(uid3, mode="hard")
+print("erase_user hard status:", str(res3)[:200])
+with connect() as c:
+    e3 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec3,))
+    e4 = count(c, "SELECT COUNT(*) FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id=?", (rec4,))
+    b3 = count(c, "SELECT COUNT(*) FROM private_brain_records WHERE record_id=?", (rec3,))
+    b4 = count(c, "SELECT COUNT(*) FROM private_brain_records WHERE record_id=?", (rec4,))
+print("AFTER erase_user hard: emb3=%s emb4(kontrol)=%s brain3=%s brain4=%s" % (e3, e4, b3, b4))

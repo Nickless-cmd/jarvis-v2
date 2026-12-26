@@ -2,6 +2,231 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/runtime_tasks.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `create_task` | `(*, kind, goal, origin, scope=…, priority=…, flow_id=…, session_id=…, origin_ref=…, owner=…, work_fingerprint=…)` | — | [src](../../../core/services/runtime_tasks.py#L20) |
+| function | `list_tasks` | `(*, status=…, kind=…, limit=…)` | — | [src](../../../core/services/runtime_tasks.py#L64) |
+| function | `get_task` | `(task_id)` | — | [src](../../../core/services/runtime_tasks.py#L83) |
+| function | `update_task` | `(task_id, *, status=…, flow_id=…, session_id=…, origin_ref=…, owner=…, retry_at=…, blocked_reason=…, result_summary=…, artifact_ref=…)` | — | [src](../../../core/services/runtime_tasks.py#L87) |
+| function | `claim_task` | `(task_id, *, owner)` | Atomisk claim (queued -> running med lease). None hvis en anden vandt. | [src](../../../core/services/runtime_tasks.py#L126) |
+| function | `reap_expired_leases` | `()` | Requeue tasks hvis `running`-lease er udløbet. Kaldes ved worker-tick. | [src](../../../core/services/runtime_tasks.py#L138) |
+| function | `_foer_flowet_med` | `(opgave, status)` | Lad flowet spejle sin opgaves status. Selv-sikker. | [src](../../../core/services/runtime_tasks.py#L154) |
+| function | `_task_sort_key` | `(task)` | — | [src](../../../core/services/runtime_tasks.py#L199) |
+| function | `_priority_with_runtime_bias` | `(requested_priority, *, kind, goal, scope, origin)` | — | [src](../../../core/services/runtime_tasks.py#L209) |
+
+## `core/services/rupture_repair.py`
+_Rupture & Repair — relationel tension-tracking._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/rupture_repair.py#L86) |
+| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/rupture_repair.py#L90) |
+| function | `_ensure_tables` | `()` | — | [src](../../../core/services/rupture_repair.py#L103) |
+| function | `_rupture_key` | `(*, source_kind, topic)` | — | [src](../../../core/services/rupture_repair.py#L154) |
+| function | `_normalize_topic` | `(payload, *, event_kind)` | — | [src](../../../core/services/rupture_repair.py#L159) |
+| function | `_classify_rupture` | `(event_kind, payload)` | Returns (is_rupture, source_kind, tension_level ∈ [0,1]). | [src](../../../core/services/rupture_repair.py#L170) |
+| function | `_is_repair_attempt` | `(event_kind, payload)` | — | [src](../../../core/services/rupture_repair.py#L202) |
+| function | `_is_repair_complete` | `(event_kind, payload)` | — | [src](../../../core/services/rupture_repair.py#L212) |
+| function | `_row_to_rupture` | `(row)` | — | [src](../../../core/services/rupture_repair.py#L232) |
+| function | `_row_to_repair` | `(row)` | — | [src](../../../core/services/rupture_repair.py#L243) |
+| function | `_upsert_rupture` | `(conn, *, rupture_key, topic, source_kind, reason, evidence, tension_level, linked_run_id, linked_session_id, linked_incident_id, status, last_seen_at)` | Insert or update a rupture by rupture_key. Returns (row_dict, mutation). | [src](../../../core/services/rupture_repair.py#L254) |
+| function | `_create_repair` | `(conn, *, rupture_id, repair_kind, repair_note, change_summary, evidence, status, linked_run_id, linked_session_id)` | — | [src](../../../core/services/rupture_repair.py#L338) |
+| function | `evaluate_ruptures` | `(*, lookback_hours=…, event_limit=…)` | Scan recent events and detect/update ruptures and repairs. | [src](../../../core/services/rupture_repair.py#L372) |
+| function | `list_ruptures` | `(*, status=…, limit=…)` | — | [src](../../../core/services/rupture_repair.py#L517) |
+| function | `list_repairs` | `(*, rupture_id=…, status=…, limit=…)` | — | [src](../../../core/services/rupture_repair.py#L540) |
+| function | `summarize_ruptures` | `()` | — | [src](../../../core/services/rupture_repair.py#L570) |
+| function | `build_rupture_repair_surface` | `()` | MC surface for Rupture & Repair. | [src](../../../core/services/rupture_repair.py#L607) |
+
+## `core/services/scheduled_inbox.py`
+_En fyret `schedule_task` skal efterlade en varig række i indbakken._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `registrer_fyret_opgave` | `(*, bruger_id, task_id, focus)` | Skriv en durabel indbakke-post for en netop fyret planlagt opgave. | [src](../../../core/services/scheduled_inbox.py#L39) |
+
+## `core/services/scheduled_job_windows.py`
+_Scheduled Job Windows — time-window batch scheduling with provider preferences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/scheduled_job_windows.py#L33) |
+| function | `_load` | `()` | — | [src](../../../core/services/scheduled_job_windows.py#L37) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/scheduled_job_windows.py#L53) |
+| function | `register_window` | `(*, name, start_hour, end_hour, max_requests=…, allowed_providers=…, prefer_free_first=…, active=…)` | Register a scheduled window. Hours in local time. | [src](../../../core/services/scheduled_job_windows.py#L65) |
+| function | `set_window_active` | `(window_id, active)` | — | [src](../../../core/services/scheduled_job_windows.py#L103) |
+| function | `is_inside_window` | `(now, start_hour, end_hour)` | Supports wraparound (end_hour <= start_hour means crosses midnight). | [src](../../../core/services/scheduled_job_windows.py#L113) |
+| function | `current_window_day_key` | `(now, start_hour)` | Generate a unique key for (window, day) — e.g., '2026-04-20-22'. | [src](../../../core/services/scheduled_job_windows.py#L124) |
+| function | `_already_fired` | `(history, window_id, day_key)` | — | [src](../../../core/services/scheduled_job_windows.py#L141) |
+| function | `tick_windows` | `(*, now=…, callback=…)` | Evaluate all windows. For each window currently inside and not-yet-fired | [src](../../../core/services/scheduled_job_windows.py#L148) |
+| function | `list_windows` | `()` | — | [src](../../../core/services/scheduled_job_windows.py#L194) |
+| function | `tick` | `(_seconds=…)` | Heartbeat hook — evaluates windows, no-op when not inside any. | [src](../../../core/services/scheduled_job_windows.py#L198) |
+| function | `build_scheduled_job_windows_surface` | `()` | — | [src](../../../core/services/scheduled_job_windows.py#L204) |
+| function | `_surface_summary` | `(windows, active_now, history)` | — | [src](../../../core/services/scheduled_job_windows.py#L228) |
+
+## `core/services/scheduled_overview.py`
+_Udvendigt overblik på faste tider — morgen, eftermiddag, aften._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OverviewItem` | `` | — | [src](../../../core/services/scheduled_overview.py#L110) |
+| class | `Snapshot` | `` | — | [src](../../../core/services/scheduled_overview.py#L121) |
+| function | `_tz` | `()` | — | [src](../../../core/services/scheduled_overview.py#L127) |
+| function | `to_local` | `(now)` | Et tidspunkt som Copenhagen-vægtid. Tz-bevidst konverteres; naivt | [src](../../../core/services/scheduled_overview.py#L133) |
+| function | `current_window` | `(now_local)` | — | [src](../../../core/services/scheduled_overview.py#L141) |
+| function | `_norm_ts` | `(value)` | Normalisér et tidsstempel til UTC ISO med Z. Naive læses som UTC — | [src](../../../core/services/scheduled_overview.py#L149) |
+| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/scheduled_overview.py#L166) |
+| function | `_tier` | `(item, now_utc)` | — | [src](../../../core/services/scheduled_overview.py#L173) |
+| function | `prioritize` | `(items, *, now=…)` | Deterministisk prioritering — se politikken i modul-docstringen. | [src](../../../core/services/scheduled_overview.py#L188) |
+| function | `build_overview_text` | `(window, items, *, now=…)` | Visning: maks. fem prioriterede poster; resten tælles mod det | [src](../../../core/services/scheduled_overview.py#L204) |
+| function | `snapshot_hash` | `(items)` | Kanonisk hash af det fulde snapshot: JSON med sorterede nøgler over | [src](../../../core/services/scheduled_overview.py#L223) |
+| function | `_candidate_id` | `(window_key, digest, attempt)` | — | [src](../../../core/services/scheduled_overview.py#L245) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L250) |
+| function | `_resolve_owner` | `()` | Én verificeret owner, eller ("", grund). De to autoritative | [src](../../../core/services/scheduled_overview.py#L260) |
+| function | `_load_snapshot` | `(owner, *, connect_factory=…)` | Ownerens fulde åbne tilstand. Hver kilde fejler for sig og gør | [src](../../../core/services/scheduled_overview.py#L291) |
+| function | `_ensure_state_table` | `(conn)` | — | [src](../../../core/services/scheduled_overview.py#L372) |
+| function | `_read_state` | `(conn, keys)` | Én læsning af alle relevante markører (ingen gentagne opslag). | [src](../../../core/services/scheduled_overview.py#L380) |
+| function | `_write_state` | `(conn, key, value, now_iso)` | — | [src](../../../core/services/scheduled_overview.py#L400) |
+| function | `_candidate_delivery_state` | `(conn, candidate_id)` | Kandidatens effektive leveringstilstand. Rå status, undtagen | [src](../../../core/services/scheduled_overview.py#L409) |
+| function | `_prune_markers` | `(conn, owner, today_iso)` | Slet denne owners vinduesmarkører ældre end retention. Datoen står | [src](../../../core/services/scheduled_overview.py#L431) |
+| function | `_default_connect` | `()` | — | [src](../../../core/services/scheduled_overview.py#L448) |
+| function | `_default_add_candidate` | `(conn, **kwargs)` | — | [src](../../../core/services/scheduled_overview.py#L454) |
+| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enabled=…, owner_id=…, connect_factory=…, add_candidate_fn=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L469) |
+| function | `build_scheduled_overview_surface` | `()` | Read-only Mission Control-projektion: sidste snapshot, dets | [src](../../../core/services/scheduled_overview.py#L626) |
+
+## `core/services/scheduled_task_runner.py`
+_Scheduled reminder due-runner — canonical gateway registration or notify-only delivery._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_aware_dt` | `(raw)` | — | [src](../../../core/services/scheduled_task_runner.py#L38) |
+| function | `dispatch_due_reminder` | `(task, *, now=…, notification_transport=…)` | Process a single due reminder row via canonical registration or notify-only. | [src](../../../core/services/scheduled_task_runner.py#L48) |
+| function | `fire_scheduled_task` | `(task, *, runner=…, notification_transport=…)` | Compatibility entry point; never runs injected starters or legacy enqueue. | [src](../../../core/services/scheduled_task_runner.py#L288) |
+
+## `core/services/scheduled_tasks.py`
+_Scheduled reminders service — Unified Inbox M2/M3 exact-home reminder lifecycle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_effective_due_and_timezone` | `(dt_utc)` | — | [src](../../../core/services/scheduled_tasks.py#L33) |
+| function | `_format_due_from_iso` | `(run_at_iso, stored_tz=…)` | — | [src](../../../core/services/scheduled_tasks.py#L41) |
+| function | `_home_dict_from_task` | `(task)` | — | [src](../../../core/services/scheduled_tasks.py#L56) |
+| function | `_schedule_response` | `(task, *, delay_minutes, deduplicated)` | — | [src](../../../core/services/scheduled_tasks.py#L67) |
+| function | `push_scheduled_task` | `(*, focus, delay_minutes, delivery_mode=…, source=…, session_id=…, mirror_google_tasks=…)` | Validate and durably persist an exact-home reminder. | [src](../../../core/services/scheduled_tasks.py#L93) |
+| function | `cancel_scheduled_task_scoped` | `(task_id)` | Cancel a reminder within the exact authenticated home/role and claim fence. | [src](../../../core/services/scheduled_tasks.py#L234) |
+| function | `cancel_scheduled_task` | `(task_id)` | Cancel a reminder within exact authenticated scope/claim fence. Returns bool. | [src](../../../core/services/scheduled_tasks.py#L258) |
+| function | `edit_scheduled_task` | `(task_id, *, focus=…, delay_minutes=…, delivery_mode=…, session_id=…, owner_id=…, domain=…, workspace=…)` | Edit a pending un-registered reminder in exact current home with revision update. | [src](../../../core/services/scheduled_tasks.py#L263) |
+| function | `list_pending_for_current_user` | `()` | Return pending reminders strictly scoped to the verified current Chat/Code home. | [src](../../../core/services/scheduled_tasks.py#L379) |
+| function | `get_scheduled_tasks_state` | `()` | Return strictly scoped reminder state for the verified current Chat/Code home. | [src](../../../core/services/scheduled_tasks.py#L389) |
+| function | `_fire_due_tasks` | `(*, now=…, notification_transport=…)` | Poll due reminders and perform canonical gateway registration or notify-only. | [src](../../../core/services/scheduled_tasks.py#L435) |
+| function | `_poller_loop` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L482) |
+| function | `start_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L534) |
+| function | `stop_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L546) |
+| function | `build_scheduled_tasks_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/scheduled_tasks.py#L551) |
+
+## `core/services/scoped_recall_policy.py`
+_Fail-closed policy and independent kill switches for private recall._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MissingRecallScope` | `` | A private recall path has no authoritative user principal. | [src](../../../core/services/scoped_recall_policy.py#L13) |
+| function | `recall_enabled` | `()` | — | [src](../../../core/services/scoped_recall_policy.py#L17) |
+| function | `recall_migration_enabled` | `()` | — | [src](../../../core/services/scoped_recall_policy.py#L21) |
+| function | `set_recall_enabled` | `(enabled)` | — | [src](../../../core/services/scoped_recall_policy.py#L25) |
+| function | `set_recall_migration_enabled` | `(enabled)` | — | [src](../../../core/services/scoped_recall_policy.py#L29) |
+| function | `require_private_scope` | `(session_id=…)` | — | [src](../../../core/services/scoped_recall_policy.py#L33) |
+| function | `disabled_result` | `(path)` | Svar fra et recall-vaerktoej naar den private soegning er slaaet fra. | [src](../../../core/services/scoped_recall_policy.py#L51) |
+
+## `core/services/scout_inbox_delivery.py`
+_Deliver terminal scout runs to Jarvis' durable inbox._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `record_scout_completion` | `(surface)` | Store one non-gating inbox item per finished scout. | [src](../../../core/services/scout_inbox_delivery.py#L11) |
+
+## `core/services/search_quality.py`
+_Kvalitetsdommer for søgeresultater — vælger provider ud fra hvad der FAKTISK kom tilbage._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_domaene` | `(url)` | Værtsnavn uden www, til støj-filteret. | [src](../../../core/services/search_quality.py#L49) |
+| function | `_er_dansk_query` | `(query)` | Sandt hvis queryen ser dansk ud. Bruges til at vægte .dk-domæner. | [src](../../../core/services/search_quality.py#L58) |
+| function | `score_resultater` | `(resultater, *, query, url_felt=…, vaegte=…)` | Ét tal 0..1 for hvor brugbar en resultatliste er for denne query. | [src](../../../core/services/search_quality.py#L95) |
+| function | `bedste_kandidat` | `(kandidater, *, query, vaegte=…)` | Vælg den bedste provider-udfald blandt flere. | [src](../../../core/services/search_quality.py#L190) |
+
+## `core/services/search_quota.py`
+_Kvote-regnskab pr. søgeprovider — målt hos KILDEN, ikke gættet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_laes` | `(key, default=…)` | — | [src](../../../core/services/search_quota.py#L93) |
+| function | `_skriv` | `(key, vaerdi)` | — | [src](../../../core/services/search_quota.py#L105) |
+| function | `_maaned` | `()` | Kvoterne nulstilles ved månedsskifte, ikke ved midnat. | [src](../../../core/services/search_quota.py#L114) |
+| function | `_periode_noegle` | `(navn)` | Nøglen tælleren gemmes under — og dermed hvornår den nulstilles. | [src](../../../core/services/search_quota.py#L124) |
+| function | `_api_key` | `(navn)` | — | [src](../../../core/services/search_quota.py#L136) |
+| function | `_http_json` | `(url, *, headers=…, timeout=…)` | — | [src](../../../core/services/search_quota.py#L148) |
+| function | `_tavily_live` | `()` | Tavilys eget regnskab: `/usage` → plan_usage / plan_limit. | [src](../../../core/services/search_quota.py#L164) |
+| function | `_serpapi_live` | `()` | SerpAPIs eget regnskab: `/account` → this_month_usage / searches_per_month. | [src](../../../core/services/search_quota.py#L181) |
+| function | `_exa_lokal` | `()` | Exa tælles lokalt: der findes intet kvote-endpoint uden nøgle. | [src](../../../core/services/search_quota.py#L199) |
+| function | `noter_kald` | `(provider, antal=…)` | Tæl et kald op lokalt. Supplement til live-kilden, ikke en erstatning. | [src](../../../core/services/search_quota.py#L223) |
+| function | `noter_429` | `(provider, retry_after=…)` | Registrér et 429 og skel QPS-loft fra forbrugsloft. True = forbrugsloft. | [src](../../../core/services/search_quota.py#L238) |
+| function | `kvote_status` | `(provider, *, brug_cache=…)` | Status for én provider. | [src](../../../core/services/search_quota.py#L270) |
+| function | `_form` | `(data, navn, *, kilde)` | — | [src](../../../core/services/search_quota.py#L304) |
+| function | `alle_status` | `(*, brug_cache=…)` | — | [src](../../../core/services/search_quota.py#L317) |
+| function | `_varsel_koel` | `(navn)` | True hvis der IKKE er varslet for nylig — ellers sæt ny tidsstempel. | [src](../../../core/services/search_quota.py#L324) |
+| function | `varsle_hvis_over_loft` | `(status)` | Send ét varsel når en provider nærmer sig sit loft. True = sendt. | [src](../../../core/services/search_quota.py#L335) |
+| function | `bedste_provider` | `(foretrukken=…, *, brug_cache=…)` | Den foretrukne hvis den har plads — ellers den næstbedste med plads. | [src](../../../core/services/search_quota.py#L374) |
+| function | `rapport` | `()` | Menneskelæsbar linje pr. provider — til drift og til et værktøjssvar. | [src](../../../core/services/search_quota.py#L391) |
+
+## `core/services/secret_redaction.py`
+_Hemmeligheder ud af det der havner i PROMPTEN — ikke ud af det han redigerer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `contains_secret` | `(text)` | Ser det ud til at indeholde en hemmelighed? Ren, ingen mutation. | [src](../../../core/services/secret_redaction.py#L86) |
+| function | `redact` | `(text)` | Maskér hemmeligheder. Bevarer alt andet tegn for tegn. | [src](../../../core/services/secret_redaction.py#L93) |
+| function | `redact_structure` | `(value)` | Maskér hemmeligheder i HVER streng-værdi i en struktur. Muterer ikke inddata. | [src](../../../core/services/secret_redaction.py#L108) |
+| function | `read_for_prompt` | `(path)` | Læs en workspace-fil TIL PROMPTEN, med hemmeligheder maskeret. | [src](../../../core/services/secret_redaction.py#L128) |
+
+## `core/services/security_guard.py`
+_Identity-verification-guard & abuse-monitoring — kerne (spec 2026-06-21)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/services/security_guard.py#L33) |
+| function | `_iso` | `(dt=…)` | — | [src](../../../core/services/security_guard.py#L37) |
+| function | `is_owner` | `(user_id)` | True hvis user_id er ejeren (Bjørn). Owner kan få session-lock men | [src](../../../core/services/security_guard.py#L42) |
+| function | `record_audit` | `(user_id, action, *, session_id=…, details=…, device_info=…)` | Append-only. Aktioner: override_activated, sudo_executed, session_locked, | [src](../../../core/services/security_guard.py#L67) |
+| function | `record_abuse` | `(user_id, session_id, event_type, severity, *, details=…)` | severity ∈ {low, medium, high}. Kun high eskalerer til lock (§11.4). | [src](../../../core/services/security_guard.py#L86) |
+| function | `lock_session` | `(session_id, reason, *, user_id=…)` | — | [src](../../../core/services/security_guard.py#L114) |
+| function | `unlock_session` | `(session_id, *, user_id=…)` | — | [src](../../../core/services/security_guard.py#L133) |
+| function | `is_session_locked` | `(session_id)` | — | [src](../../../core/services/security_guard.py#L150) |
+| function | `is_account_locked` | `(user_id)` | True hvis brugeren har en AKTIV (ikke-udløbet) 'locked'-flag. | [src](../../../core/services/security_guard.py#L165) |
+| function | `_lock_account` | `(user_id, *, hours=…)` | Lås ALLE brugerens sessioner + sæt 'locked'-flag (udløber om `hours`). | [src](../../../core/services/security_guard.py#L183) |
+| function | `_recent_session_lock_count` | `(user_id, *, hours=…)` | Antal session-lock-audit-entries for user_id i de sidste `hours`. | [src](../../../core/services/security_guard.py#L213) |
+| function | `escalate_session_lock` | `(user_id, session_id, reason)` | Lås sessionen, og afgør om det også udløser account-lockdown. | [src](../../../core/services/security_guard.py#L239) |
+
+## `core/services/seed_system.py`
+_Seed System — prospective memory / dormant intentions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `plant_seed` | `(*, title, summary=…, activate_at=…, activate_on_event=…, activate_on_context=…, relevance_score=…, linked_goal=…)` | Plant a dormant intention seed. | [src](../../../core/services/seed_system.py#L26) |
+| function | `check_seed_activation` | `(*, current_context=…, current_event=…)` | Check if any planted seeds should activate. | [src](../../../core/services/seed_system.py#L56) |
+| function | `fulfill_seed` | `(seed_id)` | Mark a seed as fulfilled. | [src](../../../core/services/seed_system.py#L119) |
+| function | `build_seed_surface` | `()` | — | [src](../../../core/services/seed_system.py#L125) |
+| function | `auto_plant_seeds_from_conversation` | `(*, user_message)` | Scan user message for future-intent markers and auto-plant seeds. | [src](../../../core/services/seed_system.py#L139) |
+| function | `_safe_json_list` | `(value)` | — | [src](../../../core/services/seed_system.py#L176) |
+
+## `core/services/selected_surface_ref.py`
+_Kompakt, serververificeret reference til brugerens aktivt valgte flade._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resolve_selected_surface` | `(selected, session_id)` | Return the compact reference line, or None if not provably authorized. | [src](../../../core/services/selected_surface_ref.py#L22) |
+| function | `apply_selected_surface` | `(model_message, selected, session_id)` | Prepend the verified reference to the model-facing message only. | [src](../../../core/services/selected_surface_ref.py#L51) |
+
 ## `core/services/selective_attention.py`
 _Selective Attention — metacognitive focus modulation._
 
@@ -534,339 +759,4 @@ _Self-review signal tracking — migrated onto signal_tracking_framework._
 | function | `_open_loop_domain_key` | `(canonical_key)` | — | [src](../../../core/services/self_review_signal_tracking.py#L291) |
 | function | `_internal_opposition_domain_key` | `(canonical_key)` | — | [src](../../../core/services/self_review_signal_tracking.py#L296) |
 | function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/self_review_signal_tracking.py#L301) |
-
-## `core/services/self_review_unified.py`
-_Self-Review Unified — periodisk samlet selv-audit._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/self_review_unified.py#L29) |
-| function | `_ensure_table` | `()` | — | [src](../../../core/services/self_review_unified.py#L33) |
-| function | `_gather_review_inputs` | `()` | Pull signals v2 already has that need to be reflected upon. | [src](../../../core/services/self_review_unified.py#L58) |
-| function | `_base_review` | `(inputs)` | Rule-based review as fallback when LLM unavailable. | [src](../../../core/services/self_review_unified.py#L98) |
-| function | `_build_review_prompt` | `(inputs)` | — | [src](../../../core/services/self_review_unified.py#L145) |
-| function | `_extract_review_json` | `(raw)` | — | [src](../../../core/services/self_review_unified.py#L176) |
-| function | `run_self_review` | `(*, period=…)` | Generate and persist a self-review. Returns the review dict. | [src](../../../core/services/self_review_unified.py#L202) |
-| function | `maybe_run_self_review` | `(*, min_hours_between=…)` | Run a review if it's been at least N hours since the last. | [src](../../../core/services/self_review_unified.py#L346) |
-| function | `list_self_reviews` | `(*, limit=…)` | — | [src](../../../core/services/self_review_unified.py#L372) |
-| function | `build_self_review_surface` | `()` | — | [src](../../../core/services/self_review_unified.py#L391) |
-
-## `core/services/self_surprise_detection.py`
-_Self-Surprise Detection — "Huh, det havde jeg ikke forventet af mig selv."_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `detect_self_surprise` | `(*, actual_outcome, expected_confidence=…, model=…, domain=…, run_id=…)` | Registrér en overraskelse — eller ``None``, hvilket er det normale. | [src](../../../core/services/self_surprise_detection.py#L35) |
-| function | `build_self_surprise_surface` | `()` | Overfladen Jarvis faktisk kan se. | [src](../../../core/services/self_surprise_detection.py#L77) |
-
-## `core/services/self_surprise_expectation.py`
-_Kalibreret forventning til selv-overraskelse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `classify_outcome` | `(outcome)` | ``'success'`` | ``'failure'`` | ``'indecisive'``. | [src](../../../core/services/self_surprise_expectation.py#L42) |
-| function | `_recent_outcomes` | `(model, *, lookback)` | ``(successes, decisive_total)`` fra modellens egne seneste runs. | [src](../../../core/services/self_surprise_expectation.py#L56) |
-| function | `expected_success_rate` | `(model, *, lookback=…)` | Empirisk P(succes) for DENNE model, glattet mod en styrke-baseret prior. | [src](../../../core/services/self_surprise_expectation.py#L91) |
-| function | `expectation_verdict` | `(expected, outcome_kind)` | ``'positive'`` | ``'negative'`` | ``None`` (død zone / uafgjort udfald). | [src](../../../core/services/self_surprise_expectation.py#L113) |
-| function | `is_legacy_degenerate` | `(expected_confidence)` | Sand for de 19.731 rækker fra den defekte detektor. | [src](../../../core/services/self_surprise_expectation.py#L128) |
-
-## `core/services/self_system_code_awareness.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_self_system_code_awareness_surface` | `()` | — | [src](../../../core/services/self_system_code_awareness.py#L16) |
-| function | `_default_repo_observation` | `()` | — | [src](../../../core/services/self_system_code_awareness.py#L114) |
-| function | `_detect_repo_root` | `(*starts)` | — | [src](../../../core/services/self_system_code_awareness.py#L134) |
-| function | `_observe_repo_status` | `(repo_root)` | — | [src](../../../core/services/self_system_code_awareness.py#L147) |
-| function | `_derive_concern_state` | `(*, repo_status, local_change_state, upstream_awareness, branch_name)` | — | [src](../../../core/services/self_system_code_awareness.py#L236) |
-| function | `_run_read_only_command` | `(args)` | — | [src](../../../core/services/self_system_code_awareness.py#L279) |
-| function | `_safe_int` | `(raw)` | — | [src](../../../core/services/self_system_code_awareness.py#L298) |
-| function | `_status_xy` | `(line)` | — | [src](../../../core/services/self_system_code_awareness.py#L305) |
-| function | `_status_path` | `(line)` | — | [src](../../../core/services/self_system_code_awareness.py#L312) |
-| function | `_append_bounded_path` | `(paths, value, *, limit=…)` | — | [src](../../../core/services/self_system_code_awareness.py#L319) |
-| function | `_approval_required_mutation_classes` | `(capabilities)` | — | [src](../../../core/services/self_system_code_awareness.py#L326) |
-| function | `_emit_self_system_code_awareness_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/self_system_code_awareness.py#L341) |
-
-## `core/services/self_wakeup.py`
-_Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_StateUnreadable` | `` | Lageret findes, men kan ikke laeses. Vi naegter at skrive over det. | [src](../../../core/services/self_wakeup.py#L42) |
-| function | `_sikker_skrivning` | `()` | Kast hvis lageret er korrupt — FOER nogen skriver en tom liste tilbage. | [src](../../../core/services/self_wakeup.py#L46) |
-| function | `_vaeknings_forbrug_sidste_doegn` | `(user_id)` | Kroner brugt på vækninger i denne samtale det sidste døgn. | [src](../../../core/services/self_wakeup.py#L120) |
-| function | `_load` | `()` | Laes lageret. Dette er den ENESTE laese-søm — ogsaa for skrive-stierne. | [src](../../../core/services/self_wakeup.py#L141) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/self_wakeup.py#L157) |
-| function | `schedule_self_wakeup` | `(*, delay_seconds, prompt, reason=…, extra=…, channel=…, session_id=…, user_id=…, workspace_name=…, user_display_name=…, role=…, context_channel=…, task_id=…)` | Queue a self-wakeup bound to the current authenticated Chat/Code home. | [src](../../../core/services/self_wakeup.py#L161) |
-| function | `bookinger_seneste_doegn` | `(records, session_id, *, nu=…)` | Hvor mange vaekninger er booket fra DENNE samtale det seneste doegn. | [src](../../../core/services/self_wakeup.py#L438) |
-| function | `due_wakeups` | `(*, include_fired_unconsumed=…, scope=…)` | Return wakeups whose fire_at has passed and not yet consumed. | [src](../../../core/services/self_wakeup.py#L483) |
-| function | `ventende_efter_skip` | `()` | Fyrede vækninger som dispatcheren sprang over — klar til indbakken. | [src](../../../core/services/self_wakeup.py#L557) |
-| function | `direktiv_for` | `(record)` | Run-direktivet for ÉN fyret vækning — ÉN definition (13/10-2026). | [src](../../../core/services/self_wakeup.py#L575) |
-| function | `mark_wakeup_consumed` | `(wakeup_id)` | Clear a fired wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L629) |
-| function | `add_wakeup_extra` | `(wakeup_id, extra)` | Append an extra note to a wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L687) |
-| function | `cancel_wakeup` | `(wakeup_id)` | Cancel a pending wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L745) |
-| function | `marker_gateway_handoff` | `(wakeup_id, *, registered, status=…, reason=…, parked=…, begin_due_notify=…)` | Record canonical gateway registration/parking state under med_laas. | [src](../../../core/services/self_wakeup.py#L801) |
-| function | `record_due_notify_result` | `(wakeup_id, *, status, reason=…, target=…, park_unsupported=…)` | Persist truthful post-effect due-notification outcome under med_laas. | [src](../../../core/services/self_wakeup.py#L886) |
-| function | `marker_dispatch` | `(wakeup_id, *, dispatched, skip_reason=…)` | Legacy compatibility wrapper for skip markers; never marks M1 accepted. | [src](../../../core/services/self_wakeup.py#L932) |
-| function | `forfaldne_ider` | `()` | Id'erne dispatcheren skal tage nu: forfaldne `pending` og `fired` uden handoff. | [src](../../../core/services/self_wakeup.py#L971) |
-| function | `er_stadig_fyret` | `(wakeup_id)` | Står vækningen STADIG som `fired` (uden terminal afgørelse) i lageret? | [src](../../../core/services/self_wakeup.py#L1006) |
-| function | `list_wakeups` | `(*, status=…, limit=…)` | — | [src](../../../core/services/self_wakeup.py#L1020) |
-| function | `cleanup_old_wakeups` | `(*, consumed_age_hours=…, cancelled_age_hours=…, stale_fired_age_hours=…)` | Ryd op i gamle consumed/cancelled/stale-fired wakeups. | [src](../../../core/services/self_wakeup.py#L1035) |
-| function | `tick_wakeup_cleanup` | `()` | Daemon tick — ryd op i gamle wakeups. | [src](../../../core/services/self_wakeup.py#L1118) |
-| function | `_kun_denne_samtale` | `(records)` | Filter wakeups strictly to the current authenticated Chat/Code InboxScope. | [src](../../../core/services/self_wakeup.py#L1127) |
-| function | `self_wakeup_section` | `()` | Awareness section showing fired-but-not-consumed wakeups for current scope. | [src](../../../core/services/self_wakeup.py#L1150) |
-| function | `_exec_schedule_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1206) |
-| function | `_exec_list_self_wakeups` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1235) |
-| function | `_exec_cancel_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1258) |
-| function | `_exec_mark_wakeup_consumed` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1262) |
-| function | `_exec_add_wakeup_extra` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1266) |
-
-## `core/services/self_wakeup_inbox_adapter.py`
-_M2 self-wakeup source adapter for the unified inbox architecture._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `canonical_registration_text` | `(record)` | Return immutable canonical registration text for `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L43) |
-| function | `normalize_wakeup_channel` | `(channel)` | Return `(normalized_channel, delivery_only)` or `None` if unsupported. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L71) |
-| function | `_durable_user_role` | `(owner_id)` | Read-only fresh durable `(role, workspace)` check from SQLite `users`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L85) |
-| function | `capture_current_scope_strict` | `()` | Capture exact authenticated Chat/Code home and verify fresh durable role. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L103) |
-| function | `capture_booking_context` | `(*, session_id=…, user_id=…, workspace_name=…, role=…)` | Validate current authenticated booking context and deny any conflict. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L124) |
-| function | `build_immutable_authority` | `(*, scope, wakeup_id, fire_at_iso, expires_at_iso, wake_allowed, task_id=…)` | Construct the immutable M1 `SourceAuthority` persisted at booking. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L193) |
-| function | `parse_record_binding` | `(record)` | Parse and integrity-check persisted immutable M1 binding. Never guesses. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L230) |
-| function | `record_matches_scope` | `(record, scope)` | Return True iff record has a valid immutable binding matching `scope`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L275) |
-| function | `is_record_expired` | `(record, *, now=…)` | Return True iff the record's persisted `expires_at` has elapsed. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L283) |
-| function | `verify_record_fresh_authority` | `(record, *, require_due=…, require_wake_allowed=…)` | Fresh read-only check of immutable binding, durable role, scope, expiry. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L297) |
-| function | `resolve` | `(source_id, occurrence_id)` | Read-only M1 source authority resolver for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L340) |
-| function | `wake_gate` | `(auth)` | Read-only M1 wake gate preventing duplicate wake or revoked-role start. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L385) |
-| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/self_wakeup_inbox_adapter.py#L413) |
-| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/self_wakeup_inbox_adapter.py#L433) |
-| function | `_read_fresh_m1_claim` | `(post, event)` | Verify fresh durable matching M1 claim via pure SELECT (no DDL under lock). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L439) |
-| function | `_extract_terminal_outcome` | `(post)` | Use only the canonical persisted M1 settlement, never caller hints. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L476) |
-| function | `source_event` | `(post, event)` | Explicit fixed M1 lifecycle callback (`accepted` and `terminal`). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L483) |
-| function | `active_canonical_claim_reason` | `(record)` | Pure SELECT check for an active canonical M1 automatic/decision claim. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L671) |
-| function | `_read_fresh_decision_fence` | `(post, action)` | Verify fresh durable manual decision fence via pure SELECT (no DDL). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L716) |
-| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Canonical M1/M2 manual decision handler (`done` / `drop`) for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L773) |
-| function | `build_execution_prompt` | `(post)` | Read-only runtime prompt builder re-reading live wakeup state (incl. extra). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1001) |
-| function | `register_self_wakeup_occurrence` | `(record)` | Register the single canonical inbox projection via `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1049) |
-| function | `handle_operator_wakeup_fired` | `(payload, *, callback_authenticated=…, authenticated_owner_id=…, authenticated_workspace=…, authenticated_role=…)` | Verified API operator callback helper — gateway registration only. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1093) |
-
-## `core/services/selfhood_proposal_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_selfhood_proposals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L30) |
-| function | `refresh_runtime_selfhood_proposal_statuses` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L52) |
-| function | `build_runtime_selfhood_proposal_surface` | `(*, limit=…)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L83) |
-| function | `_extract_selfhood_proposals` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L112) |
-| function | `_persist_selfhood_proposals` | `(*, proposals, session_id, run_id)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L198) |
-| function | `_build_snapshots` | `()` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L272) |
-| function | `_snapshot_entry` | `(snapshots, domain_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L283) |
-| function | `_with_runtime_view` | `(item, proposal)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L291) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L302) |
-| function | `_proposal_type_from_prompt_type` | `(prompt_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L314) |
-| function | `_selfhood_target_for_type` | `(proposal_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L324) |
-| function | `_proposed_shift_for_type` | `(proposal_type)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L334) |
-| function | `_proposal_confidence` | `(*, prompt_confidence, snapshot)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L344) |
-| function | `_proposal_reason` | `(*, proposal_type, selfhood_target, proposal_confidence)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L354) |
-| function | `_source_anchor` | `(*, item, snapshot)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L364) |
-| function | `_proposal_confidence_from_summary` | `(summary)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L372) |
-| function | `_source_anchor_from_support_summary` | `(summary)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L381) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L386) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L391) |
-| function | `_merge_fragments` | `(*values)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L396) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L408) |
-| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/selfhood_proposal_tracking.py#L417) |
-
-## `core/services/selvmodel.py`
-_Den levende selvmodel — hvem Jarvis er, som noget der kan udvikle sig._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_nu` | `(nu)` | — | [src](../../../core/services/selvmodel.py#L64) |
-| function | `_norm` | `(tekst)` | — | [src](../../../core/services/selvmodel.py#L68) |
-| function | `handler_om_ham` | `(udsagn)` | Handler udsagnet om ham — ikke om driften omkring ham? | [src](../../../core/services/selvmodel.py#L72) |
-| function | `_conn` | `()` | — | [src](../../../core/services/selvmodel.py#L78) |
-| function | `_row` | `(r)` | — | [src](../../../core/services/selvmodel.py#L98) |
-| function | `_log` | `(conn, t, handling, *, foer=…, hvorfor=…, kilde=…, nu)` | — | [src](../../../core/services/selvmodel.py#L106) |
-| function | `_save` | `(conn, t)` | — | [src](../../../core/services/selvmodel.py#L115) |
-| function | `effektiv_styrke` | `(t, nu)` | — | [src](../../../core/services/selvmodel.py#L124) |
-| function | `_kildenoegle` | `(k)` | — | [src](../../../core/services/selvmodel.py#L132) |
-| function | `_krav_opfyldt` | `(grad, kilder)` | Bevis-kravet følger graden (Jarvis' ændring 3). | [src](../../../core/services/selvmodel.py#L138) |
-| function | `_find` | `(conn, art, emne, status)` | — | [src](../../../core/services/selvmodel.py#L150) |
-| function | `_antal` | `(conn, sql, args)` | — | [src](../../../core/services/selvmodel.py#L157) |
-| function | `_svar` | `(status, t=…, grund=…, grad=…)` | — | [src](../../../core/services/selvmodel.py#L161) |
-| function | `udtryk` | `(art, emne, udsagn, *, kilde, bevis, samtale_id=…, hvorfor=…, nu=…)` | Et udsagn om hvem han er, fra én kilde. Returnerer hvad der skete og hvorfor. | [src](../../../core/services/selvmodel.py#L166) |
-| function | `_nyt` | `(art, emne, udsagn, grad, status, kilder, kilde, nu)` | — | [src](../../../core/services/selvmodel.py#L238) |
-| function | `_skift` | `(traek_id, status, handling, *, hvorfor=…, af=…, nu=…)` | — | [src](../../../core/services/selvmodel.py#L246) |
-| function | `godkend` | `(traek_id, *, nu=…)` | Bjørns ja til et forslag på godkendelses-graden (fx navnet). | [src](../../../core/services/selvmodel.py#L262) |
-| function | `afvis` | `(traek_id, *, af, hvorfor, nu=…)` | Afvis et træk med en grund — Bjørn et forslag, eller Jarvis et træk Bjørn fremsatte. | [src](../../../core/services/selvmodel.py#L267) |
-| function | `rul_tilbage` | `(traek_id, *, hvorfor=…, nu=…)` | Bjørns tilbagerulning. En ny række i historikken, aldrig en sletning. | [src](../../../core/services/selvmodel.py#L272) |
-| function | `hent` | `(traek_id)` | — | [src](../../../core/services/selvmodel.py#L277) |
-| function | `historik` | `(traek_id)` | — | [src](../../../core/services/selvmodel.py#L283) |
-| function | `aktive` | `(*, nu=…, limit=…)` | De levende træk: aktive og ikke falmet under tærsklen, stærkest først. | [src](../../../core/services/selvmodel.py#L289) |
-| function | `ugens_opsummering` | `(*, nu=…)` | Ugens ændringer på opsummerings-graden — det Bjørn ser og kan rulle tilbage. | [src](../../../core/services/selvmodel.py#L302) |
-| function | `_kilde_tekst` | `(t)` | — | [src](../../../core/services/selvmodel.py#L313) |
-| function | `prompt_sektion` | `(*, nu=…, limit=…)` | «Hvem jeg er lige nu» — hvert træk med dato og kilde (Jarvis' ændring 4). | [src](../../../core/services/selvmodel.py#L326) |
-
-## `core/services/selvmodel_kobling.py`
-_Selvmodellens første lodrette skive: fra hans svar til hans prompt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `er_taendt` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L51) |
-| function | `selvmodel_sektion` | `()` | Prompt-sektionen — kun når flaget er tændt og kun i ejerens samtaler. | [src](../../../core/services/selvmodel_kobling.py#L59) |
-| function | `_ejer_id` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L73) |
-| function | `samtalens_kilde` | `(session_id)` | «nominering» for ejerens samtaler, «anden_bruger» for andres, None for autonome. | [src](../../../core/services/selvmodel_kobling.py#L79) |
-| function | `parse_nomineringer` | `(tekst)` | — | [src](../../../core/services/selvmodel_kobling.py#L94) |
-| function | `_maa_kalde` | `(nu)` | — | [src](../../../core/services/selvmodel_kobling.py#L109) |
-| function | `_kald_billig_model` | `(prompt)` | — | [src](../../../core/services/selvmodel_kobling.py#L119) |
-| function | `behandl_svar` | `(session_id, besked)` | Nominér holdninger fra ét af hans svar. Returnerer selvmodellens udfald. | [src](../../../core/services/selvmodel_kobling.py#L124) |
-| function | `_sidste_id` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L148) |
-| function | `_gem_sidste_id` | `(event_id)` | — | [src](../../../core/services/selvmodel_kobling.py#L156) |
-| function | `poll_en_gang` | `(*, limit=…)` | Behandl nye assistant-svar fra eventbussens tabel. Returnerer antal svar set. | [src](../../../core/services/selvmodel_kobling.py#L161) |
-| function | `_loop` | `()` | — | [src](../../../core/services/selvmodel_kobling.py#L194) |
-| function | `start_lytter` | `()` | Idempotent. Startes KUN i runtime-processen (én poller, ingen dobbelt-behandling). | [src](../../../core/services/selvmodel_kobling.py#L208) |
-
-## `core/services/semantic_indexer.py`
-_Semantic indexer — auto-embedding of new memory records._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `start_semantic_indexer` | `()` | — | [src](../../../core/services/semantic_indexer.py#L34) |
-| function | `stop_semantic_indexer` | `()` | — | [src](../../../core/services/semantic_indexer.py#L62) |
-| function | `_sweeper_loop` | `()` | Every N minutes, run backfill_all to catch new rows without events. | [src](../../../core/services/semantic_indexer.py#L81) |
-| function | `_subscriber_loop` | `(*, subscriber)` | — | [src](../../../core/services/semantic_indexer.py#L109) |
-| function | `_handle_sensory` | `(payload)` | — | [src](../../../core/services/semantic_indexer.py#L140) |
-| function | `_handle_private_brain` | `(payload)` | — | [src](../../../core/services/semantic_indexer.py#L163) |
-| function | `build_semantic_indexer_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/semantic_indexer.py#L193) |
-
-## `core/services/semantic_memory.py`
-_Semantic memory — unified embedding + cosine search across memory surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_memory_embed_provider` | `()` | Hvilken embedder memory_embeddings-fladen bruger. Tom → nomic. | [src](../../../core/services/semantic_memory.py#L53) |
-| function | `_memory_model_version` | `()` | — | [src](../../../core/services/semantic_memory.py#L65) |
-| function | `_memory_embed_text` | `(text)` | Embed til memory_embeddings-fladen. OpenAI når provider=openai, ellers nomic. | [src](../../../core/services/semantic_memory.py#L69) |
-| function | `prompt_assembly_local_only` | `()` | Prevent prompt composition from downloading or calling embedding services. | [src](../../../core/services/semantic_memory.py#L96) |
-| function | `register_source` | `(table, *, resolver, lister)` | Register a source table so backfill + search can map IDs to rows. | [src](../../../core/services/semantic_memory.py#L118) |
-| function | `_default_sources_registered` | `()` | Register sensory_memories + private_brain_records if not already. | [src](../../../core/services/semantic_memory.py#L129) |
-| function | `embed_base_url` | `()` | Hvor embeddings skal hen. ÉN sandhed for alle embedding-kald. | [src](../../../core/services/semantic_memory.py#L160) |
-| function | `_ollama_base_url` | `()` | — | [src](../../../core/services/semantic_memory.py#L179) |
-| function | `_tt_embed` | `(label, dur_ms)` | — | [src](../../../core/services/semantic_memory.py#L240) |
-| function | `_fastembed_enabled` | `()` | Kill-switch: runtime-key `embed_backend`="ollama" tvinger den gamle HTTP-sti. | [src](../../../core/services/semantic_memory.py#L256) |
-| function | `_get_fastembed` | `()` | Lazy singleton. Returnerer TextEmbedding el. None (aldrig raise) → kaldere | [src](../../../core/services/semantic_memory.py#L265) |
-| function | `_embed_fastembed` | `(texts)` | Embed hele listen in-process. Returnerer None (ikke en liste) hvis backenden | [src](../../../core/services/semantic_memory.py#L300) |
-| function | `_embed_ollama` | `(text)` | — | [src](../../../core/services/semantic_memory.py#L317) |
-| function | `_cache_hent` | `(tekster)` | (resultater_med_huller, indeks_der_mangler) — slår hver tekst op i cachen. | [src](../../../core/services/semantic_memory.py#L369) |
-| function | `_cache_gem` | `(par)` | Læg nye vektorer i cachen. FIFO-halvtøm ved loft, som i `_embed_ollama`. | [src](../../../core/services/semantic_memory.py#L387) |
-| function | `_embed_ollama_http` | `(bid)` | ÉT HTTP-kald til ollamas batch-endpoint. `None` = fejlede → kalderen falder | [src](../../../core/services/semantic_memory.py#L411) |
-| function | `_embed_ollama_batch` | `(texts)` | Batch-embed. Returnerer en liste PARALLEL med `texts` (None pr. fejlet tekst). | [src](../../../core/services/semantic_memory.py#L441) |
-| function | `_encode_vector` | `(vec)` | — | [src](../../../core/services/semantic_memory.py#L532) |
-| function | `_decode_vector` | `(data)` | — | [src](../../../core/services/semantic_memory.py#L536) |
-| function | `_hash_content` | `(text)` | — | [src](../../../core/services/semantic_memory.py#L540) |
-| function | `_prepare_text` | `(text)` | — | [src](../../../core/services/semantic_memory.py#L544) |
-| function | `index_memory` | `(*, source_table, source_id, content, modality)` | Embed content and upsert. Returns True on success, False if embed fails | [src](../../../core/services/semantic_memory.py#L553) |
-| function | `_authorized_private_ids` | `(table, ids, scope_ids)` | De af ``ids`` som den aktuelle bruger STADIG maa faa: posten findes, tilhoerer en af ``scope_ids`` og har en | [src](../../../core/services/semantic_memory.py#L592) |
-| function | `_search_via_index` | `(q, *, modalities, source_tables, user_id, limit, min_score)` | Soeg i vektorindekset. ``None`` = indekset er ikke klar (eller fejlede): kalderen skanner som foer. | [src](../../../core/services/semantic_memory.py#L625) |
-| function | `search` | `(query, *, modalities=…, source_tables=…, limit=…, min_score=…)` | Return top-k memories by cosine similarity. | [src](../../../core/services/semantic_memory.py#L670) |
-| function | `_extract_content_for_row` | `(table, row)` | Return (content_text, modality) for a raw row from a known table. | [src](../../../core/services/semantic_memory.py#L786) |
-| function | `_row_id` | `(table, row)` | — | [src](../../../core/services/semantic_memory.py#L801) |
-| function | `backfill_all` | `(*, max_per_table=…)` | Embed every unindexed row across registered source tables. | [src](../../../core/services/semantic_memory.py#L809) |
-| function | `_content_hash_unchanged` | `(table, source_id, new_content)` | — | [src](../../../core/services/semantic_memory.py#L886) |
-| function | `get_stats` | `()` | — | [src](../../../core/services/semantic_memory.py#L895) |
-| function | `build_semantic_memory_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/semantic_memory.py#L908) |
-
-## `core/services/semantic_vector_index.py`
-_Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke en blob-skanning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `enabled` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L63) |
-| function | `_cache_dir` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L72) |
-| function | `_unit` | `(m)` | Raekkevis enhedsvektor. Nul-vektorer forbliver nul (score 0), de bliver aldrig NaN. | [src](../../../core/services/semantic_vector_index.py#L77) |
-| class | `_Segment` | `` | En blok raekker. ``n`` er antal brugte pladser; resten er reserveret kapacitet. | [src](../../../core/services/semantic_vector_index.py#L84) |
-| class | `SemanticVectorIndex` | `` | — | [src](../../../core/services/semantic_vector_index.py#L96) |
-| method | `SemanticVectorIndex.__init__` | `(self, *, version, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L97) |
-| method | `SemanticVectorIndex._code` | `(self, vocab, value)` | — | [src](../../../core/services/semantic_vector_index.py#L111) |
-| method | `SemanticVectorIndex.live_count` | `(self)` | — | [src](../../../core/services/semantic_vector_index.py#L116) |
-| method | `SemanticVectorIndex.search` | `(self, q_vec, *, source_tables, modalities, owner_ids, keep)` | (score, source_table, source_id, modality, indexed_at), bedste foerst. | [src](../../../core/services/semantic_vector_index.py#L121) |
-| method | `SemanticVectorIndex._modality_name` | `(self, code)` | — | [src](../../../core/services/semantic_vector_index.py#L163) |
-| method | `SemanticVectorIndex.apply` | `(self, rows)` | Tilfoej eller erstat raekker: (tabel, id, modalitet, indexed_at, vektor, ejer). | [src](../../../core/services/semantic_vector_index.py#L170) |
-| method | `SemanticVectorIndex._grow` | `(seg, cap)` | — | [src](../../../core/services/semantic_vector_index.py#L199) |
-| function | `_decode_row` | `(blob, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L213) |
-| function | `_owner_map` | `(conn)` | — | [src](../../../core/services/semantic_vector_index.py#L220) |
-| function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L231) |
-| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L306) |
-| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L312) |
-| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L329) |
-| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L365) |
-| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L402) |
-| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L434) |
-| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L471) |
-| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L496) |
-| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L515) |
-| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L536) |
-
-## `core/services/sensory_archive.py`
-_Sansernes Arkiv — service layer for sensory memories._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_extract_mood_from_content` | `(content, modality)` | Derive a short Danish mood label from content by keyword matching. | [src](../../../core/services/sensory_archive.py#L83) |
-| function | `_uden_raa_tanke` | `(content)` | Fjern model-raesonnement foer det bliver til et sanseindtryk. | [src](../../../core/services/sensory_archive.py#L128) |
-| function | `er_prompt_ekko` | `(tekst)` | True hvis teksten bærer modellens egen instruktion. | [src](../../../core/services/sensory_archive.py#L228) |
-| function | `klip_ved_saetningsgraense` | `(tekst, pos)` | Klip `tekst` ved `pos`, men ryk tilbage til sidste saetningsgraense. | [src](../../../core/services/sensory_archive.py#L263) |
-| function | `_uden_haengende_kolon` | `(tekst)` | Et svar maa aldrig ende paa kolon: det loefter indhold der ikke kom med. | [src](../../../core/services/sensory_archive.py#L278) |
-| function | `_fjern_anmeldelse` | `(tekst, traef)` | Fjern selve anmeldelsen — ikke resten af posten. | [src](../../../core/services/sensory_archive.py#L298) |
-| function | `_uden_wrapper` | `(tekst)` | Teksten uden `active_sensing`s maskinelle lag — til VURDERING, ikke gem. | [src](../../../core/services/sensory_archive.py#L344) |
-| function | `_uden_stillads` | `(content)` | Fjern stillads foran et indtryk. Returnerer `(tekst, var_stillads)`. | [src](../../../core/services/sensory_archive.py#L349) |
-| function | `_instrument_gate` | `(meta)` | Marker lyd under gulvet som `instrument_state=instrument_gulv`. | [src](../../../core/services/sensory_archive.py#L402) |
-| function | `_record` | `(modality, content, *, mood_tone=…, metadata=…)` | — | [src](../../../core/services/sensory_archive.py#L415) |
-| function | `record_visual` | `(content, *, mood_tone=…, metadata=…)` | — | [src](../../../core/services/sensory_archive.py#L555) |
-| function | `record_audio` | `(content, *, mood_tone=…, metadata=…)` | — | [src](../../../core/services/sensory_archive.py#L564) |
-| function | `record_atmosphere` | `(content, *, mood_tone=…, metadata=…)` | — | [src](../../../core/services/sensory_archive.py#L573) |
-| function | `record_mixed` | `(content, *, mood_tone=…, metadata=…)` | — | [src](../../../core/services/sensory_archive.py#L582) |
-| function | `list_recent` | `(*, modality=…, limit=…, offset=…, since=…)` | — | [src](../../../core/services/sensory_archive.py#L591) |
-| function | `search` | `(query, *, modality=…, limit=…)` | — | [src](../../../core/services/sensory_archive.py#L603) |
-| function | `get` | `(memory_id)` | — | [src](../../../core/services/sensory_archive.py#L612) |
-| function | `count` | `(*, modality=…)` | — | [src](../../../core/services/sensory_archive.py#L616) |
-| function | `er_kvittering` | `(content)` | Er dette kvitteringen for at der blev sanset — ikke et indtryk? | [src](../../../core/services/sensory_archive.py#L657) |
-| function | `_kvittering_mode` | `()` | Hvornår en kvittering er en sansning: skip | always. | [src](../../../core/services/sensory_archive.py#L674) |
-| function | `skal_arkiveres` | `(content)` | Skal denne tekst arkiveres som en sansning? | [src](../../../core/services/sensory_archive.py#L687) |
-| function | `er_maettet` | `(content)` | Er det her et indtryk, eller bare kvitteringen for at der blev sanset? | [src](../../../core/services/sensory_archive.py#L700) |
-| function | `seneste_maettede` | `(*, modality=…, kig=…)` | Nyeste post der faktisk beskriver noget — ellers None. | [src](../../../core/services/sensory_archive.py#L709) |
-| function | `summarize_for_context` | `(limit=…)` | Return a compact summary usable as surface/context injection. | [src](../../../core/services/sensory_archive.py#L725) |
-
-## `core/services/sensory_perception_bridge.py`
-_Sensory perception bridge._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_shingle` | `(text, *, n=…)` | Tokenize lowercased text into overlapping n-grams of words. | [src](../../../core/services/sensory_perception_bridge.py#L21) |
-| function | `_jaccard` | `(a, b)` | Jaccard similarity between two token sets. Returns 0 if both empty. | [src](../../../core/services/sensory_perception_bridge.py#L29) |
-| function | `_mode` | `(values)` | Most common value. On tie, returns the value that appears first in the list. | [src](../../../core/services/sensory_perception_bridge.py#L38) |
-| function | `_aggregate_baseline` | `(records)` | Aggregate 1-N records into a single baseline. | [src](../../../core/services/sensory_perception_bridge.py#L50) |
-| function | `_parse_iso` | `(ts)` | Parse ISO timestamp; return None if malformed. Treats naive as UTC. | [src](../../../core/services/sensory_perception_bridge.py#L87) |
-| function | `_now` | `()` | Indirected for monkey-patching in tests. | [src](../../../core/services/sensory_perception_bridge.py#L100) |
-| function | `_recent_baseline` | `(modality, current_record)` | Latest N records of same modality excluding current. | [src](../../../core/services/sensory_perception_bridge.py#L105) |
-| function | `_time_of_day_baseline` | `(modality, current_record)` | Records inside ±N hours of current's time-of-day, over last M days. | [src](../../../core/services/sensory_perception_bridge.py#L122) |
-| function | `_build_baseline` | `(modality, current_record)` | Modality-aware baseline selection. | [src](../../../core/services/sensory_perception_bridge.py#L165) |
-| function | `_metadata_changed` | `(new_md, baseline_md, modality)` | Per-modality metadata change detection. | [src](../../../core/services/sensory_perception_bridge.py#L181) |
-| function | `_detect_change` | `(record, baseline, modality)` | Combined heuristic: mood_tone shift OR Jaccard < 0.4 OR metadata shift. | [src](../../../core/services/sensory_perception_bridge.py#L231) |
-| function | `_summary_for_change` | `(modality, new_mood, baseline_mood, kind, jaccard)` | Generate a short Danish summary line for the perceptual event. | [src](../../../core/services/sensory_perception_bridge.py#L313) |
-| function | `_salience_for_change` | `(change)` | Map change description to salience level (high/medium/normal). | [src](../../../core/services/sensory_perception_bridge.py#L348) |
-| function | `_bridge_enabled` | `()` | — | [src](../../../core/services/sensory_perception_bridge.py#L381) |
-| function | `_percept` | `(*, source_event_id, source_kind, change_type, salience, summary, observed_at, evidence)` | Build a percept dict in the shape expected by perceptual_event_engine._record_perceptual_event. | [src](../../../core/services/sensory_perception_bridge.py#L389) |
-| function | `classify_sensory_change` | `(event)` | Top-level entry. Returns a percept dict if the event represents a meaningful | [src](../../../core/services/sensory_perception_bridge.py#L411) |
-| function | `_classify_sensory_change_inner` | `(event)` | — | [src](../../../core/services/sensory_perception_bridge.py#L423) |
-
-## `core/services/sensory_source.py`
-_Kilde-navne i Sansernes Arkiv — én liste, ét sted._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normaliser` | `(raw)` | Fold et rå kildenavn sammen: små bogstaver, én separator, ingen parenteser. | [src](../../../core/services/sensory_source.py#L136) |
-| function | `canonical_source` | `(raw)` | Oversæt et vilkårligt kildenavn til det kanoniske sæt. | [src](../../../core/services/sensory_source.py#L147) |
-| function | `normalize_metadata` | `(metadata)` | Returnér metadata med `source` kanoniseret. | [src](../../../core/services/sensory_source.py#L179) |
 

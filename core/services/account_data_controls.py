@@ -30,9 +30,20 @@ uheld, heller ikke owneren.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 from datetime import UTC, datetime
 from typing import Any
+
+# ENDELIG sletning (erase_user hard) vs. almindelig (7 dages fortryd, se deletion_undo). En ContextVar frem for et
+# kwarg, så de eksisterende deleter-signaturer (`fn(user_id)`) og de tests der monkeypatcher dem er uændrede.
+_FINAL: contextvars.ContextVar[bool] = contextvars.ContextVar("account_deletion_final", default=False)
+
+# P1 (26/12-2026, Bjørn/GPT-mandat): delete_all arkiverer ALLE lags fortrydelseskopier FØR nogen sletning.
+# Kortlægningen layer -> undo-dict lægges her, så lagfunktionerne (uændrede signaturer) springer deres
+# egen arkivering over. None = laget arkiverer selv i sin egen transaktion (delete_layer-vejen).
+_PREARCHIVED: contextvars.ContextVar[dict[str, dict[str, Any]] | None] = contextvars.ContextVar(
+    "account_deletion_prearchived", default=None)
 
 # Identitetsfiler brugeren kan nulstille. SOUL.md står IKKE på listen: den er
 # Jarvis' egen kerne, ikke brugerens data, og hører ikke under den enkeltes
@@ -42,6 +53,53 @@ _IDENTITY_FILES = ("MEMORY.md", "USER.md")
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+class CacheEpochGateError(RuntimeError):
+    """Pre-bump-gaten fejlede: sletningen blev afbrudt FØR data blev ændret."""
+
+
+def _bump_owner_cache_epoch(user_id: str) -> None:
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+    invalidate_owner_prompt_caches(user_id)
+
+
+def require_cache_epoch_bump(user_id: str) -> None:
+    """Pre-bump-gate FØR første mutation: fejler bumpet, afbryd uden at røre data.
+
+    En write-only fejl (fx SQLite read-only eller låst DB) kan lade den GAMLE
+    epoch-marker stå læsbar, så en varm cache genbruges efter en delvis sletning
+    (Codex' review af e4f04979a). Et vellykket bump FØR mutationen sikrer at
+    gammel cache allerede er ugyldig når data ændres.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        raise CacheEpochGateError("ingen ejer-id: owner-scope har ingen epoch-noegle")
+    try:
+        _bump_owner_cache_epoch(uid)
+    except Exception as exc:
+        raise CacheEpochGateError(
+            f"cache-epoch kunne ikke bumpes foer sletning: {type(exc).__name__}: {exc}") from exc
+
+
+def invalidate_owner_caches(user_id: str) -> dict[str, Any]:
+    """Post-bump efter mutationen — også ved delvis fejl.
+
+    Pre-bump-gaten har allerede ugyldiggjort den gamle cache. Dette bump rammer
+    en in-flight bygger der læste epoken mellem gate og mutation. Fejler det, er
+    udfaldet UAFKLARET (mutationen er sket) — det rapporteres, ikke skjules.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return {"cache_invalidated": False,
+                "cache_invalidation_error": "ingen ejer-id: owner-scope har ingen epoch-noegle"}
+    try:
+        _bump_owner_cache_epoch(uid)
+        return {"cache_invalidated": True}
+    except Exception as exc:  # post-bump fejlede: mutationen er sket → rapporter UAFKLARET, skjul ikke
+        return {"cache_invalidated": False,
+                "cache_invalidation_error": f"{type(exc).__name__}: {exc}",
+                "cache_invalidation_unresolved": True}
 
 
 # ── Tælling ──────────────────────────────────────────────────────────────────
@@ -131,7 +189,12 @@ def _identity_paths(user_id: str) -> list:
     from pathlib import Path
     try:
         from core.runtime.workspace_paths import workspace_dir
-        base = Path(workspace_dir(user_id) if user_id else workspace_dir())
+        if user_id:
+            # Tombstonet konto under erase_user(hard): se derived_data_erasure.erasure_workspace_dir.
+            from core.services.derived_data_erasure import erasure_workspace_dir
+            base = Path(erasure_workspace_dir(user_id))
+        else:
+            base = Path(workspace_dir())
     except Exception:
         return []
     return [base / name for name in _IDENTITY_FILES]
@@ -164,12 +227,37 @@ def data_overview(user_id: str) -> dict[str, Any]:
 
 # ── Sletning ─────────────────────────────────────────────────────────────────
 
+def _ryd_kontinuitet(session_id: str) -> None:
+    """Ryd kontinuitetstabellen for en slettet session.
+
+    Rydningen er en sideeffekt af sessionssletningen: fejler den, er samtalen
+    stadig slettet. Fejlen slås op i returværdien fra purge, men må ikke
+    ændre tællingen af slettede samtaler.
+    """
+    try:
+        from core.services import contextual_resolution_continuity as kk
+
+        kk.purge_session(session_id)
+    except Exception:  # sletningen selv er lykkedes — rydning maa ikke vaelte den
+        pass
+
+
 def delete_sessions(user_id: str) -> dict[str, Any]:
     """Slet ALLE brugerens samtaler. Én ad gangen, så en enkelt der fejler ikke
-    efterlader resten i en halv tilstand uden at nogen ved hvilke."""
+    efterlader resten i en halv tilstand uden at nogen ved hvilke.
+
+    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen session slettes.
+    Kan kopien ikke sikres (nøgle/læsning/kryptering/skrivning/commit), kastes
+    ``DeletionStopped`` og intet er slettet.
+    """
+    from core.services import deletion_undo
     from core.services.chat_sessions import delete_chat_session, list_chat_sessions
+    deletion_undo.assert_deletions_allowed()
     sessions = list_chat_sessions(user_id=user_id or None) or []
     deleted, failed = 0, 0
+    deleted_sids: list[str] = []
+    final = _FINAL.get()
+    pre = _PREARCHIVED.get()
     # Scoped DM rows have an explicit canonical owner; include even archived
     # or empty ones, without widening the legacy/shared-session selection.
     uid = str(user_id or '').strip()
@@ -188,12 +276,44 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
             sessions = [s for s in sessions if str(s.get('id') or s.get('session_id') or '') not in scoped_dm_ids]
         except Exception:
             return {'layer': 'sessions', 'deleted': 0, 'failed': 1}
+    undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    if pre is not None and "sessions" in pre:
+        undo = pre["sessions"]
+    elif not final and uid:
+        # Kopien sikres FØR første sletning: læsefejl → read_failed; nøgle/kryptering/skrivning/commit → stop.
+        candidate_sids = sorted(scoped_dm_ids) + [
+            sid for sid in (str(s.get("id") or s.get("session_id") or "").strip() for s in sessions) if sid
+        ]
+        tables: dict[str, Any] = {}
+        try:
+            for sid in candidate_sids:
+                snap = _snapshot_session(sid, final)
+                for tbl, spec in (snap or {}).items():
+                    if spec:
+                        cur = tables.setdefault(tbl, {"columns": spec["columns"], "rows": []})
+                        cur["rows"].extend(spec["rows"])
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "read_failed", layer="sessions", detail=f"{type(exc).__name__}: {exc}") from exc
+        from core.runtime.db import connect
+        undo_key = deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
+        try:
+            with connect() as conn:
+                undo = deletion_undo.archive_or_stop(conn, uid, "sessions", tables=tables, key=undo_key)
+                conn.commit()
+        except deletion_undo.DeletionStopped:
+            raise
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "commit_failed", layer="sessions", detail=f"{type(exc).__name__}: {exc}") from exc
     if scoped_dm_ids:
         from core.services.discord_dm_authority import delete_owned_dm_session
         for sid in scoped_dm_ids:
             try:
                 if delete_owned_dm_session(sid, uid):
                     deleted += 1
+                    _ryd_kontinuitet(sid)
+                    deleted_sids.append(sid)
                 else:
                     failed += 1
             except Exception:
@@ -205,40 +325,155 @@ def delete_sessions(user_id: str) -> dict[str, Any]:
         try:
             if delete_chat_session(sid):
                 deleted += 1
+                _ryd_kontinuitet(sid)
+                deleted_sids.append(sid)
             else:
                 failed += 1
         except Exception:
             failed += 1
-    return {"layer": "sessions", "deleted": deleted, "failed": failed}
+    out: dict[str, Any] = {"layer": "sessions", "deleted": deleted, "failed": failed, "undo": undo}
+    # Afledte lag KUN for sessioner der faktisk blev slettet (en blokeret sletning må ikke miste sit resumé).
+    # Ejerskab: chat_sessions.owner_user_id / chat_messages.user_id — se derived_data_erasure.
+    if uid and deleted_sids:
+        try:
+            from core.runtime.db import connect
+            from core.services import derived_data_erasure as dde
+            with connect() as conn:
+                derived = dde.erase_session_derived(conn, uid, deleted_sids)
+                conn.commit()
+            out["derived"] = derived["counts"]
+            chroma = dde.erase_chroma_for_sessions(derived["chroma_session_ids"])
+            out["chroma"] = chroma
+            if chroma.get("failed"):
+                out["failed"] = int(out["failed"]) + int(chroma["failed"])
+        except Exception as exc:
+            out["failed"] = int(out["failed"]) + 1
+            out["derived_error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def _snapshot_session(sid: str, final: bool) -> dict[str, Any]:
+    """Fortrydelseskopi af én sessions base-rækker (ikke ved endelig sletning)."""
+    if final:
+        return {}
+    from core.runtime.db import connect
+    from core.services import deletion_undo
+    with connect() as conn:
+        return {"chat_sessions": deletion_undo.snapshot_rows(conn, "chat_sessions", "session_id=?", (sid,)),
+                "chat_messages": deletion_undo.snapshot_rows(conn, "chat_messages", "session_id=?", (sid,))}
+
+
+def _table_missing(conn, table: str) -> bool:
+    """En tabel der ikke findes har 0 rækker at slette. FØR P1 kastede DELETE «no such table» på en konto der aldrig
+    havde skrevet til laget, og erase_user(hard) tolkede det som lagfejl → cleanup_incomplete (målt 26/12-2026)."""
+    return not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
 
 
 def delete_senses(user_id: str) -> dict[str, Any]:
-    """Tøm Sansernes Arkiv for denne bruger."""
+    """Tøm Sansernes Arkiv for denne bruger.
+
+    P1 (26/12-2026): fortrydelseskopien arkiveres FØR sletningen — kan den ikke sikres,
+    kastes ``DeletionStopped`` og intet er slettet (transaktionen ruller tilbage).
+    """
     from core.runtime.db import connect
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    deletion_undo.assert_deletions_allowed()
     uid = (user_id or "").strip()
-    with connect() as conn:
-        if uid:
-            cur = conn.execute("DELETE FROM sensory_memories WHERE user_id = ?", (uid,))
-        else:
-            # Owner uden eksplicit uid: hans egne poster bærer NULL/tom scope.
-            cur = conn.execute(
-                "DELETE FROM sensory_memories WHERE user_id IS NULL OR user_id = ''")
-        conn.commit()
-    return {"layer": "senses", "deleted": int(cur.rowcount or 0), "failed": 0}
+    final = _FINAL.get()
+    pre = _PREARCHIVED.get()
+    derived: dict[str, int] = {}
+    undo_key = deletion_undo.encryption_key(uid) if uid else None   # FØR transaktionen: get_user_key læser DB
+    undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    try:
+        with connect() as conn:
+            if _table_missing(conn, "sensory_memories"):
+                return {"layer": "senses", "deleted": 0, "failed": 0, "derived": {}, "undo": undo}
+            if uid:
+                if pre is not None and "senses" in pre:
+                    undo = pre["senses"]
+                elif not final:
+                    try:
+                        snap = deletion_undo.snapshot_rows(conn, "sensory_memories", "user_id=?", (uid,))
+                    except Exception as exc:
+                        raise deletion_undo.DeletionStopped(
+                            "read_failed", layer="senses", detail=f"{type(exc).__name__}: {exc}") from exc
+                    undo = deletion_undo.archive_or_stop(
+                        conn, uid, "senses", tables={"sensory_memories": snap}, key=undo_key)
+                derived = dde.erase_sense_derived(conn, uid)   # embeddings FØR kilderne (ejerskab via source_id)
+                cur = conn.execute("DELETE FROM sensory_memories WHERE user_id = ?", (uid,))
+            else:
+                # Owner uden eksplicit uid: hans egne poster bærer NULL/tom scope.
+                cur = conn.execute(
+                    "DELETE FROM sensory_memories WHERE user_id IS NULL OR user_id = ''")
+            try:
+                conn.commit()
+            except Exception as exc:
+                conn.rollback()
+                raise deletion_undo.DeletionStopped(
+                    "commit_failed", layer="senses", detail=f"{type(exc).__name__}: {exc}") from exc
+    except deletion_undo.DeletionStopped:
+        raise
+    except Exception as exc:
+        raise deletion_undo.DeletionStopped(
+            "write_failed", layer="senses", detail=f"{type(exc).__name__}: {exc}") from exc
+    return {"layer": "senses", "deleted": int(cur.rowcount or 0), "failed": 0, "derived": derived,
+            "undo": undo}
 
 
 def delete_brain(user_id: str) -> dict[str, Any]:
-    """Slet det han selv har udledt om brugeren."""
+    """Slet det han selv har udledt om brugeren.
+
+    P1 (26/12-2026): fortrydelseskopien arkiveres FØR sletningen — kan den ikke sikres,
+    kastes ``DeletionStopped`` og intet er slettet (transaktionen ruller tilbage).
+    """
     from core.runtime.db import connect
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    deletion_undo.assert_deletions_allowed()
     uid = (user_id or "").strip()
-    with connect() as conn:
-        if uid:
-            cur = conn.execute("DELETE FROM private_brain_records WHERE user_id = ?", (uid,))
-        else:
-            cur = conn.execute(
-                "DELETE FROM private_brain_records WHERE user_id IS NULL OR user_id = ''")
-        conn.commit()
-    return {"layer": "brain", "deleted": int(cur.rowcount or 0), "failed": 0}
+    final = _FINAL.get()
+    pre = _PREARCHIVED.get()
+    derived: dict[str, int] = {}
+    undo_key = deletion_undo.encryption_key(uid) if uid else None   # FØR transaktionen: get_user_key læser DB
+    undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    try:
+        with connect() as conn:
+            if _table_missing(conn, "private_brain_records"):
+                return {"layer": "brain", "deleted": 0, "failed": 0, "derived": {}, "undo": undo,
+                        "unattributed_residue": unattributed_residue()}
+            if uid:
+                if pre is not None and "brain" in pre:
+                    undo = pre["brain"]
+                elif not final:
+                    try:
+                        snap = deletion_undo.snapshot_rows(
+                            conn, "private_brain_records", "user_id=?", (uid,))
+                    except Exception as exc:
+                        raise deletion_undo.DeletionStopped(
+                            "read_failed", layer="brain", detail=f"{type(exc).__name__}: {exc}") from exc
+                    undo = deletion_undo.archive_or_stop(
+                        conn, uid, "brain", tables={"private_brain_records": snap}, key=undo_key)
+                # Afledte lag FØR kilderne: embeddings, retained/growth/promotion, agent-hukommelse, skrivekø,
+                # graf-kanter og kandidater finder deres ejer via brain-recordens id/run_id.
+                derived = dde.erase_brain_derived(conn, uid)
+                cur = conn.execute("DELETE FROM private_brain_records WHERE user_id = ?", (uid,))
+            else:
+                cur = conn.execute(
+                    "DELETE FROM private_brain_records WHERE user_id IS NULL OR user_id = ''")
+            try:
+                conn.commit()
+            except Exception as exc:
+                conn.rollback()
+                raise deletion_undo.DeletionStopped(
+                    "commit_failed", layer="brain", detail=f"{type(exc).__name__}: {exc}") from exc
+    except deletion_undo.DeletionStopped:
+        raise
+    except Exception as exc:
+        raise deletion_undo.DeletionStopped(
+            "write_failed", layer="brain", detail=f"{type(exc).__name__}: {exc}") from exc
+    return {"layer": "brain", "deleted": int(cur.rowcount or 0), "failed": 0, "derived": derived,
+            "undo": undo, "unattributed_residue": unattributed_residue()}
 
 
 def reset_identity(user_id: str) -> dict[str, Any]:
@@ -251,14 +486,56 @@ def reset_identity(user_id: str) -> dict[str, Any]:
     USER.md står på _PROTECTED_FILES for at forhindre at Jarvis komprimerer den
     autonomt. Det værn gælder HAM, ikke brugeren: at bede om at blive glemt er
     ikke det samme som at systemet glemmer af sig selv.
-    """
-    from core.services.workspace_crypto import write_text_for_path
 
+    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen fil tømmes.
+    Kan kopien ikke sikres, kastes ``DeletionStopped`` og intet er ændret.
+    """
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+
+    deletion_undo.assert_deletions_allowed()
     cleared, failed = [], []
-    for path in _identity_paths(user_id):
-        enc = path.with_name(path.name + ".enc")
-        if not path.exists() and not enc.exists():
-            continue
+    final = _FINAL.get()
+    pre = _PREARCHIVED.get()
+    uid = (user_id or "").strip()
+    targets = [p for p in _identity_paths(user_id)
+               if p.exists() or p.with_name(p.name + ".enc").exists()]
+    undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    if pre is not None and "identity" in pre:
+        undo = pre["identity"]
+    elif final:
+        pass
+    elif uid:
+        snapshot: dict[str, str] = {}
+        for path in targets:
+            try:
+                snapshot[str(path)] = read_text_for_path(path) or ""
+            except Exception as exc:  # ulaeselig identitetsfil = læsefejl → STOP, intet tømmes uden kopi
+                raise deletion_undo.DeletionStopped(
+                    "read_failed", layer="identity",
+                    detail=f"{path.name}: {type(exc).__name__}: {exc}") from exc
+        # workspaces/<user>/memory/daily/* — samme krypterede sti som MEMORY.md/USER.md (workspace_crypto).
+        # P1 (26/12-2026): ulaeselig daglig fil → STOP, intet tømmes uden kopi (Codex' probe).
+        try:
+            snapshot.update(dde.read_daily_snapshot_strict(uid))
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "read_failed", layer="identity",
+                detail=f"memory/daily: {type(exc).__name__}: {exc}") from exc
+        if snapshot:
+            from core.runtime.db import connect
+            undo_key = deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
+            try:
+                with connect() as conn:
+                    undo = deletion_undo.archive_or_stop(conn, uid, "identity", files=snapshot, key=undo_key)
+                    conn.commit()
+            except deletion_undo.DeletionStopped:
+                raise
+            except Exception as exc:
+                raise deletion_undo.DeletionStopped(
+                    "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
+    for path in targets:
         try:
             # Gennem krypto-laget, ikke direkte til disk: for en member skal den
             # tomme fil skrives som .enc med hendes egen nøgle. Skrev vi
@@ -268,8 +545,34 @@ def reset_identity(user_id: str) -> dict[str, Any]:
             cleared.append(path.name)
         except Exception:
             failed.append(path.name)
-    return {"layer": "identity", "cleared": cleared, "failed": failed,
-            "deleted": len(cleared)}
+    out: dict[str, Any] = {"layer": "identity", "cleared": cleared, "failed": failed,
+                           "deleted": len(cleared)}
+    if uid:
+        daily = dde.erase_daily_files(uid)
+        out.update(daily)
+        out["failed"] = list(failed) + (["memory/daily"] * int(daily["daily_files_failed"]))
+    out["undo"] = undo
+    return out
+
+
+# P1 (26/12-2026, GPT/Codex-kontrakt): rester som ikke kan knyttes til en ejer.
+# Rapporten er en FAST liste over de kendte lag — aldrig betinget af DB-indhold:
+# en anden ejers aktivitet må ikke ændre svarets kategorier, og ingen globale
+# antal lækker ind i brugerens svar (operatør-audit kan måle dem under ACL).
+_UNATTRIBUTED_RESIDUE_LAYERS = (
+    "private_retained_memory_records",
+    "memory_write_queue",
+    "memory_entities",
+)
+
+
+def unattributed_residue() -> list[dict[str, Any]]:
+    """Ærlig rest-rapport: lag hvor en uattribuerbar rest kan stå tilbage."""
+    return [
+        {"layer": layer, "attribution": "unknown", "count": None,
+         "manual_review_required": True}
+        for layer in _UNATTRIBUTED_RESIDUE_LAYERS
+    ]
 
 
 _DELETERS = {
@@ -285,24 +588,182 @@ def delete_layer(user_id: str, layer: str) -> dict[str, Any]:
     fn = _DELETERS.get(str(layer or "").strip())
     if fn is None:
         raise ValueError(f"ukendt lag: {layer!r}")
-    return fn(user_id)
+    from core.services import deletion_undo
+    deletion_undo.assert_deletions_allowed()     # flaget kan stoppe sletning; det genskaber aldrig noget
+    require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER mutation
+    try:
+        out = fn(user_id)
+    except deletion_undo.DeletionPaused:
+        raise                                    # intet skridt taget: ingen cache at invaldiere
+    except deletion_undo.DeletionStopped:
+        raise                                    # stoppet FØR datatab: intet er ændret, cachen er stadig gyldig
+    except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
+        invalidate_owner_caches(user_id)
+        raise
+    if isinstance(out, dict):
+        out.update(invalidate_owner_caches(user_id))
+    return out
 
 
-def delete_all(user_id: str) -> dict[str, Any]:
+def _scoped_dm_session_ids(uid: str) -> set[str]:
+    """Sessioner med eksplicit kanonisk DM-ejer (samme udvælgelse som delete_sessions)."""
+    from core.runtime.db_core import connect
+    with connect() as conn:
+        columns = {row[1] for row in conn.execute('PRAGMA table_info(chat_sessions)')}
+        rows = (conn.execute("SELECT session_id FROM chat_sessions WHERE owner_user_id=? AND discord_dm_binding IS NOT NULL AND discord_dm_binding<>''", (uid,)).fetchall()
+                if 'discord_dm_binding' in columns else [])
+        journal = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='discord_dm_attachment_journal'").fetchone()
+        if journal:
+            rows = list(rows) + list(conn.execute("SELECT DISTINCT session_id FROM discord_dm_attachment_journal WHERE owner_user_id=? AND state='deleting'", (uid,)).fetchall())
+    return {str(row[0]) for row in rows}
+
+
+def _sessions_undo_tables(uid: str) -> dict[str, Any]:
+    """Læs fortrydelseskopi af alle brugerens samtalers base-rækker (kun læsning)."""
+    from core.services.chat_sessions import list_chat_sessions
+    sessions = list_chat_sessions(user_id=uid) or []
+    dm_ids = _scoped_dm_session_ids(uid)
+    plain = [str(s.get("id") or s.get("session_id") or "").strip() for s in sessions]
+    plain = [sid for sid in plain if sid and sid not in dm_ids]
+    tables: dict[str, Any] = {}
+    for sid in [*sorted(dm_ids), *plain]:
+        snap = _snapshot_session(sid, False)
+        for tbl, spec in (snap or {}).items():
+            if spec:
+                cur = tables.setdefault(tbl, {"columns": spec["columns"], "rows": []})
+                cur["rows"].extend(spec["rows"])
+    return tables
+
+
+def _table_undo_tables(uid: str, table: str) -> dict[str, Any]:
+    from core.runtime.db import connect
+    from core.services import deletion_undo
+    with connect() as conn:
+        if _table_missing(conn, table):
+            return {}
+        return {table: deletion_undo.snapshot_rows(conn, table, "user_id=?", (uid,))}
+
+
+def _identity_undo_files(uid: str) -> dict[str, str]:
+    from core.services.workspace_crypto import read_text_for_path
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    snap: dict[str, str] = {}
+    for path in _identity_paths(uid):
+        if not path.exists() and not path.with_name(path.name + ".enc").exists():
+            continue
+        try:
+            snap[str(path)] = read_text_for_path(path) or ""
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "read_failed", layer="identity",
+                detail=f"{path.name}: {type(exc).__name__}: {exc}") from exc
+    try:
+        snap.update(dde.read_daily_snapshot_strict(uid))
+    except deletion_undo.DeletionStopped:
+        raise
+    except Exception as exc:
+        raise deletion_undo.DeletionStopped(
+            "read_failed", layer="identity",
+            detail=f"memory/daily: {type(exc).__name__}: {exc}") from exc
+    return snap
+
+
+def _collect_all_undo(uid: str) -> dict[str, dict[str, Any]]:
+    """Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation."""
+    from core.services import deletion_undo
+    out: dict[str, dict[str, Any]] = {}
+    readers = (
+        ("sessions", lambda: {"tables": _sessions_undo_tables(uid)}),
+        ("senses", lambda: {"tables": _table_undo_tables(uid, "sensory_memories")}),
+        ("brain", lambda: {"tables": _table_undo_tables(uid, "private_brain_records")}),
+        ("identity", lambda: {"files": _identity_undo_files(uid)}),
+    )
+    for layer, read in readers:
+        try:
+            out[layer] = read()
+        except deletion_undo.DeletionStopped:
+            raise
+        except Exception as exc:
+            raise deletion_undo.DeletionStopped(
+                "read_failed", layer=layer, detail=f"{type(exc).__name__}: {exc}") from exc
+    return out
+
+
+def _archive_all_undo(uid: str, collected: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Skriv ALLE lags krypterede fortrydelseskopier i ÉN transaktion FØR nogen sletning.
+
+    Manglende nøgle, krypteringsfejl, skrive- eller commitfejl → DeletionStopped og
+    transaktionen rulles tilbage, så intet er slettet og tidligere arkiver er urørte.
+    """
+    from core.runtime.db import connect
+    from core.services import deletion_undo
+    undo_by_layer: dict[str, dict[str, Any]] = {}
+    key = deletion_undo.encryption_key(uid)   # FØR transaktionen: get_user_key læser DB
+    try:
+        with connect() as conn:
+            for layer in ("sessions", "senses", "brain", "identity"):
+                spec = collected.get(layer) or {}
+                undo_by_layer[layer] = deletion_undo.archive_or_stop(
+                    conn, uid, layer, tables=spec.get("tables"), files=spec.get("files"), key=key)
+            try:
+                conn.commit()
+            except Exception as exc:
+                conn.rollback()
+                raise deletion_undo.DeletionStopped(
+                    "commit_failed", detail=f"{type(exc).__name__}: {exc}") from exc
+    except deletion_undo.DeletionStopped:
+        raise
+    except Exception as exc:
+        raise deletion_undo.DeletionStopped(
+            "archive_failed", detail=f"{type(exc).__name__}: {exc}") from exc
+    return undo_by_layer
+
+
+def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
     """Alle fire lag. En sammensætning af de enkelte — ikke en femte vej.
 
-    Fejler ét lag, fortsætter de andre, og resultatet siger hvilke der lykkedes.
-    Alternativet ville være at stoppe halvvejs og lade brugeren tro at intet
-    skete.
+    P1 (26/12-2026, Bjørn/GPT-mandat): for ALMINDELIG sletning sikres alle lags
+    krypterede fortrydelseskopier i ÉN transaktion FØR nogen sletning. Fejler én
+    kopi (nøgle, læsning, kryptering, skrivning, commit), kastes ``DeletionStopped``
+    og INTET lag er slettet. Endelig sletning (``final=True``) er uændret: ingen ny
+    kopi, straks fjernelse af eksisterende kopier.
     """
+    from core.services import deletion_undo
+    deletion_undo.assert_deletions_allowed()
+    require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER foerste lag
+    uid = (user_id or "").strip()
+    pre: dict[str, dict[str, Any]] | None = None
+    if not final and uid:
+        pre = _archive_all_undo(uid, _collect_all_undo(uid))
     results = []
-    for key in ("sessions", "senses", "brain", "identity"):
+    token = _FINAL.set(bool(final))
+    token_pre = _PREARCHIVED.set(pre)
+    try:
+        for key in ("sessions", "senses", "brain", "identity"):
+            try:
+                results.append(_DELETERS[key](user_id))
+            except Exception as exc:
+                results.append({"layer": key, "deleted": 0, "failed": 1,
+                                "error": f"{type(exc).__name__}: {exc}"})
+    finally:
+        _FINAL.reset(token)
+        _PREARCHIVED.reset(token_pre)
+    out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
+                           "unattributed_residue": unattributed_residue()}
+    if final and uid:
+        # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.
         try:
-            results.append(_DELETERS[key](user_id))
+            from core.runtime.db import connect
+            with connect() as conn:
+                out["undo_archive_purged"] = deletion_undo.purge_user(conn, uid)
+                conn.commit()
         except Exception as exc:
-            results.append({"layer": key, "deleted": 0, "failed": 1,
+            out["undo_archive_purged"] = 0
+            results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
                             "error": f"{type(exc).__name__}: {exc}"})
-    return {"results": results, "completed_at": _now()}
+    out.update(invalidate_owner_caches(uid))     # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
+    return out
 
 
 # ── Eksport (GDPR: ret til dataportabilitet) ─────────────────────────────────

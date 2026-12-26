@@ -2,6 +2,112 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/contextual_resolution_chat.py`
+_Contextual Resolution — Chat Mode-kontrakten (P3, L2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_emit_timing` | `(session_id, res)` | Én målelinje pr. kald med samme korrelations-id som hale-timingen. | [src](../../../core/services/contextual_resolution_chat.py#L33) |
+| function | `build_chat_mode_contract_section` | `(user_message, session_id=…)` | Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant. | [src](../../../core/services/contextual_resolution_chat.py#L57) |
+
+## `core/services/contextual_resolution_code.py`
+_Contextual Resolution — Code Mode-kontrakten (P4, L3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_in_code_scope` | `()` | — | [src](../../../core/services/contextual_resolution_code.py#L33) |
+| function | `build_code_mode_contract_section` | `(user_message, session_id=…)` | Code-lanens kontrakt + relevansvalgt kontekst. Tom uden for code-scope. | [src](../../../core/services/contextual_resolution_code.py#L39) |
+
+## `core/services/contextual_resolution_continuity.py`
+_Kontinuitet for Contextual Resolution — tidligere resolution som eksplicit input._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PurgeResult` | `` | Resultatet af en rydning — skelner fejl fra nul matchende rækker. | [src](../../../core/services/contextual_resolution_continuity.py#L78) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/contextual_resolution_continuity.py#L94) |
+| function | `ensure_tables` | `(conn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L98) |
+| function | `_conn` | `(*, ensure=…)` | Frisk forbindelse pr. kald — aldrig den delte pool-forbindelse. | [src](../../../core/services/contextual_resolution_continuity.py#L191) |
+| function | `_flag_er_til` | `()` | Er Contextual Resolution tændt? Kontinuitet er en del af den funktion. | [src](../../../core/services/contextual_resolution_continuity.py#L220) |
+| function | `current_binding` | `()` | Kanonisk ejer og workspace fra den aktive kontekst — '' når ukendt. | [src](../../../core/services/contextual_resolution_continuity.py#L235) |
+| function | `_resolve_binding` | `(owner_user_id, workspace_name)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L248) |
+| function | `current_message_id` | `(session_id)` | Den aktuelle besked-id — turn-nøglen sammen med session_id. | [src](../../../core/services/contextual_resolution_continuity.py#L261) |
+| function | `entries_from_resolution` | `(res)` | Kompakt repræsentation af en Resolution til registrering. | [src](../../../core/services/contextual_resolution_continuity.py#L271) |
+| function | `_thread_ids_from` | `(entries)` | Kun autoritative runtime-thread-id'er kan bære trådkontinuitet. | [src](../../../core/services/contextual_resolution_continuity.py#L286) |
+| function | `_run_started_at` | `(conn, run_id)` | Runnens autoritative starttid fra ``visible_runs`` — ikke skrivetidspunktet. | [src](../../../core/services/contextual_resolution_continuity.py#L300) |
+| function | `_session_findes` | `(conn, session_id)` | Findes sessionen? Kun en ``chat_sessions``-række gælder som bevis for liv. | [src](../../../core/services/contextual_resolution_continuity.py#L336) |
+| function | `_run_binding_status` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Klassificér run-bindingen gennem den delte kontrol i chat_message_write. | [src](../../../core/services/contextual_resolution_continuity.py#L362) |
+| function | `_run_binding_stemmer` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Stemmer run-bindingen? Kun en MODSTRIDENDE binding afvises. | [src](../../../core/services/contextual_resolution_continuity.py#L382) |
+| function | `_upsert` | `(*, session_id, message_id, run_id, owner_user_id, workspace_name, field, payload, abstain=…)` | Skriv ét felt for én tur. | [src](../../../core/services/contextual_resolution_continuity.py#L396) |
+| function | `record_selection` | `(*, session_id, message_id, run_id=…, selected=…, abstain=…, owner_user_id=…, workspace_name=…)` | Registrér hvad resolveren VALGTE (før filtrering/budget). | [src](../../../core/services/contextual_resolution_continuity.py#L529) |
+| function | `record_injection` | `(*, session_id, message_id, run_id=…, injected=…, owner_user_id=…, workspace_name=…)` | Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget. | [src](../../../core/services/contextual_resolution_continuity.py#L561) |
+| function | `record_outcome` | `(*, session_id, message_id, run_id=…, state=…)` | Registrér leverancens udfald for den tur der blev persisteret. | [src](../../../core/services/contextual_resolution_continuity.py#L591) |
+| function | `record_run_outcome` | `(run_id, *, status)` | Knyt run-livscyklussens afslutning til kontinuitetstabellen. | [src](../../../core/services/contextual_resolution_continuity.py#L627) |
+| function | `prior_for` | `(*, session_id, message_id, owner_user_id=…, workspace_name=…)` | Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked. | [src](../../../core/services/contextual_resolution_continuity.py#L695) |
+| function | `get_turn` | `(session_id, message_id)` | Rå række til diagnose/tests — ikke brugt af resolveren. | [src](../../../core/services/contextual_resolution_continuity.py#L762) |
+| function | `summary` | `()` | Kompakt tilstand for hele tabellen — til Centralen og diagnose. | [src](../../../core/services/contextual_resolution_continuity.py#L797) |
+| function | `emit_observation` | `()` | Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal. | [src](../../../core/services/contextual_resolution_continuity.py#L823) |
+| function | `_session_owner` | `(conn, session_id)` | Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions. | [src](../../../core/services/contextual_resolution_continuity.py#L867) |
+| function | `_escalate_pending` | `(session_id, attempts, error)` | Eskalér en vedvarende fejlet sletning til Centralen (persistent incident). | [src](../../../core/services/contextual_resolution_continuity.py#L895) |
+| function | `_escalate_registration_failure` | `(session_id, error)` | En fejlet registrering af genforsøget selv skal kunne ses udefra. | [src](../../../core/services/contextual_resolution_continuity.py#L920) |
+| function | `_record_pending` | `(session_id, error)` | Notér en fejlet sessionsrydning saa den kan genforsøges. | [src](../../../core/services/contextual_resolution_continuity.py#L947) |
+| function | `_clear_pending` | `(session_id)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L981) |
+| function | `_tabel_findes` | `(conn, navn)` | Findes tabellen? Rydning maa ikke oprette skema — kun rydde det der er. | [src](../../../core/services/contextual_resolution_continuity.py#L994) |
+| function | `_purge` | `(where, params, navn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L1007) |
+| function | `purge_session` | `(session_id)` | Slet alle tur-registreringer for én session. | [src](../../../core/services/contextual_resolution_continuity.py#L1082) |
+| function | `purge_owner` | `(owner_user_id)` | Slet alle tur-registreringer for én ejer (GDPR Art. 17). | [src](../../../core/services/contextual_resolution_continuity.py#L1101) |
+| function | `purge_expired` | `(*, days=…, now=…)` | Slet tur-registreringer ældre end ``days`` — og tombstones efter alder. | [src](../../../core/services/contextual_resolution_continuity.py#L1113) |
+| function | `retry_pending_purges` | `()` | Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage). | [src](../../../core/services/contextual_resolution_continuity.py#L1129) |
+
+## `core/services/continuity.py`
+_Continuity Kernel — state capsule + live update + graded wake-up._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/continuity.py#L111) |
+| function | `_ensure_dir` | `()` | — | [src](../../../core/services/continuity.py#L115) |
+| function | `_truncate_capsule` | `(data)` | Ensure capsule stays under _MAX_CAPSULE_SIZE_BYTES. | [src](../../../core/services/continuity.py#L119) |
+| function | `capture_state` | `(*, mood=…, attention=…, relation=…, somatic=…, goals=…, recent_activity=…, workspace_id=…, session_id=…)` | Build a complete state capsule dict from partial inputs. | [src](../../../core/services/continuity.py#L153) |
+| function | `write_capsule` | `(capsule)` | Write capsule to disk with rotation. | [src](../../../core/services/continuity.py#L293) |
+| function | `write_handover` | `(title, text)` | Skriv MIN egen overdragelse til den næste session. | [src](../../../core/services/continuity.py#L311) |
+| function | `read_handover` | `()` | Læs den overdragelse der står i capsulen lige nu (eller None). | [src](../../../core/services/continuity.py#L368) |
+| function | `sync_capsule_mood` | `()` | Sync capsule mood from the LIVE state: oscillator + emotional controls. | [src](../../../core/services/continuity.py#L379) |
+| function | `read_capsule` | `()` | Read the latest capsule from disk. | [src](../../../core/services/continuity.py#L455) |
+| function | `get_wake_tier` | `(hours_since_last)` | Determine wake tier based on time since last session. | [src](../../../core/services/continuity.py#L473) |
+| function | `build_conversation_continuity` | `(*, limit=…)` | Build a 'hvad talte vi om' block from recent session data. | [src](../../../core/services/continuity.py#L485) |
+| function | `_format_hours_gap` | `(hours_since)` | Format a duration in hours as a short Danish string. | [src](../../../core/services/continuity.py#L579) |
+| function | `build_wake_up_block` | `(capsule=…, *, mode=…)` | Build the wake-up block for prompt injection. | [src](../../../core/services/continuity.py#L594) |
+| function | `live_update_after_turn` | `(*, mood=…, attention=…, relation=…, somatic=…, goals=…, recent_activity=…, session_id=…)` | Call this after every visible turn to persist the state capsule. | [src](../../../core/services/continuity.py#L773) |
+
+## `core/services/continuity_kernel.py`
+_Bounded Continuity Kernel — existence feel between ticks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_synk` | `()` | Hent fra disk hvis filen er aendret siden sidste laesning. | [src](../../../core/services/continuity_kernel.py#L46) |
+| function | `_gem` | `()` | — | [src](../../../core/services/continuity_kernel.py#L59) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/continuity_kernel.py#L65) |
+| function | `record_tick_elapsed` | `(seconds)` | Record elapsed time since last tick and update existence feel. | [src](../../../core/services/continuity_kernel.py#L69) |
+| function | `_compute_existence_feeling` | `(gap_seconds)` | Compute existence feeling based on gap duration. | [src](../../../core/services/continuity_kernel.py#L99) |
+| function | `_compute_narrative` | `(gap_seconds)` | Compute a narrative description of the gap. | [src](../../../core/services/continuity_kernel.py#L115) |
+| function | `get_existence_narrative` | `()` | Get the current existence narrative. | [src](../../../core/services/continuity_kernel.py#L134) |
+| function | `get_existence_feeling` | `()` | Get the current existence feeling (0-1). | [src](../../../core/services/continuity_kernel.py#L140) |
+| function | `should_express_continuity` | `()` | Determine if continuity should be expressed in visible prompt. | [src](../../../core/services/continuity_kernel.py#L146) |
+| function | `get_continuity_state` | `()` | Get full continuity state for debugging/MC. | [src](../../../core/services/continuity_kernel.py#L153) |
+| function | `reset_continuity_state` | `()` | Reset continuity state (for testing). | [src](../../../core/services/continuity_kernel.py#L159) |
+| function | `format_continuity_for_prompt` | `()` | Format continuity info for heartbeat prompt injection. | [src](../../../core/services/continuity_kernel.py#L170) |
+| function | `build_continuity_kernel_surface` | `()` | Build MC surface for continuity kernel. | [src](../../../core/services/continuity_kernel.py#L179) |
+
+## `core/services/contract_evolution.py`
+_Contract Evolution — Jarvis proposes changes to his own identity._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `propose_identity_change` | `(*, target_file, proposed_addition, rationale, confidence=…, evidence_count=…)` | Propose a change to SOUL.md, IDENTITY.md, or USER.md. | [src](../../../core/services/contract_evolution.py#L22) |
+| function | `approve_proposal` | `(proposal_id)` | Mark a proposal as approved (MC action). | [src](../../../core/services/contract_evolution.py#L57) |
+| function | `reject_proposal` | `(proposal_id)` | Mark a proposal as rejected (MC action). | [src](../../../core/services/contract_evolution.py#L70) |
+| function | `maybe_propose_identity_evolution` | `()` | Analyze personality vector trends and propose IDENTITY.md changes. | [src](../../../core/services/contract_evolution.py#L83) |
+| function | `build_contract_evolution_surface` | `()` | — | [src](../../../core/services/contract_evolution.py#L148) |
+
 ## `core/services/contradiction_engine.py`
 _Contradiction engine — detect semantic conflicts between commitments and reviews._
 
@@ -460,12 +566,13 @@ _Cross-Session Threads — sustained thought lines across sessions._
 | function | `pause_thread` | `(thread_id, *, note=…)` | — | [src](../../../core/services/cross_session_threads.py#L83) |
 | function | `resume_thread` | `(thread_id, *, new_synopsis=…)` | — | [src](../../../core/services/cross_session_threads.py#L96) |
 | function | `close_thread` | `(thread_id, *, reason=…)` | — | [src](../../../core/services/cross_session_threads.py#L112) |
-| function | `update_synopsis` | `(thread_id, new_synopsis)` | — | [src](../../../core/services/cross_session_threads.py#L125) |
-| function | `list_threads` | `(*, status=…)` | — | [src](../../../core/services/cross_session_threads.py#L136) |
-| function | `get_thread` | `(thread_id)` | — | [src](../../../core/services/cross_session_threads.py#L143) |
-| function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L150) |
-| function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L189) |
-| function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L202) |
+| function | `delete_threads_by_session` | `(session_id)` | Slet tråde åbnet i en session — bruges af eval-harnessens idempotente seeding. | [src](../../../core/services/cross_session_threads.py#L125) |
+| function | `update_synopsis` | `(thread_id, new_synopsis)` | — | [src](../../../core/services/cross_session_threads.py#L141) |
+| function | `list_threads` | `(*, status=…)` | — | [src](../../../core/services/cross_session_threads.py#L152) |
+| function | `get_thread` | `(thread_id)` | — | [src](../../../core/services/cross_session_threads.py#L159) |
+| function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L166) |
+| function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L205) |
+| function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L218) |
 
 ## `core/services/cross_signal_analysis.py`
 _Cross-Signal Analysis — find patterns across cognitive signals._
@@ -562,80 +669,4 @@ _Current pull — Jarvis' weekly self-set desire field._
 | function | `_expire_if_stale` | `()` | — | [src](../../../core/services/current_pull.py#L438) |
 | function | `_load_state` | `()` | — | [src](../../../core/services/current_pull.py#L459) |
 | function | `_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L464) |
-
-## `core/services/curriculum_prompt.py`
-_Bounded prompt projection of the generated learning curriculum._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_learning_curriculum_prompt_section` | `(*, limit=…)` | Render classified curriculum items for the visible prompt. | [src](../../../core/services/curriculum_prompt.py#L12) |
-
-## `core/services/daemon_health.py`
-_Daemon-helbred (Fase 1) — gør de standalone daemon-tråde + silent eventbus-listeners_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `note_error` | `(daemon, error, **data)` | En daemon/listener fejlede. → observe (cluster=system, nerve=daemon_health, ok=False). | [src](../../../core/services/daemon_health.py#L17) |
-| function | `note_tick` | `(daemon, *, ok=…, **data)` | En daemon kørte en cyklus. Valgfri helbreds-puls (brug sparsomt — fejl er hovedsignalet). | [src](../../../core/services/daemon_health.py#L30) |
-| function | `daemon_health_summary` | `(*, window=…)` | Read-only: hvilke daemons har fejlet i seneste trace (til MC/debug). Self-safe. | [src](../../../core/services/daemon_health.py#L42) |
-
-## `core/services/daemon_lane_switch.py`
-_Live kill switch for daemon-lanens public-safe-rute._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_som_bool` | `(value, *, default)` | Tolk en JSON/env-værdi som bool. | [src](../../../core/services/daemon_lane_switch.py#L74) |
-| function | `_read_live` | `()` | Læs flaget fra env → runtime.json → default. Kaster aldrig. | [src](../../../core/services/daemon_lane_switch.py#L94) |
-| function | `public_safe_free_first` | `()` | True = public-safe-daemons må bruge den gratis balancer. | [src](../../../core/services/daemon_lane_switch.py#L112) |
-| function | `set_public_safe_free_first` | `(enabled)` | Flip flaget i runtime.json (atomisk, med backup) og invalider cachen. | [src](../../../core/services/daemon_lane_switch.py#L130) |
-| function | `invalidate_cache` | `()` | Tving næste ``public_safe_free_first()`` til at læse filen igen. | [src](../../../core/services/daemon_lane_switch.py#L152) |
-| function | `_main` | `(argv)` | — | [src](../../../core/services/daemon_lane_switch.py#L158) |
-
-## `core/services/daemon_llm.py`
-_Shared LLM call for daemons — cheap lane first, heartbeat model fallback._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_note_call` | `(daemon_name, hit)` | Registrér ét daemon_llm-kald + om det ramte cachen → central_timeseries. Self-safe. | [src](../../../core/services/daemon_llm.py#L25) |
-| function | `daemon_llm_cache_snapshot` | `()` | Read-only: pr. daemon kald + cache-hits + hit-rate. Lav hit-rate + højt kald = | [src](../../../core/services/daemon_llm.py#L58) |
-| function | `_get_cache_ttl` | `(daemon_name)` | Return TTL in seconds for a daemon. 0 means no caching. | [src](../../../core/services/daemon_llm.py#L99) |
-| function | `_check_cache` | `(cache_key)` | Return cached response if present and not expired, else None. | [src](../../../core/services/daemon_llm.py#L104) |
-| function | `_store_cache` | `(cache_key, text, daemon_name)` | Store response in cache with daemon-specific TTL. | [src](../../../core/services/daemon_llm.py#L116) |
-| function | `daemon_llm_call` | `(prompt, *, max_len=…, fallback=…, daemon_name=…)` | Call LLM for daemon output. Tries cache first, then cheap lane (Groq), | [src](../../../core/services/daemon_llm.py#L129) |
-| function | `tegn_for_tokens` | `(tokens)` | Oversaet et token-budget til den TEGN-graense `max_len` klipper paa. | [src](../../../core/services/daemon_llm.py#L166) |
-| function | `quality_daemon_llm_call` | `(prompt, *, max_len=…, fallback=…, daemon_name=…)` | Call path for QUALITY-CRITICAL daemons (self-review, decision-review, | [src](../../../core/services/daemon_llm.py#L184) |
-| function | `daemon_public_safe_llm_call` | `(prompt, *, max_len=…, fallback=…, daemon_name=…)` | Call path reserved for PUBLIC-SAFE prompts. | [src](../../../core/services/daemon_llm.py#L308) |
-| function | `_gratis_balancer_foerst` | `()` | Live kill switch for public-safe-daemons. Fejler ALDRIG. | [src](../../../core/services/daemon_llm.py#L330) |
-| function | `_estimer_tokens` | `(text)` | Grov token-estimat når provideren ikke returnerer et tal. | [src](../../../core/services/daemon_llm.py#L347) |
-| function | `_daemon_llm_call_impl` | `(prompt, *, max_len, fallback, daemon_name, public_safe)` | — | [src](../../../core/services/daemon_llm.py#L362) |
-
-## `core/services/daemon_manager.py`
-_Daemon Manager — registry, lifecycle control, and state persistence for all daemons._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_state_file` | `()` | — | [src](../../../core/services/daemon_manager.py#L20) |
-| function | `get_daemon_names` | `()` | — | [src](../../../core/services/daemon_manager.py#L818) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/daemon_manager.py#L822) |
-| function | `_save_state` | `(state)` | — | [src](../../../core/services/daemon_manager.py#L832) |
-| function | `_get_daemon_state` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L838) |
-| function | `_set_daemon_state` | `(name, updates)` | — | [src](../../../core/services/daemon_manager.py#L842) |
-| function | `_require_known` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L850) |
-| function | `is_enabled` | `(name)` | Return True if the named daemon should run. Unknown daemons return True (safe default). | [src](../../../core/services/daemon_manager.py#L856) |
-| function | `set_daemon_enabled` | `(name, enabled)` | — | [src](../../../core/services/daemon_manager.py#L865) |
-| function | `get_effective_cadence` | `(name)` | Return interval in minutes: override if set, else default. | [src](../../../core/services/daemon_manager.py#L870) |
-| function | `_tick_resume` | `(result)` | Et resumé der kan svare på om et medlem kørte. | [src](../../../core/services/daemon_manager.py#L890) |
-| function | `record_daemon_tick` | `(name, result)` | Record last_run_at and a summary of the tick result. Called by heartbeat_runtime. | [src](../../../core/services/daemon_manager.py#L932) |
-| function | `_hours_since` | `(iso)` | — | [src](../../../core/services/daemon_manager.py#L941) |
-| function | `get_all_daemon_states` | `()` | Return status for all registered daemons. | [src](../../../core/services/daemon_manager.py#L953) |
-| function | `control_daemon` | `(name, action, *, interval_minutes=…)` | Control a daemon. Actions: enable, disable, restart, set_interval. | [src](../../../core/services/daemon_manager.py#L976) |
-| function | `_restart_daemon` | `(name)` | Clear the module-level state variable so the daemon fires on next heartbeat tick. | [src](../../../core/services/daemon_manager.py#L1007) |
-
-## `core/services/daemon_memory_safeguard.py`
-_Daemon memory safeguard — post-hoc check that Jarvis saved what mattered._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_memory_safeguard_surface` | `()` | Mission Control surface for the memory safeguard daemon. | [src](../../../core/services/daemon_memory_safeguard.py#L41) |
-| function | `run` | `(**kwargs)` | Check last assistant turn for missed saves. Called by heartbeat. | [src](../../../core/services/daemon_memory_safeguard.py#L101) |
 

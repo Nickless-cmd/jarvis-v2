@@ -2,6 +2,120 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_ack_authority.py`
+_Atomic, conservative authorization for connection-bound render reports._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `record_scoped` | `(authorization, scope, connection, ticket, outcome, broker)` | Som `_record_scoped_inner`, men tæller afvist/ukendt status særskilt (række 78/81). | [src](../../../core/services/flade_ack_authority.py#L16) |
+| function | `_record_scoped_inner` | `(authorization, scope, connection, ticket, outcome, broker)` | Linearize fresh SQLite authority checks and the bounded in-memory record. | [src](../../../core/services/flade_ack_authority.py#L33) |
+
+## `core/services/flade_ack_connections.py`
+_Bounded process-local evidence for authenticated live stream connections._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_same_producer_scope` | `(wire, producer)` | — | [src](../../../core/services/flade_ack_connections.py#L17) |
+| class | `AckConnections` | `` | — | [src](../../../core/services/flade_ack_connections.py#L34) |
+| method | `AckConnections.__init__` | `(self, *, clock=…, max_connections=…)` | — | [src](../../../core/services/flade_ack_connections.py#L35) |
+| method | `AckConnections._prune` | `(self)` | — | [src](../../../core/services/flade_ack_connections.py#L46) |
+| method | `AckConnections.open` | `(self, scope)` | — | [src](../../../core/services/flade_ack_connections.py#L63) |
+| method | `AckConnections.offer` | `(self, connection, surface_id, revision)` | Only a verified server-release event may supply this identity. | [src](../../../core/services/flade_ack_connections.py#L75) |
+| method | `AckConnections.record` | `(self, scope, connection, ticket, outcome, *, before_publish=…)` | — | [src](../../../core/services/flade_ack_connections.py#L89) |
+| method | `AckConnections.close` | `(self, connection)` | — | [src](../../../core/services/flade_ack_connections.py#L113) |
+| method | `AckConnections.was_recovered` | `(self, scope)` | Whether the active producer already consumed its one recovery. | [src](../../../core/services/flade_ack_connections.py#L123) |
+| method | `AckConnections.observed_failure` | `(self, scope, surface_ids)` | Read explicit failure evidence WITHOUT consuming the one recovery. | [src](../../../core/services/flade_ack_connections.py#L129) |
+| method | `AckConnections.confirmed_render` | `(self, scope, surface_ids)` | Read explicit positive render evidence without consuming anything. | [src](../../../core/services/flade_ack_connections.py#L149) |
+| method | `AckConnections.observed_outcomes` | `(self, scope, surface_ids)` | Read per-surface outcomes without consuming anything. | [src](../../../core/services/flade_ack_connections.py#L166) |
+| method | `AckConnections.consume_failure` | `(self, scope, surface_ids, *, final=…)` | Claim at most one authenticated failure for this active run. | [src](../../../core/services/flade_ack_connections.py#L194) |
+
+## `core/services/flade_ack_observation.py`
+_Partial observations of retained durable offers, never ACK authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `retained_cohort_locked` | `(conn, scope)` | Aggregate a previously authorized scope without returning identifiers. | [src](../../../core/services/flade_ack_observation.py#L20) |
+
+## `core/services/flade_ack_proxy.py`
+_Private loopback delivery of an ACK to the live stream owner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `forward_to_owner` | `(location, scope, authorization, body)` | — | [src](../../../core/services/flade_ack_proxy.py#L15) |
+
+## `core/services/flade_action_manifest.py`
+_Fail-closed, owner-only pilot for one registered, immutable surface action._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/services/flade_action_manifest.py#L21) |
+| function | `_revalidate_authority` | `(request, principal, workspace, session_id)` | Re-read token, revocation, account and session; cached middleware is insufficient. | [src](../../../core/services/flade_action_manifest.py#L40) |
+| function | `resolve` | `(request, workspace, session_id, message_id)` | — | [src](../../../core/services/flade_action_manifest.py#L66) |
+| function | `project` | `(raw, *, principal)` | Registered side-task projection for a verified owner. | [src](../../../core/services/flade_action_manifest.py#L116) |
+
+## `core/services/flade_action_receipt.py`
+_Durable at-most-once admission for deferred surface tool calls._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_connect` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L36) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/flade_action_receipt.py#L43) |
+| function | `migrate` | `()` | Install the guard with all workers stopped, before serving traffic. | [src](../../../core/services/flade_action_receipt.py#L70) |
+| function | `migration_verified` | `()` | True only once ``migrate()`` has recorded the guard in this database. | [src](../../../core/services/flade_action_receipt.py#L83) |
+| function | `_secret` | `()` | — | [src](../../../core/services/flade_action_receipt.py#L94) |
+| function | `_encode` | `(payload)` | — | [src](../../../core/services/flade_action_receipt.py#L105) |
+| function | `_digest` | `(secret, principal, workspace, conversation, action_id, encoded)` | — | [src](../../../core/services/flade_action_receipt.py#L110) |
+| function | `_admit` | `(conn, principal, workspace, conversation, action_id, encoded, digest)` | ``claim`` inside the caller's write transaction. | [src](../../../core/services/flade_action_receipt.py#L119) |
+| function | `claim` | `(principal, workspace, conversation, action_id, payload)` | Atomically reserve a scoped id, or return its existing result/conflict. | [src](../../../core/services/flade_action_receipt.py#L158) |
+| function | `_rows` | `(conn, principal, workspace, conversation, prefix)` | — | [src](../../../core/services/flade_action_receipt.py#L169) |
+| function | `_unbound_pilot_rows` | `(conn, principal, conversation)` | Pilot rows without an effect binding. Not filtered by workspace: wider is safer. | [src](../../../core/services/flade_action_receipt.py#L178) |
+| function | `_state` | `(conn, principal, workspace, conversation, node, legacy, pilot_effect)` | — | [src](../../../core/services/flade_action_receipt.py#L189) |
+| function | `node_state` | `(principal, workspace, conversation, node, legacy, *, pilot_effect=…)` | ``(revision, unresolved action id or None)`` for one node's action. | [src](../../../core/services/flade_action_receipt.py#L206) |
+| function | `claim_node` | `(principal, workspace, conversation, node, legacy, content_revision, payload, *, pilot_effect=…)` | Claim ``node<revision>`` and mirror it into the legacy slot, atomically. | [src](../../../core/services/flade_action_receipt.py#L220) |
+| function | `claim_effect` | `(principal, workspace, conversation, action_id, effect, content_revision, payload)` | Reserve a pilot transport id together with the effect slot, atomically. | [src](../../../core/services/flade_action_receipt.py#L256) |
+| function | `finish_effect` | `(principal, workspace, conversation, action_id, effect, outcome)` | Settle the transport row and its effect slot in one transaction. | [src](../../../core/services/flade_action_receipt.py#L297) |
+| function | `_settle_mirror` | `(conn, principal, workspace, conversation, action_id, outcome)` | Settle this member; settle its legacy slot once no member is unresolved. | [src](../../../core/services/flade_action_receipt.py#L316) |
+| function | `revision` | `(principal, workspace, conversation, prefix)` | Number of settled dispatches for one server-derived action. | [src](../../../core/services/flade_action_receipt.py#L343) |
+| function | `finish` | `(principal, workspace, conversation, action_id, outcome)` | — | [src](../../../core/services/flade_action_receipt.py#L361) |
+
+## `core/services/flade_active_recovery.py`
+_One bounded, client-reported degradation at an active run checkpoint._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RenderFeedback` | `` | De tre tilstande, holdt adskilt for ét aktivt run. | [src](../../../core/services/flade_active_recovery.py#L40) |
+| function | `_feedback` | `(turn)` | — | [src](../../../core/services/flade_active_recovery.py#L51) |
+| function | `_scope` | `(run)` | — | [src](../../../core/services/flade_active_recovery.py#L63) |
+| function | `observed_render_failure` | `(run, turn)` | Læs eksplicit fejlevidens UDEN at forbruge den ene genopretning. | [src](../../../core/services/flade_active_recovery.py#L72) |
+| function | `_feedback_text` | `(surface_id, revision)` | — | [src](../../../core/services/flade_active_recovery.py#L93) |
+| function | `begin_render_correction` | `(run, turn)` | Læs evidensen og byg den ENE begrænsede korrektionsrundes feedback. | [src](../../../core/services/flade_active_recovery.py#L108) |
+| function | `observed_render_confirmation` | `(run, turn, *, surface_ids=…)` | Læs positiv renderkvittering (rendered/interactive_ready), ikke-destruktivt. | [src](../../../core/services/flade_active_recovery.py#L128) |
+| function | `observed_render_outcomes` | `(run, turn)` | Læs per-flade udfald (positiv/fejl) uden at forbruge noget. | [src](../../../core/services/flade_active_recovery.py#L144) |
+| function | `_tekst_uden_flader` | `(round_text)` | Det modellen skrev uden om fladeblokke — kun dét er et tekstalternativ. | [src](../../../core/services/flade_active_recovery.py#L163) |
+| function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L170) |
+| function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L195) |
+| function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L218) |
+| function | `_marker_aktiv_fejl` | `(run, turn, surface_ids)` | Uafklaret fejl i den AKTIVE tur → samme ticket-evidens som en sen fejl (`failure_context`), så den også kan nå næste turs første request. | [src](../../../core/services/flade_active_recovery.py#L233) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L244) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L272) |
+
+## `core/services/flade_adoption.py`
+_Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sikre_flader` | `(flader)` | — | [src](../../../core/services/flade_adoption.py#L62) |
+| function | `_i_dag` | `()` | — | [src](../../../core/services/flade_adoption.py#L72) |
+| function | `_tael_i_dag` | `()` | Tæl dagens linjer. Filen er kronologisk; dagens linjer ligger i halen. | [src](../../../core/services/flade_adoption.py#L76) |
+| function | `_rotér_hvis_stor` | `()` | — | [src](../../../core/services/flade_adoption.py#L101) |
+| function | `_skriv` | `(post)` | — | [src](../../../core/services/flade_adoption.py#L117) |
+| function | `_gennemgaa` | `(node, ud, dybde=…)` | Saml type -> felter for en blok og alle dens børn (rekursivt, maks 6). | [src](../../../core/services/flade_adoption.py#L134) |
+| function | `udtraek_flader` | `(tekst)` | Bladtype -> felter brugt, for alle parsebare ``jarvis-ui``-blokke. | [src](../../../core/services/flade_adoption.py#L155) |
+| function | `noter_svar` | `(tekst, *, run_id=…)` | Ét assistent-svar ved udgangen: bar det en flade, og hvilke typer/felter. | [src](../../../core/services/flade_adoption.py#L166) |
+| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…, uafklaret=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade; ``uafklaret`` = opgaven kunne ikke læses (hverken flade eller prosa). | [src](../../../core/services/flade_adoption.py#L185) |
+| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L197) |
+| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L201) |
+
 ## `core/services/flade_chart.py`
 _Bounded chart validation, called by the existing surface guard._
 
@@ -405,118 +519,4 @@ _Translate a verified terminal release into conservative v2 surface offsets._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `map_terminal_release` | `(source, raw, block_index, start, text)` | — | [src](../../../core/services/flade_surface_wire.py#L12) |
-
-## `core/services/flade_terminal_provenance.py`
-_Private object-identity evidence for an authoritative terminal frame._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_Origin` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L15) |
-| class | `_ProducerTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L22) |
-| class | `_DeliveredTerminal` | `` | — | [src](../../../core/services/flade_terminal_provenance.py#L26) |
-| function | `_put` | `(registry, key, value, now)` | — | [src](../../../core/services/flade_terminal_provenance.py#L37) |
-| function | `origin` | `(run, session, capability, *, producer_run=…)` | — | [src](../../../core/services/flade_terminal_provenance.py#L43) |
-| function | `register_detached` | `(source)` | — | [src](../../../core/services/flade_terminal_provenance.py#L51) |
-| function | `detached_origin` | `(run, session)` | Resolve only the verified producer alias belonging to this live log. | [src](../../../core/services/flade_terminal_provenance.py#L59) |
-| function | `producer_terminal` | `(frame, source, *, outcome)` | — | [src](../../../core/services/flade_terminal_provenance.py#L73) |
-| function | `transfer` | `(frame, source, producer_capability, subscriber_capability, *, destination_run=…)` | Transfer only the intact producer object to one subscriber capability. | [src](../../../core/services/flade_terminal_provenance.py#L84) |
-| function | `delivered` | `(frame, run, session, subscriber_capability)` | — | [src](../../../core/services/flade_terminal_provenance.py#L102) |
-
-## `core/services/flade_ui_kill_switch.py`
-_Samlet master kill-switch for Intelligent UI-feature-piloter (acceptrække 85)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `parse_value` | `(value, *, strict=…)` | Fortolk en dekodet kill-switch-værdi. | [src](../../../core/services/flade_ui_kill_switch.py#L39) |
-| function | `parse_row` | `(row, *, strict=…)` | Fortolk en rå SQL-række ``(value_json,)`` fra ``runtime_state_kv``. | [src](../../../core/services/flade_ui_kill_switch.py#L70) |
-| function | `_read_row` | `(conn=…)` | — | [src](../../../core/services/flade_ui_kill_switch.py#L83) |
-| function | `is_active` | `(conn=…)` | Returnér True når master kill-switchen er aktiv (eller ulæselig/ugyldig). | [src](../../../core/services/flade_ui_kill_switch.py#L98) |
-| function | `is_active_strict` | `(conn=…)` | Som ``is_active``, men kaster ved korrupt værdi eller læsefejl. | [src](../../../core/services/flade_ui_kill_switch.py#L110) |
-
-## `core/services/flow_state_detection.py`
-_Flow State Detection — when everything clicks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `update_flow_detection` | `(*, recent_outcomes, correction_count=…, sustained_minutes=…)` | — | [src](../../../core/services/flow_state_detection.py#L11) |
-| function | `get_flow_state` | `()` | — | [src](../../../core/services/flow_state_detection.py#L33) |
-| function | `build_flow_state_surface` | `()` | — | [src](../../../core/services/flow_state_detection.py#L37) |
-
-## `core/services/followup_observer.py`
-_Followup-cluster — gør den agentiske followup-loop synlig i Den Intelligente Central._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_observe` | `(nerve, run_id, **data)` | — | [src](../../../core/services/followup_observer.py#L24) |
-| function | `note_round` | `(run_id, round_num, provider=…, model=…, *, exchanges=…)` | En agentisk followup-runde startede. Metadata-only. | [src](../../../core/services/followup_observer.py#L33) |
-| function | `note_round_failed` | `(run_id, round_num, provider=…, error=…, **data)` | En followup-runde fejlede (provider-fejl) → synlig. Det er her copilot-400 / | [src](../../../core/services/followup_observer.py#L41) |
-| function | `note_round_retry` | `(run_id, round_num, attempt, reason=…, *, outcome=…, **data)` | RUND-NIVEAU RETRY (spec §4.1/S7): en forbigående runde-fejl blev retry'et | [src](../../../core/services/followup_observer.py#L49) |
-| function | `note_lean_prompt` | `(run_id, round_num, *, provider=…, model=…, before_chars=…, after_chars=…, saved_tokens=…, applied=…)` | LEAN AGENTIC-PROMPT (spec §4.7/I7): på runde ≥2 trimmede vi den tunge per-turn- | [src](../../../core/services/followup_observer.py#L67) |
-| function | `note_loop_complete` | `(run_id, *, rounds=…, exit_reason=…, provider=…, model=…)` | Followup-loopet sluttede → observe runder kørt + exit-grund (completed/ | [src](../../../core/services/followup_observer.py#L81) |
-| function | `note_empty_completion` | `(run_id, *, provider=…, model=…, rounds=…, tools_executed=…, session_id=…, path=…)` | TAVS CUT-OFF: loopet sluttede 'completed' men producerede INTET synligt svar. | [src](../../../core/services/followup_observer.py#L90) |
-| function | `note_truncation` | `(run_id, *, provider=…, model=…, text_len=…, round_num=…)` | AFKORTET SVAR (finish_reason='length'): provideren lukkede streamen tidligt, | [src](../../../core/services/followup_observer.py#L129) |
-| function | `note_hollow_promise` | `(run_id, *, provider=…, model=…, round_index=…, session_id=…, resolved=…)` | TOM LØFTE (4. jul): modellen lovede imminent handling men kaldte NUL værktøj hele | [src](../../../core/services/followup_observer.py#L163) |
-| function | `note_resend` | `(run_id, *, provider=…, model=…, recovered=…)` | RESEND-PÅ-TOM (Bjørn option 1): runtimen fangede en transient tom completion | [src](../../../core/services/followup_observer.py#L206) |
-| function | `note_leak` | `(run_id, *, provider=…, model=…, chars=…, reason=…)` | LEAK/DUMP: modellen echoede et råt (kæmpe) tool-result som prosa-svar i stedet | [src](../../../core/services/followup_observer.py#L215) |
-| function | `note_degeneration` | `(run_id, *, provider=…, model=…, reason=…, chars=…)` | MODEL-LOOP: streaming-laget fangede en runaway-repetition og dræbte den ved | [src](../../../core/services/followup_observer.py#L234) |
-| function | `followup_summary` | `(*, window=…)` | Read-only: nylig followup-loop-aktivitet (til MC). Self-safe. | [src](../../../core/services/followup_observer.py#L253) |
-
-## `core/services/followup_output_budget.py`
-_Output-token budget for agentic follow-up rounds + the "reasoning ate the_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `followup_max_tokens` | `(provider, model=…)` | Output budget for one follow-up round on ``provider``. | [src](../../../core/services/followup_output_budget.py#L35) |
-| function | `reasoning_exhausted` | `(*, finish_reason, text, tool_calls)` | True when the provider stopped for length and nothing usable came out: | [src](../../../core/services/followup_output_budget.py#L43) |
-| function | `supports_nonthinking_retry` | `(provider, model)` | Only DeepSeek thinking models can be re-run with thinking disabled. | [src](../../../core/services/followup_output_budget.py#L53) |
-| function | `nonthinking_retry_body` | `()` | Extra request fields that disable DeepSeek thinking for the retry round. | [src](../../../core/services/followup_output_budget.py#L61) |
-
-## `core/services/forced_tool_choice_probe.py`
-_Måling: honorerer providerne `tool_choice="required"`?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `note_forced_round` | `(*, run_id, provider, model, round_index, finish_reason, tool_calls, text_chars, reasoning_chars, tools_advertised, thinking_disabled)` | Registrér udfaldet af én runde kørt med ``tool_choice="required"``. | [src](../../../core/services/forced_tool_choice_probe.py#L50) |
-
-## `core/services/forgetting_curve.py`
-_Forgetting Curve — det jeg bliver ved at se, bliver. Resten falmer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `emne_for` | `(source)` | Emne-noeglen er KILDEN, ikke teksten. | [src](../../../core/services/forgetting_curve.py#L81) |
-| function | `_ts` | `(iso)` | ISO-tidsstempel -> epoch-sekunder. None naar det ikke kan laeses. | [src](../../../core/services/forgetting_curve.py#L99) |
-| function | `_emne_poster_indenfor` | `(reg, emne, nu_ts)` | (tidsstempel, noegle) for poster med SAMME emne inden for vinduet. | [src](../../../core/services/forgetting_curve.py#L110) |
-| function | `_load` | `()` | — | [src](../../../core/services/forgetting_curve.py#L131) |
-| function | `_save` | `(reg)` | — | [src](../../../core/services/forgetting_curve.py#L141) |
-| function | `noegle_for` | `(focus, summary)` | Stabil identitet for et erindrings-udtraek. Udtraek baerer intet id. | [src](../../../core/services/forgetting_curve.py#L149) |
-| function | `_normaliser` | `(preview)` | Sammenligningsform: smaa bogstaver, ingen tegnsaetning, eet mellemrum. | [src](../../../core/services/forgetting_curve.py#L173) |
-| function | `_uden_praefiks` | `(preview)` | Fjern `focus`-praefikset («tankestroem: …») fra en `content_preview`. | [src](../../../core/services/forgetting_curve.py#L186) |
-| function | `_find_dublet` | `(reg, tekst)` | Noeglen paa en post med SAMME normaliserede indhold, hvis nogen. | [src](../../../core/services/forgetting_curve.py#L199) |
-| function | `register_memory` | `(*, memory_key, content_preview=…, initial_decay=…, source=…)` | Register a memory for decay tracking. | [src](../../../core/services/forgetting_curve.py#L247) |
-| function | `reinforce_memory` | `(memory_key)` | Reinforce a memory — reset decay, increment reinforcement count. | [src](../../../core/services/forgetting_curve.py#L303) |
-| function | `apply_decay_tick` | `(decay_increment=…)` | Apply one decay tick to all registered memories. | [src](../../../core/services/forgetting_curve.py#L315) |
-| function | `get_active_memories` | `()` | Return memories with decay < 0.9 (still active). | [src](../../../core/services/forgetting_curve.py#L355) |
-| function | `get_faded_memories` | `()` | Return memories with decay >= 0.9 (faded but archived). | [src](../../../core/services/forgetting_curve.py#L364) |
-| function | `_is_carried` | `(payload)` | Baerer denne post indhold om mig/relationen — eller er den telemetri? | [src](../../../core/services/forgetting_curve.py#L400) |
-| function | `carried_integrity` | `()` | Hvor meget af det baarne er stadig intakt — laest af laengslen. | [src](../../../core/services/forgetting_curve.py#L406) |
-| function | `build_forgetting_curve_surface` | `()` | — | [src](../../../core/services/forgetting_curve.py#L470) |
-| function | `tick` | `(_seconds=…)` | Hjerteslags-krog: se hvad der ER i sind nu, og lad resten falme. | [src](../../../core/services/forgetting_curve.py#L492) |
-
-## `core/services/forgetting_engine.py`
-_Forgetting engine — Lag 11 deletion logic._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_fredet_path` | `(path)` | — | [src](../../../core/services/forgetting_engine.py#L64) |
-| function | `is_fredet_table` | `(table)` | — | [src](../../../core/services/forgetting_engine.py#L68) |
-| function | `compute_period_label` | `(released_at, now)` | Render an aged period as a human label. | [src](../../../core/services/forgetting_engine.py#L76) |
-| function | `_id_column_for` | `(table)` | Return the primary-key column name for a fade-eligible table. | [src](../../../core/services/forgetting_engine.py#L105) |
-| function | `_scan_table_for_candidates` | `(*, table, workspace_id, decay_threshold, min_age_days, limit)` | Find IDs of rows that should fade. | [src](../../../core/services/forgetting_engine.py#L112) |
-| function | `_soft_delete_row` | `(table, row_id)` | Mark row as soft-deleted. Returns True if updated. | [src](../../../core/services/forgetting_engine.py#L158) |
-| function | `_hard_delete_expired_rows` | `(table, grace_days)` | Hard-delete rows whose grace window has expired. | [src](../../../core/services/forgetting_engine.py#L171) |
-| function | `run_auto_cycle` | `(*, workspace_id)` | One auto-track cycle: scan, soft-delete, grace-sweep. | [src](../../../core/services/forgetting_engine.py#L185) |
-| function | `release_memory` | `(*, memory_kind, memory_id, workspace_id=…, why=…)` | Self-track release: hard-delete + marker. Irrevocable. | [src](../../../core/services/forgetting_engine.py#L261) |
-| function | `_is_anniversary` | `(released_at, now)` | True if the age of released_at is within 1 day of a round-number bucket. | [src](../../../core/services/forgetting_engine.py#L361) |
-| function | `_is_proximity` | `(released_at, now)` | True if released_at is in the active 14–90 day window. | [src](../../../core/services/forgetting_engine.py#L368) |
-| function | `format_forgetting_section_for_heartbeat` | `(*, workspace_id=…)` | Compact prompt-injection lines for the heartbeat awareness section. | [src](../../../core/services/forgetting_engine.py#L378) |
 

@@ -655,7 +655,7 @@ export function ChatFlowPresentation({
                       <JarvisRing size={15} spinning tone="working" />
                     </span>
                     <span className="chat-flow-round-label" data-testid="chat-flow-round-label">
-                      <TitelCrossfade tekst={model.hovedTekst} aktiv className="linje-titel shimmer" />
+                      <TitelCrossfade tekst={model.hovedTekst} aktiv pace paceRateRef={rateRef} className="linje-titel shimmer" />
                     </span>
                   </div>
                 </div>
@@ -683,7 +683,7 @@ export function ChatFlowPresentation({
                 <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
                   rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
                   aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder}
-                  ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} />
+                  ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} paceRateRef={rateRef} />
               </div>
             ) : null}
             </div>
@@ -721,7 +721,7 @@ export function ChatFlowPresentation({
                       <Arbejdsforloeb blocks={segment.blokke.filter(block => !(block.type === 'tool_use' && block.registeredPresentation))}
                         streaming={turenKoerer} hale={turenKoerer} rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                         beskedId={beskedId} config={config} aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
-                        workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} />
+                        workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
                     </div>
                   </div>
                 ) : null}
@@ -739,7 +739,7 @@ export function ChatFlowPresentation({
                     rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
-                    workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} />
+                    workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
                 </div>
               </div>
             ) : null)}

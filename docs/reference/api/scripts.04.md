@@ -2,6 +2,123 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/mint_jarvisx_token.py`
+_Mint a JarvisX bearer token for a user._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_registry_path` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L35) |
+| function | `_append_registry` | `(entry)` | Append a token-issue entry to the audit registry. Best-effort. | [src](../../../scripts/mint_jarvisx_token.py#L40) |
+| function | `main` | `()` | — | [src](../../../scripts/mint_jarvisx_token.py#L52) |
+
+## `scripts/model_catalogue_sweep.py`
+_Ugentlig gennemgang af cheap lane: hvilke modeller lever, og hvad kan de?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/model_catalogue_sweep.py#L36) |
+
+## `scripts/navngiv_kode_sessioner.py`
+_Døb de sessioner der aldrig fik et navn, efter deres første brugerbesked._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/navngiv_kode_sessioner.py#L27) |
+
+## `scripts/nexus_probe_series.py`
+_Run a sequential series of Nexus event probes against the LIVE system and write an unedited report._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/nexus_probe_series.py#L28) |
+
+## `scripts/nexus_redelivery_test.py`
+_Test 3 against the LIVE system: redeliver one already accepted event and write an unedited layered report._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/nexus_redelivery_test.py#L29) |
+
+## `scripts/normalize_sensory_sources.py`
+_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
+| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
+| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
+
+## `scripts/nudge_well_cleanup.py`
+_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
+| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
+
+## `scripts/ollama_daekning.py`
+_Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_api_key` | `()` | — | [src](../../../scripts/ollama_daekning.py#L45) |
+| function | `_range_for` | `(hours)` | Ollama accepterer KUN ``24h``, ``7d`` og ``30d`` (målt 24/11-2026). | [src](../../../scripts/ollama_daekning.py#L53) |
+| function | `hent_ollama` | `(hours)` | Ollamas eget forbrug, pr. time. | [src](../../../scripts/ollama_daekning.py#L67) |
+| function | `hent_vores` | `(since)` | Vores ``costs``-rækker for ollama, grupperet på time (UTC). | [src](../../../scripts/ollama_daekning.py#L80) |
+| function | `_pct` | `(a, b)` | — | [src](../../../scripts/ollama_daekning.py#L105) |
+| function | `main` | `()` | — | [src](../../../scripts/ollama_daekning.py#L111) |
+
+## `scripts/peer_models.py`
+_Peer model adapters for interlanguage validation experiment._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_generate_claude` | `(prompt)` | Claude Sonnet 5 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
+| function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
+| function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
+| function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |
+| function | `_generate_random` | `(prompt)` | Random baseline — bruger generate_state_expression() uden mood-bias. | [src](../../../scripts/peer_models.py#L99) |
+| function | `generate` | `(prompt, peer_id)` | Dispatch til peer-specific adapter. Raise ValueError ved ukendt peer. | [src](../../../scripts/peer_models.py#L123) |
+
+## `scripts/peer_practice_runner.py`
+_Peer practice runner — kører kontinuerligt i ~7 dage per peer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_build_prompt` | `(mood, seed_expressions=…)` | Build per-tick prompt fra protokol + mood + valgfri seed. | [src](../../../scripts/peer_practice_runner.py#L39) |
+| function | `run_one_tick` | `(*, peer_id, mood_trace, use_seed=…)` | Generér og persistér én expression for peer. Returnér expression eller None ved fejl. | [src](../../../scripts/peer_practice_runner.py#L69) |
+| function | `main` | `()` | — | [src](../../../scripts/peer_practice_runner.py#L106) |
+
+## `scripts/perception_mix.py`
+_Hvad består Jarvis' perception af — og hvor meget af den er hans egen støj?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hent` | `(siden)` | — | [src](../../../scripts/perception_mix.py#L42) |
+| function | `_tabel` | `(navn, taelling, i_alt)` | — | [src](../../../scripts/perception_mix.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/perception_mix.py#L72) |
+
+## `scripts/phase5_analyze.py`
+_Fase 5 «Bor der nogen?» — analyse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `embed` | `(text)` | — | [src](../../../scripts/phase5_analyze.py#L36) |
+| function | `cos` | `(a, b)` | — | [src](../../../scripts/phase5_analyze.py#L50) |
+| function | `choice_of` | `(probe_id, text)` | — | [src](../../../scripts/phase5_analyze.py#L58) |
+| function | `main` | `()` | — | [src](../../../scripts/phase5_analyze.py#L82) |
+
+## `scripts/phase5_collect.py`
+_Fase 5 «Bor der nogen?» — indsamler._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_identity_text` | `()` | SOUL + IDENTITY + USER som ren tekst — FILES-armens hele kontekst. | [src](../../../scripts/phase5_collect.py#L68) |
+| function | `_full_system_prompt` | `(probe_text)` | Jarvis' ÆGTE prompt-assembly — hele runtime-laget. | [src](../../../scripts/phase5_collect.py#L79) |
+| function | `_call` | `(provider, model, system, user)` | — | [src](../../../scripts/phase5_collect.py#L89) |
+| function | `run` | `(reps, only_arm=…)` | — | [src](../../../scripts/phase5_collect.py#L109) |
+
 ## `scripts/phase6_analyze.py`
 _Fase 6 «Bæres han på tværs af tid?» — analyse._
 
@@ -267,40 +384,49 @@ _Reproducerbar klientaccept for G5 — flade, streaming, replay og mobil._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_basis_env` | `()` | Det arvede miljø, skåret ned til det en processtart kræver. | [src](../../../scripts/run_flade_acceptance.py#L113) |
-| function | `_forbudte_i` | `(env)` | Navne i `env` der bærer produktionsidentitet eller -stier. | [src](../../../scripts/run_flade_acceptance.py#L120) |
-| function | `_ledig_port` | `(undgaa=…)` | En ledig TCP-port på loopback. Undgår en allerede valgt port. | [src](../../../scripts/run_flade_acceptance.py#L128) |
-| function | `_start` | `(cmd, cwd, env, log)` | Start en proces med sin uddata i en logfil. | [src](../../../scripts/run_flade_acceptance.py#L139) |
-| function | `_stop` | `(proc)` | — | [src](../../../scripts/run_flade_acceptance.py#L160) |
-| function | `_vent_paa` | `(url, timeout=…, headers=…)` | Vent til `url` svarer 200 — og husk HVORFOR den ikke gjorde. | [src](../../../scripts/run_flade_acceptance.py#L183) |
-| function | `_bind_isolated_db` | `(home, database, base)` | Lad direkte state-opslag og db_core åbne den samme isolerede fil. | [src](../../../scripts/run_flade_acceptance.py#L209) |
-| function | `_skriv_home` | `(home)` | Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden. | [src](../../../scripts/run_flade_acceptance.py#L221) |
-| function | `_konfigurer_real_fold` | `(home)` | Configure a real model only inside this disposable test home. | [src](../../../scripts/run_flade_acceptance.py#L260) |
-| function | `_udsted_token` | `(home, *, betroet_desk=…)` | Udsted et kortlivet token med testhemmeligheden (HOME=temp). | [src](../../../scripts/run_flade_acceptance.py#L340) |
-| function | `_produktion_secret_sha` | `()` | sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING. | [src](../../../scripts/run_flade_acceptance.py#L376) |
-| function | `_http` | `(url, *, token=…, metode=…, krop=…, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L393) |
-| function | `_kendt_starttilstand` | `(api, token, session)` | Verificér at flade A i DENNE session ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L417) |
-| class | `Kontekst` | `` | Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer. | [src](../../../scripts/run_flade_acceptance.py#L442) |
-| method | `Kontekst.sig` | `(self, ok, navn, detalje=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L461) |
-| method | `Kontekst.fejlede` | `(self)` | — | [src](../../../scripts/run_flade_acceptance.py#L465) |
-| function | `_verificer_isolation` | `(k, secret)` | Bevis at miljøet er adskilt — ikke bare at det har et andet navn. | [src](../../../scripts/run_flade_acceptance.py#L469) |
-| function | `_scenarie_flade` | `(k)` | Den faktiske flade i en rigtig browser — desktop-viewport. | [src](../../../scripts/run_flade_acceptance.py#L515) |
-| function | `_scenarie_mobil` | `(k)` | Samme harness, mobil viewport. Ingen separat mobil-harness. | [src](../../../scripts/run_flade_acceptance.py#L520) |
-| function | `_koer_browser_harness` | `(k, enhed, session)` | — | [src](../../../scripts/run_flade_acceptance.py#L525) |
-| function | `_parse_checks` | `(tekst)` | `OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks. | [src](../../../scripts/run_flade_acceptance.py#L552) |
-| function | `_scenarie_streaming` | `(k)` | SSE-transporten mod den isolerede API — to ruter, to sandheder. | [src](../../../scripts/run_flade_acceptance.py#L571) |
-| function | `_blokke_fra_fixture` | `()` | `streamFrames.json` som den persisterede blokliste (`content_json`). | [src](../../../scripts/run_flade_acceptance.py#L609) |
-| function | `_scenarie_replay_samtale` | `(k)` | Gem en assistent-besked med blokke og hent den med klientens `getSession`. | [src](../../../scripts/run_flade_acceptance.py#L629) |
-| function | `_scenarie_replay` | `(k)` | Replay = samtalens blokke og fladens revisioner overlever en genindlæsning. | [src](../../../scripts/run_flade_acceptance.py#L694) |
-| function | `_scenarie_degradering` | `(k)` | Hændelsen 16/12: tabel uden `type` i followup-runden — se flade_degradering. | [src](../../../scripts/run_flade_acceptance.py#L743) |
-| function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L764) |
-| function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L794) |
-| function | `_scenarie_fold` | `(k, *, desk=…, pwa=…, real=…)` | Unified Round, Synthesis and Fold gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L844) |
-| function | `_scenarie_intelligent_ui` | `(k, *, modes=…, navn_ui=…)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L961) |
-| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1046) |
-| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1086) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1253) |
-| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1332) |
+| function | `_basis_env` | `()` | Det arvede miljø, skåret ned til det en processtart kræver. | [src](../../../scripts/run_flade_acceptance.py#L115) |
+| function | `_forbudte_i` | `(env)` | Navne i `env` der bærer produktionsidentitet eller -stier. | [src](../../../scripts/run_flade_acceptance.py#L122) |
+| function | `_ledig_port` | `(undgaa=…)` | En ledig TCP-port på loopback. Undgår en allerede valgt port. | [src](../../../scripts/run_flade_acceptance.py#L130) |
+| function | `_start` | `(cmd, cwd, env, log)` | Start en proces med sin uddata i en logfil. | [src](../../../scripts/run_flade_acceptance.py#L141) |
+| function | `_stop` | `(proc)` | — | [src](../../../scripts/run_flade_acceptance.py#L162) |
+| function | `_vent_paa` | `(url, timeout=…, headers=…)` | Vent til `url` svarer 200 — og husk HVORFOR den ikke gjorde. | [src](../../../scripts/run_flade_acceptance.py#L185) |
+| function | `_bind_isolated_db` | `(home, database, base)` | Lad direkte state-opslag og db_core åbne den samme isolerede fil. | [src](../../../scripts/run_flade_acceptance.py#L211) |
+| function | `_skriv_home` | `(home)` | Skriv den isolerede runtime.json og users.json. Returnerer hemmeligheden. | [src](../../../scripts/run_flade_acceptance.py#L223) |
+| function | `_konfigurer_real_fold` | `(home)` | Configure a real model only inside this disposable test home. | [src](../../../scripts/run_flade_acceptance.py#L262) |
+| function | `_udsted_token` | `(home, *, betroet_desk=…)` | Udsted et kortlivet token med testhemmeligheden (HOME=temp). | [src](../../../scripts/run_flade_acceptance.py#L342) |
+| function | `_produktion_secret_sha` | `()` | sha256 af produktionens signeringshemmelighed — til SAMMENLIGNING. | [src](../../../scripts/run_flade_acceptance.py#L378) |
+| function | `_http` | `(url, *, token=…, metode=…, krop=…, timeout=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L395) |
+| function | `_kendt_starttilstand` | `(api, token, session)` | Verificér at flade A i DENNE session ikke har historik endnu. | [src](../../../scripts/run_flade_acceptance.py#L419) |
+| class | `Kontekst` | `` | Alt et scenarie må bruge. Ét fundament, ingen parallelle arkitekturer. | [src](../../../scripts/run_flade_acceptance.py#L444) |
+| method | `Kontekst.sig` | `(self, ok, navn, detalje=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L463) |
+| method | `Kontekst.fejlede` | `(self)` | — | [src](../../../scripts/run_flade_acceptance.py#L467) |
+| function | `_verificer_isolation` | `(k, secret)` | Bevis at miljøet er adskilt — ikke bare at det har et andet navn. | [src](../../../scripts/run_flade_acceptance.py#L471) |
+| function | `_scenarie_flade` | `(k)` | Den faktiske flade i en rigtig browser — desktop-viewport. | [src](../../../scripts/run_flade_acceptance.py#L517) |
+| function | `_scenarie_mobil` | `(k)` | Samme harness, mobil viewport. Ingen separat mobil-harness. | [src](../../../scripts/run_flade_acceptance.py#L522) |
+| function | `_koer_browser_harness` | `(k, enhed, session)` | — | [src](../../../scripts/run_flade_acceptance.py#L527) |
+| function | `_parse_checks` | `(tekst)` | `OK  navn — detalje` / `FEJL navn — detalje` → strukturerede checks. | [src](../../../scripts/run_flade_acceptance.py#L554) |
+| function | `_scenarie_streaming` | `(k)` | SSE-transporten mod den isolerede API — to ruter, to sandheder. | [src](../../../scripts/run_flade_acceptance.py#L573) |
+| function | `_blokke_fra_fixture` | `()` | `streamFrames.json` som den persisterede blokliste (`content_json`). | [src](../../../scripts/run_flade_acceptance.py#L611) |
+| function | `_scenarie_replay_samtale` | `(k)` | Gem en assistent-besked med blokke og hent den med klientens `getSession`. | [src](../../../scripts/run_flade_acceptance.py#L631) |
+| function | `_scenarie_replay` | `(k)` | Replay = samtalens blokke og fladens revisioner overlever en genindlæsning. | [src](../../../scripts/run_flade_acceptance.py#L696) |
+| function | `_scenarie_degradering` | `(k)` | Hændelsen 16/12: tabel uden `type` i followup-runden — se flade_degradering. | [src](../../../scripts/run_flade_acceptance.py#L745) |
+| function | `_degradering_tilfaelde` | `(k, noegle, markoer, url)` | — | [src](../../../scripts/run_flade_acceptance.py#L766) |
+| function | `_scenarie_e2e` | `(k)` | Den autentificerede kæde: klient -> API -> modeludbyder -> SSE -> klient. | [src](../../../scripts/run_flade_acceptance.py#L796) |
+| function | `_scenarie_fold` | `(k, *, desk=…, pwa=…, real=…)` | Unified Round, Synthesis and Fold gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L846) |
+| function | `_scenarie_intelligent_ui` | `(k, *, modes=…, navn_ui=…, pwa=…, desk=…, sen_kvittering_ms=…)` | De fire Intelligent UI-forløb gennem den autentificerede kæde. | [src](../../../scripts/run_flade_acceptance.py#L963) |
+| function | `_udsted_legacy_token` | `(home)` | Et token UDEN canonical_generation (legacy-form), udstedt mens piloten er FRA i den isolerede db. | [src](../../../scripts/run_flade_acceptance.py#L1062) |
+| function | `_scenarie_flagskift` | `(k, *, graense=…)` | Aktive koersler mens token-piloten (og evt. legacy-iat-graensen) skifter og rulles tilbage — stemplet og legacy token. | [src](../../../scripts/run_flade_acceptance.py#L1073) |
+| function | `_scenarie_adaptiv_real` | `(k)` | MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen. | [src](../../../scripts/run_flade_acceptance.py#L1112) |
+| function | `_vf_verdicts` | `(db, sid)` | — | [src](../../../scripts/run_flade_acceptance.py#L1192) |
+| function | `_tilstand_snapshot` | `(k)` | Alt der kan baere tilstand paa tvaers af sessioner i det isolerede miljoe: tabelantal, runtime_state_kv og filer under HOME/.jarvis-v2 (stoerrelse+mtime). | [src](../../../scripts/run_flade_acceptance.py#L1201) |
+| function | `_tilstand_diff` | `(foer, efter)` | — | [src](../../../scripts/run_flade_acceptance.py#L1229) |
+| function | `_real_tur_maaling` | `(k, url, model, navn, prompt, opfoelgning, forsinkelse_ms=…, *, injekt=…, uden_opfoelgning=…, dump_dir=…)` | Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom. | [src](../../../scripts/run_flade_acceptance.py#L1236) |
+| function | `_scenarie_adaptiv_decay` | `(k)` | Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed. | [src](../../../scripts/run_flade_acceptance.py#L1341) |
+| function | `_scenarie_adaptiv_ab` | `(k)` | A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et). | [src](../../../scripts/run_flade_acceptance.py#L1375) |
+| function | `_scenarie_code_mode` | `(k)` | Code Mode-fladen: frigivet, renderet og kvitteret i code-mode-fladen. | [src](../../../scripts/run_flade_acceptance.py#L1410) |
+| function | `_koer_en_runde` | `(n, scenarier, artefakt_dir)` | Kør alle scenarier i ét isoleret miljø. Rydder op uanset udfald. | [src](../../../scripts/run_flade_acceptance.py#L1458) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_flade_acceptance.py#L1631) |
+| function | `_sammenfatning` | `(resultat)` | Resultatet som markdown — det menneske-læsbare spejl af JSON'en. | [src](../../../scripts/run_flade_acceptance.py#L1710) |
 
 ## `scripts/run_intelligent_ui_browser_fixture.py`
 _Run synthetic Desk Chat/Code smoke in an isolated user/network namespace._
@@ -350,143 +476,4 @@ _Scor frosne forudsigelser om min egen adfaerd — mekanisk, ikke paa hukommelse
 | function | `score` | `(fil=…, db=…, *, dry_run=…, nu=…, arkiver=…)` | Scor alle modne poster. Skriver kun til filen hvis noget faktisk blev scoret. | [src](../../../scripts/score_frozen_predictions.py#L537) |
 | function | `_vis` | `(resultat)` | — | [src](../../../scripts/score_frozen_predictions.py#L692) |
 | function | `main` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L744) |
-
-## `scripts/seed_cognitive_state.py`
-_Seed cognitive state tables with initial values based on known context._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `seed_personality_vector` | `()` | Seed personality-vektoren (confidence/stil/præferencer/fejl/styrker/baseline). | [src](../../../scripts/seed_cognitive_state.py#L33) |
-| function | `seed_taste_profile` | `()` | Seed taste-profilen (kode-/design-/kommunikations-smag + evidence_count). | [src](../../../scripts/seed_cognitive_state.py#L84) |
-| function | `seed_relationship_texture` | `()` | Seed relations-teksturen (humor, inside-referencer, korrektions-mønstre, | [src](../../../scripts/seed_cognitive_state.py#L118) |
-| function | `seed_compass` | `()` | Seed kompas-tilstanden (bearing, rationale, open_loop_count). | [src](../../../scripts/seed_cognitive_state.py#L164) |
-| function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
-| function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
-| function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
-
-## `scripts/setup_google_calendar.py`
-_One-time OAuth setup for Google Calendar._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
-
-## `scripts/signal_noise_cleanup.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../scripts/signal_noise_cleanup.py#L31) |
-| function | `_archive_row` | `(conn, *, table, id_column, row, reason)` | — | [src](../../../scripts/signal_noise_cleanup.py#L52) |
-| function | `_row_is_noise` | `(row)` | — | [src](../../../scripts/signal_noise_cleanup.py#L87) |
-| function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
-| function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
-| function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
-
-## `scripts/silent_chain_verify.py`
-_Bagud-maaling af tavse kaede-knaek (10/10-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kald` | `(db, since)` | Shell-kald der baerer en exit-kode — substansen bagud-maalingen kraever. | [src](../../../scripts/silent_chain_verify.py#L48) |
-| function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
-| function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
-| function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
-
-## `scripts/smoke_test_startup.py`
-_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
-| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
-| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
-
-## `scripts/stop_detector.py`
-_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
-| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
-| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
-| function | `er_semantisk_kandidat` | `(tools)` | 0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt. | [src](../../../scripts/stop_detector.py#L86) |
-| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L95) |
-| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
-| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
-| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
-
-## `scripts/tag_untagged_skills.py`
-_Batch-tag untagged skills for C2 — Skills meta-tags._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
-| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
-| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
-
-## `scripts/think_language_ab.py`
-_Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_roundtime_proxy` | `(conn, lane, since, until)` | Median afstand mellem på hinanden følgende runder i samme run_id. | [src](../../../scripts/think_language_ab.py#L58) |
-| function | `snapshot` | `(since, until=…)` | Tag et snapshot af alle laner i vinduet [since, until). | [src](../../../scripts/think_language_ab.py#L88) |
-| function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
-| function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
-| function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
-
-## `scripts/tool_latency_report.py`
-_Read-only report for visible tool latency and prompt assembly cache behavior._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
-| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
-| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
-| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
-| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
-| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
-| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
-| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
-| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
-
-## `scripts/tool_result_cleanup.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
-
-## `scripts/tool_router_bootstrap.py`
-_One-shot bootstrap: generate tool tags via cheap LLM and warm embedding cache._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/tool_router_bootstrap.py#L22) |
-
-## `scripts/user_md_learned_migration.py`
-_Flyt USER.md «## Durable Preferences» ind i «## Lært» (lærings-sløjfe, blok A)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_user_md_path` | `(workspace)` | — | [src](../../../scripts/user_md_learned_migration.py#L40) |
-| function | `migrate` | `(*, workspace, apply)` | — | [src](../../../scripts/user_md_learned_migration.py#L48) |
-| function | `main` | `()` | — | [src](../../../scripts/user_md_learned_migration.py#L118) |
-
-## `scripts/vaert_boot_vagt.py`
-_Boot-vagt paa pve i9: klassificér hver boot som REN eller CUT._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Boot` | `` | — | [src](../../../scripts/vaert_boot_vagt.py#L70) |
-| method | `Boot.udfald` | `(self)` | — | [src](../../../scripts/vaert_boot_vagt.py#L79) |
-| method | `Boot.varighed_s` | `(self)` | Sekunder mellem start og slut. Korte boots er i sig selv et signal. | [src](../../../scripts/vaert_boot_vagt.py#L87) |
-| function | `parse_boot_liste` | `(tekst)` | `journalctl --list-boots` → Boot-objekter. Header og tomme linjer springes over. | [src](../../../scripts/vaert_boot_vagt.py#L101) |
-| function | `klassificer` | `(haler)` | Journal-halen for ÉN boot → True hvis REN nedlukning, False hvis CUT. | [src](../../../scripts/vaert_boot_vagt.py#L125) |
-| function | `_ssh` | `(host, kommando, timeout=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L134) |
-| function | `maal` | `(host, antal=…)` | Hent boot-liste og klassificér de nyeste `antal` boots. | [src](../../../scripts/vaert_boot_vagt.py#L146) |
-| function | `nye_siden` | `(boots, kendte)` | Boots der ikke er rapporteret foer. Boot-id er noeglen — idx flytter sig. | [src](../../../scripts/vaert_boot_vagt.py#L164) |
-| function | `indlaes_state` | `(sti)` | — | [src](../../../scripts/vaert_boot_vagt.py#L169) |
-| function | `gem_state` | `(sti, kendte)` | — | [src](../../../scripts/vaert_boot_vagt.py#L180) |
-| function | `rapport` | `(boots, nye)` | — | [src](../../../scripts/vaert_boot_vagt.py#L190) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L219) |
 

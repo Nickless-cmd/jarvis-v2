@@ -1,4 +1,7 @@
 """Reader-first token generation pilot; never treats legacy subjects as deleted."""
+import hashlib
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -50,7 +53,16 @@ def test_old_reader_ignores_generation_and_mixed_version_remains_unsafe(isolated
         conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
     with pytest.raises(jarvisx_auth.AuthError):
         jarvisx_auth.verify_token(token)
-    old = subprocess.run(['git', 'show', 'HEAD:core/runtime/jarvisx_auth.py'], capture_output=True, check=True)
+    # En FAST, verificeret historisk «old reader»: forælderen til c0efdb051, den første commit der kender `canonical_generation`. Tidligere hentede
+    # testen `HEAD:` og målte dermed den nuværende kode mod sig selv (25/12-2026: den fejlede så snart HEAD blev den nye læser).
+    gammel_commit = 'ebbdec8b4e851391e438ee60f3e8c6a166a05961'  # pragma: allowlist secret
+    gammel_sha256 = '77fd6a40d528ee3e'  # pragma: allowlist secret
+    repo = Path(__file__).resolve().parents[1]
+    old = subprocess.run(['git', '-C', str(repo), 'show', f'{gammel_commit}:core/runtime/jarvisx_auth.py'], capture_output=True)
+    if old.returncode != 0:
+        pytest.skip(f'den historiske commit {gammel_commit[:9]} findes ikke i dette klon (grunt historik)')
+    assert hashlib.sha256(old.stdout).hexdigest().startswith(gammel_sha256), 'den historiske læser er ikke den verificerede'
+    assert b'canonical_generation' not in old.stdout, 'en «old reader» må ikke kende generation'
     path = tmp_path / 'old_jarvisx_auth.py'
     path.write_bytes(old.stdout)
     spec = importlib.util.spec_from_file_location('old_jarvisx_auth', path)
@@ -544,3 +556,26 @@ def test_google_callback_rejects_reassignment_during_binding(isolated_runtime, m
     result = google_login.take_result(nonce)
     assert result['status'] == 'error' and result['error'] == 'login_unavailable'
     assert 'token' not in result
+
+
+def test_login_med_pilot_slukket_udsteder_aldrig_canonical_generation_for_en_almindelig_testbruger(isolated_runtime):
+    """25/12-2026: ACK-pilotens render-kvitteringer kræver `canonical_generation`. Den eksisterende autoritative login-vej giver den KUN når
+    `canonical_token_generation_pilot` er tændt — en almindelig bruger kan derfor ikke få en gyldig ACK-token mens piloten er slukket."""
+    from apps.api.jarvis_api.routes.auth import router
+    from core.identity import user_db
+    from core.runtime import jarvisx_auth
+    from core.runtime.db import set_runtime_state_value
+    user = user_db.create_user(email='ack-testbruger@example.test', name='A', password='pw')
+    user_db.set_email_verified(user['user_id'], True)
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    body = {'email': 'ack-testbruger@example.test', 'password': 'pw'}  # pragma: allowlist secret
+    set_runtime_state_value('canonical_token_generation_pilot', False)
+    off = client.post('/api/auth/login', json=body)
+    assert off.status_code == 200
+    assert 'canonical_generation' not in jarvisx_auth.verify_token(off.json()['token'])
+    set_runtime_state_value('canonical_token_generation_pilot', True)
+    on = client.post('/api/auth/login', json=body)
+    assert on.status_code == 200
+    assert isinstance(jarvisx_auth.verify_token(on.json()['token']).get('canonical_generation'), int)

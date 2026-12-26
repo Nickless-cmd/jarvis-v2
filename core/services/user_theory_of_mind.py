@@ -11,10 +11,9 @@ from __future__ import annotations
 import json
 from core.runtime.db import (
     get_latest_cognitive_relationship_texture,
-    get_latest_cognitive_user_emotional_state,
-    list_cognitive_user_emotional_states,
     list_cognitive_conversation_signatures,
 )
+from core.services.cognitive_mood_owner_reader import current_prompt_mood_states
 
 _PRIMARY_USER_ID = "bjorn"
 
@@ -65,7 +64,7 @@ def _build_primary_user_model() -> dict[str, object]:
             model["patterns"].append(f"Gennemsnitlig samtale: {conv['avg_turns']:.0f} turns")
 
     # From emotional history
-    moods = list_cognitive_user_emotional_states(limit=20)
+    moods = current_prompt_mood_states(limit=20)
     mood_counts: dict[str, int] = {}
     for m in moods:
         mood = m.get("detected_mood", "neutral")
@@ -75,7 +74,7 @@ def _build_primary_user_model() -> dict[str, object]:
         model["patterns"].append(f"Dominerende stemning: {dominant} ({mood_counts[dominant]}/{len(moods)})")
 
     # Current state
-    current_mood = get_latest_cognitive_user_emotional_state()
+    current_mood = moods[0] if moods else None
     if current_mood:
         model["current_state"] = {
             "mood": current_mood.get("detected_mood", "neutral"),

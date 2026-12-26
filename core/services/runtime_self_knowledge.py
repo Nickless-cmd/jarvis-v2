@@ -379,8 +379,8 @@ def _build_passive_inner_forces() -> dict[str, object]:
 
     # User emotional resonance
     try:
-        from core.runtime.db import get_latest_cognitive_user_emotional_state
-        mood = get_latest_cognitive_user_emotional_state()
+        from core.services.cognitive_mood_owner_reader import current_prompt_mood_state
+        mood = current_prompt_mood_state()
         if mood and mood.get("detected_mood") != "neutral":
             items.append({
                 "id": "user-emotional-resonance",

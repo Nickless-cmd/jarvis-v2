@@ -2,6 +2,204 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/seed_cognitive_state.py`
+_Seed cognitive state tables with initial values based on known context._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `seed_personality_vector` | `()` | Seed personality-vektoren (confidence/stil/præferencer/fejl/styrker/baseline). | [src](../../../scripts/seed_cognitive_state.py#L33) |
+| function | `seed_taste_profile` | `()` | Seed taste-profilen (kode-/design-/kommunikations-smag + evidence_count). | [src](../../../scripts/seed_cognitive_state.py#L84) |
+| function | `seed_relationship_texture` | `()` | Seed relations-teksturen (humor, inside-referencer, korrektions-mønstre, | [src](../../../scripts/seed_cognitive_state.py#L118) |
+| function | `seed_compass` | `()` | Seed kompas-tilstanden (bearing, rationale, open_loop_count). | [src](../../../scripts/seed_cognitive_state.py#L164) |
+| function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
+| function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
+| function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
+
+## `scripts/setup_google_calendar.py`
+_One-time OAuth setup for Google Calendar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
+
+## `scripts/signal_noise_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../scripts/signal_noise_cleanup.py#L31) |
+| function | `_archive_row` | `(conn, *, table, id_column, row, reason)` | — | [src](../../../scripts/signal_noise_cleanup.py#L52) |
+| function | `_row_is_noise` | `(row)` | — | [src](../../../scripts/signal_noise_cleanup.py#L87) |
+| function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
+| function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
+| function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
+
+## `scripts/silent_chain_verify.py`
+_Bagud-maaling af tavse kaede-knaek (10/10-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kald` | `(db, since)` | Shell-kald der baerer en exit-kode — substansen bagud-maalingen kraever. | [src](../../../scripts/silent_chain_verify.py#L48) |
+| function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
+| function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
+| function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
+
+## `scripts/smoke_hermetic.py`
+_Afgrænset hermetisk smoke-test — otte udvalgte beskeder, begge arme._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_hermetic.py#L58) |
+| function | `_principal` | `(data)` | — | [src](../../../scripts/smoke_hermetic.py#L62) |
+| function | `_norm_tekst` | `(s)` | — | [src](../../../scripts/smoke_hermetic.py#L73) |
+| function | `_kort_titel` | `(tekst, n=…)` | Samme klip som ``session_milestones._short_title`` bruger. | [src](../../../scripts/smoke_hermetic.py#L77) |
+| function | `_ts_le` | `(a, b)` | a <= b som ISO-tidspunkter; ukendt format kan ikke bevise tilgængelighed. | [src](../../../scripts/smoke_hermetic.py#L84) |
+| function | `_prompt_sektioner` | `(data, run_id, session_id, *, fallback_latest=…)` | — | [src](../../../scripts/smoke_hermetic.py#L98) |
+| function | `_blok_kandidater` | `(sektioner)` | De faktisk injicerede kontekstposter, parset ud af prompt-sektionerne. | [src](../../../scripts/smoke_hermetic.py#L127) |
+| function | `_milepael_ankre` | `(conn, msgs)` | Kapiteltitel → ankret besked-id fra gemte milepæls-segmenteringer. | [src](../../../scripts/smoke_hermetic.py#L141) |
+| function | `_besked_binding` | `(base, m, *, seq_target, ts_target, db_rows, ejer, workspace, kilde, kapiteltitel)` | — | [src](../../../scripts/smoke_hermetic.py#L192) |
+| function | `_bind_kandidat` | `(kind, titel, *, msgs, threads, seq_target, ts_target, milepael_ankre, db_rows, ejer, workspace)` | Bind én injiceret kontekstpost til en autoritativ kilde. | [src](../../../scripts/smoke_hermetic.py#L244) |
+| function | `_verificer_relationer` | `(*, sektioner, msgs, threads, seq_target, ts_target, ejer, workspace, db_rows=…, milepael_ankre=…, flag)` | Bind de faktisk injicerede kontekstposter og mål de tre dimensioner. | [src](../../../scripts/smoke_hermetic.py#L318) |
+| function | `_verificer` | `(*, data, session_id, target, fortid_ids, arm, flag, tur, pf, run_id=…, offline=…)` | — | [src](../../../scripts/smoke_hermetic.py#L381) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_hermetic.py#L569) |
+
+## `scripts/smoke_preflight.py`
+_Mekanisk preflight før første modelkald i den hermetiske smoke-test._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PreflightFejl` | `` | En preflight-invariant er brudt — evalueringen må ikke fortsætte. | [src](../../../scripts/smoke_preflight.py#L55) |
+| function | `_corpus` | `()` | — | [src](../../../scripts/smoke_preflight.py#L59) |
+| function | `_seq_by_id` | `()` | — | [src](../../../scripts/smoke_preflight.py#L63) |
+| function | `_api_pid` | `(port)` | Den faktiske API-worker — python-processen, ikke bwrap-launcheren. | [src](../../../scripts/smoke_preflight.py#L67) |
+| function | `_ppid` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L94) |
+| function | `_comm` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L105) |
+| function | `_inner_pid` | `(pid)` | Workerens PID inde i dens egen PID-namespace (sidste NSpid-felt). | [src](../../../scripts/smoke_preflight.py#L112) |
+| function | `_cmdline` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L124) |
+| function | `_proc_env` | `(pid)` | — | [src](../../../scripts/smoke_preflight.py#L133) |
+| function | `_health` | `(port)` | — | [src](../../../scripts/smoke_preflight.py#L143) |
+| function | `_clock_probe` | `(port, token)` | Spørg den kørende API-worker hvad dens runtime-clock returnerer. | [src](../../../scripts/smoke_preflight.py#L151) |
+| function | `_rigtig_deepseek_noegle` | `()` | Den rigtige DeepSeek-nøgle fra værtskontoens auth-profil (læses, logges ikke). | [src](../../../scripts/smoke_preflight.py#L165) |
+| function | `_proxy_ready` | `(port)` | Spørg credential-proxyen på værten om den er klar (svarer aldrig med nøglen). | [src](../../../scripts/smoke_preflight.py#L186) |
+| function | `fremtid_laekage` | `(forventet_blok, msgs, seq, tilladte_tekster)` | Skeln oprindelse og tilgængelighedstidspunkt fra tekstlig lighed. | [src](../../../scripts/smoke_preflight.py#L197) |
+| function | `_tråde` | `(data_dir)` | — | [src](../../../scripts/smoke_preflight.py#L236) |
+| function | `seed_forhistorie` | `(db_path, session_id, target_id, *, user_id, workspace_name)` | Indsæt KUN fortiden (seq < target) i sessionen — ingen fremtid, ingen facit. | [src](../../../scripts/smoke_preflight.py#L249) |
+| function | `_forventet_kontekst` | `(*, data_dir, db_path, session_id, user_id, workspace, content)` | Hvad resolveren i denne tilstand ville injicere — målt på værten. | [src](../../../scripts/smoke_preflight.py#L311) |
+| function | `preflight` | `(*, arm, port, flag, data_dir, session_id, user_id, target_id, expected_ts)` | — | [src](../../../scripts/smoke_preflight.py#L341) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_preflight.py#L742) |
+
+## `scripts/smoke_reverify.py`
+_Offline genverifikation af en gemt smoke-kørsel — ingen modelkald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `genverificer` | `(arm, data, *, out_name=…)` | — | [src](../../../scripts/smoke_reverify.py#L32) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_reverify.py#L84) |
+
+## `scripts/smoke_setup.py`
+_Idempotent setup af én smoke-arm: bruger, workspace-binding, session, flag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/smoke_setup.py#L27) |
+
+## `scripts/smoke_test_startup.py`
+_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
+| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
+| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
+
+## `scripts/stop_detector.py`
+_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
+| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
+| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
+| function | `er_semantisk_kandidat` | `(tools)` | 0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt. | [src](../../../scripts/stop_detector.py#L86) |
+| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L95) |
+| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
+| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
+| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
+
+## `scripts/tag_untagged_skills.py`
+_Batch-tag untagged skills for C2 — Skills meta-tags._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
+| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
+| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
+
+## `scripts/think_language_ab.py`
+_Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_roundtime_proxy` | `(conn, lane, since, until)` | Median afstand mellem på hinanden følgende runder i samme run_id. | [src](../../../scripts/think_language_ab.py#L58) |
+| function | `snapshot` | `(since, until=…)` | Tag et snapshot af alle laner i vinduet [since, until). | [src](../../../scripts/think_language_ab.py#L88) |
+| function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
+| function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
+| function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
+
+## `scripts/tool_latency_report.py`
+_Read-only report for visible tool latency and prompt assembly cache behavior._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
+| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
+| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
+| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
+| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
+| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
+| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
+| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
+| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
+
+## `scripts/tool_result_cleanup.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
+
+## `scripts/tool_router_bootstrap.py`
+_One-shot bootstrap: generate tool tags via cheap LLM and warm embedding cache._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/tool_router_bootstrap.py#L22) |
+
+## `scripts/user_md_learned_migration.py`
+_Flyt USER.md «## Durable Preferences» ind i «## Lært» (lærings-sløjfe, blok A)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_user_md_path` | `(workspace)` | — | [src](../../../scripts/user_md_learned_migration.py#L40) |
+| function | `migrate` | `(*, workspace, apply)` | — | [src](../../../scripts/user_md_learned_migration.py#L48) |
+| function | `main` | `()` | — | [src](../../../scripts/user_md_learned_migration.py#L118) |
+
+## `scripts/vaert_boot_vagt.py`
+_Boot-vagt paa pve i9: klassificér hver boot som REN eller CUT._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Boot` | `` | — | [src](../../../scripts/vaert_boot_vagt.py#L70) |
+| method | `Boot.udfald` | `(self)` | — | [src](../../../scripts/vaert_boot_vagt.py#L79) |
+| method | `Boot.varighed_s` | `(self)` | Sekunder mellem start og slut. Korte boots er i sig selv et signal. | [src](../../../scripts/vaert_boot_vagt.py#L87) |
+| function | `parse_boot_liste` | `(tekst)` | `journalctl --list-boots` → Boot-objekter. Header og tomme linjer springes over. | [src](../../../scripts/vaert_boot_vagt.py#L101) |
+| function | `klassificer` | `(haler)` | Journal-halen for ÉN boot → True hvis REN nedlukning, False hvis CUT. | [src](../../../scripts/vaert_boot_vagt.py#L125) |
+| function | `_ssh` | `(host, kommando, timeout=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L134) |
+| function | `maal` | `(host, antal=…)` | Hent boot-liste og klassificér de nyeste `antal` boots. | [src](../../../scripts/vaert_boot_vagt.py#L146) |
+| function | `nye_siden` | `(boots, kendte)` | Boots der ikke er rapporteret foer. Boot-id er noeglen — idx flytter sig. | [src](../../../scripts/vaert_boot_vagt.py#L164) |
+| function | `indlaes_state` | `(sti)` | — | [src](../../../scripts/vaert_boot_vagt.py#L169) |
+| function | `gem_state` | `(sti, kendte)` | — | [src](../../../scripts/vaert_boot_vagt.py#L180) |
+| function | `rapport` | `(boots, nye)` | — | [src](../../../scripts/vaert_boot_vagt.py#L190) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/vaert_boot_vagt.py#L219) |
+
 ## `scripts/validate_commit_attribution.py`
 _Validate commit attribution for commit-msg and pre-push hooks._
 

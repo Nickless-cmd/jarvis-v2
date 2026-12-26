@@ -1,6 +1,26 @@
 """Chat-session deletion and scoped attachment cleanup."""
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _ryd_kontinuitet(session_id: str) -> None:
+    """Ryd kontinuitetstabellen for den slettede session.
+
+    Rydningen er en sideeffekt af sletningen: fejler den, er samtalen stadig
+    slettet, men fejlen logges så den ikke forsvinder.
+    """
+    try:
+        from core.services import contextual_resolution_continuity as kk
+
+        res = kk.purge_session(session_id)
+        if not res.ok:
+            logger.warning("session-deletion: kontinuitet ikke ryddet (%s)", res.error)
+    except Exception:  # sletningen selv er lykkedes — rydning maa ikke vaelte den
+        logger.warning("session-deletion: kontinuitet kunne ikke ryddes", exc_info=True)
+
 
 def delete_chat_session(session_id: str) -> bool:
     # Keep the existing hook and its ordering before any deletion.
@@ -26,11 +46,22 @@ def delete_chat_session(session_id: str) -> bool:
         if not row or not row[1]:
             conn.execute('DELETE FROM chat_messages WHERE session_id = ?', (normalized,))
             conn.execute('DELETE FROM chat_sessions WHERE session_id = ?', (normalized,))
-            return True
+            slettet = True
+        else:
+            slettet = False
+    if slettet:
+        # Rydningen hører til sletningen selv — ikke til en tilfældig kalder.
+        # Målt 25/12-2026: hooket fandtes, men blev aldrig kaldt ad denne vej,
+        # så kontinuitetsrækkerne blev liggende efter en slettet session.
+        _ryd_kontinuitet(normalized)
+        return True
     if row and row[1]:
         owner = str(row[0] or '').strip()
         if not owner:
             return False
         from core.services.discord_dm_attachments import delete_session
-        return delete_session(normalized, owner, expected_generation=int(row[2]))
+        if not delete_session(normalized, owner, expected_generation=int(row[2])):
+            return False
+        _ryd_kontinuitet(normalized)
+        return True
     return False

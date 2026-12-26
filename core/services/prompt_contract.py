@@ -771,11 +771,14 @@ def _build_visible_chat_prompt_assembly_impl(
     # them as standalone messages and produces generic affirmations instead
     # of executing what Jarvis just proposed. Anchor short replies before
     # the rest of the assembly runs so the model sees the binding.
+    import time as _t_pre_mod
+    _t_pre_anchor = _t_pre_mod.monotonic()
     try:
         from core.services.affirmation_anchor import maybe_anchor_short_reply
         user_message = maybe_anchor_short_reply(user_message, session_id)
     except Exception:
         pass
+    _pre_anchor_ms = int((_t_pre_mod.monotonic() - _t_pre_anchor) * 1000)
 
     # `compact` = the trimmed prompt (halved identity files, shorter rules, fewer
     # awareness sections, less history) meant for SMALL LOCAL models with a tight
@@ -786,13 +789,17 @@ def _build_visible_chat_prompt_assembly_impl(
     # (":cloud") and large-window models get the FULL prompt like deepseek.
     _model_l = (model or "").lower()
     _is_cloud_model = ":cloud" in _model_l
+    _t_pre_mcw = _t_pre_mod.monotonic()
     try:
         from core.services.model_context import model_context_window as _mcw
         _win = int(_mcw(provider, model) or 0)
     except Exception:
         _win = 0
+    _pre_mcw_ms = int((_t_pre_mod.monotonic() - _t_pre_mcw) * 1000)
     compact = (provider == "ollama") and not _is_cloud_model and (0 < _win < 200_000)
+    _t_pre_ws = _t_pre_mod.monotonic()
     workspace_dir = ensure_default_workspace(name=name)
+    _pre_ws_ms = int((_t_pre_mod.monotonic() - _t_pre_ws) * 1000)
     parts: list[str] = []
 
     #: Den VOLATILE hale. Erklaeret her — ikke laengere nede — fordi
@@ -835,6 +842,11 @@ def _build_visible_chat_prompt_assembly_impl(
     _phase_timings: dict[str, int] = {}
     import threading as _threading_mod
     _phase_timings_lock = _threading_mod.Lock()
+    # De tre oprindeligt identificerede kandidatfunktioner (målt før assembly-
+    # uret startede) — samme ordbog som de øvrige faser, så de aflæses ét sted.
+    _phase_timings["maybe_anchor_short_reply"] = _pre_anchor_ms
+    _phase_timings["model_context_window"] = _pre_mcw_ms
+    _phase_timings["ensure_default_workspace"] = _pre_ws_ms
 
     # CPU per builder — grundlaget for at skille CPU-bundet fra I/O-bundet.
     _phase_cpu: dict[str, int] = {}
@@ -3337,6 +3349,32 @@ def _build_visible_chat_prompt_assembly_impl(
             derived_inputs.append("undren (user-msg tail)")
     except Exception as _e:
         _sec_err("undren", _e)
+    try:
+        from core.services.contextual_resolution_chat import build_chat_mode_contract_section
+        _t_cr = _t_mod.monotonic()
+        _cr_text = build_chat_mode_contract_section(user_message, session_id)
+        with _phase_timings_lock:
+            _phase_timings["contextual_resolution_chat"] = int(
+                (_t_mod.monotonic() - _t_cr) * 1000
+            )
+        if _cr_text:
+            _dyn_memory_recall.append(_cr_text)
+            derived_inputs.append("contextual resolution (user-msg tail)")
+    except Exception as _e:
+        _sec_err("contextual resolution", _e)
+    try:
+        from core.services.contextual_resolution_code import build_code_mode_contract_section
+        _t_crc = _t_mod.monotonic()
+        _cr_code_text = build_code_mode_contract_section(user_message, session_id)
+        with _phase_timings_lock:
+            _phase_timings["contextual_resolution_code"] = int(
+                (_t_mod.monotonic() - _t_crc) * 1000
+            )
+        if _cr_code_text:
+            _dyn_memory_recall.append(_cr_code_text)
+            derived_inputs.append("contextual resolution (code tail)")
+    except Exception as _e:
+        _sec_err("contextual resolution (code)", _e)
     append_memory_group(_dyn_tail, _dyn_memory_recall, session_id, _sec_err)
     append_reaction_feedback(_dyn_tail, session_id, derived_inputs, _sec_err)
     # ── OPERATIONAL group: per-turn dynamic ops (model-pools, subagent completions,
@@ -3487,7 +3525,10 @@ def _build_visible_chat_prompt_assembly_impl(
         _peak_logging.getLogger(__name__).warning(
             "peak_hours: badge sprang over: %s", _peak_exc
         )
+    _t_tp = _t_mod.monotonic()
     _dyn_tail.append(_time_pin_section())
+    with _phase_timings_lock:
+        _phase_timings["time_pin"] = int((_t_mod.monotonic() - _t_tp) * 1000)
     derived_inputs.append("time pin (user-msg tail)")
     # Matrix-stemmerne er flyttet til en ÆGTE awareness-sektion (se prio 6 ovenfor).
     # Her stod tidligere to ting, begge fjernet 19. aug 2026:
@@ -3609,6 +3650,27 @@ def _build_visible_chat_prompt_assembly_impl(
         chars=_total_chars,
         parts=len([p for p in parts if p]),
     )
+
+    # Hale-timingen: den første `prompt-assembly-timing`-linje (linje ~3029)
+    # printes FØR hale-sektionerne bygges, så `contextual_resolution_*` og
+    # `time_pin` (målt 3369+) kunne aldrig fremgå af den. Denne linje emitteres
+    # efter halen og bærer session + run + runde som korrelations-id: sessionen
+    # alene kan ikke skelne to ture eller to runder i samme samtale.
+    try:
+        from core.services.run_autonomy_context import current_round_key, current_run_id
+
+        _tail_phases = " ".join(f"{k}_ms={v}" for k, v in sorted(_phase_timings.items()))
+        print(
+            f"prompt-assembly-timing-tail total_ms="
+            f"{int((_t_mod.monotonic() - _t_assembly_start) * 1000)} "
+            f"session={str(session_id or '')[:24]} "
+            f"run_id={current_run_id() or '-'} round={current_round_key() or '-'} "
+            f"{_tail_phases}",
+            file=_sys_mod.stderr,
+            flush=True,
+        )
+    except Exception:  # en maaling maa ikke vaelte prompt-build
+        pass
 
     from core.services.prompt_section_accounting import final_parts
     final_parts(parts)

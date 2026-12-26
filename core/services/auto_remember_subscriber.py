@@ -323,9 +323,15 @@ def _process_visible_assistant_turn(payload: dict) -> None:
     if not session_id:
         return
     assistant_text = str(message.get("content") or "").strip()
+    message_id = str(message.get("id") or message.get("message_id") or "").strip()
+    if not assistant_text and message_id:
+        # Persisterede events bærer kun minimal historik (beslutning 3).
+        from core.services.chat_sessions import get_message_content
+        assistant_text = str(
+            get_message_content(message_id, session_id=session_id) or ""
+        ).strip()
     if len(assistant_text) < _MIN_ASSISTANT_CHARS:
         return
-    message_id = str(message.get("id") or message.get("message_id") or "").strip()
 
     user_text = _find_preceding_user_text(session_id, message_id)
     if len(user_text) < _MIN_USER_CHARS:

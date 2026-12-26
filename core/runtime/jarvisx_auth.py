@@ -151,8 +151,12 @@ def issue_token(
     app_id: str = "",
     extra_claims: dict[str, Any] | None = None,
     canonical_generation: int | None = None,
+    service_principal: str | None = None,
 ) -> dict[str, Any]:
     """Mint a signed bearer token for a user.
+
+    ``service_principal`` (se ``service_principal_token``): husets egen interne principal; erstatter kontogenerationen,
+    rollen tages fra registret og levetiden er hardt begraenset.
 
     Returns dict with the token string + metadata so callers can
     show the user when the token expires and what role it grants.
@@ -175,10 +179,20 @@ def issue_token(
     try:
         from core.services.canonical_token_authority import writer_enabled
         pilot = writer_enabled()
-        if pilot and canonical_generation is None:
+        if pilot and canonical_generation is None and service_principal is None:
             raise ValueError('account generation unavailable')
     except Exception:
         raise ValueError('account generation unavailable') from None
+    if service_principal is not None:
+        from core.services import service_principal_token as _sp
+        if canonical_generation is not None or service_principal != user_id or not (0 < int(ttl_seconds or 0) <= _sp.MAX_TTL_S):
+            raise ValueError('service principal token not permitted')
+        try:
+            role = _sp.registreret_rolle(user_id)
+        except ValueError:
+            raise
+        except Exception:
+            raise ValueError('service principal not active') from None
     role = (role or "member").strip().lower()
     from core.identity.household import is_valid_role
     if not is_valid_role(role):
@@ -205,12 +219,14 @@ def issue_token(
         except Exception:
             raise ValueError('account generation unavailable') from None
         payload['canonical_generation'] = canonical_generation
+    if service_principal is not None:
+        payload["service_principal"] = service_principal
     if app_id:
         payload["app_id"] = str(app_id)
     if extra_claims:
         # Merge but don't let extras overwrite reserved claims
         for k, v in extra_claims.items():
-            if k not in payload and k != 'canonical_generation':
+            if k not in payload and k not in ('canonical_generation', 'service_principal'):
                 payload[k] = v
 
     # Hvert token får en jti — også dem der ikke er API-nøgler.
@@ -254,7 +270,7 @@ def issue_token(
     }
 
 
-def verify_token(token: str) -> dict[str, Any]:
+def verify_token(token: str, *, allow_service_principal: bool = False) -> dict[str, Any]:
     """Verify signature + expiry, return the parsed claims.
 
     Raises AuthError on any failure. Caller should treat any exception
@@ -284,13 +300,32 @@ def verify_token(token: str) -> dict[str, Any]:
     # Defensive — make sure required fields are usable
     if not claims.get("sub"):
         raise AuthError("token missing subject")
-    try:
-        from core.services.canonical_token_authority import validate_claim, writer_enabled
-        if 'canonical_generation' not in claims and writer_enabled():
-            raise ValueError('account generation unavailable')
-        validate_claim(str(claims['sub']), claims)
-    except Exception as exc:
-        raise AuthError('account generation unavailable') from exc
+    if 'service_principal' in claims and not allow_service_principal:
+        # Afvises som standard ALLE steder (WebSocket, bro, vedhaeftninger, ACK, ...); kun Nexus-vejen opt'er ind (se service_principal_token).
+        raise AuthError('service principal token not permitted here')
+    if 'service_principal' in claims:
+        # Husets interne principal har ingen users-raekke: registret er autoriteten (aktiv, ikke tilbagekaldt), og rollen
+        # afgoeres HER, ikke af claimet. Se core/services/service_principal_token.py.
+        try:
+            from core.services.service_principal_token import valider_claims
+            claims['role'] = valider_claims(claims)
+        except Exception as exc:
+            raise AuthError('service principal not valid') from exc
+    else:
+        try:
+            from core.services.canonical_token_authority import validate_claim, writer_enabled
+            if 'canonical_generation' not in claims and writer_enabled():
+                raise ValueError('account generation unavailable')
+            validate_claim(str(claims['sub']), claims)
+        except Exception as exc:
+            raise AuthError('account generation unavailable') from exc
+        if 'canonical_generation' not in claims:
+            # Legacy-token: en vedvarende iat-graense overlever rollback af piloten (plan §7).
+            try:
+                from core.services.legacy_token_floor import kraev_over_graensen
+                kraev_over_graensen(claims.get('iat'))
+            except Exception as exc:
+                raise AuthError('token predates the legacy floor') from exc
     try:
         from core.services.user_erasure_jobs import account_blocked
         if account_blocked(str(claims["sub"])):

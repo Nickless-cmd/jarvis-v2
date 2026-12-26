@@ -117,6 +117,47 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
     except Exception:
         logger.warning("retention: payload-prune fejlede", exc_info=True)
 
+    # Kontinuitetstabellen (contextual_resolution_turns) bærer ejer + session
+    # og er personhenførbar. Den ryddes efter alder her, så den arver sweep'ens
+    # cadence i stedet for at få sin egen daemon.
+    try:
+        from core.services import contextual_resolution_continuity as _kk
+
+        _kr = _kk.purge_expired()
+        if _kr.ok:
+            removed["contextual_resolution_turns"] = _kr.deleted
+        else:
+            logger.warning("retention: kontinuitet ikke ryddet: %s", _kr.error)
+        # Genforsøg på sessionsrydninger der fejlede: en fejlet purge efterlader
+        # en post i køen, og aldersbaseret retention rammer først efter
+        # RETENTION_DAYS — køen er den dokumenterede vej tilbage.
+        _retry = _kk.retry_pending_purges()
+        if _retry.get("ok"):
+            removed["contextual_resolution_pending_purges"] = int(
+                _retry.get("succeeded") or 0
+            )
+        else:
+            logger.warning(
+                "retention: kontinuitet-genforsøg fejlede: %s", _retry.get("error")
+            )
+    except Exception:  # én tabel der fejler må ikke stoppe de øvrige rydninger
+        logger.warning("retention: kontinuitet-rydning fejlede", exc_info=True)
+    # P1: udløbne fortrydelseskopier (7 dage). Uden dette kaldtes purge_expired kun når
+    # nogen tilfældigvis arkiverede eller fortryd — en kopi kunne overleve sin egen frist
+    # (Opus' review 4fb1a7fb3, fund 2). Sweep'en kaldes af heartbeat_runtime_influence.
+    try:
+        from core.runtime.db import connect
+        from core.services.deletion_undo import purge_expired
+
+        conn = connect()
+        try:
+            removed["deletion_undo_archive"] = purge_expired(conn, now=now)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        logger.warning("retention: udløb af fortrydelsesarkiv fejlede", exc_info=True)
+
     # G2-referencelaget: udløbne og revokerede revisioner ryddes; pinnede
     # revisioner overlever indtil deres pin udløber. Kører her fordi sweep'en
     # allerede er den eneste cadence-styrede oprydning — pinning skal arve den,

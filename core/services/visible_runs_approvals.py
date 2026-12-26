@@ -449,6 +449,7 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 content=result_text,
                 tool_name=str(pending.get("tool_name") or ""),
                 tool_arguments=dict(pending.get("arguments") or {}),
+                run_id=str(pending.get("run_id") or ""),
             )
             chat_persisted = True
         except Exception:

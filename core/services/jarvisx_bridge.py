@@ -420,15 +420,25 @@ class BridgeRegistry:
     """
 
     def __init__(self) -> None:
+        # Nøglen er den KANONISKE bro-nøgle (`bridge_identity.bro_noegle`): L og K er samme ejer. `conn.user_id` forbliver det rå registrerede id.
         self._by_user: dict[str, dict[str, BridgeConnection]] = {}
         self._seq = 0
+
+    @staticmethod
+    def _k(user_id: str) -> str:
+        from core.services.bridge_identity import bro_noegle
+        return bro_noegle(user_id)
+
+    def klienter_for(self, user_id: str) -> dict[str, BridgeConnection]:
+        """De forbundne klienter for en ejer (kanonisk opslag) — den ENESTE vej udefra ind i registret."""
+        return self._by_user.get(self._k(user_id)) or {}
 
     @staticmethod
     def _client_key(conn: BridgeConnection) -> str:
         return str(conn.client_id or conn.client or "unknown")
 
     def register(self, conn: BridgeConnection) -> None:
-        klienter = self._by_user.setdefault(conn.user_id, {})
+        klienter = self._by_user.setdefault(self._k(conn.user_id), {})
         noegle = self._client_key(conn)
         existing = klienter.get(noegle)
         if existing is not None and existing is not conn:
@@ -452,13 +462,14 @@ class BridgeRegistry:
     def unregister(self, conn: BridgeConnection) -> None:
         """Remove ONLY if the registered bridge for this client IS this conn.
         (Prevents tearing down a newer bridge when an older WS cleans up.)"""
-        klienter = self._by_user.get(conn.user_id) or {}
+        nøgle_k = self._k(conn.user_id)
+        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
         if klienter.get(noegle) is conn:
             conn.cancel_all_pending()
             del klienter[noegle]
             if not klienter:
-                self._by_user.pop(conn.user_id, None)
+                self._by_user.pop(nøgle_k, None)
             logger.info(
                 "jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle,
             )
@@ -468,13 +479,14 @@ class BridgeRegistry:
         """Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for
         user_id (samme guard som unregister — riv ikke en nyere bro ned). Kaldes når
         et send afslører en lukket WS, så næste dispatch ikke rammer den samme zombie."""
-        klienter = self._by_user.get(user_id) or {}
+        nøgle_k = self._k(user_id)
+        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
         if klienter.get(noegle) is conn:
             conn.cancel_all_pending(reason=reason)
             del klienter[noegle]
             if not klienter:
-                self._by_user.pop(user_id, None)
+                self._by_user.pop(nøgle_k, None)
             logger.warning(
                 "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s",
                 user_id, noegle, reason,
@@ -546,7 +558,7 @@ class BridgeRegistry:
         # diagnosen pegede paa procesgraenser og presence-TTL. Den rigtige
         # besked var ét ord: start desk. Derfor faar den sin EGEN grund, og
         # beskeden navngiver baade vaerktoejet og hvad der ER forbundet.
-        egne = self._by_user.get(user_id) or {}
+        egne = self.klienter_for(user_id)
         ingen_kan = bool(tool) and bool(egne) and not any(
             tool in (c.capabilities or ()) or not (c.capabilities or ())
             for c in egne.values()
@@ -554,7 +566,7 @@ class BridgeRegistry:
 
         if ingen_kan:
             reason = "no_capable_client"
-        elif presence and user_id not in presence and not egne:
+        elif presence and self._k(user_id) not in presence and not egne:
             reason = "user_id_mismatch"   # bro FINDES, men under et andet user_id
         elif not presence and not local:
             reason = "no_bridge_anywhere"  # ingen bro overhovedet (desk ikke forbundet)
@@ -621,7 +633,7 @@ class BridgeRegistry:
         saa en klient der (endnu) ikke annoncerer capabilities opfoerer sig
         praecis som foer.
         """
-        klienter = self._by_user.get(user_id) or {}
+        klienter = self.klienter_for(user_id)
         if not klienter:
             return None
         if tool:
@@ -661,7 +673,7 @@ class BridgeRegistry:
 
     def list_bridges(self, user_id: str) -> list[BridgeConnection]:
         """Alle forbundne klienter for en bruger (computer OG telefon)."""
-        return list((self._by_user.get(user_id) or {}).values())
+        return list(self.klienter_for(user_id).values())
 
     def list_user_ids(self) -> list[str]:
         """user_id'er med en aktiv bro (til bro_broker / override-switch)."""
@@ -840,7 +852,7 @@ class BridgeRegistry:
         except Exception:
             presence, own_role = {}, ""
 
-        if presence and user_id not in presence:
+        if presence and self._k(user_id) not in presence:
             diag = self._diagnose_no_bridge(user_id, stage=f"{stage}_pre_forward", tool=tool)
             return {"status": "error", "result": None,
                     "error": "bridge_not_connected", "diagnosis": diag}
@@ -849,7 +861,7 @@ class BridgeRegistry:
         # (konservativ). Peger presence på VORES egen proces men vi har ingen lokal
         # bro → stale presence (bro døde, TTL ikke udløbet) → diagnose i stedet for
         # at forwarde til os selv (self-loop).
-        target_role = str((presence.get(user_id) or {}).get("process") or "") if presence else ""
+        target_role = str((presence.get(self._k(user_id)) or {}).get("process") or "") if presence else ""
         if target_role and own_role and target_role == own_role:
             # Er aarsagen at ingen FORBUNDET klient kan vaerktoejet, er presence
             # ikke gammel — den er sand. Diagnosen afgoer navnet, saa stage'en

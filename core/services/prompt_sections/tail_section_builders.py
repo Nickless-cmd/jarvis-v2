@@ -256,10 +256,11 @@ def _time_pin_section() -> str:
     Now uses `zoneinfo.ZoneInfo("Europe/Copenhagen")` — DST + day + month +
     year all derive correctly from astimezone().
     """
-    from datetime import UTC, datetime as _dt
     from zoneinfo import ZoneInfo
 
-    now_utc = _dt.now(UTC)
+    from core.runtime.clock import now_utc as _clock_now_utc
+
+    now_utc = _clock_now_utc()
     local = now_utc.astimezone(ZoneInfo("Europe/Copenhagen"))
     tz_abbrev = local.strftime("%Z")  # CEST in summer, CET in winter
     utc_str = now_utc.strftime("%Y-%m-%d %H:%M")

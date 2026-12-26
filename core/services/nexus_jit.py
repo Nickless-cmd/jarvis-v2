@@ -53,12 +53,6 @@ def mint(principal_id: str = "jarvis", *, ttl_seconds: int = DEFAULT_TTL_S) -> s
     uid = str(principal_id or "").strip()
     if not uid:
         return ""
-    try:
-        from core.services.canonical_token_authority import writer_enabled
-        if writer_enabled():
-            return ""
-    except Exception:
-        return ""
     from core.services.nexus_collaboration import er_ekstern_principal, resolve_principal
 
     # `resolve_principal` falder tilbage til den EKSTERNE kontrakt, saa den
@@ -82,8 +76,9 @@ def mint(principal_id: str = "jarvis", *, ttl_seconds: int = DEFAULT_TTL_S) -> s
     try:
         udstedt = issue_token(
             user_id=uid,
-            role="owner",
+            role="owner",  # vejledende: serviceformen tager rollen fra registret (service_principal_token)
             ttl_seconds=ttl,
+            service_principal=uid,
             extra_claims={CLAIM: True, "nexus_surface": "internal"},
         )
     except ValueError:
@@ -95,4 +90,6 @@ def mint(principal_id: str = "jarvis", *, ttl_seconds: int = DEFAULT_TTL_S) -> s
 
 def is_jit_claims(claims: dict[str, Any] | None) -> bool:
     """Baerer de verificerede claims JIT-markoeret?"""
-    return bool((claims or {}).get(CLAIM))
+    c = claims or {}
+    # Kun serviceformen tæller: claimet `nexus_jit` alene (fx smuglet ind via extra_claims paa et almindeligt token) er ikke et bevis.
+    return bool(c.get(CLAIM)) and str(c.get("service_principal") or "") == str(c.get("sub") or "") != ""

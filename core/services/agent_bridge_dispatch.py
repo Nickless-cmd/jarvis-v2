@@ -32,7 +32,7 @@ def _err(code: str, **extra: Any) -> dict[str, Any]:
 
 def _local_conn(user_id: str, client_id: str):
     from core.services.jarvisx_bridge import bridge_registry
-    return (bridge_registry._by_user.get(user_id) or {}).get(client_id)
+    return bridge_registry.klienter_for(user_id).get(client_id)
 
 
 def client_info(user_id: str, client_id: str) -> dict[str, Any] | None:

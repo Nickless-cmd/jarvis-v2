@@ -393,18 +393,23 @@ def start_user_run_detached(
     legacy_iter = _plan_wrap_stream(legacy_iter, enabled=_plan_enabled)
 
     # Ny tur: den forrige turs udfald maa ikke kunne arves (auto_continuation).
+    # Fejler rydningen, arves udfaldet og en fortsættelse kan fyre oven på en NY
+    # brugerbesked — derfor logges fejlen; turen maa ikke vaelte af den.
     try:
         from core.services.auto_continuation import glem_session_udfald
         glem_session_udfald(sid)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logger.warning("detached-run: kunne ikke rydde udfalds-tilstand for %s: %s",
+                       sid[:24], _exc)
     # Og i tilstands-hjernen: den forrige turs «færdig»/«fejlede» er ikke
-    # længere nyheden, når der tales videre i samtalen.
+    # længere nyheden, når der tales videre i samtalen. Samme regel: fejlen
+    # bærer forrige turs dom ind i den nye tur, så den logges.
     try:
         from core.runtime.opmaerksomhed import glem_session
         glem_session(sid)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logger.warning("detached-run: kunne ikke rydde tilstands-hjernen for %s: %s",
+                       sid[:24], _exc)
 
     def _in_thread() -> None:
         import asyncio as _asyncio
@@ -502,7 +507,7 @@ def start_user_run_detached(
             finally:
                 try:
                     await gen.aclose()  # -> _stream_visible_run finally -> unregister
-                except Exception:
+                except Exception:  # lukning er best-effort — terminalen haandteres nedenfor
                     pass
                 # Fail closed: intet herunder (afregning, mark_done, push) må
                 # ske, før en tilbageholdt terminal faktisk er gemt.
@@ -620,6 +625,76 @@ def start_user_run_detached(
     return run_id
 
 
+_AFSLUTTEDE_RUN_STATUS = frozenset({
+    "completed", "failed", "cancelled", "interrupted",
+})
+
+
+def _har_aktiv_recovery_forpligtelse(run_id: str) -> bool:
+    """Vil recovery-journalen stadig genoptage dette run?
+
+    ``recovering`` i ``visible_runs`` er IKKE i sig selv et afsluttet run: rækken
+    siger at runnet skrev et udfald der KAN genoptages, og journalen i
+    ``in_flight_runs`` bærer forpligtelsen. Er forpligtelsen der stadig (status
+    ``recovering``/``running`` og genoptagelses-budgettet ikke brugt op), må en
+    ny besked ikke lukke loggen og starte et konkurrerende run — det ville tabe
+    genoptagelsen og kunne udføre allerede kørte værktøjskald igen.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return False
+    try:
+        from core.services.in_flight_runs import _genoptagelse_opbrugt, get_record
+
+        rec = get_record(rid)
+    except Exception:  # kan journalen ikke læses, antager vi forpligtelsen består
+        return True
+    if not rec:
+        return False
+    if str(rec.get("status") or "") not in {"recovering", "running"}:
+        return False
+    return not _genoptagelse_opbrugt(rec)
+
+
+def _runnet_er_afsluttet(run_id: str) -> bool:
+    """Er runnet faktisk afsluttet — ikke bare uden en aktiv stream?
+
+    Tre tilstande skelnes, fordi de kræver hver sin handling:
+
+    * **Afsluttet run** (``completed``/``failed``/``cancelled``/``interrupted``):
+      terminalt udfald gemt, intet at genoptage → en ny besked skal have sit EGET
+      run.
+    * **Aktiv recovery-forpligtelse** (``recovering`` med levende post i
+      ``in_flight_runs``): arbejdet er IKKE færdigt — genoptagelsen venter. En ny
+      besked må ikke lukke loggen; den skal leveres til det eksisterende arbejde.
+    * **Afsluttet stream uden forpligtelse** (``recovering`` hvor journalen er
+      væk, opgivet eller budgettet brugt op): reelt afsluttet → frisk run.
+
+    Returnerer ``False`` når rækken ikke kan læses: en læsefejl må ikke give et
+    konkurrerende run.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return False
+    try:
+        from core.runtime.db import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT status FROM visible_runs WHERE run_id = ?", (rid,)
+            ).fetchone()
+    except Exception:  # kan vi ikke se rækken, antager vi den lever (uændret adfærd)
+        return False
+    if not row:
+        return False
+    status = str(row[0] or "").strip().lower()
+    if status in _AFSLUTTEDE_RUN_STATUS:
+        return True
+    if status == "recovering":
+        return not _har_aktiv_recovery_forpligtelse(rid)
+    return False
+
+
 def start_or_attach_user_run(
     *,
     message: str,
@@ -655,18 +730,34 @@ def start_or_attach_user_run(
                 add_steer(str(active["id"]), message)
                 if str(active.get("tier") or "") == "orchestrated":
                     nudge_enabled = False
-        except Exception:
+        except Exception:  # research-store er en berigelse: fejl maa ikke vaelte turen
             pass
     # En AEGTE brugerbesked nulstiller kaeden og markerer at han er paa
     # tasterne. Fortsaettelser gaar uden om denne funktion (de kalder
     # start_user_run_detached direkte), saa de taeller ikke med her.
+    # Fejler markeringen, staar kaeden u-nulstillet og en fortsaettelse kan fyre
+    # oven paa brugerens nye besked — derfor logges fejlen, den sluges ikke.
     try:
         from core.services.auto_continuation import noter_brugerbesked
         noter_brugerbesked(sid)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logger.warning("detached-run: kunne ikke notere brugerbesked for %s: %s",
+                       sid[:24], _exc)
     # ATOMISK claim (rod-fix mod rapid-resend-race): find-eller-opret under laas.
     claimed, is_new = rel.claim_or_create(sid)
+    if not is_new and _runnet_er_afsluttet(claimed):
+        # Run-loggen stod stadig aaben for et run der ER afsluttet (terminalt
+        # udfald gemt, eller `recovering` uden aktiv genoptagelses-forpligtelse).
+        # En ny besked maa ikke steer'es ind i en doed koe og faa tom leverance:
+        # luk loggen og tag et friskt run. Er forpligtelsen derimod AKTIV, er
+        # `_runnet_er_afsluttet` False, og beskeden leveres til det eksisterende
+        # arbejde — ikke til et konkurrerende run.
+        try:
+            rel.mark_done(claimed)
+        except Exception:
+            logger.warning("kunne ikke lukke afsluttet run %s", claimed[:24],
+                           exc_info=True)
+        claimed, is_new = rel.claim_or_create(sid, exclude={claimed})
     if not is_new:
         # STYR, i stedet for kun at sige det til side (opgave 5). Turen kører
         # stadig, og brugerens nye besked hører til DEN opgave. Kan den ikke
@@ -675,15 +766,32 @@ def start_or_attach_user_run(
         try:
             from core.services.visible_runs import append_visible_run_steer
             leveret = bool(append_visible_run_steer(claimed, (message or "").strip()))
-        except Exception:
+        except Exception:  # steer-stien er best-effort; den durable kø er næste forsøg
             leveret = False
         if not leveret:
             try:
                 from core.services.in_flight_runs import queue_steer
-                queue_steer(claimed, (message or "").strip())
+                leveret = bool(queue_steer(claimed, (message or "").strip()))
             except Exception:
+                leveret = False
                 logger.warning("kunne ikke koe brugerens besked for %s", claimed,
                                exc_info=True)
+        if not leveret:
+            # Hverken steer eller den durable kø tog imod beskeden. Den ligger
+            # allerede persisteret i chat_messages, saa den er ikke tabt — men
+            # vi maa IKKE starte et konkurrerende run for at "redde" den:
+            # single-flight, lease og genoptagelses-forpligtelsen ejer den
+            # beslutning. Log og lad det koerende arbejde tage den.
+            logger.warning(
+                "detached-run: beskeden kunne ikke leveres til %s (steer og "
+                "durable kø afvist) — den ligger i chat_messages; intet "
+                "konkurrerende run startes",
+                claimed[:24],
+            )
+            # `attached=True` lover at beskeden blev accepteret eller kølagt.
+            # Begge veje afviste den, så det løfte kan ikke holdes: returnér
+            # False så klienten ser en ikke-leverance i stedet for tavs succes.
+            return claimed, False
         if nudge_enabled:
             try:
                 from core.services.outbound_nudges import push_nudge
@@ -699,7 +807,7 @@ def start_or_attach_user_run(
                     # claim_or_create returnerede (det kørende run).
                     parent_message_id=claimed,
                 )
-            except Exception:
+            except Exception:  # nudgen er en ekstra kanal; beskeden ligger persisteret
                 pass
         return claimed, True
 

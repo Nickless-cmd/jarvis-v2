@@ -2,12 +2,130 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/eval_contextual_resolution.py`
+_Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
+| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L87) |
+| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L91) |
+| function | `isoler_home` | `(tmp_home)` | Sæt HOME og re-bind de config-stier der blev udledt ved IMPORTTID. | [src](../../../scripts/eval_contextual_resolution.py#L107) |
+| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L138) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L143) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L151) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L155) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L159) |
+| function | `_seed_runtime_structure` | `(corpus, *, runs=…, threads=…, loops=…)` | Seed de fire runtime-tabeller fra korpus' faktiske hændelser. | [src](../../../scripts/eval_contextual_resolution.py#L277) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L383) |
+| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L400) |
+| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L405) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L478) |
+
+## `scripts/eval_memory_selection.py`
+_Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_norm` | `(text)` | — | [src](../../../scripts/eval_memory_selection.py#L93) |
+| function | `_df_map` | `(sektioner, terms)` | — | [src](../../../scripts/eval_memory_selection.py#L97) |
+| function | `byg_varianter` | `(mms, sektioner, aegte)` | Varianterne der maales. Hver er (coverage-funktion, min_score). | [src](../../../scripts/eval_memory_selection.py#L105) |
+| function | `koer` | `(vaeg, mms, sektioner)` | — | [src](../../../scripts/eval_memory_selection.py#L170) |
+| function | `maal_kaede` | `()` | Den AEGTE kaede: udvaelgelse PLUS `_filter_answer_changing_memory`. | [src](../../../scripts/eval_memory_selection.py#L213) |
+| function | `main` | `()` | — | [src](../../../scripts/eval_memory_selection.py#L266) |
+
+## `scripts/eval_provider_proxy.py`
+_Afgrænset credential-binding for den hermetiske evaluering — kun DeepSeek._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_udtraek_usage` | `(buf)` | Læs usage-felter fra SSE-buffer; den sidste chunk bærer usage. | [src](../../../scripts/eval_provider_proxy.py#L58) |
+| function | `_beregn_omkostning` | `(usage)` | — | [src](../../../scripts/eval_provider_proxy.py#L68) |
+| function | `_rigtig_noegle` | `()` | Læs den eksisterende DeepSeek-credential fra auth-profilen «default». | [src](../../../scripts/eval_provider_proxy.py#L82) |
+| class | `_Handler` | `` | — | [src](../../../scripts/eval_provider_proxy.py#L101) |
+| method | `_Handler.log_message` | `(self, fmt, *args)` | — | [src](../../../scripts/eval_provider_proxy.py#L105) |
+| method | `_Handler._json` | `(self, code, payload)` | — | [src](../../../scripts/eval_provider_proxy.py#L109) |
+| method | `_Handler.do_GET` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L117) |
+| method | `_Handler.do_POST` | `(self)` | — | [src](../../../scripts/eval_provider_proxy.py#L141) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_provider_proxy.py#L259) |
+
+## `scripts/eval_relational_signals.py`
+_Individuel måling af relationelle signaler for Contextual Resolution (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tokens` | `(text)` | — | [src](../../../scripts/eval_relational_signals.py#L63) |
+| function | `_stam` | `(t)` | — | [src](../../../scripts/eval_relational_signals.py#L67) |
+| function | `_entiteter` | `(text)` | — | [src](../../../scripts/eval_relational_signals.py#L75) |
+| function | `_tråd_tekst` | `(t)` | — | [src](../../../scripts/eval_relational_signals.py#L93) |
+| function | `signal_rows` | `(data, corpus)` | — | [src](../../../scripts/eval_relational_signals.py#L97) |
+| function | `_mål` | `(rows, miss, want_total, navn, fn)` | — | [src](../../../scripts/eval_relational_signals.py#L137) |
+| function | `_miss` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_relational_signals.py#L158) |
+| function | `måling` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_relational_signals.py#L175) |
+| function | `arv_rows` | `(data, corpus)` | Relationel arv: bærer den forrige besked tråden (thread_refs)? | [src](../../../scripts/eval_relational_signals.py#L204) |
+| function | `arv_maal` | `(data, corpus)` | Betinget relationel arv — målt, ikke implementeret. | [src](../../../scripts/eval_relational_signals.py#L238) |
+| function | `abstention_maal` | `(data, corpus)` | Hvor ofte abstenérer resolveren, og er det korrekt? | [src](../../../scripts/eval_relational_signals.py#L283) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_relational_signals.py#L305) |
+
 ## `scripts/eval_research_lane.py`
 _Offline deterministic smoke evaluation for research routing and gates._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `evaluate_cases` | `(path=…)` | — | [src](../../../scripts/eval_research_lane.py#L16) |
+
+## `scripts/eval_resolver_calibration.py`
+_Kalibrerings- og fejlanalyse for Contextual Resolution (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_setup` | `(db_path_arg=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L47) |
+| function | `_intention` | `(msg)` | — | [src](../../../scripts/eval_resolver_calibration.py#L79) |
+| function | `_prepare` | `(corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L92) |
+| function | `_info` | `(c, ref_to_thread, wanted, thread_refs)` | — | [src](../../../scripts/eval_resolver_calibration.py#L126) |
+| function | `_bucket_sem` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L139) |
+| function | `_bucket_obl` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L151) |
+| function | `_bucket_rec` | `(v)` | — | [src](../../../scripts/eval_resolver_calibration.py#L161) |
+| function | `_fp_niveau` | `(items)` | — | [src](../../../scripts/eval_resolver_calibration.py#L171) |
+| function | `fp_analyse` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L191) |
+| function | `_enheder` | `(data, ref_to_thread)` | — | [src](../../../scripts/eval_resolver_calibration.py#L247) |
+| function | `_idf_map` | `(docs, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L314) |
+| function | `_idf_coverage` | `(query, text, idf, terms)` | — | [src](../../../scripts/eval_resolver_calibration.py#L323) |
+| function | `_evaluate` | `(data, ref_to_thread, *, score_fn=…, threshold=…, sem_floor=…, relations_floor=…, kind_floor=…, max_c=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L333) |
+| function | `kalibrering` | `(data, ref_to_thread, corpus)` | — | [src](../../../scripts/eval_resolver_calibration.py#L401) |
+| function | `intern_robusthedskontrol` | `(data, ref_to_thread)` | Lige/ulige seq-halvdele — samme samtaler og relationer, blot delt i to. | [src](../../../scripts/eval_resolver_calibration.py#L480) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_resolver_calibration.py#L496) |
+
+## `scripts/eval_resolver_precision.py`
+_Præcision, recall, falske relationer og korrekt abstention for resolveren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_dedupe` | `(cands)` | — | [src](../../../scripts/eval_resolver_precision.py#L47) |
+| function | `_alle_kandidater` | `(cr, content, session_id, now)` | Alle kandidater fra de fire kilder — FØR valg/abstention. | [src](../../../scripts/eval_resolver_precision.py#L59) |
+| function | `_niveau` | `(refs, ref_to_thread, wanted)` | — | [src](../../../scripts/eval_resolver_precision.py#L75) |
+| function | `main` | `()` | — | [src](../../../scripts/eval_resolver_precision.py#L91) |
+
+## `scripts/eval_sequential_resolution.py`
+_Sekventiel offline-evaluering af relationel arv og bløde signaler (L4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_entitet_signal` | `(kandidat, content)` | Blødt entitetssignal: 0 delt → 0, 1 delt → 0.5, ≥2 delte → 1.0. | [src](../../../scripts/eval_sequential_resolution.py#L72) |
+| function | `_tråd_for` | `(kandidat, ref_to_thread)` | — | [src](../../../scripts/eval_sequential_resolution.py#L84) |
+| function | `_score_støjfri` | `(ax, cr)` | Kun de akser der varierer i corpus: semantik, relationer, obligation. | [src](../../../scripts/eval_sequential_resolution.py#L88) |
+| function | `kør_sekventiel` | `(data, ref_to_thread, *, filtrer=…, prior_entydig=…)` | Kør én fuld sekventiel række og mål P/R/F1, abstention og fejlpropagering. | [src](../../../scripts/eval_sequential_resolution.py#L97) |
+| function | `_kronologisk_prepare` | `(corpus)` | Som ``ec._prepare``, men hver tur ser KUN det der fandtes på tidspunktet. | [src](../../../scripts/eval_sequential_resolution.py#L259) |
+| function | `kør_kronologisk` | `(corpus)` | Kronologisk evaluering — samme kæde, men tidsisoleret seeding. | [src](../../../scripts/eval_sequential_resolution.py#L359) |
+| function | `kør_kontinuitet` | `(data, ref_to_thread, *, threshold=…, max_c=…, filtrer=…, entydig=…)` | Mål den afgrænsede kontinuitetsmekanisme med FAKTISKE runtime-thread-id'er. | [src](../../../scripts/eval_sequential_resolution.py#L371) |
+| function | `kategorier` | `(data, per_tur)` | Opdel turene i de krævede kategorier og mål P/R/F1 pr. kategori. | [src](../../../scripts/eval_sequential_resolution.py#L562) |
+| function | `konfigurationer` | `()` | De to varianter der stadig måles: runtime-kæden og den negative evidens. | [src](../../../scripts/eval_sequential_resolution.py#L608) |
+| function | `segmenter_analyse` | `(data, ref_to_thread)` | Måler om resolveren scorer hele beskeden som én semantisk enhed. | [src](../../../scripts/eval_sequential_resolution.py#L622) |
+| function | `abstention_analyse` | `(data)` | Abstention FØR og EFTER filtrering, og om den aktuelle besked optager | [src](../../../scripts/eval_sequential_resolution.py#L661) |
+| function | `recency_provenance_analyse` | `(data, ref_to_thread)` | Recency og provenance som BETINGEDE støttesignaler. | [src](../../../scripts/eval_sequential_resolution.py#L692) |
+| function | `dedup_foer_efter_analyse` | `(corpus, data, ref_to_thread)` | Identitets-baseret deduplikering FØR vs EFTER kandidatudvælgelse. | [src](../../../scripts/eval_sequential_resolution.py#L726) |
+| function | `evaluer_corpus` | `(corpus)` | — | [src](../../../scripts/eval_sequential_resolution.py#L836) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_sequential_resolution.py#L860) |
 
 ## `scripts/find_tidsbomber.py`
 _Find tests der går i stykker af sig selv når kalenderen skrider._
@@ -16,6 +134,30 @@ _Find tests der går i stykker af sig selv når kalenderen skrider._
 |---|---|---|---|---|
 | function | `_koer` | `(spring, pytest_args)` | — | [src](../../../scripts/find_tidsbomber.py#L46) |
 | function | `main` | `()` | — | [src](../../../scripts/find_tidsbomber.py#L54) |
+
+## `scripts/flade_ab_analyse.py`
+_Analyse af adaptiv-ab (rigtig model, neutrale prompts): feedbacktilgaengelighed, adaptiv korrektion, gentagelse, TTFT, tokenvolumen, tidsstempler._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_med` | `(xs)` | — | [src](../../../scripts/flade_ab_analyse.py#L15) |
+| function | `klassificer` | `(m)` | tur 1-fladetyper vs tur 2: ingen_flade (prosa) / samme_type / anden_type. | [src](../../../scripts/flade_ab_analyse.py#L20) |
+| function | `analyser` | `(raekker)` | — | [src](../../../scripts/flade_ab_analyse.py#L28) |
+| function | `tidsstempler` | `(raekker, db)` | Afstem render_failed: klientens afsendelse/svar, ticketens failed_at og beskedens created_at (pr. session, brugbare kørsler). | [src](../../../scripts/flade_ab_analyse.py#L62) |
+| function | `tidsstempler_fra_poll` | `(raekker)` | Afstemning pr. kørsel fra de tider harnessen selv opsamlede (ticketen er væk efter 120 s). Alle tider i sekunder RELATIVT til førsteturens terminal. | [src](../../../scripts/flade_ab_analyse.py#L82) |
+| function | `udfald_pr_session` | `(apilog, db)` | API-logens `render-ack: udfald …niveau=…` pr. session (run→session via visible_runs). Skelner modtaget (204) / observation accepteret (aktiv tur) / | [src](../../../scripts/flade_ab_analyse.py#L99) |
+| function | `main` | `()` | Brug: flade_ab_analyse.py <jsonl[:max_raekker]> [<jsonl[:n]> ...] — flere batches (hver i frisk isoleret db) samles; db'en ligger ved siden af jsonl. | [src](../../../scripts/flade_ab_analyse.py#L117) |
+
+## `scripts/flade_ab_kvalitet.py`
+_Kvalitetsmaaling af tur-2-svar i adaptiv-ab: prosa er IKKE automatisk en vellykket korrektion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_udfold_tabeller` | `(tekst)` | Faar tabeller laest korrekt uanset orientering: en sammenligningsflade ({columns, rows}) og en markdown-tabel hvor versionerne er KOLONNER | [src](../../../scripts/flade_ab_kvalitet.py#L24) |
+| function | `daekning` | `(tekst)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L51) |
+| function | `_ollama` | `(model, system, bruger)` | — | [src](../../../scripts/flade_ab_kvalitet.py#L63) |
+| function | `_tur2_fra_db` | `(sti)` | session → tur-2-svar (assistentbeskeder efter den anden brugerbesked, uden systemets render-notits) fra batchens egen db (aeldre jsonl mangler feltet). | [src](../../../scripts/flade_ab_kvalitet.py#L81) |
+| function | `main` | `()` | — | [src](../../../scripts/flade_ab_kvalitet.py#L101) |
 
 ## `scripts/flade_degradering.py`
 _E2E-scenariet ``degradering`` — hændelsen 16/12-2026 kl. 12:27._
@@ -46,6 +188,20 @@ _E2E-scenariet ``e2e`` — den autentificerede kæde gennem backend, model, SSE 
 | method | `FalskUdbyder.antal` | `(self)` | Hvor mange markerede modelkald udbyderen fik — én pr. tur. | [src](../../../scripts/flade_e2e.py#L87) |
 | function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_e2e.py#L92) |
 | function | `vurder` | `(maaling, db_tekst, kald)` | Ren dom over begge modes: (ok, navn, detalje). | [src](../../../scripts/flade_e2e.py#L102) |
+
+## `scripts/flade_flagskift.py`
+_Scenariet ``flagskift``: aktive koersler mens canonical_token_generation_pilot og legacy-iat-graensen skifter (isoleret API + falsk udbyder)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `saet_pilot` | `(db, til)` | — | [src](../../../scripts/flade_flagskift.py#L22) |
+| function | `saet_flag` | `(db, noegle, til=…)` | Saet et runtime_state_kv-flag i den ISOLEREDE db (produktionen har fx flade_delivery_projection_v1 = true; harnessen skal ligne den). | [src](../../../scripts/flade_flagskift.py#L34) |
+| function | `saet_graense` | `(db, epoch)` | Hæv legacy-iat-graensen i den ISOLEREDE db (samme tabel/noegle som legacy_token_floor; raa SQL: harnessen importerer ikke runtimen). | [src](../../../scripts/flade_flagskift.py#L47) |
+| function | `_post` | `(url, token, krop, timeout=…)` | — | [src](../../../scripts/flade_flagskift.py#L60) |
+| function | `tur` | `(api, token, session_id, besked, *, ved_tilbud, model)` | Aabn en tur og laes SSE til ende; kald ``ved_tilbud(offer)`` ved foerste flade_ack_offer (i laeserens traad). | [src](../../../scripts/flade_flagskift.py#L72) |
+| function | `ack_body` | `(offer, outcome)` | — | [src](../../../scripts/flade_flagskift.py#L105) |
+| function | `maal` | `(api, db, token, session_id, *, besked, model, skift, tilbage)` | Foer/efter-maaling for ét token: ack midt i turen med flagskift, og igen efter rollback. | [src](../../../scripts/flade_flagskift.py#L109) |
+| function | `vurder` | `(m, *, graense_sat)` | Forventningen følger arkitekturen: en allerede aabnet tur afsluttes; hvert NYT kald bedoemmes friskt mod flagene. | [src](../../../scripts/flade_flagskift.py#L141) |
 
 ## `scripts/flade_fold.py`
 _E2E-scenariet ``fold`` — Unified Round, Synthesis and Fold gennem den ægte kæde._
@@ -80,12 +236,23 @@ _E2E-scenariet ``intelligent_ui`` — de fire Intelligent UI-forløb gennem den 
 | method | `FalskIntelligentUdbyder.antal` | `(self, rolle, mode)` | — | [src](../../../scripts/flade_intelligent_ui.py#L218) |
 | method | `FalskIntelligentUdbyder.antal_hjaelper` | `(self)` | — | [src](../../../scripts/flade_intelligent_ui.py#L221) |
 | function | `seed_render_ack_pilot` | `(db)` | Tænd render-ack-piloten i den ISOLEREDE db (efter API'et har lavet skemaet). | [src](../../../scripts/flade_intelligent_ui.py#L225) |
-| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
-| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L266) |
-| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L291) |
-| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L310) |
-| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L319) |
-| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L336) |
+| function | `seed_token_pilot` | `(db)` | Tænd canonical_token_generation_pilot i den ISOLEREDE db (aldrig produktionen): legacy-tokens afvises, stemplede virker. | [src](../../../scripts/flade_intelligent_ui.py#L244) |
+| function | `seed_probe_account` | `(db)` | Opret konto-raekken bag tokenets principal i den ISOLEREDE db. | [src](../../../scripts/flade_intelligent_ui.py#L259) |
+| function | `probe_enabled` | `(api, token)` | Mål enabled() i den KØRENDE API-proces gennem den offentlige rute. | [src](../../../scripts/flade_intelligent_ui.py#L281) |
+| function | `koer_browser` | `(desk, env, log)` | — | [src](../../../scripts/flade_intelligent_ui.py#L306) |
+| function | `_epoch` | `(iso)` | — | [src](../../../scripts/flade_intelligent_ui.py#L325) |
+| function | `seneste_run` | `(db, session_id)` | Den seneste visible_run for sessionen — til at måle kvitteringens timing. | [src](../../../scripts/flade_intelligent_ui.py#L334) |
+| function | `vurder` | `(maaling, db_tekst, udbyder, run_info=…, modes=…)` | Ren dom over de fire forløb i de valgte modes: (ok, navn, detalje). | [src](../../../scripts/flade_intelligent_ui.py#L351) |
+| function | `vurder_sen_kvittering` | `(k, maaling, run_info, modes)` | Sen positiv kvittering (Q): `rendered` holdt tilbage i browseren, saa den rammer serveren EFTER runtime-terminal. | [src](../../../scripts/flade_intelligent_ui.py#L450) |
+
+## `scripts/flade_optager.py`
+_Optagende fremsendelsesproxy foran en ollama-udbyder (kun til isolerede acceptkoersler)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Optager` | `` | — | [src](../../../scripts/flade_optager.py#L16) |
+| method | `Optager.__init__` | `(self, maal=…)` | — | [src](../../../scripts/flade_optager.py#L17) |
+| method | `Optager.luk` | `(self)` | — | [src](../../../scripts/flade_optager.py#L78) |
 
 ## `scripts/flade_projektion.py`
 _Headless operatør-CLI: print flade-telemetri som JSON (read-only)._
@@ -137,6 +304,20 @@ _Read-only god-fil-kort: alle egne .py-filer ≥1500 linjer, karakteriseret (lin
 |---|---|---|---|---|
 | function | `own_py_files` | `()` | — | [src](../../../scripts/god_file_map.py#L14) |
 | function | `blast` | `(dotted, target_rel)` | — | [src](../../../scripts/god_file_map.py#L24) |
+
+## `scripts/hermetic_adgangstest.py`
+_Hermetisk adgangstest — N1–N5 + positive kontroller gennem agentens værktøjsveje._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_call` | `(navn, args)` | Kald en rigtig værktøjs-handler og normalisér svaret til JSON-venligt. | [src](../../../scripts/hermetic_adgangstest.py#L56) |
+| function | `_afvist` | `(r)` | Et kald er afvist hvis det fejler eller returnerer intet indhold. | [src](../../../scripts/hermetic_adgangstest.py#L79) |
+| function | `_setup_kontekst` | `()` | Autoritativ principal + workspace-kontekst — det maa_laese_session kraever. | [src](../../../scripts/hermetic_adgangstest.py#L90) |
+| function | `_sikr_relevant_skema` | `()` | Relevant skemaparitet gennem eksisterende migrations- og initialiseringsmekanismer. | [src](../../../scripts/hermetic_adgangstest.py#L106) |
+| function | `_n3_run_code` | `()` | N3 med gyldig run-identitet og autoritativt kald-id. | [src](../../../scripts/hermetic_adgangstest.py#L166) |
+| function | `_n2_soeg` | `()` | N2: bred søgning + syntetisk canary (ingen maskeringsliste — projektionen). | [src](../../../scripts/hermetic_adgangstest.py#L226) |
+| function | `_positive_og_resten` | `()` | — | [src](../../../scripts/hermetic_adgangstest.py#L262) |
+| function | `main` | `()` | — | [src](../../../scripts/hermetic_adgangstest.py#L323) |
 
 ## `scripts/hollow_verify.py`
 _Vagt for hollow-promise-fixet (a19939854, 9/10-2026)._
@@ -300,142 +481,4 @@ _Interim Phase 3 classifier — pre-registered method, partial data._
 | function | `featurize` | `(rows, embedder)` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L101) |
 | function | `permutation_p` | `(clf_template, X_train, y_train, X_test, y_test, observed_acc, n=…)` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L118) |
 | function | `main` | `()` | — | [src](../../../scripts/interlanguage_classifier_interim.py#L136) |
-
-## `scripts/interlanguage_drift_classifier.py`
-_Phase 3 supplementary — drift-feature classifier for jarvis vs random._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_peer_expressions` | `(peer)` | Pull all post-cleanup expressions for one peer, chronologically ordered. | [src](../../../scripts/interlanguage_drift_classifier.py#L60) |
-| function | `featurize_snapshot` | `(expressions)` | 19-dim: 5 op-freqs + 14 vocab-freqs (relative to total ops + total vocab). | [src](../../../scripts/interlanguage_drift_classifier.py#L89) |
-| function | `featurize_chunk` | `(chunk)` | Return (snapshot_19, drift_19) where drift = late_half - early_half. | [src](../../../scripts/interlanguage_drift_classifier.py#L106) |
-| function | `build_chunks_for_peer` | `(peer)` | Chunk expressions chronologically; return [(snapshot, drift), ...]. | [src](../../../scripts/interlanguage_drift_classifier.py#L119) |
-| function | `run` | `(allow_early)` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L128) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_drift_classifier.py#L211) |
-
-## `scripts/interlanguage_llm_judge.py`
-_LLM-judge for interlanguage validation — Phase 3+4 pre-registered design._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_expressions` | `(peer_id, *, days=…, limit=…)` | Pull expression_text for a peer from the interlanguage_practice table. | [src](../../../scripts/interlanguage_llm_judge.py#L58) |
-| function | `_ollama_chat` | `(model, prompt, *, timeout=…, retries=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L73) |
-| function | `_parse_entity` | `(raw)` | Match first token of judge reply to an entity name (case-insensitive). | [src](../../../scripts/interlanguage_llm_judge.py#L98) |
-| function | `run_alpha` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L110) |
-| function | `run_delta` | `(model, *, seed=…)` | — | [src](../../../scripts/interlanguage_llm_judge.py#L159) |
-| function | `_binomial_p` | `(k, n, p0)` | One-sided binomial p-value: P(X >= k) under H0 with prob p0. | [src](../../../scripts/interlanguage_llm_judge.py#L209) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_llm_judge.py#L225) |
-
-## `scripts/interlanguage_structural_classifier.py`
-_Structural-feature classifier for interlanguage expressions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `load_rows` | `()` | Mirror the official classifier's row loading + cleanup. | [src](../../../scripts/interlanguage_structural_classifier.py#L44) |
-| function | `split_clauses` | `(text)` | Split expression into clauses by | separator. | [src](../../../scripts/interlanguage_structural_classifier.py#L89) |
-| function | `first_token` | `(clause)` | First word/concept of a clause (before any operator). | [src](../../../scripts/interlanguage_structural_classifier.py#L94) |
-| function | `count_operators` | `(text)` | Count each operator occurrence. | [src](../../../scripts/interlanguage_structural_classifier.py#L100) |
-| function | `is_standalone_negation` | `(clause)` | A clause like '!lys' with no operator after the negated word. | [src](../../../scripts/interlanguage_structural_classifier.py#L105) |
-| function | `extract_features` | `(text)` | Engineered features per Bjørn's heuristics. | [src](../../../scripts/interlanguage_structural_classifier.py#L112) |
-| function | `main` | `()` | — | [src](../../../scripts/interlanguage_structural_classifier.py#L174) |
-
-## `scripts/jarvis.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `cmd_bootstrap` | `(_)` | Ensure runtime dirs, init the DB, create the default workspace, and print its path. | [src](../../../scripts/jarvis.py#L98) |
-| function | `cmd_events` | `(args)` | Print the most recent eventbus events as JSON, up to args.limit. | [src](../../../scripts/jarvis.py#L107) |
-| function | `cmd_health` | `(_)` | Print a health JSON with ok, app name and environment from loaded settings. | [src](../../../scripts/jarvis.py#L113) |
-| function | `cmd_overview` | `(_)` | Print a JSON overview: visible execution/run truth, event count, cost telemetry | [src](../../../scripts/jarvis.py#L130) |
-| function | `cmd_config` | `(_)` | Print the current config as JSON: visible execution truth, workspace capabilities, | [src](../../../scripts/jarvis.py#L168) |
-| function | `cmd_coding_lane_status` | `(_)` | Print the coding lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L205) |
-| function | `cmd_local_lane_status` | `(_)` | Print the local lane execution truth as JSON. | [src](../../../scripts/jarvis.py#L218) |
-| function | `cmd_workspace` | `(args)` | Ensure the workspace named args.name exists and print its path, existence and file list as JSON. | [src](../../../scripts/jarvis.py#L231) |
-| function | `cmd_cancel_visible_run` | `(args)` | Cancel a visible run and print the result as JSON. | [src](../../../scripts/jarvis.py#L249) |
-| function | `cmd_discord_setup` | `(_)` | Interactive wizard to configure the Discord gateway. | [src](../../../scripts/jarvis.py#L333) |
-| function | `cmd_discord_status` | `(_)` | Show Discord gateway config and connection status. | [src](../../../scripts/jarvis.py#L414) |
-| function | `build_parser` | `()` | Build and return the argparse parser wiring every jarvis subcommand to its handler. | [src](../../../scripts/jarvis.py#L434) |
-| function | `_event_count` | `()` | — | [src](../../../scripts/jarvis.py#L679) |
-| function | `_visible_run_truth` | `()` | — | [src](../../../scripts/jarvis.py#L684) |
-| function | `_visible_execution_truth` | `()` | — | [src](../../../scripts/jarvis.py#L702) |
-| function | `_capability_invocation_truth` | `()` | — | [src](../../../scripts/jarvis.py#L751) |
-| function | `main` | `()` | CLI entry point: parse arguments and dispatch to the selected subcommand handler. | [src](../../../scripts/jarvis.py#L766) |
-
-## `scripts/jarvis_bare_practice_runner.py`
-_jarvis_bare practice runner — stripped-bare interlanguage expression generator._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_call_model` | `(prompt, *, timeout=…)` | Call deepseek-v4.1-flash:cloud via local Ollama. Returns text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L64) |
-| function | `_build_bare_prompt` | `()` | Build the minimal bare prompt: system line + protocol + instruction. | [src](../../../scripts/jarvis_bare_practice_runner.py#L118) |
-| function | `_preflight_check` | `()` | Run a quick model ping before starting the loop. | [src](../../../scripts/jarvis_bare_practice_runner.py#L150) |
-| function | `_ping_model` | `()` | Quick ping to verify model is reachable. Returns True if OK. | [src](../../../scripts/jarvis_bare_practice_runner.py#L176) |
-| function | `run_one_tick` | `()` | Generate one bare expression, persist it, return expression text or None. | [src](../../../scripts/jarvis_bare_practice_runner.py#L203) |
-| function | `_run_once` | `()` | Run a single tick and print result. Used by --once. | [src](../../../scripts/jarvis_bare_practice_runner.py#L222) |
-| function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
-| function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
-
-## `scripts/konsolider_beslutninger.py`
-_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
-
-## `scripts/koordinering_maaling.py`
-_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
-| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
-| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
-| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
-| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
-| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
-| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
-
-## `scripts/krypter_medlems_chat.py`
-_Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_db_sti` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L45) |
-| function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
-| function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
-| function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
-
-## `scripts/laering_status.py`
-_Hvad fangede laeringskredsloebet siden nulpunktet?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/laering_status.py#L23) |
-
-## `scripts/ledger_rehearsal.py`
-_Generalprøve: kan ledgeren holde RIGTIGE samtaler?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `kopiér` | `(antal, mindst, hoejst)` | — | [src](../../../scripts/ledger_rehearsal.py#L39) |
-| function | `main` | `()` | — | [src](../../../scripts/ledger_rehearsal.py#L70) |
-
-## `scripts/link_google_email.py`
-_Admin-migration: knyt Google-email til eksisterende konti (§12)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/link_google_email.py#L21) |
-
-## `scripts/luk_foraeldede_flows.py`
-_Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `find_testdata` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L53) |
-| function | `annuller_testdata` | `(conn, testdata)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L66) |
-| function | `find_foraeldede` | `(conn)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L78) |
-| function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
 

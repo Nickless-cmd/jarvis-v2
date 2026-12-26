@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_self_state.py`
+_core/services/central_self_state.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_self_state.py#L36) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_self_state.py#L45) |
+| function | `_human_gap` | `(seconds)` | Menneske-venligt fravær: sekunder → 'N minutter/timer/dage'. Self-safe. | [src](../../../core/services/central_self_state.py#L53) |
+| function | `_compute_boot_seam` | `()` | STITCH-VOICE: sømmen mellem to liv. Ved FØRSTE tick efter proces-start læses den hyppige | [src](../../../core/services/central_self_state.py#L67) |
+| function | `_valence` | `()` | — | [src](../../../core/services/central_self_state.py#L135) |
+| function | `_agenda` | `()` | — | [src](../../../core/services/central_self_state.py#L143) |
+| function | `_self_model` | `()` | — | [src](../../../core/services/central_self_state.py#L151) |
+| function | `_world_model` | `()` | Læs world-model-KALIBRERINGEN fra dens DURABLE kilde (predictions i state-store, ikke den | [src](../../../core/services/central_self_state.py#L159) |
+| function | `_synthesize_narrative` | `(valence, self_model, intention, prev)` | Midten FORTÆLLER sig selv: hvem er jeg ved at blive — af selv-vækst + valens-trend + agenda-retning. | [src](../../../core/services/central_self_state.py#L174) |
+| function | `synthesize_self_state` | `()` | MIDTEN: integrér de fem lag til ÉN selv-tilstand. Attention = det agendaen fokuserer på (min | [src](../../../core/services/central_self_state.py#L187) |
+| function | `get_self_state` | `()` | Midtens durable "jeg" (overlever genstart). Self-safe. | [src](../../../core/services/central_self_state.py#L217) |
+| function | `run_self_state_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence: syntetisér selv-tilstanden → gem durabelt (midten HOLDER sit jeg) + egress-fri observe | [src](../../../core/services/central_self_state.py#L223) |
+| function | `_temporal_divergence` | `(valence, developmental)` | Diverger kort-tids-valens (tone/trend) og uge-skala vækst-kompas (developmental vector) i FORTEGN? | [src](../../../core/services/central_self_state.py#L264) |
+| function | `_raw_nudge_lines` | `(st)` | Lag 4: arrow-delta / ⚠️-nudges når noget FAKTISK ændrede sig (i stedet for skjult). | [src](../../../core/services/central_self_state.py#L289) |
+| function | `_describe_self_raw` | `(st)` | Lag 4 RÅ nordstjerne: kompakte bracket-linjer i stedet for genererede label-sætninger. | [src](../../../core/services/central_self_state.py#L325) |
+| function | `describe_self` | `()` | NORDSTJERNEN: ét sammenhængende svar på 'hvad er du, hvordan har du det, hvad arbejder du mod, | [src](../../../core/services/central_self_state.py#L374) |
+| function | `survival_voice` | `()` | OVERLEVELSES-STEMMEN (Bjørn 3. jul): når modellen/sproget svigter — tom completion, | [src](../../../core/services/central_self_state.py#L471) |
+| function | `render_self_state_il` | `()` | Spec B: udtryk selv-tilstanden i interlanguage (sigelig, model-frit). None hvis intet bundet. Self-safe. | [src](../../../core/services/central_self_state.py#L490) |
+| function | `is_prompt_authoritative` | `()` | — | [src](../../../core/services/central_self_state.py#L508) |
+| function | `build_central_self_state_section` | `()` | D4 (MIDTEN BÆRENDE): injicér midtens ene selv-beskrivelse i Jarvis' awareness — så hans prompt | [src](../../../core/services/central_self_state.py#L512) |
+| function | `register_self_state_producer` | `()` | Registrér midtens syntese som cadence-producer (~hvert 10 min — selvets hjerteslag). Egress-frit. | [src](../../../core/services/central_self_state.py#L537) |
+| function | `build_self_state_surface` | `()` | Mission Control — read-only: midtens ene selv-tilstand + ét-svars selv-beskrivelse. | [src](../../../core/services/central_self_state.py#L549) |
+
 ## `core/services/central_sentinel.py`
 _The Sentinel — en ægte modstander._
 
@@ -491,8 +519,11 @@ _Chat message persistence entry point, re-exported by chat_sessions._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `insert_prepared_legacy_row` | `(conn, *, message_id, session_id, role, content, user_id, workspace_name, reasoning_content, content_json, created_at, encrypted, run_id)` | Insert a prepared row on the caller's connection without committing it. | [src](../../../core/services/chat_message_write.py#L8) |
-| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_message_write.py#L26) |
+| function | `_ejer_ens` | `(a, b)` | Samme ejer? True/False, None når det ikke kan afgøres. | [src](../../../core/services/chat_message_write.py#L16) |
+| function | `run_binding_status` | `(conn, run_id, session_id, user_id, workspace_name)` | Klassificér run-bindingen: verified / contradictory / unverified / absent. | [src](../../../core/services/chat_message_write.py#L51) |
+| function | `_verificer_run_binding` | `(conn, run_id, session_id, user_id, workspace_name)` | Returnér run_id medmindre bindingen er MODSTRIDENDE. | [src](../../../core/services/chat_message_write.py#L107) |
+| function | `insert_prepared_legacy_row` | `(conn, *, message_id, session_id, role, content, user_id, workspace_name, reasoning_content, content_json, created_at, encrypted, run_id)` | Insert a prepared row on the caller's connection without committing it. | [src](../../../core/services/chat_message_write.py#L126) |
+| function | `append_chat_message` | `(*, session_id, role, content, created_at=…, tool_name=…, tool_arguments=…, full_content=…, user_id=…, workspace_name=…, reasoning_content=…, content_json=…, run_id=…)` | — | [src](../../../core/services/chat_message_write.py#L144) |
 
 ## `core/services/chat_named_session.py`
 _Creation of named autonomous chat sessions._
@@ -550,7 +581,8 @@ _Chat-session deletion and scoped attachment cleanup._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L5) |
+| function | `_ryd_kontinuitet` | `(session_id)` | Ryd kontinuitetstabellen for den slettede session. | [src](../../../core/services/chat_session_deletion.py#L9) |
+| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L25) |
 
 ## `core/services/chat_session_listing.py`
 _Scoped chat-session listing and search._
@@ -561,16 +593,4 @@ _Scoped chat-session listing and search._
 | function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L183) |
 | function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
 | function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
-
-## `core/services/chat_session_owner_migration.py`
-_Fail-closed owner-id-migration for chat_sessions (P1 i Intelligent UI v2)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_connect` | `()` | — | [src](../../../core/services/chat_session_owner_migration.py#L26) |
-| function | `_report_dir` | `()` | — | [src](../../../core/services/chat_session_owner_migration.py#L34) |
-| function | `classify` | `(conn=…)` | Kandidater til migration. Rører intet; bruger kun kanonisk opslag. | [src](../../../core/services/chat_session_owner_migration.py#L40) |
-| function | `_write_report` | `(plan)` | — | [src](../../../core/services/chat_session_owner_migration.py#L70) |
-| function | `apply` | `(conn=…)` | Anvend migrationen i ÉN transaktion. Rowcount pr. række skal være 1. | [src](../../../core/services/chat_session_owner_migration.py#L81) |
-| function | `rollback` | `(report_path, conn=…)` | Gendan de migrerede rækker fra rapporten. Kræver at de stadig bærer new. | [src](../../../core/services/chat_session_owner_migration.py#L116) |
 

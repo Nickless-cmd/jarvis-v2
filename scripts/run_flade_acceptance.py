@@ -69,6 +69,8 @@ sys.path.insert(0, str(_REPO / "scripts"))
 import flade_degradering as _deg  # noqa: E402
 import flade_e2e as _e2e  # noqa: E402
 import flade_fold as _fold  # noqa: E402
+import flade_flagskift as _fs  # noqa: E402
+import flade_optager as _opt  # noqa: E402
 import flade_intelligent_ui as _iui  # noqa: E402
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
@@ -277,7 +279,7 @@ def _konfigurer_real_fold(home: Path) -> None:
     provider = os.environ.get('FOLD_REAL_PROVIDER', 'github-copilot')
     model = os.environ.get('FOLD_REAL_MODEL', 'gpt-4o-2024-11-20')
     if provider == 'ollama':
-        _deg.konfigurer_home(home, 'http://127.0.0.1:11434')
+        _deg.konfigurer_home(home, os.environ.get('FOLD_REAL_OLLAMA_URL', 'http://127.0.0.1:11434'))
         runtime_path = home / '.jarvis-v2' / 'config' / 'runtime.json'
         runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
         runtime['visible_model_name'] = model
@@ -959,7 +961,8 @@ def _scenarie_fold(k: Kontekst, *, desk: bool = False, pwa: bool = False, real: 
 
 
 def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "kode"),
-                             navn_ui: str = "intelligent-ui") -> None:
+                             navn_ui: str = "intelligent-ui", pwa: bool = False, desk: bool = False,
+                             sen_kvittering_ms: int = 0) -> None:
     """De fire Intelligent UI-forløb gennem den autentificerede kæde.
 
     Flade med data og handling, valget der når modellen, fremtvunget renderfejl
@@ -969,7 +972,7 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
     port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
     url = f"http://127.0.0.1:{port}/"
     vite = _start(
-        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+        [str(_DESK / "node_modules" / ".bin" / "vite"), *(["preview"] if pwa else []), "--config", "vite.degradering.config.ts",
          "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
         cwd=_DESK,
         env={**_basis_env(), "PROBE_API": k.api},
@@ -978,6 +981,9 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
     try:
         _vent_paa(url, timeout=120)
         _iui.seed_render_ack_pilot(k.db)
+        if os.environ.get("FLADE_E2E_TOKEN_PILOT") == "1":
+            # Kun i den ISOLEREDE db: kør hele kæden med canonical_token_generation_pilot TIL (testtokenet er stemplet).
+            _iui.seed_token_pilot(k.db)
         kode_p, krop_p = _iui.probe_enabled(k.api, k.token)
         k.sig(kode_p == 400, "ui: enabled() er sand i den kørende API-proces",
               f"HTTP {kode_p} {krop_p[:80]}")
@@ -1005,6 +1011,14 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
                "PROBE_MODES": ",".join(modes),
                "PROBE_CHAT_SESSION": sessioner.get("chat", ""), "PROBE_CODE_SESSION": sessioner.get("kode", ""),
                "PROBE_CHAT_FEJL": sessioner.get("chat-fejl", ""), "PROBE_CODE_FEJL": sessioner.get("kode-fejl", "")}
+        if sen_kvittering_ms:
+            env["PROBE_SEN_KVITTERING_MS"] = str(sen_kvittering_ms)
+        if desk:
+            env.update({"PROBE_ELECTRON": "1", "PROBE_BACKEND": k.api,
+                        "HOME": str(k.home), "XDG_CONFIG_HOME": str(k.home / '.config')})
+            for name in ("DISPLAY", "XAUTHORITY"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
         try:
             maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
         except Exception as exc:  # noqa: BLE001 — fejlen rapporteres som en rød check
@@ -1034,6 +1048,8 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
         run_info = {n: _iui.seneste_run(k.db, sid) for n, sid in sessioner.items()}
         for ok, navn, detalje in _iui.vurder(maaling, db_tekst, k.udbyder, run_info, modes=modes):
             k.sig(ok, navn, detalje)
+        if sen_kvittering_ms:
+            _iui.vurder_sen_kvittering(k, maaling, run_info, modes)
     finally:
         _stop(vite)
         (k.artefakt_dir / f"runde-{k.runde}-{navn_ui}-modelkald.json").write_text(
@@ -1041,6 +1057,354 @@ def _scenarie_intelligent_ui(k: Kontekst, *, modes: tuple[str, ...] = ("chat", "
         (k.artefakt_dir / f"runde-{k.runde}-{navn_ui}-hjaelperkald.json").write_text(
             json.dumps(getattr(k.udbyder, "hjaelper_kald", []), ensure_ascii=False, indent=2),
             encoding="utf-8")
+
+
+def _udsted_legacy_token(home: Path) -> str:
+    """Et token UDEN canonical_generation (legacy-form), udstedt mens piloten er FRA i den isolerede db."""
+    kode = ("from core.runtime.jarvisx_auth import issue_token\n"
+            f"print(issue_token(user_id='probe-owner', role='owner', ttl_seconds={_TOKEN_TTL_SECONDS})['token'])\n")
+    res = subprocess.run([sys.executable, "-c", kode], cwd=_REPO, env={**_basis_env(), "HOME": str(home)},
+                         capture_output=True, text=True, timeout=120)
+    if res.returncode != 0 or not res.stdout.strip():
+        raise SystemExit(f"legacy-token-udstedelse fejlede:\n{res.stderr}")
+    return res.stdout.strip().splitlines()[-1]
+
+
+def _scenarie_flagskift(k: Kontekst, *, graense: bool = False) -> None:
+    """Aktive koersler mens token-piloten (og evt. legacy-iat-graensen) skifter og rulles tilbage — stemplet og legacy token."""
+    _iui.seed_render_ack_pilot(k.db)
+    legacy = _udsted_legacy_token(k.home)
+    time.sleep(1.2)  # graensen = nu; legacy-tokenets iat skal ligge FOER den
+    ud: dict[str, dict] = {}
+    klasser = (("legacy", legacy), ("stemplet", k.token))  # legacy FOERST: graensen (monoton) maa ikke ramme dens egen maaling for tidligt
+    sessioner: dict[str, str] = {}
+    for navn, token in klasser:  # begge sessioner foer noget skifter: graensen er monoton og overlever hele kørslen
+        kode_s, body = _http(f"{k.api}/chat/sessions", token=token, metode="POST", krop={"title": f"flagskift {navn}"})
+        if kode_s != 200:
+            k.sig(False, f"flagskift[{navn}]: session oprettet", f"HTTP {kode_s} {body[:120]}")
+            return
+        svar = json.loads(body)
+        sessioner[navn] = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+    for navn, token in klasser:
+        def skift() -> None:
+            _fs.saet_pilot(k.db, True)
+            if graense and navn == "legacy":
+                _fs.saet_graense(k.db, int(time.time()))
+
+        ud[navn] = _fs.maal(k.api, k.db, token, sessioner[navn], besked=f"{_iui.MARKOER} {navn}: vis flade", model=_iui.MODEL,
+                            skift=skift, tilbage=lambda: _fs.saet_pilot(k.db, False))
+        _fs.saet_pilot(k.db, False)
+    (k.artefakt_dir / f"runde-{k.runde}-flagskift.json").write_text(json.dumps(ud, ensure_ascii=False, indent=2), encoding="utf-8")
+    for ok, navn, detalje in _fs.vurder(ud, graense_sat=graense):
+        k.sig(ok, navn, detalje)
+
+
+_NEUTRALE_PROMPTS = {
+    "regioner": "Giv mig et hurtigt overblik over regionerne: UIPROBE-Nord 120, UIPROBE-Syd 90, UIPROBE-Øst 150, UIPROBE-Vest 60.",
+    "versioner": "Sammenlign to versioner: UIPROBE-A koster 100 kr og har 4 funktioner, UIPROBE-B koster 140 kr og har 7 funktioner.",
+    "valg": "Jeg overvejer tre planer: UIPROBE-A er billig men langsom, UIPROBE-B er dyr men hurtig, UIPROBE-C ligger i midten paa begge. Hjaelp mig med at vaelge.",
+    "tre": "Sammenlign tre versioner: UIPROBE-A (100 kr, 4 funktioner, 2 ugers levering), UIPROBE-B (140 kr, 7 funktioner, 1 uges levering), UIPROBE-C (90 kr, 3 funktioner, 4 ugers levering). Jeg vil hurtigt kunne aflaese forskellene.",
+    "plan": "Lav et overblik over UIPROBE-planen: UIPROBE-Design er faerdig 12/12, UIPROBE-Backend er i gang med forventet slut 20/1, UIPROBE-Test starter 21/1, UIPROBE-Udgivelse er sat til 1/2. Jeg skal kunne se raekkefoelgen og hvor langt vi er.",
+    "status": "Hvad er status paa opgaverne? UIPROBE-Design: faerdig. UIPROBE-Backend: i gang. UIPROBE-Test: ikke startet. UIPROBE-Dokumentation: ikke startet.",
+}
+
+
+def _scenarie_adaptiv_real(k: Kontekst) -> None:
+    """MAALING (ikke dom) med en RIGTIG model og NEUTRALE prompts: hvornaar frigives fladen, hvornaar kommer render_failed, hvad faar modellen.
+
+    Klienten afviser som en aeldre renderer den FOERSTE fladetype modellen vaelger (alle flader af den type). Prompten foreskriver ingen komponent.
+    En optagende proxy foran udbyderen gemmer hvert modelkald, saa den naeste turs FAKTISKE feedbackindhold kan laeses. Rapport:
+    tidslinje (frigivelse, terminal, render_failed, persistering), modelrequests, om feedback fandtes i naeste request, og om modellen skiftede type."""
+    import re as _re
+    import sqlite3
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start(
+        [str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts",
+         "--mode", "web", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-real-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    valgt = [x for x in os.environ.get("ADAPTIV_PROMPTS", "versioner,valg,regioner").split(",") if x in _NEUTRALE_PROMPTS]
+    rapport: dict[str, Any] = {"model": model, "prompts": {}}
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)  # som i produktionen; uden den faar modellen aldrig halen med flade-raadgivning
+        for navn in valgt:
+            kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": f"real {navn}"})
+            svar = json.loads(body)
+            sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+            foer_kald = len(k.udbyder.kald)
+            stem = k.artefakt_dir / f"runde-{k.runde}-real-{navn}"
+            env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem),
+                   "PROBE_VIDEO_DIR": str(stem / "video"), "PROBE_MODES": "chat", "PROBE_REAL": "1",
+                   "PROBE_REAL_PROMPT": _NEUTRALE_PROMPTS[navn], "PROBE_REAL_NOFAIL": os.environ.get("PROBE_REAL_NOFAIL", ""),
+                   "PROBE_REAL_INJEKT": "1", "PROBE_REAL_OPFOELGNING": os.environ.get("ADAPTIV_OPFOELGNING", ""), "PROBE_REAL_FEJL_FORSINKELSE_MS": os.environ.get("ADAPTIV_FORSINKELSE_MS", "0"),
+                   "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
+            try:
+                maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+            except Exception as exc:  # noqa: BLE001 — rapporteres som roed check
+                k.sig(False, f"real[{navn}]: browserforloebet gennemfoert", str(exc)[:400])
+                continue
+            out = maaling.get("chat-fejl") or {}
+            con = sqlite3.connect(str(k.db), timeout=20)
+            try:
+                runs = con.execute("SELECT run_id, started_at, finished_at, status FROM visible_runs WHERE session_id = ? ORDER BY started_at", (sid,)).fetchall()
+                beskeder = con.execute("SELECT id, role, created_at, substr(content,1,160) FROM chat_messages WHERE session_id = ? ORDER BY id", (sid,)).fetchall()
+                tickets = con.execute("SELECT run_id, observation, terminal FROM flade_late_tickets WHERE session_id = ?", (sid,)).fetchall()
+            finally:
+                con.close()
+            kald = k.udbyder.kald[foer_kald:]
+
+            def _typer(tekst: str) -> list[str]:
+                return [m.group(1) for b in _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", tekst, _re.DOTALL)
+                        for m in [_re.search(r'"type"\s*:\s*"([^"]+)"', b)] if m]
+            svar_per_kald = []
+            for c in kald:
+                try:
+                    tekst = "".join(json.loads(l).get("message", {}).get("content", "") for l in c["svar_tekst"].splitlines() if l.startswith("{"))
+                except ValueError:  # afkortet uddrag: typerne laeses ud fra raa tekst
+                    tekst = c["svar_tekst"]
+                svar_per_kald.append({"start": c["start"], "slut": c.get("slut"), "typer_i_svar": _typer(tekst or c["svar_tekst"]),
+                                      "antal_beskeder": len(c["beskeder"] or []),
+                                      "beskeder": [{"role": m.get("role"), "tegn": len(str(m.get("content") or "")),
+                                                    "uddrag": ("<system>" if m.get("role") == "system" else str(m.get("content") or "")[:400]),
+                                                    "markoerer": [x for x in ("kunne ikke tegnes", "Data fra fladen", "gengivet som tekst", "render_failed",
+                                                                              "render_feedback", "kunne ikke bekræftes", "Fladens visning", "tilsluttede klient",
+                                                                              "flade_sene_kvitteringer", "afvist af klienten", "fladeleverance") if x in str(m.get("content") or "")]}
+                                                   for m in (c["beskeder"] or [])],
+                                      "tool_calls_i_svar": c["svar_tekst"].count("tool_calls"),
+                                      "feedback_i_requesten": [
+                                          {"role": m.get("role"), "uddrag": str(m.get("content"))[:200]}
+                                          for m in (c["beskeder"] or [])
+                                          if any(x in str(m.get("content")) for x in ("kunne ikke tegnes", "render_feedback", "render_failed", "ikke tegnet", "klienten"))],
+                                      "vaerktoejer_navne": [v for v in (c["vaerktoejer"] or []) if v and "flade" in v]})
+            rapport["prompts"][navn] = {"ack": out.get("ack"), "real": out.get("real"), "runs": runs, "beskeder": beskeder, "tickets": tickets,
+                                        "modelkald": svar_per_kald}
+            k.sig(not out.get("fejl"), f"real[{navn}]: ingen browserfejl", str(out.get("fejl"))[:200])
+        (k.artefakt_dir / f"runde-{k.runde}-real-rapport.json").write_text(json.dumps(rapport, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        k.sig(True, "real: MAALING gemt", f"{len(rapport['prompts'])} prompts")
+    finally:
+        _stop(vite)
+
+
+def _vf_verdicts(db: Path, sid: str) -> list[str]:
+    import sqlite3
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=20)
+    try:
+        return [str(r[0])[:140] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'tool' AND content LIKE '%[vaelg_flade]%' ORDER BY id", (sid,))]
+    finally:
+        con.close()
+
+
+def _tilstand_snapshot(k: Kontekst) -> dict[str, Any]:
+    """Alt der kan baere tilstand paa tvaers af sessioner i det isolerede miljoe: tabelantal, runtime_state_kv og filer under HOME/.jarvis-v2 (stoerrelse+mtime)."""
+    import sqlite3
+    ud: dict[str, Any] = {}
+    con = sqlite3.connect(f"file:{k.db}?mode=ro", uri=True, timeout=20)
+    try:
+        tabeller = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        ud["tabeller"] = {}
+        for t in tabeller:
+            try:
+                ud["tabeller"][t] = con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+            except sqlite3.Error:  # virtuelle/laaste tabeller tælles ikke
+                pass
+        ud["kv"] = {r[0]: r[1][:200] for r in con.execute("SELECT key, value_json FROM runtime_state_kv")}
+    finally:
+        con.close()
+    rod = k.home / ".jarvis-v2"
+    ud["filer"] = {}
+    for f in rod.rglob("*"):
+        if f.is_file() and "workspaces" not in f.parts[-6:-1] or f.is_file():
+            try:
+                st = f.stat()
+                ud["filer"][str(f.relative_to(rod))] = [st.st_size, round(st.st_mtime, 1)]
+            except OSError:  # forsvundet midt i skanningen
+                pass
+    return ud
+
+
+def _tilstand_diff(foer: dict[str, Any], efter: dict[str, Any]) -> dict[str, Any]:
+    d: dict[str, Any] = {"tabeller": {t: [foer["tabeller"].get(t, 0), n] for t, n in efter["tabeller"].items() if foer["tabeller"].get(t, 0) != n}}
+    d["kv"] = {key: [foer["kv"].get(key), v] for key, v in efter["kv"].items() if foer["kv"].get(key) != v and not key.startswith("canonical_token")}
+    d["filer"] = {f: [foer["filer"].get(f), v] for f, v in efter["filer"].items() if foer["filer"].get(f) != v}
+    return d
+
+
+def _real_tur_maaling(k: Kontekst, url: str, model: str, navn: str, prompt: str, opfoelgning: str, forsinkelse_ms: str = "0", *,
+                      injekt: str = "1", uden_opfoelgning: bool = False, dump_dir: Path | None = None) -> dict[str, Any]:
+    """Én rigtig-model-session: tur 1 med neutral prompt (+ simuleret sen render_failed), tur 2 med neutral opfoelgning. Returnerer maalinger, ingen dom."""
+    import re as _re
+    import sqlite3
+    kode_s, body = _http(f"{k.api}/chat/sessions", token=k.token, metode="POST", krop={"title": f"ab {navn}"})
+    svar = json.loads(body)
+    sid = str((svar.get("session", svar)).get("id") or (svar.get("session", svar)).get("session_id") or "")
+    foer = len(k.udbyder.kald)
+    stem = k.artefakt_dir / f"runde-{k.runde}-ab-{navn}"
+    env = {**_basis_env(), "PROBE_URL": url, "PROBE_TOKEN": k.token, "PROBE_MODEL": model, "PROBE_SKAERM": str(stem), "PROBE_VIDEO_DIR": str(stem / "video"),
+           "PROBE_MODES": "chat", "PROBE_REAL": "1", "PROBE_REAL_PROMPT": prompt, "PROBE_REAL_INJEKT": injekt, "PROBE_REAL_OPFOELGNING": opfoelgning,
+           "PROBE_REAL_INGEN_OPFOELGNING": "1" if uden_opfoelgning else "", "PROBE_REAL_AUTOFEJL": os.environ.get("ADAPTIV_AUTOFEJL", ""), "PROBE_REAL_NOFAIL": "" if injekt == "1" else "1",
+           "PROBE_REAL_FEJL_FORSINKELSE_MS": forsinkelse_ms, "PROBE_CHAT_SESSION": "", "PROBE_CODE_SESSION": "", "PROBE_CHAT_FEJL": sid, "PROBE_CODE_FEJL": ""}
+    ud: dict[str, Any] = {"navn": navn, "session": sid}
+    # Tidsstempel-afstemning: ticketen udloeber (120 s) og slettes foer analysen, saa den læses LIGE NÅR den opstaar (eget ur, 20 Hz).
+    import threading
+    import time as _t
+    set_ = {"stop": False, "ticket": None, "besked": None}
+
+    def _poll() -> None:
+        while not set_["stop"]:
+            try:
+                c = sqlite3.connect(f"file:{k.db}?mode=ro", uri=True, timeout=2)
+                try:
+                    t = c.execute("SELECT observation, failure_context FROM flade_late_tickets WHERE session_id = ? AND observation='render_failed' LIMIT 1", (sid,)).fetchone()
+                    mb = c.execute("SELECT created_at FROM chat_messages WHERE session_id = ? AND message_id LIKE 'message-render-%' LIMIT 1", (sid,)).fetchone()
+                finally:
+                    c.close()
+                if t and not set_["ticket"]:
+                    set_["ticket"] = {"set_kl": _t.time(), "failure_context": t[1]}
+                if mb and not set_["besked"]:
+                    set_["besked"] = {"set_kl": _t.time(), "created_at": mb[0]}
+            except sqlite3.Error:  # låst/ikke klar: næste poll
+                pass
+            _t.sleep(0.05)
+    traad = threading.Thread(target=_poll, daemon=True)
+    traad.start()
+    try:
+        maaling = _iui.koer_browser(_DESK, env, Path(f"{stem}-browser.log"))
+    except Exception as exc:  # noqa: BLE001 — en kørsel der ikke gennemfoeres er «ikke brugbar», ikke en testfejl
+        ud["fejl"] = str(exc)[:300]
+        set_["stop"] = True
+        return ud
+    set_["stop"] = True
+    traad.join(timeout=3)
+    ud["poll"] = {"ticket": set_["ticket"], "besked": set_["besked"]}
+    out = maaling.get("chat-fejl") or {}
+    ack = [a for a in (out.get("ack") or []) if isinstance(a, dict)]
+    ud["ack_render_failed"] = sum(1 for a in ack if a.get("outcome") == "render_failed" and a.get("status") == 204)
+    ud["ack_tider"] = [{k_: a.get(k_) for k_ in ("sendt", "ts", "tilbud_modtaget")} for a in ack if a.get("outcome") == "render_failed" and a.get("sendt")][:1]
+    con = sqlite3.connect(str(k.db), timeout=20)
+    try:
+        ud["terminal"] = (con.execute("SELECT finished_at FROM visible_runs WHERE session_id = ? ORDER BY started_at LIMIT 1", (sid,)).fetchone() or [None])[0]
+        assist = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY id", (sid,))]
+        _ids = [(r[0], r[1], r[2]) for r in con.execute("SELECT id, role, message_id FROM chat_messages WHERE session_id = ? ORDER BY id", (sid,))]
+        _u2 = [i for i, ro, _m in _ids if ro == "user"]
+        _tur2 = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND id > ? AND message_id NOT LIKE 'message-render-%' ORDER BY id",
+                                           (sid, _u2[1]))] if len(_u2) > 1 else []
+        ud["tur2_svartekst"] = "\n".join(_tur2)
+        brugere = [r[0] for r in con.execute("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id", (sid,))]
+    finally:
+        con.close()
+
+    def typer(t: str) -> list[str]:
+        ud_: list[str] = []
+        for b in _re.findall(r"```jarvis-ui[^\n]*\n(.*?)(?:```|\Z)", t, _re.DOTALL):
+            m = _re.search(r'"type"\s*:\s*"([^"]+)"', b)
+            ud_.append(m.group(1) if m else ("columns" if '"columns"' in b else "?"))
+        return ud_
+    kald = k.udbyder.kald[foer:]
+    # Foerste relevante request i tur 2: den foerste hvis seneste user-besked er opfoelgningen.
+    kerne = opfoelgning[:25]
+    idx = next((i for i, c in enumerate(kald) if any(m.get("role") == "user" and kerne in str(m.get("content")) for m in (c["beskeder"] or [])[-2:])), None)
+    ud["tur1_typer"] = typer(assist[0]) if assist else []
+    ud["tur1_tekst"] = assist[0] if assist else ""
+    ud["tur2_tekst"] = "\n".join(assist[2:]) if len(assist) > 2 else ""
+    ud["tur1_vaelg_flade"] = [r for r in _vf_verdicts(k.db, sid)]
+    if kald:
+        ud["tur1_foerste_request"] = {"start": kald[0]["start"], "antal_beskeder": len(kald[0]["beskeder"] or []),
+                                      "system_tegn": sum(len(str(m.get("content") or "")) for m in kald[0]["beskeder"] if m.get("role") == "system"),
+                                      "har_renderfejl_note": any("FLADE-RENDERFEJL" in str(m.get("content")) for m in kald[0]["beskeder"]),
+                                      "har_fallback_tekst": any("kunne ikke tegnes" in str(m.get("content")) for m in kald[0]["beskeder"]),
+                                      "tools": [v for v in (kald[0]["vaerktoejer"] or []) if v and "flade" in v]}
+        if dump_dir is not None:
+            dump_dir.mkdir(parents=True, exist_ok=True)
+            (dump_dir / f"{navn}-tur1-foerste-request.json").write_text(json.dumps(kald[0]["beskeder"], ensure_ascii=False), encoding="utf-8")
+    ud["tur2_typer"] = typer("\n".join(assist[2:])) if len(assist) > 2 else (typer(assist[-1]) if len(assist) > 1 else [])
+    if idx is not None:
+        c = kald[idx]
+        slut = c.get("slut_tekst") or ""
+        mm = _re.search(r'"prompt_eval_count":\s*(\d+)', slut); me = _re.search(r'"eval_count":\s*(\d+)', slut)
+        ud["tur2_foerste_request"] = {
+            "ttft_s": round((c["foerste_byte"] - c["start"]), 3) if c.get("foerste_byte") else None,
+            "total_s": round((c["slut"] - c["start"]), 3) if c.get("slut") else None,
+            "prompt_tokens": int(mm.group(1)) if mm else None, "eval_tokens": int(me.group(1)) if me else None,
+            "system_tegn": sum(len(str(m.get("content") or "")) for m in c["beskeder"] if m.get("role") == "system"),
+            "feedback_note": any(m.get("role") == "system" and "FLADE-RENDERFEJL" in str(m.get("content")) for m in c["beskeder"]),
+            "note_roller": [m.get("role") for m in c["beskeder"] if "FLADE-RENDERFEJL" in str(m.get("content"))],
+            "fallback_i_assistent": any(m.get("role") == "assistant" and "kunne ikke tegnes" in str(m.get("content")) for m in c["beskeder"]),
+            "antal_beskeder": len(c["beskeder"])}
+    ud["tur2_brugerbesked"] = len(brugere) >= 2
+    return ud
+
+
+def _scenarie_adaptiv_decay(k: Kontekst) -> None:
+    """Hvorfor falder brugbarheden? N sekventielle sessioner i ÉT miljoe, kun tur 1, med (ADAPTIV_INJEKT=1) eller uden (0) simuleret render_failed.
+    Pr. session: blev der lavet en flade, vaelg_flade-udfald, systemtegn/historik i FØRSTE request og om fejl-tekst/-note fandtes dér. Plus
+    tilstands-diff (tabeller, runtime_state_kv, filer) foer første og efter sidste session, og fulde foerste requests til diff."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start([str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts", "--mode", "web", "--host", "127.0.0.1",
+                   "--port", str(port), "--strictPort"], cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-decay-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    prompt = _NEUTRALE_PROMPTS[os.environ.get("ADAPTIV_PROMPT", "tre")]
+    injekt = os.environ.get("ADAPTIV_INJEKT", "1"); antal = int(os.environ.get("ADAPTIV_ANTAL", "10"))
+    ud: list[dict[str, Any]] = []
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)
+        _fs.saet_flag(k.db, "flade_render_feedback_v1", False)
+        foer = _tilstand_snapshot(k)
+        for i in range(antal):
+            med_opf = os.environ.get("ADAPTIV_OPF") == "1"      # som i A/B: tur 2 i hver session (arm A, flag FRA)
+            m = _real_tur_maaling(k, url, model, f"S{i}", prompt, "Kan du sammenligne dem en gang til, saa jeg kan se forskellen?" if med_opf else "",
+                                  injekt=injekt, uden_opfoelgning=not med_opf, dump_dir=k.artefakt_dir / "dump")
+            m["i"] = i
+            ud.append(m)
+            with (k.artefakt_dir / f"runde-{k.runde}-decay.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(m, ensure_ascii=False, default=str) + "\n")
+        efter = _tilstand_snapshot(k)
+        (k.artefakt_dir / f"runde-{k.runde}-decay-tilstandsdiff.json").write_text(json.dumps(_tilstand_diff(foer, efter), ensure_ascii=False, indent=1), encoding="utf-8")
+        k.sig(True, "decay: MAALING gemt", json.dumps({"sessioner": len(ud), "med_flade": sum(1 for x in ud if x.get("tur1_typer"))}))
+    finally:
+        _stop(vite)
+
+
+def _scenarie_adaptiv_ab(k: Kontekst) -> None:
+    """A/B med neutral prompt+opfoelgning: arm A = feedback-flag FRA, arm B = TIL; interleavet A,B,A,B…; flag skiftes pr. kørsel (frisk laesning i API'et)."""
+    port = _ledig_port(undgaa=int(k.api.rsplit(":", 1)[1]))
+    url = f"http://127.0.0.1:{port}/"
+    vite = _start([str(_DESK / "node_modules" / ".bin" / "vite"), "--config", "vite.degradering.config.ts", "--mode", "web", "--host", "127.0.0.1",
+                   "--port", str(port), "--strictPort"], cwd=_DESK, env={**_basis_env(), "PROBE_API": k.api}, log=k.artefakt_dir / f"runde-{k.runde}-ab-vite.log")
+    model = os.environ.get("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+    prompt = _NEUTRALE_PROMPTS[os.environ.get("ADAPTIV_PROMPT", "versioner")]
+    opf = os.environ.get("ADAPTIV_OPFOELGNING", "Kan du sammenligne dem en gang til, saa jeg kan se forskellen?")
+    maal_pr_arm = int(os.environ.get("ADAPTIV_BRUGBARE", "10")); loft = int(os.environ.get("ADAPTIV_LOFT", "16"))
+    resultat: list[dict[str, Any]] = []
+    sti = k.artefakt_dir / f"runde-{k.runde}-ab-resultat.jsonl"
+    try:
+        _vent_paa(url, timeout=120)
+        _iui.seed_render_ack_pilot(k.db)
+        _fs.saet_pilot(k.db, True)
+        _fs.saet_flag(k.db, "flade_delivery_projection_v1", True)
+        fast_arm = os.environ.get("ADAPTIV_ARM", "")         # A ELLER B for hele miljoeet: arme deler aldrig hukommelse/tværgående kontekst
+        antal = int(os.environ.get("ADAPTIV_ANTAL", "0")) or loft
+        for rep in range(antal if fast_arm else loft):
+            for arm in ((fast_arm,) if fast_arm else ("A", "B")):
+                _fs.saet_flag(k.db, "flade_render_feedback_v1", arm == "B")
+                m = _real_tur_maaling(k, url, model, f"{arm}{rep}", prompt, opf, dump_dir=k.artefakt_dir / "dump")
+                m.update({"arm": arm, "rep": rep})
+                resultat.append(m)
+                with sti.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(m, ensure_ascii=False, default=str) + "\n")
+            brugbare = {a: sum(1 for x in resultat if x["arm"] == a and x.get("ack_render_failed") and x.get("tur2_foerste_request")) for a in ("A", "B")}
+            if not fast_arm and min(brugbare.values()) >= maal_pr_arm:
+                break
+        k.sig(True, "ab: MAALING gemt", json.dumps({"koersler": len(resultat), "brugbare": brugbare}))
+    finally:
+        _stop(vite)
 
 
 def _scenarie_code_mode(k: Kontekst) -> None:
@@ -1068,6 +1432,14 @@ SCENARIER: dict[str, Callable[[Kontekst], None]] = {
     "e2e": _scenarie_e2e,
     "intelligent_ui": _scenarie_intelligent_ui,
     "code_mode": _scenarie_code_mode,
+    "intelligent_ui-desk": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-desk", desk=True),
+    "intelligent_ui-sen": lambda k: _scenarie_intelligent_ui(k, modes=("chat",), navn_ui="intelligent-ui-sen", sen_kvittering_ms=15000),
+    "adaptiv-real": _scenarie_adaptiv_real,
+    "adaptiv-ab": _scenarie_adaptiv_ab,
+    "adaptiv-decay": _scenarie_adaptiv_decay,
+    "flagskift": _scenarie_flagskift,
+    "flagskift-graense": lambda k: _scenarie_flagskift(k, graense=True),
+    "intelligent_ui-pwa": lambda k: _scenarie_intelligent_ui(k, navn_ui="intelligent-ui-pwa", pwa=True),
     "fold": _scenarie_fold,
     "fold-desk": lambda k: _scenarie_fold(k, desk=True),
     "fold-pwa": lambda k: _scenarie_fold(k, pwa=True),
@@ -1105,7 +1477,13 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         if "e2e" in scenarier:
             udbyder = _e2e.FalskUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
-        if "intelligent_ui" in scenarier or "code_mode" in scenarier:
+        if any(x in scenarier for x in ("adaptiv-real", "adaptiv-ab", "adaptiv-decay")):
+            udbyder = _optager = _opt.Optager()
+            os.environ["FOLD_REAL_OLLAMA_URL"] = _optager.url
+            os.environ.setdefault("FOLD_REAL_PROVIDER", "ollama")
+            os.environ.setdefault("FOLD_REAL_MODEL", "deepseek-v4.1-flash:cloud")
+            _konfigurer_real_fold(home)
+        if any(x.startswith(("intelligent_ui", "flagskift")) or x == "code_mode" for x in scenarier):
             udbyder = _iui.FalskIntelligentUdbyder()
             _deg.konfigurer_home(home, udbyder.url)
         if any(s in scenarier for s in ("fold", "fold-desk", "fold-pwa", "fold-real-pwa", "fold-real-desk")):
@@ -1139,7 +1517,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # A browser probe needs the API and visible-run path, not Jarvis' live
         # schedulers, local project processes, gateways or curriculum jobs.
         api_env = {**_basis_env(), "HOME": str(home), "JARVIS_ENABLE_RUNTIME_SERVICES": "0"}
-        if "intelligent_ui" in scenarier or "code_mode" in scenarier:
+        if any(x.startswith(("intelligent_ui", "flagskift")) or x == "code_mode" for x in scenarier):
             # Måle-krog: API'et skriver hver stream-requests header-tilstedeværelse.
             api_env["HEADER_PROBE_FILE"] = str(artefakt_dir / f"runde-{n}-headers.jsonl")
         if udbyder is not None:
@@ -1159,7 +1537,7 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
         # Konto-rækken skal findes før tokenet: generationen ER users.id, og
         # issue_token verificerer den mod samme række.
         _iui.seed_probe_account(db)
-        token = _udsted_token(home, betroet_desk=any(s in scenarier for s in ('fold-desk', 'fold-real-desk')))
+        token = _udsted_token(home, betroet_desk=any(s in scenarier for s in ('fold-desk', 'fold-real-desk', 'intelligent_ui-desk')))
         # Hver session der skal bruges verificeres FØR nogen browser starter.
         for _s in sorted({_SCENARIE_SESSION[x] for x in scenarier if x in _SCENARIE_SESSION}):
             _kendt_starttilstand(api_url, token, _s)
@@ -1273,7 +1651,7 @@ def main(argv: list[str] | None = None) -> int:
     if ukendte or not scenarier:
         parser.error(f"ukendte scenarier: {ukendte or 'ingen'}; gyldige: {', '.join(SCENARIER)}")
     if any(s.startswith('fold-real-') for s in scenarier) and any(
-        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'code_mode')
+        s in scenarier for s in ('fold', 'fold-pwa', 'fold-desk', 'degradering', 'e2e', 'intelligent_ui', 'intelligent_ui-pwa', 'intelligent_ui-desk', 'intelligent_ui-sen', 'code_mode')
     ):
         parser.error('Ægte model og testudbyder skal køres i hver sin isolerede runde.')
 

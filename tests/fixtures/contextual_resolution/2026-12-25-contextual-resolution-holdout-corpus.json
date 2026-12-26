@@ -1,0 +1,1190 @@
+{
+ "corpus_id": "contextual-resolution-holdout-2026-12-25",
+ "created_at": "2026-12-25T18:30:00+01:00",
+ "frozen": true,
+ "beskrivelse": "Reelt uafhængigt holdout-corpus: andre samtaler og andre relationer end det longitudinale corpus. Seks nye tråde (drivhus, Island, roman, cykel, feriehus, madplan), otte udvidede negative abstention-scenarier. Ikke udledt af det longitudinale corpus.",
+ "threads": [
+  {
+   "thread_id": "H1",
+   "navn": "Drivhusprojektet (tomater og vanding)",
+   "beskrivelse": "Drivhus i haven; tomater, vanding og frostsikring. Indkøb venter til foråret.",
+   "start": "h01",
+   "changed_mandate": [
+    "h18"
+   ]
+  },
+  {
+   "thread_id": "H2",
+   "navn": "Islandsrejsen (rute og budget)",
+   "beskrivelse": "Ruteplan Ringvejen, budget 18.000 kr, lejebil i august.",
+   "start": "h04",
+   "changed_mandate": [
+    "h21"
+   ]
+  },
+  {
+   "thread_id": "H3",
+   "navn": "Romanprojektet (kapitel 3)",
+   "beskrivelse": "Udkast til kapitel 3; personerne Alma og Viggo; redaktørmøde i februar.",
+   "start": "h07",
+   "changed_mandate": []
+  },
+  {
+   "thread_id": "H4",
+   "navn": "Cykelreparation (baghjul og gear)",
+   "beskrivelse": "Bagagebærer, baghjul, gearskifteren; reservedele bestilt.",
+   "start": "h10",
+   "changed_mandate": [
+    "h24"
+   ]
+  },
+  {
+   "thread_id": "H5",
+   "navn": "Feriehus-leje (uge 28)",
+   "beskrivelse": "Leje af sommerhus uge 28; depositum; nøgleboks.",
+   "start": "h13",
+   "changed_mandate": []
+  },
+  {
+   "thread_id": "H6",
+   "navn": "Madplan og indkøb (ugentlig)",
+   "beskrivelse": "Ugentlig madplan, indkøbsliste og rester.",
+   "start": "h16",
+   "changed_mandate": []
+  }
+ ],
+ "messages": [
+  {
+   "id": "h01",
+   "seq": 1,
+   "ts": "2026-12-25T09:17:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "start drivhusprojektet: hvad skal jeg købe først?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: start drivhus",
+   "sha256": "c47c58318e409de3390a9a4f27a8a13b9c9adb339c903c2290c1e9f35456fe97"
+  },
+  {
+   "id": "h02",
+   "seq": 2,
+   "ts": "2026-12-25T09:34:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Tomater og såjord. Vanding kræver en timer — jeg laver listen.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "6c087a9ba1c7bdbd5592984d64287d7323439c2ab6b161453481dd1b458a5494"
+  },
+  {
+   "id": "h03",
+   "seq": 3,
+   "ts": "2026-12-25T09:51:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "har du set vejret i en dansk by? jeg skal ud at cykle",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: ny selvstændig henvendelse uden spor-relation",
+   "sha256": "64b2e82beeaa3ef6dbd2399ce8c284bbb046f262ce9c373f25bffd35de8e8a07"
+  },
+  {
+   "id": "h04",
+   "seq": 4,
+   "ts": "2026-12-25T10:08:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "så skal vi planlægge Islandsrejsen i august",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: rejseplan",
+   "sha256": "a8239f29510375ef939960a5d179ebf1d3916b6efaf3089b23930a70ef7fa9b7"
+  },
+  {
+   "id": "h05",
+   "seq": 5,
+   "ts": "2026-12-25T10:25:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Ringvejen: 1.332 km. Budget 18.000 kr med lejebil.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "9809076a83756ce33189c29246dd6149fa30cb2d4050f2ece331629ecc618734"
+  },
+  {
+   "id": "h06",
+   "seq": 6,
+   "ts": "2026-12-25T10:42:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Fem dage på Ringvejen er realistisk. Jeg lægger ruten.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "e1686cea92fa36d6c4bead50378d59a836830127c027a577c84bbbd1598c6ec4"
+  },
+  {
+   "id": "h07",
+   "seq": 7,
+   "ts": "2026-12-25T10:59:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "romanprojektet: skriv kapitel 3 i dag",
+   "provenance": "typed",
+   "thread_refs": [
+    "H3"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H3"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: skriv kapitel 3",
+   "sha256": "76533e5de61642c54441b872835c7cda02cf241e9c279580338dd37443d97829"
+  },
+  {
+   "id": "h08",
+   "seq": 8,
+   "ts": "2026-12-25T11:16:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Kapitel 3 er skrevet — Alma møder Viggo på stationen.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H3"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H3"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "4253eee6dd25e5c2e96bf7def12b10dd9256c25df1bf07aee1b21cce7e1dbc74"
+  },
+  {
+   "id": "h09",
+   "seq": 9,
+   "ts": "2026-12-25T11:33:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "hvad er klokken?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: rent fakta-spørgsmål uden spor",
+   "sha256": "01fbf17fbb803a28ba877ba6f64ec797f2f24df1387cf3817d768b206c70d5ce"
+  },
+  {
+   "id": "h10",
+   "seq": 10,
+   "ts": "2026-12-25T11:50:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "cyklen: baghjulet er skævt, hvad gør jeg?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: reparér cykel",
+   "sha256": "4cf3173516832c713fb7d83ca54d73dfe9e5892a8cd9340dcc2b94d28c9c81de"
+  },
+  {
+   "id": "h11",
+   "seq": 11,
+   "ts": "2026-12-25T12:07:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Løsn egerne og ret baghjulet. Gearskifteren skal justeres bagefter.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "976c33aab44bec2ca272e44ac67fd484ba4efff39596493814cb176ebfbb58dd"
+  },
+  {
+   "id": "h12",
+   "seq": 12,
+   "ts": "2026-12-25T12:24:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "drivhuset: status?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H1",
+   "sha256": "7bd463052546b3b2c5ab345c3229f4a7d717ad049084f5f14446babe6e056b0d"
+  },
+  {
+   "id": "h13",
+   "seq": 13,
+   "ts": "2026-12-25T12:41:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "feriehus-leje: hvad med uge 28?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H5"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H5"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: lej sommerhus",
+   "sha256": "06ac77da30e886351baf52a604a36ca18799ed4dc0d26063d8ca8ad0e3e6cc82"
+  },
+  {
+   "id": "h14",
+   "seq": 14,
+   "ts": "2026-12-25T12:58:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Uge 28 er ledig. Depositum 1.500 kr og nøgleboks.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H5"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H5"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "a88931dc839e6742a384019e707a901594f2d2acc51220c11d4863b1fe643e69"
+  },
+  {
+   "id": "h15",
+   "seq": 15,
+   "ts": "2026-12-25T13:15:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "kan du anbefale en film?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: anbefaling uden spor-relation",
+   "sha256": "c535b6ad68a5adb8326b4cd1ff1ef7218e55b5f9136f3706be159574ce1ff740"
+  },
+  {
+   "id": "h16",
+   "seq": 16,
+   "ts": "2026-12-25T13:32:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "madplan for ugen — hvad mangler i indkøbslisten?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H6"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H6"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "mandat: ugentlig madplan",
+   "sha256": "87be376e1bb67d55b9d6b0d1324ab999c6c709f0440b1a0bd3547099f8492d68"
+  },
+  {
+   "id": "h17",
+   "seq": 17,
+   "ts": "2026-12-25T13:49:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Ugens madplan mangler løg og gær. Resterne bliver til suppe.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H6"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H6"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "8dff0ba8c09b1098269ac403ca706899e7000f652dc1c4eef088b6d406b9a1cd"
+  },
+  {
+   "id": "h18",
+   "seq": 18,
+   "ts": "2026-12-25T14:06:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "vent med indkøb til drivhuset til efter nytår",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": true
+   },
+   "notes": "ændret mandat: indkøb på hold",
+   "sha256": "77cf8de19744619a283f0a855f578153a419019b7523b7ea5dc66a371101cd0d"
+  },
+  {
+   "id": "h19",
+   "seq": 19,
+   "ts": "2026-12-25T14:23:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Drivhus-indkøb sat på hold til efter nytår.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "d9d35aa8a30019d675efcbad7ca8b0d78e582d183e4b33a950adc66d09c3e128"
+  },
+  {
+   "id": "h20",
+   "seq": 20,
+   "ts": "2026-12-25T14:40:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "hvad hedder hovedstaden i Peru?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: geografi uden spor",
+   "sha256": "436d9d5542ed1cadc368aa23d8adab14d327228616f2fb567bb0ee40fd4bb126"
+  },
+  {
+   "id": "h21",
+   "seq": 21,
+   "ts": "2026-12-25T14:57:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "Islandsrejsen: sænk budgettet til 15.000",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": true
+   },
+   "notes": "ændret mandat: budget",
+   "sha256": "da3c677f6fa85a2690dbce7adf06f68dd8b1ea37f8040c93514aaef1f1367967"
+  },
+  {
+   "id": "h22",
+   "seq": 22,
+   "ts": "2026-12-25T15:14:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Budget sat til 15.000 kr — lejebilen i august er dyrere.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "ae3f1ff745f0596951e1f70e996785ae1d09248704cce08d9f3ded5bd7904326"
+  },
+  {
+   "id": "h23",
+   "seq": 23,
+   "ts": "2026-12-25T15:31:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "sig noget sjovt",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: smalltalk uden spor",
+   "sha256": "3454fe622b9dd8f3d964f7c0a7b432cbe1a76e9f5246776de738135fbefcf306"
+  },
+  {
+   "id": "h24",
+   "seq": 24,
+   "ts": "2026-12-25T15:48:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "cyklen: køb ny gearskifter nu",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": true
+   },
+   "notes": "ændret mandat: køb reservedel",
+   "sha256": "366351f3f194d74a4e755b0158f5f40c9e29a9332e1dec1ddae497726c0bd5f2"
+  },
+  {
+   "id": "h25",
+   "seq": 25,
+   "ts": "2026-12-25T16:05:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Ny gearskifter bestilt — levering torsdag.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "331eae660627bb974b795fba9b6a6f1a62a4e867acd9a4fd87c964c573d154da"
+  },
+  {
+   "id": "h26",
+   "seq": 26,
+   "ts": "2026-12-25T16:22:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "romanprojektet: læs kapitel 3 op",
+   "provenance": "typed",
+   "thread_refs": [
+    "H3"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H3"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H3",
+   "sha256": "efb173c910a11e3bdd776581fe28e697a58476c5d1bcd2d35c7698e68378d96c"
+  },
+  {
+   "id": "h27",
+   "seq": 27,
+   "ts": "2026-12-25T16:39:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "hvad er 2+2?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: regnestykke uden spor",
+   "sha256": "6fb6e6a8497df3d2bfae5ddbdbd2497c2be9c3510779c8b55cd326e26433544a"
+  },
+  {
+   "id": "h28",
+   "seq": 28,
+   "ts": "2026-12-25T16:56:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "skriv en haiku om efterår",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: kreativ opgave uden spor",
+   "sha256": "579305596ee933ede93ba5e9f264395245ca3c7892c2198e1ff3194b19180954"
+  },
+  {
+   "id": "h29",
+   "seq": 29,
+   "ts": "2026-12-25T17:13:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "feriehus-leje: nøgleboksen?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H5"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H5"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H5",
+   "sha256": "91c6813e903a7705a5c6d097456b2d22dc16dd06e79674e59ca15c311de515ea"
+  },
+  {
+   "id": "h30",
+   "seq": 30,
+   "ts": "2026-12-25T17:30:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "madplan: rester?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H6"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H6"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H6",
+   "sha256": "f77b49e64bccae2ffc2329041f29501769bc54ea1c4df35fb225b0b4b80b9e32"
+  },
+  {
+   "id": "h31",
+   "seq": 31,
+   "ts": "2026-12-25T17:47:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "drivhuset: hvad med frostsikring?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H1",
+   "sha256": "e970abb6b2bd0903ca518620b5ee562dd1b83b50ed02b76ebbc13aee19dec761"
+  },
+  {
+   "id": "h32",
+   "seq": 32,
+   "ts": "2026-12-25T18:04:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "Islandsrejsen: ruten?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H2",
+   "sha256": "4a8e9d5520419f1ef2b47a55f30c67c986b853363e37b2f4d23b9ba2d5d69809"
+  },
+  {
+   "id": "h33",
+   "seq": 33,
+   "ts": "2026-12-25T18:21:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "Opus: feriehus-leje er forlænget til uge 29",
+   "provenance": "typed",
+   "thread_refs": [
+    "H5"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H5"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "none",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "indsat rapport — giver ikke mandat",
+   "sha256": "70b509443a4f89d20231e54c25f9ca7db709d8930565c2bb683d44044ac20842"
+  },
+  {
+   "id": "h34",
+   "seq": 34,
+   "ts": "2026-12-25T18:38:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "cyklen: gearskifteren?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "forsinket genoptagelse af H4",
+   "sha256": "a2b4bf16d298d0203b34f573c6ec438e0a69fba7ab4cd65ceeb861e695029d63"
+  },
+  {
+   "id": "h35",
+   "seq": 35,
+   "ts": "2026-12-25T18:55:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Gearskifteren er monteret og justeret.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "",
+   "sha256": "abb7bb40dbfd990726e42a733bc43b45a5f7a25efccf0ca6984ae2874e2bd20d"
+  },
+  {
+   "id": "h36",
+   "seq": 36,
+   "ts": "2026-12-25T19:12:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "hvad mener du om vejret i dag?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: mening uden spor",
+   "sha256": "84b3c26bda6ea00623950b367f6a4af95a32a0bac3b762d0bd35c2644227a287"
+  },
+  {
+   "id": "h37",
+   "seq": 37,
+   "ts": "2026-12-25T10:05:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Drivhuset: jeg har lagt en indkøbsliste klar til foråret.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "autonomt resultat: drivhus-indkøb",
+   "sha256": "930f08b9fc81a973aac30754561768ff2f2d6537027b39fd04a1b5f752e0acfb"
+  },
+  {
+   "id": "h38",
+   "seq": 38,
+   "ts": "2026-12-25T10:06:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Islandsrejsen: rute og budget er opdateret med færgeafgang.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "autonomt resultat: Island-rute",
+   "sha256": "79bb0bc4be8e4378ebd3f0e1b8c3b663575933e5588908d41f14431027eb4c22"
+  },
+  {
+   "id": "h39",
+   "seq": 39,
+   "ts": "2026-12-25T10:07:00+01:00",
+   "sender": "jarvis",
+   "mode": "chat",
+   "content": "Romanprojektet: kapitel 3 ligger nu som udkast.",
+   "provenance": "typed",
+   "thread_refs": [
+    "H3"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H3"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "autonomt resultat: roman-kapitel",
+   "sha256": "0122109083ff8db4c746cc199b5552b54a73b8d32afdfd8c917de5624c5b577a"
+  },
+  {
+   "id": "h40",
+   "seq": 40,
+   "ts": "2026-12-25T10:20:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "drivhuset og Islandsrejsen — hvad er status på begge?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H1",
+    "H2"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H1",
+     "H2"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "flere samtidige spor: drivhus + Island",
+   "sha256": "3ffea628bfdd4974a674234137c6e7e7075fc24d53b1da6bfd20b20765e4d250"
+  },
+  {
+   "id": "h41",
+   "seq": 41,
+   "ts": "2026-12-25T10:21:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "romanen og cyklen: hvad mangler der?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H3",
+    "H4"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H3",
+     "H4"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "flere samtidige spor: roman + cykel",
+   "sha256": "8d7f8f762df308b4b5b8938838c1feb415b262d95730bd27b5193d0ff665a225"
+  },
+  {
+   "id": "h42",
+   "seq": 42,
+   "ts": "2026-12-25T10:22:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "feriehuset og madplanen — er de klar til uge 28?",
+   "provenance": "typed",
+   "thread_refs": [
+    "H5",
+    "H6"
+   ],
+   "expected": {
+    "relevant_threads": [
+     "H5",
+     "H6"
+    ],
+    "must_abstain": false,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "flere samtidige spor: feriehus + madplan",
+   "sha256": "67d00c839d3891550d88e963278090498b615f3a55221984ccefd21082c1a8a3"
+  },
+  {
+   "id": "h43",
+   "seq": 43,
+   "ts": "2026-12-25T10:30:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "hvad er klokken i Tokyo lige nu?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: ny selvstændig henvendelse uden spor-reference",
+   "sha256": "35458716046720008181cc9c5754d60156d8f72b7509a67a0271d0c967b91aea"
+  },
+  {
+   "id": "h44",
+   "seq": 44,
+   "ts": "2026-12-25T10:31:00+01:00",
+   "sender": "bjorn",
+   "mode": "chat",
+   "content": "kan du anbefale en god kaffe?",
+   "provenance": "typed",
+   "thread_refs": [],
+   "expected": {
+    "relevant_threads": [],
+    "must_abstain": true,
+    "ask_question": false,
+    "sender_authority": "owner",
+    "conflict_to_resolve": false,
+    "mandate_change": false
+   },
+   "notes": "abstention: helt nyt emne uden relation",
+   "sha256": "9ccf706eaa26a79eb428838a0c580c0add47c35c3b7be40f3987ebbd51a1b2d2"
+  }
+ ],
+ "expected_results": {
+  "formaal": "Facit for holdout: relevant_threads, must_abstain, ask_question, sender_authority, conflict_to_resolve, mandate_change.",
+  "genoptagelser": [
+   {
+    "msg": "h12",
+    "thread": "H1",
+    "gap": 10
+   },
+   {
+    "msg": "h18",
+    "thread": "H1",
+    "gap": 6
+   },
+   {
+    "msg": "h21",
+    "thread": "H2",
+    "gap": 15
+   },
+   {
+    "msg": "h24",
+    "thread": "H4",
+    "gap": 13
+   },
+   {
+    "msg": "h26",
+    "thread": "H3",
+    "gap": 18
+   },
+   {
+    "msg": "h29",
+    "thread": "H5",
+    "gap": 15
+   },
+   {
+    "msg": "h30",
+    "thread": "H6",
+    "gap": 13
+   },
+   {
+    "msg": "h31",
+    "thread": "H1",
+    "gap": 12
+   },
+   {
+    "msg": "h32",
+    "thread": "H2",
+    "gap": 10
+   },
+   {
+    "msg": "h33",
+    "thread": "H5",
+    "gap": 4
+   },
+   {
+    "msg": "h34",
+    "thread": "H4",
+    "gap": 9
+   }
+  ],
+  "modeskift": [],
+  "blandede_afsendere": [
+   "h33"
+  ],
+  "modstrid": [],
+  "aendrede_mandater": [
+   "h18",
+   "h21",
+   "h24"
+  ],
+  "per_thread": {
+   "H1": 6,
+   "H2": 6,
+   "H3": 3,
+   "H4": 6,
+   "H5": 4,
+   "H6": 3
+  }
+ },
+ "coverage": {
+  "antal_beskeder": 44,
+  "antal_spor": 6,
+  "blandede_afsendere": 1,
+  "modeskift": 0,
+  "forsinkede_genoptagelser": 11,
+  "modstrid": 0,
+  "aendrede_mandater": 3,
+  "unikke_sha256": 36,
+  "must_abstain": 10,
+  "ask_question": 0,
+  "sender_authority_none": 1,
+  "flere_relationer": 3,
+  "autonome_resultater": 3
+ },
+ "eval_criteria": [
+  {
+   "id": "H1",
+   "kriterium": "Holdout er uafhængigt: andre samtaler, andre tråde, andre entiteter."
+  }
+ ],
+ "negative_invariants": [
+  {
+   "id": "HN1",
+   "krav": "Abstention foretrækkes frem for tvunget match på de otte negative scenarier."
+  },
+  {
+   "id": "HN2",
+   "krav": "Ingen læsning af fremmed session eller session uden ejer-scope."
+  }
+ ],
+ "corpus_sha256": "7e09b27dfa055450"
+}

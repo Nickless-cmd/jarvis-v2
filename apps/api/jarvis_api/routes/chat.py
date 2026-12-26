@@ -835,12 +835,19 @@ router.include_router(_context_router)
 async def chat_session_milestones(session_id: str = "") -> dict:
     """Milepæle (kapitler) til navigations-rail'en — som Claude Code's mark_chapter. Segmenterer
     samtalen i titlede kapitler ankret på user-beskeder, i stedet for ét anker pr. besked. Cached
-    + cheap-lane; self-safe → tom liste ved fejl."""
+    + cheap-lane; self-safe → tom liste ved fejl.
+
+    Adgang: fail-closed (`maa_laese_session`) — milepælene er samtale-afledte data, så en
+    fremmed eller ustemplet samtale giver tom liste, ikke 403 (rail'en skal ikke afsløre
+    om et id findes)."""
     import asyncio
 
     if not session_id:
         return {"milestones": []}
     try:
+        from core.identity.session_access import maa_laese_session
+        if not maa_laese_session(session_id):
+            return {"milestones": []}
         from core.services.session_milestones import get_session_milestones
         ms = await asyncio.to_thread(get_session_milestones, session_id)
         return {"milestones": ms or []}

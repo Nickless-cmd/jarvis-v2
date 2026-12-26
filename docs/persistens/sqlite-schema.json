@@ -11468,7 +11468,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {
@@ -22876,7 +22876,7 @@
       "created_at_formats": []
     },
     "flade_late_tickets": {
-      "digest": "c3:bb:33:9d:20:04:3c:33:0c:0d:51:c1:fd:2a:aa:98:de:a2:b8:08:e4:0f:aa:83:28:b2:1e:0a:9c:48:02:ce",
+      "digest": "7c:05:f5:b8:9e:42:55:5f:28:96:e6:39:04:1c:11:b2:6e:d1:8b:55:1c:60:05:af:46:7f:35:f9:96:4a:d4:1f",
       "schema": {
         "columns": [
           {
@@ -22899,6 +22899,14 @@
             "name": "expires",
             "type": "REAL",
             "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "failure_context",
+            "type": "TEXT",
+            "nullable": true,
             "default": null,
             "pk": 0,
             "hidden": 0

@@ -5,6 +5,124 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
+#: Run-bindingens tilstande. En uverificeret binding kan ikke modsiges, men den
+#: er heller ikke autoritativ: kun «verified» maa senere baere relationel evidens.
+RUN_BINDING_VERIFIED = "verified"
+RUN_BINDING_CONTRADICTORY = "contradictory"
+RUN_BINDING_UNVERIFIED = "unverified"
+RUN_BINDING_ABSENT = "absent"
+
+
+def _ejer_ens(a: str, b: str) -> bool | None:
+    """Samme ejer? True/False, None når det ikke kan afgøres.
+
+    Live-DB'en bærer tre stempler for samme ejer (målt 26/12-2026): Discord-id
+    (1246415163603816499), kanonisk bruger-id (cec46ec0…) og workspace-navnet
+    «bjorn». Rå streng-lighed kalder dem en modstrid; den eksisterende kanoniske
+    identitetsmekanisme afgør det. Et workspace-navn er aldrig et alias.
+    """
+    x, y = str(a or "").strip(), str(b or "").strip()
+    if not x or not y:
+        return None
+    if x == y:
+        return True
+    try:
+        from core.services.inbox_identity import er_samme_ejer
+
+        if er_samme_ejer(x, y):
+            return True
+        from core.services.routine_migration import (
+            canonical_identity_aliases,
+            resolve_canonical_identity,
+        )
+
+        cx = resolve_canonical_identity(x)
+        cy = resolve_canonical_identity(y)
+        if cx and cy:
+            if cx == cy:
+                return True
+            return y in canonical_identity_aliases(cx) or x in canonical_identity_aliases(cy)
+    except Exception:  # aliasopslag utilgaengeligt → kan ikke afgoeres, aldrig et gaet
+        return None
+    # Mindst én side er ukendt for den kanoniske resolver: kan ikke afgøres.
+    return None
+
+
+def run_binding_status(conn, run_id: str, session_id: str, user_id: str, workspace_name: str) -> str:
+    """Klassificér run-bindingen: verified / contradictory / unverified / absent.
+
+    «verified»      rækken findes, dens ``session_id`` er sat og lig med
+                    turnens session, og ejer/workspace stemmer hvor BEGGE sider
+                    bærer dem. Autoriteten er run-rækkens egen ``session_id``
+                    (skrevet af runtime ved run-start). Ejer/workspace er
+                    korroborerende kontroller, ikke forudsætninger: mangler
+                    evidensen på én side (tom i rækken eller tom i kaldet),
+                    falder kontrollen væk, og verificeringen hviler på
+                    session-match alene. «verified» siger derfor kun at runnet
+                    hører til sessionen — aldrig at ejerforholdet er bevist.
+    «contradictory» rækken findes og peger på en ANDEN session, ejer eller
+                    workspace — bindingen afvises.
+    «unverified»    rækken findes ikke, skemaet mangler eller opslaget fejler —
+                    kan ikke modsiges, men er IKKE autoritativ evidens.
+    «absent»        ingen run_id (legitim besked uden run-binding).
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return RUN_BINDING_ABSENT
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(visible_runs)")}
+        if not cols:
+            return RUN_BINDING_UNVERIFIED
+        felt = [c for c in ("session_id", "user_id", "workspace_name") if c in cols]
+        if not felt:
+            return RUN_BINDING_UNVERIFIED
+        row = conn.execute(
+            f"SELECT {', '.join(felt)} FROM visible_runs WHERE run_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (rid,),
+        ).fetchone()
+    except Exception:  # ukendt skema/laasefejl → kan ikke modsige, men ikke verificeret
+        return RUN_BINDING_UNVERIFIED
+    if not row:
+        return RUN_BINDING_UNVERIFIED
+    data = dict(zip(felt, row))
+    rs = str(data.get("session_id") or "").strip()
+    if not rs:
+        return RUN_BINDING_UNVERIFIED
+    if rs != str(session_id or "").strip():
+        return RUN_BINDING_CONTRADICTORY
+    ru = str(data.get("user_id") or "").strip()
+    if ru and user_id:
+        samme = _ejer_ens(ru, user_id)
+        if samme is False:
+            return RUN_BINDING_CONTRADICTORY
+        if samme is None:
+            return RUN_BINDING_UNVERIFIED
+    rw = str(data.get("workspace_name") or "").strip()
+    if rw and workspace_name and rw != str(workspace_name or "").strip():
+        return RUN_BINDING_CONTRADICTORY
+    return RUN_BINDING_VERIFIED
+
+
+def _verificer_run_binding(conn, run_id: str, session_id: str, user_id: str, workspace_name: str) -> str:
+    """Returnér run_id medmindre bindingen er MODSTRIDENDE.
+
+    En modstridende binding (anden session/ejer/workspace) afvises (``""``).
+    Ukendt run, manglende skema eller læsefejl er «unverified»: værdien bevares
+    som skribentens eksplicitte påstand, men den er ikke autoritativ og må ikke
+    senere bære relationel evidens (se ``run_binding_status``).
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    if (
+        run_binding_status(conn, rid, session_id, user_id, workspace_name)
+        == RUN_BINDING_CONTRADICTORY
+    ):
+        return ""
+    return rid
+
+
 def insert_prepared_legacy_row(
     conn, *, message_id: str, session_id: str, role: str, content: str,
     user_id: str, workspace_name: str, reasoning_content: str,
@@ -239,15 +357,20 @@ def append_chat_message(
                 f"{_ref.media_type}, {_ref.bytes} bytes]"
             )
     message_id = f"message-{uuid4().hex}"
-    # Run-identitet: kalderens eget run (ContextVar sat af koerslen) — en
-    # eksplicit vaerdi vinder. Tom streng = ukendt; aldrig et gaet.
-    _run_id = (run_id or "").strip()
-    if not _run_id:
+    # Run-identitet: TRE tilstande, ikke to.
+    #   run_id is None  → intet eksplicit argument: implicit kontekstopslag
+    #                     (ContextVar sat af koerslen) — historisk adfaerd.
+    #   run_id == ""    → eksplicit FRAVAER af run-binding: bliver tom; en
+    #                     fremmed aktiv ContextVar maa ikke laanes ind.
+    #   run_id == "x"   → eksplicit binding, verificeret mod run-raekken.
+    if run_id is None:
         try:
             from core.services.run_autonomy_context import current_run_id as _crid
             _run_id = str(_crid() or "").strip()
         except Exception:
             _run_id = ""
+    else:
+        _run_id = str(run_id).strip()
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,
     # og intet er skrevet — derfor er et nyt forsøg sikkert.
@@ -257,6 +380,7 @@ def append_chat_message(
     # på netop denne INSERT. Samme fejl i drift ville koste Bjørn hans besked —
     # og funktionen siger selv nedenfor, at det er det værste udfald.
     def _skriv_raekken() -> tuple[bool, str, str]:
+        nonlocal _run_id
         with connect() as conn:
             exists = conn.execute(
                 "SELECT session_id, title, title_origin FROM chat_sessions WHERE session_id = ?",
@@ -286,6 +410,16 @@ def append_chat_message(
                         _workspace_name = _cwn() or ""
                 except Exception:
                     pass
+
+            # Verificér den eksplicitte run-binding mod den autoritative
+            # run-række. En række der peger på en anden session/ejer/workspace
+            # afviser bindingen (beskeden skrives stadig, uden run_id) — en
+            # forsinket godkendelse eller et samtidigt run må ikke laane et
+            # forkert run-id ind.
+            if _run_id:
+                _run_id = _verificer_run_binding(
+                    conn, _run_id, normalized_session, _user_id, _workspace_name
+                )
 
             next_title = str(exists["title"])
             next_title_origin = str(exists["title_origin"] or "legacy")

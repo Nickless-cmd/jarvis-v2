@@ -1,0 +1,344 @@
+# Trin 5 — afgrænsning af de uprøvede ruter (25/12-2026)
+
+Status: **plan, intet i dette dokument er verificeret endnu.** Grundlag: rute-opgørelsen af den rigtige app (`create_app`, 786 rute×metode-par: 502 GET, 242 POST, 15 DELETE, 14 PUT, 6 PATCH, 4 WS, 3 mounts). Klassificeringen er en **sti-heuristik** (præfikser/nøgleord), ikke en manuel gennemgang; en rute kan stå i for lav en gruppe. Trin 2 dækkede 416 GET-ruter uden path-parametre (statuskode L- mod K-token) samt fem tilstandsfulde flows (session, pairing, computerregistrering, bro, token).
+
+## Hvorfor statuskoder ikke er nok
+Identiske statuskoder dokumenterer ikke identisk autorisation. For hver rute i trin A–C måles derfor: (1) response-**data** (samme rækker/felter for L og K, og INGEN rækker der tilhører en anden bruger), (2) **sideeffekter** (hvilken ejernøgle en skrivning lander under, hvilke events/notifikationer/stempler der opstår), (3) **negative isolationstests** (token for bruger B kan ikke se/ændre A's objekter), (4) tilbagekaldt/udløbet token afvises.
+
+## Rækkefølge og begrundelse
+| Trin | Gruppe | Antal | Hvorfor først |
+|---|---|---|---|
+| A | **T1 mutationer med identitet/autorisation** (auth, konto, enheder, chat-sessioner/-kørsler/godkendelser, rutiner, vedhæftninger, notifikationer, push, billing) | 109 | skriver under en ejernøgle; en fejl her er datatab, forkert ejer eller privilegie-eskalering |
+| B | **T2 streams, WebSocket, voice** | 27 | langlivede forbindelser binder identitet ÉN gang ved åbning; flagskift/tilbagekaldelse midt i forbindelsen er den farlige tilstand |
+| C | **T3 MCP og Nexus** (`/mcp`, `/nexus`, `/nexus-files`, `/account/mcp`) | 33 | mandat/principal-opløsning; JIT og eksterne principaler er dækket for `initialize`, ikke for værktøjskald med L/K-ejerdata |
+| D | **Aktive kørsler under flagskift** | scenarie | kørsler/streams åbnet FØR et flagskift (pilot/alias-læsning/kanonisk skrivning) og afsluttet EFTER: ACK, godkendelser, rutine-pause, bro |
+| E | T5 øvrige mutationer (mc, central, cowork, agents, plugins) | 142 | operatør-/rollestyrede; lavere identitetsfølsomhed, tjekkes for rolle-gating + skrivenøgle |
+| F | GET med path-parametre | 59 | kræver fixture-objekter (sessioner, filer, kørsler) — dækkes af A–C's objekt-isolationstests |
+
+## Konkrete scenarier pr. trin (alle isoleret DB, pilot FRA/TIL/rollback)
+**A.** For hver T1-mutation: udfør som L-token og K-token; sammenlign (i) svar-body uden id/tidsstempler, (ii) skrevne rækker (`owner`-kolonner, `session_owner`, `notifications.user_id`), (iii) events. Negativ: bruger B mod A's objekt → 403/404 og INGEN ændring. Prioriteret undergruppe: `/chat/sessions/*` (permission, remote-visible, pending-approval, project, documents), `/chat/routine-pause-approvals`, `/api/auth/enheder*`, `/account/*`, `/attachments` + `/files` + `/paste`.
+**B.** WS/SSE: åbn med stemplet token, skift pilot/revokér jti MIDT i forbindelsen, mål hvornår (om) forbindelsen afvises; for `voice_live`/`voice/samtale` mål LiveKit-label og hvilken sub der bruges. `/ws/desktop` og `/api/jarvisx-bridge/ws`: bro-registrering L/K efter flagskift.
+**C.** MCP-værktøjskald med K-token for ejerens L-data (mandat), `nexus-files` private/public links og tilbagekaldelse, `account/mcp` install/allow/revoke med bruger B.
+**D.** Start kørsel + SSE med legacy-token, slå piloten TIL, mål kørslens afslutning (ACK-kvittering, godkendelse, fornyelse af token midt i kørslen), og omvendt (rollback). Delvist dækket af `intelligent_ui`-e2e (piloten fra start), IKKE flagskift midt i en kørsel.
+
+## Hvad der er kendt dækket (evidens)
+- Nexus-JIT/serviceprincipal: `tests/test_service_principal_token.py` (HTTP 200 på `/nexus/`, 401 andre stier, tilbagekaldelse, forfalskninger, rollback).
+- iat-grænse: `tests/test_legacy_token_floor.py` (inkl. HTTP, fornyelse, refresh, genstart, samtidighed).
+- ACK-kæden i rigtig Chromium, web og byggede PWA, piloten FRA og TIL: `scripts/run_flade_acceptance.py --scenarie intelligent_ui` og `intelligent_ui-pwa` (62/62 × 4). **Ikke dækket:** Electron-Desk, sen positiv kvittering efter terminal i browser, flagskift midt i kørsel.
+
+## Bilag — grupper (heuristik)
+### T1
+- `POST /attachments/upload`
+- `POST /composer/suggest`
+- `POST /composer/choice`
+- `POST /paste`
+- `PUT /chat/sessions/{session_id}/view`
+- `POST /chat/sessions/{session_id}/rewind`
+- `POST /chat/sessions/{session_id}/rewind/{rewind_id}/undo`
+- `POST /ui/view-requests/{request_id}/svar`
+- `DELETE /api/auth/enheder/{enheds_id}`
+- `POST /api/auth/enheder/browser-anmodning`
+- `POST /api/auth/enheder/browser-anmodning/{request_id}/beslutning`
+- `POST /api/auth/enheder/denne-computer`
+- `PUT /api/auth/enheds-krav`
+- `POST /files/link`
+- `POST /flade-log`
+- `POST /flade/revision`
+- `POST /chat/file`
+- `POST /chat/open-external`
+- `POST /chat/file/commit-message`
+- `POST /chat/file/commit`
+- `POST /chat/git/commit-all`
+- `POST /chat/git/create-pr`
+- `POST /chat/messages/{message_id}/feedback`
+- `POST /chat/messages/{message_id}/surface-feedback`
+- `POST /chat/messages/{message_id}/reaction`
+- `POST /chat/sessions/{session_id}/workspace`
+- `DELETE /chat/sessions/{session_id}/workspace`
+- `POST /chat/sessions/{session_id}/permission`
+- `POST /chat/git/checkout`
+- `POST /chat/git/worktree`
+- `POST /chat/terminal/run`
+- `POST /chat/sessions/{session_id}/cancel-active`
+- `POST /chat/compact-now`
+- `POST /chat/sessions`
+- `PUT /chat/sessions/{session_id}/remote-visible`
+- `PUT /chat/sessions/{session_id}/rename`
+- `PATCH /chat/sessions/{session_id}/flags`
+- `DELETE /chat/sessions/{session_id}`
+- `POST /chat/approvals/{approval_id}/approve`
+- `POST /chat/approvals/{approval_id}/deny`
+- `POST /chat/runs/{run_id}/cancel`
+- `POST /chat/runs/{run_id}/steer`
+- `POST /chat/runs/{run_id}/tool-result`
+- `POST /chat/git-panel/stage`
+- `POST /chat/git-panel/unstage`
+- `POST /chat/git-panel/commit`
+- `POST /chat/git-panel/push`
+- `POST /chat/sessions/{session_id}/runs/{run_id}/surface-identities`
+- `POST /chat/workspace-trust`
+- `POST /chat/inbox/flag`
+- `POST /review/lessons/{lesson_id}`
+- `POST /mobile/memory`
+- `POST /chat/render-ack`
+- `POST /chat/tool_results`
+- `POST /chat/warm`
+- `POST /chat/flade/action-manifest`
+- `POST /chat/flade/deferred-turn`
+- `POST /chat/flade/deferred-turn/status`
+- `POST /chat/routine-pause-approvals/{approval_id}/decision`
+- `POST /push/register`
+- `POST /push/unregister`
+- `POST /push/web/unsubscribe`
+- `POST /presence/ping`
+- `POST /notifications/ack`
+- `POST /notifications/preferences`
+- `POST /presence/opening`
+- `POST /notifikationer/{notif_id}/afgoer`
+- `POST /notifikationer/{notif_id}/set`
+- `POST /notifikations-valg`
+- `POST /auth/totp/setup`
+- `POST /auth/totp/revoke`
+- `PATCH /account/language`
+- `POST /account/memory/suppress`
+- `DELETE /account/memory/suppress/{suppression_id}`
+- `PATCH /account/computer-use`
+- `POST /account/jarvis/visible-model`
+- `POST /account/erase`
+- `DELETE /account/data/{layer}`
+- `POST /billing/checkout`
+- `POST /billing/webhook`
+- `POST /api/processes/{name}/stop`
+- `DELETE /api/processes/{name}`
+- `POST /api/processes`
+- `POST /api/auth/refresh`
+- `POST /api/auth/renew`
+- `POST /api/auth/issue`
+- `POST /interlanguage-blind/api/start`
+- `POST /interlanguage-blind/api/answer`
+- `POST /interlanguage-blind/api/finish`
+- `PUT /chat/sessions/{session_id}/project`
+- `POST /chat/sessions/{session_id}/documents`
+- `PUT /chat/documents/{document_id}`
+- `POST /chat/documents/{document_id}/suggest`
+- `POST /chat/documents/{document_id}/publish`
+- `POST /anthropic/v1/messages`
+- `POST /v1/chat/completions`
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `POST /api/auth/pair/create`
+- `POST /api/auth/pair/redeem`
+- `PATCH /api/users/{user_id}`
+- `DELETE /api/users/{user_id}`
+- `POST /api/routines`
+- `PUT /api/routines/inbox-defaults`
+- `PATCH /api/routines/{routine_id}`
+- `DELETE /api/routines/{routine_id}`
+- `POST /api/routines/{routine_id}/actions/{action}`
+- `POST /api/routines/{routine_id}/runs`
+- `POST /api/routines/runs/{run_id}/cancel`
+### T2
+- `GET /composer/sessions/{session_id}/followups`
+- `POST /composer/sessions/{session_id}/followups/claim`
+- `POST /chat/stream`
+- `GET /chat/runs/{run_id}/subscribe`
+- `GET /chat/sessions/{session_id}/live`
+- `GET /chat/sessions/{session_id}/follow`
+- `POST /chat/stream/v2`
+- `POST /push/web/subscribe`
+- `GET /cowork/side-tasks/stream`
+- `GET /central/stream`
+- `GET /widgets/live/{kilde}`
+- `GET /central/events`
+- `POST /transcribe`
+- `GET /api/jobs/stream`
+- `GET /mc/liveness`
+- `GET /mc/events`
+- `GET /mc/inner-voice-daemon`
+- `POST /mc/agent-pool/agents/{agent_id}/followup`
+- `POST /agents/contract/agents/{agent_id}/followup`
+- `WS /ws`
+- `WS /ws/browser`
+- `WS /ws/desktop`
+- `WS /api/jarvisx-bridge/ws`
+- `GET /api/tts/voices`
+- `POST /voice/samtale`
+- `GET /api/internal/run-stream/{run_id}`
+- `GET /api/routines/runs/{run_id}/events`
+### T3
+- `GET /nexus-files/workspaces`
+- `POST /nexus-files/workspaces`
+- `GET /nexus-files/workspaces/{workspace_id}/files`
+- `PUT /nexus-files/workspaces/{workspace_id}/files`
+- `POST /nexus-files/workspaces/{workspace_id}/uploads`
+- `PUT /nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/chunks`
+- `POST /nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/commit`
+- `GET /nexus-files/workspaces/{workspace_id}/files/{file_id}/download`
+- `GET /nexus-files/workspaces/{workspace_id}/files/{file_id}/history`
+- `POST /nexus-files/workspaces/{workspace_id}/files/{file_id}/restore`
+- `POST /nexus-files/workspaces/{workspace_id}/links/private`
+- `POST /nexus-files/workspaces/{workspace_id}/links/public`
+- `GET /nexus-files/workspaces/{workspace_id}/links`
+- `POST /nexus-files/links/{link_id}/revoke`
+- `GET /nexus-files/private/{link_id}`
+- `GET /nexus-files/public/{token}`
+- `GET /nexus-files/public-policy`
+- `PUT /nexus-files/public-policy`
+- `DELETE /nexus-files/public-policy/{principal_id}`
+- `GET /cowork/nexus/observability`
+- `GET /account/mcp`
+- `GET /account/mcp/catalog`
+- `POST /account/mcp/catalog/{catalog_id}/install`
+- `POST /account/mcp`
+- `DELETE /account/mcp/{server_id}`
+- `GET /account/mcp/trust`
+- `POST /account/mcp/{server_name}/allow`
+- `POST /account/mcp/{server_name}/revoke`
+- `POST /account/mcp/{server_name}/apps/call`
+- `POST /account/mcp/{server_name}/apps/resource`
+- `MOUNT /mcp`
+- `MOUNT /nexus`
+- `MOUNT `
+### T5
+- `POST /workbench/operator-channel/open`
+- `POST /workbench/operator-channel/close`
+- `POST /workbench/checkpoints/rollback`
+- `POST /workbench/messages/{message_id}/undo`
+- `POST /workbench/switches/{navn}`
+- `POST /api/tool-hooks/reload`
+- `PUT /api/tool-hooks`
+- `POST /api/tool-hooks/validate`
+- `POST /api/github/pr`
+- `PATCH /api/chat-flow/preferences`
+- `POST /api/chat-flow/onboarding/claim`
+- `POST /api/chat-flow/onboarding/ack`
+- `POST /api/chat-flow/observations`
+- `POST /api/chat-flow/suggestions/outcome`
+- `POST /cowork/opmaerksomhed/set/{session_id}`
+- `POST /cowork/side-tasks/{side_task_id}/kommentarer`
+- `POST /cowork/side-tasks`
+- `POST /cowork/side-tasks/{side_task_id}/rediger`
+- `POST /cowork/side-tasks/{side_task_id}/tildel`
+- `POST /cowork/side-tasks/{side_task_id}/status`
+- `POST /cowork/side-tasks/{side_task_id}/snooze`
+- `POST /cowork/side-tasks/{side_task_id}/skjul`
+- `POST /cowork/todos`
+- `POST /cowork/todos/{todo_id}/status`
+- `DELETE /cowork/todos/{todo_id}`
+- `POST /cowork/todos/{todo_id}/expiry`
+- `POST /cowork/queue/{item_id}/approve`
+- `POST /cowork/queue/{item_id}/reject`
+- `POST /cowork/share-guard/{decision_id}/resolve`
+- `POST /cowork/ui-panel/{request_id}/ack`
+- `POST /cowork/app-dispatch/{dispatch_id}/ack`
+- `POST /plugins/channel/{plugin_id}/status`
+- `POST /plugins/channel/{plugin_id}/inbound`
+- `PUT /plugins/rulesets/{plugin_id}`
+- `POST /central/agents/{agent_id}/cancel`
+- `POST /central/agents/{agent_id}/pause`
+- `POST /central/command`
+- `POST /central/nerve/{nerve}/toggle`
+- `POST /central/governance/set`
+- `POST /central/healers/flag`
+- `POST /central/breakers/{nerve:path}/reset`
+- `POST /central/keys/{key_id}/approve`
+- `POST /central/keys/{key_id}/reject`
+- `POST /central/surgery/propose`
+- `POST /central/surgery/{pid}/{step}`
+- `POST /central/surgery/rollback/{snapshot_id}`
+- `POST /central/merovingian/{hyp_id}/explain`
+- `POST /central/sentinel/{attack_id}/defend`
+- `POST /central/exile/exchange`
+- `POST /api/connectors/{connector_id}/enabled`
+- `DELETE /api/connectors/{connector_id}`
+- `POST /api/identity-pins`
+- `DELETE /api/identity-pins/{pin_id}`
+- `POST /api/chronicle`
+- `POST /api/project/notes`
+- `POST /api/project/watch/add`
+- `POST /api/project/watch/poll`
+- `POST /api/project/watch/clear`
+- `POST /api/preferences`
+- `POST /api/todos/status`
+- `POST /api/staged-edits/commit`
+- `POST /api/staged-edits/discard`
+- `POST /api/plans/{plan_id}/approve`
+- `POST /api/plans/{plan_id}/dismiss`
+- `POST /api/sessions/fork`
+- `POST /api/jobs/{kilde}/{job_id}/pause`
+- `POST /api/jobs/{kilde}/{job_id}/resume`
+- `POST /api/jobs/{kilde}/{job_id}/stop`
+- `POST /api/jobs/{kilde}/{job_id}/remove`
+- `POST /api/operator/wakeup-fired`
+- `POST /api/sensory`
+- `POST /mc/autonomy/proposals/{proposal_id}/approve`
+- `POST /mc/autonomy/proposals/{proposal_id}/reject`
+- `POST /mc/initiatives/{initiative_id}/approve`
+- `POST /mc/initiatives/{initiative_id}/reject`
+- `POST /mc/life-projects/{initiative_id}/endorse`
+- `POST /mc/life-projects/{initiative_id}/abandon`
+- `POST /mc/thought-proposals/{proposal_id}/resolve`
+- `POST /mc/memory-decay/hold-fast/{record_id}`
+- `POST /mc/council-model-config`
+- `POST /mc/council-activation-config`
+- `POST /mc/runtime/agents/spawn`
+- `POST /mc/runtime/agents/{agent_id}/execute`
+- `POST /mc/runtime/agents/{agent_id}/message`
+- `POST /mc/runtime/agents/{agent_id}/peer-message`
+- `POST /mc/runtime/agents/{agent_id}/schedule`
+- `POST /mc/runtime/agents/run-due`
+- `POST /mc/runtime/agents/{agent_id}/cancel`
+- `POST /mc/runtime/agents/{agent_id}/suspend`
+- `POST /mc/runtime/agents/{agent_id}/resume`
+- `POST /mc/runtime/agents/{agent_id}/expire`
+- `POST /mc/runtime/agents/{agent_id}/promote`
+- `POST /mc/runtime/council/spawn`
+- `POST /mc/runtime/swarm/spawn`
+- `POST /mc/runtime/council/{council_id}/message`
+- `POST /mc/runtime/council/{council_id}/run-round`
+- `POST /mc/runtime/swarm/{council_id}/run-round`
+- `POST /mc/tool-intent/approve`
+- `POST /mc/tool-intent/deny`
+- `POST /mc/heartbeat/tick`
+- `POST /mc/runtime-contract/candidates/{candidate_id}/approve`
+- `POST /mc/runtime-contract/candidates/{candidate_id}/reject`
+- `POST /mc/runtime-contract/candidates/{candidate_id}/apply`
+- `POST /mc/workspace-capabilities/{capability_id}/invoke`
+- `POST /mc/capability-approval-requests/{request_id}/approve`
+- `POST /mc/capability-approval-requests/{request_id}/execute`
+- `POST /mc/capability-approval-requests/{request_id}/approve-and-execute`
+- `POST /mc/development-focus/{focus_id}/complete`
+- `PUT /mc/visible-execution`
+- `PUT /mc/main-agent-selection`
+- `POST /mc/experiments/{experiment_id}/toggle`
+- `POST /mc/media/video-budget/policy`
+- `POST /mc/cheap-balancer/slot/{slot_id:path}/reset`
+- `POST /mc/cheap-balancer/slot/{slot_id:path}/disable`
+- `POST /mc/cheap-balancer/slot/{slot_id:path}/enable`
+- `POST /mc/cheap-balancer/refresh-pool`
+- `POST /mc/provider-registry/model`
+- `POST /mc/provider-registry/provider`
+- `DELETE /mc/provider-registry/model`
+- `DELETE /mc/provider-registry/provider`
+- `POST /mc/provider-registry/restore`
+- `POST /mc/provider-registry/add`
+- `POST /mc/provider-registry/lane`
+- `POST /mc/cheap-lane/control`
+- `POST /mc/cheap-lane/simulate-route`
+- `POST /mc/agent-pool/agents`
+- `POST /mc/agent-pool/agents/{agent_id}/interrupt`
+- `POST /mc/agent-pool/agents/{agent_id}/close`
+- `POST /agents/approvals/{approval_id}/decision`
+- `POST /agents/contract/dispatch`
+- `POST /agents/contract/agents/{agent_id}/message`
+- `POST /agents/contract/agents/{agent_id}/stop`
+- `POST /agents/contract/agents/{agent_id}/close`
+- `POST /agents/contract/feed/{ref_kind}/{ref_id}/read`
+- `POST /agents/contract/assignments/{assignment_id}/acknowledge`
+- `POST /api/projects`
+- `POST /api/internal/jarvisx-bridge/dispatch`
+- `POST /api/tts/synthesize`
+- `POST /mc/system/git/commit`
+- `POST /api/internal/discord/dispatch`
+- `POST /api/internal/errors/report`
+- `POST /api/internal/run-render-ack`

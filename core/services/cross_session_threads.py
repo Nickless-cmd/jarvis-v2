@@ -122,6 +122,22 @@ def close_thread(thread_id: str, *, reason: str = "") -> bool:
     return False
 
 
+def delete_threads_by_session(session_id: str) -> int:
+    """Slet tråde åbnet i en session — bruges af eval-harnessens idempotente seeding.
+
+    Returnerer antal slettede. Tom session_id er en no-op (fail-closed).
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return 0
+    items = _load()
+    keep = [t for t in items if str(t.get("opened_in_session") or "") != sid]
+    removed = len(items) - len(keep)
+    if removed:
+        _save(keep)
+    return removed
+
+
 def update_synopsis(thread_id: str, new_synopsis: str) -> bool:
     items = _load()
     for t in items:

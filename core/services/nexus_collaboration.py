@@ -492,6 +492,24 @@ INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 }
 
 
+def _er_tilbagekaldt(uid: str, tilbagekaldte: frozenset[str]) -> bool:
+    """Er ``uid`` tilbagekaldt — under NOGEN af ejerens id-former?
+
+    En tilbagekaldelse af Discord-id'et (L) må ikke kunne omgås med den kanoniske token (K) og omvendt. Rå lighed gælder som hidtil; derudover sammenlignes
+    ``bro_noegle`` (den autoritative resolver). Navne og ``external:``-principaler opløses aldrig (de er ingen brugerkonti), så deres opførsel er uændret."""
+    if uid in tilbagekaldte:
+        return True
+    if uid.startswith("external:") or uid in INTERNAL_PRINCIPALS:
+        return False
+    from core.services.bridge_identity import bro_noegle
+
+    nøgle = bro_noegle(uid)
+    return any(
+        (r == nøgle) or (not r.startswith("external:") and r not in INTERNAL_PRINCIPALS and bro_noegle(r) == nøgle)
+        for r in tilbagekaldte
+    )
+
+
 def resolve_principal(principal_id: str | None) -> dict[str, Any] | None:
     """The effective Nexus mandate for ANY principal — internal first, then external.
 
@@ -509,7 +527,7 @@ def resolve_principal(principal_id: str | None) -> dict[str, Any] | None:
             "nexus: uafklaret tilbagekaldelsestilstand — principal %r afvist", uid
         )
         return None
-    if uid in tilbagekaldte:
+    if _er_tilbagekaldt(uid, tilbagekaldte):
         logger.info("nexus: principal %r er tilbagekaldt — afvist", uid)
         return None
     post = INTERNAL_PRINCIPALS.get(uid)
@@ -651,7 +669,7 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
             "nexus: uafklaret tilbagekaldelsestilstand — principal %r afvist", uid
         )
         return None
-    if uid in tilbagekaldte:
+    if _er_tilbagekaldt(uid, tilbagekaldte):
         logger.info("nexus: principal %r er tilbagekaldt — afvist", uid)
         return None
     post = EXTERNAL_PRINCIPALS.get(uid)
@@ -932,7 +950,7 @@ def er_ekstern_principal(principal_id: str | None) -> bool:
         # revocation list — he is the house's registered owner — so the
         # fail-closed direction applies to everyone we cannot prove is him.
         return not _er_beviselig_ejer(uid)
-    return uid in EXTERNAL_PRINCIPALS or uid in tilbagekaldte
+    return uid in EXTERNAL_PRINCIPALS or _er_tilbagekaldt(uid, tilbagekaldte)
 
 
 def _er_beviselig_ejer(uid: str) -> bool:
@@ -946,7 +964,9 @@ def _er_beviselig_ejer(uid: str) -> bool:
     try:
         from core.services.security_guard import is_owner
 
-        return bool(is_owner(uid))
+        from core.services.bridge_identity import kontekst_id
+
+        return bool(is_owner(uid)) or bool(is_owner(kontekst_id(uid)))      # ejer-beviset gælder begge id-former
     except Exception as exc:  # unprovable owner must not become a grant
         logger.warning("nexus: kunne ikke afgøre ejer-identitet: %s", exc)
         return False

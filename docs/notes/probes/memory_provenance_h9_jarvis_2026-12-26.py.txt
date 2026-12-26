@@ -1,0 +1,74 @@
+"""H9 — deterministisk isoleret probe (tmp HOME, ingen model).
+
+Følger én observation: inner-note-signal → distill_session_carry → private_brain_records
+→ session_summaries → build_previous_session_summaries (prompt-blok).
+"""
+import os
+import sys
+import tempfile
+from datetime import UTC, datetime
+from uuid import uuid4
+
+tmp = tempfile.mkdtemp(prefix="h9probe-")
+os.environ["HOME"] = tmp
+os.environ["JARVIS_WORKSPACES_DIR"] = os.path.join(tmp, "workspaces")
+sys.path.insert(0, "/home/bs/.jarvis-v2/cache/wt-udkast")
+
+from core.runtime.db_core import connect  # noqa: E402
+from core.runtime import db_runtime_misc  # noqa: E402
+from core.services.session_distillation import (  # noqa: E402
+    build_previous_session_summaries,
+    distill_session_carry,
+)
+from core.runtime.db import upsert_runtime_private_inner_note_signal  # noqa: E402
+
+probe_marker = "h9tok" + uuid4().hex[:10]
+sid = f"h9-session-{uuid4().hex[:8]}"
+rid = f"h9-run-{uuid4().hex[:8]}"
+now = datetime.now(UTC).isoformat()
+
+upsert_runtime_private_inner_note_signal(
+    signal_id=f"inner-{uuid4().hex[:8]}",
+    signal_type="inner-note",
+    canonical_key=f"inner-note:h9:{uuid4().hex[:6]}",
+    status="active",
+    title="H9 probe",
+    summary=f"Observation {probe_marker} about a user preference",
+    rationale="probe",
+    source_kind="runtime-derived-support",
+    confidence="high",
+    evidence_summary="ev",
+    support_summary="sup",
+    status_reason="probe",
+    run_id=rid,
+    session_id=sid,
+    support_count=1,
+    session_count=1,
+    created_at=now,
+    updated_at=now,
+)
+
+res = distill_session_carry(session_id=sid, run_id=rid)
+print("distill:", {k: res.get(k) for k in ("private_brain_count", "discard_count", "distillation_id")})
+
+with connect() as c:
+    n = c.execute(
+        "SELECT COUNT(*) FROM private_brain_records WHERE summary LIKE ? OR detail LIKE ?",
+        (f"%{probe_marker}%", f"%{probe_marker}%"),
+    ).fetchone()[0]
+    print("brain records med probe_marker:", n)
+    cols = [r[1] for r in c.execute("PRAGMA table_info(private_brain_records)")]
+    print("lineage-lignende kolonner i brain:", [x for x in cols if any(k in x for k in ("derived", "origin", "source", "parent"))])
+
+    # session summary med samme probe_marker
+    db_runtime_misc._ensure_session_summaries_table(c)
+    c.execute(
+        "INSERT INTO session_summaries (session_id, summary, created_at) VALUES (?,?,?)",
+        (sid, f"Summary with {probe_marker}", now),
+    )
+    c.commit()
+
+block = build_previous_session_summaries(limit=3)
+print("summary med probe_marker i prompt-blok:", probe_marker in (block or ""))
+print("prompt-blok (forkortet):", (block or "")[:300].replace("\n", " | "))
+print("blok har oprindelses/forfatter-felt:", any(k in (block or "").lower() for k in ("origin", "forfatter", "derived_from")))

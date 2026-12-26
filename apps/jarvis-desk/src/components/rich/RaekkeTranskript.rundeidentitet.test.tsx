@@ -176,10 +176,10 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
 })
 
 describe('working step vises kun på sin egen rundelinje', () => {
-  it('en anden rundes beskrivelse vises ikke på den aktive linje; rundens egen vises', () => {
+  it('en anden rundes beskrivelse vises ikke på den aktive linje; rundens egen vises', async () => {
     const b = [kald('c0', R(0), { status: 'running' })]
     const { container, rerender } = render(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser server.py" workingStepRunde={R(0)} />)
-    expect(runder(container)[0]!.textContent).toContain('Læser server.py')
+    await waitFor(() => expect(runder(container)[0]!.textContent).toContain('Læser server.py'))
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Forsinket fra en anden runde" workingStepRunde={R(5)} />)
     expect(runder(container)[0]!.textContent).not.toContain('Forsinket fra en anden runde')
   })
@@ -190,7 +190,7 @@ describe('nutid → datid følger den visuelle overdragelse', () => {
     const aktiv = [tænk(R(0))]
     const { container, rerender } = render(<FoldScenarie blocks={aktiv} runtimeBlokke={aktiv} streaming />)
     const node = runder(container)[0]!
-    expect(node.textContent).toContain('Tænker')
+    await waitFor(() => expect(node.textContent).toContain('Tænker'))
     const efter = [tænk(R(0), 2), tekst(R(1), 'Efterfølger')]
     rerender(<FoldScenarie blocks={efter} runtimeBlokke={efter} streaming />)
     await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
@@ -237,7 +237,7 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
     const r0 = [kald('c0', R(0), { status: 'done', roundComplete: true })]
     const { container, rerender } = render(<FoldScenarie blocks={[kald('c0', R(0), { status: 'running' })]} runtimeBlokke={[kald('c0', R(0), { status: 'running' })]} streaming workingStep="Læser kildefilerne" workingStepRunde={R(0)} />)
     const node = runder(container)[0]!
-    expect(node.textContent).toContain('Læser kildefilerne')
+    await waitFor(() => expect(node.textContent).toContain('Læser kildefilerne'))
     // kaldet er færdigt, og modellen tænker videre (runde 1, endnu uden kald og tekst): steppet STÅR, «Tænker» vises ikke
     const tankt = [...r0, tænk(R(1))]
     rerender(<FoldScenarie blocks={tankt} runtimeBlokke={tankt} streaming />)
@@ -260,11 +260,11 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
     const syntese = container.querySelector('.rv-mellem')!
     expect(node.compareDocumentPosition(syntese) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()      // linje 0 før syntesen
     expect(syntese.compareDocumentPosition(linjer[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() // linje 1 efter syntesen
-    expect(linjer[1]!.textContent).toContain('Kører testsuiten')
+    await waitFor(() => expect(linjer[1]!.textContent).toContain('Kører testsuiten'))
     expect(linjer[1]).toHaveAttribute('data-aktiv-runde')
   })
 
-  it('working step 1 → tænker → working step 2 uden syntese imellem: ÉN linje, titlen følger det kald der kører', () => {
+  it('working step 1 → tænker → working step 2 uden syntese imellem: ÉN linje, titlen følger det kald der kører', async () => {
     const a = [kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1))]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming />)
     expect(runder(container)).toHaveLength(1)
@@ -274,7 +274,7 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
     expect(runder(container)).toHaveLength(1)
     expect(runder(container)[0]).toBe(node)
     expect(node).toHaveAttribute('data-aktiv-runde')
-    expect(node.textContent).toContain('Kører bash 1')
+    await waitFor(() => expect(node.textContent).toContain('Kører bash 1'))
   })
 
   it('tænkning i turens allerførste runde har sin egen linje (der er ingen forrige at bære den)', () => {
@@ -313,7 +313,7 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
     const sidste = sene(container)[0]!
     expect(sidste).toHaveAttribute('data-aktiv-runde')
   })
-  it('når næste tekstløse rundes kald kommer, opdateres den eksisterende linje', () => {
+  it('når næste tekstløse rundes kald kommer, opdateres den eksisterende linje', async () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming />)
     const foerste = sene(container)[0]!
@@ -324,14 +324,14 @@ describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den akti
     expect(sene(container)[0]).toBe(foerste)
     const naeste = sene(container)[0]!
     expect(naeste).toHaveAttribute('data-aktiv-runde')
-    expect(naeste.textContent).toContain('Læser side-opgaven')
+    await waitFor(() => expect(naeste.textContent).toContain('Læser side-opgaven'))
   })
   it('tekst imellem lukker strækningen: den forrige linje står efterladt og en ny begynder', async () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tekst(R(2), 'Syntese'), kald('c2', R(2), { status: 'running' })]
     const { container } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming workingStep="Kører bash 2" workingStepRunde={R(2)} />)
     expect(sene(container)).toHaveLength(2)
     expect(sene(container)[1]).toHaveAttribute('data-aktiv-runde')
-    expect(sene(container)[1]!.textContent).toContain('Kører bash 2')
+    await waitFor(() => expect(sene(container)[1]!.textContent).toContain('Kører bash 2'))
   })
 })
 
@@ -343,7 +343,7 @@ describe('strækning: runder uden tekst imellem er én linje (2/12-2026, tur 331
     const linjer = () => Array.from(container.querySelectorAll('.rv-arbejdsrunde'))
     expect(linjer()).toHaveLength(1)
     const node = linjer()[0]!
-    expect(node.textContent).toContain('Kører ls scripts')
+    await waitFor(() => expect(node.textContent).toContain('Kører ls scripts'))
     // alle kald færdige og modellen tænker (runde 2): steppet STÅR, ingen «Tænker»
     const stræk = [tekst(R(0), 'Stien var forkert'), fær('ls', 0), tænk(R(1), 1), fær('commit', 1), tænk(R(2), 1), fær('log', 2), tænk(R(3))]
     rerender(<FoldScenarie blocks={stræk} runtimeBlokke={stræk} streaming />)
@@ -357,7 +357,7 @@ describe('strækning: runder uden tekst imellem er én linje (2/12-2026, tur 331
     rerender(<FoldScenarie blocks={midt} runtimeBlokke={midt} streaming workingStep="Kører git log" workingStepRunde={R(2)} />)
     expect(linjer()).toHaveLength(1)
     expect(linjer()[0]).toBe(node)
-    expect(node.textContent).toContain('Kører git log')
+    await waitFor(() => expect(node.textContent).toContain('Kører git log'))
     // runde 3's tekst begynder: linjen overdrager, og runde 3's tænkning ligger ikke i den
     const syn = [...stræk, tekst(R(3), 'Commiten ligger lokalt')]
     rerender(<FoldScenarie blocks={syn} runtimeBlokke={syn} streaming />)
@@ -370,25 +370,25 @@ describe('strækning: runder uden tekst imellem er én linje (2/12-2026, tur 331
     expect(linjer()[0]).toBe(node)
     expect(node).not.toHaveAttribute('data-aktiv-runde')
     expect(linjer()[1]).toHaveAttribute('data-aktiv-runde')
-    expect(linjer()[1]!.textContent).toContain('Kører git push')
+    await waitFor(() => expect(linjer()[1]!.textContent).toContain('Kører git push'))
   })
 })
 
 describe('den aktive linje: kun working steps, det seneste står fast (2/12-2026)', () => {
   const fær = (id: string, n: number) => kald(id, R(n), { status: 'done', roundComplete: true })
   const linjer = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-arbejdsrunde'))
-  it('et nyt step afløser det forrige; mellem to steps (modellen tænker) står det seneste', () => {
+  it('et nyt step afløser det forrige; mellem to steps (modellen tænker) står det seneste', async () => {
     const a = [kald('a', R(0), { status: 'running' })]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming workingStep="Læser filen" workingStepRunde={R(0)} />)
     const node = linjer(container)[0]!
-    expect(node.textContent).toContain('Læser filen')
+    await waitFor(() => expect(node.textContent).toContain('Læser filen'))
     const b = [fær('a', 0), tænk(R(1))]
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser filen" workingStepRunde={R(0)} />)
     expect(node.textContent).toContain('Læser filen')
     expect(node.textContent).not.toContain('Tænker')
     const c = [...b, kald('b', R(1), { status: 'running' })]
     rerender(<FoldScenarie blocks={c} runtimeBlokke={c} streaming workingStep="Kører testene" workingStepRunde={R(1)} />)
-    expect(node.textContent).toContain('Kører testene')
+    await waitFor(() => expect(node.textContent).toContain('Kører testene'))
     expect(node.textContent).not.toContain('Læser filen')
     // modellen tænker igen: «Kører testene» står
     const d = [fær('a', 0), tænk(R(1), 1), fær('b', 1), tænk(R(2))]
@@ -396,13 +396,13 @@ describe('den aktive linje: kun working steps, det seneste står fast (2/12-2026
     expect(node.textContent).toContain('Kører testene')
     expect(node.textContent).not.toContain('Tænker')
   })
-  it('har linjen aldrig haft en titel (turens første tænkning), står der «Tænker» indtil første step', () => {
+  it('har linjen aldrig haft en titel (turens første tænkning), står der «Tænker» indtil første step', async () => {
     const a = [tænk(R(0))]
     const { container, rerender } = render(<FoldScenarie blocks={a} runtimeBlokke={a} streaming />)
-    expect(linjer(container)[0]!.textContent).toContain('Tænker')
+    await waitFor(() => expect(linjer(container)[0]!.textContent).toContain('Tænker'))
     const b = [tænk(R(0), 1), kald('a', R(0), { status: 'running' })]
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser filen" workingStepRunde={R(0)} />)
-    expect(linjer(container)[0]!.textContent).toContain('Læser filen')
+    await waitFor(() => expect(linjer(container)[0]!.textContent).toContain('Læser filen'))
     expect(linjer(container)[0]!.textContent).not.toContain('Tænker')
   })
   it('titlen for en forladt strækning er modellens etiket for den SENESTE runde, ellers den foregående, ellers den mekaniske', () => {

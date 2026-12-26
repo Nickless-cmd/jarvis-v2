@@ -90,3 +90,45 @@ def test_growth_signal_omits_unknown_conflicting_and_work_only_links(isolated_ru
         assert "own-brain-growth" in (_as("owner-a", build) or "")
         assert _as("owner-b", build) is None
         assert _as("", build) is None
+
+
+def test_full_first_prompt_keeps_proven_own_growth_in_both_directions(isolated_runtime):
+    from core.identity import users
+    from core.identity.workspace_context import reset_context, set_context
+    from core.runtime.db import connect
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+    from core.services.prompt_contract import build_visible_chat_prompt_assembly
+
+    owners = []
+    for tag in ("a", "b"):
+        owner = f"growth-prompt-{tag}-{uuid4().hex[:8]}"
+        workspace = f"ws-{owner}"
+        session = f"session-{owner}"
+        run = f"run-{owner}"
+        marker = f"growthmarker{tag}{uuid4().hex[:8]}"
+        users.add_user(discord_id=owner, name=owner, workspace=workspace)
+        get_or_create_named_session(session, tag)
+        append_chat_message(
+            session_id=session, role="user", content="hej", user_id=owner,
+            workspace_name=workspace,
+        )
+        with connect() as conn:
+            _visible_run(conn, run, owner)
+            _growth(conn, run, marker, work_id=f"visible-work:{run}")
+            conn.commit()
+        owners.append((owner, workspace, session, marker))
+
+    for current, other in (owners, owners[::-1]):
+        owner, workspace, session, marker = current
+        token = set_context(
+            workspace_name=workspace, user_id=owner, role="member", session_id=session,
+        )
+        try:
+            assembly = build_visible_chat_prompt_assembly(
+                provider="deepseek", model="deepseek-v4-flash",
+                user_message="hej", session_id=session,
+            )
+        finally:
+            reset_context(token)
+        assert marker in assembly.text
+        assert other[3] not in assembly.text

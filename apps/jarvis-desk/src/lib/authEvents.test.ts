@@ -5,10 +5,10 @@ describe('unauthorized signal', () => {
   it('notifies an active subscriber and stops after unsubscribe', () => {
     let count = 0
     const stop = onUnauthorized(() => { count += 1 })
-    reportUnauthorized()
+    reportUnauthorized({ apiBaseUrl: 'https://test.invalid', authToken: 'old-token' })
     expect(count).toBe(1)
     stop()
-    reportUnauthorized()
+    reportUnauthorized({ apiBaseUrl: 'https://test.invalid', authToken: 'old-token' })
     expect(count).toBe(1)
   })
 })

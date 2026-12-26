@@ -185,7 +185,7 @@ export async function apiFetch<T>(
           : await res.json()) as T
       }
       if (res.status === 401 || res.status === 403) {
-        if (res.status === 401) reportUnauthorized()
+        if (res.status === 401) reportUnauthorized(config)
         throw new StreamError('auth', `HTTP ${res.status}`, {
           retryable: false,
           statusCode: res.status,

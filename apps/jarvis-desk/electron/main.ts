@@ -37,6 +37,7 @@ import * as geo from './geo'
 import { brugbarPlads, husk } from './vinduesplads'
 import * as jb from './jarvisBrowser'
 import { erTilladtSubframeNavigation, rendererCsp } from './rendererCsp'
+import { clearRejectedNativeAuth, mayMigrateLegacyToken, mergeNativeConfig } from './configRecovery'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -152,7 +153,7 @@ function loadConfig(): AppConfig {
   }
   // Selv-heling ved navne-skift: mangler token her, så arv URL+token fra den gamle app-mappe.
   let migrated = false
-  if (!parsed.authToken) {
+  if (mayMigrateLegacyToken(parsed)) {
     const legacy = migrateLegacyConfig()
     if (legacy?.authToken) {
       parsed.authToken = legacy.authToken
@@ -573,14 +574,30 @@ ipcMain.handle('config:set', (_event, cfg: Partial<AppConfig>) => {
   // Bevar app-ID — renderer sender kun apiBaseUrl/authToken og må ikke kunne
   // nulstille installationens identitet.
   const existing = loadConfig()
-  saveConfig({
-    apiBaseUrl: cfg.apiBaseUrl ?? existing.apiBaseUrl,
-    authToken: cfg.authToken ?? existing.authToken,
-    appId: existing.appId,
-    channelPlugins: cfg.channelPlugins ?? existing.channelPlugins,
+  const next = mergeNativeConfig(existing, {
+    apiBaseUrl: cfg.apiBaseUrl,
+    authToken: cfg.authToken,
+    channelPlugins: cfg.channelPlugins,
   })
-  jb.saetApiAuth(cfg.apiBaseUrl ?? existing.apiBaseUrl, cfg.authToken ?? existing.authToken)
+  saveConfig(next)
+  jb.saetApiAuth(next.apiBaseUrl, next.authToken)
+  runApiBaseUrl = next.apiBaseUrl
+  runAuthToken = next.authToken
   // Genstart operator-broen + lokale kanal-gateways med de nye credentials/plugins.
+  void bootstrapBridge()
+  void bootstrapLocalDiscord()
+  void bootstrapAppDispatch()
+  return true
+})
+
+ipcMain.handle('config:clearRejectedAuth', (_event, rejected: { apiBaseUrl: string; authToken: string | null }) => {
+  const next = clearRejectedNativeAuth(loadConfig(), rejected)
+  if (!next) return false // A newer login or a different server owns the config.
+  saveConfig(next)
+  jb.saetApiAuth(next.apiBaseUrl, null)
+  if (runApiBaseUrl === rejected.apiBaseUrl && runAuthToken === rejected.authToken) {
+    runAuthToken = null
+  }
   void bootstrapBridge()
   void bootstrapLocalDiscord()
   void bootstrapAppDispatch()

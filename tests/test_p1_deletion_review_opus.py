@@ -581,16 +581,19 @@ def test_invariant_retained_deleter_removes_only_what_the_reader_would_show_and_
     assert _retained_left(control.marker) == ctrl_before
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (rapportér tvetydige rester): resultatet af en sletning nævner at der stod uafklarede/tvetydige retained-rækker tilbage (antal), så en rest ikke bare forsvinder i tavshed")
-def test_target_deletion_result_reports_the_ambiguous_retained_residue(two_owners):
+def test_invariant_deletion_result_reports_ambiguous_retained_residue_without_foreign_count(two_owners):
     import json
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
     _retained_cases(victim, control)
+    control_before = _retained_left(control.marker)
     res = adc.delete_all(victim.uid)
-    blob = json.dumps(res, default=str).lower()
-    assert "ambig" in blob or "unresolved_retained" in blob or "retained_unresolved" in blob
+    assert _V._has_unresolved_layer(res, "private_retained_memory_records"), res
+    assert _retained_left(victim.marker) == ["amb", "conflict", "workalone"]
+    assert _retained_left(control.marker) == control_before
+    blob = json.dumps(res, default=str)
+    assert control.marker not in blob and control.uid not in blob
 
 
 # ───────────────────── Growth-støtte (private_growth_notes): læsning og sletning med SAMME ejerbevis ─────────────────────

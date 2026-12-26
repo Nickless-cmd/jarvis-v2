@@ -109,7 +109,7 @@ DB: ≈ 5 KB/day for new columns; lineage ≈ 3–4 MB; tombstones ≈ 150 B eac
 
 ## Decision points for Bjørn
 
-1. Approve P0 (tests only) now?
+1. ~~Approve P0 (tests only)~~ — **approved by Bjørn 26/12 (nxm_de84a7558f14416e8706).** Opus' P0 guards: `tests/test_memory_provenance_p0_opus.py` (report `2026-12-26-memory-provenance-p0-opus-testrapport.md`); Jarvis' H8/H9 guards at a220ee78c. P1 implementation still needs its own mandate.
 2. Confirm priority: P1 (deletion coverage) is the first runtime change.
 3. ~~Policy for `events` payloads and the undo archive~~ — **decided by Bjørn 26/12-2026:** minimal revision history without message content; **7-day** undo window; expiry removes the copy; **final deletion removes immediately and voids any remaining window** (also from the undo archive).
 4. Whether `unresolved` paraphrases wait for an async check or an owner confirmation.

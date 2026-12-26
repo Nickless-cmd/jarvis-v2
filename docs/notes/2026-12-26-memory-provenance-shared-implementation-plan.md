@@ -26,7 +26,7 @@ Opus reviewed Jarvis' H8 correction and H9 probe (`be6087948`) and accepts them:
 2. Additive, flag-gated, reversible. No automatic upgrade of historical items, no destructive mass cleanup, no production backfill.
 3. Server-written provenance, deterministic checks in the write path; **no new LLM dependency in the critical prompt path**.
 4. Historical and new cohorts are never pooled.
-5. Minimal revision history only — events carry no message content; the undo archive has a bounded lifetime, and **final deletion takes precedence over undo**.
+5. Minimal revision history only — events carry no message content; the undo archive has a bounded lifetime, and **final deletion takes precedence over undo**. *Decided by Bjørn 26/12-2026: the undo window is **7 days**; when it expires the undo copy is removed; on **final deletion** the data is removed immediately — also from the undo archive — and any remaining undo period lapses.*
 
 ## Risk ranking (what the findings say hurts most)
 
@@ -52,9 +52,9 @@ Rationale: deletion coverage is the largest harm and does not need provenance; e
 
 ### P1 — Deletion coverage of derived layers (4a)
 * **Owner** Jarvis (H8) with Opus review · **Reuse** `account_data_controls._DELETERS`, `data_erasure.erase_user`, `memory_noise_cleanup.step_embeddings_released`.
-* **Change** extend the existing per-layer deleters (do not add a parallel path) to: session summaries, candidates (state → `withdrawn`), retained/growth notes, agent summaries, write queue, entities/edges, embeddings, FTS, Chroma where present, daily/curated memory files; set the policy for `events` payloads and the undo archive (minimal revision history without message content, bounded lifetime, final deletion precedes undo).
-* **Tests** before: the H8 probe shows survivors; after: per-layer assertions, a second synthetic owner's data intact, cold/warm cache, index search **and fallback**, first prompt of a new session contains nothing of the deleted claim. **Accept** per the §«Proposed bounds» deletion bound: zero survivors for the deleted owner in every identified layer **or** a documented, non-retrievable, time-bounded physical remainder; other owner unchanged. Fix `erase_user(hard)` returning `cleanup_incomplete` (measured). Separate checks for *physical remainder*, *index hit*, *authorised retrieval* and *prompt content*. **Stop** any cross-owner deletion in isolated tests.
-* **Metrics** orphan counts per layer, deletion duration, residual-hit counter. **Budget** deletion is rare; cost bounded per user. **Rollback** a flag can **stop new deletions; it cannot restore data that was already deleted** — this must be stated in the mandate request (production: no change before pilot; isolated tests restore from snapshot). **Mandate** implementation + schema gate on CT105; no production cleanup without a separate mandate. **[open — events/undo policy needs Bjørn's decision.]**
+* **Change** extend the existing per-layer deleters (do not add a parallel path) to: session summaries, candidates (state → `withdrawn`), retained/growth notes, agent summaries, write queue, entities/edges, embeddings, FTS, Chroma where present, daily/curated memory files; set the policy for `events` payloads and the undo archive (minimal revision history without message content, bounded lifetime, final deletion precedes undo). **Decided by Bjørn 26/12-2026:** ordinary deletion gets a **7-day** undo window; the undo copy is removed at expiry; final deletion removes the data **immediately, also from the undo archive**, and voids any remaining window.
+* **Tests** before: the H8 probe shows survivors; after: per-layer assertions, a second synthetic owner's data intact, cold/warm cache, index search **and fallback**, first prompt of a new session contains nothing of the deleted claim. **Accept** per the §«Proposed bounds» deletion bound: zero survivors for the deleted owner in every identified layer **or** a documented, non-retrievable, time-bounded physical remainder; other owner unchanged. Undo policy per Bjørn's decision of 26/12-2026: ordinary deletion keeps a 7-day undo copy (removed at expiry); **final deletion leaves no survivor, including in the undo archive**. Fix `erase_user(hard)` returning `cleanup_incomplete` (measured). Separate checks for *physical remainder*, *index hit*, *authorised retrieval* and *prompt content*. **Stop** any cross-owner deletion in isolated tests.
+* **Metrics** orphan counts per layer, deletion duration, residual-hit counter. **Budget** deletion is rare; cost bounded per user. **Rollback** a flag can **stop new deletions; it cannot restore data that was already deleted** — this must be stated in the mandate request (production: no change before pilot; isolated tests restore from snapshot). **Mandate** implementation + schema gate on CT105; no production cleanup without a separate mandate. **events/undo policy decided by Bjørn 26/12-2026** (7-day undo; expiry removes the copy; final deletion removes immediately and voids the remaining period).
 
 ### P2 — Source and authorship, evidence at write (shadow only)
 * **Owner** Opus · **Reviewer** Jarvis · **Reuse** `consent_registry.classify_user_message`, `chat_messages`, `paste_store`.
@@ -92,7 +92,7 @@ Jarvis' earlier stop criterion «false-reject > 36 %» is the **B3 observation o
 * **Unresolved share:** reported; starting bound ≤ 40 %. **Owner-confirmation load** ≤ 5 per day after the asynchronous check: with ≈ 87 candidates/day and ≈ 36 % unresolved (≈ 31/day) the asynchronous check must resolve ≥ 84 %; if it cannot, shadow stops.
 * **Extra latency:** consolidation persist p95 ≤ +50 ms per candidate (background); no first-token change beyond static state tags; prompt growth ≤ 250 tokens; cache hit-rate may not fall by more than the **measured** noise floor (to be computed first, not assumed).
 * **Deletion:** as in P1 Accept; 0 residual hit via index, fallback or first prompt of a new session; 0 effect on another owner.
-* **New-cohort audit (n = 50, seeded, fingerprint stored at draw):** D–F upper bound ≤ 25 % (baseline 40 %, 28–54 %), E+F ≤ 5 %, G reported separately; smaller effects need ≥ 150 per cohort.
+* **New-cohort audit (n = 50, seeded, fingerprint stored at draw):** D–F upper bound ≤ 25 % (baseline 40 %, 28–54 %), E+F ≤ 5 %, G reported separately; smaller effects need ≥ 150 per cohort. **Nenner note (ChatGPT, 26/12-2026):** with a two-sided Wilson 95 % interval the upper bound for **0/50** on E+F is **7.14 %**; an upper bound of ≤ 5 % requires **at least 73 at zero failures**. Fix the sample size and bound before shadow — do not widen the draw now.
 * **Model calls on the critical path:** 0.
 
 ## Resource budget (estimates; to be measured in P2/P4)
@@ -111,7 +111,7 @@ DB: ≈ 5 KB/day for new columns; lineage ≈ 3–4 MB; tombstones ≈ 150 B eac
 
 1. Approve P0 (tests only) now?
 2. Confirm priority: P1 (deletion coverage) is the first runtime change.
-3. Policy for `events` payloads and the undo archive (erase vs. minimal history with bounded expiry; final deletion precedes undo).
+3. ~~Policy for `events` payloads and the undo archive~~ — **decided by Bjørn 26/12-2026:** minimal revision history without message content; **7-day** undo window; expiry removes the copy; **final deletion removes immediately and voids any remaining window** (also from the undo archive).
 4. Whether `unresolved` paraphrases wait for an async check or an owner confirmation.
 5. Acceptance bounds (false-reject, latency) fixed before shadow.
 6. Confirm no backfill: historical rows stay `historical_unverified`.

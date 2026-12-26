@@ -639,8 +639,9 @@ _One bounded, client-reported degradation at an active run checkpoint._
 | function | `note_render_correction_outcome` | `(run, turn, *, round_text, released)` | Afgør håndteret vs fortsat uafklaret efter korrektionsrunden; én gang. | [src](../../../core/services/flade_active_recovery.py#L170) |
 | function | `settle_render_correction_outcome` | `(run, turn, *, round_text, released)` | Keep the active run alive for the corrected surface's short ACK window. | [src](../../../core/services/flade_active_recovery.py#L195) |
 | function | `note_render_correction_failed` | `(run, turn)` | Korrektionsrundens modelkald faldt (kastede/afbrød) → udfaldet er ukendt. | [src](../../../core/services/flade_active_recovery.py#L218) |
-| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L233) |
-| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L257) |
+| function | `_marker_aktiv_fejl` | `(run, turn, surface_ids)` | Uafklaret fejl i den AKTIVE tur → samme ticket-evidens som en sen fejl (`failure_context`), så den også kan nå næste turs første request. | [src](../../../core/services/flade_active_recovery.py#L233) |
+| function | `active_render_notice` | `(run, turn)` | — | [src](../../../core/services/flade_active_recovery.py#L244) |
+| function | `note_released_surfaces` | `(run_id, turn, text, surfaces)` | Keep only bounded, deterministic fallback derived from the exact gate span. | [src](../../../core/services/flade_active_recovery.py#L272) |
 
 ## `core/services/flade_adoption.py`
 _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
@@ -655,7 +656,7 @@ _Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
 | function | `_gennemgaa` | `(node, ud, dybde=…)` | Saml type -> felter for en blok og alle dens børn (rekursivt, maks 6). | [src](../../../core/services/flade_adoption.py#L134) |
 | function | `udtraek_flader` | `(tekst)` | Bladtype -> felter brugt, for alle parsebare ``jarvis-ui``-blokke. | [src](../../../core/services/flade_adoption.py#L155) |
 | function | `noter_svar` | `(tekst, *, run_id=…)` | Ét assistent-svar ved udgangen: bar det en flade, og hvilke typer/felter. | [src](../../../core/services/flade_adoption.py#L166) |
-| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade. | [src](../../../core/services/flade_adoption.py#L185) |
-| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L194) |
-| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L198) |
+| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…, uafklaret=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade; ``uafklaret`` = opgaven kunne ikke læses (hverken flade eller prosa). | [src](../../../core/services/flade_adoption.py#L185) |
+| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L197) |
+| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L201) |
 

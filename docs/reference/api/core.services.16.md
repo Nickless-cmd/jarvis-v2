@@ -80,7 +80,7 @@ _Conservative atomic persistence for a scoped late render failure._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L26) |
-| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L101) |
+| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L102) |
 
 ## `core/services/flade_late_positive.py`
 _Sen POSITIV render-kvittering efter runtime-terminal (Q, 24/12-2026)._
@@ -97,16 +97,17 @@ _Bounded durable evidence for an offered surface after a normal terminal._
 | class | `AuthorityStamp` | `` | — | [src](../../../core/services/flade_late_tickets.py#L26) |
 | function | `_connect` | `()` | — | [src](../../../core/services/flade_late_tickets.py#L31) |
 | function | `initialize` | `()` | Install the bounded store and automatic session/account deletion hooks. | [src](../../../core/services/flade_late_tickets.py#L36) |
-| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L83) |
-| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L89) |
-| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L105) |
-| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L123) |
-| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L168) |
-| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L190) |
-| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L213) |
-| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L234) |
-| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L239) |
-| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L248) |
+| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L86) |
+| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L92) |
+| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L108) |
+| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L126) |
+| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L171) |
+| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L201) |
+| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L225) |
+| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L247) |
+| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L252) |
+| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L261) |
+| function | `mark_active_failure` | `(scope, surfaces)` | Skriv `failure_context` (via='aktiv') paa tickets for flader hvis render_failed blev observeret i den AKTIVE tur og forblev uafklaret. | [src](../../../core/services/flade_late_tickets.py#L270) |
 
 ## `core/services/flade_layout.py`
 _Optional box layout contract shared by the existing guard and native renderer._
@@ -285,6 +286,7 @@ _Conservative, bounded textual projection of selected native surfaces._
 | function | `_unique_object` | `(pairs)` | — | [src](../../../core/services/flade_semantic_fallback.py#L13) |
 | function | `_text` | `(value, *, optional=…, limit=…)` | — | [src](../../../core/services/flade_semantic_fallback.py#L22) |
 | function | `semantic_fallback` | `(fence, *, _depth=…)` | Return exact facts from a small recognized surface, else an empty string. | [src](../../../core/services/flade_semantic_fallback.py#L35) |
+| function | `fence_meta` | `(fence)` | Fladens type og (hvis sikker) titel til metadata — aldrig til visning af indhold. Tom dict ved enhver tvivl (samme parser som ``semantic_fallback``). | [src](../../../core/services/flade_semantic_fallback.py#L325) |
 
 ## `core/services/flade_sene_kvitteringer.py`
 _Sene klient-kvitteringer som kontekst for EFTERFØLGENDE ture (Q, 24/12-2026)._

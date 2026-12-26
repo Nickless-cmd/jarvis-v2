@@ -550,6 +550,68 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
     return renset, ""
 
 
+def _opgave_ordforraad() -> frozenset[str]:
+    """Det lukkede ordforråd = værktøjsskemaets egen `opgave`-enum (én sandhed, ingen kopi der kan skride)."""
+    try:
+        return frozenset(SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]["opgave"]["enum"])
+    except (KeyError, IndexError, TypeError):  # skemaet er ikke som forventet: kun de rene kerne-ord
+        return frozenset({"none", "compose", "catalog", "compare", "sequence", "scan_numbers", "choose", "locate", "warn", "html"})
+
+
+def _laes_opgave(ord_: Any) -> str:
+    """Et ord → en kendt opgave, ud fra de EKSISTERENDE metadata: selve ordforrådet, flade-typenavne (``stats``), de syv native fladers danske navne
+    (``nøgletal``) og de udvidede reglers flade-typenavne (``keyvalue``). Intet gæt: ukendt → tom streng."""
+    from core.services.chat_response_policy import _SURFACE_NAMES_DA, SURFACE_READING_TASKS
+    t = str(ord_ or "").strip().lower()
+    if not t:
+        return ""
+    ordforraad = _opgave_ordforraad()
+    if t in ordforraad:
+        return t
+    if t in SURFACE_READING_TASKS:
+        return SURFACE_READING_TASKS[t]
+    for flade, navn in _SURFACE_NAMES_DA.items():
+        if t == navn:
+            return SURFACE_READING_TASKS.get(flade) or (flade if flade in ordforraad else "")
+    for noegle, regel in _UDVIDEDE_OPGAVER.items():
+        if t == regel.flade:          # kun flade-TYPENAVNET (keyvalue→facts); de danske ext-navne («video») er ikke aliaser — de kan betyde andet
+            return noegle
+    return ""
+
+
+def _laes_opgave_med_hint(opgave: str, fladetype: Any) -> tuple[str, str]:
+    """(opgave, forklaringspraefiks). Selve `opgave` foerst; ellers modellens egen `fladetype`-hint."""
+    direkte = _laes_opgave(opgave)
+    if direkte == (opgave or "").strip().lower() and direkte:
+        return direkte, ""
+    if direkte:
+        return direkte, f"«{opgave[:40]}» læst som {direkte}. "
+    hint = _laes_opgave(fladetype)
+    if hint:
+        return hint, f"Opgaven var ikke et kendt ord; din fladetype «{str(fladetype)[:30]}» er læst som {hint}. "
+    return "", ""
+
+
+def _uafklaret_svar(opgave_raa: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Ærligt «ved ikke» frem for en falsk prosa-anbefaling: nævner hvad der blev modtaget, ordforrådet og at valget stadig er modellens."""
+    ordforraad = ", ".join(sorted(_opgave_ordforraad() - {"catalog"}))
+    modtaget = [f"opgave=«{opgave_raa.strip()[:60]}»"] + [f"{k}={str(args[k])[:20]}" for k in ("fladetype", "antal", "delte_akser") if args.get(k) is not None]
+    try:
+        from core.services.flade_adoption import noter_valg as _noter_valg
+        _noter_valg(opgave=opgave_raa, valg="uafklaret", bygget=False, flade=None, uafklaret=True)
+    except Exception:  # noqa: BLE001 — en måling må ikke røre svaret
+        logger.debug("vaelg_flade: kunne ikke tælle uafklaret", exc_info=True)
+    return {
+        "status": "ok", "valg": "uafklaret", "flade": None, "vaerktoej": None,
+        "text": (
+            f"Uafklaret: jeg genkender ikke læseopgaven ({'; '.join(modtaget)}). Det er IKKE en anbefaling om prosa — værktøjet kunne bare ikke læse "
+            f"opgaven. Kendte opgaver: {ordforraad}. Kald igen med den der passer (fladetype-navnet, fx «stats», eller dets danske navn dur også), "
+            "kald opgave=catalog for at se fladerne, eller vælg selv: prosa eller en flade direkte. Tærsklerne er rådgivende, ikke et forbud. "
+            "Nævn ikke dette kald i svaret."
+        ),
+    }
+
+
 def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     """Afgør fladen, og byg den når data følger med. Kaster aldrig."""
     from core.services.chat_response_policy import decide_surface
@@ -559,6 +621,13 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     if opgave == "catalog":
         from core.tools.surface_catalog import discover_surface
         return discover_surface(args.get("fladetype"))
+    # Ukendt input er UAFKLARET, ikke «prosa» (25/12-2026): maalt med en rigtig model — friløbende/danske opgaver faldt igennem til
+    # «læseopgaven udløser ingen flade», også naar modellen gav fladetype, antal og indhold. Kendte aliaser (flade-typenavne, de danske
+    # navne, `fladetype`-hintet) laeses ud fra de EKSISTERENDE metadata; resten faar et aerligt «uafklaret» med ordforraadet.
+    laest, alias_note = _laes_opgave_med_hint(opgave, args.get("fladetype"))
+    if not laest:
+        return _uafklaret_svar(opgave_raa, args)
+    opgave = laest
     indhold = args.get("indhold")
     har_eksplicit_antal = "antal" in args and args.get("antal") is not None
     antal = _as_int(args.get("antal"))
@@ -582,7 +651,7 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
             dom = decide_composition(indhold, bool(args.get("allerede_vist")))
         if dom is None:
             dom = decide_surface(
-                opgave_raa,
+                opgave,
                 item_count=antal,
                 shared_dimensions=_as_int(args.get("delte_akser")),
                 already_rendered=bool(args.get("allerede_vist") or False),
@@ -651,6 +720,8 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "flade": dom.get("flade"),
         "vaerktoej": dom.get("vaerktoej"),
     }
+    if alias_note:
+        ud["opgave_laest_som"] = opgave
     if praeference_tilpasning is not None:
         ud["tilpasset_af_praeference"] = praeference_tilpasning
     try:
@@ -667,7 +738,7 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         # klipsteder: leverancen blev bygget og kastet vaek et lag senere.
         ud["blok"] = blok
         ud["text"] = (
-            f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+            f"{alias_note}Valg: {dom.get('navn')}. {dom.get('reason')}. "
             "Fladen er bygget — indsæt blokken nedenfor ordret i svaret dér hvor "
             "begrebet behandles, og lad prosaen bære pointen. Ret ikke JSON'en, "
             "og nævn ikke dette kald i svaret.\n\n"
@@ -677,7 +748,7 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     if blok_fejl:
         ud["blok_fejl"] = blok_fejl
         ud["text"] = (
-            f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+            f"{alias_note}Valg: {dom.get('navn')}. {dom.get('reason')}. "
             f"Fladen kunne ikke bygges: {blok_fejl}. "
             "Nævn ikke dette kald i svaret."
         )
@@ -686,7 +757,7 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     # Teksten er til HAM, ikke til brugeren: den siger hvad valget blev og
     # hvorfor, så han ikke skal gætte — og ikke nævner kaldet i svaret.
     ud["text"] = (
-        f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+        f"{alias_note}Valg: {dom.get('navn')}. {dom.get('reason')}. "
         f"Næste skridt: {dom.get('next')}. "
         "Nævn ikke dette kald i svaret."
     )

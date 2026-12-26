@@ -154,6 +154,15 @@ _Prompt-sektioner for foelelses-signaler: emotion-koncept-tone og emotion-signal
 | function | `_emotion_concept_tone_section` | `()` | Affect-relevant runtime substrate (replaces tone-hint injection). | [src](../../../core/services/prompt_sections/emotion_sections.py#L35) |
 | function | `_emotion_signal_section` | `()` | Aktive emotion concepts som data — giver Jarvis sit eget følelsespanel. | [src](../../../core/services/prompt_sections/emotion_sections.py#L84) |
 
+## `core/services/prompt_sections/flade_render_feedback.py`
+_Struktureret, kompakt feedback om en SEN render-fejl — tilgængelig i første modelrequest i næste tur (25/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_linjer` | `(raekker)` | — | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L32) |
+| function | `enabled` | `()` | Udrulnings-flag, DEFAULT FRA: env (hvis sat) ellers runtime-state; enhver laesefejl = FRA (fail-closed). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L60) |
+| function | `flade_render_feedback_section` | `()` | Noten til halen, eller ``None`` naar der intet relevant er (eller flaget er FRA). | [src](../../../core/services/prompt_sections/flade_render_feedback.py#L80) |
+
 ## `core/services/prompt_sections/forgetting_nudge.py`
 _Forgetting nudge — reminds Jarvis to consider transience during conversation._
 
@@ -421,23 +430,10 @@ _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
 |---|---|---|---|---|
 | function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
 
-## `core/services/prompt_sections/tail_section_builders.py`
-_Smaa, selvstaendige sektionsbyggere til promptens dynamiske hale._
+## `core/services/prompt_sections/tail_procedural.py`
+_Procedurelle sektioner i den dynamiske hale (udskilt fra ``prompt_contract.py`` 25/12-2026, Boy Scout-reglen)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_clear_central_notices_cache` | `()` | Test/operatør-søm: næste læsning henter et nyt incident-snapshot. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L21) |
-| function | `_alder_tekst` | `(ts, *, nu)` | Kort alder ('23m', '2d 6t') fra en ISO-tidsstempel. Tom streng hvis den ikke kan læses. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L27) |
-| function | `_central_notices_section` | `(session_id=…)` | Centralens aktuelle tilstand med VIGTIGHEDSGRAD — så Jarvis ser den uden at spørge. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L44) |
-| function | `_pending_promises_section` | `(session_id)` | Bjørn-gate (16. jun 2026): rejs Jarvis' åbne fremtids-løfter prominent, så | [src](../../../core/services/prompt_sections/tail_section_builders.py#L127) |
-| function | `_connected_connectors_section` | `()` | Surface brugerens FORBUNDNE plugins/connectors så Jarvis ved han har adgang. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L161) |
-| function | `_open_questions_section` | `(*, limit=…)` | Surface curiosity_daemon._open_questions into the visible prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L209) |
-| function | `_time_pin_section` | `()` | Prominent, unmissable time indicator — placed high in every system prompt. | [src](../../../core/services/prompt_sections/tail_section_builders.py#L241) |
-
-## `core/services/prompt_sections/task_adoption.py`
-_Den korte, faste pegepind til agent-kontraktens ene oprettelsesvej._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `task_adoption_hint` | `()` | Returner en kompakt Task-pegepind, eller tom tekst naar motoren er slukket | [src](../../../core/services/prompt_sections/task_adoption.py#L11) |
+| function | `add_procedural_tail_sections` | `(tail_add, sec_err)` | — | [src](../../../core/services/prompt_sections/tail_procedural.py#L12) |
 

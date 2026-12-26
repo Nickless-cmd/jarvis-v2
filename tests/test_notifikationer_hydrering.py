@@ -1,6 +1,8 @@
 # tests/test_notifikationer_hydrering.py
 from __future__ import annotations
 
+import pytest
+
 
 def test_godkendelse_afgjort_et_andet_sted_lukker_sig_selv(isolated_runtime, monkeypatch) -> None:
     """Godkender man paa telefonen, skal desk-feeden helbrede sig selv."""
@@ -496,3 +498,18 @@ def test_feed_throttler_lukningen_og_overlever_en_fejl(isolated_runtime, monkeyp
     monkeypatch.setattr(n, "luk_foraeldede", sprang)
     monkeypatch.setattr(h, "_sidst_foraeldet", None)
     assert [p["id"] for p in h.feed("bjorn", er_owner=True)] == [frisk]
+
+
+@pytest.mark.parametrize("svar,forventet", [
+    ("Jeg har rettet fladen.\n```jarvis-ui\n{\"type\":\"stats\",\"items\":[1]}\n```", "Jeg har rettet fladen. [flade]".replace(" [", "\n[")),
+    ("Før\n```jarvis-ui\n{\"type\":\"box\"", "Før\n[flade]"),  # afkortet hegn uden lukning
+    ("Ren tekst uden flade.", "Ren tekst uden flade."),
+    ("Kode:\n```python\nprint(1)\n```", "Kode:\n```python\nprint(1)\n```"),  # andre hegn er urørt
+])
+def test_run_done_forhaandsvisning_viser_aldrig_en_flades_raa_json(isolated_runtime, svar, forventet) -> None:
+    from core.services import notifikationer_hydrering as h
+
+    _indsæt_run("r-flade", svar=svar)
+    felter = h._hydrer_run({"ref": "r-flade", "slags": "run_done", "titel": "t", "tekst": ""})
+    assert felter == {"titel": "t", "tekst": forventet}
+    assert '"type"' not in felter["tekst"] or "```python" in svar

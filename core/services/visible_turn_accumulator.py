@@ -115,6 +115,8 @@ class TurnAccumulator:
     # Producer-owned identities only; never reconstructed from client input.
     render_surface_ids: set[str] = field(default_factory=set, repr=False)
     render_surface_fallbacks: dict[str, str] = field(default_factory=dict, repr=False)
+    #: surface_id → {type,title} fra den frigivne fence (kun metadata til evt. fejl-evidens; aldrig indhold)
+    render_surface_meta: dict[str, dict] = field(default_factory=dict, repr=False)
     _work_projection: object = field(default=None, repr=False)
     #: ``FladeFejl`` pr. udsendt markør: i arbejdsblokkene og i terminal levering.
     #: Holdes adskilt, så nummeret på en markør peger i den rigtige tekst.

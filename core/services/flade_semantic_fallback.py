@@ -320,3 +320,26 @@ def semantic_fallback(fence: str, *, _depth: int = 1) -> str:
         return result if len(result) <= 4096 else ''
     except (ValueError, TypeError, RecursionError, json.JSONDecodeError):
         return ''
+
+
+def fence_meta(fence: str) -> dict[str, str]:
+    """Fladens type og (hvis sikker) titel til metadata — aldrig til visning af indhold. Tom dict ved enhver tvivl (samme parser som ``semantic_fallback``)."""
+    if not isinstance(fence, str) or len(fence) > 20_000 or not fence.startswith('```jarvis-ui\n') or not fence.endswith('\n```'):
+        return {}
+    try:
+        data = json.loads(fence[len('```jarvis-ui\n'):-len('\n```')], object_pairs_hook=_unique_object)
+    except ValueError:  # ugyldig JSON eller dublerede felter: ingen metadata (aldrig et gæt)
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    kind = data.get('type')
+    if not isinstance(kind, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}', kind):
+        return {}
+    meta = {'type': kind}
+    try:
+        title = _text(data.get('title'), optional=True, limit=120)
+    except ValueError:  # titel med markup/kontroltegn udelades; typen er stadig sikker
+        title = ''
+    if title:
+        meta['title'] = title
+    return meta

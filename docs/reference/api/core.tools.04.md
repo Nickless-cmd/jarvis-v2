@@ -503,7 +503,11 @@ _`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 | function | `_afgoer_udvidet` | `(opgave, *, antal, allerede_vist)` | Afgør én af de 10 udvidede opgaver. Returnerer None for opgaver ejet af `decide_surface`. | [src](../../../core/tools/surface_tools.py#L456) |
 | function | `_fejlgrund` | `(raa)` | Guardens fejldetalje som tekst til modellen — tom når den ikke kan gives. | [src](../../../core/tools/surface_tools.py#L494) |
 | function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L504) |
-| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L553) |
+| function | `_opgave_ordforraad` | `()` | Det lukkede ordforråd = værktøjsskemaets egen `opgave`-enum (én sandhed, ingen kopi der kan skride). | [src](../../../core/tools/surface_tools.py#L553) |
+| function | `_laes_opgave` | `(ord_)` | Et ord → en kendt opgave, ud fra de EKSISTERENDE metadata: selve ordforrådet, flade-typenavne (``stats``), de syv native fladers danske navne | [src](../../../core/tools/surface_tools.py#L561) |
+| function | `_laes_opgave_med_hint` | `(opgave, fladetype)` | (opgave, forklaringspraefiks). Selve `opgave` foerst; ellers modellens egen `fladetype`-hint. | [src](../../../core/tools/surface_tools.py#L582) |
+| function | `_uafklaret_svar` | `(opgave_raa, args)` | Ærligt «ved ikke» frem for en falsk prosa-anbefaling: nævner hvad der blev modtaget, ordforrådet og at valget stadig er modellens. | [src](../../../core/tools/surface_tools.py#L595) |
+| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L615) |
 
 ## `core/tools/think_language_tools.py`
 _Værktøj: skift tænke-sprog uden genstart (killswitch, 30/9-2026)._

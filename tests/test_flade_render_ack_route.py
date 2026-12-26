@@ -408,3 +408,121 @@ def test_late_positive_ack_for_terminal_run_is_acknowledged_without_recording(mo
     assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
     monkeypatch.setattr(run_stream_locator, 'locate_run', lambda _r: _location(run_id='other-run'))
     assert client.post('/chat/render-ack', json={**body, 'outcome': 'rendered'}, headers=h).status_code == 404
+
+
+@pytest.mark.parametrize('record, late, forwarded, status, niveau', [
+    ('accepted', None, None, 204, 'observation_accepteret_i_aktiv_tur_accepted'),
+    ('rejected', 'accepted', None, 204, 'persisteret_sen_evidens_accepted'),
+    ('rejected', 'duplicate', None, 204, 'persisteret_sen_evidens_duplicate'),
+    ('rejected', 'unavailable', None, 503, 'ikke_persisteret_503'),
+    ('rejected', 'rejected', True, 204, 'videresendt_til_ejerproces_udfald_ukendt_her'),
+    ('rejected', 'rejected', False, 404, 'ukendt_tilbud_404'),
+])
+def test_render_failed_udfald_skelner_modtaget_accepteret_og_persisteret(monkeypatch, caplog, record, late, forwarded, status, niveau):
+    """204 betyder KUN «modtaget». Kun `persisteret_sen_evidens_*` betyder at failure_context er committet; `observation_accepteret_i_aktiv_tur`
+    er den aktive tur (hukommelse + ticketens observation); `videresendt…` er ukendt i denne proces. Hver sti logger sit niveau."""
+    import logging
+    from types import SimpleNamespace
+    from core.identity import workspace_context
+    from core.services import flade_ack_authority, flade_ack_proxy, flade_late_followup, run_stream_locator
+    from apps.api.jarvis_api.routes import chat_session_view
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setattr(flade_ack_authority, 'record_scoped', lambda *a, **k: record)
+    monkeypatch.setattr(flade_late_followup, 'deliver', lambda *a, **k: late)
+    monkeypatch.setattr(run_stream_locator, 'locate_run', lambda run: SimpleNamespace(lifecycle='terminal', run_id=run, session_id='session'))
+
+    async def _fwd(*a, **k):
+        return forwarded
+    monkeypatch.setattr(flade_ack_proxy, 'forward_to_owner', _fwd)
+    monkeypatch.setattr(workspace_context, 'current_user_id', lambda: 'user')
+    monkeypatch.setattr(workspace_context, 'current_workspace_name', lambda: 'ws')
+    monkeypatch.setattr(chat_session_view, 'kraev_adgang', lambda _: None)
+    app = FastAPI()
+
+    @app.middleware('http')
+    async def principal(request: Request, call_next):
+        request.state.jarvis_user_id = request.headers.get('x-test-user', '')
+        request.state.jarvis_token_metadata = {'status': 'verified', 'principal': request.state.jarvis_user_id}
+        return await call_next(request)
+    app.include_router(route.router)
+    body = {'session_id': 'session', 'run_id': 'run', 'connection_id': 'c', 'surface_id': 'surface-1', 'revision': 1, 'nonce': 'n', 'outcome': 'render_failed'}
+    with caplog.at_level(logging.INFO):
+        r = TestClient(app).post('/chat/render-ack', json=body, headers={'x-test-user': 'user'})
+    assert r.status_code == status
+    linje = [x for x in caplog.messages if 'render-ack: udfald' in x]
+    assert linje and f'niveau={niveau} ' in linje[-1]                         # sidste linje = det endelige udfald (en afvist sen vej logger først sit eget trin)
+    assert all('nonce' not in x and 'Bearer' not in x for x in linje)          # ingen hemmeligheder i loggen
+
+
+def test_afventer_terminal_425_mister_ikke_evidens_men_kraever_klientens_genforsoeg(isolated_runtime, monkeypatch, caplog):
+    """Regression for den sidste 425-koersel (akt_B/B5, 25/12-2026): en render_failed der rammer EFTER at runnet er finaliseret men FOER terminal faar 425
+    og skriver INTET (hverken ticket-evidens, notits eller note). Evidensen opstaar først naar klienten SENDER IGEN efter terminal (den rigtige klient gør:
+    renderAck.ts retry paa 425/5xx hver 100 ms indtil fristen). B5's harness sendte kun én gang → ingen evidens; det var en maalefejl, ikke tabt serverevidens.
+    Deterministisk: faste ticket-tider, ingen model, ingen netvaerk."""
+    import hashlib
+    import logging
+    import sqlite3
+    from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
+    from core.identity import user_db, users, workspace_context
+    from core.runtime import db_core
+    from core.runtime.jarvisx_auth import issue_token
+    from core.services import chat_sessions
+    from core.services.flade_late_tickets import capture_generation, finish, initialize, issue
+    from core.services.prompt_sections.flade_render_feedback import flade_render_feedback_section
+
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    user = user_db.create_user(email='late-425@example.test', name='render', password='synthetic-password')  # pragma: allowlist secret
+    uid, workspace = user['user_id'], user['workspace']
+    users.add_user(discord_id=uid, name='render', workspace=workspace)
+    context = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member')
+    try:
+        sid = chat_sessions.create_chat_session(title='Synthetic')['id']
+        surface = '```jarvis-ui\n{"type":"comparison","title":"A mod B","columns":["A","B"],"rows":[{"label":"Pris","values":["1","2"]}]}\n```'
+        chat_sessions.append_chat_message(session_id=sid, role='assistant', content=surface, run_id='run')
+    finally:
+        workspace_context.reset_context(context)
+    scope = ack.RunScope(uid, workspace, sid, 'run')
+    broker = AckConnections()
+    monkeypatch.setattr(route, '_render_ack_connections', broker)
+    connection = broker.open(scope)
+    ticket = broker.offer(connection, 'surface', 1)
+    initialize()
+    assert issue(scope, connection, ticket, hashlib.sha256(surface.encode()).hexdigest(), expected_generation=capture_generation(scope))
+    body = {'session_id': sid, 'run_id': 'run', 'connection_id': connection, 'surface_id': 'surface', 'revision': 1, 'nonce': ticket.nonce, 'outcome': 'render_failed'}
+    headers = {'Authorization': 'Bearer ' + issue_token(user_id=uid, role='member', canonical_generation=active_generation(uid))['token']}
+    app = FastAPI()
+    app.middleware('http')(jarvisx_user_routing_middleware)
+    app.include_router(route.router)
+
+    def raekke():
+        with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+            return conn.execute('SELECT observation, failure_context, followup_id FROM flade_late_tickets').fetchone()
+
+    def antal_beskeder():
+        c = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member')
+        try:
+            return len(chat_sessions.get_chat_session(sid)['messages'])
+        finally:
+            workspace_context.reset_context(c)
+
+    with TestClient(app) as client, caplog.at_level(logging.INFO):
+        assert broker.consume_failure(scope, {'surface'}, final=True) is None        # runnet er finaliseret (som active_render_notice goer det)
+        for _ in range(3):                                                           # gentagne forsoeg foer terminal: stadig 425, stadig INGEN evidens
+            assert client.post('/chat/render-ack', headers=headers, json=body).status_code == 425
+        assert raekke() == ('unknown', None, '') and antal_beskeder() == 1           # ingen observation, ingen kontekst, ingen notits
+        assert flade_render_feedback_section() is None
+        assert finish(scope, connection, terminal=True)                              # runnet bliver terminalt
+        broker.close(connection)
+        assert client.post('/chat/render-ack', headers=headers, json=body).status_code == 204      # klientens genforsoeg efter terminal
+    obs, ctx, followup = raekke()
+    assert obs == 'render_failed' and followup.startswith('message-render-') and '"via":"sen"' in ctx and '"type":"comparison"' in ctx
+    assert antal_beskeder() == 2
+    niveauer = [m.split('niveau=')[1].split()[0] for m in caplog.messages if 'render-ack: udfald' in m]
+    assert niveauer.count('afventer_terminal_425') == 3 and niveauer[-1] == 'persisteret_sen_evidens_accepted'
+    from core.runtime.db_core import set_runtime_state_value
+    from core.identity import workspace_context as wc
+    set_runtime_state_value('flade_render_feedback_v1', True)
+    wc.set_context(workspace_name=workspace, user_id=uid, role='member', session_id=sid)
+    tekst = flade_render_feedback_section()
+    assert tekst and 'type=comparison' in tekst and 'efter turens afslutning' in tekst           # evidensen er nu tilgængelig for næste turs første request

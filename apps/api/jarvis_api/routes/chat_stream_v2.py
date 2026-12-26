@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import json
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -105,6 +106,7 @@ async def chat_render_ack(request: Request) -> Response:
         return scope, result
     scope, result = await asyncio.to_thread(authorize_and_record)
     if result == 'pending_terminal':
+        _note_ack_udfald(body, 'afventer_terminal_425', scope)
         return Response(status_code=425, headers={'Cache-Control': 'no-store'})
     if result not in ('accepted', 'duplicate'):
         if body.outcome == 'render_failed':
@@ -112,14 +114,18 @@ async def chat_render_ack(request: Request) -> Response:
             late = await asyncio.to_thread(deliver, request.headers.get('authorization', ''),
                                            scope, body.connection_id, ticket)
             if late in ('accepted', 'duplicate'):
+                _note_ack_udfald(body, f'persisteret_sen_evidens_{late}', scope)
                 return Response(status_code=204, headers={'Cache-Control': 'no-store'})
             if late == 'unavailable':
+                _note_ack_udfald(body, 'ikke_persisteret_503', scope)
                 return Response(status_code=503, headers={'Cache-Control': 'no-store'})
+            _note_ack_udfald(body, f'sen_evidens_afvist_{late}', scope)
         from core.services.run_stream_locator import locate_run
         from core.services.flade_ack_proxy import forward_to_owner
         location = await asyncio.to_thread(locate_run, scope.run)
         forwarded = await forward_to_owner(location, scope, request.headers.get('authorization', ''), body.model_dump())
         if forwarded == 'pending_terminal':
+            _note_ack_udfald(body, 'afventer_terminal_425', scope)
             return Response(status_code=425, headers={'Cache-Control': 'no-store'})
         if not forwarded:
             if _late_positive_ack_for_terminal_run(location, scope, body.outcome):
@@ -130,12 +136,28 @@ async def chat_render_ack(request: Request) -> Response:
                 late = await asyncio.to_thread(_record_late_positive, request.headers.get('authorization', ''),
                                                scope, body.connection_id, ticket, body.outcome)
                 if late in ('accepted', 'duplicate'):
+                    _note_ack_udfald(body, f'sen_positiv_registreret_{late}', scope)
                     return Response(status_code=204, headers={'Cache-Control': 'no-store'})
                 logger.info('render-ack: sen positiv kvittering ignoreret outcome=%s lifecycle=%s ts=%.3f',
                             body.outcome, location.lifecycle, time.time())
+                _note_ack_udfald(body, 'sen_positiv_IKKE_registreret_204', scope)
                 return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+            _note_ack_udfald(body, 'ukendt_tilbud_404', scope)
             raise HTTPException(status_code=404, detail='Render offer unavailable')
+        _note_ack_udfald(body, 'videresendt_til_ejerproces_udfald_ukendt_her', scope)
+        return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+    _note_ack_udfald(body, f'observation_accepteret_i_aktiv_tur_{result}', scope)
     return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+
+
+def _note_ack_udfald(body, niveau: str, scope) -> None:
+    """Tre ting må ikke forveksles: (1) ACK MODTAGET (HTTP-svaret), (2) observation ACCEPTERET (aktiv tur, i hukommelsen + ticketens observation) og
+    (3) evidens PERSISTERET (`failure_context`, kun `persisteret_sen_evidens_*`). 204 alene beviser kun (1). Rå, ikke-hemmelig log: ingen nonce/bearer."""
+    try:
+        logger.info('render-ack: udfald outcome=%s niveau=%s run=%s surface=%s rev=%s ts=%.3f',
+                    body.outcome, niveau, scope.run, str(body.surface_id)[:24], body.revision, time.time())
+    except Exception:  # noqa: BLE001 — logning maa aldrig aendre svaret
+        pass
 
 
 def _render_offer_stream(source, request: Request | None, session_id: str, run_id: str, *, terminal_subscriber=None, terminal_origin=None):

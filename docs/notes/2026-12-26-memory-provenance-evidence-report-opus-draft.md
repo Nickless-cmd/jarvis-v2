@@ -8,7 +8,7 @@ no model was called, no flag was touched. Numbers are from CT105 on 26/12-2026.
 
 1. **The system does not record who said a thing.** Provenance is a *label chosen by the model*, not a fact recorded by the server. Where a layer has a
    provenance field at all, it is written by the same model whose claim it certifies.
-2. **A user-authority label can be obtained without user evidence.** Measured: 2 of 1,393 applied `USER.md` preferences come from Opus's own test prompts
+2. **A user-authority label can be obtained without user evidence.** Measured: 2 of 1,394 applied `USER.md` preferences come from Opus's own test prompts
    (`[Test af Opus …]`), recorded as `explicit_user_statement`; 17 more point to sessions with no stored messages and cannot be verified.
 3. **Several layers copy each other and reinforce themselves.** 26,041 retained-memory rows contain only 15,642 distinct texts; one sentence alone appears 7,171 times.
 4. **Corrections do not remove their sources.** An acknowledged correction exists (3 rows, one concept), but the corrected claim remains in 13 brain records and 5 session
@@ -36,9 +36,9 @@ Deleted sessions cannot be inspected. Counts are point-in-time.
 ## 3. Attribution of preferences (the first concrete case)
 
 * `end_of_run_memory_consolidation._normalize_evidence` maps the **model's own evidence word** straight to `evidence_class`; `candidate_workflow` auto-applies by class.
-* `USER.md` applied: 1,393 `explicit_user_statement`, 37 approved; **0** `runtime_inference`/`explicit_assistant_confirmation` ever applied to `USER.md`
+* `USER.md` applied: 1,394 `explicit_user_statement` (point-in-time 26/12; 1,393 at the earlier A1 run — the count grows as consolidation runs), 37 approved; **0** `runtime_inference`/`explicit_assistant_confirmation` ever applied to `USER.md`
   (86 and 25 stay `proposed`). `MEMORY.md` is different: 40 `explicit_assistant_confirmation` entries are applied.
-* Of the 1,393: 2 after test prompts, 25 with no user message in the 30 minutes before the candidate was written, 17 in sessions without stored messages.
+* Of the 1,394: 2 after test prompts, 25 with no user message in the 30 minutes before the candidate was written, 17 in sessions without stored messages. The 25 are **unresolved**, not evidence of invention; A2 matches *any* test prompt in the window, not necessarily the one that triggered the candidate.
 * The memory gate (`gate_memory`) screens for **injection/poisoning**. It does not check that a «user» claim is backed by a user message.
 
 Same-example comparison requested by ChatGPT (model-chosen format / explicit user choice / render failure):
@@ -158,7 +158,7 @@ All queries run with `sqlite3 "file:$HOME/.jarvis-v2/state/jarvis.db?mode=ro"`.
 -- A1. What reaches USER.md, by class and status
 SELECT evidence_class, status, COUNT(*) FROM runtime_contract_candidates
 WHERE target_file LIKE '%USER%' GROUP BY 1,2;
--- 26/12: explicit_user_statement/applied 1393, /approved 37; runtime_inference/proposed 86; explicit_assistant_confirmation/proposed 25.
+-- 26/12: explicit_user_statement/applied 1394 (1393 at the earlier run), /approved 37; runtime_inference/proposed 86; explicit_assistant_confirmation/proposed 25.
 
 -- A2. Applied "explicit" rows whose session has no user message in the 30 min before the candidate
 WITH c AS (SELECT candidate_id, session_id, created_at FROM runtime_contract_candidates
@@ -171,7 +171,7 @@ SELECT COUNT(*) total,
      AND m.created_at<=c.created_at AND m.created_at>=strftime('%Y-%m-%dT%H:%M:%S',c.created_at,'-30 minutes'))) AS no_user_msg_30min,
   SUM((SELECT COUNT(*) FROM chat_messages m WHERE m.session_id=c.session_id)=0) AS session_without_messages
 FROM c;
--- 26/12: 1393 | 2 | 25 | 17
+-- 26/12: 1394 | 2 | 25 | 17
 ```
 
 Classification the report uses (as GPT asked), with what the data supports:
@@ -180,6 +180,15 @@ Classification the report uses (as GPT asked), with what the data supports:
 |---|---|---|---|
 | **Test origin** | the preceding user message in the same session is a test-driver prompt (`[Test af …]`) | **2** (both presentation-related, 24/12: «Flader via værktøj, ikke håndskrift», «Flade-levering») | A2 column 2; session messages `chat-35c16a20…`, `chat-9f26d357…` |
 | **Single explicit user wish** | a user message exists in the 30 min before and the content is a plain request | **not separable by SQL** — requires reading each message; no message id is stored | needs [Jarvis]/manual sample |
-| **Model-invented preference** | class says «explicit» but no supporting user message | **25 (no user message in 30 min), of which 17 have no stored messages at all (unverifiable, not necessarily false)** | A2 columns 3–4 |
+| **Unresolved — no user message in the 30-min window** | class says «explicit» but no user message exists in the window before the candidate | **25 (no user message in 30 min), of which 17 have no stored messages at all (unverifiable, not necessarily false)** | A2 columns 3–4 |
 
-Open for the joint report: a sample audit of ~50 of the 1,393 (user message vs. candidate text) to estimate the single-wish vs. invented split; no model call needed.
+Sample audit — DONE (Jarvis, 26/12-2026, read-only SQL, no model call):
+
+- **Population:** 1,394 applied `explicit_user_statement` candidates with `target_file LIKE '%USER%'` (point-in-time).
+- **Selection:** `random.Random(20261226).sample(population_sorted_by_candidate_id, 40)` — reproducible seed, population sorted by `candidate_id`.
+- **Window:** `[created_at - 30 min, created_at]` in the same `session_id`.
+- **Compared user message:** the latest `chat_messages` row with `role='user'` in that window (single message, not the whole session).
+- **Metric:** number of shared content words between the candidate (`summary` + `proposed_value`) and that user message; ≥2 = overlap, <2 = weak.
+- **Result (seed 20261226):** 37/40 have a user message in the window; 17/40 share ≥2 content words; 20/40 are weak; 3/40 have no user message in the window (2 of those in sessions with no stored messages).
+- **Reading:** a weak word overlap is **not** proof of misattribution — the user may have phrased the wish differently, or the candidate may be a paraphrase. It only means the claim cannot be confirmed by lexical overlap. The earlier 40-sample (26/12, unseeded, `ORDER BY RANDOM()`) gave 40/40 present, 26/40 overlap, 14/40 weak; both samples agree that presence ≠ statement match.
+- **Not claimed:** no single-wish vs. invented split is estimated from this; the 25/17 unverifiable rows stay unresolved.

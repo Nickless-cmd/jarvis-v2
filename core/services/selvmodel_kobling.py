@@ -179,9 +179,19 @@ def poll_en_gang(*, limit: int = 200) -> int:
         if str(item.get("kind") or "") != "channel.chat_message_appended":
             continue
         payload = item.get("payload") or {}
-        besked = payload.get("message") or {}
+        besked = dict(payload.get("message") or {})
         if str(besked.get("role") or "").lower() != "assistant":
             continue
+        if not str(besked.get("content") or "").strip():
+            # Persisterede events bærer kun minimal historik (beslutning 3) —
+            # slå beskedteksten op i chat_messages via besked-id'et.
+            mid = str(besked.get("id") or besked.get("message_id") or "").strip()
+            if not mid:
+                continue
+            from core.services.chat_sessions import get_message_content
+            besked["content"] = str(
+                get_message_content(mid, session_id=str(payload.get("session_id") or "")) or ""
+            )
         set_ += 1
         try:
             behandl_svar(str(payload.get("session_id") or ""), besked)

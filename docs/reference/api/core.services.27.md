@@ -2,6 +2,99 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_chat_slim.py`
+_Live chat-only prompt policy; block ON restores its legacy representation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `current_mode` | `()` | — | [src](../../../core/services/prompt_chat_slim.py#L16) |
+| function | `use_slim_block` | `(name, *, mode)` | True only for Chat with master ON and this legacy block OFF. | [src](../../../core/services/prompt_chat_slim.py#L26) |
+| function | `section_visible` | `(label, *, mode)` | Leave unrelated sections and all non-chat callers unchanged. | [src](../../../core/services/prompt_chat_slim.py#L50) |
+
+## `core/services/prompt_contract.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_track_relevance_decision` | `(decision)` | — | [src](../../../core/services/prompt_contract.py#L67) |
+| function | `_track_memory_selection` | `(selection, mode, candidate_count)` | — | [src](../../../core/services/prompt_contract.py#L99) |
+| function | `build_runtime_memory_selection_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L122) |
+| function | `build_runtime_relevance_decision_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L149) |
+| function | `build_runtime_inner_visible_prompt_bridge_surface` | `(*, limit=…)` | — | [src](../../../core/services/prompt_contract.py#L174) |
+| class | `PromptAssembly` | `` | — | [src](../../../core/services/prompt_contract.py#L245) |
+| class | `PromptRelevanceDecision` | `` | — | [src](../../../core/services/prompt_contract.py#L261) |
+| function | `_phase_timeout` | `(elapsed, *, max_s=…)` | Deadline for én phase-future: cappet mod resten af det globale assembly-budget, | [src](../../../core/services/prompt_contract.py#L307) |
+| function | `_permissive_relevance` | `(mode=…)` | All-on relevance-default når relevance-futuren timer ud — inkludér ALT (berigelse | [src](../../../core/services/prompt_contract.py#L315) |
+| class | `InnerVisiblePromptBridgeDecision` | `` | — | [src](../../../core/services/prompt_contract.py#L333) |
+| function | `_safe_build_cognitive_state_for_prompt` | `(*, compact, session_id=…)` | — | [src](../../../core/services/prompt_contract.py#L350) |
+| function | `_safe_build_self_state_block` | `()` | — | [src](../../../core/services/prompt_contract.py#L369) |
+| function | `_honesty_rules_section` | `(*, compact)` | Consolidated into VISIBLE_CHAT_RULES.md (2026-07-22, prompt audit #1). | [src](../../../core/services/prompt_contract.py#L378) |
+| function | `_budgetter_index` | `(idx)` | Klip indekset til budgettet paa en LINJEGRAENSE og sig hvor meget der gik. | [src](../../../core/services/prompt_contract.py#L405) |
+| function | `_curated_memory_index_section` | `(name=…)` | Kurateret memory-INDEX (spec 2026-07-10 Spec B): altid-loadet én-linjers for | [src](../../../core/services/prompt_contract.py#L426) |
+| function | `build_visible_stable_prefix` | `(*, provider=…, model=…, name=…, compact=…)` | Build ONLY the stable cacheable prefix of a visible chat prompt. | [src](../../../core/services/prompt_contract.py#L479) |
+| function | `_device_awareness_on` | `()` | — | [src](../../../core/services/prompt_contract.py#L670) |
+| function | `_device_presence_line` | `(user_id)` | Hvilken enhed Bjørn er ved (routing-awareness). Killswitch-gatet, best-effort. | [src](../../../core/services/prompt_contract.py#L678) |
+| function | `build_visible_chat_prompt_assembly` | `(*, provider, model, user_message, session_id=…, name=…, runtime_self_report_context=…, caller_phase=…)` | Turn-scoped cached wrapper — see _ASSEMBLY_TURN_CACHE. Reuses round 0's assembly for | [src](../../../core/services/prompt_contract.py#L737) |
+| function | `_build_visible_chat_prompt_assembly_impl` | `(*, provider, model, user_message, session_id=…, name=…, runtime_self_report_context=…)` | — | [src](../../../core/services/prompt_contract.py#L760) |
+| function | `build_heartbeat_prompt_assembly` | `(*, heartbeat_context=…, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3627) |
+| function | `build_future_agent_task_prompt_assembly` | `(*, task_brief, agent_context=…, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3756) |
+| function | `_relevance_cache_key` | `(text, mode, compact, name)` | Build a string cache key for shared_cache (cross-worker visibility). | [src](../../../core/services/prompt_contract.py#L3886) |
+| function | `build_prompt_relevance_decision` | `(text, *, mode, compact, name=…)` | — | [src](../../../core/services/prompt_contract.py#L3893) |
+| function | `_bounded_nl_relevance_backend` | `(*, text, mode, compact, name)` | — | [src](../../../core/services/prompt_contract.py#L4013) |
+| function | `_track_inner_visible_prompt_bridge` | `(decision)` | — | [src](../../../core/services/prompt_contract.py#L4028) |
+| function | `_build_inner_visible_prompt_bridge_decision` | `(*, user_message, mode, compact, relevance)` | — | [src](../../../core/services/prompt_contract.py#L4058) |
+| function | `_latest_active_inner_visible_support_signal` | `()` | — | [src](../../../core/services/prompt_contract.py#L4137) |
+| function | `_inner_visible_support_bridge_is_redundant` | `(signal)` | — | [src](../../../core/services/prompt_contract.py#L4145) |
+| function | `_inner_visible_support_prompt_line` | `(signal)` | — | [src](../../../core/services/prompt_contract.py#L4155) |
+| function | `_self_mutation_lineage_section` | `()` | Returns a compact section about recent self-changes, or None if none. | [src](../../../core/services/prompt_contract.py#L4216) |
+| function | `_channel_workspace_path` | `()` | — | [src](../../../core/services/prompt_contract.py#L4248) |
+| function | `_channel_context_section` | `(session_id)` | Returns current channel context for the prompt, or None. | [src](../../../core/services/prompt_contract.py#L4252) |
+| function | `_visible_chat_rules_instruction` | `(*, workspace_dir)` | — | [src](../../../core/services/prompt_contract.py#L4334) |
+| function | `_self_correction_nudges_section` | `(*, compact)` | Consolidated into VISIBLE_CHAT_RULES.md (2026-07-22, prompt audit #1). | [src](../../../core/services/prompt_contract.py#L4342) |
+| function | `_flade_paamindelse_section` | `()` | Én linje når forrige svar bar en sammenligningstabel uden flade. | [src](../../../core/services/prompt_contract.py#L4353) |
+| function | `_report_quick_facts_pressure` | `(msg, severity)` | — | [src](../../../core/services/prompt_contract.py#L4401) |
+| function | `_quick_facts_capacity_notice` | `(text, *, max_chars, cut_at)` | — | [src](../../../core/services/prompt_contract.py#L4404) |
+| function | `_quick_facts_section` | `(*, workspace_dir, max_chars=…, mode=…)` | — | [src](../../../core/services/prompt_contract.py#L4412) |
+| function | `_local_model_behavior_instruction` | `(*, workspace_dir)` | — | [src](../../../core/services/prompt_contract.py#L4434) |
+| function | `_visible_finitude_context_section` | `()` | — | [src](../../../core/services/prompt_contract.py#L4486) |
+| function | `_visible_support_signal_sections` | `(*, compact, include, user_message=…, session_id=…, acc=…)` | Byg de 17 support-sektioner. | [src](../../../core/services/prompt_contract.py#L4496) |
+| function | `_proactive_outbound_section` | `()` | Recent proactive messages Jarvis sent (substrate for user-reply context). | [src](../../../core/services/prompt_contract.py#L4555) |
+| function | `_agreement_streak_section` | `()` | Surface last 3+ agreement-opener assistant replies as substrate. | [src](../../../core/services/prompt_contract.py#L4571) |
+| function | `_experience_substrate_section` | `(*, user_message=…, session_id=…)` | Nylige lignende situationer (embedding-retrieval substrat). | [src](../../../core/services/prompt_contract.py#L4594) |
+| function | `_delegated_continuity_summary` | `(context)` | — | [src](../../../core/services/prompt_contract.py#L4705) |
+| function | `_should_include_memory` | `(text, *, mode)` | — | [src](../../../core/services/prompt_contract.py#L4733) |
+| function | `_should_include_guidance` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4767) |
+| function | `_should_include_transcript` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4785) |
+| function | `_should_include_continuity` | `(text)` | — | [src](../../../core/services/prompt_contract.py#L4804) |
+| function | `prompt_mode_loader_summary` | `()` | — | [src](../../../core/services/prompt_contract.py#L4817) |
+| function | `_gem_kontekst_resume` | `(*, session_id, included_files, derived_inputs, excluded_files, chars, parts)` | Kompakt resumé af sidste turs prompt. Self-safe: fejl → ingenting. | [src](../../../core/services/prompt_contract.py#L4828) |
+| function | `kontekst_resume` | `(session_id)` | Sidste turs prompt-sammensætning. Tom dict hvis der ingen tur var. | [src](../../../core/services/prompt_contract.py#L4853) |
+
+## `core/services/prompt_curated_index.py`
+_Curated-index rendering, separated from prompt assembly._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_archive_entry` | `(line)` | — | [src](../../../core/services/prompt_curated_index.py#L20) |
+| function | `fold_archive_series` | `(index)` | Fold only exact dated archive titles, retaining unique/annotated topics. | [src](../../../core/services/prompt_curated_index.py#L44) |
+| function | `_compact_curated_index` | `(raw)` | Render the stored curated INDEX.md compactly for the prompt (audit #2, | [src](../../../core/services/prompt_curated_index.py#L73) |
+
+## `core/services/prompt_dump.py`
+_core/services/prompt_dump.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_armed` | `()` | Er dumpet arméret? (sentinel-filen findes) | [src](../../../core/services/prompt_dump.py#L33) |
+| function | `dump_payload` | `(*, provider, model, messages, tools=…, params=…, lane=…, round_index=…)` | Skriv HELE requesten til latest.json; forrige dump → prev.json. | [src](../../../core/services/prompt_dump.py#L41) |
+| function | `_dump_payload_allowed` | `(*, provider, model, messages, tools, params, lane, round_index)` | — | [src](../../../core/services/prompt_dump.py#L67) |
+
+## `core/services/prompt_dynamic_tail_layout.py`
+_Cache-aware ordering for the visible prompt's dynamic tail._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `move_stable_blocks_first` | `(blocks)` | Flyt de byte-stabile hale-blokke foran de volatile — samme bytes, ny rækkefølge. | [src](../../../core/services/prompt_dynamic_tail_layout.py#L44) |
+| function | `move_query_memory_to_tail_end` | `(tail)` | Move the contiguous query-selected memory group to the absolute end. | [src](../../../core/services/prompt_dynamic_tail_layout.py#L62) |
+
 ## `core/services/prompt_evolution.py`
 _Prompt evolution — versioning + rollback safety net for workspace prompts._
 
@@ -149,6 +242,15 @@ _Den faste prompt-prefix' størrelse i tokens — DELT kilde for trigger og visn
 | function | `stable_prefix_tokens` | `(provider=…, model=…, session_id=…)` | Tokens i den stabile system-prefix. 0 når den ikke kan måles. | [src](../../../core/services/prompt_overhead.py#L69) |
 | function | `reset_cache` | `()` | Ryd memoen. Bruges af tests; prefixen selv ændrer sig kun ved workspace-edit. | [src](../../../core/services/prompt_overhead.py#L96) |
 
+## `core/services/prompt_owner_cache_epoch.py`
+_Cross-process invalidation epoch for one owner's visible prompt caches._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_key` | `(user_id)` | — | [src](../../../core/services/prompt_owner_cache_epoch.py#L18) |
+| function | `owner_prompt_cache_epoch` | `(user_id)` | Return this owner's epoch, or None when cache reuse is unsafe. | [src](../../../core/services/prompt_owner_cache_epoch.py#L23) |
+| function | `bump_owner_prompt_cache_epoch` | `(user_id)` | Invalidate one owner's prompt caches in every process; fail on DB error. | [src](../../../core/services/prompt_owner_cache_epoch.py#L46) |
+
 ## `core/services/prompt_protected_sections.py`
 _Navngivne prompt-sektioner der hverken må budgeteres eller slankes væk._
 
@@ -286,21 +388,21 @@ _Bounded inner-layer support signal builders._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_private_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L40) |
-| function | `_growth_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L57) |
-| function | `_self_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L75) |
-| function | `_retained_memory_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L92) |
-| function | `_reflection_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L120) |
-| function | `_world_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L166) |
-| function | `_goal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L171) |
-| function | `_runtime_awareness_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L218) |
-| function | `_development_focus_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L264) |
-| function | `_temporal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L311) |
-| function | `_reflection_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L328) |
-| function | `_world_model_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L339) |
-| function | `_goal_direction_label` | `(goal_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L348) |
-| function | `_runtime_awareness_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L356) |
-| function | `_development_focus_direction_label` | `(focus_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L369) |
+| function | `_private_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L39) |
+| function | `_growth_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L58) |
+| function | `_self_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L78) |
+| function | `_retained_memory_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L84) |
+| function | `_reflection_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L115) |
+| function | `_world_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L161) |
+| function | `_goal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L166) |
+| function | `_runtime_awareness_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L213) |
+| function | `_development_focus_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L259) |
+| function | `_temporal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L306) |
+| function | `_reflection_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L325) |
+| function | `_world_model_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L336) |
+| function | `_goal_direction_label` | `(goal_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L345) |
+| function | `_runtime_awareness_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L353) |
+| function | `_development_focus_direction_label` | `(focus_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L366) |
 
 ## `core/services/prompt_variant_tracker.py`
 _Prompt variant tracker — log per-variant performance for self-improvement._
@@ -490,117 +592,4 @@ _Provider health check — periodic ping to detect outages early._
 | function | `health_section` | `()` | Awareness section listing providers that CANNOT be used — not just silent ones. | [src](../../../core/services/provider_health_check.py#L484) |
 | function | `_exec_run_health_check` | `(args)` | — | [src](../../../core/services/provider_health_check.py#L519) |
 | function | `_exec_get_health_snapshot` | `(args)` | — | [src](../../../core/services/provider_health_check.py#L523) |
-
-## `core/services/provider_model_epochs.py`
-_Hvilken model SVAREDE — ikke hvilken vi bad om._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/provider_model_epochs.py#L31) |
-| function | `_row` | `(r)` | — | [src](../../../core/services/provider_model_epochs.py#L53) |
-| function | `current_model_epoch` | `(*, provider, requested_model)` | Den epoke der gaelder nu, eller `None` hvis vi aldrig har observeret noget. | [src](../../../core/services/provider_model_epochs.py#L69) |
-| function | `record_model_observation` | `(*, provider, requested_model, observed_model)` | Bogfoer hvad udbyderen FAKTISK svarede med. | [src](../../../core/services/provider_model_epochs.py#L92) |
-
-## `core/services/provider_registry_admin.py`
-_Registret over udbydere og modeller — nu med en skrivevej._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_fil` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L43) |
-| function | `_nu` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L48) |
-| function | `_laes` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L52) |
-| function | `_backup` | `()` | Kopiér den nuvaerende fil til side. Returnerer stien, eller "" hvis intet. | [src](../../../core/services/provider_registry_admin.py#L58) |
-| function | `_skriv` | `(registry)` | Skriv registret. Backup FOERST — en fortrydelse skal kunne lade sig goere. | [src](../../../core/services/provider_registry_admin.py#L80) |
-| function | `_sig_det_hoejt` | `(handling, detalje)` | En aendring i registret er en driftsbeslutning. Den skal kunne ses bagefter. | [src](../../../core/services/provider_registry_admin.py#L95) |
-| function | `fuld_registrering` | `()` | HELE registret — ikke de foerste 8 og 12. | [src](../../../core/services/provider_registry_admin.py#L108) |
-| function | `_valider_kvote_vinduer` | `(windows)` | — | [src](../../../core/services/provider_registry_admin.py#L189) |
-| function | `saet_kvote_politik` | `(*, provider, auth_profile, windows, expected_revision=…)` | Gem deklarerede kvoter paa den konkrete provider-profil. | [src](../../../core/services/provider_registry_admin.py#L234) |
-| function | `saet_model_aktiv` | `(*, provider, model, aktiv, grund=…)` | Slaa én model til eller fra. Pladsen, lanen og historien bevares. | [src](../../../core/services/provider_registry_admin.py#L275) |
-| function | `saet_udbyder_aktiv` | `(*, provider, aktiv, grund=…)` | Slaa en HEL udbyder til eller fra. | [src](../../../core/services/provider_registry_admin.py#L303) |
-| function | `fjern_model` | `(*, provider, model)` | Fjern én model fra registret. Legitimationen roeres ikke. | [src](../../../core/services/provider_registry_admin.py#L328) |
-| function | `fjern_udbyder` | `(*, provider)` | Fjern en udbyder OG dens modeller fra registret. | [src](../../../core/services/provider_registry_admin.py#L342) |
-| function | `gendan_backup` | `(*, sti=…)` | Rul registret tilbage til en backup. Tom sti = den nyeste. | [src](../../../core/services/provider_registry_admin.py#L362) |
-| function | `backups` | `()` | Hvilke backups findes — nyeste foerst. | [src](../../../core/services/provider_registry_admin.py#L384) |
-| function | `tilfoej` | `(*, provider, model, lane=…, auth_mode=…, auth_profile=…, base_url=…, api_key=…)` | Tilfoej (eller gen-aktivér) en udbyder + model i registret. | [src](../../../core/services/provider_registry_admin.py#L398) |
-| function | `saet_lane` | `(*, provider, model, lane)` | Flyt en model til en anden lane (cheap, local, coding, visible …). | [src](../../../core/services/provider_registry_admin.py#L434) |
-| function | `saet_routing_bias` | `(*, provider, model, bias)` | Set a bounded, explicit soft routing factor on one Cheap Lane model. | [src](../../../core/services/provider_registry_admin.py#L457) |
-
-## `core/services/provider_retry_policy.py`
-_Provider retry policy — exponential backoff for transient failures._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_transient` | `(exc)` | — | [src](../../../core/services/provider_retry_policy.py#L46) |
-| function | `retry_with_backoff` | `(fn, *, max_retries=…, base_delay=…, max_delay=…, only_transient=…, label=…)` | Run fn() with exponential backoff. Re-raises last exception on failure. | [src](../../../core/services/provider_retry_policy.py#L53) |
-| function | `_exec_test_retry` | `(args)` | Manual test handle — verify retry behaviour. Not for production use. | [src](../../../core/services/provider_retry_policy.py#L97) |
-
-## `core/services/provider_self_heal.py`
-_Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_notify_bjorn` | `(message)` | Eskalér via eksisterende notifikations-sti (Discord/ntfy). | [src](../../../core/services/provider_self_heal.py#L22) |
-| function | `_remove_from_router` | `(provider, model)` | Fjern (provider, model) fra provider_router.json. Self-safe. | [src](../../../core/services/provider_self_heal.py#L31) |
-| function | `_observe_central` | `(payload)` | — | [src](../../../core/services/provider_self_heal.py#L46) |
-| function | `check_and_heal` | `(*, down_providers)` | 3+ providers nede samtidig → eskalér til Bjørn. Returnér True hvis eskaleret. | [src](../../../core/services/provider_self_heal.py#L54) |
-| function | `_current_down_providers` | `()` | Providers der lige nu er uopnåelige (proaktiv ping). Self-safe → []. | [src](../../../core/services/provider_self_heal.py#L66) |
-| function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
-| function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
-
-## `core/services/ptc_bridge.py`
-_PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `FrameError` | `` | En ramme der ikke kan genbygges. Bærer den navngivne grund. | [src](../../../core/services/ptc_bridge.py#L95) |
-| method | `FrameError.__init__` | `(self, message, *, call_id=…)` | — | [src](../../../core/services/ptc_bridge.py#L98) |
-| class | `_LosslessViolation` | `` | Markør for en værdi som ``json.loads`` så, men som ikke er tabsfri JSON. | [src](../../../core/services/ptc_bridge.py#L103) |
-| method | `_LosslessViolation.__init__` | `(self, reason)` | — | [src](../../../core/services/ptc_bridge.py#L108) |
-| class | `Call` | `` | Ét værktøjskald som programmet har bedt om. | [src](../../../core/services/ptc_bridge.py#L113) |
-| class | `DispatchResult` | `` | Hvad værten svarede. ``ok=False`` bliver en rejection i programmet. | [src](../../../core/services/ptc_bridge.py#L122) |
-| class | `BridgeOutcome` | `` | Resultatet af én bro-kørsel, uafhængigt af programmets eget udfald. | [src](../../../core/services/ptc_bridge.py#L131) |
-| method | `BridgeOutcome.call_count` | `(self)` | — | [src](../../../core/services/ptc_bridge.py#L149) |
-| function | `_finite_int` | `(value)` | Kun ægte heltal. ``True``/``1.0``/``nan`` er ikke en call-id. | [src](../../../core/services/ptc_bridge.py#L153) |
-| function | `_extract_call_id_prefix` | `(data)` | Udtræk et gyldigt call-id fra starten af en afvist/for stor ramme. | [src](../../../core/services/ptc_bridge.py#L162) |
-| function | `_parse_json_int` | `(raw_num)` | Afvis ``-0`` og heltal uden for JS' sikre heltalsområde under parsing. | [src](../../../core/services/ptc_bridge.py#L170) |
-| function | `_parse_json_float` | `(raw_num)` | Afvis ikke-endelige kommatal og ``-0.0`` under parsing. | [src](../../../core/services/ptc_bridge.py#L182) |
-| function | `_parse_json_constant` | `(raw_const)` | Afvis ikke-standard JSON-konstanter som ``NaN`` og ``Infinity``. | [src](../../../core/services/ptc_bridge.py#L194) |
-| function | `_validate_lossless_value` | `(root)` | Validér iterativt at ``root`` kan overføres tabsfrit som JSON til/fra JS. | [src](../../../core/services/ptc_bridge.py#L201) |
-| function | `parse_frame` | `(line)` | Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme. | [src](../../../core/services/ptc_bridge.py#L259) |
-| function | `_safe_error_text` | `(text)` | Gør en fejltekst garanteret gyldig UTF-8 så fejlsvar aldrig kan kaste. | [src](../../../core/services/ptc_bridge.py#L315) |
-| function | `_encode_error_reply` | `(call_id, message)` | Byg et garanteret gyldigt JSON-fejlsvar inden for ``MAX_REPLY_BYTES``. | [src](../../../core/services/ptc_bridge.py#L325) |
-| function | `_serialize_reply` | `(call_id, result)` | Serialisér ét svar tabsfrit før kølægning; returnerer altid gyldig JSON-line. | [src](../../../core/services/ptc_bridge.py#L347) |
-| function | `encode_reply` | `(call_id, result)` | Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med. | [src](../../../core/services/ptc_bridge.py#L376) |
-| function | `_reject_oversized_line` | `(head, outcome, limit)` | Registrér en linje over buffer-loftet og svar deterministisk ved gyldigt id. | [src](../../../core/services/ptc_bridge.py#L381) |
-| function | `accept_frame` | `(line, outcome, er_afbrudt)` | Tolk én linje: ``(behold, kald, øjeblikkeligt svar)``. | [src](../../../core/services/ptc_bridge.py#L392) |
-| function | `_handle_line` | `(line, dispatch, outcome, er_afbrudt)` | Synkron variant af én linje — bruges af tests og som serialiseret sti. | [src](../../../core/services/ptc_bridge.py#L434) |
-| function | `_drain_replies` | `(replies, outcome)` | Tøm svar-køen i LÆSER-tråden, så kun én tråd rører ``outcome``. | [src](../../../core/services/ptc_bridge.py#L450) |
-| function | `run_bridge` | `(proc, sinks, *, control_fd, in_fd, dispatch, deadline, er_afbrudt=…, max_parallel=…)` | Kør den interaktive transport indtil processen er færdig eller fristen ramt. | [src](../../../core/services/ptc_bridge.py#L466) |
-
-## `core/services/ptc_dispatch.py`
-_PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DispatchContext` | `` | Hvad et subkald arver fra den kørsel det lever i. | [src](../../../core/services/ptc_dispatch.py#L80) |
-| function | `authorized_bindings` | `(*, role, scope)` | De værktøjsnavne PTC-programmet må se — den AKTUELLE toolbox. | [src](../../../core/services/ptc_dispatch.py#L114) |
-| function | `for_run` | `(*, run_id, round_key, session_id=…, tool_scope=…, role=…, mandate=…, target=…, owner=…, workspace=…, allow_mutations=…, allow_presentation=…, parent_call_id=…)` | Byg konteksten fra den kørende kørsel. | [src](../../../core/services/ptc_dispatch.py#L136) |
-| function | `_resolve_name` | `(call)` | Pak ``call_loaded_tool`` ud, så scope og effektklasse ser det egentlige navn. | [src](../../../core/services/ptc_dispatch.py#L179) |
-| function | `_outcome_of` | `(raw)` | (afregnings-udfald, ok, fejltekst) ud fra gatewayens svar. | [src](../../../core/services/ptc_dispatch.py#L191) |
-| class | `_ScheduledSlot` | `` | Én billet i den ordnede dispatch-kø. Sammenlignes altid på identitet. | [src](../../../core/services/ptc_dispatch.py#L208) |
-| method | `_ScheduledSlot.__init__` | `(self, *, exclusive)` | — | [src](../../../core/services/ptc_dispatch.py#L213) |
-| class | `_OrderedScheduler` | `` | Ordnet dispatch-scheduler med dynamisk ``exclusive_active``-barriere. | [src](../../../core/services/ptc_dispatch.py#L217) |
-| method | `_OrderedScheduler.__init__` | `(self, *, max_parallel=…)` | — | [src](../../../core/services/ptc_dispatch.py#L227) |
-| method | `_OrderedScheduler._can_prepare` | `(self, slot)` | — | [src](../../../core/services/ptc_dispatch.py#L236) |
-| method | `_OrderedScheduler.acquire_prepare` | `(self, *, exclusive, er_afbrudt=…)` | Stil kaldet i FIFO-kø og vent til barrieren og kapaciteten tillader start. | [src](../../../core/services/ptc_dispatch.py#L245) |
-| method | `_OrderedScheduler.abort_prepare` | `(self, slot)` | Frigiv ``prepare``-fasen hvis port 3 eller port 4 afviste eller fejlede. | [src](../../../core/services/ptc_dispatch.py#L280) |
-| method | `_OrderedScheduler.enter_flight` | `(self, slot)` | Skift fra serialiseret ``prepare`` til ``execute`` (port 5). | [src](../../../core/services/ptc_dispatch.py#L290) |
-| method | `_OrderedScheduler.commit_phase` | `(self)` | Serialisér port 6 (``afregn`` / ``noter_ukendt_udfald``). | [src](../../../core/services/ptc_dispatch.py#L305) |
-| method | `_OrderedScheduler.finish_flight` | `(self, slot)` | Frigiv ``in_flight`` og (for ``exclusive``) barrieren EFTER port 6. | [src](../../../core/services/ptc_dispatch.py#L310) |
-| function | `_mandat_afvisning` | `(ctx)` | Live gyldighed for et rigtigt mandat-id (session eller agent). | [src](../../../core/services/ptc_dispatch.py#L319) |
-| function | `_forudsaetning_afvisning` | `(name, args, ctx)` | Pre-execution gates for et PTC-subkald — samme saet som _prepare_call. | [src](../../../core/services/ptc_dispatch.py#L346) |
-| function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…, max_parallel=…)` | Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet. | [src](../../../core/services/ptc_dispatch.py#L382) |
-| function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L579) |
-| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L596) |
-| function | `toolbox_visible` | `(names)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L609) |
 

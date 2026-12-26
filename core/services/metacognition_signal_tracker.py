@@ -340,11 +340,20 @@ def _listener_loop(_q_unused=None) -> None:
                 if message.get("role") != "assistant":
                     continue
                 text = str(message.get("content") or "")
-                if not text or len(text) < 20:
-                    continue
                 run_id = str(
                     message.get("id") or message.get("message_id") or "unknown"
                 )
+                if not text and run_id != "unknown":
+                    # Persisterede events bærer kun minimal historik (beslutning 3).
+                    from core.services.chat_sessions import get_message_content
+                    text = str(
+                        get_message_content(
+                            run_id,
+                            session_id=str(payload.get("session_id") or ""),
+                        ) or ""
+                    )
+                if not text or len(text) < 20:
+                    continue
                 record_signals(run_id, text)
         except Exception:
             logger.exception("metacognition: poll cycle failed")

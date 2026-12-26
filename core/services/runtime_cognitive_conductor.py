@@ -402,19 +402,32 @@ def build_cognitive_frame(
             self_knowledge=self_knowledge, heartbeat_state=heartbeat_state,
         )
     import time as _t_fr
-    try:
-        from core.identity.workspace_context import current_user_id
-        _uid = current_user_id() or "default"
-    except Exception:
-        _uid = "default"
-    with _FRAME_CACHE_LOCK:
-        _ent = _FRAME_CACHE.get(_uid)
-        if _ent is not None and _ent[0] > _t_fr.monotonic():
-            return _ent[1]
-    _result = _build_cognitive_frame_uncached()
-    with _FRAME_CACHE_LOCK:
-        _FRAME_CACHE[_uid] = (_t_fr.monotonic() + _FRAME_CACHE_TTL_S, _result)
-    return _result
+    from core.identity.workspace_context import current_user_id
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+    owner = str(current_user_id() or "").strip()
+    # Unknown owners and failed epoch reads never share a frame cache entry.
+    if not owner:
+        return _build_cognitive_frame_uncached()
+    for _attempt in range(2):
+        epoch = owner_prompt_cache_epoch(owner)
+        if epoch is None:
+            return {}  # The invalidation state cannot be proved.
+        cache_key = f"{owner}:{epoch}"
+        with _FRAME_CACHE_LOCK:
+            entry = _FRAME_CACHE.get(cache_key)
+            if entry is not None and entry[0] > _t_fr.monotonic():
+                return entry[1]
+        result = _build_cognitive_frame_uncached()
+        # A deletion may have invalidated this owner while the frame was
+        # building. Never publish that result under a later epoch.
+        if owner_prompt_cache_epoch(owner) != epoch:
+            continue
+        with _FRAME_CACHE_LOCK:
+            _FRAME_CACHE[cache_key] = (_t_fr.monotonic() + _FRAME_CACHE_TTL_S, result)
+        if owner_prompt_cache_epoch(owner) == epoch:
+            return result
+    return {}  # Repeated invalidation raced both builds.
 
 
 def _build_cognitive_frame_uncached(

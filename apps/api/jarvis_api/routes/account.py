@@ -895,19 +895,44 @@ async def account_data_overview() -> dict[str, Any]:
 async def account_delete_layer(layer: str) -> dict[str, Any]:
     """Slet ét lag: sessions | senses | brain | identity — eller `all`.
 
-    Uigenkaldeligt. Bekræftelsen hører hjemme i klienten; her udføres den.
-    Alt er user-scopet: en bruger kan aldrig ramme en andens data.
+    Almindelig sletning er fortrydelig i 7 dage (``deletion_undo_archive``;
+    ``POST /account/restore`` gendanner base-lagene). Endelig sletning via
+    ``erase_user(hard)`` er uigenkaldelig. Bekræftelsen hører hjemme i klienten;
+    her udføres den. Alt er user-scopet: en bruger kan aldrig ramme en andens data.
     """
     snap = current_context_snapshot()
     user_id = snap.get("user_id") or ""
     from core.services.account_data_controls import delete_all, delete_layer
 
+    from core.services.deletion_undo import DeletionStopped
+
     key = str(layer or "").strip().lower()
     if key == "all":
-        return await asyncio.to_thread(delete_all, user_id)
+        try:
+            return await asyncio.to_thread(delete_all, user_id)
+        except DeletionStopped as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         return await asyncio.to_thread(delete_layer, user_id, key)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DeletionStopped as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/restore")
+async def account_restore() -> dict[str, Any]:
+    """Fortryd en almindelig sletning inden for 7 dage.
+
+    Self-scoped: brugeren er den aktive session, aldrig et parameter — ruten kan
+    ikke gendanne en andens data. Kun BASE-lag (samtaler, sanser, brain, identitet)
+    ligger i arkivet; afledte lag genopbygges ikke.
+    """
+    snap = current_context_snapshot()
+    user_id = snap.get("user_id") or ""
+    if not user_id:
+        raise HTTPException(status_code=403, detail="Ingen fortrydelse for denne konto")
+    from core.services.deletion_undo import restore_user
+    return await asyncio.to_thread(restore_user, user_id)
 
 

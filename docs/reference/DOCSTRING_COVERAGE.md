@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12936/23231 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12980/23304 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 839 | 1214 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1215 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -23,12 +23,12 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 | `core.context` | 80 | 108 | 74% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 27 | 45 | 60% |
+| `core.eventbus` | 28 | 48 | 58% |
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8839 | 15957 | 55% |
+| `core.services` | 8881 | 16026 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3206)
+## Undocumented public functions (3212)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -367,11 +367,11 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/costing/ledger.py` :: `telemetry_summary` (L250)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
-- `core/eventbus/bus.py` :: `EventBus.recent` (L293)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L364)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L389)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L411)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L419)
+- `core/eventbus/bus.py` :: `EventBus.recent` (L329)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L400)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L425)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L447)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L455)
 - `core/eventbus/events.py` :: `Event.create` (L399)
 - `core/eventbus/events.py` :: `Event.family` (L395)
 - `core/eventbus/events.py` :: `Event.from_record` (L405)
@@ -998,7 +998,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
 - `core/services/auto_code_review.py` :: `review_pending_commit` (L77)
-- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L467)
+- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L473)
 - `core/services/automation_dsl.py` :: `build_automation_dsl_surface` (L228)
 - `core/services/automation_dsl.py` :: `deactivate_automation` (L180)
 - `core/services/automation_dsl.py` :: `list_automations` (L190)
@@ -1151,7 +1151,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L909)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L954)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1326,6 +1326,12 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.as_dict` (L87)
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.total_input_tokens` (L80)
 - `core/services/delegation_advisor.py` :: `advise` (L46)
+- `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L43)
+- `core/services/deletion_undo.py` :: `ensure_table` (L56)
+- `core/services/deletion_undo.py` :: `pending_for` (L206)
+- `core/services/derived_data_erasure.py` :: `erase_daily_files` (L380)
+- `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
+- `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)
 - `core/services/desire_daemon.py` :: `build_desire_surface` (L141)
 - `core/services/desktop_notifications.py` :: `drain` (L30)
 - `core/services/desktop_notifications.py` :: `enqueue` (L20)
@@ -1742,7 +1748,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/metabolism_state_signal_tracking.py` :: `build_runtime_metabolism_state_signal_surface` (L52)
 - `core/services/metabolism_state_signal_tracking.py` :: `refresh_runtime_metabolism_state_signal_statuses` (L48)
 - `core/services/metabolism_state_signal_tracking.py` :: `track_runtime_metabolism_state_signals_for_visible_turn` (L38)
-- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L370)
+- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L379)
 - `core/services/metacognitive_integration.py` :: `build_metacognitive_integration_surface` (L494)
 - `core/services/mirror_engine.py` :: `build_mirror_surface` (L56)
 - `core/services/missions_pipeline.py` :: `build_missions_surface` (L350)
@@ -1990,8 +1996,8 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/projection_chat_messages.py` :: `register` (L276)
 - `core/services/projection_runtime.py` :: `registered` (L82)
 - `core/services/projection_tool_router.py` :: `register` (L236)
-- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L36)
-- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L26)
+- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L55)
+- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L45)
 - `core/services/prompt_assembly_turn_cache.py` :: `clear` (L46)
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
@@ -2640,7 +2646,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/text_resonance.py` :: `reset_text_resonance` (L246)
 - `core/services/theater_audit.py` :: `build_theater_audit_surface` (L93)
 - `core/services/theory_of_mind.py` :: `recent_facts` (L297)
-- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L482)
+- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L492)
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)
@@ -2730,7 +2736,7 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/user_model_daemon.py` :: `build_user_model_surface` (L135)
 - `core/services/user_model_daemon.py` :: `get_user_model_summary` (L131)
 - `core/services/user_temperature_runtime.py` :: `stop_user_temperature_runtime` (L101)
-- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L124)
+- `core/services/user_theory_of_mind.py` :: `build_user_theory_of_mind_surface` (L123)
 - `core/services/user_understanding_signal_tracking.py` :: `build_runtime_user_understanding_signal_surface` (L79)
 - `core/services/user_understanding_signal_tracking.py` :: `refresh_runtime_user_understanding_signal_statuses` (L75)
 - `core/services/user_understanding_signal_tracking.py` :: `track_runtime_user_understanding_signals_for_visible_turn` (L33)
@@ -2768,9 +2774,9 @@ Generated from source. 12936/23231 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
 - `core/services/visible_model.py` :: `stream_visible_model` (L344)
 - `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
-- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L314)
-- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L355)
-- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L346)
+- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
+- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
+- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)
 - `core/services/visible_outcome_text.py` :: `preview_text` (L5)
 - `core/services/visible_preview_crypto.py` :: `member_for_run` (L11)
 - `core/services/visible_preview_crypto.py` :: `protect_preview` (L23)

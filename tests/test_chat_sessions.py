@@ -414,3 +414,20 @@ def test_beskeden_overlever_en_KORTVARIGT_optaget_base(isolated_runtime, monkeyp
     gemt = cs.get_chat_session(sid)
     assert [m["content"] for m in gemt["messages"]] == ["vigtig besked"], \
         "beskeden gik tabt på en kortvarigt optaget base"
+
+
+def test_get_message_content_afviser_uscopet_opslag(isolated_runtime) -> None:
+    """P1: opslag uden session/ejer afvises — scope er påkrævet."""
+    from core.services import chat_sessions as cs
+
+    sess = cs.create_chat_session(title="scopet-opslag")
+    sid = str(sess.get("session_id") or sess.get("id"))
+    besked = cs.append_chat_message(
+        session_id=sid, role="assistant", content="hemmelig tekst"
+    )
+    mid = str(besked.get("id") or "")
+    assert mid
+
+    assert cs.get_message_content(mid) is None, "uscopet opslag må ikke læse indhold"
+    assert cs.get_message_content(mid, session_id=sid) == "hemmelig tekst"
+    assert cs.get_message_content(mid, session_id="fremmed-session") is None

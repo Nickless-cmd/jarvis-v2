@@ -39,9 +39,9 @@ _Cognitive-frame cache + attention-budget selection for prompts._
 | function | `invalidate_cognitive_frame_cache` | `()` | Force next call to rebuild. For tests + heartbeat-driven refresh. | [src](../../../core/services/prompt_sections/attention_frame.py#L28) |
 | function | `_cognitive_frame_section` | `()` | Rammen til prompten. Chat B+: uden «Question gate»-linjen når ingen godkendelse venter. | [src](../../../core/services/prompt_sections/attention_frame.py#L35) |
 | function | `_cognitive_frame_section_cached` | `()` | Build a compact cognitive frame section for prompt inclusion. | [src](../../../core/services/prompt_sections/attention_frame.py#L46) |
-| function | `_micro_cognitive_frame_section` | `()` | Build a micro cognitive frame for compact visible prompts (~150 chars). | [src](../../../core/services/prompt_sections/attention_frame.py#L81) |
-| function | `get_last_attention_traces` | `()` | Return the last attention trace summaries for each prompt path. | [src](../../../core/services/prompt_sections/attention_frame.py#L97) |
-| function | `_run_budget_selection` | `(*, profile, sections)` | Run budget-controlled section selection. | [src](../../../core/services/prompt_sections/attention_frame.py#L111) |
+| function | `_micro_cognitive_frame_section` | `()` | Build a micro cognitive frame for compact visible prompts (~150 chars). | [src](../../../core/services/prompt_sections/attention_frame.py#L100) |
+| function | `get_last_attention_traces` | `()` | Return the last attention trace summaries for each prompt path. | [src](../../../core/services/prompt_sections/attention_frame.py#L116) |
+| function | `_run_budget_selection` | `(*, profile, sections)` | Run budget-controlled section selection. | [src](../../../core/services/prompt_sections/attention_frame.py#L130) |
 
 ## `core/services/prompt_sections/capability_markup.py`
 _Capability markup parsing — udskilt fra visible_runs.py (Boy Scout)._

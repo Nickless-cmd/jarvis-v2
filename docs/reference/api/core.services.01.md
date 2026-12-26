@@ -53,23 +53,36 @@ _Brugerens egne data — tælle, eksportere, slette. Lagvis._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/account_data_controls.py#L43) |
-| function | `_count_sessions` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L49) |
-| function | `_count_senses` | `(user_id=…)` | Antal sanse-indtryk. Tælles direkte med brugerens scope frem for via | [src](../../../core/services/account_data_controls.py#L57) |
-| function | `_count_brain` | `(user_id=…)` | Antal brain-poster for brugeren — via COUNT, ikke ved at hente dem. | [src](../../../core/services/account_data_controls.py#L78) |
-| function | `_identity_bytes` | `(user_id)` | Størrelsen af hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L104) |
-| function | `_identity_paths` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L130) |
-| function | `data_overview` | `(user_id)` | Hvad har vi om dig, lag for lag. Rene tal — ingen indhold. | [src](../../../core/services/account_data_controls.py#L140) |
-| function | `delete_sessions` | `(user_id)` | Slet ALLE brugerens samtaler. Én ad gangen, så en enkelt der fejler ikke | [src](../../../core/services/account_data_controls.py#L167) |
-| function | `delete_senses` | `(user_id)` | Tøm Sansernes Arkiv for denne bruger. | [src](../../../core/services/account_data_controls.py#L215) |
-| function | `delete_brain` | `(user_id)` | Slet det han selv har udledt om brugeren. | [src](../../../core/services/account_data_controls.py#L230) |
-| function | `reset_identity` | `(user_id)` | Nulstil MEMORY.md og USER.md — hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L244) |
-| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L283) |
-| function | `delete_all` | `(user_id)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L291) |
-| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L310) |
-| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L376) |
-| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L397) |
-| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L446) |
+| function | `_now` | `()` | — | [src](../../../core/services/account_data_controls.py#L54) |
+| class | `CacheEpochGateError` | `` | Pre-bump-gaten fejlede: sletningen blev afbrudt FØR data blev ændret. | [src](../../../core/services/account_data_controls.py#L58) |
+| function | `_bump_owner_cache_epoch` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L62) |
+| function | `require_cache_epoch_bump` | `(user_id)` | Pre-bump-gate FØR første mutation: fejler bumpet, afbryd uden at røre data. | [src](../../../core/services/account_data_controls.py#L67) |
+| function | `invalidate_owner_caches` | `(user_id)` | Post-bump efter mutationen — også ved delvis fejl. | [src](../../../core/services/account_data_controls.py#L85) |
+| function | `_count_sessions` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L107) |
+| function | `_count_senses` | `(user_id=…)` | Antal sanse-indtryk. Tælles direkte med brugerens scope frem for via | [src](../../../core/services/account_data_controls.py#L115) |
+| function | `_count_brain` | `(user_id=…)` | Antal brain-poster for brugeren — via COUNT, ikke ved at hente dem. | [src](../../../core/services/account_data_controls.py#L136) |
+| function | `_identity_bytes` | `(user_id)` | Størrelsen af hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L162) |
+| function | `_identity_paths` | `(user_id)` | — | [src](../../../core/services/account_data_controls.py#L188) |
+| function | `data_overview` | `(user_id)` | Hvad har vi om dig, lag for lag. Rene tal — ingen indhold. | [src](../../../core/services/account_data_controls.py#L203) |
+| function | `delete_sessions` | `(user_id)` | Slet ALLE brugerens samtaler. Én ad gangen, så en enkelt der fejler ikke | [src](../../../core/services/account_data_controls.py#L230) |
+| function | `_snapshot_session` | `(sid, final)` | Fortrydelseskopi af én sessions base-rækker (ikke ved endelig sletning). | [src](../../../core/services/account_data_controls.py#L338) |
+| function | `_table_missing` | `(conn, table)` | En tabel der ikke findes har 0 rækker at slette. FØR P1 kastede DELETE «no such table» på en konto der aldrig | [src](../../../core/services/account_data_controls.py#L349) |
+| function | `delete_senses` | `(user_id)` | Tøm Sansernes Arkiv for denne bruger. | [src](../../../core/services/account_data_controls.py#L355) |
+| function | `delete_brain` | `(user_id)` | Slet det han selv har udledt om brugeren. | [src](../../../core/services/account_data_controls.py#L407) |
+| function | `reset_identity` | `(user_id)` | Nulstil MEMORY.md og USER.md — hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L462) |
+| function | `unattributed_residue` | `()` | Ærlig rest-rapport: lag hvor en uattribuerbar rest kan stå tilbage. | [src](../../../core/services/account_data_controls.py#L552) |
+| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L569) |
+| function | `_scoped_dm_session_ids` | `(uid)` | Sessioner med eksplicit kanonisk DM-ejer (samme udvælgelse som delete_sessions). | [src](../../../core/services/account_data_controls.py#L591) |
+| function | `_sessions_undo_tables` | `(uid)` | Læs fortrydelseskopi af alle brugerens samtalers base-rækker (kun læsning). | [src](../../../core/services/account_data_controls.py#L604) |
+| function | `_table_undo_tables` | `(uid, table)` | — | [src](../../../core/services/account_data_controls.py#L621) |
+| function | `_identity_undo_files` | `(uid)` | — | [src](../../../core/services/account_data_controls.py#L630) |
+| function | `_collect_all_undo` | `(uid)` | Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation. | [src](../../../core/services/account_data_controls.py#L655) |
+| function | `_archive_all_undo` | `(uid, collected)` | Skriv ALLE lags krypterede fortrydelseskopier i ÉN transaktion FØR nogen sletning. | [src](../../../core/services/account_data_controls.py#L676) |
+| function | `delete_all` | `(user_id, *, final=…)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L706) |
+| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L754) |
+| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L820) |
+| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L841) |
+| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L890) |
 
 ## `core/services/action_router.py`
 _Action Router — close the loop: signal → handling._

@@ -17,7 +17,7 @@ from core.tools import tool_scoping
 def kilder(monkeypatch):
     """Alle kilder tomme; flag til. Hver test fylder den ene den bruger."""
     monkeypatch.setattr(
-        "core.services.session_milestones.get_session_milestones", lambda sid: []
+        "core.services.session_milestones.get_session_milestones", lambda sid, **kw: []
     )
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
@@ -33,14 +33,21 @@ def kilder(monkeypatch):
         "core.services.scoped_recall_policy.require_private_scope",
         lambda session_id="": "bruger-1",
     )
-    monkeypatch.setattr(cr, "get_runtime_state_value", lambda key, default=None: True)
+    # Flaget læses gennem `contextual_resolution_enabled()`, som importerer
+    # `get_runtime_state_value` fra `core.runtime.db_core` ved modul-load.
+    # At patche `cr.get_runtime_state_value` rammer en kopi der aldrig læses
+    # (målt 25/12-2026: tre tests fejlede fordi flaget stod False).
+    monkeypatch.setattr(cr, "contextual_resolution_enabled", lambda: True)
+    # `contextual_resolution_code` importerer funktionen ved modul-load, saa
+    # den holder sin EGEN kopi — begge skal pege paa flaget.
+    monkeypatch.setattr(code, "contextual_resolution_enabled", lambda: True)
     return monkeypatch
 
 
 def test_uden_for_code_scope_giver_tom_sektion(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "paste-proveniens"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     assert code.build_code_mode_contract_section("paste-proveniens") == ""
 
@@ -48,17 +55,18 @@ def test_uden_for_code_scope_giver_tom_sektion(kilder):
 def test_chat_scope_giver_ikke_code_kontrakt(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "paste-proveniens"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("chat"):
         assert code.build_code_mode_contract_section("paste-proveniens") == ""
 
 
 def test_flag_fra_giver_tom_sektion(kilder):
-    kilder.setattr(cr, "get_runtime_state_value", lambda key, default=None: default)
+    kilder.setattr(cr, "contextual_resolution_enabled", lambda: False)
+    kilder.setattr(code, "contextual_resolution_enabled", lambda: False)
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "paste-proveniens"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("code"):
         assert code.build_code_mode_contract_section("paste-proveniens") == ""
@@ -67,7 +75,7 @@ def test_flag_fra_giver_tom_sektion(kilder):
 def test_ingen_relation_giver_tom_sektion(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "helt andet emne om vejret"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "helt andet emne om vejret"}],
     )
     with tool_scoping.tool_scope("code"):
         assert code.build_code_mode_contract_section("sorter en liste i python") == ""
@@ -76,7 +84,7 @@ def test_ingen_relation_giver_tom_sektion(kilder):
 def test_kontrakten_baerer_code_reglerne_og_konteksten(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     with tool_scoping.tool_scope("code"):
         sec = code.build_code_mode_contract_section("tilbage til paste-proveniens")
@@ -90,7 +98,7 @@ def test_kontrakten_baerer_code_reglerne_og_konteksten(kilder):
 def test_kun_relevansvalgte_spor_ikke_alle(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [
+        lambda sid, **kw: [
             {"anchor_id": "m0", "title": "helt andet emne om vejret"},
             {"anchor_id": "m1", "title": "paste-proveniens"},
         ],
@@ -106,7 +114,7 @@ def test_sektionen_overlever_lean_runde_2(kilder):
 
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",
-        lambda sid: [{"anchor_id": "m1", "title": "paste-proveniens"}],
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("code"):
         sec = code.build_code_mode_contract_section("paste-proveniens")

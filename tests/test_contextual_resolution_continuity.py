@@ -62,6 +62,25 @@ def lager(tmp_path, monkeypatch):
     conn.isolation_level = None  # samme autocommit som produktionens `_conn()`
     _ensure_visible_runs(conn)
     k.ensure_tables(conn)
+    # Produktionens kontrakt: chat_sessions + chat_messages findes, og de
+    # sessioner testene bruger er levende rækker. Uden dem afviser `_upsert`
+    # skrivningen (fail-closed) — fixturen må ikke definere kontrakten.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chat_sessions ("
+        " session_id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL DEFAULT '')"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chat_messages ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " message_id TEXT NOT NULL UNIQUE, session_id TEXT NOT NULL,"
+        " role TEXT NOT NULL, content TEXT NOT NULL,"
+        " run_id TEXT NOT NULL DEFAULT '')"
+    )
+    for _sid in ("s0", "s1", "s2", "s3", "s4", "s-sl"):
+        conn.execute(
+            "INSERT OR IGNORE INTO chat_sessions (session_id, owner_user_id) VALUES (?, 'o1')",
+            (_sid,),
+        )
     conn.commit()
     monkeypatch.setattr(k, "_conn", lambda: conn)
     yield k, conn
@@ -1115,3 +1134,285 @@ def test_fejlet_purge_har_genforsoegevej(lager, monkeypatch):
     assert conn.execute(
         "SELECT COUNT(*) FROM contextual_resolution_tombstones WHERE session_id='s1'"
     ).fetchone()[0] == 1
+
+
+def test_forsinket_skrivning_genopstaar_ikke_efter_tombstone_udloeb(lager):
+    """Tombstonen ryddes efter RETENTION_DAYS — men en slettet session maa ikke
+    genopstaa bagefter. Sessionen findes hverken i chat_sessions eller
+    chat_messages, saa skrivningen afvises."""
+    kk, conn = lager
+    _seed_run(conn, "visible-1", "2026-12-25T10:00:00+00:00")
+    args = dict(session_id="s1", message_id="m1", run_id="visible-1",
+                owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(selected=[_thr()], **args)
+    assert kk.purge_session("s1").deleted == 1
+    # Tombstonen udloeber (alder) og ryddes — sessionen er stadig slettet
+    conn.execute(
+        "UPDATE contextual_resolution_tombstones SET deleted_at = ? "
+        "WHERE session_id = 's1'",
+        ("2020-01-01T00:00:00+00:00",),
+    )
+    conn.execute("DELETE FROM chat_sessions WHERE session_id = 's1'")
+    conn.commit()
+    assert kk.purge_expired(days=30).tombstones == 1
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_tombstones"
+    ).fetchone()[0] == 0
+    # Forsinket skrivning efter udloebet → afvist, ingen raekke genopstaar
+    assert kk.record_selection(selected=[_thr()], **args) is False
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns WHERE session_id='s1'"
+    ).fetchone()[0] == 0
+
+
+def test_pending_purges_er_vedvarende_og_eskalerer(lager, monkeypatch):
+    """En sletningsforpligtelse maa IKKE forsvinde efter 30 dage uden gennemfoert
+    sletning. Den bliver til den lykkes, ryddes ved ejer-erasure, og eskaleres
+    til Centralen ved vedvarende fejl."""
+    kk, conn = lager
+    args = dict(session_id="s1", message_id="m1", run_id="visible-1",
+                owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(selected=[_thr()], **args)
+
+    original_purge = kk._purge
+
+    def _fejl(where, params, navn):
+        return kk.PurgeResult(0, ok=False, error="database is locked")
+
+    monkeypatch.setattr(kk, "_purge", _fejl)
+    kk.purge_session("s1")
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges WHERE session_id='s1'"
+    ).fetchone()[0] == 1
+    # Alder (30 dage) rydder den IKKE — data ville blive liggende for evigt
+    conn.execute(
+        "UPDATE contextual_resolution_pending_purges SET requested_at = ? "
+        "WHERE session_id = 's1'",
+        ("2020-01-01T00:00:00+00:00",),
+    )
+    conn.commit()
+    monkeypatch.setattr(kk, "_purge", original_purge)
+    assert kk.purge_expired(days=30).ok is True
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges"
+    ).fetchone()[0] == 1
+    # Vedvarende fejl (>= PENDING_ESCALATE_ATTEMPTS) eskalerer til Centralen
+    kald: list[dict] = []
+    monkeypatch.setattr(
+        "core.runtime.db_central_incidents.record_central_incident",
+        lambda **kw: kald.append(kw) or 1,
+    )
+    for _ in range(kk.PENDING_ESCALATE_ATTEMPTS):
+        kk._record_pending("s1", "database is locked")
+    assert kald and kald[-1]["cluster"] == "memory"
+    assert kald[-1]["nerve"] == "contextual_resolution_pending_purges"
+    assert kald[-1]["dedup"] is True
+    # Genforsoeget med den rigtige purge gennemfoerer sletningen og rydder koen
+    monkeypatch.setattr(kk, "_purge", original_purge)
+    ud = kk.retry_pending_purges()
+    assert ud == {"ok": True, "retried": 1, "succeeded": 1}
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges"
+    ).fetchone()[0] == 0
+    # Ejer-erasure rydder ogsaa en forpligtelse der ikke kunne gennemfoeres
+    monkeypatch.setattr(kk, "_purge", _fejl)
+    kk.purge_session("s1")
+    monkeypatch.setattr(kk, "_purge", original_purge)
+    assert kk.purge_owner("o1").ok is True
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges WHERE owner_user_id='o1'"
+    ).fetchone()[0] == 0
+
+
+def test_legitime_sessionstyper_har_chat_sessions_raekke(lager):
+    """Alle legitime sessionstyper har en chat_sessions-raekke: DM
+    (discord_sessions), autonome runs (visible_autonomous_run) og recovery
+    oprettes alle gennem create_chat_session, og append_chat_message naegter at
+    skrive til en session uden den. Kontrakten er derfor rækken."""
+    kk, conn = lager
+    for sid in ("s-dm", "s-auto", "s-recover"):
+        conn.execute(
+            "INSERT INTO chat_sessions (session_id, owner_user_id) VALUES (?, 'o1')",
+            (sid,),
+        )
+    _seed_run(conn, "visible-1", "2026-12-25T10:00:00+00:00")
+    conn.commit()
+    for sid in ("s-dm", "s-auto", "s-recover"):
+        assert kk.record_selection(
+            session_id=sid, message_id=f"m-{sid}", run_id="visible-1",
+            selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+        ) is True
+
+
+def test_legacy_besked_uden_chat_sessions_raekke_er_ikke_bevis_for_liv(lager):
+    """Maalt 26/12-2026: 66 legacy-sessioner i live-DB har beskeder uden
+    chat_sessions-raekke; de er alle fra april 2026, og append_chat_message
+    naegter at skrive til dem. En besked alene maa derfor ikke holde en session
+    i live — ellers kunne en genoprettet besked genoplive kontinuiteten."""
+    kk, conn = lager
+    conn.execute(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, run_id) "
+        "VALUES ('m-legacy', 's-legacy', 'user', 'hej', '')"
+    )
+    conn.commit()
+    assert kk.record_selection(
+        session_id="s-legacy", message_id="m-legacy", run_id="visible-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+
+
+def test_slettet_session_og_manglende_tabeller_afvises_fail_closed(lager):
+    """Fail-closed: en ukendt/slettet session og en DB uden tabellerne afvises —
+    fixturen maa ikke definere produktionskontrakten."""
+    kk, conn = lager
+    assert kk.record_selection(
+        session_id="findes-ikke", message_id="m1", run_id="visible-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+    conn.execute("DROP TABLE chat_messages")
+    conn.execute("DROP TABLE chat_sessions")
+    assert kk.record_selection(
+        session_id="s1", message_id="m1", run_id="visible-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+
+
+def test_run_binding_mod_anden_session_afvises(lager):
+    """En eksplicit run-binding maa stemme med den autoritative run-raekke."""
+    kk, conn = lager
+    _seed_run(conn, "visible-fremmed", "2026-12-25T10:00:00+00:00")
+    conn.execute(
+        "UPDATE visible_runs SET session_id = 's2' WHERE run_id = 'visible-fremmed'"
+    )
+    conn.commit()
+    assert kk.record_selection(
+        session_id="s1", message_id="m1", run_id="visible-fremmed",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+    assert conn.execute("SELECT COUNT(*) FROM contextual_resolution_turns").fetchone()[0] == 0
+    # Samme run i den rigtige session er gyldig
+    assert kk.record_selection(
+        session_id="s2", message_id="m2", run_id="visible-fremmed",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is True
+
+
+def test_gennemfoert_purge_fjerner_pending_post(lager, monkeypatch):
+    """En genforsøgspost forsvinder FØRST når sletningen faktisk er gennemført."""
+    kk, conn = lager
+    _seed_run(conn, "visible-1", "2026-12-25T10:00:00+00:00")
+    args = dict(session_id="s1", message_id="m1", run_id="visible-1",
+                owner_user_id="o1", workspace_name="bjorn")
+    kk.record_selection(selected=[_thr()], **args)
+    original = kk._purge
+    monkeypatch.setattr(
+        kk, "_purge", lambda where, params, navn: kk.PurgeResult(0, ok=False, error="laast")
+    )
+    assert kk.purge_session("s1").ok is False
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges WHERE session_id='s1'"
+    ).fetchone()[0] == 1
+    monkeypatch.setattr(kk, "_purge", original)
+    assert kk.purge_session("s1").ok is True
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_pending_purges"
+    ).fetchone()[0] == 0
+
+
+def test_gentagne_fejl_eskalerer_som_én_deduplikeret_incident(lager, tmp_path, monkeypatch):
+    """Vedvarende fejl sender SAMME dedup-incident — ikke én række pr. forsøg."""
+    from core.runtime import db_core
+    from core.runtime.db_central_incidents import list_central_incidents
+
+    kk, _ = lager
+    monkeypatch.setattr(db_core, "DB_PATH", tmp_path / "central.db")
+    for _ in range(kk.PENDING_ESCALATE_ATTEMPTS + 2):
+        kk._record_pending("s1", "database is locked")
+    aabne = [
+        i for i in list_central_incidents(unresolved_only=True, limit=50)
+        if i["nerve"] == "contextual_resolution_pending_purges"
+    ]
+    assert len(aabne) == 1
+    assert "gentaget" in aabne[0]["message"]
+
+
+def test_mislykket_registrering_af_genforsoeget_bliver_observerbar(lager, monkeypatch):
+    """Kan selve genforsøgsposten ikke skrives, maa det ikke forsvinde i en
+    loglinje — det skal kunne ses udefra."""
+    kk, conn = lager
+    kald: list[dict] = []
+    monkeypatch.setattr(
+        "core.runtime.db_central_incidents.record_central_incident",
+        lambda **kw: kald.append(kw) or 1,
+    )
+
+    class _FejlConn:
+        def __init__(self, c):
+            self._c = c
+
+        def execute(self, sql, *a):
+            if "contextual_resolution_pending_purges" in sql and "INSERT" in sql.upper():
+                raise sqlite3.OperationalError("database is locked")
+            return self._c.execute(sql, *a)
+
+    monkeypatch.setattr(kk, "_conn", lambda: _FejlConn(conn))
+    kk._record_pending("s1", "database is locked")
+    assert kald and kald[-1]["kind"] == "pending_registration_failed"
+    assert kald[-1]["dedup"] is True
+    # Ingen forbindelse overhovedet er ogsaa observerbar
+    monkeypatch.setattr(kk, "_conn", lambda: None)
+    kk._record_pending("s2", "x")
+    assert kald[-1]["kind"] == "pending_registration_failed"
+
+
+def test_forsinket_og_genoprettet_besked_genetablerer_ikke_kontinuitet(tmp_path, monkeypatch):
+    """Slettet session + tombstone-udloeb: en forsinket beskedskrivning afvises
+    («chat session not found»), og en genoprettet besked (rewind/projektion
+    skriver direkte i chat_messages) maa IKKE goere sessionen levende igen."""
+    import core.services.chat_session_deletion as csd
+    from core.services.chat_sessions import append_chat_message
+
+    db = _e2e_db(tmp_path, monkeypatch)
+    conn = sqlite3.connect(str(db))
+    conn.execute("INSERT INTO chat_sessions (session_id, owner_user_id) VALUES ('s1','o1')")
+    conn.execute(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, created_at) "
+        "VALUES ('m1','s1','user','hej','2026-12-25T10:00:00+00:00')"
+    )
+    _seed_run(conn, "run-1", "2026-12-25T10:00:00+00:00")
+    conn.commit()
+    conn.close()
+    assert k.record_selection(
+        session_id="s1", message_id="m1", run_id="run-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is True
+    assert csd.delete_chat_session("s1") is True
+
+    tjek = sqlite3.connect(str(db))
+    tjek.execute(
+        "UPDATE contextual_resolution_tombstones SET deleted_at = ? WHERE session_id='s1'",
+        ("2020-01-01T00:00:00+00:00",),
+    )
+    tjek.commit()
+    tjek.close()
+    assert k.purge_expired(days=30).ok is True
+
+    with pytest.raises(ValueError):
+        append_chat_message(session_id="s1", role="assistant", content="sent svar")
+
+    tjek = sqlite3.connect(str(db))
+    tjek.execute(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, created_at) "
+        "VALUES ('m-genoprettet','s1','assistant','svar','2026-12-26T10:00:00+00:00')"
+    )
+    tjek.commit()
+    tjek.close()
+    assert k.record_selection(
+        session_id="s1", message_id="m-genoprettet", run_id="run-1",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+    tjek = sqlite3.connect(str(db))
+    assert tjek.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns WHERE session_id='s1'"
+    ).fetchone()[0] == 0
+    tjek.close()

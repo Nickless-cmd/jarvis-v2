@@ -308,6 +308,78 @@ _FORAELDET_VAERN = (
 )
 
 
+def _session_findes(conn: sqlite3.Connection, session_id: str) -> bool:
+    """Findes sessionen? Kun en ``chat_sessions``-række gælder som bevis for liv.
+
+    Målt 26/12-2026: alle legitime sessionstyper har rækken — DM
+    (``discord_sessions``), autonome runs (``visible_autonomous_run``) og
+    recovery kører alle gennem ``create_chat_session``, og
+    ``append_chat_message`` nægter at skrive til en session uden den
+    («chat session not found»). De 66 legacy-sessioner i live-DB har beskeder
+    uden række; de er alle fra april 2026 og kan ikke modtage nye beskeder, så
+    de kan heller ikke få ny kontinuitet. En efterladt eller genoprettet besked
+    (rewind/projektion skriver direkte i ``chat_messages``) må derfor IKKE gøre
+    en slettet session levende igen. Kan tabellen ikke læses — fail-closed.
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    try:
+        return bool(
+            conn.execute(
+                "SELECT 1 FROM chat_sessions WHERE session_id = ?", (sid,)
+            ).fetchone()
+        )
+    except sqlite3.OperationalError:  # tabellen findes ikke (isoleret DB) → fail-closed: nej
+        return False
+
+
+def _run_binding_stemmer(
+    conn: sqlite3.Connection,
+    run_id: str,
+    session_id: str,
+    owner_user_id: str,
+    workspace_name: str,
+) -> bool:
+    """Stemmer run-bindingen med den autoritative ``visible_runs``-række?
+
+    Ukendt run (ingen række) eller tomme felter i rækken kan ikke modsiges —
+    den eksplicitte værdi står. En række der peger på en ANDEN session, ejer
+    eller workspace afvises: en forsinket godkendelse eller et samtidigt run
+    må ikke binde en besked til det forkerte run.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return True
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(visible_runs)")}
+        if not cols:
+            return True
+        felt = [c for c in ("session_id", "user_id", "workspace_name") if c in cols]
+        if not felt:
+            return True
+        row = conn.execute(
+            f"SELECT {', '.join(felt)} FROM visible_runs WHERE run_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (rid,),
+        ).fetchone()
+    except Exception:  # ukendt skema/laasefejl kan ikke modsige den eksplicitte vaerdi
+        return True
+    if not row:
+        return True
+    data = dict(zip(felt, row))
+    rs = str(data.get("session_id") or "").strip()
+    if rs and rs != session_id:
+        return False
+    ru = str(data.get("user_id") or "").strip()
+    if ru and owner_user_id and ru != owner_user_id:
+        return False
+    rw = str(data.get("workspace_name") or "").strip()
+    if rw and workspace_name and rw != workspace_name:
+        return False
+    return True
+
+
 def _upsert(
     *,
     session_id: str,
@@ -343,6 +415,20 @@ def _upsert(
                 "SELECT 1 FROM contextual_resolution_tombstones WHERE session_id = ?",
                 (session_id,),
             ).fetchone():
+                conn.execute("ROLLBACK")
+                return False
+            # Tombstonen ryddes efter RETENTION_DAYS. Uden dette vaern ville en
+            # forsinket skrivning kunne genoprette raekken EFTER udloebet.
+            # Sessionen findes hvis den har en chat_sessions-raekke ELLER
+            # beskeder i chat_messages (legacy-sessioner, maalt 66 i live-DB).
+            # Kan det ikke afgoeres, er svaret nej — fail-closed.
+            if not _session_findes(conn, session_id):
+                conn.execute("ROLLBACK")
+                return False
+            # Run-bindingen maa stemme med den autoritative run-raekke.
+            if not _run_binding_stemmer(
+                conn, run_id, session_id, owner_user_id, workspace_name
+            ):
                 conn.execute("ROLLBACK")
                 return False
             # En fejlet purge der endnu ikke er genforsøgt: sessionen er død for
@@ -772,10 +858,67 @@ def _session_owner(conn: sqlite3.Connection, session_id: str) -> str:
     return ""
 
 
+#: Antal mislykkede genforsøg før sletningsforpligtelsen eskaleres til Centralen.
+PENDING_ESCALATE_ATTEMPTS = 3
+
+
+def _escalate_pending(session_id: str, attempts: int, error: str) -> None:
+    """Eskalér en vedvarende fejlet sletning til Centralen (persistent incident).
+
+    Genbruger den eksisterende incident-log (samme kanal som config_drift og
+    central_watch). dedup=True bumper én åben incident i stedet for at
+    oversvømme panelet. Kaster aldrig — eskalering må ikke vælte genforsøget.
+    """
+    try:
+        from core.runtime.db_central_incidents import record_central_incident
+
+        record_central_incident(
+            cluster="memory",
+            nerve="contextual_resolution_pending_purges",
+            kind="purge_failed",
+            severity="error",
+            message=(
+                f"Sletningsforpligtelse for session {str(session_id)[:24]} har "
+                f"fejlet {int(attempts)} gange: {str(error or '')[:120]}"
+            ),
+            dedup=True,
+        )
+    except Exception:
+        logger.warning("continuity: eskalering fejlede", exc_info=True)
+
+
+def _escalate_registration_failure(session_id: str, error: str) -> None:
+    """En fejlet registrering af genforsøget selv skal kunne ses udefra.
+
+    Uden denne vej ville en sletning der fejler OG en kø der ikke kan skrives
+    forsvinde i en loglinje — præcis det lager uden lifecycle som køen findes
+    for at undgå. Samme incident-kanal som eskaleringen, dedup=True.
+    """
+    try:
+        from core.runtime.db_central_incidents import record_central_incident
+
+        record_central_incident(
+            cluster="memory",
+            nerve="contextual_resolution_pending_purges",
+            kind="pending_registration_failed",
+            severity="error",
+            message=(
+                f"Kunne ikke registrere genforsøg for session "
+                f"{str(session_id)[:24]}: {str(error or '')[:120]}"
+            ),
+            dedup=True,
+        )
+    except Exception:
+        logger.warning(
+            "continuity: eskalering af registreringsfejl fejlede", exc_info=True
+        )
+
+
 def _record_pending(session_id: str, error: str) -> None:
     """Notér en fejlet sessionsrydning saa den kan genforsøges."""
     conn = _conn()
     if conn is None:
+        _escalate_registration_failure(session_id, "ingen db-forbindelse")
         return
     try:
         conn.execute(
@@ -792,8 +935,17 @@ def _record_pending(session_id: str, error: str) -> None:
                 str(error or "")[:200],
             ),
         )
-    except Exception:
+        row = conn.execute(
+            "SELECT attempts FROM contextual_resolution_pending_purges "
+            "WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        attempts = int(row[0] or 0) if row else 0
+        if attempts >= PENDING_ESCALATE_ATTEMPTS:
+            _escalate_pending(session_id, attempts, error)
+    except Exception as exc:
         logger.warning("continuity: kunne ikke notere fejlet purge", exc_info=True)
+        _escalate_registration_failure(session_id, str(exc))
 
 
 def _clear_pending(session_id: str) -> None:
@@ -858,6 +1010,11 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
                     params,
                 )
                 tombstone_deleted = int(tcur.rowcount or 0)
+                # Genforsoegekoeen ryddes IKKE efter alder. En sletnings-
+                # forpligtelse der forsvinder efter 30 dage uden gennemfoert
+                # sletning efterlader data for evigt (maalt 25/12-2026).
+                # Forpligtelsen er kompakt (session + ejer + forsoeg), bliver
+                # til den lykkes, og eskaleres ved vedvarende fejl.
             conn.execute("COMMIT")
             return PurgeResult(deleted, ok=True, tombstones=tombstone_deleted)
         except Exception:

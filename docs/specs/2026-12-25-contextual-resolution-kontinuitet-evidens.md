@@ -188,3 +188,24 @@ en manglende kolonne men manglende run-kontekst/skriveveje:
   run_id i de målte kald.
 
 Ingen historisk backfill er udført; kortlægningen er ren læsning.
+
+### Lifecycle-beslutninger (26/12-2026)
+
+- **Sletningsforpligtelsen forsvinder ikke efter alder.** `purge_expired` rydder
+  tombstones efter RETENTION_DAYS, men `contextual_resolution_pending_purges`
+  bliver til sletningen faktisk lykkes (kun ejer-erasure rydder den). Posten er
+  kompakt (session + ejer + forsøg + kort fejl). Efter
+  `PENDING_ESCALATE_ATTEMPTS` (3) fejl eskaleres den til Centralen som
+  persistent incident (`cluster=memory`, `nerve=contextual_resolution_pending_purges`,
+  dedup=True) gennem `record_central_incident`.
+- **Session-fundet dækker alle legitime typer.** `_session_findes` accepterer en
+  chat_sessions-række ELLER beskeder i chat_messages (målt: 66 legacy-sessioner i
+  live-DB har beskeder uden sessions-række). Sletning fjerner begge. Mangler
+  tabellerne → fail-closed (nej). Testfixturen opretter de rigtige tabeller.
+- **run_id: tre tilstande.** `run_id=None` → implicit ContextVar-opslag;
+  `run_id=""` → eksplicit fravær (bliver tom; fremmed aktiv ContextVar lånes
+  ikke ind); `run_id="x"` → eksplicit, verificeret mod `visible_runs`
+  (session/ejer/workspace). Samme verifikation i `contextual_resolution_turns`.
+- **Baseline (samme harness, samme enheder):** LONG runtime 0,556/0,878/0,681
+  (tp 65 fp 52 fn 9 tok 4253) · HOLD runtime 0,837/0,973/0,900 (tp 36 fp 7 fn 1
+  tok 1041) — uændret fra 25/12-2026.

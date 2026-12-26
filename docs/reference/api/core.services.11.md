@@ -17,23 +17,27 @@ _Kontinuitet for Contextual Resolution — tidligere resolution som eksplicit in
 | function | `entries_from_resolution` | `(res)` | Kompakt repræsentation af en Resolution til registrering. | [src](../../../core/services/contextual_resolution_continuity.py#L246) |
 | function | `_thread_ids_from` | `(entries)` | Kun autoritative runtime-thread-id'er kan bære trådkontinuitet. | [src](../../../core/services/contextual_resolution_continuity.py#L261) |
 | function | `_run_started_at` | `(conn, run_id)` | Runnens autoritative starttid fra ``visible_runs`` — ikke skrivetidspunktet. | [src](../../../core/services/contextual_resolution_continuity.py#L275) |
-| function | `_upsert` | `(*, session_id, message_id, run_id, owner_user_id, workspace_name, field, payload, abstain=…)` | Skriv ét felt for én tur. | [src](../../../core/services/contextual_resolution_continuity.py#L311) |
-| function | `record_selection` | `(*, session_id, message_id, run_id=…, selected=…, abstain=…, owner_user_id=…, workspace_name=…)` | Registrér hvad resolveren VALGTE (før filtrering/budget). | [src](../../../core/services/contextual_resolution_continuity.py#L424) |
-| function | `record_injection` | `(*, session_id, message_id, run_id=…, injected=…, owner_user_id=…, workspace_name=…)` | Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget. | [src](../../../core/services/contextual_resolution_continuity.py#L454) |
-| function | `record_outcome` | `(*, session_id, message_id, run_id=…, state=…)` | Registrér leverancens udfald for den tur der blev persisteret. | [src](../../../core/services/contextual_resolution_continuity.py#L482) |
-| function | `record_run_outcome` | `(run_id, *, status)` | Knyt run-livscyklussens afslutning til kontinuitetstabellen. | [src](../../../core/services/contextual_resolution_continuity.py#L516) |
-| function | `prior_for` | `(*, session_id, message_id, owner_user_id=…, workspace_name=…)` | Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked. | [src](../../../core/services/contextual_resolution_continuity.py#L582) |
-| function | `get_turn` | `(session_id, message_id)` | Rå række til diagnose/tests — ikke brugt af resolveren. | [src](../../../core/services/contextual_resolution_continuity.py#L646) |
-| function | `summary` | `()` | Kompakt tilstand for hele tabellen — til Centralen og diagnose. | [src](../../../core/services/contextual_resolution_continuity.py#L681) |
-| function | `emit_observation` | `()` | Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal. | [src](../../../core/services/contextual_resolution_continuity.py#L707) |
-| function | `_session_owner` | `(conn, session_id)` | Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions. | [src](../../../core/services/contextual_resolution_continuity.py#L751) |
-| function | `_record_pending` | `(session_id, error)` | Notér en fejlet sessionsrydning saa den kan genforsøges. | [src](../../../core/services/contextual_resolution_continuity.py#L775) |
-| function | `_clear_pending` | `(session_id)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L799) |
-| function | `_purge` | `(where, params, navn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L812) |
-| function | `purge_session` | `(session_id)` | Slet alle tur-registreringer for én session. | [src](../../../core/services/contextual_resolution_continuity.py#L874) |
-| function | `purge_owner` | `(owner_user_id)` | Slet alle tur-registreringer for én ejer (GDPR Art. 17). | [src](../../../core/services/contextual_resolution_continuity.py#L893) |
-| function | `purge_expired` | `(*, days=…, now=…)` | Slet tur-registreringer ældre end ``days`` — og tombstones efter alder. | [src](../../../core/services/contextual_resolution_continuity.py#L905) |
-| function | `retry_pending_purges` | `()` | Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage). | [src](../../../core/services/contextual_resolution_continuity.py#L921) |
+| function | `_session_findes` | `(conn, session_id)` | Findes sessionen? Kun en ``chat_sessions``-række gælder som bevis for liv. | [src](../../../core/services/contextual_resolution_continuity.py#L311) |
+| function | `_run_binding_stemmer` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Stemmer run-bindingen med den autoritative ``visible_runs``-række? | [src](../../../core/services/contextual_resolution_continuity.py#L337) |
+| function | `_upsert` | `(*, session_id, message_id, run_id, owner_user_id, workspace_name, field, payload, abstain=…)` | Skriv ét felt for én tur. | [src](../../../core/services/contextual_resolution_continuity.py#L383) |
+| function | `record_selection` | `(*, session_id, message_id, run_id=…, selected=…, abstain=…, owner_user_id=…, workspace_name=…)` | Registrér hvad resolveren VALGTE (før filtrering/budget). | [src](../../../core/services/contextual_resolution_continuity.py#L510) |
+| function | `record_injection` | `(*, session_id, message_id, run_id=…, injected=…, owner_user_id=…, workspace_name=…)` | Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget. | [src](../../../core/services/contextual_resolution_continuity.py#L540) |
+| function | `record_outcome` | `(*, session_id, message_id, run_id=…, state=…)` | Registrér leverancens udfald for den tur der blev persisteret. | [src](../../../core/services/contextual_resolution_continuity.py#L568) |
+| function | `record_run_outcome` | `(run_id, *, status)` | Knyt run-livscyklussens afslutning til kontinuitetstabellen. | [src](../../../core/services/contextual_resolution_continuity.py#L602) |
+| function | `prior_for` | `(*, session_id, message_id, owner_user_id=…, workspace_name=…)` | Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked. | [src](../../../core/services/contextual_resolution_continuity.py#L668) |
+| function | `get_turn` | `(session_id, message_id)` | Rå række til diagnose/tests — ikke brugt af resolveren. | [src](../../../core/services/contextual_resolution_continuity.py#L732) |
+| function | `summary` | `()` | Kompakt tilstand for hele tabellen — til Centralen og diagnose. | [src](../../../core/services/contextual_resolution_continuity.py#L767) |
+| function | `emit_observation` | `()` | Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal. | [src](../../../core/services/contextual_resolution_continuity.py#L793) |
+| function | `_session_owner` | `(conn, session_id)` | Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions. | [src](../../../core/services/contextual_resolution_continuity.py#L837) |
+| function | `_escalate_pending` | `(session_id, attempts, error)` | Eskalér en vedvarende fejlet sletning til Centralen (persistent incident). | [src](../../../core/services/contextual_resolution_continuity.py#L865) |
+| function | `_escalate_registration_failure` | `(session_id, error)` | En fejlet registrering af genforsøget selv skal kunne ses udefra. | [src](../../../core/services/contextual_resolution_continuity.py#L890) |
+| function | `_record_pending` | `(session_id, error)` | Notér en fejlet sessionsrydning saa den kan genforsøges. | [src](../../../core/services/contextual_resolution_continuity.py#L917) |
+| function | `_clear_pending` | `(session_id)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L951) |
+| function | `_purge` | `(where, params, navn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L964) |
+| function | `purge_session` | `(session_id)` | Slet alle tur-registreringer for én session. | [src](../../../core/services/contextual_resolution_continuity.py#L1031) |
+| function | `purge_owner` | `(owner_user_id)` | Slet alle tur-registreringer for én ejer (GDPR Art. 17). | [src](../../../core/services/contextual_resolution_continuity.py#L1050) |
+| function | `purge_expired` | `(*, days=…, now=…)` | Slet tur-registreringer ældre end ``days`` — og tombstones efter alder. | [src](../../../core/services/contextual_resolution_continuity.py#L1062) |
+| function | `retry_pending_purges` | `()` | Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage). | [src](../../../core/services/contextual_resolution_continuity.py#L1078) |
 
 ## `core/services/continuity.py`
 _Continuity Kernel — state capsule + live update + graded wake-up._

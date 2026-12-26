@@ -126,7 +126,7 @@ _Read-only, row-complete assessment of Unified Inbox closure evidence._
 |---|---|---|---|---|
 | function | `_identity` | `(row)` | — | [src](../../../core/services/inbox_closure_plan.py#L18) |
 | function | `assess_row` | `(conn, row)` | Return one disposition for one stored row; unknown always needs review. | [src](../../../core/services/inbox_closure_plan.py#L51) |
-| function | `assess_all` | `(conn, *, canonical_owner=…, legacy_owner=…)` | Inspect every open row in one read snapshot, including unresolved owners. | [src](../../../core/services/inbox_closure_plan.py#L88) |
+| function | `assess_all` | `(conn, *, canonical_owner=…, legacy_owner=…)` | Inspect every open row in one read snapshot, including unresolved owners. | [src](../../../core/services/inbox_closure_plan.py#L100) |
 
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._
@@ -339,10 +339,11 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L20) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L25) |
-| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L30) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L36) |
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L24) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L29) |
+| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L34) |
+| function | `legacy_closure_assessor` | `(kildetype)` | — | [src](../../../core/services/inbox_source_adapters.py#L40) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L45) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._

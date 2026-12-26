@@ -532,24 +532,25 @@ _M2 wake-contract (`agent_result` wait: prefix) adapter & shared canonical wake 
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `durable_user_role` | `(owner_id)` | Pure read-only durable `(role, workspace)` check from SQLite `users`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L41) |
-| function | `_wait_lineage` | `(*, contract_id, owner_id, session_id, parent_run_id, condition, assignment_ids, asg_lineages, created_at)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L60) |
-| function | `_parse_wait_source_id` | `(source_id, occurrence_id)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L75) |
-| function | `_resolve_wait_proof` | `(contract_id)` | Pure SELECT proof correlating wait contract, assignments, bindings, stops, and outbox. | [src](../../../core/services/agent_wake_inbox_adapter.py#L86) |
-| function | `resolve_wait_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `agent_result` wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L194) |
-| function | `wait_wake_gate` | `(auth)` | Pure read-only wake gate for wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L219) |
-| function | `build_wait_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L240) |
-| function | `register_wake_with_gateway` | `(rec, *, auth)` | Register a wake with exact `wake_gateway.anmod_om_vaekning` contract (no guessing). | [src](../../../core/services/agent_wake_inbox_adapter.py#L261) |
-| function | `mark_journal_queued` | `(task_id, *, kilde_id, gateway_status, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L303) |
-| function | `mark_journal_parked` | `(task_id, *, reason, kilde_id=…, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L329) |
-| function | `stage_and_register_wait_contract` | `(contract)` | Stage a fired wait contract with immutable proof and register with canonical gateway. | [src](../../../core/services/agent_wake_inbox_adapter.py#L357) |
-| function | `dispatch_claimed_wake_registration_only` | `(krav, *, generation, owner, retry_after_s)` | Legacy recovery dispatcher wake branch: registration-only, always `started: 0`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L407) |
-| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L473) |
-| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L491) |
-| function | `_read_fresh_m1_claim` | `(post, event)` | Pure SELECT verification of canonical `inbox_items` row (no DDL, closed conn). | [src](../../../core/services/agent_wake_inbox_adapter.py#L495) |
-| function | `_verified_terminal_outcome` | `(fresh_post, run_id)` | Require canonical terminal settlement AND exact persisted `visible_runs` outcome. | [src](../../../core/services/agent_wake_inbox_adapter.py#L528) |
-| function | `handle_wake_source_event` | `(post, event, *, expected_source_kind, verify_fresh_source, on_newly_accepted=…)` | Canonical M1 `source_event` handler under existing `in_flight_runs` FileLock. | [src](../../../core/services/agent_wake_inbox_adapter.py#L568) |
-| function | `wait_source_event` | `(post, event)` | Canonical M1 callback for wait-contract wakes (`agent_result` `wait:` prefix). | [src](../../../core/services/agent_wake_inbox_adapter.py#L672) |
+| function | `assess_legacy_closure` | `(conn, row, identity)` | Read historical agent-wait facts without manufacturing a wake binding. | [src](../../../core/services/agent_wake_inbox_adapter.py#L37) |
+| function | `durable_user_role` | `(owner_id)` | Pure read-only durable `(role, workspace)` check from SQLite `users`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L161) |
+| function | `_wait_lineage` | `(*, contract_id, owner_id, session_id, parent_run_id, condition, assignment_ids, asg_lineages, created_at)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L180) |
+| function | `_parse_wait_source_id` | `(source_id, occurrence_id)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L195) |
+| function | `_resolve_wait_proof` | `(contract_id)` | Pure SELECT proof correlating wait contract, assignments, bindings, stops, and outbox. | [src](../../../core/services/agent_wake_inbox_adapter.py#L206) |
+| function | `resolve_wait_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `agent_result` wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L314) |
+| function | `wait_wake_gate` | `(auth)` | Pure read-only wake gate for wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L339) |
+| function | `build_wait_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L360) |
+| function | `register_wake_with_gateway` | `(rec, *, auth)` | Register a wake with exact `wake_gateway.anmod_om_vaekning` contract (no guessing). | [src](../../../core/services/agent_wake_inbox_adapter.py#L381) |
+| function | `mark_journal_queued` | `(task_id, *, kilde_id, gateway_status, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L423) |
+| function | `mark_journal_parked` | `(task_id, *, reason, kilde_id=…, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L449) |
+| function | `stage_and_register_wait_contract` | `(contract)` | Stage a fired wait contract with immutable proof and register with canonical gateway. | [src](../../../core/services/agent_wake_inbox_adapter.py#L477) |
+| function | `dispatch_claimed_wake_registration_only` | `(krav, *, generation, owner, retry_after_s)` | Legacy recovery dispatcher wake branch: registration-only, always `started: 0`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L527) |
+| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L593) |
+| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L611) |
+| function | `_read_fresh_m1_claim` | `(post, event)` | Pure SELECT verification of canonical `inbox_items` row (no DDL, closed conn). | [src](../../../core/services/agent_wake_inbox_adapter.py#L615) |
+| function | `_verified_terminal_outcome` | `(fresh_post, run_id)` | Require canonical terminal settlement AND exact persisted `visible_runs` outcome. | [src](../../../core/services/agent_wake_inbox_adapter.py#L648) |
+| function | `handle_wake_source_event` | `(post, event, *, expected_source_kind, verify_fresh_source, on_newly_accepted=…)` | Canonical M1 `source_event` handler under existing `in_flight_runs` FileLock. | [src](../../../core/services/agent_wake_inbox_adapter.py#L688) |
+| function | `wait_source_event` | `(post, event)` | Canonical M1 callback for wait-contract wakes (`agent_result` `wait:` prefix). | [src](../../../core/services/agent_wake_inbox_adapter.py#L792) |
 
 ## `core/services/agent_wake_intentions.py`
 _Varig fortsaettelsesintention for en parent der venter paa agenter (B2, §6)._

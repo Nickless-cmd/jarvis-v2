@@ -33,6 +33,126 @@ from core.services.inbox_binding import (
 
 logger = logging.getLogger(__name__)
 
+
+def assess_legacy_closure(
+    conn: sqlite3.Connection, row: dict[str, Any], identity: dict[str, Any],
+) -> dict[str, Any]:
+    """Read historical agent-wait facts without manufacturing a wake binding.
+
+    Old ``vaekning`` rows have no M1 binding or session. Even fully acknowledged
+    assignment results do not prove that the wake was treated or that any
+    follow-up is represented. This hook can only retain or request review.
+    """
+    task_id = str(row.get("task_id") or "")
+    if not task_id.startswith("agentwake-") or len(task_id) <= len("agentwake-"):
+        return {"disposition": "review", "reason_code": "legacy_wake_source_unknown",
+                "obligations": ["unknown"], "remaining_work": "Identify the exact wake source"}
+    contract_id = task_id.removeprefix("agentwake-")
+    result: dict[str, Any] = {
+        "source_kind": "agent_wait_legacy", "source_id": contract_id,
+        "occurrence_id": task_id, "disposition": "review",
+        "reason_code": "agent_wait_source_unverified", "target_status": None,
+        "obligations": ["wait_result_delivery", "wake_treatment", "followup_review"],
+        "evidence_refs": [f"agent_wait_contracts:{contract_id}"],
+        "remaining_work": "Verify owner, home, exact result receipts and wake treatment",
+    }
+    wait = conn.execute(
+        "SELECT * FROM agent_wait_contracts WHERE contract_id=?", (contract_id,)
+    ).fetchone()
+    if wait is None:
+        result["reason_code"] = "agent_wait_contract_missing"
+        return result
+    w = dict(wait)
+    if w.get("wake_task_id") != task_id:
+        result["reason_code"] = "agent_wait_occurrence_conflict"
+        return result
+    try:
+        ids = json.loads(w.get("assignment_ids_json") or "[]")
+    except (TypeError, ValueError):  # Historical assignment list cannot be guessed from text.
+        result["reason_code"] = "agent_wait_assignment_list_invalid"
+        return result
+    if (not isinstance(ids, list) or not ids or len(ids) > 100
+            or any(not isinstance(a, str) or not a.strip() for a in ids)
+            or len(set(ids)) != len(ids)):
+        result["reason_code"] = "agent_wait_assignment_list_invalid"
+        return result
+    result["assignment_count"] = len(ids)
+    result["condition"] = w.get("condition")
+    result["wait_status"] = w.get("status")
+    result["owner_relation"] = (
+        "exact" if w.get("owner_user_id") == row.get("bruger_id")
+        else "needs_fresh_two_way_alias_proof"
+    )
+    result["home_relation"] = (
+        "exact" if w.get("origin_session_id") and w.get("origin_session_id") == row.get("session_id")
+        else "historical_home_unverified"
+    )
+    if w.get("status") != "fired":
+        result["reason_code"] = "agent_wait_not_fired"
+        return result
+    if w.get("condition") not in {"all_terminal", "first_terminal"}:
+        result["reason_code"] = "agent_wait_condition_unknown"
+        return result
+    terminal = {"completed", "failed", "cancelled", "timed_out", "declined"}
+    child_facts = []
+    acknowledged = 0
+    for aid in ids:
+        assignment = conn.execute(
+            "SELECT status, owner_user_id, origin_session_id, terminal_at "
+            "FROM agent_assignments WHERE assignment_id=?", (aid,)
+        ).fetchone()
+        if assignment is None:
+            result["reason_code"] = "agent_wait_assignment_missing"
+            return result
+        a = dict(assignment)
+        if (a["owner_user_id"] != w.get("owner_user_id")
+                or a["origin_session_id"] != w.get("origin_session_id")):
+            result["reason_code"] = "agent_wait_assignment_scope_conflict"
+            return result
+        outboxes = conn.execute(
+            "SELECT message_id, delivery_status, owner_user_id, origin_session_id "
+            "FROM agent_result_outbox WHERE assignment_id=? AND result_type='agent_result'",
+            (aid,),
+        ).fetchall()
+        feeds = conn.execute(
+            "SELECT acknowledged_at, owner_user_id, origin_session_id "
+            "FROM agent_feed_refs WHERE ref_kind='agent' AND ref_id=?", (aid,)
+        ).fetchall()
+        if len(outboxes) > 1 or len(feeds) > 1:
+            result["reason_code"] = "agent_wait_ambiguous_result_receipts"
+            return result
+        o, f = dict(outboxes[0]) if outboxes else {}, dict(feeds[0]) if feeds else {}
+        if (o and (o.get("owner_user_id") != w.get("owner_user_id")
+                   or o.get("origin_session_id") != w.get("origin_session_id"))
+                or f and (f.get("owner_user_id") != w.get("owner_user_id")
+                          or f.get("origin_session_id") != w.get("origin_session_id"))):
+            result["reason_code"] = "agent_wait_result_scope_conflict"
+            return result
+        ack = bool(a["status"] in terminal and o.get("delivery_status") == "acknowledged"
+                   and f.get("acknowledged_at"))
+        acknowledged += int(ack)
+        child_facts.append([aid, a["status"], a["terminal_at"],
+                            o.get("message_id"), o.get("delivery_status"),
+                            f.get("acknowledged_at")])
+        result["evidence_refs"].extend(
+            [f"agent_assignments:{aid}", f"agent_result_outbox:{o.get('message_id') or aid}",
+             f"agent_feed_refs:agent:{aid}"])
+    result["acknowledged_assignments"] = acknowledged
+    evidence = {"wait": [contract_id, w.get("status"), w.get("updated_at"),
+                         w.get("condition"), w.get("owner_user_id"),
+                         w.get("origin_session_id")], "children": child_facts}
+    result["source_revision"] = hashlib.sha256(json.dumps(
+        evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if acknowledged != len(ids):
+        result["reason_code"] = "agent_wait_result_ack_pending"
+        result["remaining_work"] = "Preserve the wait while exact result receipts are incomplete"
+    elif w.get("condition") == "first_terminal":
+        result["reason_code"] = "agent_wait_trigger_and_other_outcomes_unverified"
+    else:
+        result["reason_code"] = "agent_wait_ack_not_treatment"
+        result["remaining_work"] = "Verify wake treatment, follow-up, owner and home"
+    return result
+
 WAIT_SOURCE_KIND = "agent_result"
 WAIT_SOURCE_PREFIX = "wait:"
 ALLOWED_ROLES = frozenset({"owner", "member", "admin"})

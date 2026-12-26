@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12940/23237 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12941/23239 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12940/23237 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8842 | 15960 | 55% |
+| `core.services` | 8843 | 15962 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12940/23237 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3208)
+## Undocumented public functions (3209)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -901,9 +901,9 @@ Generated from source. 12940/23237 functions/methods documented (55%). The list 
 - `core/services/agent_todos.py` :: `list_todos` (L68)
 - `core/services/agent_todos.py` :: `remove_todo` (L307)
 - `core/services/agent_todos.py` :: `update_todo_status` (L150)
-- `core/services/agent_wake_inbox_adapter.py` :: `build_wait_execution_prompt` (L240)
-- `core/services/agent_wake_inbox_adapter.py` :: `mark_journal_parked` (L329)
-- `core/services/agent_wake_inbox_adapter.py` :: `mark_journal_queued` (L303)
+- `core/services/agent_wake_inbox_adapter.py` :: `build_wait_execution_prompt` (L360)
+- `core/services/agent_wake_inbox_adapter.py` :: `mark_journal_parked` (L449)
+- `core/services/agent_wake_inbox_adapter.py` :: `mark_journal_queued` (L423)
 - `core/services/agent_worker_main.py` :: `RpcIO.after_round` (L66)
 - `core/services/agent_worker_main.py` :: `RpcIO.after_tool` (L63)
 - `core/services/agent_worker_main.py` :: `RpcIO.call` (L34)
@@ -1582,9 +1582,10 @@ Generated from source. 12940/23237 functions/methods documented (55%). The list 
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L20)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L25)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L36)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L24)
+- `core/services/inbox_source_adapters.py` :: `legacy_closure_assessor` (L40)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L29)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L45)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)
 - `core/services/inbox_vist.py` :: `ryd_til_test` (L106)

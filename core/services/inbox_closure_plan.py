@@ -62,6 +62,18 @@ def assess_row(conn: sqlite3.Connection, row: dict[str, Any]) -> dict[str, Any]:
         return base
     kind = identity["source_kind"]
     if not identity["has_structured_binding"]:
+        legacy = inbox_source_adapters.legacy_closure_assessor(identity["kildetype"])
+        if legacy is not None:
+            try:
+                result = legacy(conn, row, identity)
+            except sqlite3.Error as exc:
+                base.update(disposition="unavailable", reason_code="source_unavailable",
+                            remaining_work=f"Historical source query failed: {type(exc).__name__}")
+                return base
+            if isinstance(result, dict) and result.get("disposition") in {"retain", "review", "unavailable"}:
+                base.update(result)
+                base["target_status"] = None
+                return base
         base["reason_code"] = "unbound_legacy_source" if kind else "unknown_source_kind"
         return base
     assessor = inbox_source_adapters.closure_assessor(kind) if kind else None

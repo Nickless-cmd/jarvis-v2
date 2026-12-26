@@ -23,8 +23,12 @@ guard, stored owner, source record, or inbox status was changed.
   matching outbox and feed records, acknowledged outbox and feed timestamp.
   Its acknowledgement proves delivery, not treatment or follow-up. The result
   is a proposal for a future serialized transition, not a closure.
-  Agent waits and every other source class remain review or retain until their
-  own historical evidence rules are implemented.
+  Historical `agentwake-*` wake rows now have a read-only evidence rule: exact
+  wait contract, assignment, outbox and feed records are inspected together.
+  It reports incomplete result receipts, owner/home gaps and follow-up work,
+  but always keeps unbound wake rows under review. Even two acknowledged
+  receipts do not prove treatment or permit closure. Other source classes
+  remain review or retain until their own historical evidence rules exist.
 - `scripts/inbox_rollback_reachability.py` checks canonical rows, including
   viewed nongating rows and closed history, without trusting `skriv_t0`. It
   never returns automatic safe, and both unsafe and unknown exit nonzero. A

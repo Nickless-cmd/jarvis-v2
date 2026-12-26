@@ -16,6 +16,10 @@ BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
             'message_feedback': 'core.services.message_feedback_inbox_adapter',
             'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter'}
 
+# Historical, unbound rows can expose source evidence for review. These hooks
+# cannot authorize a closure or create active execution authority.
+LEGACY_CLOSURE = {'vaekning': 'core.services.agent_wake_inbox_adapter'}
+
 
 def adapter(kind):
     module = BUILTINS.get(kind)
@@ -31,6 +35,11 @@ def closure_assessor(kind):
     """Optional read-only historical evidence hook; never grants run authority."""
     module = adapter(kind)
     return getattr(module, 'assess_closure', None) if module else None
+
+
+def legacy_closure_assessor(kildetype):
+    module = LEGACY_CLOSURE.get(kildetype)
+    return getattr(import_module(module), 'assess_legacy_closure', None) if module else None
 
 
 def source_event(post, event):

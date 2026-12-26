@@ -31,3 +31,52 @@ Status: **separat undersøgelsesspor, kortlægning + hypoteser + målplan. Ingen
 * **Må ikke endnu:** ændre `generate_session_summary`, kandidat-gaten, `USER.md`-skrivning, `remember_this`, refleksionsslottet, carry-over eller nogen anden læringsmekanisme; ændre produktionens hukommelse.
 * **Kandidat-tiltag (kun til senere vurdering, IKKE bygget):** (i) resuméprompten adskiller *brugerens* ønsker fra *modellens* valg og skriver aldrig «besluttet/standard» for et modelvalg; (ii) `explicit_user_statement` kræver en deterministisk match i brugerens egen besked; (iii) modelforfattede brain-noter om præsentation mærkes som selv-forfattede og vægtes ikke som brugerviden; (iv) præsentationsvalg bærer en udløbsdato.
 * **Åbent:** hvor stor del af de 196 åbne K-rækker/den eksisterende produktionshukommelse allerede indeholder modelforfattede «præferencer» — ikke målt.
+
+## 5. Målinger 26/12 (read-only mod produktions-DB på CT105; ingen mekanisme ændret)
+
+### H2 — selvcertificeret bevisniveau: **bekræftet som mekanisme, delvist målt i data**
+
+**Mekanisme (kode):** `end_of_run_memory_consolidation._normalize_evidence` oversætter *modellens eget bevis-ord* («explicit» / «confirmed» /
+«inferred») direkte til `evidence_class` (`explicit_user_statement` / `explicit_assistant_confirmation` / `runtime_inference`). Der er ingen
+sammenligning med faktiske brugerbeskeder. Gaten i `candidate_workflow` stoler på klassen.
+
+**Produktionsdata, `runtime_contract_candidates` → `USER.md`:**
+
+| evidence_class | status | antal |
+|---|---|---|
+| explicit_user_statement | applied | 1.393 (+ 37 approved) |
+| runtime_inference | proposed (aldrig anvendt) | 86 |
+| explicit_assistant_confirmation | proposed (aldrig anvendt) | 25 |
+
+Kun den model-mærkede klasse «explicit» når `USER.md`; 1.392 af 1.393 kommer fra `end_of_run_memory_consolidation`, én fra `visible_chat`.
+For `MEMORY.md` er 40 `explicit_assistant_confirmation` anvendt (assistentens egen bekræftelse tæller altså som bevis dér).
+
+**Kontrol mod faktiske beskeder (anvendte «explicit_user_statement», n=1.393):**
+
+* **2** er skrevet efter en testprompt fra Opus-testkørslerne (`[Test af Opus …]`, 24/12), ikke fra Bjørns egen formulering. Begge har
+  præsentationsindhold: «Flader skal komme fra værktøjskald, ikke håndskrevne jarvis-ui-blokke» og «Flader skal frigives gennem værktøjsvejen…».
+  De er testdriverens instruktion («kald vaelg_flade, ikke en skrevet jarvis-ui-blok»), blevet til en varig `USER.md`-«præference» mærket som
+  brugerens egen udtalelse. **Det er et målt eksempel på at en ikke-autoritativ instruktion ophøjes til præference.**
+* **25** har ingen brugerbesked i sessionen inden for de 30 minutter før kandidaten blev skabt; **17** af dem hører til sessioner der slet ikke
+  har beskeder i `chat_messages` længere (slettet/oprenset?). Bevis kan ikke verificeres for dem — ikke det samme som at de er forkerte.
+* Direkte *modelvalg* → præference (H1/H2 i snæver forstand) er **ikke** påvist i data; det jeg kan påvise er (a) at mekanismen tillader det, og
+  (b) to tilfælde hvor en agent-/testinstruktion blev ophøjet.
+
+### Berørte hukommelseslag (kortlagt)
+
+Kanal 1–7 i §2, plus: `runtime_contract_candidates` → `USER.md`/`MEMORY.md` (kanal 2, ovenfor), `agent_memory_notes/summaries`,
+`private_retained_memory_records`, `memory_write_queue`, `chat_flow_preferences`, `notification_preferences`, `routine_inbox_preferences`.
+Ikke gennemgået endnu: hvilke af de sidste fire der får værdier fra modelvalg.
+
+### Koordinering med Contextual Intelligence
+
+Designfasen er afsluttet 24/12 (L1–L4, STATUS, P0–P5; filer i `~/.jarvis-v2/state/prompt-architecture/`). Det relevante fælles princip er **P1 /
+L1 §6: strukturel, server-skrevet, scope-bundet proveniens — en tekst-markør er forfalskelig.** Præference-sporet har det samme hul: bevisklassen er en
+tekst-label sat af modellen, ikke en proveniens sat af serveren. Forslag til design (ikke bygget, ingen kodeændring): lad `evidence_class =
+explicit_user_statement` kræve et **servervalideret citat** (bruger-besked-id fra `chat_messages` med `role=user`, ikke systemmærket, ikke
+testdriver), i stedet for et modelord. Det genbruger P1's `content_json`/provenienskanal. Direkte aftale med Contextual Intelligence-sporets ejer
+er ikke indgået; jeg har ikke en kanal til Jarvis (se deploy-noten). Dokumentet står her som oplæg.
+
+### H1, H3, H4
+
+Ikke målt i denne omgang (H1 kræver A/B på resuméer, H4 et kontrolmiljø — begge kræver model-kørsler, ikke bare læsning).

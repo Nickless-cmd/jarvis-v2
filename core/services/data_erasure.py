@@ -66,6 +66,28 @@ def _wipe_workspace(user_id: str) -> bool:
 
 def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
                connect=dbc.connect) -> dict:
+    """Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent).
+
+    Invaliderer ejerens prompt-cacher efter forsøget — også ved delvise fejl og ukendte udfald: er noget
+    slettet, må en varm cache ikke bære det videre. Pauseflaget har ikke ændret noget og springes over."""
+    uid = str(user_id or "").strip()
+    try:
+        out = _erase_user_steps(uid, mode=mode, actor=actor, connect=connect)
+    except Exception:  # ukendt udfald: data kan vaere aendret undervejs → invalider foer fejlen gives videre
+        _invalidate_after_erasure(uid)
+        raise
+    if uid and isinstance(out, dict) and out.get("error") != "deletion_paused":
+        out.update(_invalidate_after_erasure(uid))
+    return out
+
+
+def _invalidate_after_erasure(uid: str) -> dict:
+    from core.services.account_data_controls import invalidate_owner_caches
+    return invalidate_owner_caches(uid)
+
+
+def _erase_user_steps(user_id: str, *, mode: str = "soft", actor: str = "owner",
+                      connect=dbc.connect) -> dict:
     """Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent)."""
     uid = str(user_id or "").strip()
     if not uid:

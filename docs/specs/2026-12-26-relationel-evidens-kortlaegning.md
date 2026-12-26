@@ -132,7 +132,7 @@ gendannes via `monkeypatch`) er verificeret i omvendt, varieret og OS-isoleret r
 **Regel:** corpora må IKKE læses eller bruges til tuning/modelvalg før den endelige model er
 valgt — kun til den endelige acceptmåling. Ingen facit-lækage.
 
-## 8. Relationel kvalitet — målt 26/12-2026 (LONG + HOLD, ikke acceptcorpus)
+## 9. Relationel kvalitet — målt 26/12-2026 (LONG + HOLD, ikke acceptcorpus)
 
 ### 8.1 Anti-cirkularitet: milepælens `relations` genbrugte `semantics`
 
@@ -171,7 +171,7 @@ Kæden besked → run (verified) → session/runtime-tråd → åben forpligtels
 (`thr-…`). Strukturel evidens kan derfor ikke skelne i den nuværende eval-ramme uden at
 indlæse oracle — ikke bygget.
 
-## 9. Status for målene (26/12-2026)
+## 10. Status for målene (26/12-2026)
 
 | Corpus | P | R | F1 | tok |
 |---|---|---|---|---|

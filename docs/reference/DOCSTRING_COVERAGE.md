@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12984/23348 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12987/23351 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12984/23348 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8867 | 16001 | 55% |
+| `core.services` | 8870 | 16004 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 166 | 255 | 65% |
@@ -1143,7 +1143,7 @@ Generated from source. 12984/23348 functions/methods documented (55%). The list 
 - `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L191)
 - `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L215)
 - `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L94)
-- `core/services/chat_message_write.py` :: `append_chat_message` (L65)
+- `core/services/chat_message_write.py` :: `append_chat_message` (L137)
 - `core/services/chat_session_context.py` :: `recent_chat_session_messages` (L5)
 - `core/services/chat_session_context.py` :: `recent_chat_tool_messages` (L327)
 - `core/services/chat_session_deletion.py` :: `delete_chat_session` (L25)

@@ -146,3 +146,62 @@ def test_implicit_contextvar_run_id_gaar_gennem_samme_bindingskontrol():
         }
     assert got[m_fremmed["id"]] == ""
     assert got[m_egen["id"]] == "run-egen-ctx"
+
+
+def test_run_binding_status_skelner_verificeret_modstridende_og_uverificeret():
+    """Tre tilstande + fravaer — og en uverificeret binding er ikke autoritativ."""
+    import sqlite3
+
+    from core.runtime.db import connect
+    from core.services import chat_message_write as w
+    from core.services.chat_sessions import create_chat_session
+
+    sid = create_chat_session(title="t")["id"]
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, started_at, finished_at, session_id) "
+            "VALUES ('run-verif', 'visible', 'p', 'm', 'completed', "
+            "'2026-12-25T10:00:00+00:00', '2026-12-25T10:00:00+00:00', ?)",
+            (sid,),
+        )
+        conn.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, started_at, finished_at, session_id) "
+            "VALUES ('run-fremmed', 'visible', 'p', 'm', 'completed', "
+            "'2026-12-25T10:00:00+00:00', '2026-12-25T10:00:00+00:00', 'chat-anden')"
+        )
+        assert w.run_binding_status(conn, "run-verif", sid, "", "") == w.RUN_BINDING_VERIFIED
+        assert w.run_binding_status(conn, "run-fremmed", sid, "", "") == w.RUN_BINDING_CONTRADICTORY
+        assert w.run_binding_status(conn, "run-ukendt", sid, "", "") == w.RUN_BINDING_UNVERIFIED
+        assert w.run_binding_status(conn, "", sid, "", "") == w.RUN_BINDING_ABSENT
+    # Manglende skema kan ikke modsiges, men er heller ikke verificeret
+    tom = sqlite3.connect(":memory:")
+    assert w.run_binding_status(tom, "run-x", sid, "", "") == w.RUN_BINDING_UNVERIFIED
+
+
+def test_run_binding_status_er_kanonisk_alias_bevidst(monkeypatch):
+    """Discord-id og kanonisk bruger-id er samme ejer — ikke en modstrid."""
+    from core.runtime.db import connect
+    from core.services import chat_message_write as w
+    from core.services import routine_migration as rm
+    from core.services.chat_sessions import create_chat_session
+
+    kort = {"discord-id": "K1", "K1": "K1", "K2": "K2", "discord-2": "K2"}
+    monkeypatch.setattr(rm, "resolve_canonical_identity", lambda t: kort.get(str(t)))
+    monkeypatch.setattr(
+        rm, "canonical_identity_aliases",
+        lambda k: tuple(x for x, c in kort.items() if c == k),
+    )
+    sid = create_chat_session(title="t")["id"]
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, started_at, finished_at, session_id, user_id) "
+            "VALUES ('run-alias', 'visible', 'p', 'm', 'completed', "
+            "'2026-12-25T10:00:00+00:00', '2026-12-25T10:00:00+00:00', ?, 'discord-id')",
+            (sid,),
+        )
+        assert w.run_binding_status(conn, "run-alias", sid, "K1", "") == w.RUN_BINDING_VERIFIED
+        assert w.run_binding_status(conn, "run-alias", sid, "discord-id", "") == w.RUN_BINDING_VERIFIED
+        assert w.run_binding_status(conn, "run-alias", sid, "K2", "") == w.RUN_BINDING_CONTRADICTORY

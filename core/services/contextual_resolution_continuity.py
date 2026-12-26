@@ -110,6 +110,7 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
             injected_json TEXT NOT NULL DEFAULT '[]',
             abstain INTEGER NOT NULL DEFAULT 0,
             delivery TEXT NOT NULL DEFAULT 'selected',
+            run_binding TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             PRIMARY KEY (session_id, message_id)
@@ -129,6 +130,11 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE contextual_resolution_turns "
             "ADD COLUMN run_started_at TEXT NOT NULL DEFAULT ''"
+        )
+    if "run_binding" not in cols:
+        conn.execute(
+            "ALTER TABLE contextual_resolution_turns "
+            "ADD COLUMN run_binding TEXT NOT NULL DEFAULT ''"
         )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_cr_turns_session "
@@ -334,6 +340,26 @@ def _session_findes(conn: sqlite3.Connection, session_id: str) -> bool:
         return False
 
 
+def _run_binding_status(
+    conn: sqlite3.Connection,
+    run_id: str,
+    session_id: str,
+    owner_user_id: str,
+    workspace_name: str,
+) -> str:
+    """Klassificér run-bindingen gennem den delte kontrol i chat_message_write.
+
+    «verified» / «contradictory» / «unverified» / «absent». Kun «verified» er
+    autoritativ evidens; «unverified» (ukendt run, manglende skema, laasefejl)
+    kan ikke modsiges, men maa ikke senere baere relationel evidens.
+    """
+    from core.services.chat_message_write import run_binding_status
+
+    return run_binding_status(
+        conn, run_id, session_id, owner_user_id, workspace_name
+    )
+
+
 def _run_binding_stemmer(
     conn: sqlite3.Connection,
     run_id: str,
@@ -341,43 +367,11 @@ def _run_binding_stemmer(
     owner_user_id: str,
     workspace_name: str,
 ) -> bool:
-    """Stemmer run-bindingen med den autoritative ``visible_runs``-række?
-
-    Ukendt run (ingen række) eller tomme felter i rækken kan ikke modsiges —
-    den eksplicitte værdi står. En række der peger på en ANDEN session, ejer
-    eller workspace afvises: en forsinket godkendelse eller et samtidigt run
-    må ikke binde en besked til det forkerte run.
-    """
-    rid = str(run_id or "").strip()
-    if not rid:
-        return True
-    try:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(visible_runs)")}
-        if not cols:
-            return True
-        felt = [c for c in ("session_id", "user_id", "workspace_name") if c in cols]
-        if not felt:
-            return True
-        row = conn.execute(
-            f"SELECT {', '.join(felt)} FROM visible_runs WHERE run_id = ? "
-            "ORDER BY id DESC LIMIT 1",
-            (rid,),
-        ).fetchone()
-    except Exception:  # ukendt skema/laasefejl kan ikke modsige den eksplicitte vaerdi
-        return True
-    if not row:
-        return True
-    data = dict(zip(felt, row))
-    rs = str(data.get("session_id") or "").strip()
-    if rs and rs != session_id:
-        return False
-    ru = str(data.get("user_id") or "").strip()
-    if ru and owner_user_id and ru != owner_user_id:
-        return False
-    rw = str(data.get("workspace_name") or "").strip()
-    if rw and workspace_name and rw != workspace_name:
-        return False
-    return True
+    """Stemmer run-bindingen? Kun en MODSTRIDENDE binding afvises."""
+    return (
+        _run_binding_status(conn, run_id, session_id, owner_user_id, workspace_name)
+        != "contradictory"
+    )
 
 
 def _upsert(
@@ -425,10 +419,14 @@ def _upsert(
             if not _session_findes(conn, session_id):
                 conn.execute("ROLLBACK")
                 return False
-            # Run-bindingen maa stemme med den autoritative run-raekke.
-            if not _run_binding_stemmer(
+            # Run-bindingen maa stemme med den autoritative run-raekke. En
+            # modstridende binding afvises; en uverificeret skrives med
+            # markeringen «unverified», saa den ikke senere kan baere autoritativ
+            # relationel evidens.
+            binding = _run_binding_status(
                 conn, run_id, session_id, owner_user_id, workspace_name
-            ):
+            )
+            if binding == "contradictory":
                 conn.execute("ROLLBACK")
                 return False
             # En fejlet purge der endnu ikke er genforsøgt: sessionen er død for
@@ -448,8 +446,8 @@ def _upsert(
                     "INSERT INTO contextual_resolution_turns "
                     "(session_id, message_id, owner_user_id, workspace_name, run_id, "
                     " run_started_at, revision, selected_json, injected_json, abstain, "
-                    " delivery, created_at, updated_at) "
-                    "VALUES (?,?,?,?,?,?,1,?,'[]',?,'selected',?,?) "
+                    " delivery, run_binding, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,1,?,'[]',?,'selected',?,?,?) "
                     "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                     " owner_user_id=excluded.owner_user_id, "
                     " workspace_name=excluded.workspace_name, "
@@ -457,6 +455,7 @@ def _upsert(
                     "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
                     "        THEN 1 ELSE 0 END, "
                     " run_id=excluded.run_id, "
+                    " run_binding=excluded.run_binding, "
                     " delivery=CASE WHEN contextual_resolution_turns.run_id "
                     "   != excluded.run_id THEN 'selected' "
                     "   ELSE contextual_resolution_turns.delivery END, "
@@ -467,7 +466,7 @@ def _upsert(
                     + _FORAELDET_VAERN,
                     (
                         session_id, message_id, owner_user_id, workspace_name, run_id,
-                        started, body, 1 if abstain else 0, now, now,
+                        started, body, 1 if abstain else 0, binding, now, now,
                     ),
                 )
             else:
@@ -475,8 +474,8 @@ def _upsert(
                     "INSERT INTO contextual_resolution_turns "
                     "(session_id, message_id, owner_user_id, workspace_name, run_id, "
                     " run_started_at, revision, selected_json, injected_json, abstain, "
-                    " delivery, created_at, updated_at) "
-                    "VALUES (?,?,?,?,?,?,1,'[]',?,0,'injected',?,?) "
+                    " delivery, run_binding, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,1,'[]',?,0,'injected',?,?,?) "
                     "ON CONFLICT(session_id, message_id) DO UPDATE SET "
                     " owner_user_id=excluded.owner_user_id, "
                     " workspace_name=excluded.workspace_name, "
@@ -484,6 +483,7 @@ def _upsert(
                     "   CASE WHEN contextual_resolution_turns.run_id != excluded.run_id "
                     "        THEN 1 ELSE 0 END, "
                     " run_id=excluded.run_id, "
+                    " run_binding=excluded.run_binding, "
                     " run_started_at=excluded.run_started_at, "
                     " injected_json=excluded.injected_json, "
                     " delivery='injected', "
@@ -491,7 +491,7 @@ def _upsert(
                     + _FORAELDET_VAERN,
                     (
                         session_id, message_id, owner_user_id, workspace_name, run_id,
-                        started, body, now, now,
+                        started, body, binding, now, now,
                     ),
                 )
             conn.execute("COMMIT")

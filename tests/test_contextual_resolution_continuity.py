@@ -1297,6 +1297,38 @@ def test_run_binding_mod_anden_session_afvises(lager):
     ) is True
 
 
+def test_run_binding_tilstand_lagres_og_uverificeret_er_ikke_autoritativ(lager):
+    """Kun «verified» er autoritativ; ukendt run markeres «unverified», modstridende afvises."""
+    kk, conn = lager
+    _seed_run(conn, "visible-verif", "2026-12-25T10:00:00+00:00")
+    conn.execute("UPDATE visible_runs SET session_id = 's1' WHERE run_id = 'visible-verif'")
+    conn.commit()
+    args = dict(session_id="s1", message_id="m1", owner_user_id="o1", workspace_name="bjorn")
+    assert kk.record_selection(run_id="visible-verif", selected=[_thr()], **args) is True
+    assert conn.execute(
+        "SELECT run_binding FROM contextual_resolution_turns WHERE message_id = 'm1'"
+    ).fetchone()[0] == "verified"
+    # Ukendt run: skrives, men markeres uverificeret — ikke autoritativ evidens
+    assert kk.record_selection(
+        session_id="s2", message_id="m2", run_id="run-ukendt",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is True
+    assert conn.execute(
+        "SELECT run_binding FROM contextual_resolution_turns WHERE message_id = 'm2'"
+    ).fetchone()[0] == "unverified"
+    # Modstridende: afvises
+    _seed_run(conn, "visible-fremmed", "2026-12-25T10:00:00+00:00")
+    conn.execute("UPDATE visible_runs SET session_id = 's3' WHERE run_id = 'visible-fremmed'")
+    conn.commit()
+    assert kk.record_selection(
+        session_id="s1", message_id="m3", run_id="visible-fremmed",
+        selected=[_thr()], owner_user_id="o1", workspace_name="bjorn",
+    ) is False
+    assert conn.execute(
+        "SELECT COUNT(*) FROM contextual_resolution_turns WHERE message_id = 'm3'"
+    ).fetchone()[0] == 0
+
+
 def test_gennemfoert_purge_fjerner_pending_post(lager, monkeypatch):
     """En genforsøgspost forsvinder FØRST når sletningen faktisk er gennemført."""
     kk, conn = lager

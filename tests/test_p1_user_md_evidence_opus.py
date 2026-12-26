@@ -56,3 +56,13 @@ def test_inferred_line_is_promoted_when_the_same_line_appears_in_another_session
     print("H2", second["source_kind"], second["evidence_class"], cw._candidate_eligible_for_auto_apply(second))
     assert (second["source_kind"], second["evidence_class"]) == ("runtime-inference", "repeated_cross_session")
     assert cw._candidate_eligible_for_auto_apply(second) is True
+
+
+@pytest.mark.parametrize("evidence", ["explicit", "confirmed", "inferred"])
+def test_central_memory_promotion_gate_verdict_by_label(isolated_runtime, evidence):
+    """Kører HELE `_should_auto_apply` (Centralens memory_promotion_gate) på en kandidat uden støtte i turen. Karakteriserer dagens afgørelse; ændrer ingen adfærd."""
+    eorm._persist_memory_candidates(items=[_item(evidence, LINE + f" [g-{evidence}]")], session_id="s-gate", run_id="r-gate")
+    c = [x for x in _cands("SYNTETISK-MARKØR-7") if f"[g-{evidence}]" in x["proposed_value"]][0]
+    verdict = cw._should_auto_apply(c, "user_md")
+    print("GATE", evidence, "->", verdict)
+    assert verdict is (evidence == "explicit")

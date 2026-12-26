@@ -22,3 +22,25 @@ Samme linje (hash) i to forskellige `session_id` giver `repeated_cross_session` 
 
 ## Næste skridt (ikke gjort)
 Kør kandidaten gennem Centralens `memory_promotion_gate` i isoleret runtime; mål i produktion (read-only, aggregeret) hvor mange USER.md-linjer der stammer fra `explicit`-kandidater uden støtte i den tilhørende turs brugerbesked, og hvor mange der blev `repeated_cross_session`. Begge kræver eget mandat for produktionslæsning.
+
+---
+
+# Tillæg: Centralens gate og aggregeret produktionsmåling (mandat givet af Bjørn i chatten, 26/12)
+
+## Centralens `memory_promotion_gate` (isoleret, `test_central_memory_promotion_gate_verdict_by_label`)
+`_should_auto_apply` (hele gaten, fail-closed) giver **GREEN for en `explicit`-linje uden støtte i turen**; `confirmed` og `inferred` giver ikke GREEN. Gaten stopper altså ikke en usupporteret `explicit`-etiket. (Testen karakteriserer dagens adfærd; den er ikke et ønsket resultat.)
+
+## Produktion, read-only, kun tællinger (CT105, `mode=ro`, ingen rå tekst i output, intet gemt)
+Population: USER.md-`preference_update`-kandidater fra `end_of_run_memory_consolidation`.
+| source_kind / evidence_class | status | antal |
+|---|---|---|
+| user-explicit / explicit_user_statement | applied | 1.379 |
+| user-explicit / explicit_user_statement | approved | 37 |
+| user-explicit / explicit_user_statement | proposed / superseded | 3 / 1 |
+| runtime-inference / runtime_inference | proposed | 83 |
+| runtime-inference / explicit_assistant_confirmation | proposed | 25 |
+| `repeated_cross_session` (alle) | — | **0** |
+* **H2 er aldrig udløst i produktion:** 0 rækker med `repeated_cross_session`; ingen «udledt» er blevet skrevet via gentagelse. Alt der er skrevet er `explicit`-etiketteret (1.379 applied + 37 approved); `confirmed` og `inferred` ligger kun som forslag.
+* **H1, leksikalsk støtte (grov indikator):** for de 1.416 `explicit` applied/approved-kandidater er andelen af linjens ord (≥5 tegn) der også står i sessionens seneste brugerbesked før kandidaten målt. Af 1.361 målbare: 0 % overlap 51,0 %, <25 % 21,3 %, 25–50 % 17,4 %, ≥50 % 10,3 %. Tilfældig kontrol (samme linje mod en brugerbesked fra en anden session, 5 pr. linje): 92,7 % / 6,5 % / 0,7 % / 0,1 %. 55 kunne ikke måles (31 krypteret/ulæselig, 23 uden brugerbesked før kandidaten, 1 uden bedømmelige ord). Alle er workspace `bjorn`.
+* **Hvad det IKKE viser:** at linjerne er usupporterede. Linjen er en dansk abstraktion («Bjørn foretrækker …»), og modellen ser også assistentsvaret og værktøjskontekst; 0 % ordoverlap med *den seneste* brugerbesked kan være en parafrase, en kilde i svaret/konteksten eller en tidligere tur. Kun at ca. halvdelen ikke deler ét ord, og at den målte fordeling tydeligt adskiller sig fra tilfældig (så der er ægte, men ofte svag, kobling). Måleren kontrollerer ikke lemmatisering og betragter kun én besked.
+* **Konsekvens:** hvis Bjørn vil have et egentligt svar på «hvor mange af de 1.416 linjer har intet belæg i hans ord», skal et udtræk klassificeres manuelt; det kræver læsning af rå beskedtekst og er **ikke** dækket af dette mandat (kun aggregerede tællinger). Et billigere kontrolpunkt, hvis I vil have det: gem brugerbeskedens id/hash i kandidaten ved skrivning, så belægget kan efterprøves senere uden at læse tekst.

@@ -49,6 +49,42 @@ _DEAD_LETTER_CORRUPT_FILENAME = "eventbus_dead_letter.corrupt.jsonl"
 # Hvor tit writer'en forsøger at genindlæse filen — kun når køen er tom (roligt).
 _DRAIN_INTERVAL_SECS = 60.0
 
+# Beslutning 3 (Bjørn 26/12-2026): persisterede events bærer minimal
+# revisionshistorik UDEN beskedindhold. Live-abonnenter (subscribe) får den
+# fulde payload fra item["payload"]; det der skrives til `events`, til
+# dead-letter-filen og tilbage ved drain er minimeret. Kun felter der lader en
+# læser slå beskeden op igen (id, rolle, session) bevares.
+_MINIMIZED_KINDS = frozenset({"channel.chat_message_appended"})
+_MIN_TOP_KEYS = ("session_id", "run_id", "source", "user_id", "turn_id", "role", "status", "ok")
+_MIN_MESSAGE_KEYS = ("id", "message_id", "role", "ts", "created_at")
+
+
+def _skalar(v: Any) -> bool:
+    return isinstance(v, (int, float, bool)) or (isinstance(v, str) and len(v) <= 80)
+
+
+def minimize_event_payload(kind: str, payload: Any) -> Any:
+    """Minimal historik for events der bærer beskedindhold (beslutning 3)."""
+    if str(kind or "") not in _MINIMIZED_KINDS or not isinstance(payload, dict):
+        return payload
+    out: dict[str, Any] = {"scrubbed": True}
+    for k in _MIN_TOP_KEYS:
+        if _skalar(payload.get(k)):
+            out[k] = payload[k]
+    msg = payload.get("message")
+    if isinstance(msg, dict):
+        m = {k: msg[k] for k in _MIN_MESSAGE_KEYS if _skalar(msg.get(k))}
+        if m:
+            out["message"] = m
+    return out
+
+
+def _persisted_payload_json(item: dict[str, Any]) -> str:
+    kind = str(item.get("kind") or "")
+    if kind not in _MINIMIZED_KINDS:
+        return item["payload_json"]
+    return json.dumps(minimize_event_payload(kind, item.get("payload")), ensure_ascii=False)
+
 
 class EventBus:
     """Thread-safe event bus with async SQLite writes.
@@ -535,6 +571,11 @@ class EventBus:
         linjer: list[str] = []
         for item in batch:
             post = dict(item)
+            if str(item.get("kind") or "") in _MINIMIZED_KINDS:
+                # Beslutning 3: spildfilen er persistens — ingen beskedtekst.
+                minim = minimize_event_payload(item["kind"], item.get("payload"))
+                post["payload"] = minim
+                post["payload_json"] = json.dumps(minim, ensure_ascii=False)
             post["spilled_at"] = datetime.now(UTC).isoformat()
             try:
                 linjer.append(json.dumps(post, ensure_ascii=False))
@@ -589,9 +630,18 @@ class EventBus:
                 if not linje.strip():
                     continue
                 try:
-                    poster.append(json.loads(linje))
+                    post = json.loads(linje)
                 except (TypeError, ValueError):
                     korrupte.append(linje)
+                    continue
+                if isinstance(post, dict) and str(post.get("kind") or "") in _MINIMIZED_KINDS:
+                    # Gamle spildlinjer kan bære beskedtekst fra før beslutning 3 —
+                    # minimér også her, så drain og rest-filen aldrig skriver eller
+                    # beholder indholdet.
+                    minim = minimize_event_payload(post["kind"], post.get("payload"))
+                    post["payload"] = minim
+                    post["payload_json"] = json.dumps(minim, ensure_ascii=False)
+                poster.append(post)
             if korrupte:
                 # Linjerne kan ikke genindlæses, men omskrivningen nedenfor ville
                 # slette dem for altid. Karantænér dem FØR filen røres; fejler
@@ -722,7 +772,7 @@ class EventBus:
                     """,
                     (
                         item["kind"],
-                        item["payload_json"],
+                        _persisted_payload_json(item),
                         item["created_at"],
                         item.get("actor_json"),
                     ),

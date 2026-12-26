@@ -329,6 +329,16 @@ B1 stays the observed distribution and B7 the process deviation. **Nothing here 
 Measured consequence (B1): 4 of 50 sampled «explicit user statements» are another assistant's pasted text attributed to Bjørn; 3 of those 4 pass the lexical-overlap check.
 Probe **P1**: a session whose only user message is «ok» + a candidate the model labels `explicit` ⇒ stored as `explicit_user_statement`, `applied`, written to `USER.md`. The gate checks the *label*, never the *message*.
 
+**[Jarvis] Code-verified chain — where the origin is lost (measured 26/12-2026, read-only code reading + SQL counts):**
+
+1. `chat_messages` has 13 columns (`id, message_id, session_id, role, content, created_at, user_id, workspace_name, reasoning_content, git_sha, content_json, encrypted, run_id`) — no sender or origin field. `role='user'` is written by the human composer **and** by agent relay (`agent_relay.py:54`, `agent_contract_service.py:864`, `agent_runtime_spawn.py:1215`: `role="user", # so receiver treats it as a prompt input`), so an agent message and a human message are indistinguishable by `role`.
+2. Composer → `paste_store` → `[paste:<id> +N linjer]` in `content` (476 `role='user'` rows, 4 assistant rows). The marker is the only provenance token in the stored message; a paste row carries `user_id` = who stored it, not who wrote the text.
+3. Message → model input: `project_paste_for_model` (`paste_store.py:199–207`, default ON) expands the marker inline; `visible_run_types.py:15–18` states that `user_message` is already expanded («paste-markøren er væk»). A separate `consent_text` (`own_text_without_pastes`, `paste_store.py:165–176`) holds the user's own words without the paste — built because pasted text is third-party text — but it is used only by the consent classifier.
+4. Run → consolidation: `visible_runs_memory.py:321` passes `user_message=run.user_message` (the expanded text) and `human_user_message=not run.autonomous` (one boolean). Nothing says «this text was pasted from another assistant».
+5. Consolidation → candidate: `_normalize_evidence` maps the model's own evidence word to `explicit_user_statement`; the candidate has no message id (Opus, C1) and the sender is never checked.
+6. Attachments: `channel_attachments` (898 rows; `attachment_id, session_id, channel_type, filename, mime_type, size_bytes, local_path, source_url, created_at`) has **no `message_id`** (`attachment_blocks.py:8`); the link to the message is a reference block in the user message's `content_json` (17,367 of 275,757 `chat_messages` rows carry `content_json`). No author field.
+7. The loss point is not storage but projection: the marker is stored, and `own_text_without_pastes` exists — both are dropped before the consolidation sees the text. `consent_text` is the existing carrier for «whose words are these».
+
 ## C2. Acceptance and forwarding (point 2) — *model-dependent*
 
 The deterministic part is established: an approval is bound to an action record (consent/approvals), whereas a preference candidate is bound to nothing but the model's label — so an approved action cannot, by code, turn the claims of surrounding text into user preferences; the risk is on the *extraction* side

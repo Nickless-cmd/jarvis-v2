@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23282 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23286 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -65,16 +65,16 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23282 functions/
 - [`core.services.28`](core.services.28.md) — `provider_retry_policy` … `reflection_to_plan`
 - [`core.services.29`](core.services.29.md) — `reflective_critic_tracking` … `routine_action_decide_v2`
 - [`core.services.30`](core.services.30.md) — `routine_action_manifest_v2` … `run_closure_gate`
-- [`core.services.31`](core.services.31.md) — `run_event_log` … `scoped_recall_policy`
-- [`core.services.32`](core.services.32.md) — `scout_inbox_delivery` … `selvmodel`
-- [`core.services.33`](core.services.33.md) — `selvmodel_kobling` … `shell_confinement_report`
-- [`core.services.34`](core.services.34.md) — `short_ttl_cache` … `standing_orders_registry`
-- [`core.services.35`](core.services.35.md) — `state_file_retention` … `theater_audit`
-- [`core.services.36`](core.services.36.md) — `theory_of_mind` … `tool_world_change`
-- [`core.services.37`](core.services.37.md) — `totp_verifier` … `visible_chat_quality`
-- [`core.services.38`](core.services.38.md) — `visible_content_phases` … `visible_run_journal`
-- [`core.services.39`](core.services.39.md) — `visible_run_outcome_state` … `visible_work_surfaces`
-- [`core.services.40`](core.services.40.md) — `vision_backend` … `world_model_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `run_event_log` … `scheduled_tasks`
+- [`core.services.32`](core.services.32.md) — `scoped_recall_policy` … `selfhood_proposal_tracking`
+- [`core.services.33`](core.services.33.md) — `selvmodel` … `shared_language_extended`
+- [`core.services.34`](core.services.34.md) — `shell_confinement_report` … `staged_edits`
+- [`core.services.35`](core.services.35.md) — `standing_orders_registry` … `text_resonance`
+- [`core.services.36`](core.services.36.md) — `theater_audit` … `tool_usage_store`
+- [`core.services.37`](core.services.37.md) — `tool_world_change` … `visible_chat_pragmatics`
+- [`core.services.38`](core.services.38.md) — `visible_chat_quality` … `visible_run_interruption`
+- [`core.services.39`](core.services.39.md) — `visible_run_journal` … `visible_work_settlement`
+- [`core.services.40`](core.services.40.md) — `visible_work_surfaces` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

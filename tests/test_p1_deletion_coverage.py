@@ -116,7 +116,7 @@ def _seed(uid: str, mk: str, tmp_path) -> dict:
             c.execute("INSERT INTO memory_embeddings(source_table,source_id,modality,content_hash,embedding,model_version,indexed_at) VALUES (?,?,?,?,?,?,?)",
                       (tbl, sid_, "text", mk, _vec(), "synthetic-v1", NOW))
         c.execute("INSERT INTO private_retained_memory_records(record_id,source,run_id,work_id,retained_value,retained_kind,retention_scope,confidence,created_at) "
-                  "VALUES (?,?,?,?,?,?,?,?,?)", (f"ret-{mk}", "s", run, run, f"retained {mk}", "k", "sc", "m", NOW))
+                  "VALUES (?,?,?,?,?,?,?,?,?)", (f"ret-{mk}", "s", run, f"visible-work:{run}", f"retained {mk}", "k", "sc", "m", NOW))
         c.execute("INSERT INTO private_growth_notes(record_id,source,run_id,work_id,learning_kind,lesson,created_at) VALUES (?,?,?,?,?,?,?)",
                   (f"gro-{mk}", "s", f"{run}-g", run, "k", f"laering {mk}", NOW))
         c.execute("INSERT INTO private_promotion_decisions(decision_id,source,run_id,work_id,promotion_target,promotion_action,promotion_scope,confidence,created_at) "
@@ -660,3 +660,83 @@ def test_erase_user_paused_leaves_cache_epoch_untouched(world, monkeypatch):
     assert res["error"] == "deletion_paused"
     assert "cache_invalidated" not in res
     assert _epoch(world.a["uid"]) == before
+
+
+def test_cache_epoch_gate_aborts_before_any_mutation(world, monkeypatch):
+    """Pre-bump-gaten (Codex' review af e4f04979a): fejler bumpet, afbrydes FOER data aendres."""
+    from core.services import account_data_controls as adc
+    from core.services import data_erasure
+    from core.services import prompt_assembly_runtime as par
+    from core.services.deletion_undo import restore_user
+    before = physical(world.a)
+    monkeypatch.setattr(par, "invalidate_owner_prompt_caches",
+                        lambda uid: (_ for _ in ()).throw(RuntimeError("write-only fejl")))
+    with pytest.raises(adc.CacheEpochGateError):
+        adc.delete_layer(world.a["uid"], "brain")
+    assert physical(world.a) == before
+    with pytest.raises(adc.CacheEpochGateError):
+        adc.delete_all(world.a["uid"])
+    assert physical(world.a) == before
+    with pytest.raises(adc.CacheEpochGateError):
+        restore_user(world.a["uid"])
+    assert physical(world.a) == before
+    with pytest.raises(adc.CacheEpochGateError):
+        data_erasure.erase_user(world.a["uid"], mode="hard")
+    assert physical(world.a) == before
+
+
+def test_post_bump_failure_after_mutation_is_reported_as_unresolved(world, monkeypatch):
+    """Post-bump-fejl efter mutation: mutationen er sket, saa fejlen rapporteres som UAFKLARET."""
+    from core.services import account_data_controls as adc
+    from core.services import prompt_assembly_runtime as par
+    orig = par.invalidate_owner_prompt_caches
+    calls = {"n": 0}
+
+    def flaky(uid):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return orig(uid)        # pre-bump-gaten lykkes
+        raise RuntimeError("write-only fejl efter mutation")
+
+    monkeypatch.setattr(par, "invalidate_owner_prompt_caches", flaky)
+    res = adc.delete_layer(world.a["uid"], "brain")
+    assert res["cache_invalidated"] is False
+    assert res["cache_invalidation_unresolved"] is True
+
+
+def test_retained_deletion_requires_unambiguous_run_owner_and_consistent_work_id(world):
+    """P1 (Codex 04037ca0a): retained slettes kun ved ENTYDIGT run-ejerbevis + konsistent work_id."""
+    from core.runtime.db_core import connect
+    from core.services.derived_data_erasure import erase_brain_derived
+    a, b = world.a, world.b
+    now = "2026-12-26T00:00:00Z"
+    with connect() as c:
+        for i, rid in enumerate(("own-run-a", "own-run-a2", "own-run-a3")):
+            c.execute(
+                "INSERT INTO private_brain_records(record_id,run_id,session_id,summary,user_id,status,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,'active',?,?)", (f"brn-own-{i}", rid, "", "s", a["uid"], now, now))
+        rows = [
+            ("ret-own-empty", "own-run-a", "", "egen-tom"),
+            ("ret-own-consistent", "own-run-a2", "visible-work:own-run-a2", "egen-konsistent"),
+            ("ret-work-only", "work-only-run", "work-only-1", "kun-work"),
+            ("ret-mismatch", "own-run-a3", "visible-work:run-fremmed", "fremmed-work"),
+            ("ret-conflict", "run-conflict", "", "konflikt"),
+        ]
+        for rid, run, work, val in rows:
+            c.execute(
+                "INSERT INTO private_retained_memory_records(record_id,source,run_id,work_id,retained_value,"
+                "retained_kind,retention_scope,confidence,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (rid, "s", run, work, val, "k", "sc", "m", now))
+        # konflikt: samme run_id baerer to forskellige ejere
+        c.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                  "VALUES ('run-conflict','chat','synthetic','synthetic','completed',?,?)", (now, a["uid"]))
+        c.execute("INSERT INTO private_brain_records(record_id,run_id,session_id,summary,user_id,status,created_at,updated_at) "
+                  "VALUES ('brn-conflict','run-conflict','','b',?,'active',?,?)", (b["uid"], now, now))
+        c.commit()
+        counts = erase_brain_derived(c, a["uid"])
+        c.commit()
+        left = {r[0] for r in c.execute(
+            "SELECT record_id FROM private_retained_memory_records WHERE record_id LIKE 'ret-%'")}
+    assert {"ret-own-empty", "ret-own-consistent"}.isdisjoint(left)   # egen gyldig slettet
+    assert {"ret-work-only", "ret-mismatch", "ret-conflict"} <= left  # uafklaret bevaret
+    assert counts.get("private_retained_memory_records", 0) >= 2

@@ -49,24 +49,51 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def invalidate_owner_caches(user_id: str) -> dict[str, Any]:
-    """Invalidér ejerens synlige prompt-cacher efter en sletning eller restore.
+class CacheEpochGateError(RuntimeError):
+    """Pre-bump-gaten fejlede: sletningen blev afbrudt FØR data blev ændret."""
 
-    Kaldes også når et lag kun lykkedes DELVIST: er noget ændret, kan en varm cache stadig bære det slettede.
-    Fejler bumpet, står epoken uændret — men en ulæselig epoke slår cache-genbrug FRA
-    (``owner_prompt_cache_epoch`` → None), så en gammel nøgle kan ikke genbruges.
+
+def _bump_owner_cache_epoch(user_id: str) -> None:
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+    invalidate_owner_prompt_caches(user_id)
+
+
+def require_cache_epoch_bump(user_id: str) -> None:
+    """Pre-bump-gate FØR første mutation: fejler bumpet, afbryd uden at røre data.
+
+    En write-only fejl (fx SQLite read-only eller låst DB) kan lade den GAMLE
+    epoch-marker stå læsbar, så en varm cache genbruges efter en delvis sletning
+    (Codex' review af e4f04979a). Et vellykket bump FØR mutationen sikrer at
+    gammel cache allerede er ugyldig når data ændres.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        raise CacheEpochGateError("ingen ejer-id: owner-scope har ingen epoch-noegle")
+    try:
+        _bump_owner_cache_epoch(uid)
+    except Exception as exc:
+        raise CacheEpochGateError(
+            f"cache-epoch kunne ikke bumpes foer sletning: {type(exc).__name__}: {exc}") from exc
+
+
+def invalidate_owner_caches(user_id: str) -> dict[str, Any]:
+    """Post-bump efter mutationen — også ved delvis fejl.
+
+    Pre-bump-gaten har allerede ugyldiggjort den gamle cache. Dette bump rammer
+    en in-flight bygger der læste epoken mellem gate og mutation. Fejler det, er
+    udfaldet UAFKLARET (mutationen er sket) — det rapporteres, ikke skjules.
     """
     uid = str(user_id or "").strip()
     if not uid:
         return {"cache_invalidated": False,
                 "cache_invalidation_error": "ingen ejer-id: owner-scope har ingen epoch-noegle"}
     try:
-        from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
-        invalidate_owner_prompt_caches(uid)
+        _bump_owner_cache_epoch(uid)
         return {"cache_invalidated": True}
-    except Exception as exc:  # invalidering fejlede: epoken er uaendret, men ulaeselig epoke = intet cache-genbrug
+    except Exception as exc:  # post-bump fejlede: mutationen er sket → rapporter UAFKLARET, skjul ikke
         return {"cache_invalidated": False,
-                "cache_invalidation_error": f"{type(exc).__name__}: {exc}"}
+                "cache_invalidation_error": f"{type(exc).__name__}: {exc}",
+                "cache_invalidation_unresolved": True}
 
 
 # ── Tælling ──────────────────────────────────────────────────────────────────
@@ -421,6 +448,7 @@ def delete_layer(user_id: str, layer: str) -> dict[str, Any]:
         raise ValueError(f"ukendt lag: {layer!r}")
     from core.services import deletion_undo
     deletion_undo.assert_deletions_allowed()     # flaget kan stoppe sletning; det genskaber aldrig noget
+    require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER mutation
     try:
         out = fn(user_id)
     except deletion_undo.DeletionPaused:
@@ -442,6 +470,7 @@ def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
     """
     from core.services import deletion_undo
     deletion_undo.assert_deletions_allowed()
+    require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER foerste lag
     results = []
     token = _FINAL.set(bool(final))
     try:

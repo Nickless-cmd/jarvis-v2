@@ -895,8 +895,10 @@ async def account_data_overview() -> dict[str, Any]:
 async def account_delete_layer(layer: str) -> dict[str, Any]:
     """Slet ét lag: sessions | senses | brain | identity — eller `all`.
 
-    Uigenkaldeligt. Bekræftelsen hører hjemme i klienten; her udføres den.
-    Alt er user-scopet: en bruger kan aldrig ramme en andens data.
+    Almindelig sletning er fortrydelig i 7 dage (``deletion_undo_archive``;
+    ``POST /account/restore`` gendanner base-lagene). Endelig sletning via
+    ``erase_user(hard)`` er uigenkaldelig. Bekræftelsen hører hjemme i klienten;
+    her udføres den. Alt er user-scopet: en bruger kan aldrig ramme en andens data.
     """
     snap = current_context_snapshot()
     user_id = snap.get("user_id") or ""

@@ -174,7 +174,8 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
     Udløbne kopier fjernes i stedet for at blive genskabt. Endeligt slettede brugere har intet arkiv.
     Flaget ``account_deletion_paused`` læses IKKE her. Invaliderer ejerens prompt-cacher efter forsøget —
     også ved delvise fejl: er noget genskabt, må en gammel cache ikke overleve."""
-    from core.services.account_data_controls import invalidate_owner_caches
+    from core.services.account_data_controls import invalidate_owner_caches, require_cache_epoch_bump
+    require_cache_epoch_bump(user_id)   # pre-bump-gate: fejler den, afbryd FOER mutationen
     try:
         out = _restore_user_rows(user_id, now=now)
     except Exception:  # ukendt udfald: raekker/filer kan vaere genskabt undervejs → invalider foer fejlen gives videre

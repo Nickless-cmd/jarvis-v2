@@ -68,8 +68,9 @@ def erase_user(user_id: str, *, mode: str = "soft", actor: str = "owner",
                connect=dbc.connect) -> dict:
     """Slet en brugers data. mode='soft' (reversibel) | 'hard' (permanent).
 
-    Invaliderer ejerens prompt-cacher efter forsøget — også ved delvise fejl og ukendte udfald: er noget
-    slettet, må en varm cache ikke bære det videre. Pauseflaget har ikke ændret noget og springes over."""
+    Kræver et vellykket cache-epoch-bump FØR første skridt (gate: fejler det, afbrydes uden at røre data)
+    og bumper igen efter forsøget — også ved delvise fejl og ukendte udfald: er noget slettet, må en varm
+    cache ikke bære det videre. Pauseflaget har ikke ændret noget og springes over."""
     uid = str(user_id or "").strip()
     try:
         out = _erase_user_steps(uid, mode=mode, actor=actor, connect=connect)
@@ -104,6 +105,11 @@ def _erase_user_steps(user_id: str, *, mode: str = "soft", actor: str = "owner",
     except DeletionPaused as exc:  # flaget er sat: sletningen stoppes FØR noget skridt (Opus' review 4fb1a7fb3 fund 1)
         return {"status": "error", "error": "deletion_paused", "mode": mode,
                 "revoked_connectors": [], "detail": str(exc)}
+
+    # Pre-bump-gate FØR første mutation: fejler den, afbryd uden at røre data
+    # (Codex' review af e4f04979a — write-only fejl kunne ellers genbruge gammel epoch).
+    from core.services.account_data_controls import require_cache_epoch_bump
+    require_cache_epoch_bump(uid)
 
     # 1. Revoke connector-tokens straks (uanset mode) — stopper data-adgang hos providers.
     revoked: list[str] = []

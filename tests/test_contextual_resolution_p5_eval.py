@@ -73,14 +73,29 @@ def test_expected_felter_er_laesbare():
     assert sum(1 for m in msgs if m["expected"].get("relevant_threads")) > 0
 
 
+#: Config-stier som ``eval_contextual_resolution.isoler_home`` muterer direkte
+#: paa modulet (ikke via monkeypatch). Uden gendannelse staar de tilbage paa en
+#: cal-home-sti, og ``_guard_prod_db_path`` sammenligner derefter mod den
+#: forkerte produktionssti — saa naeste tests ``connect()`` rammer den ægte DB.
+_CFG_STIER = (
+    "JARVIS_HOME", "CONFIG_DIR", "SETTINGS_FILE", "PROVIDER_ROUTER_FILE",
+    "STATE_DIR", "DB_PATH", "LOG_DIR", "CACHE_DIR", "SESSIONS_DIR",
+    "TOOL_RESULTS_DIR", "PASTE_STORE_DIR", "AUTH_DIR", "AUTH_PROFILES_DIR",
+    "WORKSPACES_DIR",
+)
+
+
 def _isolér_setup(monkeypatch):
     """Kør ec._setup med gendannede process-globale stier bagefter."""
     import os
 
-    from core.runtime import db_core
+    from core.runtime import config as cfg, db_core
 
     monkeypatch.setenv("HOME", os.environ.get("HOME", ""))
     monkeypatch.setattr(db_core, "DB_PATH", db_core.DB_PATH)
+    for navn in _CFG_STIER:
+        if hasattr(cfg, navn):
+            monkeypatch.setattr(cfg, navn, getattr(cfg, navn))
     import scripts.eval_resolver_calibration as ec
 
     ec._setup()

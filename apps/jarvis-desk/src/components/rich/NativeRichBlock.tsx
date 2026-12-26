@@ -539,6 +539,11 @@ function FladeNode({ spec, shared, owner = -1 }: { spec: NativeSpec; shared?: Re
   // brugeren har sluppet håndtaget, og kort nok til at det føles gemt.
   const gemTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const gemSeneste = useRef<Record<string, number | string | boolean>>({})
+  // Ændring mens historikken stadig hentes: kø den i stedet for at droppe
+  // den tavst. Flushes kun hvis hentningen lykkes; ved fejl forbliver den
+  // markeret som ikke gemt (utilgaengelig) og sendes aldrig.
+  const gemVenter = useRef<Record<string, number | string | boolean> | null>(null)
+  const gemStateRef = useRef<((naeste: Record<string, number | string | boolean>, tvunget?: boolean) => void) | null>(null)
   // Fladens bind-navne — grundlaget for både hentning og gem. `null` betyder
   // «denne fladetype har ingen lokal state», og så rører vi hverken netværk
   // eller historik.
@@ -555,10 +560,11 @@ function FladeNode({ spec, shared, owner = -1 }: { spec: NativeSpec; shared?: Re
   useEffect(() => {
     if (!apiConfig || !revisionsBinds || revisionHentet) return
     let afbrudt = false
+    let hentningFejlede = false
     void (async () => {
       const fundet = await hentFladeRevision(apiConfig, spec.type, revisionsBinds, {
         identitet: { sessionId: pSes, beskedId: pBes, instans: pIns },
-        onUtilgaengelig: () => { if (!afbrudt) setRevisionUtilgaengelig(true) },
+        onUtilgaengelig: () => { hentningFejlede = true; if (!afbrudt) setRevisionUtilgaengelig(true) },
       })
       if (afbrudt) return
       if (fundet) {
@@ -577,18 +583,25 @@ function FladeNode({ spec, shared, owner = -1 }: { spec: NativeSpec; shared?: Re
         setGemtRevision(fundet.revision)
       }
       setRevisionHentet(true)
+      if (!hentningFejlede && gemVenter.current) {
+        const ventende = gemVenter.current
+        gemVenter.current = null
+        setRevisionUtilgaengelig(false)
+        gemStateRef.current?.(ventende, true)
+      }
     })()
     return () => { afbrudt = true }
   }, [apiConfig, revisionsBinds, revisionHentet, spec.type, pSes, pBes, pIns])
   // Gem brugerens ændring. Kaldes fra håndtagets onChange, så fladen gemmer
   // sig selv uden et modelkald — det er hele pointen i G5.
-  const gemState = (naeste: Record<string, number | string | boolean>) => {
+  const gemState = (naeste: Record<string, number | string | boolean>, tvunget = false) => {
     if (!apiConfig || !revisionsBinds) return
-    if (!revisionHentet) {
+    if (!revisionHentet && !tvunget) {
+      gemVenter.current = naeste
       setRevisionUtilgaengelig(true)
       return
     }
-    if (revisionUtilgaengelig) return
+    if (revisionUtilgaengelig && !tvunget) return
     // GPT's review 8/12-2026: POST sendte kun de ÆNDREDE nøgler mens GET læste
     // alle. En revision der kun bærer den flyttede slider er en halv flade ved
     // hentning. Vi sender derfor et fuldt øjebliksbillede af alle bind.
@@ -618,6 +631,7 @@ function FladeNode({ spec, shared, owner = -1 }: { spec: NativeSpec; shared?: Re
       })()
     }, 600)
   }
+  gemStateRef.current = gemState
   // Ryd timeren ved unmount: ellers kan et gem fyre efter fladen er væk, og
   // en sen tilbagevenden ville skrive en revision ingen har set.
   useEffect(() => () => {

@@ -73,8 +73,9 @@ def test_private_carry_and_affect_events_are_scoped_in_both_directions(owners):
         affect = "\n".join(_as(current, lambda: compute_affect_substrate(window_min=60, max_events=10)))
         assert current.marker in carry
         assert other.marker not in carry
-        # One raw event and one decrypted message row reach the substrate.
-        assert affect.count(current.marker) == 2
+        # Persisted chat events contain metadata only; the authorized message
+        # row supplies the text once, after owner and workspace checks.
+        assert affect.count(current.marker) == 1
         assert other.marker not in affect
 
 

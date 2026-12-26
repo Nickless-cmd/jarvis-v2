@@ -49,6 +49,26 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def invalidate_owner_caches(user_id: str) -> dict[str, Any]:
+    """Invalidér ejerens synlige prompt-cacher efter en sletning eller restore.
+
+    Kaldes også når et lag kun lykkedes DELVIST: er noget ændret, kan en varm cache stadig bære det slettede.
+    Fejler bumpet, står epoken uændret — men en ulæselig epoke slår cache-genbrug FRA
+    (``owner_prompt_cache_epoch`` → None), så en gammel nøgle kan ikke genbruges.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return {"cache_invalidated": False,
+                "cache_invalidation_error": "ingen ejer-id: owner-scope har ingen epoch-noegle"}
+    try:
+        from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+        invalidate_owner_prompt_caches(uid)
+        return {"cache_invalidated": True}
+    except Exception as exc:  # invalidering fejlede: epoken er uaendret, men ulaeselig epoke = intet cache-genbrug
+        return {"cache_invalidated": False,
+                "cache_invalidation_error": f"{type(exc).__name__}: {exc}"}
+
+
 # ── Tælling ──────────────────────────────────────────────────────────────────
 
 def _count_sessions(user_id: str) -> int:
@@ -401,7 +421,16 @@ def delete_layer(user_id: str, layer: str) -> dict[str, Any]:
         raise ValueError(f"ukendt lag: {layer!r}")
     from core.services import deletion_undo
     deletion_undo.assert_deletions_allowed()     # flaget kan stoppe sletning; det genskaber aldrig noget
-    return fn(user_id)
+    try:
+        out = fn(user_id)
+    except deletion_undo.DeletionPaused:
+        raise                                    # intet skridt taget: ingen cache at invaldiere
+    except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
+        invalidate_owner_caches(user_id)
+        raise
+    if isinstance(out, dict):
+        out.update(invalidate_owner_caches(user_id))
+    return out
 
 
 def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
@@ -437,6 +466,7 @@ def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
             out["undo_archive_purged"] = 0
             results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
                             "error": f"{type(exc).__name__}: {exc}"})
+    out.update(invalidate_owner_caches(uid))     # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
     return out
 
 

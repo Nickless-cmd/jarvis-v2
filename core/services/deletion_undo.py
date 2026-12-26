@@ -172,7 +172,19 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
     """Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data).
 
     Udløbne kopier fjernes i stedet for at blive genskabt. Endeligt slettede brugere har intet arkiv.
-    Flaget ``account_deletion_paused`` læses IKKE her."""
+    Flaget ``account_deletion_paused`` læses IKKE her. Invaliderer ejerens prompt-cacher efter forsøget —
+    også ved delvise fejl: er noget genskabt, må en gammel cache ikke overleve."""
+    from core.services.account_data_controls import invalidate_owner_caches
+    try:
+        out = _restore_user_rows(user_id, now=now)
+    except Exception:  # ukendt udfald: raekker/filer kan vaere genskabt undervejs → invalider foer fejlen gives videre
+        invalidate_owner_caches(user_id)
+        raise
+    out.update(invalidate_owner_caches(user_id))
+    return out
+
+
+def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str, Any]:
     from core.runtime.db import connect
     key = encryption_key(user_id)   # FØR transaktionen: get_user_key læser DB
     restored: dict[str, int] = {}

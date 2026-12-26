@@ -590,3 +590,73 @@ def test_pause_flag_stops_erase_user_hard_before_any_step(world, monkeypatch):
     assert res["status"] == "error" and res["error"] == "deletion_paused"
     assert physical(world.a) == before                        # intet slettet mens pauset
     assert physical(world.a)["chat_messages"] == 1
+
+
+# ── cache-invalidering (ejerens epoch) ved sletning, delvis fejl og restore ──
+
+def _epoch(uid: str):
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+    return owner_prompt_cache_epoch(uid)
+
+
+def test_delete_layer_bumps_only_the_deleted_owners_cache_epoch(world):
+    from core.services import account_data_controls as adc
+    before_a, before_b = _epoch(world.a["uid"]), _epoch(world.b["uid"])
+    res = adc.delete_layer(world.a["uid"], "brain")
+    assert res["cache_invalidated"] is True
+    assert _epoch(world.a["uid"]) not in (None, before_a)
+    assert _epoch(world.b["uid"]) == before_b                # kontrol-ejerens cache er urørt
+
+
+def test_delete_all_bumps_epoch_even_when_one_layer_fails(world, monkeypatch):
+    from core.services import account_data_controls as adc
+    monkeypatch.setitem(adc._DELETERS, "brain", lambda uid: (_ for _ in ()).throw(RuntimeError("synthetic")))
+    before = _epoch(world.a["uid"])
+    res = adc.delete_all(world.a["uid"])
+    assert any(r.get("failed") for r in res["results"])
+    assert res["cache_invalidated"] is True
+    assert _epoch(world.a["uid"]) not in (None, before)
+
+
+def test_restore_user_bumps_epoch_after_undo(world):
+    from core.services import account_data_controls as adc
+    from core.services.deletion_undo import restore_user
+    adc.delete_all(world.a["uid"])
+    after_delete = _epoch(world.a["uid"])
+    res = restore_user(world.a["uid"])
+    assert res["cache_invalidated"] is True
+    assert _epoch(world.a["uid"]) not in (None, after_delete)
+
+
+def test_pause_flag_does_not_invalidate_caches(world, monkeypatch):
+    from core.services import account_data_controls as adc
+    from core.services.deletion_undo import DeletionPaused
+    before = _epoch(world.a["uid"])
+    monkeypatch.setenv("JARVIS_ACCOUNT_DELETION_PAUSED", "1")
+    with pytest.raises(DeletionPaused):
+        adc.delete_layer(world.a["uid"], "brain")
+    with pytest.raises(DeletionPaused):
+        adc.delete_all(world.a["uid"])
+    assert _epoch(world.a["uid"]) == before                  # intet skridt taget → epoken urørt
+    monkeypatch.delenv("JARVIS_ACCOUNT_DELETION_PAUSED")
+
+
+def test_erase_user_invalidates_caches_after_partial_cleanup(world, monkeypatch):
+    from core.services import data_erasure
+    from core.services import derived_data_erasure as dde
+    before = _epoch(world.a["uid"])
+    monkeypatch.setattr(dde, "erase_session_derived", lambda conn, uid, sids: (_ for _ in ()).throw(RuntimeError("synthetic")))
+    res = data_erasure.erase_user(world.a["uid"], mode="hard")
+    assert res["error"] == "cleanup_incomplete"
+    assert res["cache_invalidated"] is True
+    assert _epoch(world.a["uid"]) not in (None, before)
+
+
+def test_erase_user_paused_leaves_cache_epoch_untouched(world, monkeypatch):
+    from core.services import data_erasure
+    before = _epoch(world.a["uid"])
+    monkeypatch.setenv("JARVIS_ACCOUNT_DELETION_PAUSED", "1")
+    res = data_erasure.erase_user(world.a["uid"], mode="hard")
+    assert res["error"] == "deletion_paused"
+    assert "cache_invalidated" not in res
+    assert _epoch(world.a["uid"]) == before

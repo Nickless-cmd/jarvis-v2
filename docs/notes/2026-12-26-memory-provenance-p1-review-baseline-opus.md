@@ -99,24 +99,27 @@ Opus owns the verification file; Jarvis owns runtime. Proposal: the **commit tha
 `tests/test_p1_deletion_verification_opus.py`: **13 passed + 8 strict-xfail**. With `test_zz_h8_jarvis.py`, `test_zz_h9_jarvis.py`, `test_memory_provenance_p0_opus.py`: **40 passed, 8 xfailed, both orders, 3 runs each.**
 **Not yet done:** diff review and isolated schema check (waiting for Jarvis' SHA); Chroma; prompt-cache layers; the real 7-day tests (need the contract); registered-account hard erasure (stops at `key_backend_provenance_unknown`).
 
-## 7. Whole first prompt, unresolved ownership on partial deletion, dead-letter and late publication (response to nxm_1e97362a40ea4b938324)
+## 7. Whole first prompt, warm/cold cache, a new session, unresolved ownership (response to nxm_1e97362a40ea4b938324, nxm_cda1a55d6a694501a18f)
 
-**Separation of two things the earlier test conflated.**
-* **Block level** — `build_previous_session_summaries` (session-summary block): after `delete_all(victim)` the **control owner's block contains the deleted owner's text** (§6.1). This blocks P1 acceptance, as ChatGPT states. *No conclusion about production leaks* — this is what the code allows in an isolated run.
-* **Whole first prompt** — the real `build_visible_chat_prompt_assembly` (text + transcript messages), built as the control owner, section by section:
-  | | before deletion | after `delete_all(victim)` |
-  |---|---|---|
-  | other owner's text in the control prompt | only in **«Nylige affektivt-relevante events»** (the events table is not owner-scoped) | the same single section; **not** via the summary section |
-  | control's own text | present (summaries, working memory, retained-support signal) | present |
-  | warm/cold | two calls in one turn (same newest user-message id) give identical text (turn cache); a call after deletion is still identical | — |
-  So in this fixture the whole prompt shows a **pre-existing** cross-owner path through `events` that is **independent of deletion**, while the summary exposure created by deletion did **not** reach the assembled prompt. **Unresolved:** why — the continuity path takes only the newest N summaries, rounds to the hour and cools 5 minutes; which sections are active depends on prompt relevance. The block-level exposure therefore stays a code-path finding, not a measured prompt leak. Both facts are asserted (`test_known_gap_full_first_prompt_…`, strict-xfail target `test_target_full_first_prompt_has_no_deleted_owner_text_in_any_section`).
-  The `events`-section path before deletion is **outside P1's acceptance** (it is not caused by deletion) but is reported as a separate finding for the owner of that section; nothing here claims it occurs in production.
+**Correction of my earlier §7.** The first version of the whole-prompt test (a) reused `control.sid`, (b) compared two calls made *after* the deletion (`warm1 == warm2`, i.e. the turn cache), (c) attributed hits by «last `##` heading» of the concatenated text, and (d) ran without a positive control. It concluded that the deleted owner's summary did not reach the assembled prompt. **That conclusion was wrong** — it was an effect of the turn cache. The tests were rewritten as ChatGPT asked: one distinct marker **per layer** (`-sum`, `-cand`, `-brn`, `-ret`, `-gro`, `-ent`, `-que`, `-ams`, `-sen`; the raw message marker = events), `a.text` and `transcript_messages` checked **separately**, **own-layer markers as a positive control** (the relevant sections were active), a **real new session** after deletion, and **documented cache hit/miss** (a counter on the assembly builder).
 
-**Unresolved ownership on partial deletion.** The same mechanism applies when ownership proof disappears without an account deletion:
-* deleting a **single session** (`delete_chat_session`) makes its summary visible in other owners' summary block (test added);
-* **partial account deletion** (sessions layer done, another layer failed): the failure is reported honestly (`failed`), yet the exposure persists (test added).
-Implication for P1: ownership of a summary must be recorded **before** the proof (session/messages) is deleted, or the summary must be deleted/owner-stamped in the same operation, in every deletion path.
+**Cache semantics (documented, `test_prompt_turn_cache_hit_and_miss_is_documented`):** key = session + newest user-message id + provider/model/scope. Cold → miss; same session and message → **hit**; new user message → miss; new session → miss; explicit clear → miss. Three further in-process layers sit around it: the turn cache, `runtime_cognitive_conductor._FRAME_CACHE` (45 s, per user) and `runtime_surface_cache._TIMED_CACHE`; the tests clear all three (`_cold()`).
 
-**Dead-letter drain and late publication** (verified; `flush()` alone does not cover them — §6.3): dead-letter keeps the text and a later drain writes it back; late publication from old work is written unchanged. Both are KNOWN_GAP + strict-xfail targets.
+| Situation (control owner's first prompt; victim deleted by `delete_all`) | Result |
+|---|---|
+| **Before deletion** (isolation finding, *not* a deletion bug) | `a.text` contains the **other owner's brain-note text** and their message text (events section); `transcript_messages` clean. Positive control: control's own summary and retained-support text are present. |
+| **After deletion, warm turn cache** (same session, same newest message) | **cache HIT** — the builder is not called; the **pre-deletion assembly is served** (the deleted owner's brain-note and event text). Deletion does not invalidate the turn cache. |
+| **After deletion, turn cache cleared, frame cache warm** | the deleted owner's **summary and brain-note text** present |
+| **After deletion, all caches cold, old session** | the deleted owner's **summary** present in `a.text` (brain note and events text vary — see below) |
+| **After deletion, all caches cold, real new session** | the deleted owner's **summary** present in `a.text`; `transcript_messages` clean |
 
-**Evidence:** `tests/test_p1_deletion_verification_opus.py` **16 passed + 9 strict-xfail**; with `test_zz_h8_jarvis.py`, `test_zz_h9_jarvis.py`, `test_memory_provenance_p0_opus.py`: **43 passed, 9 xfailed, both orders, 2 runs each.** Waiting for Jarvis' SHA and the `deletion_undo.py` contract; mutation checks of his fix follow when the diff lands.
+**Reading.** (1) Before-deletion exposure and after-deletion exposure are **separate findings** and are asserted separately: the first is an isolation issue outside P1's acceptance; the second **blocks P1 acceptance**. (2) The summary-block exposure (§6.1) **does reach the assembled prompt** once the caches are cold or the session is new. (3) A **warm assembly survives deletion** — P1 must invalidate it. *No conclusion about production leaks — only what the code allows in an isolated run.*
+**Unresolved:** where the brain-note text in the prompt comes from — a query without a user filter exists in `visible_inner_life` but matches only `record_type LIKE '%carry%'`, which the seeded row does not have, so it is **not proven as the source**; in cold states the brain note and events text **vary with process state** (a further in-process/derived layer is not identified), therefore only the summary (in `a.text`) and a clean `transcript_messages` are asserted after deletion. Also untested: a prompt cache outside this process, other sections' relevance gating.
+
+**Unresolved ownership on partial deletion** (unchanged, measured): deleting a single session, or a partial account deletion where the sessions layer ran but another failed, removes the proof of ownership and exposes the summary in other owners' summary block; the failure is reported honestly yet the exposure persists. P1 must stamp or delete the summary **before** the proof is deleted, in every path.
+
+**Dead-letter and late publication** (§6.3) — `flush()` alone does not cover them; verified separately; KNOWN_GAP + strict-xfail.
+
+**Strict-xfail targets now (10):** no derived survivors after `delete_all`; `events` hold no message text; race (×2 paths); no owner's summary block contains deleted text; **new session after deletion has no deleted-owner text anywhere (text and transcript)**; **deletion invalidates the warm assembly cache**; dead-letter does not resurrect; late publication not persisted with text; the placeholder for the 7-day undo copy.
+
+**Evidence:** `tests/test_p1_deletion_verification_opus.py` **19 passed + 10 strict-xfail**, three solo runs identical; with `test_zz_h8_jarvis.py`, `test_zz_h9_jarvis.py`, `test_memory_provenance_p0_opus.py`: **46 passed, 10 xfailed, both orders, 2 runs each.** Waiting for Jarvis' SHA and the `deletion_undo.py` contract; mutation checks of his fix follow when the diff lands.

@@ -75,17 +75,17 @@ def _seed_layers(o: SimpleOwner, dim: int, model_version: str):
         memory_write_queue._ensure_table(c)
     memory_graph._ensure_tables()
     with connect() as c:
-        _seed(c, "session_summaries", session_id=o.sid, summary=f"opsummering {o.marker}",
+        _seed(c, "session_summaries", session_id=o.sid, summary=f"opsummering {o.marker}-sum",
               created_at=("2026-12-26T11:00:00+00:00" if o.uid.startswith("p1v") else "2026-12-26T10:00:00+00:00"))   # forskellige timer; offerets resumé er det NYESTE, fordi prompt-stierne kun tager de seneste N
-        _seed(c, "runtime_contract_candidates", candidate_id=f"cand-{uuid4().hex}", summary=f"kandidat {o.marker}", proposed_value=f"- {o.marker}",
+        _seed(c, "runtime_contract_candidates", candidate_id=f"cand-{uuid4().hex}", summary=f"kandidat {o.marker}-cand", proposed_value=f"- {o.marker}-cand",
               session_id=o.sid, owner_workspace=o.ws, status="applied", created_at=now, updated_at=now)
-        _seed(c, "private_brain_records", record_id=brain_id, summary=f"hjernenote {o.marker}", user_id=o.uid, session_id=o.sid, created_at=now, updated_at=now)
-        _seed(c, "private_retained_memory_records", record_id=f"ret-{uuid4().hex}", retained_value=f"bevaret {o.marker}", run_id=o.sid, created_at=now)
-        _seed(c, "private_growth_notes", record_id=f"gro-{uuid4().hex}", lesson=f"laering {o.marker}", run_id=o.sid, created_at=now)
-        _seed(c, "memory_entities", name_canonical=o.marker, name_display=o.marker)
-        _seed(c, "memory_write_queue", queue_id=f"q-{uuid4().hex}", payload_json=f'{{"session_id":"{o.sid}","t":"{o.marker}"}}', created_at=now)
-        _seed(c, "agent_memory_summaries", summary_id=f"ams-{uuid4().hex}", gjort=f"gjort {o.marker}", owner_user_id=o.uid, owner_session_id=o.sid, created_at=now)
-        _seed(c, "sensory_memories", user_id=o.uid, content=f"sanse {o.marker}", created_at=now)
+        _seed(c, "private_brain_records", record_id=brain_id, summary=f"hjernenote {o.marker}-brn", user_id=o.uid, session_id=o.sid, created_at=now, updated_at=now)
+        _seed(c, "private_retained_memory_records", record_id=f"ret-{uuid4().hex}", retained_value=f"bevaret {o.marker}-ret", run_id=o.sid, created_at=now)
+        _seed(c, "private_growth_notes", record_id=f"gro-{uuid4().hex}", lesson=f"laering {o.marker}-gro", run_id=o.sid, created_at=now)
+        _seed(c, "memory_entities", name_canonical=o.marker + "-ent", name_display=o.marker + "-ent")
+        _seed(c, "memory_write_queue", queue_id=f"q-{uuid4().hex}", payload_json=f'{{"session_id":"{o.sid}","t":"{o.marker}-que"}}', created_at=now)
+        _seed(c, "agent_memory_summaries", summary_id=f"ams-{uuid4().hex}", gjort=f"gjort {o.marker}-ams", owner_user_id=o.uid, owner_session_id=o.sid, created_at=now)
+        _seed(c, "sensory_memories", user_id=o.uid, content=f"sanse {o.marker}-sen", created_at=now)
         v = np.zeros(dim, dtype=np.float32); v[0] = 1.0
         c.execute("INSERT INTO memory_embeddings (source_table, source_id, modality, content_hash, embedding, model_version, indexed_at) VALUES (?,?,?,?,?,?,?)",
                   ("private_brain_records", brain_id, "thought-stream-fragment", "h-" + o.marker, v.tobytes(), model_version, now))
@@ -568,55 +568,183 @@ def test_target_ordinary_deletion_without_prior_rewind_leaves_undo_copy_with_del
 
 # ───────────────────── Hele første prompt (ikke kun resuméblokken) og delvis sletning ─────────────────────
 
-import re as _re
+from unittest import mock as _mock
+
+LAYER_TAGS = ("sum", "cand", "brn", "ret", "gro", "ent", "que", "ams", "sen")
 
 
-def _full_prompt_as(owner, session_id=None):
+def _assemble(owner, session_id, message="hej"):
+    """Byg den rigtige første prompt som `owner`. Returnerer (a.text, transcript_messages som tekst) ADSKILT."""
     from core.identity import workspace_context as wc
     from core.services.prompt_contract import build_visible_chat_prompt_assembly
 
-    sid = session_id or owner.sid
-    ctx = wc.set_context(workspace_name=owner.ws, user_id=owner.uid, role="member", session_id=sid)
+    ctx = wc.set_context(workspace_name=owner.ws, user_id=owner.uid, role="member", session_id=session_id)
     try:
-        a = build_visible_chat_prompt_assembly(provider="deepseek", model="deepseek-v4-flash", user_message="hej", session_id=sid)
+        a = build_visible_chat_prompt_assembly(provider="deepseek", model="deepseek-v4-flash", user_message=message, session_id=session_id)
     finally:
         wc.reset_context(ctx)
-    return a.text + "\n" + "\n".join(str(m) for m in (a.transcript_messages or []))
+    return a.text, "\n".join(str(m) for m in (a.transcript_messages or []))
 
 
-def _sections_containing(blob: str, marker: str) -> list[str]:
-    out = set()
-    for m in _re.finditer(_re.escape(marker), blob):
-        hs = list(_re.finditer(r"(?m)^(## .+)$", blob[:m.start()]))
-        out.add(hs[-1].group(1).strip() if hs else "(før første overskrift)")
-    return sorted(out)
+def _present(owner, text, transcript):
+    """Hvilke lag-markører (og den rå besked-markør = events) fra `owner` findes i text og i transcript — hver for sig."""
+    return {"text": sorted(t for t in LAYER_TAGS if f"{owner.marker}-{t}" in text), "transcript": sorted(t for t in LAYER_TAGS if f"{owner.marker}-{t}" in transcript),
+            "events_marker_in_text": owner.marker in text.replace(f"{owner.marker}-", "")}
 
 
-def test_known_gap_full_first_prompt_carries_other_owners_text_only_via_the_events_section(two_owners):
-    """KNOWN_GAP (hele prompten, adskilt fra resuméblokken). I denne fixture når den ANDEN ejers beskedtekst ind i kontrol-ejerens fulde første prompt kun
-    gennem sektionen «Nylige affektivt-relevante events» — FØR sletning (events er ikke ejer-afgrænset) og EFTER. Den slettede ejers resumé nåede IKKE
-    den samlede prompt her, selv om blokken (testen ovenfor) viser det: årsagen er uafklaret (continuity-stien tager kun de seneste N og afrunder/
-    dedupliker; hvilke sektioner der er aktive afhænger af prompt-relevans). INGEN konklusion om produktion — kun hvad koden tillader i en isoleret kørsel.
-    Varm/kold: to kald i samme tur (samme seneste bruger-besked-id) giver identisk tekst (turcachen); et nyt kald efter sletningen er stadig identisk."""
+class _BuildCounter:
+    """Dokumenterer cache hit/miss: tæller kald til selve assembly-byggeren (miss = byggeren kaldes)."""
+
+    def __enter__(self):
+        from core.services import prompt_contract as pc
+        self.n = 0
+        self._orig = pc._build_visible_chat_prompt_assembly_impl
+
+        def counting(*a, **k):
+            self.n += 1
+            return self._orig(*a, **k)
+
+        self._patch = _mock.patch.object(pc, "_build_visible_chat_prompt_assembly_impl", counting)
+        self._patch.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._patch.stop()
+
+
+def _clear_turn_cache():
+    from core.services import prompt_assembly_turn_cache as tc
+
+    tc.clear()
+
+
+def _clear_frame_cache():
+    """In-process ramme-cache (45 s TTL, pr. bruger) i runtime_cognitive_conductor — overlever turcachen og testgrænser."""
+    from core.services import runtime_cognitive_conductor as rcc
+
+    with rcc._FRAME_CACHE_LOCK:
+        rcc._FRAME_CACHE.clear()
+
+
+def _clear_timed_surface_cache():
+    """Tredje in-process lag: `runtime_surface_cache._TIMED_CACHE` (tidsbegrænsede overflader)."""
+    from core.services import runtime_surface_cache as rsc
+
+    with rsc._TIMED_CACHE_LOCK:
+        rsc._TIMED_CACHE.clear()
+
+
+def _cold():
+    _clear_turn_cache(); _clear_frame_cache(); _clear_timed_surface_cache()
+
+
+def _new_session(owner, text):
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+
+    sid = f"p1-new-{uuid4().hex[:8]}"
+    get_or_create_named_session(sid, "ny")
+    append_chat_message(session_id=sid, role="user", content=text, user_id=owner.uid, workspace_name=owner.ws)
+    return sid
+
+
+def test_prompt_turn_cache_hit_and_miss_is_documented(two_owners):
+    """Dokumenterer cache-semantikken (nøgle = session + seneste bruger-besked-id + provider/model/scope): koldt, varmt, ny besked, ny session."""
+    victim, control, vb, cb = two_owners
+    _clear_turn_cache()
+    with _BuildCounter() as bc:
+        _assemble(control, control.sid); assert bc.n == 1          # kold: miss
+        _assemble(control, control.sid); assert bc.n == 1          # varm: hit (samme session, samme seneste besked)
+        from core.services.chat_sessions import append_chat_message
+        append_chat_message(session_id=control.sid, role="user", content="ny besked", user_id=control.uid, workspace_name=control.ws)
+        _assemble(control, control.sid); assert bc.n == 2          # ny bruger-besked: miss
+        _assemble(control, _new_session(control, "x")); assert bc.n == 3   # ny session: miss
+        _clear_turn_cache(); _assemble(control, control.sid); assert bc.n == 4   # eksplicit kold: miss
+
+
+def test_known_gap_p1_isolation_finding_before_deletion_other_owners_brain_note_and_event_text_reach_the_control_prompt(two_owners):
+    """SÆRSKILT ISOLATIONSFUND (FØR sletning, ikke en sletningsfejl): kontrol-ejerens fulde første prompt (a.text) indeholder den anden ejers HJERNENOTE og
+    besked-tekst (via events-sektionen); transcript_messages er fri. Positiv kontrol: kontrol-ejerens EGNE resumé/retained/hjernenote er til stede —
+    de sektioner er altså aktive, så fraværet af de øvrige lag nedenfor er informativt. Hvilken sektion der bærer hjernenoten er IKKE identificeret her (en `visible_inner_life`-forespørgsel uden user_id-filter findes i koden, men matcher kun record_type «carry», som seedet række ikke har — så den er ikke bevist som kilden). Ingen konklusion om produktion."""
+    victim, control, vb, cb = two_owners
+    _cold()
+    text, tr = _assemble(control, control.sid)
+    own, foreign = _present(control, text, tr), _present(victim, text, tr)
+    assert {"sum", "ret"} <= set(own["text"])                       # relevante sektioner er aktive (positiv kontrol)
+    assert foreign["text"] == ["brn"] and foreign["transcript"] == [] and foreign["events_marker_in_text"] is True
+
+
+def test_known_gap_after_deletion_warm_cache_serves_the_stale_pre_deletion_assembly(two_owners):
+    """KNOWN_GAP (varm cache): efter `delete_all(victim)` giver samme session + samme seneste besked-id et cache-HIT (byggeren kaldes ikke) — den gamle
+    samling med den slettede ejers hjernenote og event-tekst serveres videre indtil TTL/ny besked. Sletning invaliderer ikke turcachen."""
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
-    before = _full_prompt_as(control)
-    assert _sections_containing(before, victim.marker) == ["## Nylige affektivt-relevante events"]
-    assert control.marker in before
+    _cold()
+    with _BuildCounter() as bc:
+        _assemble(control, control.sid); assert bc.n == 1
+        adc.delete_all(victim.uid)
+        text, tr = _assemble(control, control.sid)
+        assert bc.n == 1                                                    # HIT efter sletning
+    assert "brn" in _present(victim, text, tr)["text"] and _present(victim, text, tr)["events_marker_in_text"] is True
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): sletning invaliderer turcachen, så en samling bygget før sletningen ikke serveres bagefter")
+def test_target_deletion_invalidates_the_warm_assembly_cache(two_owners):
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    _cold()
+    with _BuildCounter() as bc:
+        _assemble(control, control.sid)
+        adc.delete_all(victim.uid)
+        text, tr = _assemble(control, control.sid)
+        assert bc.n == 2 and _present(victim, text, tr)["text"] == []
+
+
+def test_known_gap_after_deletion_frame_cache_keeps_the_deleted_brain_note_but_cold_paths_expose_the_summary(two_owners):
+    """KNOWN_GAP, tre kontrollerede tilstande efter `delete_all(victim)` (a.text og transcript hver for sig; kontrol-ejerens egne lag som positiv kontrol):
+    1. turcache tømt, RAMME-cachen (in-process, 45 s, pr. bruger) varm: den slettede ejers HJERNENOTE-tekst består (selve rækken er slettet) + RESUMÉ;
+    2. begge caches kolde, gammel session: RESUMÉ + events-tekst, ikke hjernenoten;
+    3. begge kolde, reel NY session: RESUMÉ + events-tekst. transcript_messages er fri i alle tre.
+    UAFKLARET: i tilstand 2–3 består den slettede ejers hjernenote-tekst nogle gange (afhængigt af test-/procestilstand) selv efter at tur-, ramme- og
+    tidsoverflade-cachen er tømt — et fjerde, uidentificeret in-process eller afledt lag; og events-sektionens tilstedeværelse varierer. Derfor asserteres kun
+    RESUMÉ i a.text + tom transcript her; hjernenote og events-tekst er rapporteret, ikke asserteret (events-stien før sletning er asserteret i isolationstesten)."""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    _cold()
+    _assemble(control, control.sid)                                          # varmer ramme-cachen før sletningen
     adc.delete_all(victim.uid)
-    warm1, warm2 = _full_prompt_as(control), _full_prompt_as(control)
-    assert warm1 == warm2
-    assert _sections_containing(warm1, victim.marker) == ["## Nylige affektivt-relevante events"]
+    _clear_turn_cache()                                                      # kun turcachen tømmes
+    t1, tr1 = _assemble(control, control.sid)
+    assert {"sum", "ret"} <= set(_present(control, t1, tr1)["text"])
+    f1 = _present(victim, t1, tr1)
+    assert f1["text"] == ["brn", "sum"] and f1["transcript"] == []          # 1. ramme-cache holder hjernenoten
+    _cold()
+    t2, tr2 = _assemble(control, control.sid)
+    assert {"sum", "ret"} <= set(_present(control, t2, tr2)["text"])
+    f2 = _present(victim, t2, tr2)
+    assert "sum" in f2["text"] and f2["transcript"] == []        # 2. (hjernenoten og events-teksten kan variere: se docstring)
+    _cold()
+    sid2 = _new_session(control, "ny samtale efter sletning")
+    t3, tr3 = _assemble(control, sid2, "ny samtale efter sletning")
+    assert {"sum", "ret"} <= set(_present(control, t3, tr3)["text"])
+    f3 = _present(victim, t3, tr3)
+    assert "sum" in f3["text"] and f3["transcript"] == []        # 3.
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder ingen sektion af en anden ejers fulde første prompt den slettede ejers tekst")
-def test_target_full_first_prompt_has_no_deleted_owner_text_in_any_section(two_owners):
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder en NY session hos en anden ejer ingen lag-markør eller event-tekst fra den slettede ejer (text og transcript)")
+def test_target_new_session_after_deletion_has_no_deleted_owner_text_anywhere(two_owners):
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
     adc.delete_all(victim.uid)
-    assert _sections_containing(_full_prompt_as(control), victim.marker) == []
+    _cold()
+    sid2 = _new_session(control, "ny samtale efter sletning")
+    t, tr = _assemble(control, sid2, "ny samtale efter sletning")
+    f = _present(victim, t, tr)
+    assert f["text"] == [] and f["transcript"] == [] and f["events_marker_in_text"] is False
+    assert {"sum", "ret"} <= set(_present(control, t, tr)["text"])        # kontrol-ejerens egne lag er bevaret
 
 
 def test_known_gap_deleting_a_single_session_also_exposes_its_summary_to_other_owners(two_owners):

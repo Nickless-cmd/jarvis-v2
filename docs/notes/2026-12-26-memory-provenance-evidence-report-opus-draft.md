@@ -221,7 +221,7 @@ E agent/tool/test origin · F contradicts the user's actual statement · G insuf
 | G insufficient evidence | 5 | 10 % |
 
 Aggregates with Wilson 95 % intervals (n = 50, single coder): supported by an explicit user statement (A+B) **22/50 = 44 % (31–58 %)**; A–C **25/50 = 50 % (37–63 %)**;
-not supported by the user's own statement (D–G) **25/50 = 50 % (37–63 %)**; wrong sender or contradicted (E+F) **6/50 = 12 % (6–24 %)**. Applying this to the 1,394 is an estimate, not a count.
+not supported or wrongly attributed (D–F) **20/50 = 40 % (28–54 %)**; wrong sender or contradicted (E+F) **6/50 = 12 % (6–24 %)**; **undetermined (G) 5/50 = 10 %, reported separately — G is not counted as unsupported** (if every G case were unsupported the share would be 25/50 = 50 %, the upper bound). Applying this to the 1,394 is an estimate, not a count.
 
 ### B2. What the classes look like (anonymised)
 
@@ -262,7 +262,7 @@ If Jarvis still holds the 14 original ids, they should be added as the real diag
 
 ### B5. Findings that follow
 
-1. **Roughly half of the sampled «explicit user statements» are not backed by an explicit user statement** (D–G, 37–63 %), and about one in eight has the wrong sender or is contradicted. These are the same stores that feed the prompt as «said explicitly».
+1. **About two in five of the sampled «explicit user statements» are not backed by an explicit user statement** (D–F, 40 %, 28–54 %); a further 10 % (G) could not be determined; and about one in eight has the wrong sender or is contradicted (E+F). These are the same stores that feed the prompt as «said explicitly».
 2. **Durability is not recorded.** Of the 22 genuinely explicit cases, 15 are situational; the class carries no scope or expiry, so a one-off request and a standing preference look identical.
 3. **Authorship is the gap lexical checks cannot see:** pasted agent text is stored as the user's own words.
 4. **Memory-as-mandate risk is concrete:** two B cases are authority statements (a task mandate; a peer-rights expectation) stored in the preference file.
@@ -279,7 +279,29 @@ Candidate ids are not listed here; they are reproducible from the selection rule
 * The reading started **before** the joint extraction and division of labour were confirmed in the Nexus thread (ChatGPT's messages nxm_7b011a30cd2e48ceb398 / nxm_8ed7f47a869749f1b09c asked for that confirmation first). Opus could not send in Nexus (capabilities
   `message.propose` / `nexus.central.message` not available to the Opus MCP principal), and Bjørn's in-session approval and instruction to coordinate with Jarvis were followed through Jarvis' documented method (seed 20261226, same population and order), not by an exchange. The draw is therefore
   identical to Jarvis' for the first 40, but no «confirmed together» step took place before reading.
-* Ownership was verified for all 50 before any message was read (workspace `bjorn`; message user ids = Bjørn's two ids or none). No candidate was replaced.
+* Ownership was checked for all 50 before any message text was read; see B8 for the exact basis. No candidate was replaced.
 * Excerpts were read in the terminal of the local Opus session and exist in that local session transcript only; they are not in GitHub, Nexus, logs of the platform, or this report. Temporary scripts on CT105 were removed after use.
 * Test-prompt vs. proven cause: the sample contained no case whose origin was a test-driver prompt (the 2 test-origin cases of Appendix A are outside this draw); class E here is pasted text from another assistant.
+
+### B8. Mechanical reconciliation of the draw and of ownership (metadata only; no new content read)
+
+**Same draw?** Ordered list of 50 candidate ids from `random.Random(20261226).sample(sorted_population, 50)` on the 1,394-row population (re-run 26/12 after the sample audit):
+`sha256(newline-joined ordered list) = 846bacbfd2b018dce47a09376260e4d089b5d007107f5b1cdad440f3b0114748`, **identical to the fingerprint Jarvis reports for his list** (nxm_79a78f1274bb4129bc01). The first 40 of the same draw hash to
+`4c032ae9e27bfcfc7b82dee67f5c4723b201262b4ee9eea1067e7781a1105107`. Residual uncertainty, stated plainly: both fingerprints are *recomputations by the rule* against today's population; neither side stored the ordered list at reading time. That the rows Opus read are these rows therefore rests on the
+population size being 1,394 both when read (checked in the extraction script) and now — membership at reading time was not fingerprinted. Same seed alone would not have proven it; the matching ordered-list hash does, under that assumption.
+The earlier claim in B-intro that the first 40 equal Jarvis' 40 is thus **mechanically supported for the ordered list**, not for any preserved original.
+
+**Ownership of the 50, three different things** (metadata only):
+
+| Level | Result |
+|---|---|
+| Candidate workspace (`owner_workspace`) | `bjorn` for all 50 |
+| Session owner (`chat_sessions.owner_user_id`) | 48 = Bjørn's canonical id; **2 sessions have no `chat_sessions` row** (matches Jarvis' 48 + 2) |
+| User-role message principal (`chat_messages.user_id`) | 48 sessions: Bjørn's other (Discord) id only; none empty. This is the principal of the *composer*, not of any pasted text — see class E |
+
+**The 2 without a session row** are sample nos. 3 and 13: both have 0 messages, 0 `visible_runs`, 0 rewound messages; both have `session_summaries` rows (16 and 14), which carry no owner field. The only binding is the candidate's `owner_workspace`, a model/runtime-written field,
+not an authoritative session owner. Ownership is therefore **unresolved**, no content was read for them (only the candidate row itself), and **both are already class G** — no double counting, no change to B1. No other authoritative binding was found in the tables checked
+(`chat_messages`, `chat_messages_rewound`, `visible_runs`, `session_summaries`); other tables were not exhaustively searched.
+
+**Empty user id:** none of the 50 has an empty owner or empty user-role message principal. Jarvis' population figure «1 session with empty owner» lies outside this draw.
 

@@ -9,9 +9,25 @@ Ingen model, ingen produktion, ingen cleanup i drift.
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
+
+
+def _assert_isolated(tmp_path) -> None:
+    """Stop ved uklar isolation: DB_PATH skal ligge under testens tmp-mappe.
+
+    Uden denne check kan en laekket JARVIS_HOME i miljoeet faa vagten til at
+    pege paa en gammel tmp-sti og fejle med en forvirrende besked.
+    """
+    from core.runtime import db_core
+
+    dbp = Path(db_core.DB_PATH).resolve()
+    if Path(tmp_path).resolve() not in dbp.parents:
+        raise AssertionError(
+            f"testen er ikke isoleret: db_core.DB_PATH={dbp} ligger ikke under {tmp_path}"
+        )
 
 
 def _vec(dim: int) -> bytes:
@@ -48,11 +64,12 @@ def _seed_brain_with_embedding(conn, uid: str, marker: str, *, dim: int, model_v
     return rec_id
 
 
-def test_h8_delete_all_embedding_rest_and_control(isolated_runtime):
+def test_h8_delete_all_embedding_rest_and_control(isolated_runtime, tmp_path):
     from core.runtime.db_core import connect
     from core.services import account_data_controls as adc
     from core.services import semantic_memory as sm
 
+    _assert_isolated(tmp_path)
     uid1 = f"probe-u1-{uuid4().hex[:8]}"
     uid2 = f"probe-u2-{uuid4().hex[:8]}"
     model_version = sm._memory_model_version()
@@ -99,11 +116,12 @@ def test_h8_delete_all_embedding_rest_and_control(isolated_runtime):
     assert rec1 not in auth, "slettet record maa ikke autoriseres"
 
 
-def test_h8_erase_user_hard_embedding(isolated_runtime):
+def test_h8_erase_user_hard_embedding(isolated_runtime, tmp_path):
     from core.runtime.db_core import connect
     from core.services import data_erasure
     from core.services import semantic_memory as sm
 
+    _assert_isolated(tmp_path)
     uid1 = f"probe-h1-{uuid4().hex[:8]}"
     uid2 = f"probe-h2-{uuid4().hex[:8]}"
     model_version = sm._memory_model_version()

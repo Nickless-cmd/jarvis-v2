@@ -238,21 +238,21 @@ def erase_brain_derived(conn, uid: str) -> dict[str, int]:
         add("memory_embeddings_brain", conn.execute(
             "DELETE FROM memory_embeddings WHERE source_table='private_brain_records' AND source_id IN "
             "(SELECT record_id FROM private_brain_records WHERE user_id=:u)", p).rowcount)
-    # P1 (26/12/2026, Codex' helper 04037ca0a): retained-sletning maa kun ramme runs
-    # hvis ejerbevis er ENTYDIGT (run_owner_proof), og work_id skal vaere tomt eller
-    # den konsistente 'visible-work:<run_id>'. Work-only, ukendt og konflikt bliver
-    # som dokumenterede rester — de vises aldrig og slettes aldrig paa et gaest.
+    # P1 (26/12/2026, Codex' helper 04037ca0a): retained/growth/promotion-sletning
+    # maa kun ramme runs hvis ejerbevis er ENTYDIGT (run_owner_proof), og work_id
+    # skal vaere tomt eller den konsistente 'visible-work:<run_id>'. Producenten
+    # (write_private_terminal_layers) skriver alle tre med samme (run_id, work_id).
+    # Work-only, ukendt og konflikt bliver som dokumenterede rester — de vises
+    # aldrig og slettes aldrig paa et gaest.
     from core.services.run_owner_proof import proven_owner_runs_sql
     proven_runs = proven_owner_runs_sql(conn)
     proven_p = {"u": uid, "owner": uid}
-    if _has(conn, "private_retained_memory_records"):
-        add("private_retained_memory_records", conn.execute(
-            f"DELETE FROM private_retained_memory_records WHERE run_id IN ({proven_runs}) "
-            "AND (work_id='' OR work_id='visible-work:'||run_id)", proven_p).rowcount)
-    for table in ("private_growth_notes", "private_promotion_decisions"):
+    for table in ("private_retained_memory_records", "private_growth_notes",
+                  "private_promotion_decisions"):
         if _has(conn, table):
             add(table, conn.execute(
-                f"DELETE FROM {table} WHERE run_id IN ({runs}) OR work_id IN ({runs})", p).rowcount)
+                f"DELETE FROM {table} WHERE run_id IN ({proven_runs}) "
+                "AND (work_id='' OR work_id='visible-work:'||run_id)", proven_p).rowcount)
     if _has(conn, "agent_memory_errors") and _has(conn, "agent_memory_summaries"):
         add("agent_memory_errors", conn.execute(
             "DELETE FROM agent_memory_errors WHERE assignment_id IN "

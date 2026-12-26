@@ -154,7 +154,10 @@ def _note_ack_udfald(body, niveau: str, scope) -> None:
     """Tre ting må ikke forveksles: (1) ACK MODTAGET (HTTP-svaret), (2) observation ACCEPTERET (aktiv tur, i hukommelsen + ticketens observation) og
     (3) evidens PERSISTERET (`failure_context`, kun `persisteret_sen_evidens_*`). 204 alene beviser kun (1). Rå, ikke-hemmelig log: ingen nonce/bearer."""
     try:
-        logger.info('render-ack: udfald outcome=%s niveau=%s run=%s surface=%s rev=%s ts=%.3f',
+        # B0/ACK-log (26/12-2026, fase 0B): klient/fladetype som ukendt,
+        # indtil klienten sender identifikation — se flade_ack_stream.
+        logger.info('render-ack: udfald klient=ukendt fladetype=ukendt outcome=%s niveau=%s '
+                    'run=%s surface=%s rev=%s ts=%.3f',
                     body.outcome, niveau, scope.run, str(body.surface_id)[:24], body.revision, time.time())
     except Exception:  # noqa: BLE001 — logning maa aldrig aendre svaret
         pass

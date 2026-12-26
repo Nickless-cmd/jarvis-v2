@@ -23,6 +23,13 @@ PROTECTED_SECTION_NAMES: tuple[str, ...] = (
     "ptc toolbox",
     "code turn instruction",
     "general response preferences",
+    # 26/12-2026 (fase 0B/B0-split, Bjørn): stemme-/ADHD-sektionerne var
+    # ubeskyttede, mens "general response preferences" var beskyttet.
+    # Awareness-budgettet kunne klippe dem, og lean-transformen (runde >=2)
+    # kunne trimme dem — stemmen forsvandt midt i turen. Kun navne på
+    # listen; ingen prompttekst ændres.
+    "output style preference",
+    "personality drift signal",
     # 24/12-2026: batching-reglerne (COLLECT IN ROUNDS, PROGRAMMATIC BATCHING,
     # PARALLEL EXECUTION) bor i workflow-kontrakten. Den ligger i halen, og
     # lean-transformen på runde >=2 må ikke fjerne den.

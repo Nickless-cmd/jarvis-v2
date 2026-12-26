@@ -211,3 +211,26 @@ def test_delete_all_archive_commit_failure_preserves_data_and_prior_archive(two_
             "SELECT archive_id FROM deletion_undo_archive WHERE user_id=? ORDER BY archive_id",
             (victim.uid,))]
     assert after_ids == archive_ids
+
+
+@pytest.mark.parametrize("layer", ["identity", "all"])
+def test_existing_daily_file_read_as_missing_stops_before_loss(two_owners, monkeypatch, layer):
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, workspace_crypto
+    victim, control, *_ = two_owners
+    daily = Path(workspace_dir(victim.uid)) / "memory" / "daily" / "2026-12-26.md"
+    before = daily.read_bytes()
+    before_v, before_c = _counts(victim), _counts(control)
+    real_read = workspace_crypto.read_text_for_path
+
+    def missing_daily(path):
+        return None if Path(path) == daily else real_read(path)
+
+    monkeypatch.setattr(workspace_crypto, "read_text_for_path", missing_daily)
+    stopped = _stopped(lambda: adc.delete_all(victim.uid) if layer == "all"
+                       else adc.delete_layer(victim.uid, "identity"))
+    remaining = daily.read_bytes() if daily.exists() else None
+    assert stopped, f"{layer} treated an existing but unreadable file as empty; daily remains={remaining is not None}"
+    assert remaining == before
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c

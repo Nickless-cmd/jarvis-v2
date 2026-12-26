@@ -35,7 +35,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 UNRESOLVED_LAYERS = {
-    "memory_entities/memory_edges uden ejer-evidens": "evidence er en fri label (fx 'text'); ingen relation til bruger",
+    "memory_entities/memory_edges uden ejer-evidens": "evidence er en fri label (fx 'text'); ingen relation til bruger. "
+        "Maalt 26/12-2026: 18.558 af 18.569 kanter har en label, 0 matcher et record_id — nye kanter "
+        "baerer nu owner_user_id (sat af memory_graph ved ingest), aeldre er stadig uattribuerbare",
     "events uden ejet session_id i payload": "ingen ejerkolonne; kan ikke attribueres uden at gætte",
     "owner uden uid (uid == '')": "NULL/tomt scope er delt med legacy-rækker; afledte lag springes over",
     "backup/snapshots uden for databasen": "dækkes af backup-retention-noten, ikke af denne sletning",
@@ -256,12 +258,19 @@ def erase_brain_derived(conn, uid: str) -> dict[str, int]:
             logger.warning("derived_erasure: memory_write_queue (json1) fejlede", exc_info=True)
             raise
     if _has(conn, "memory_edges") and _has(conn, "memory_entities"):
+        # P1 (26/12-2026): `evidence` er en fri label ("memory.md::<heading>") og
+        # matcher aldrig et record_id — maalt 0 af 18.569 kanter i produktionen.
+        # Den aegte ejer-binding er `owner_user_id` (sat af memory_graph ved
+        # ingest). Den gamle evidence-vej beholdes for raekker uden kolonnen.
         owned_ev = ("SELECT record_id FROM private_brain_records WHERE user_id=:u UNION " + runs
                     if _has(conn, "private_brain_records") else runs)
+        has_owner = "owner_user_id" in _cols(conn, "memory_edges")
+        owner_sql = "owner_user_id=:u OR " if has_owner else ""
         ent_ids = [r[0] for r in conn.execute(
-            f"SELECT src_id FROM memory_edges WHERE evidence IN ({owned_ev}) "
-            f"UNION SELECT dst_id FROM memory_edges WHERE evidence IN ({owned_ev})", p)]
-        add("memory_edges", conn.execute(f"DELETE FROM memory_edges WHERE evidence IN ({owned_ev})", p).rowcount)
+            f"SELECT src_id FROM memory_edges WHERE {owner_sql}evidence IN ({owned_ev}) "
+            f"UNION SELECT dst_id FROM memory_edges WHERE {owner_sql}evidence IN ({owned_ev})", p)]
+        add("memory_edges", conn.execute(
+            f"DELETE FROM memory_edges WHERE {owner_sql}evidence IN ({owned_ev})", p).rowcount)
         for ch in _chunks([str(i) for i in ent_ids]):
             ph = ",".join("?" for _ in ch)
             add("memory_entities", conn.execute(

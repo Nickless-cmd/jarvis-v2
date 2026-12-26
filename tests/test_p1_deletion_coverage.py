@@ -382,6 +382,32 @@ def test_unresolved_graph_edges_without_owner_evidence_are_never_guessed(world):
     assert any("memory_edges" in k for k in UNRESOLVED_LAYERS)
 
 
+def test_owner_bound_graph_edges_from_the_producer_form_are_removed(world):
+    """Kanter fra producentens form (fri evidence-label + owner_user_id) ryddes for ejeren.
+
+    Målt 26/12-2026 på den levende DB: `evidence` er en fri label i 18.558 af 18.569 kanter og
+    matcher aldrig et record_id. Uden `owner_user_id` var kanten ikke attribuerbar, og
+    sletningen i erase_brain_derived ramte nul rækker i produktionen.
+    """
+    from core.runtime.db_core import connect
+    from core.services import account_data_controls as adc, memory_graph
+
+    for ids in (world.a, world.b):
+        assert memory_graph.record_triple(
+            f"{ids['mk']}-p", "kender", f"{ids['mk']}-q",
+            evidence="memory.md::syntetisk heading", owner_user_id=ids["uid"])
+
+    adc.delete_all(world.a["uid"])
+
+    with connect() as c:
+        a_left = c.execute(
+            "SELECT COUNT(*) FROM memory_edges WHERE owner_user_id=?", (world.a["uid"],)).fetchone()[0]
+        b_left = c.execute(
+            "SELECT COUNT(*) FROM memory_edges WHERE owner_user_id=?", (world.b["uid"],)).fetchone()[0]
+    assert a_left == 0, "ejerens egne kanter skal væk"
+    assert b_left == 1, "kontrol-ejerens kant skal være urørt"
+
+
 def test_owned_session_ids_never_include_another_owners_session(world):
     from core.runtime.db_core import connect
     from core.services.derived_data_erasure import owned_session_ids

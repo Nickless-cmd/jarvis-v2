@@ -119,6 +119,15 @@ _Exact inbox homes and closed source policy, backed by existing identity/state._
 | function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L258) |
 | function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L263) |
 
+## `core/services/inbox_closure_plan.py`
+_Read-only, row-complete assessment of Unified Inbox closure evidence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_identity` | `(row)` | — | [src](../../../core/services/inbox_closure_plan.py#L18) |
+| function | `assess_row` | `(conn, row)` | Return one disposition for one stored row; unknown always needs review. | [src](../../../core/services/inbox_closure_plan.py#L45) |
+| function | `assess_all` | `(conn, *, canonical_owner=…, legacy_owner=…)` | Inspect every open row in one read snapshot, including unresolved owners. | [src](../../../core/services/inbox_closure_plan.py#L79) |
+
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._
 
@@ -332,7 +341,8 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 |---|---|---|---|---|
 | function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L20) |
 | function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L25) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L30) |
+| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L30) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L36) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
@@ -741,31 +751,4 @@ _Inner voice notifier — proactive notification when a thought has substance._
 | function | `_in_cooldown` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L262) |
 | function | `_record_sent` | `(now, *, record_id)` | — | [src](../../../core/services/inner_voice_notifier.py#L274) |
 | function | `get_inner_voice_notifier_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L289) |
-
-## `core/services/inner_voice_shadow.py`
-_Inner voice shadow recorder — Pilot for llm_driven_inner_pipeline._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_has_measurable_input` | `(inputs)` | Sand hvis mindst ét input har et reelt (ikke-blankt) indhold. | [src](../../../core/services/inner_voice_shadow.py#L73) |
-| class | `AppraisalRecord` | `` | Structured inner-voice state with narrative rendering. | [src](../../../core/services/inner_voice_shadow.py#L82) |
-| method | `AppraisalRecord.is_expired` | `(self, *, now=…)` | True if more than expiry_seconds have passed since generated_at. | [src](../../../core/services/inner_voice_shadow.py#L116) |
-| method | `AppraisalRecord.to_dict` | `(self)` | — | [src](../../../core/services/inner_voice_shadow.py#L127) |
-| function | `_ensure_table` | `(conn)` | — | [src](../../../core/services/inner_voice_shadow.py#L146) |
-| function | `_connect` | `()` | Frisk forbindelse der LUKKES ved `with`-exit (rettet 12/10-2026). | [src](../../../core/services/inner_voice_shadow.py#L181) |
-| function | `_persist` | `(*, function_name, inputs, template_output, llm_output, llm_provider, llm_model, llm_latency_ms, llm_error, source=…, confidence=…, expiry_seconds=…, allowed_effects=…, generated_at=…)` | — | [src](../../../core/services/inner_voice_shadow.py#L203) |
-| function | `_call_llm` | `(prompt)` | Run the cheap-lane via pool. Returns dict with output/error/latency. | [src](../../../core/services/inner_voice_shadow.py#L260) |
-| function | `_build_helpful_signal_prompt` | `(*, status, focus, work_signal)` | Construct a prompt that asks for the kind of one-line inner thought | [src](../../../core/services/inner_voice_shadow.py#L291) |
-| function | `record_shadow` | `(*, function_name, inputs, template_output, prompt_builder)` | Fire-and-forget: spawn a daemon thread to call LLM + persist both | [src](../../../core/services/inner_voice_shadow.py#L316) |
-| function | `_build_voice_line_prompt` | `(*, mood_tone, self_position, current_concern, current_pull, **_extra)` | Prompt for protected_inner_voice._voice_line's LLM path. | [src](../../../core/services/inner_voice_shadow.py#L391) |
-| function | `_build_private_summary_prompt` | `(*, status, focus, uncertainty, work_signal, **_extra)` | Prompt for private_inner_note._private_summary's LLM path. | [src](../../../core/services/inner_voice_shadow.py#L420) |
-| function | `shadow_helpful_signal` | `(*, status, focus, work_signal, template_output)` | — | [src](../../../core/services/inner_voice_shadow.py#L449) |
-| function | `generate_appraisal` | `(*, function_name, prompt_builder, inputs, fallback, timeout_seconds=…, expiry_seconds=…)` | State-first appraisal: returns the full structured record. | [src](../../../core/services/inner_voice_shadow.py#L463) |
-| function | `_persist_record` | `(record, *, template_output)` | Persist an AppraisalRecord to the shadow audit table. | [src](../../../core/services/inner_voice_shadow.py#L570) |
-| function | `_generate_via_llm` | `(*, function_name, prompt_builder, inputs, fallback, timeout_seconds=…)` | Narrative-first wrapper for backwards compatibility. | [src](../../../core/services/inner_voice_shadow.py#L593) |
-| function | `generate_helpful_signal_via_llm` | `(*, status, focus, work_signal, fallback, timeout_seconds=…)` | Production path for private_growth_note._helpful_signal. | [src](../../../core/services/inner_voice_shadow.py#L622) |
-| function | `generate_private_summary_via_llm` | `(*, status, focus, uncertainty, work_signal, fallback, timeout_seconds=…)` | Production path for private_inner_note._private_summary. | [src](../../../core/services/inner_voice_shadow.py#L644) |
-| function | `generate_voice_line_via_llm` | `(*, mood_tone, self_position, current_concern, current_pull, fallback, timeout_seconds=…)` | Production path for protected_inner_voice._voice_line. | [src](../../../core/services/inner_voice_shadow.py#L671) |
-| function | `recent_comparisons` | `(function_name=…, *, limit=…)` | Pull recent shadow records for human comparison. | [src](../../../core/services/inner_voice_shadow.py#L700) |
-| function | `shadow_stats` | `(function_name=…)` | Aggregate stats across all shadow records for one function. | [src](../../../core/services/inner_voice_shadow.py#L722) |
 

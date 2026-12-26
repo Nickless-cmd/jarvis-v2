@@ -27,6 +27,12 @@ def resolver(kind):
     return module.resolve_authority if module else None
 
 
+def closure_assessor(kind):
+    """Optional read-only historical evidence hook; never grants run authority."""
+    module = adapter(kind)
+    return getattr(module, 'assess_closure', None) if module else None
+
+
 def source_event(post, event):
     module = adapter((post.get('binding') or {}).get('source_kind'))
     if module is None:

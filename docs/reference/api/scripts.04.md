@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/nudge_well_cleanup.py`
+_Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `clean_outbound` | `(apply)` | — | [src](../../../scripts/nudge_well_cleanup.py#L24) |
+| function | `clean_broend` | `(apply, path=…)` | — | [src](../../../scripts/nudge_well_cleanup.py#L64) |
+| function | `main` | `()` | — | [src](../../../scripts/nudge_well_cleanup.py#L85) |
+
+## `scripts/ollama_daekning.py`
+_Mål hvor stor en del af Ollamas faktiske forbrug der står i ``costs``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_api_key` | `()` | — | [src](../../../scripts/ollama_daekning.py#L45) |
+| function | `_range_for` | `(hours)` | Ollama accepterer KUN ``24h``, ``7d`` og ``30d`` (målt 24/11-2026). | [src](../../../scripts/ollama_daekning.py#L53) |
+| function | `hent_ollama` | `(hours)` | Ollamas eget forbrug, pr. time. | [src](../../../scripts/ollama_daekning.py#L67) |
+| function | `hent_vores` | `(since)` | Vores ``costs``-rækker for ollama, grupperet på time (UTC). | [src](../../../scripts/ollama_daekning.py#L80) |
+| function | `_pct` | `(a, b)` | — | [src](../../../scripts/ollama_daekning.py#L105) |
+| function | `main` | `()` | — | [src](../../../scripts/ollama_daekning.py#L111) |
+
 ## `scripts/peer_models.py`
 _Peer model adapters for interlanguage validation experiment._
 
@@ -473,24 +494,4 @@ _Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald
 | function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
 | function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
 | function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
-
-## `scripts/tag_untagged_skills.py`
-_Batch-tag untagged skills for C2 — Skills meta-tags._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
-| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
-| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
-
-## `scripts/think_language_ab.py`
-_Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_roundtime_proxy` | `(conn, lane, since, until)` | Median afstand mellem på hinanden følgende runder i samme run_id. | [src](../../../scripts/think_language_ab.py#L58) |
-| function | `snapshot` | `(since, until=…)` | Tag et snapshot af alle laner i vinduet [since, until). | [src](../../../scripts/think_language_ab.py#L88) |
-| function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
-| function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
-| function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
 

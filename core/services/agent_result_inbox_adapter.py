@@ -301,6 +301,126 @@ def resolve_authority(source_id: str, occurrence_id: str) -> inbox_binding.Sourc
     )
 
 
+def assess_closure(
+    conn: sqlite3.Connection, row: dict[str, Any], identity: dict[str, Any],
+) -> dict[str, Any]:
+    """Historical direct-result evidence from the planner's read snapshot.
+
+    No active resolver is used: a correctly acknowledged result is inactive by
+    design. The wait-contract branch has different obligations and stays in
+    review until its own historical assessor exists.
+    """
+    result: dict[str, Any] = {
+        "disposition": "review", "reason_code": "agent_result_identity_unverified",
+        "obligations": ["assignment_result_acknowledgement"],
+        "remaining_work": "Verify exact assignment, outbox, feed and source binding",
+    }
+    asg_id, msg_id = identity["source_id"], identity["occurrence_id"]
+    if asg_id.startswith("wait:"):
+        result["reason_code"] = "agent_wait_requires_assignment_review"
+        return result
+    if not asg_id or not msg_id or not row.get("session_id") or not row.get("binding_version"):
+        return result
+    try:
+        binding = json.loads(row.get("binding_json") or "{}")
+    except (TypeError, ValueError):  # Malformed historical inbox binding cannot prove source identity.
+        return result
+    if not isinstance(binding, dict) or not isinstance(binding.get("scope"), dict):
+        return result
+    if (binding.get("source_kind") != SOURCE_KIND
+            or binding.get("source_id") != asg_id
+            or binding.get("occurrence_id") != msg_id
+            or binding["scope"].get("owner_id") != row.get("bruger_id")
+            or binding["scope"].get("session_id") != row.get("session_id")):
+        return result
+    assignment = conn.execute(
+        "SELECT * FROM agent_assignments WHERE assignment_id=?", (asg_id,)
+    ).fetchone()
+    if assignment is None:
+        result["reason_code"] = "assignment_missing"
+        return result
+    a = dict(assignment)
+    if (a["owner_user_id"] != row["bruger_id"]
+            or a["origin_session_id"] != row["session_id"]):
+        result["reason_code"] = "assignment_scope_conflict"
+        return result
+    try:
+        source_binding = json.loads(a.get("source_binding_json") or "{}")
+    except (TypeError, ValueError):  # Malformed assignment binding is review, never closure evidence.
+        return result
+    if not isinstance(source_binding, dict) or not isinstance(source_binding.get("scope"), dict):
+        return result
+    source_scope = source_binding["scope"]
+    lineage = _assignment_lineage(
+        assignment_id=asg_id, agent_id=a["agent_id"],
+        owner_id=a["owner_user_id"], session_id=a["origin_session_id"],
+        parent_agent_id=a.get("parent_agent_id") or "",
+        parent_run_id=a.get("parent_run_id") or "",
+        operation=a.get("operation") or "", created_at=a.get("created_at") or "",
+    )
+    if (source_binding.get("version") != BINDING_VERSION
+            or source_binding.get("source_kind") != SOURCE_KIND
+            or source_binding.get("assignment_id") != asg_id
+            or source_binding.get("agent_id") != a["agent_id"]
+            or source_binding.get("created_at") != a.get("created_at")
+            or source_binding.get("parent_agent_id") != (a.get("parent_agent_id") or "")
+            or source_binding.get("parent_run_id") != (a.get("parent_run_id") or "")
+            or source_binding.get("operation") != (a.get("operation") or "")
+            or source_binding.get("lineage") != lineage
+            or source_binding.get("role") not in _ALLOWED_ROLES
+            or source_scope.get("owner_id") != a["owner_user_id"]
+            or source_scope.get("session_id") != a["origin_session_id"]
+            or source_scope.get("domain") not in inbox_binding.SOURCE_DOMAINS[SOURCE_KIND]
+            or binding["scope"] != source_scope
+            or binding.get("authority_ref") != f"{SOURCE_KIND}:{asg_id}:{msg_id}"
+            or binding.get("lineage") != lineage):
+        result["reason_code"] = "assignment_binding_conflict"
+        return result
+    if a["status"] not in {"completed", "failed", "cancelled", "timed_out", "declined"}:
+        result.update(disposition="retain", reason_code="assignment_not_terminal",
+                      remaining_work="Wait for the exact assignment result")
+        return result
+    outbox = conn.execute(
+        "SELECT * FROM agent_result_outbox WHERE assignment_id=? AND result_type=? "
+        "AND origin_session_id=?", (asg_id, SOURCE_KIND, row["session_id"])
+    ).fetchone()
+    feed = conn.execute(
+        "SELECT * FROM agent_feed_refs WHERE ref_kind='agent' AND ref_id=?", (asg_id,)
+    ).fetchone()
+    if outbox is None or feed is None:
+        result["reason_code"] = "result_receipt_missing"
+        return result
+    o, f = dict(outbox), dict(feed)
+    if (o["owner_user_id"] != row["bruger_id"]
+            or o["origin_session_id"] != row["session_id"]
+            or o["message_id"] != msg_id
+            or o["sender_agent_id"] != a["agent_id"]
+            or f["owner_user_id"] != row["bruger_id"]
+            or f["origin_session_id"] != row["session_id"]):
+        result["reason_code"] = "result_receipt_scope_conflict"
+        return result
+    evidence = {"assignment": [asg_id, a["status"], a.get("terminal_at")],
+                "outbox": [msg_id, o["delivery_status"], o.get("updated_at")],
+                "feed": [f.get("acknowledged_at"), f.get("acknowledged_by")]}
+    result["source_revision"] = hashlib.sha256(json.dumps(
+        evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    result["evidence_refs"] = [f"agent_assignments:{asg_id}",
+                                f"agent_result_outbox:{msg_id}",
+                                f"agent_feed_refs:agent:{asg_id}"]
+    if o["delivery_status"] != "acknowledged" or not f.get("acknowledged_at"):
+        result.update(disposition="retain", reason_code="result_ack_pending",
+                      remaining_work="Acknowledge this exact result in the owner session")
+        return result
+    if a["status"] != "completed":
+        result.update(disposition="review", reason_code="terminal_failure_followup_unverified",
+                      remaining_work="Verify any follow-up is fulfilled or durably represented")
+        return result
+    result.update(disposition="eligible", target_status="done",
+                  reason_code="agent_result_acknowledged",
+                  remaining_work="Serialized source recheck and durable inbox closure receipt")
+    return result
+
+
 def wake_gate(auth: inbox_binding.SourceAuthority) -> tuple[bool, str]:
     if str(getattr(auth, "source_id", "") or "").startswith("wait:"):
         from core.services.agent_wake_inbox_adapter import wait_wake_gate

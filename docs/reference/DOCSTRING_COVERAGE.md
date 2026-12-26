@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12935/23229 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12940/23237 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12935/23229 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8838 | 15955 | 55% |
+| `core.services` | 8842 | 15960 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 12935/23229 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 485 | 982 | 49% |
+| `scripts` | 486 | 985 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3206)
+## Undocumented public functions (3208)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -867,8 +867,8 @@ Generated from source. 12935/23229 functions/methods documented (55%). The list 
 - `core/services/agent_observation_compressor.py` :: `get_agent_observation` (L179)
 - `core/services/agent_observation_compressor.py` :: `list_agent_observations` (L137)
 - `core/services/agent_prompt_layers.py` :: `ensure_prompt_tables` (L37)
-- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L320)
-- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L304)
+- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L440)
+- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L424)
 - `core/services/agent_retention.py` :: `sweep_artifacts` (L137)
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
@@ -1584,7 +1584,7 @@ Generated from source. 12935/23229 functions/methods documented (55%). The list 
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
 - `core/services/inbox_source_adapters.py` :: `adapter` (L20)
 - `core/services/inbox_source_adapters.py` :: `resolver` (L25)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L30)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L36)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)
 - `core/services/inbox_vist.py` :: `ryd_til_test` (L106)
@@ -3043,7 +3043,9 @@ Generated from source. 12935/23229 functions/methods documented (55%). The list 
 - `scripts/inbox_backlog_audit.py` :: `klassificer` (L62)
 - `scripts/inbox_backlog_audit.py` :: `main` (L100)
 - `scripts/inbox_backlog_audit.py` :: `revider` (L83)
+- `scripts/inbox_closure_plan.py` :: `main` (L16)
 - `scripts/inbox_owner_migration.py` :: `main` (L25)
+- `scripts/inbox_rollback_reachability.py` :: `main` (L58)
 - `scripts/inbox_sweep_baseline.py` :: `maal` (L24)
 - `scripts/inbox_sweep_baseline.py` :: `main` (L48)
 - `scripts/injection_richness_check.py` :: `richness_ok` (L14)

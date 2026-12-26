@@ -241,12 +241,27 @@ _Skrivebeskyttet revision af indbakkens efterslæb: HVOR langt kom hver åben po
 | function | `regnskab` | `(rows)` | Udtømmende: hver åben post er i PRÆCIS én klasse. Returnerer summerne og kaster hvis de ikke går op. | [src](../../../scripts/inbox_backlog_audit.py#L89) |
 | function | `main` | `()` | — | [src](../../../scripts/inbox_backlog_audit.py#L100) |
 
+## `scripts/inbox_closure_plan.py`
+_Print every open inbox row's source-specific closure assessment from a read-only DB._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/inbox_closure_plan.py#L16) |
+
 ## `scripts/inbox_owner_migration.py`
 _Dry-run (standard) og kontrolleret udførelse af indbakkens ejer-id-migrering. Se core/services/inbox_owner_migration.py._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/inbox_owner_migration.py#L25) |
+
+## `scripts/inbox_rollback_reachability.py`
+_Read-only preflight for alias-reader rollback; never changes the live guard._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `assess` | `(conn, *, canonical_owner, legacy_owner)` | Count the canonical rows a legacy-only reader would lose by exact home. | [src](../../../scripts/inbox_rollback_reachability.py#L19) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_rollback_reachability.py#L58) |
 
 ## `scripts/inbox_sweep_baseline.py`
 _Skrivebeskyttet BASELINE over indbakkens historiske 6-timers-sweeps (``afgjort_grund LIKE 'informerende post%'``)._
@@ -430,28 +445,4 @@ _Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
-
-## `scripts/koordinering_maaling.py`
-_Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_m` | `(*, værdi=…, kilde, funktion, hvordan, kan_ikke_måles=…, **ekstra)` | Ensartet svar. ``værdi=None`` ⇔ ``kan_ikke_måles`` er sat. | [src](../../../scripts/koordinering_maaling.py#L66) |
-| function | `åbn_readonly` | `(db)` | — | [src](../../../scripts/koordinering_maaling.py#L81) |
-| function | `_iso` | `(dt)` | — | [src](../../../scripts/koordinering_maaling.py#L87) |
-| function | `_beslutninger` | `(conn, since)` | Alle ``coordination.decision`` i vinduet + tidspunktet for det FØRSTE nogensinde. | [src](../../../scripts/koordinering_maaling.py#L91) |
-| function | `_beslutnings_dækning` | `(første, since)` | (grund til at det ikke kan måles | None, vinduet er delvist). | [src](../../../scripts/koordinering_maaling.py#L112) |
-| function | `mål` | `(conn, hours=…, nu=…)` | — | [src](../../../scripts/koordinering_maaling.py#L124) |
-| function | `_tekst` | `(res, hours, since)` | — | [src](../../../scripts/koordinering_maaling.py#L366) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/koordinering_maaling.py#L383) |
-
-## `scripts/krypter_medlems_chat.py`
-_Krypter de medlems-chatbeskeder der allerede ligger i klartekst (task 3.3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_db_sti` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L45) |
-| function | `find_kandidater` | `(conn)` | Rækker i en MEDLEMS-SESSION der endnu ikke er krypteret. | [src](../../../scripts/krypter_medlems_chat.py#L49) |
-| function | `koer` | `(sti, *, goer_det)` | — | [src](../../../scripts/krypter_medlems_chat.py#L76) |
-| function | `main` | `()` | — | [src](../../../scripts/krypter_medlems_chat.py#L145) |
 

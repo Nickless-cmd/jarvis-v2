@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/stream_progress.py`
+_Fremdriftsramme til stream v2: klienten skal se at noget sker FOER foerste token._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `progress_frame` | `(elapsed_s)` | SSE-ramme med fast tekst og antal sekunder siden turen startede. | [src](../../../core/services/stream_progress.py#L38) |
+| function | `is_progress_payload` | `(payload)` | Er ``payload`` PRAECIS en fremdriftsramme? | [src](../../../core/services/stream_progress.py#L61) |
+| function | `_is_content` | `(frame)` | Er det modellens FAKTISKE output (en content_block-ramme)? | [src](../../../core/services/stream_progress.py#L82) |
+| function | `with_progress` | `(source, run_id, *, after_s=…, every_s=…, clock=…)` | Send ``source`` videre uaendret, og indsaet en fremdriftsramme mens der ventes paa | [src](../../../core/services/stream_progress.py#L92) |
+
 ## `core/services/stream_sentinel.py`
 _Stream-cluster — observabilitet for SSE-lanen. IKKE en blokerende gate: streaming er_
 
@@ -656,13 +666,4 @@ _Thought-action proposal daemon — turns action impulses in thought stream into
 | function | `resolve_proposal` | `(proposal_id, decision)` | Move a proposal from pending to resolved. decision: 'approved' | 'dismissed'. | [src](../../../core/services/thought_action_proposal_daemon.py#L114) |
 | function | `get_pending_proposals` | `()` | — | [src](../../../core/services/thought_action_proposal_daemon.py#L138) |
 | function | `build_proposal_surface` | `()` | — | [src](../../../core/services/thought_action_proposal_daemon.py#L142) |
-
-## `core/services/thought_leak_guard.py`
-_Er dette en tanke — eller er det maskineriet der taler?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_uafbalanceret` | `(tekst)` | Flere lukke- end aabne-tegn = teksten begyndte foer den blev revet ud. | [src](../../../core/services/thought_leak_guard.py#L91) |
-| function | `_ender_midt_i_et_ord` | `(tekst)` | «... if genuine, el» — afkortet mellem to bogstaver uden tegnsaetning. | [src](../../../core/services/thought_leak_guard.py#L99) |
-| function | `ligner_ikke_en_tanke` | `(tekst)` | Grund til at kassere teksten. Tom streng = behold den. | [src](../../../core/services/thought_leak_guard.py#L112) |
 

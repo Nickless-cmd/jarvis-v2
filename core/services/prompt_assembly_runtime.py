@@ -11,6 +11,9 @@ from contextvars import ContextVar
 from typing import Any, Callable
 
 from core.services import prompt_assembly_turn_cache as turn_cache
+from core.services.prompt_owner_cache_epoch import (
+    bump_owner_prompt_cache_epoch, owner_prompt_cache_epoch,
+)
 
 
 _VISIBLE_ASSEMBLY_ACTIVE: ContextVar[bool] = ContextVar(
@@ -21,6 +24,11 @@ _VISIBLE_ASSEMBLY_ACTIVE: ContextVar[bool] = ContextVar(
 def visible_prompt_assembly_active() -> bool:
     """Whether this context is building a visible prompt, including workers."""
     return _VISIBLE_ASSEMBLY_ACTIVE.get()
+
+
+def invalidate_owner_prompt_caches(user_id: str) -> None:
+    """Make one owner's turn, frame and cognitive caches miss in every worker."""
+    bump_owner_prompt_cache_epoch(user_id)
 
 
 def _query_latest_user_msg_id(session_id: str) -> int:
@@ -70,6 +78,7 @@ def build_with_turn_cache(
 
     user_id = str(current_user_id() or "").strip()
     workspace = str(current_workspace_name() or "").strip()
+    owner_epoch = owner_prompt_cache_epoch(user_id)
 
     key = (
         (
@@ -82,8 +91,9 @@ def build_with_turn_cache(
             user_id,
             workspace,
             current_role(),
+            owner_epoch,
         )
-        if latest_message_id > 0 and user_id and workspace else None
+        if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )
     now = time.monotonic()
     lookup_started = time.monotonic()

@@ -86,12 +86,18 @@ def _cognitive_cache_key(mode_key: str) -> str:
     user_id = str(current_user_id() or "").strip()
     workspace = str(current_workspace_name() or "").strip()
     if user_id and workspace:
+        from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+        epoch = owner_prompt_cache_epoch(user_id)
+        if epoch is None:
+            from uuid import uuid4
+            return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:unavailable:{uuid4().hex}"
         # A digest keeps principal identifiers out of the shared-cache key
         # while making old mode-only entries unreachable from user prompts.
         import hashlib
 
         scope = hashlib.sha256(f"{user_id}\0{workspace}".encode()).hexdigest()[:32]
-        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}"
+        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}:epoch:{epoch}"
     return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"  # autonomous legacy scope
 
 

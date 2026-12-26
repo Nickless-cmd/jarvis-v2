@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 _FRAME_CACHE_TTL = 180.0  # 3 min — matches rule_conclusions
-_frame_cache: dict[tuple[str, str], tuple[float, str | None]] = {}
+_frame_cache: dict[tuple[str, str, str], tuple[float, str | None]] = {}
 _frame_cache_at: float = 0.0
 _frame_cache_lock = None  # threading.Lock, lazy init
 
@@ -61,7 +61,12 @@ def _cognitive_frame_section_cached() -> str | None:
     workspace = str(current_workspace_name() or "").strip()
     if not user_id or not workspace:
         return None  # Unknown principal cannot reuse or build a private frame.
-    key = (user_id, workspace)
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+    epoch = owner_prompt_cache_epoch(user_id)
+    if epoch is None:
+        return None  # An unreadable invalidation epoch cannot reuse a private frame.
+    key = (user_id, workspace, epoch)
     import time as _t_mod
     if _frame_cache_lock is None:
         import threading

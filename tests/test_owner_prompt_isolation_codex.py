@@ -190,8 +190,37 @@ def test_turn_cache_reuses_only_within_the_same_owner(isolated_runtime, monkeypa
     b1 = _as(second, cached)
     assert b1 != a1
     assert _as(second, cached) == b1
+    prompt_assembly_runtime.invalidate_owner_prompt_caches(first.user_id)
+    assert _as(first, cached) != a1
+    assert _as(second, cached) == b1
     unknown = Owner("", "ws-a", "synthetic-session", "")
     assert _as(unknown, cached) != _as(unknown, cached)
+
+
+def test_frame_cache_rebuilds_only_for_deleted_owner(isolated_runtime, monkeypatch):
+    from core.identity.workspace_context import current_user_id
+    from core.services import runtime_cognitive_conductor
+    from core.services.prompt_sections import attention_frame
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+
+    builds = []
+
+    def build():
+        value = f"{current_user_id()}-{len(builds)}"
+        builds.append(value)
+        return value
+
+    monkeypatch.setattr(runtime_cognitive_conductor, "build_cognitive_frame_prompt_section", build)
+    attention_frame.invalidate_cognitive_frame_cache()
+    first = Owner("frame-a", "ws-frame-a", "", "")
+    second = Owner("frame-b", "ws-frame-b", "", "")
+    a1 = _as(first, attention_frame._cognitive_frame_section_cached)
+    b1 = _as(second, attention_frame._cognitive_frame_section_cached)
+    assert _as(first, attention_frame._cognitive_frame_section_cached) == a1
+    assert _as(second, attention_frame._cognitive_frame_section_cached) == b1
+    invalidate_owner_prompt_caches(first.user_id)
+    assert _as(first, attention_frame._cognitive_frame_section_cached) != a1
+    assert _as(second, attention_frame._cognitive_frame_section_cached) == b1
 
 
 def test_shared_cognitive_cache_isolated_across_processes_and_legacy_key(isolated_runtime):
@@ -209,9 +238,15 @@ def test_shared_cognitive_cache_isolated_across_processes_and_legacy_key(isolate
     second_key = _as(second, lambda: csa._cognitive_cache_key("visible_full"))
     assert first_key != second_key
     shared_cache.set(first_key, {"text": "owner-a-state"}, ttl_seconds=60)
+    shared_cache.set(second_key, {"text": "owner-b-state"}, ttl_seconds=60)
     shared_cache.set("cognitive_state:visible_full", {"text": "legacy-state"}, ttl_seconds=60)
     assert _as(first, lambda: csa._get_cached_state("visible_full")) == "owner-a-state"
-    assert _as(second, lambda: csa._get_cached_state("visible_full")) is None
+    assert _as(second, lambda: csa._get_cached_state("visible_full")) == "owner-b-state"
+
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+    invalidate_owner_prompt_caches(first.user_id)
+    assert _as(first, lambda: csa._get_cached_state("visible_full")) is None
+    assert _as(second, lambda: csa._get_cached_state("visible_full")) == "owner-b-state"
 
     code = """
 import json
@@ -234,7 +269,7 @@ print(json.dumps(out))
         [sys.executable, "-c", code], capture_output=True, text=True,
         check=True, timeout=15,
     )
-    assert json.loads(result.stdout.strip().splitlines()[-1]) == ["owner-a-state", None]
+    assert json.loads(result.stdout.strip().splitlines()[-1]) == [None, "owner-b-state"]
 
 
 def test_unknown_visible_cognitive_state_ignores_legacy_cache(isolated_runtime, monkeypatch):

@@ -47,6 +47,11 @@ initial synthetic prompt markers did not prove a specific leak through it.
   mode-only entries remain available to autonomous, non-visible readers but
   cannot be read by a scoped visible prompt. An unscoped visible prompt omits
   cognitive state.
+- `prompt_assembly_runtime.invalidate_owner_prompt_caches(user_id)` bumps one
+  persistent owner epoch after deletion or undo. Turn, frame and shared
+  cognitive caches then miss across workers for that owner; other owners keep
+  their entries. A failed epoch read disables private cache reuse. Jarvis calls
+  this handle from his P1 deletion paths; the Codex branch does not delete data.
 
 ## After and limits
 
@@ -66,3 +71,9 @@ production leak occurred. Jarvis owns P1 deletion, undo and invalidation;
 this branch contains no changes to those paths. The old Opus pre-deletion
 known-gap assertion expects the leak and must be revised by its owner during
 integration, after the new behavior is reviewed.
+
+In the isolated P1 `a4c07a162` + Codex `d4caad1de` + Opus review
+`423f481eb` combination, 41 tests passed, 9 P1 target tests xfailed, and
+three Opus `known_gap` tests still expected the now-removed leak. The
+follow-up epoch tests passed locally (20 focused tests, including a second
+process observing the new owner key). No combined branch was integrated.

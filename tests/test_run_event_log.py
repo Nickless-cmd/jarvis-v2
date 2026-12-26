@@ -1,3 +1,5 @@
+import logging
+import sys
 import time
 import json
 import core.services.run_event_log as rel
@@ -317,6 +319,23 @@ def test_hukommelsesvinduet_holder():
         rel.append("r-mem", f"f{i}")
     assert len(rel._RUNS["r-mem"]["frames"]) <= rel._MAX_FRAMES, \
         "runaway-værnet skal bestå — ring, ikke ubegrænset vækst"
+
+
+def test_frame_storage_measurement_tracks_ring_roll_without_logging_content(caplog):
+    rel.create("r-size", "s1")
+    frames = [f"private-frame-{i}-æ" for i in range(rel._MAX_FRAMES + 1)]
+    for frame in frames:
+        rel.append("r-size", frame)
+    st = rel._RUNS["r-size"]
+    assert st["total_py_bytes"] == sum(sys.getsizeof(frame) for frame in frames)
+    assert st["retained_py_bytes"] == sum(sys.getsizeof(frame) for frame in st["frames"])
+    assert st["max_frame_py_bytes"] == max(sys.getsizeof(frame) for frame in frames)
+    with caplog.at_level(logging.INFO, logger=rel.__name__):
+        assert rel.mark_done("r-size")
+    messages = [record.message for record in caplog.records if record.message.startswith("run-stream-buffer")]
+    assert len(messages) == 1
+    assert f"retained_py_bytes={st['retained_py_bytes']}" in messages[0]
+    assert "private-frame" not in messages[0]
 
 
 def test_terminal_frame_naar_frem_selv_over_vinduet():

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13089/23507 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13091/23509 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8932 | 16097 | 55% |
+| `core.services` | 8934 | 16099 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2312,14 +2312,14 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L665)
-- `core/services/run_event_log.py` :: `append` (L435)
-- `core/services/run_event_log.py` :: `create` (L254)
-- `core/services/run_event_log.py` :: `is_live` (L676)
-- `core/services/run_event_log.py` :: `live_run_ids` (L718)
-- `core/services/run_event_log.py` :: `session_for_run` (L777)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L815)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L808)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L711)
+- `core/services/run_event_log.py` :: `append` (L448)
+- `core/services/run_event_log.py` :: `create` (L264)
+- `core/services/run_event_log.py` :: `is_live` (L722)
+- `core/services/run_event_log.py` :: `live_run_ids` (L764)
+- `core/services/run_event_log.py` :: `session_for_run` (L823)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L861)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L854)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L291)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L287)
@@ -2511,8 +2511,8 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 - `core/services/session_inbox.py` :: `pending_count` (L402)
 - `core/services/session_inbox.py` :: `stop_session_inbox` (L534)
 - `core/services/session_permission.py` :: `saet_permission` (L82)
-- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L285)
-- `core/services/session_tool_pin.py` :: `clear` (L120)
+- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L331)
+- `core/services/session_tool_pin.py` :: `clear` (L157)
 - `core/services/session_view.py` :: `saet_visning` (L58)
 - `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
 - `core/services/session_wakeup.py` :: `mark_seen` (L92)

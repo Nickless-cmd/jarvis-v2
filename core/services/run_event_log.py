@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import threading
 import time
 from uuid import uuid4
@@ -73,6 +74,14 @@ _DURABLE_PENDING: set[str] = set()
 _UNPERSISTED: dict[str, tuple[str, str]] = {}
 
 
+def _account_frame(st: dict, frame: str) -> None:
+    """Count Python string storage without making a second copy of the frame."""
+    size = sys.getsizeof(frame)
+    st["retained_py_bytes"] = int(st.get("retained_py_bytes", 0)) + size
+    st["total_py_bytes"] = int(st.get("total_py_bytes", 0)) + size
+    st["max_frame_py_bytes"] = max(int(st.get("max_frame_py_bytes", 0)), size)
+
+
 def unpersisted_release(identities: set[str]) -> tuple[str, str] | None:
     """(run_id, session_id) hvis et af id'erne har et ikke-gemt release."""
     for rid, (identity, session_id) in list(_UNPERSISTED.items()):
@@ -94,6 +103,7 @@ def _flush_releases(st: dict) -> bool:
             return False
         pending.pop(0)
         st["frames"].append(frame)
+        _account_frame(st, frame)
         _DURABLE_PENDING.add(rid)
         if not pending:
             _UNPERSISTED.pop(rid, None)
@@ -271,6 +281,9 @@ def create(run_id: str, session_id: str, surface: str = "") -> None:
             "subscribers": 0,
             "consumed": False,
             "cap_hit": False,  # har vi allerede emitteret ring-roll-nerven for runnet?
+            "retained_py_bytes": 0,
+            "total_py_bytes": 0,
+            "max_frame_py_bytes": 0,
         }
 
 
@@ -437,6 +450,7 @@ def append(run_id: str, frame: str) -> bool:
     if not rid or not frame:
         return False
     cap_just_hit = False
+    size_sample = None
     with _lock:
         st = _hent(rid)
         if st is None:
@@ -487,9 +501,18 @@ def append(run_id: str, frame: str) -> bool:
         # midt i runde 5). Over vinduet rulles de ÆLDSTE frames ud i klumper og
         # base rykker tilsvarende; globale indekser forbliver monotone.
         st["frames"].append(frame)
+        _account_frame(st, frame)
         if len(st["frames"]) > _MAX_FRAMES:
+            removed = st["frames"][:_ROLL_CHUNK]
             st["frames"][:_ROLL_CHUNK] = []
+            st["retained_py_bytes"] -= sum(sys.getsizeof(old) for old in removed)
             st["base"] = int(st.get("base", 0)) + _ROLL_CHUNK
+            if st["base"] == _ROLL_CHUNK or st["base"] % (4 * _ROLL_CHUNK) == 0:
+                # Samples survive a process crash; a done-only log would miss the worst run.
+                size_sample = (
+                    st["base"] + len(st["frames"]), len(st["frames"]),
+                    st["retained_py_bytes"], st["total_py_bytes"], st["max_frame_py_bytes"],
+                )
             if not st.get("cap_hit"):
                 st["cap_hit"] = True
                 cap_just_hit = True
@@ -499,6 +522,12 @@ def append(run_id: str, frame: str) -> bool:
         # dét skjulte denne bug i månedsvis). Én linje pr. run.
         print(f"[run_event_log] ring-roll: run={rid[:24]} vindue={_MAX_FRAMES} "
               f"(ældste frames beskæres; live stream upåvirket)", flush=True)
+    if size_sample is not None:
+        logger.info(
+            "run-stream-buffer-progress run=%s total_frames=%d retained_frames=%d "
+            "retained_py_bytes=%d total_py_bytes=%d max_frame_py_bytes=%d",
+            rid, *size_sample,
+        )
     return True
 
 
@@ -571,6 +600,7 @@ def touch_liveness(run_id: str) -> None:
 
 def mark_done(run_id: str) -> bool:
     """Luk loggen. False (og intet ændres) mens terminalen ikke er gemt."""
+    sizes = None
     with _lock:
         st = _hent(run_id)
         if st is not None:
@@ -578,8 +608,24 @@ def mark_done(run_id: str) -> bool:
                 logger.warning("run-stream: mark_done afvist, replay ikke gemt run=%s", run_id)
                 return False
             st["done"] = True
+            sizes = (
+                int(st.get("base", 0)) + len(st["frames"]),
+                len(st["frames"]),
+                int(st.get("retained_py_bytes", 0)),
+                int(st.get("total_py_bytes", 0)),
+                int(st.get("max_frame_py_bytes", 0)),
+                len(_RUNS),
+                sum(int(run.get("retained_py_bytes", 0)) for run in _RUNS.values()),
+            )
         _DURABLE_PENDING.discard((run_id or "").strip())
-        return True
+    if sizes is not None:
+        # Size metadata only: no frame payload, prompt, session or tool output.
+        logger.info(
+            "run-stream-buffer run=%s total_frames=%d retained_frames=%d retained_py_bytes=%d "
+            "total_py_bytes=%d max_frame_py_bytes=%d runs=%d global_retained_py_bytes=%d",
+            run_id, *sizes,
+        )
+    return True
 
 
 # Gap-markør til en efternøler-læser hvis position er rullet ud af ring-vinduet.
@@ -880,5 +926,8 @@ def claim_or_create(
             "subscribers": 0,
             "consumed": False,
             "cap_hit": False,
+            "retained_py_bytes": 0,
+            "total_py_bytes": 0,
+            "max_frame_py_bytes": 0,
         }
         return rid, True

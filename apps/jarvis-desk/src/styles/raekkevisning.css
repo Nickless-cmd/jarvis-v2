@@ -315,7 +315,10 @@
   color: var(--rv-tertiary); font-size: 13px; line-height: 1;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
-.raekkevisning .rv-arbejdsknap .rv-turC { flex: none; }
+.raekkevisning .rv-arbejdsknap .rv-turC {
+  flex: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
 
 /* ══ RUNDENS ARBEJDSTRIN (Bjørn 15/11-2026) ══
    Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
@@ -1054,8 +1057,13 @@
   opacity: 0;
   transition: none;
 }
+.raekkevisning .rv-arbejdsknap:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-turC {
+  opacity: 0;
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .raekkevisning .rv-rundeur,
+  .raekkevisning .rv-arbejdsknap .rv-turC,
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,
   .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
   .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,

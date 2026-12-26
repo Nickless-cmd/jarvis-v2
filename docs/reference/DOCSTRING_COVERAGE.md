@@ -1328,7 +1328,7 @@ Generated from source. 12973/23294 functions/methods documented (55%). The list 
 - `core/services/delegation_advisor.py` :: `advise` (L46)
 - `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L43)
 - `core/services/deletion_undo.py` :: `ensure_table` (L56)
-- `core/services/deletion_undo.py` :: `pending_for` (L162)
+- `core/services/deletion_undo.py` :: `pending_for` (L166)
 - `core/services/derived_data_erasure.py` :: `erase_daily_files` (L359)
 - `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
 - `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)

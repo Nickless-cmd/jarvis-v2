@@ -116,19 +116,23 @@ def snapshot_rows(conn, table: str, where_sql: str, params: tuple | list = ()) -
 
 
 def archive(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = None,
-            files: dict[str, str] | None = None, key: bytes | None = None) -> str | None:
-    """Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). Intet at gemme → ``None``.
+            files: dict[str, str] | None = None, key: bytes | None = None) -> dict[str, Any]:
+    """Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen).
 
+    Returnerer ALTID en status: ``{"saved": True, "archive_id": ...}`` eller
+    ``{"saved": False, "reason": "no_content" | "key_unavailable"}``. Uden nøgle arkiveres
+    ALDRIG i klartekst — og kalderen skal bære ``key_unavailable`` videre til brugeren:
+    en sletning uden kopi er ikke fortrydelig, og den må ikke se ud som om den er.
     Payload krypteres med ejerens nøgle (``key`` hentet i kalderen FØR transaktionen — get_user_key læser DB).
     Arkivet bærer indhold, og uden kryptering ville en member få en læsbar kopi af sine krypterede filer i
-    7 dage (Opus' review 4fb1a7fb3, fund 3). Uden nøgle arkiveres intet — hellere ingen kopi end klartekst.
+    7 dage (Opus' review 4fb1a7fb3, fund 3).
     """
     tables = {k: v for k, v in (tables or {}).items() if v}
     files = {k: v for k, v in (files or {}).items() if v}
     if not user_id or not (tables or files):
-        return None
+        return {"saved": False, "reason": "no_content"}
     if key is None:
-        return None
+        return {"saved": False, "reason": "key_unavailable"}
     ensure_table(conn)
     purge_expired(conn)
     now = _now()
@@ -138,7 +142,7 @@ def archive(conn, user_id: str, layer: str, *, tables: dict[str, Any] | None = N
         f"INSERT INTO {_TABLE}(archive_id,user_id,layer,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?)",
         (archive_id, user_id, layer, _encrypt_payload(payload, key),
          _iso(now), _iso(now + timedelta(days=UNDO_DAYS))))
-    return archive_id
+    return {"saved": True, "archive_id": archive_id}
 
 
 def _has_table(conn) -> bool:
@@ -194,6 +198,13 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
     with connect() as conn:
         if not _has_table(conn):
             return {"restored": restored, "files": files_restored, "expired_removed": 0}
+        # Uden nøgle kan krypterede kopier ikke læses. Fejl FØR nogen mutation — også purge_expired —
+        # så arkivet står urørt og kan gendannes når nøglen er tilbage.
+        if key is None and conn.execute(
+                f"SELECT 1 FROM {_TABLE} WHERE user_id=? AND payload_json LIKE ? LIMIT 1",
+                (user_id, _ENC_PREFIX + "%")).fetchone():
+            return {"status": "error", "error": "undo_key_unavailable",
+                    "restored": {}, "files": [], "expired_removed": 0}
         removed = purge_expired(conn, now)
         rows = conn.execute(
             f"SELECT archive_id, payload_json FROM {_TABLE} WHERE user_id=? ORDER BY created_at", (user_id,)).fetchall()

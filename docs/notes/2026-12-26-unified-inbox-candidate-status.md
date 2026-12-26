@@ -4,6 +4,18 @@
 merged, deployed, or run against CT105's production database. No flag, live
 guard, stored owner, source record, or inbox status was changed.
 
+## Fresh read-only CT105 count
+
+At about 22:15 CET on 26 December, a direct SQLite `mode=ro` / `query_only`
+read found **604** open rows. The two owner groups identified in the earlier
+K/L inventory now contain K=209 (207 wake, 2 digest) and L=382 (238 Nexus,
+92 digest and other sources), for **K+L=591**; 13 open rows have other or
+unresolved owners. The raw criterion-8 threshold of 400 remains breached.
+No open row has `kraever_handling=1`; that flag alone never proves treatment or
+closure eligibility. The count was taken without running this candidate's
+planner against the live database. It is an aggregate measurement, not a
+row-level closure decision.
+
 ## Implemented
 
 - Expiry releases an expired gate but preserves the open item and its delivery

@@ -226,3 +226,53 @@ def test_final_flag_archives_nothing(two_owners):
     adc.delete_all(victim.uid, final=True)
     assert _archive_rows(victim.uid) == 0
     assert _message_rows(victim.sid) == 0
+
+
+def _registered_owner(tag):
+    from core.identity import user_db, users
+    from core.services.chat_sessions import append_chat_message, get_or_create_named_session
+    from tests.test_p1_deletion_verification_opus import SimpleOwner
+
+    u = user_db.create_user(email=f"{tag}-{uuid4().hex[:6]}@example.test", name=tag, password="synthetic-password")  # pragma: allowlist secret
+    users.add_user(discord_id=u["user_id"], name=tag, workspace=u["workspace"])
+    sid = f"p1p-{uuid4().hex}"; get_or_create_named_session(sid, tag); mk = f"zq{tag}{uuid4().hex[:8]}"
+    append_chat_message(session_id=sid, role="user", content=f"jeg vil have {mk}", user_id=u["user_id"], workspace_name=u["workspace"])
+    return SimpleOwner(u["user_id"], u["workspace"], sid, mk)
+
+
+def test_known_gap_pause_flag_does_not_stop_hard_erasure_of_a_registered_account(isolated_runtime, tmp_path, monkeypatch):
+    """KNOWN_GAP (rollback-semantik): med flaget `account_deletion_paused` SAT udfører `erase_user(hard)` for en registreret konto stadig uigenkaldelig sletning FØR
+    pause-tjekket nås (delete_all): brain-, sanse-, agent-hukommelses- og embedding-rækker er væk, og kontoen er tombstonet (`deleted_at`). Resultatet er
+    `cleanup_incomplete`; samtaler står tilbage. Flaget stopper altså ikke alle FREMTIDIGE sletninger på denne sti."""
+    _assert_isolated(tmp_path)
+    from core.identity import user_db
+    from core.services import data_erasure as de
+    from core.services import semantic_memory as sm
+
+    o = _registered_owner("pz")
+    mv = sm._memory_model_version(); dim = 3072 if "openai" in mv else 768
+    vb = _seed_layers(o, dim, mv)
+    monkeypatch.setenv("JARVIS_ACCOUNT_DELETION_PAUSED", "1")
+    r = de.erase_user(o.uid, mode="hard")
+    t, _f = _scan(o.marker, o.uid)
+    assert r["status"] == "error" and r["error"] == "cleanup_incomplete"
+    assert {"private_brain_records", "sensory_memories", "agent_memory_summaries", "memory_embeddings"}.isdisjoint(t)    # allerede slettet trods pause
+    assert _message_rows(o.sid) == 1                                                                                      # sessionslaget blev stoppet
+    assert dict(user_db.db.get_user_row(o.uid)).get("deleted_at")                                                          # konto tombstonet
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET: med pause-flaget sat ændrer hård sletning INTET — ingen data fjernes og kontoen tombstones ikke")
+def test_target_pause_flag_stops_all_deletion_on_the_registered_account_path(isolated_runtime, tmp_path, monkeypatch):
+    _assert_isolated(tmp_path)
+    from core.identity import user_db
+    from core.services import data_erasure as de
+    from core.services import semantic_memory as sm
+
+    o = _registered_owner("pz2")
+    mv = sm._memory_model_version(); dim = 3072 if "openai" in mv else 768
+    vb = _seed_layers(o, dim, mv)
+    before = set(_scan(o.marker, o.uid)[0])
+    monkeypatch.setenv("JARVIS_ACCOUNT_DELETION_PAUSED", "1")
+    de.erase_user(o.uid, mode="hard")
+    assert set(_scan(o.marker, o.uid)[0]) == before and _embedding_rows(vb) == 1 and _message_rows(o.sid) == 1
+    assert not dict(user_db.db.get_user_row(o.uid)).get("deleted_at")

@@ -29,10 +29,14 @@ def _read_flag() -> object | None:
 
 
 def enabled() -> bool:
-    """The pilot is off unless explicitly enabled; read errors fail closed."""
+    """Offer ACK only when login can issue the generation claim ACK requires."""
     try:
         value = _read_flag()
-        return value is not None and str(value).strip().lower() in {"on", "1", "true", "yes"}
+        if value is None or str(value).strip().lower() not in {"on", "1", "true", "yes"}:
+            return False
+        from core.services.canonical_token_authority import writer_enabled
+
+        return writer_enabled()
     except Exception:  # flag-filen kan ikke læses: piloten er slukket, aldrig tændt ved en fejl
         return False
 

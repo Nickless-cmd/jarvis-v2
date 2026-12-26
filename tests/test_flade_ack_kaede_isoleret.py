@@ -34,7 +34,7 @@ class Miljoe:
         from core.runtime.db import set_runtime_state_value
         from core.services import chat_sessions
         monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
-        monkeypatch.setattr(ack, 'enabled', lambda: True)
+        set_runtime_state_value('flade_render_ack_pilot', True)                   # kun isoleret test-DB
         set_runtime_state_value('canonical_token_generation_pilot', True)          # isoleret test-DB, ikke produktion
         self.broker = AckConnections()
         monkeypatch.setattr(route, '_render_ack_connections', self.broker)
@@ -97,6 +97,34 @@ def test_tokenet_fra_login_baerer_generation_kun_naar_piloten_er_taendt_i_den_is
     assert isinstance(claims.get('canonical_generation'), int) and claims['sub'] == m.uid
 
 
+def test_legacy_login_faar_ingen_ack_offer_og_nyt_login_kraever_generation(isolated_runtime, monkeypatch):
+    from types import SimpleNamespace
+    from core.runtime import jarvisx_auth
+    from core.runtime.db import set_runtime_state_value
+
+    m = Miljoe(isolated_runtime, monkeypatch)
+    t = m.tilbud()
+    set_runtime_state_value('canonical_token_generation_pilot', False)
+    legacy = m.login('ack-kaede@example.test')
+    assert 'canonical_generation' not in jarvisx_auth.verify_token(legacy)
+    assert not ack.enabled()
+    source = object()
+    request = SimpleNamespace(headers={'X-Jarvis-Render-Ack': 'v1'}, state=SimpleNamespace())
+    assert route._render_offer_stream(source, request, m.sid, 'run') is source
+    assert m.post(t, 'rendered', token=legacy).status_code == 404
+    assert m.post(t, 'render_failed', token=legacy).status_code == 404
+    assert _obs('surface') == 'unknown'
+
+    set_runtime_state_value('canonical_token_generation_pilot', True)
+    assert ack.enabled()
+    assert m.post(t, 'rendered', token=legacy).status_code == 401
+    assert _obs('surface') == 'unknown'
+    fresh = m.login('ack-kaede@example.test')
+    assert isinstance(jarvisx_auth.verify_token(fresh).get('canonical_generation'), int)
+    assert m.post(t, 'rendered', token=fresh).status_code == 204
+    assert _obs('surface') == 'rendered'
+
+
 def test_aktiv_kvittering_foer_terminal_og_interactive_ready(isolated_runtime, monkeypatch):
     m = Miljoe(isolated_runtime, monkeypatch)
     t = m.tilbud()
@@ -106,6 +134,19 @@ def test_aktiv_kvittering_foer_terminal_og_interactive_ready(isolated_runtime, m
     assert _obs('surface') == 'rendered'
     assert m.post(t, 'interactive_ready').status_code == 204
     assert _obs('surface') == 'interactive_ready'
+
+
+def test_aktiv_render_fejl_persisteres_en_gang_ved_genforsoeg(isolated_runtime, monkeypatch):
+    from core.runtime import db_core
+
+    m = Miljoe(isolated_runtime, monkeypatch)
+    t = m.tilbud()
+    assert m.post(t, 'render_failed').status_code == 204
+    assert m.post(t, 'render_failed').status_code == 204
+    with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+        rows = conn.execute('SELECT observation, failure_context FROM flade_late_tickets WHERE surface_id=?',
+                            (t.surface_id,)).fetchall()
+    assert rows == [('render_failed', None)]
 
 
 def test_sen_positiv_efter_terminal_registreres_og_naeste_tur_faar_noten(isolated_runtime, monkeypatch):

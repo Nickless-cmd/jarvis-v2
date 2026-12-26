@@ -99,3 +99,34 @@ def test_account_api_reports_stopped_deletion_and_keeps_data(two_owners, monkeyp
     assert _counts(victim) == before_v
     assert _counts(control) == before_c
     assert stopped
+
+
+def test_stopped_delete_all_can_retry_and_restore_with_key(two_owners, monkeypatch):
+    from core.services import account_data_controls as adc, deletion_undo
+    victim, control, *_ = two_owners
+    before_v, before_c = _counts(victim), _counts(control)
+    real_key = deletion_undo.encryption_key
+    with monkeypatch.context() as patch:
+        patch.setattr(deletion_undo, "encryption_key", lambda _uid: None)
+        assert _stopped(lambda: adc.delete_all(victim.uid))
+    assert _counts(victim) == before_v
+    assert deletion_undo.encryption_key is real_key
+
+    result = adc.delete_all(victim.uid)
+    assert not any(row.get("failed") for row in result["results"])
+    deleted = _counts(victim)
+    assert all(value == 0 for value in deleted.values())
+    restored = deletion_undo.restore_user(victim.uid)
+    assert restored.get("status") != "error"
+    assert _counts(victim) == before_v
+    assert _counts(control) == before_c
+
+
+def test_verified_empty_layer_needs_no_undo_key(two_owners, monkeypatch):
+    from core.services import account_data_controls as adc, deletion_undo
+    empty_owner = _helpers()._make_owner("empty")
+    assert _counts(empty_owner)["senses"] == 0
+    monkeypatch.setattr(deletion_undo, "encryption_key", lambda _uid: None)
+    result = adc.delete_layer(empty_owner.uid, "senses")
+    assert result["deleted"] == 0
+    assert result.get("failed") in (0, None)

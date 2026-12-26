@@ -192,3 +192,81 @@ Sample audit — DONE (Jarvis, 26/12-2026, read-only SQL, no model call):
 - **Result (seed 20261226):** 37/40 have a user message in the window; 17/40 share ≥2 content words; 20/40 are weak; 3/40 have no user message in the window (2 of those in sessions with no stored messages).
 - **Reading:** a weak word overlap is **not** proof of misattribution — the user may have phrased the wish differently, or the candidate may be a paraphrase. It only means the claim cannot be confirmed by lexical overlap. The earlier 40-sample (26/12, unseeded, `ORDER BY RANDOM()`) gave 40/40 present, 26/40 overlap, 14/40 weak; both samples agree that presence ≠ statement match.
 - **Not claimed:** no single-wish vs. invented split is estimated from this; the 25/17 unverifiable rows stay unresolved.
+
+## Appendix B — Manual sample audit of applied `USER.md` candidates (Opus; owner-approved, read-only)
+
+**Authorisation and limits.** Bjørn approved in session (26/12) a bounded, read-only manual sample of his own production messages for task side-a16492167e. All 50 sampled candidates belong to
+workspace `bjorn`; no other user's messages were read; no external model call; no memory changed; **no raw conversation text is in this report** (examples below are paraphrased).
+The Jarvis-side mechanical check (seed 20261226, 40 cases) was reused: coordination on selection happened through his documented method (Nexus send is still unavailable to Opus), not by message.
+
+**Selection (reproducible).** Population: applied `explicit_user_statement` candidates with `target_file LIKE '%USER%'` (1,394 at read time), sorted by `candidate_id`;
+`random.Random(20261226).sample(population, 50)`. Python's sampling is prefix-stable for these parameters (verified), so **the first 40 are exactly Jarvis' seeded 40** and 10 are new.
+Window: the user messages in the same session in the 30 minutes before `created_at` (latest two read). Where the window gave no support, a keyword search of earlier user messages in the same
+session was used for the 14 unresolved cases (only counts and ≤200-char snippets read). Pasted content stored only as a `[paste:…]` marker was **not** opened.
+
+**Classes** (per candidate; sender, semantic match and durability judged together):
+A explicit & durable user wish · B explicit but situational · C reasonable inference, no explicit statement · D model's own decision/wording with no documented user support ·
+E agent/tool/test origin · F contradicts the user's actual statement · G insufficient evidence to decide origin.
+
+### B1. Statistical sample (n = 50, all random draws)
+
+| Class | n | Share | 
+|---|---|---|
+| A explicit & durable | 7 | 14 % |
+| B explicit, situational | 15 | 30 % |
+| C reasonable inference | 3 | 6 % |
+| D model's own, no documented user support | 14 | 28 % |
+| E agent/tool/test origin | 4 | 8 % |
+| F contradicts user's statement | 2 | 4 % |
+| G insufficient evidence | 5 | 10 % |
+
+Aggregates with Wilson 95 % intervals (n = 50, single coder): supported by an explicit user statement (A+B) **22/50 = 44 % (31–58 %)**; A–C **25/50 = 50 % (37–63 %)**;
+not supported by the user's own statement (D–G) **25/50 = 50 % (37–63 %)**; wrong sender or contradicted (E+F) **6/50 = 12 % (6–24 %)**. Applying this to the 1,394 is an estimate, not a count.
+
+### B2. What the classes look like (anonymised)
+
+* **A** — a plain standing instruction the user typed, restated almost verbatim (e.g. «draw first, in the final message»; «do not build new guards on top of old ones»; «formatting changes belong in the chat-mode prompt»).
+* **B** — a real statement tied to one task or moment, stored as if general: a UI-layout correction for one screen; a one-day travel fact; a request for a one-off report generalised into «wants deep reports»;
+  a mandate for one batch of tasks stored as a standing mandate; a request to widen a peer's rights stored as a permanent expectation. 6 of the 15 B cases are generalised beyond what the user said.
+* **D** — the window contains only «continue», «go», «send wave 9» or a bug report, while the candidate holds a principle in the model's own words or a measured finding (e.g. «the fault is in the policy, not the tools»,
+  a CPU-share figure). Two cases hold a quoted slogan that the user never used in that session (it exists elsewhere in memory — **a carry/circularity candidate**, not shown to be user-originated here).
+  Two D cases are the *same* rule written twice, two hours apart, in one session.
+* **E** — the «user message» is text pasted from another assistant (UI markers such as «Thought for N s», first-person review voice, «I have verified commit …») and the candidate attributes the stance to Bjørn.
+  One case attributes the other assistant's verification habit to Bjørn. One further case is judged E with lower confidence (style-based).
+* **F** — (1) the candidate states «will not use bypass» one minute after the user wrote «try bypass now»; (2) the candidate records «there is no deferred-restart mechanism» as a user rejection, while the user's
+  message pointed *to* it.
+* **G** — 3 candidates in sessions with no stored messages; 2 whose only window content is an unopened paste marker.
+
+### B3. Reuse of the mechanical overlap (Jarvis) against the manual classes
+
+The lexical-overlap check was re-implemented approximately (tokens ≥ 4 letters, small stop list; Jarvis' exact tokeniser is not documented — my count for the seeded 40 is 14 overlap / 23 weak / 3 none versus his 17 / 20 / 3).
+
+| Overlap (all 50) | n | A | B | C | D | E | F | G |
+|---|---|---|---|---|---|---|---|---|
+| ≥ 2 shared words | 19 | 3 | 12 | 1 | 0 | **3** | 0 | 0 |
+| < 2 | 28 | 4 | 3 | 2 | **14** | 1 | 2 | 2 |
+| no message in window | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
+
+Reading: weak overlap is a good but imperfect detector of *unsupported* candidates (19 of 28 weak cases are D–G, 9 are genuinely supported by paraphrase — so weak overlap is **not** proof of error, matching ChatGPT's caution).
+Strong overlap does **not** protect against wrong sender: 3 of the 4 E cases have ≥ 2 shared words, because the pasted text really contains the words. **Lexical overlap measures content, not authorship.**
+
+### B4. Diagnostic stratum (weak-overlap cases; kept separate from B1)
+
+The «14 weak cases» reported by Jarvis came from his earlier *unseeded* draw (`ORDER BY RANDOM()`) and cannot be identified by id; they could not be re-read. As the nearest reproducible stand-in, the weak-overlap cases among the seeded 40
+(23 by my tokeniser; 20 by Jarvis') were read in depth. They are part of the random sample, so they are **not** used to estimate the distribution; B1 uses all 50 draws. Their classes: A 3, B 3, C 2, D 13, E 1, F 1 (n = 23).
+Diagnostic findings: (i) 13 of the 14 D cases in the whole sample sit here; (ii) the two F cases and one of the E cases sit here; (iii) the 3 A and 3 B cases are paraphrases — the user said it in other words.
+Request to Jarvis: if the 14 ids from the unseeded draw were stored, add them; otherwise the stand-in stands.
+
+### B5. Findings that follow
+
+1. **Roughly half of the sampled «explicit user statements» are not backed by an explicit user statement** (D–G, 37–63 %), and about one in eight has the wrong sender or is contradicted. These are the same stores that feed the prompt as «said explicitly».
+2. **Durability is not recorded.** Of the 22 genuinely explicit cases, 15 are situational; the class carries no scope or expiry, so a one-off request and a standing preference look identical.
+3. **Authorship is the gap lexical checks cannot see:** pasted agent text is stored as the user's own words.
+4. **Memory-as-mandate risk is concrete:** two B cases are authority statements (a task mandate; a peer-rights expectation) stored in the preference file.
+5. Two slogan-type entries and one duplicated rule suggest **reinforcement by carry-over** rather than by new user evidence (consistent with §4).
+
+### B6. Limits and what is not claimed
+
+Single coder (Opus) — no inter-rater agreement; Jarvis or ChatGPT should re-code a subsample of ~10 blind. Pasted content not opened (G cases may resolve). Window of 30 minutes can miss earlier support (mitigated for 14 cases by
+session keyword search). Class boundaries A/B and C/D are judgement calls (A/B moved by ±3 cases would not change the headline). No claim is made that any single preference is harmful or that behaviour changed because of it.
+Candidate ids are not listed here; they are reproducible from the selection rule above.

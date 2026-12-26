@@ -27,7 +27,7 @@ def visible_prompt_assembly_active() -> bool:
 
 
 def invalidate_owner_prompt_caches(user_id: str) -> None:
-    """Make one owner's turn, frame and cognitive caches miss in every worker."""
+    """Make one owner's turn, attention, conductor and cognitive caches miss."""
     bump_owner_prompt_cache_epoch(user_id)
 
 

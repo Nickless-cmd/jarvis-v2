@@ -1,0 +1,128 @@
+"""Synthetic owner proof and invalidation for mood and conductor frames."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from uuid import uuid4
+
+
+def _mood(conn, run_id: str, marker: str, when: str) -> None:
+    conn.execute(
+        "INSERT INTO cognitive_user_emotional_states "
+        "(state_id, detected_mood, confidence, evidence, user_message_preview, "
+        "response_adjustment, run_id, created_at) VALUES (?, ?, 0.9, '', ?, '', ?, ?)",
+        (f"mood-{uuid4().hex}", marker, marker, run_id, when),
+    )
+
+
+def _as(owner: str, call):
+    from core.identity.workspace_context import reset_context, set_context
+
+    token = set_context(workspace_name=f"ws-{owner}", user_id=owner, role="member")
+    try:
+        return call()
+    finally:
+        reset_context(token)
+
+
+def test_mood_reader_requires_unique_run_owner_in_both_directions(isolated_runtime):
+    from core.runtime.db import connect
+    from core.runtime.db_cognitive import _ensure_cognitive_user_emotional_states_table
+    from core.runtime.db_private_brain import _ensure_private_brain_records_table
+    from core.services.cognitive_mood_owner_reader import latest_owner_mood_state
+
+    with connect() as conn:
+        _ensure_cognitive_user_emotional_states_table(conn)
+        _ensure_private_brain_records_table(conn)
+        for run, owner in (("mood-run-a", "owner-a"), ("mood-run-b", "owner-b"),
+                           ("mood-conflict", "owner-a")):
+            conn.execute(
+                "INSERT INTO visible_runs "
+                "(run_id, lane, provider, model, status, finished_at, user_id) "
+                "VALUES (?, 'chat', 'synthetic', 'synthetic', 'completed', '2026-12-26', ?)",
+                (run, owner),
+            )
+        for run, owner in (("mood-brain-a", "owner-a"), ("mood-conflict", "owner-b")):
+            conn.execute(
+                "INSERT INTO private_brain_records "
+                "(record_id, run_id, user_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, '2026-12-26', '2026-12-26')",
+                (f"brain-{uuid4().hex}", run, owner),
+            )
+        _mood(conn, "mood-run-a", "own-a", "2026-12-26T01:00:00Z")
+        _mood(conn, "mood-run-b", "own-b", "2026-12-26T02:00:00Z")
+        _mood(conn, "mood-brain-a", "brain-a", "2026-12-26T03:00:00Z")
+        _mood(conn, "mood-conflict", "conflict", "2026-12-26T04:00:00Z")
+        _mood(conn, "unknown-run", "unknown", "2026-12-26T05:00:00Z")
+        _mood(conn, "", "no-run", "2026-12-26T06:00:00Z")
+        conn.commit()
+
+    assert latest_owner_mood_state("owner-a")["detected_mood"] == "brain-a"
+    assert latest_owner_mood_state("owner-b")["detected_mood"] == "own-b"
+    assert latest_owner_mood_state("owner-c") is None
+    assert latest_owner_mood_state("") is None
+
+
+def test_conductor_cache_invalidation_is_owner_scoped(isolated_runtime, monkeypatch):
+    from core.services import runtime_cognitive_conductor as conductor
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+
+    built = []
+
+    def build(**_kwargs):
+        built.append(len(built) + 1)
+        return {"revision": built[-1]}
+
+    monkeypatch.setattr(conductor, "_build_cognitive_frame_uncached", build)
+    with conductor._FRAME_CACHE_LOCK:
+        conductor._FRAME_CACHE.clear()
+    first = _as("owner-a", conductor.build_cognitive_frame)
+    second = _as("owner-b", conductor.build_cognitive_frame)
+    assert _as("owner-a", conductor.build_cognitive_frame) == first
+    assert _as("owner-b", conductor.build_cognitive_frame) == second
+    invalidate_owner_prompt_caches("owner-a")
+    assert _as("owner-a", conductor.build_cognitive_frame) != first
+    assert _as("owner-b", conductor.build_cognitive_frame) == second
+    assert _as("", conductor.build_cognitive_frame) != _as("", conductor.build_cognitive_frame)
+
+
+def test_conductor_drops_inflight_frame_after_invalidation(isolated_runtime, monkeypatch):
+    from core.services import runtime_cognitive_conductor as conductor
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+
+    built = []
+
+    def build(**_kwargs):
+        built.append(len(built) + 1)
+        if len(built) == 1:
+            invalidate_owner_prompt_caches("owner-a")
+        return {"revision": built[-1]}
+
+    monkeypatch.setattr(conductor, "_build_cognitive_frame_uncached", build)
+    with conductor._FRAME_CACHE_LOCK:
+        conductor._FRAME_CACHE.clear()
+    assert _as("owner-a", conductor.build_cognitive_frame) == {"revision": 2}
+    assert _as("owner-a", conductor.build_cognitive_frame) == {"revision": 2}
+    assert len(built) == 2
+
+
+def test_conductor_epoch_changes_across_processes(isolated_runtime, monkeypatch):
+    from core.services import runtime_cognitive_conductor as conductor
+
+    built = []
+
+    def build(**_kwargs):
+        built.append(len(built) + 1)
+        return {"revision": built[-1]}
+
+    monkeypatch.setattr(conductor, "_build_cognitive_frame_uncached", build)
+    with conductor._FRAME_CACHE_LOCK:
+        conductor._FRAME_CACHE.clear()
+    assert _as("owner-a", conductor.build_cognitive_frame) == {"revision": 1}
+    subprocess.run(
+        [sys.executable, "-c", "from core.services.prompt_owner_cache_epoch import "
+         "bump_owner_prompt_cache_epoch; bump_owner_prompt_cache_epoch('owner-a')"],
+        check=True, env=os.environ.copy(), capture_output=True, text=True,
+    )
+    assert _as("owner-a", conductor.build_cognitive_frame) == {"revision": 2}

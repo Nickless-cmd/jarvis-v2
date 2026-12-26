@@ -398,7 +398,18 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     # Poolen er modulniveau (_HEAVY_EXECUTOR) — se kommentaren ved dens
     # definition for hvorfor den ikke oprettes her.
     _heavy_executor = _HEAVY_EXECUTOR
-    _early_user_mood = _safe_call(get_latest_cognitive_user_emotional_state)
+    from core.identity.workspace_context import current_user_id
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+
+    _mood_owner = str(current_user_id() or "").strip()
+    if _mood_owner:
+        from core.services.cognitive_mood_owner_reader import latest_owner_mood_state
+
+        _early_user_mood = _safe_call(lambda: latest_owner_mood_state(_mood_owner))
+    elif visible_prompt_assembly_active():
+        _early_user_mood = None
+    else:
+        _early_user_mood = _safe_call(get_latest_cognitive_user_emotional_state)
     future_recall_for_message = None
     # Baggrunds-recall (12. jul): når slået til kører recall_for_message i
     # post-tur-processeringen (recall_scheduler), kædet på den RIGTIGE besked, så

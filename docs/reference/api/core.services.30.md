@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_action_manifest_v2.py`
+_Experimental immutable action manifests; deliberately not wired to dispatch._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_locked` | `(conn)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L45) |
+| function | `install` | `(conn)` | Install on an empty v2 namespace; never migrate or bless v1 rows. | [src](../../../core/services/routine_action_manifest_v2.py#L50) |
+| function | `verify_schema` | `(conn)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L65) |
+| function | `_validate` | `(key, values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L80) |
+| function | `_mac` | `(key, action_id, values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L98) |
+| function | `issue` | `(conn, *, key, **values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L104) |
+| function | `verify` | `(conn, action_id, *, key, **values)` | — | [src](../../../core/services/routine_action_manifest_v2.py#L122) |
+
 ## `core/services/routine_action_prepare_v2.py`
 _Unwired server producer for a source-bound routine archive intention._
 
@@ -591,57 +604,4 @@ _Run-closure gate — fang tomme replies og unstaged changes efter agentic runs.
 | function | `_listener_loop` | `(q)` | — | [src](../../../core/services/run_closure_gate.py#L1013) |
 | function | `start_run_closure_gate` | `()` | Start the eventbus subscriber thread. Safe to call multiple times. | [src](../../../core/services/run_closure_gate.py#L1041) |
 | function | `stop_run_closure_gate` | `()` | — | [src](../../../core/services/run_closure_gate.py#L1066) |
-
-## `core/services/run_event_log.py`
-_In-memory, append-only, offset-indekseret event-log PR. RUN._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_terminal_frame` | `(frame)` | Er denne SSE-frame en TERMINAL-frame (message_stop)? Klienterne forlader kun | [src](../../../core/services/run_event_log.py#L37) |
-| function | `_is_ephemeral_frame` | `(frame)` | ping/retry-frames er KEEPALIVE-støj på den direkte stream — de er irrelevante | [src](../../../core/services/run_event_log.py#L44) |
-| function | `unpersisted_release` | `(identities)` | (run_id, session_id) hvis et af id'erne har et ikke-gemt release. | [src](../../../core/services/run_event_log.py#L76) |
-| function | `_flush_releases` | `(st)` | Gem og udsend tilbageholdte releases i rækkefølge. Kaldes UNDER _lock. | [src](../../../core/services/run_event_log.py#L84) |
-| function | `_hold_release` | `(rid, st, frame)` | Fail closed: husk releaset og sæt en varig markør. Kaldes UNDER _lock. | [src](../../../core/services/run_event_log.py#L103) |
-| class | `_DurableReplayFrame` | `` | Exact frame loaded from the strict restart journal, with local evidence. | [src](../../../core/services/run_event_log.py#L121) |
-| method | `_DurableReplayFrame.__new__` | `(cls, value, run_id)` | — | [src](../../../core/services/run_event_log.py#L124) |
-| function | `is_durable_surface_frame` | `(value, run_id)` | Whether ``value`` was loaded as an exact release from durable replay. | [src](../../../core/services/run_event_log.py#L131) |
-| function | `_durable_snapshot` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L141) |
-| function | `_journal_identity` | `(run_id)` | Find the existing in-flight record for a relay wrapper. | [src](../../../core/services/run_event_log.py#L151) |
-| function | `_surface_release_payload` | `(frame, run_id)` | Return a currently proven release payload; malformed/foreign is unknown. | [src](../../../core/services/run_event_log.py#L166) |
-| function | `_persist_replay_frame` | `(run_id, session_id, frame_index, frame, *, terminal, release_complete=…)` | — | [src](../../../core/services/run_event_log.py#L194) |
-| function | `synthetic_terminal_frame` | `(run_id=…, session_id=…, reason=…)` | H1/G6: byg en syntetisk terminal-SSE-frame til en subscriber der GIVER OP uden | [src](../../../core/services/run_event_log.py#L218) |
-| function | `create` | `(run_id, session_id, surface=…)` | — | [src](../../../core/services/run_event_log.py#L254) |
-| function | `_hent` | `(run_id)` | Loggens tilstand for et id — log-id'et selv eller et alias. Kaldes UNDER _lock. | [src](../../../core/services/run_event_log.py#L293) |
-| function | `alias` | `(extern_id, log_id)` | Lad `extern_id` (runnets eget id) pege paa loggen `log_id`. | [src](../../../core/services/run_event_log.py#L302) |
-| function | `log_run_id` | `(run_id, *, session_id=…)` | Log-id'et for et klient-id — eller None når bindingen ikke kan bevises. | [src](../../../core/services/run_event_log.py#L314) |
-| function | `klient_run_id` | `(run_id)` | Det id KLIENTEN kender for dette run — aliaset hvis der findes et. | [src](../../../core/services/run_event_log.py#L356) |
-| function | `run_id_fra_ramme` | `(frame)` | run_id fra en system_event(kind=run)-ramme, ellers None. Kaster aldrig. | [src](../../../core/services/run_event_log.py#L370) |
-| function | `ramme_ejerskab` | `(kandidat, vores_log_id)` | Hvem ejer dette run-id: os, en anden — eller kan det ikke afgoeres? | [src](../../../core/services/run_event_log.py#L391) |
-| function | `append` | `(run_id, frame)` | — | [src](../../../core/services/run_event_log.py#L435) |
-| function | `terminal_pending` | `(run_id)` | True mens en release- eller terminalframe ikke er gemt. | [src](../../../core/services/run_event_log.py#L509) |
-| function | `retry_terminal` | `(run_id)` | Prøv at gemme og udsende det tilbageholdte. Idempotent. | [src](../../../core/services/run_event_log.py#L516) |
-| function | `wait_for_terminal_commit` | `(run_id)` | Bloker producenten, til den tilbageholdte terminal er gemt. | [src](../../../core/services/run_event_log.py#L526) |
-| function | `_emit_cap_nerve` | `(run_id)` | Observe (cluster='stream', nerve='relay_frame_cap') at ring-vinduet begyndte | [src](../../../core/services/run_event_log.py#L542) |
-| function | `touch_liveness` | `(run_id)` | Opdatér et runs liveness (last_append_at) UDEN at persistere en frame. | [src](../../../core/services/run_event_log.py#L557) |
-| function | `mark_done` | `(run_id)` | Luk loggen. False (og intet ændres) mens terminalen ikke er gemt. | [src](../../../core/services/run_event_log.py#L572) |
-| function | `gap_frame` | `(resume_idx)` | Gap-markoeren MED den globale position rammerne efter den starter ved. | [src](../../../core/services/run_event_log.py#L595) |
-| function | `er_gap_frame` | `(frame)` | Er rammen en gap-markoer (med eller uden position)? | [src](../../../core/services/run_event_log.py#L611) |
-| function | `read` | `(run_id, from_idx)` | Bagudkompatibel læser (globalt from_idx). For ikke-rullede runs (base=0) | [src](../../../core/services/run_event_log.py#L616) |
-| function | `read_from` | `(run_id, from_idx)` | Ring-bevidst læser: returnerer (frames, done, next_idx) hvor next_idx er det | [src](../../../core/services/run_event_log.py#L628) |
-| function | `active_run_for_session` | `(session_id)` | — | [src](../../../core/services/run_event_log.py#L665) |
-| function | `is_live` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L676) |
-| function | `is_open` | `(run_id)` | True while the detached producer still owns an unfinished run. | [src](../../../core/services/run_event_log.py#L687) |
-| function | `last_activity_at` | `(run_id)` | Seneste livstegn (monotonic) for et run — eller None hvis loggen ikke kender det. | [src](../../../core/services/run_event_log.py#L699) |
-| function | `live_run_ids` | `()` | — | [src](../../../core/services/run_event_log.py#L718) |
-| function | `hale` | `(run_id, n=…)` | De seneste `n` frames for et run (tom liste hvis ukendt). Til | [src](../../../core/services/run_event_log.py#L730) |
-| function | `aabne_run_ids` | `(max_alder_s=…)` | Runs der stadig er ÅBNE (ikke markeret færdige), og yngre end | [src](../../../core/services/run_event_log.py#L738) |
-| function | `set_surface` | `(run_id, surface)` | Notér hvilken flade turen blev skrevet fra. Tom streng roerer intet. | [src](../../../core/services/run_event_log.py#L754) |
-| function | `surface_for_run` | `(run_id)` | Fladen turen blev skrevet fra, eller "" naar den ikke er kendt. | [src](../../../core/services/run_event_log.py#L770) |
-| function | `session_for_run` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L777) |
-| function | `prune` | `()` | Behold alle ikke-done runs + de seneste _KEEP_DONE_PER_SESSION done-runs | [src](../../../core/services/run_event_log.py#L786) |
-| function | `subscriber_opened` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L808) |
-| function | `subscriber_closed` | `(run_id)` | — | [src](../../../core/services/run_event_log.py#L815) |
-| function | `mark_consumed` | `(run_id)` | En subscriber yieldede message_stop -> nogen saa runnet til ende. | [src](../../../core/services/run_event_log.py#L822) |
-| function | `was_consumed_or_active` | `(run_id)` | True hvis en levende subscriber saa/ser runnet til ende -> undertryk push. | [src](../../../core/services/run_event_log.py#L830) |
-| function | `claim_or_create` | `(session_id, stale_cap_s=…)` | Atomisk find-eller-opret pr. session — under én laas, saa samtidige POSTs | [src](../../../core/services/run_event_log.py#L839) |
 

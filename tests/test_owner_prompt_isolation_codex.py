@@ -272,6 +272,26 @@ print(json.dumps(out))
     assert json.loads(result.stdout.strip().splitlines()[-1]) == [None, "owner-b-state"]
 
 
+def test_inflight_cognitive_build_cannot_rewarm_after_invalidation(isolated_runtime):
+    from core.services import cognitive_state_assembly as csa
+    from core.services import shared_cache
+    from core.services.prompt_assembly_runtime import invalidate_owner_prompt_caches
+
+    owner = Owner("synthetic-inflight-owner", "synthetic-inflight-ws", "", "")
+    old_key = _as(owner, lambda: csa._cognitive_cache_key("visible_full"))
+    shared_cache.set(old_key, {"text": "pre-deletion-stale"}, ttl_seconds=60)
+    invalidate_owner_prompt_caches(owner.user_id)
+    assert _as(owner, lambda: csa._get_cached_state(
+        "visible_full", full_key=old_key,
+    )) is None
+    shared_cache.delete(old_key)
+    _as(owner, lambda: csa._set_cached_state(
+        "visible_full", "pre-deletion-stale", [], full_key=old_key,
+    ))
+    assert shared_cache.get(old_key) is None
+    assert _as(owner, lambda: csa._get_cached_state("visible_full")) is None
+
+
 def test_unknown_visible_cognitive_state_ignores_legacy_cache(isolated_runtime, monkeypatch):
     from core.services import cognitive_state_assembly as csa
     from core.services import prompt_assembly_runtime, prompt_assembly_telemetri

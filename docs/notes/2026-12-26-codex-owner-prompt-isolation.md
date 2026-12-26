@@ -52,6 +52,8 @@ initial synthetic prompt markers did not prove a specific leak through it.
   cognitive caches then miss across workers for that owner; other owners keep
   their entries. A failed epoch read disables private cache reuse. Jarvis calls
   this handle from his P1 deletion paths; the Codex branch does not delete data.
+  Cognitive builds retain their starting epoch through storage and skip the
+  write if invalidation happened while they were building.
 
 ## After and limits
 

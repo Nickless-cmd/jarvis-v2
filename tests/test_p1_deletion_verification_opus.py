@@ -134,8 +134,9 @@ def _scan(marker: str, uid: str):
 
 # lag med ejer-binding i skemaet i dag (user_id/owner/session) — disse SKAL være væk efter sletning
 OWNER_BOUND_REMOVED_TODAY = {"sensory_memories", "private_brain_records"}   # chat_messages tælles separat (indholdet kan være krypteret)
-SURVIVORS_TODAY = {"events", "memory_embeddings", "runtime_contract_candidates", "private_growth_notes", "private_retained_memory_records", "session_summaries",
+SURVIVORS_TODAY = {"memory_embeddings", "runtime_contract_candidates", "private_growth_notes", "private_retained_memory_records", "session_summaries",
                    "agent_memory_summaries", "memory_write_queue", "memory_entities"}
+# P1 (beslutning 3, 26/12-2026): `events` bærer ikke længere beskedtekst — markøren kan derfor aldrig findes der.
 
 # P1 (26/12-2026): fem lag er nu ryddet — events (minimeret), memory_embeddings, runtime_contract_candidates
 # (withdrawn), session_summaries og agent_memory_summaries. Fortrydelsesarkivet `deletion_undo_archive` er NYT
@@ -237,7 +238,6 @@ def test_target_delete_all_leaves_no_derived_survivors(two_owners):
     assert set(ctables) == SURVIVORS_TODAY | OWNER_BOUND_REMOVED_TODAY | FTS_SHADOW_TABLES and _embedding_rows(cb) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): events bærer kun minimal revisionshistorik UDEN beskedindhold (beslutning 3)")
 def test_target_events_hold_no_message_content(two_owners):
     from core.runtime.db_core import connect
 
@@ -264,6 +264,19 @@ def _events_with(marker: str) -> int:
 
     with connect() as c:
         return c.execute("SELECT COUNT(*) FROM events WHERE payload_json LIKE ?", (f"%{marker}%",)).fetchone()[0]
+
+
+def _events_for_owner(uid: str) -> int:
+    """Positiv kontrol via METADATA (beslutning 3: events bærer ingen beskedtekst).
+    Tæller persisterede chat-events der nævner ejerens user_id i payloaden."""
+    from core.runtime.db_core import connect
+
+    with connect() as c:
+        return c.execute(
+            "SELECT COUNT(*) FROM events WHERE kind='channel.chat_message_appended' "
+            "AND json_extract(payload_json, '$.user_id') = ?",
+            (uid,),
+        ).fetchone()[0]
 
 
 def _run_with_held_writer(owners, do_delete=None):
@@ -313,36 +326,41 @@ def _run_with_held_writer(owners, do_delete=None):
 
 
 def test_race_positive_control_without_deletion_the_queued_event_is_written(two_owners):
+    """Positiv kontrol via METADATA (beslutning 3): eventen skrives og bærer ejerens user_id — uden beskedtekst."""
     victim, control, vb, cb = two_owners
     obs = _run_with_held_writer([victim, control])
-    assert obs["after"] == {victim.uid: 1, control.uid: 1}
+    assert obs["after"] == {victim.uid: 0, control.uid: 0}                 # ingen beskedtekst i events
+    assert _events_for_owner(victim.uid) == 1 and _events_for_owner(control.uid) == 1   # men eventen ER persisteret
 
 
 @pytest.mark.parametrize("path", ["delete_all", "hard_erasure"])
 def test_known_gap_race_queued_event_text_is_written_after_deletion(two_owners, path):
-    """KNOWN_GAP: en event med beskedtekst der lå i køen FØR sletningen skrives EFTER den — teksten genopstår i `events` (begge stier);
-    kontrol-ejerens event er upåvirket. Vendes når P1 giver `events` uden beskedindhold og/eller dræner/filtrerer køen for den slettede ejer."""
+    """VENDT (P1, beslutning 3): en event der lå i køen FØR sletningen skrives EFTER den — men uden beskedtekst.
+    `events` bærer kun minimal historik; begge ejeres event er persisteret (metadata: user_id), ingen tekst.
+    (Før P1: teksten genopstod i `events` for begge.)"""
     from core.services import account_data_controls as adc
     from core.services import data_erasure as de
 
     victim, control, vb, cb = two_owners
     fn = (lambda: adc.delete_all(victim.uid)) if path == "delete_all" else (lambda: de.erase_user(victim.uid, mode="hard"))
     obs = _run_with_held_writer([victim, control], fn)
-    assert obs["delete_error"] is None and obs["delete_blocked_on_queue"] is False, obs   # i dag venter sletningen ikke på køen
-    assert obs["after"][control.uid] == 1                                                   # kontrol-ejeren intakt
-    assert obs["after"][victim.uid] == 1                                                    # resurrection i events
+    assert obs["delete_error"] is None and obs["delete_blocked_on_queue"] is False, obs   # sletningen venter ikke på køen
+    assert obs["after"][control.uid] == 0 and obs["after"][victim.uid] == 0                # ingen beskedtekst i events
+    assert _events_for_owner(control.uid) == 1 and _events_for_owner(victim.uid) == 1      # eventen ER persisteret (metadata)
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): beskedtekst genopstår ikke i events efter sletning, heller ikke fra en event der var i køen")
 @pytest.mark.parametrize("path", ["delete_all", "hard_erasure"])
 def test_target_race_no_message_text_in_events_after_deletion(two_owners, path):
+    """P1 (beslutning 3): beskedtekst genopstår ikke i events efter sletning, heller ikke fra en event der var i køen.
+    Positiv kontrol via METADATA: kontrol-ejerens event er persisteret (user_id) — uden rå tekst."""
     from core.services import account_data_controls as adc
     from core.services import data_erasure as de
 
     victim, control, vb, cb = two_owners
     fn = (lambda: adc.delete_all(victim.uid)) if path == "delete_all" else (lambda: de.erase_user(victim.uid, mode="hard"))
     obs = _run_with_held_writer([victim, control], fn)
-    assert obs["after"][victim.uid] == 0 and obs["after"][control.uid] == 1
+    assert obs["after"][victim.uid] == 0 and obs["after"][control.uid] == 0
+    assert _events_for_owner(control.uid) == 1
 
 
 # ───────────────────── Fortrydelseskopi (rewind-arkiv): endelig sletning må ikke efterlade en ─────────────────────
@@ -505,22 +523,24 @@ def _spill_one_event_for(owner):
 
 
 def test_known_gap_dead_letter_keeps_deleted_owner_text_and_drain_resurrects_it(two_owners):
-    """KNOWN_GAP: en spillet event med beskedtekst overlever sletning i dead-letter-filen, og en senere drain skriver den tilbage i `events`.
-    Positiv kontrol: uden spild ville eventen være skrevet (testet ovenfor). Kontrol-ejerens spillede event er upåvirket af sletningen."""
+    """VENDT (P1, beslutning 3): spildfilen bærer kun minimal historik — ingen beskedtekst, hverken før eller efter sletning —
+    og drain skriver ikke teksten tilbage i `events`. Positiv kontrol via METADATA: begge ejeres events er persisteret."""
     from core.eventbus.bus import event_bus
     from core.services import account_data_controls as adc
 
     victim, control, vb, cb = two_owners
     _spill_one_event_for(victim); _spill_one_event_for(control)
-    assert _race_marker(victim) + "-dl" in _dead_letter_text() and _race_marker(control) + "-dl" in _dead_letter_text()   # spild bekræftet
+    assert _race_marker(victim) + "-dl" not in _dead_letter_text() and _race_marker(control) + "-dl" not in _dead_letter_text()   # ingen tekst i spild
     adc.delete_all(victim.uid)
-    assert _race_marker(victim) + "-dl" in _dead_letter_text()                      # sletningen rører ikke dead-letter
+    assert _race_marker(victim) + "-dl" not in _dead_letter_text()
     event_bus._drain_dead_letter(); event_bus.flush(timeout=15)
-    assert _events_with(_race_marker(victim) + "-dl") == 1 and _events_with(_race_marker(control) + "-dl") == 1
+    assert _events_with(_race_marker(victim) + "-dl") == 0 and _events_with(_race_marker(control) + "-dl") == 0
+    assert _events_for_owner(victim.uid) == 1 and _events_for_owner(control.uid) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): dead-letter og drain genopliver ikke den slettede ejers tekst; kontrol-ejerens spillede event bevares")
 def test_target_dead_letter_does_not_resurrect_deleted_owner_text(two_owners):
+    """P1 (beslutning 3): dead-letter og drain genopliver ikke den slettede ejers tekst.
+    Positiv kontrol via METADATA: begge ejeres events er persisteret (user_id) — uden rå tekst."""
     from core.eventbus.bus import event_bus
     from core.services import account_data_controls as adc
 
@@ -528,11 +548,13 @@ def test_target_dead_letter_does_not_resurrect_deleted_owner_text(two_owners):
     _spill_one_event_for(victim); _spill_one_event_for(control)
     adc.delete_all(victim.uid)
     event_bus._drain_dead_letter(); event_bus.flush(timeout=15)
-    assert _events_with(_race_marker(victim) + "-dl") == 0 and _events_with(_race_marker(control) + "-dl") == 1
+    assert _events_with(_race_marker(victim) + "-dl") == 0 and _events_with(_race_marker(control) + "-dl") == 0
+    assert _events_for_owner(control.uid) == 1
 
 
 def test_known_gap_late_publication_from_old_work_is_written_after_deletion(two_owners):
-    """KNOWN_GAP: gammelt arbejde der publicerer EFTER sletningen (samme session/ejer) skrives uændret; der findes ingen tombstone for den slettede ejer."""
+    """VENDT (P1, beslutning 3): gammelt arbejde der publicerer EFTER sletningen skrives — men uden beskedtekst.
+    Begge ejeres event er persisteret (metadata: user_id), ingen tekst."""
     from core.eventbus.bus import event_bus
     from core.services import account_data_controls as adc
 
@@ -541,11 +563,13 @@ def test_known_gap_late_publication_from_old_work_is_written_after_deletion(two_
     for o in (victim, control):
         event_bus.publish("channel.chat_message_appended", {"session_id": o.sid, "user_id": o.uid, "text": _race_marker(o) + "-late"})
     event_bus.flush(timeout=15)
-    assert _events_with(_race_marker(victim) + "-late") == 1 and _events_with(_race_marker(control) + "-late") == 1
+    assert _events_with(_race_marker(victim) + "-late") == 0 and _events_with(_race_marker(control) + "-late") == 0
+    assert _events_for_owner(victim.uid) == 1 and _events_for_owner(control.uid) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning dropper/renser systemet events for den slettede ejer; kontrol-ejerens events skrives uændret")
 def test_target_late_publication_for_deleted_owner_is_not_persisted_with_text(two_owners):
+    """P1 (beslutning 3): efter sletning persisteres events for den slettede ejer uden beskedtekst.
+    Positiv kontrol via METADATA: kontrol-ejerens event er persisteret (user_id) — uden rå tekst."""
     from core.eventbus.bus import event_bus
     from core.services import account_data_controls as adc
 
@@ -554,7 +578,8 @@ def test_target_late_publication_for_deleted_owner_is_not_persisted_with_text(tw
     for o in (victim, control):
         event_bus.publish("channel.chat_message_appended", {"session_id": o.sid, "user_id": o.uid, "text": _race_marker(o) + "-late"})
     event_bus.flush(timeout=15)
-    assert _events_with(_race_marker(victim) + "-late") == 0 and _events_with(_race_marker(control) + "-late") == 1
+    assert _events_with(_race_marker(victim) + "-late") == 0 and _events_with(_race_marker(control) + "-late") == 0
+    assert _events_for_owner(control.uid) == 1
 
 
 # ───────────────────── Almindelig sletning: fortrydelse i 7 dage (kontrakt endnu ikke aftalt) ─────────────────────

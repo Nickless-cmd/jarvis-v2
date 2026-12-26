@@ -450,6 +450,33 @@ def get_message_reasoning(message_id: str) -> str | None:
     return str(row["reasoning_content"] or "")
 
 
+def get_message_content(message_id: str) -> str | None:
+    """Beskedindhold for ÉN besked via message_id.
+
+    Persisterede events bærer kun minimal historik uden beskedtekst (beslutning
+    3, 26/12-2026), så lyttere der før læste `message.content` fra `events` slår
+    indholdet op her i stedet — chat_messages er sandheden. Dekrypterer
+    medlems-workspaces. ``None`` = beskeden findes ikke.
+    """
+    normalized = (message_id or "").strip()
+    if not normalized:
+        return None
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT content, user_id, workspace_name, session_id, role "
+            "FROM chat_messages WHERE message_id = ? LIMIT 1",
+            (normalized,),
+        ).fetchone()
+    if row is None:
+        return None
+    raekke = dict(row)
+    try:
+        from core.services.chat_crypto import dekrypter_raekke
+        raekke = dekrypter_raekke(raekke)
+    except Exception:
+        logger.warning("get_message_content: dekryptering fejlede for message_id=%s", normalized, exc_info=True)
+    return str(raekke.get("content") or "")
+
 
 # Hvor meget af et værktøjs-resultat der følger med samtalen. Resten hentes
 # når nogen folder linjen ud — samme greb som tænke-blokkens hale.

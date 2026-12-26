@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12971/23290 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12973/23294 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -23,12 +23,12 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 | `core.context` | 80 | 108 | 74% |
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 27 | 45 | 60% |
+| `core.eventbus` | 28 | 48 | 58% |
 | `core.identity` | 88 | 177 | 49% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8873 | 16015 | 55% |
+| `core.services` | 8874 | 16016 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -367,11 +367,11 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 - `core/costing/ledger.py` :: `telemetry_summary` (L250)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
-- `core/eventbus/bus.py` :: `EventBus.recent` (L293)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L364)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L389)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L411)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L419)
+- `core/eventbus/bus.py` :: `EventBus.recent` (L329)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L400)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L425)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L447)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L455)
 - `core/eventbus/events.py` :: `Event.create` (L399)
 - `core/eventbus/events.py` :: `Event.family` (L395)
 - `core/eventbus/events.py` :: `Event.from_record` (L405)
@@ -998,7 +998,7 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
 - `core/services/auto_code_review.py` :: `review_pending_commit` (L77)
-- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L467)
+- `core/services/auto_remember_subscriber.py` :: `stop_auto_remember_subscriber` (L471)
 - `core/services/automation_dsl.py` :: `build_automation_dsl_surface` (L228)
 - `core/services/automation_dsl.py` :: `deactivate_automation` (L180)
 - `core/services/automation_dsl.py` :: `list_automations` (L190)
@@ -1151,7 +1151,7 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_session_projection_scope.py` :: `authorized_cache_scope` (L9)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L909)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L936)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1748,7 +1748,7 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 - `core/services/metabolism_state_signal_tracking.py` :: `build_runtime_metabolism_state_signal_surface` (L52)
 - `core/services/metabolism_state_signal_tracking.py` :: `refresh_runtime_metabolism_state_signal_statuses` (L48)
 - `core/services/metabolism_state_signal_tracking.py` :: `track_runtime_metabolism_state_signals_for_visible_turn` (L38)
-- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L370)
+- `core/services/metacognition_signal_tracker.py` :: `stop_metacognition_tracker` (L374)
 - `core/services/metacognitive_integration.py` :: `build_metacognitive_integration_surface` (L494)
 - `core/services/mirror_engine.py` :: `build_mirror_surface` (L56)
 - `core/services/missions_pipeline.py` :: `build_missions_surface` (L350)
@@ -2646,7 +2646,7 @@ Generated from source. 12971/23290 functions/methods documented (55%). The list 
 - `core/services/text_resonance.py` :: `reset_text_resonance` (L246)
 - `core/services/theater_audit.py` :: `build_theater_audit_surface` (L93)
 - `core/services/theory_of_mind.py` :: `recent_facts` (L297)
-- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L482)
+- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L487)
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)

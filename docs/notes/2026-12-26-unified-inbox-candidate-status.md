@@ -48,6 +48,19 @@ routine, restart, run-closure and background-incident rules. A row is never
 closed merely because its source is missing, a run ended, it was shown, or a
 timer elapsed. No measured number of production rows is claimed eligible.
 
+## Source-specific treatment boundary
+
+| Source | Durable facts already available | Preserved obligation / missing proof | Current disposition |
+|---|---|---|---|
+| Historical `agentwake-*` (`vaekning`) | `agent_wait_contracts` identifies the exact fired contract and assignments; `agent_assignments`, `agent_result_outbox` and `agent_feed_refs` can prove scoped terminal results and both delivery acknowledgements. The read-only assessor fingerprints those facts. | The acknowledgements do not identify a treated wake run or prove its follow-up. Historical inbox rows have no M1 binding or session; a K/L owner alias also needs fresh two-way proof. A later source-specific join must connect the exact wake occurrence to an admitted run, terminal outcome and represented follow-up before any positive proposal. | `review`, including when every result has both acknowledgements. |
+| Historical `nexus` | `nexus_messages` is a separate private JSON store. Its `delivery_status`, `read_status`, `model_activation_status`, `processing_status`, `response_refs` and `inbox_turn_outcome` represent different facts. `nexus_response_gate` also keeps work and reply lifecycles separately. | A shown or delivered inbox row does not prove message treatment. Even `processing_status=processed` must be checked against the exact message ID, reply/explicit treatment evidence, applicable response-gate obligation, owner and home. The SQLite-only offline planner has no atomic snapshot of the JSON store or its gate; it cannot infer these facts from the row or from a shared thread. Closed-side-task archival already has its own source path and must not be repeated by a cleanup. | `review` for unbound rows; no positive Nexus rule yet. |
+| Historical `digest` | `autonomous_run_digest` registers `referat-<run_id>` with the originating run/session and a seven-day expiry. The UI presents it as orientation, not a blocking request. | The source has no separate treatment or acknowledgement ledger. `vist_at`, `leveret_at`, a terminal run and `expires_at` prove presentation, delivery, run outcome and age respectively; none alone says whether the owner still needs the report. A positive retention/closure policy and exact owner/home rule require an owner decision. | `review` for unbound rows; expiry never authorizes cleanup. |
+
+These are source-specific evidence requirements, not inferred permissions to
+close rows. The next implementation step is a read-only, synchronized source
+snapshot for Nexus and a durable treatment/follow-up link for wakes; any
+positive transition still needs the serialized receipt and tests listed below.
+
 ## Required before any integration or activation
 
 1. Add historical evidence assessment to each existing source adapter; prove

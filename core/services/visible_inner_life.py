@@ -1353,7 +1353,12 @@ def build_inner_life_section() -> str | None:
     # Imens ligger den LEVENDE selvmodel i private_self_models: 436 raekker,
     # destilleret dagligt, nyeste for faa minutter siden. To forskellige
     # selvmodeller, og indre liv pegede paa den doede.
-    if not any(l.startswith("· Selv-model:") for l in lines):
+    from core.identity.workspace_context import current_user_id
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+
+    if (not any(l.startswith("· Selv-model:") for l in lines)
+            and not current_user_id()
+            and not visible_prompt_assembly_active()):
         try:
             from core.runtime.db import get_private_self_model
             levende = get_private_self_model() or {}

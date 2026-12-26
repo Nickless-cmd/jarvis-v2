@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23288 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23290 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -60,21 +60,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23288 functions/
 - [`core.services.23`](core.services.23.md) — `monitor_streams` … `nexus_ops_repo`
 - [`core.services.24`](core.services.24.md) — `nexus_ops_review` … `open_loop_signal_tracking`
 - [`core.services.25`](core.services.25.md) — `operator_allowlist` … `prepared_request`
-- [`core.services.26`](core.services.26.md) — `pressure_threshold_gate` … `prompt_chat_slim`
-- [`core.services.27`](core.services.27.md) — `prompt_contract` … `provider_model_epochs`
-- [`core.services.28`](core.services.28.md) — `provider_registry_admin` … `reflection_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `reflection_to_plan` … `round_budget_notice`
-- [`core.services.30`](core.services.30.md) — `routine_action_decide_v2` … `run_autonomy_context`
-- [`core.services.31`](core.services.31.md) — `run_closure_gate` … `scheduled_task_runner`
-- [`core.services.32`](core.services.32.md) — `scheduled_tasks` … `self_wakeup_inbox_adapter`
-- [`core.services.33`](core.services.33.md) — `selfhood_proposal_tracking` … `shared_language`
-- [`core.services.34`](core.services.34.md) — `shared_language_extended` … `spild`
-- [`core.services.35`](core.services.35.md) — `staged_edits` … `text_clip`
-- [`core.services.36`](core.services.36.md) — `text_resonance` … `tool_tagger`
-- [`core.services.37`](core.services.37.md) — `tool_usage_store` … `visible_capability_round`
-- [`core.services.38`](core.services.38.md) — `visible_chat_pragmatics` … `visible_run_guard_notices`
-- [`core.services.39`](core.services.39.md) — `visible_run_interruption` … `visible_turn_blocks`
-- [`core.services.40`](core.services.40.md) — `visible_work_settlement` … `world_model_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `pressure_threshold_gate` … `prompt_capture_store`
+- [`core.services.27`](core.services.27.md) — `prompt_chat_slim` … `provider_health_check`
+- [`core.services.28`](core.services.28.md) — `provider_model_epochs` … `reflection_cycle_daemon`
+- [`core.services.29`](core.services.29.md) — `reflection_signal_tracking` … `round_advisory_notes`
+- [`core.services.30`](core.services.30.md) — `round_budget_notice` … `rule_engine`
+- [`core.services.31`](core.services.31.md) — `run_autonomy_context` … `scheduled_overview`
+- [`core.services.32`](core.services.32.md) — `scheduled_task_runner` … `self_wakeup`
+- [`core.services.33`](core.services.33.md) — `self_wakeup_inbox_adapter` … `shared_cache`
+- [`core.services.34`](core.services.34.md) — `shared_language` … `spatial_entity_ledger`
+- [`core.services.35`](core.services.35.md) — `spild` … `test_isolation`
+- [`core.services.36`](core.services.36.md) — `text_clip` … `tool_shell_hooks`
+- [`core.services.37`](core.services.37.md) — `tool_tagger` … `visible_autonomous_run`
+- [`core.services.38`](core.services.38.md) — `visible_capability_round` … `visible_run_firstpass`
+- [`core.services.39`](core.services.39.md) — `visible_run_guard_notices` … `visible_turn_accumulator`
+- [`core.services.40`](core.services.40.md) — `visible_turn_blocks` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

@@ -14,14 +14,14 @@ from core.memory.private_retained_memory_projection import (
     build_private_retained_memory_projection,
 )
 from core.runtime.db import (
-    get_private_temporal_promotion_signal,
-    get_private_self_model,
-    recent_private_inner_notes,
     recent_capability_invocations,
     recent_visible_runs,
     visible_session_continuity,
 )
 from core.services.retained_owner_reader import recent_owner_retained_records
+from core.services.private_signal_owner_reader import (
+    latest_owner_temporal_signal, recent_owner_inner_notes,
+)
 from core.tools.workspace_capabilities import load_workspace_capabilities
 
 
@@ -155,7 +155,9 @@ def _visible_work_instruction() -> str | None:
 
 
 def _private_support_signal_instruction() -> str | None:
-    recent_notes = recent_private_inner_notes(limit=1)
+    from core.identity.workspace_context import current_user_id
+
+    recent_notes = recent_owner_inner_notes(current_user_id(), limit=1)
     if not recent_notes:
         return None
 
@@ -219,36 +221,9 @@ def _growth_support_signal_instruction() -> str | None:
 
 
 def _self_model_support_signal_instruction() -> str | None:
-    model = get_private_self_model()
-    if not model:
-        return None
-
-    identity_focus = str(model.get("identity_focus") or "").strip()
-    preferred_work_mode = str(model.get("preferred_work_mode") or "").strip()
-    if not identity_focus or not preferred_work_mode:
-        return None
-
-    parts = [
-        f"identity_focus={identity_focus}",
-        f"preferred_work_mode={preferred_work_mode}",
-    ]
-    recurring_tension = str(model.get("recurring_tension") or "").strip()
-    growth_direction = str(model.get("growth_direction") or "").strip()
-    confidence = str(model.get("confidence") or "").strip()
-    if recurring_tension:
-        parts.append(f"recurring_tension={recurring_tension}")
-    if growth_direction:
-        parts.append(f"growth_direction={growth_direction}")
-    if confidence:
-        parts.append(f"confidence={confidence}")
-
-    return "\n".join(
-        [
-            "Self-model support signal:",
-            "- " + " | ".join(parts),
-            "Use this only as a subordinate helper signal. Visible and runtime truth outrank it.",
-        ]
-    )
+    # The global self-model row has no run/owner proof and can carry one user's
+    # private inner/growth signals into another user's visible prompt.
+    return None
 
 
 def _retained_memory_support_signal_instruction() -> str | None:
@@ -287,7 +262,9 @@ def _retained_memory_support_signal_instruction() -> str | None:
 
 
 def _temporal_support_signal_instruction() -> str | None:
-    signal = get_private_temporal_promotion_signal()
+    from core.identity.workspace_context import current_user_id
+
+    signal = latest_owner_temporal_signal(current_user_id())
     if not signal:
         return None
 

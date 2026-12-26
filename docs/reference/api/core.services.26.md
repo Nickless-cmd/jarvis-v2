@@ -112,6 +112,14 @@ _Private inner-note signal tracking — migrated onto signal_tracking_framework.
 | function | `_quote` | `(text)` | — | [src](../../../core/services/private_inner_note_signal_tracking.py#L338) |
 | function | `_find_support_value` | `(summary, key)` | — | [src](../../../core/services/private_inner_note_signal_tracking.py#L348) |
 
+## `core/services/private_signal_owner_reader.py`
+_Owner-bound private inner and temporal signals for visible prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `recent_owner_inner_notes` | `(user_id, *, limit=…)` | Return this owner's inner notes only for proven, consistent runs. | [src](../../../core/services/private_signal_owner_reader.py#L7) |
+| function | `latest_owner_temporal_signal` | `(user_id)` | Return this owner's latest temporal signal, or none if ownership is uncertain. | [src](../../../core/services/private_signal_owner_reader.py#L38) |
+
 ## `core/services/private_state_snapshot_tracking.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -633,13 +641,4 @@ _Private, bounded, run-allowlisted storage for prompt_dump audit captures._
 | function | `_write` | `(directory, name, data)` | — | [src](../../../core/services/prompt_capture_store.py#L79) |
 | function | `write_record` | `(run_id, kind, record)` | — | [src](../../../core/services/prompt_capture_store.py#L85) |
 | function | `_write_record_allowed` | `(run_id, kind, record)` | Append raw+redacted records under one quota lock; never logs raw data. | [src](../../../core/services/prompt_capture_store.py#L96) |
-
-## `core/services/prompt_chat_slim.py`
-_Live chat-only prompt policy; block ON restores its legacy representation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `current_mode` | `()` | — | [src](../../../core/services/prompt_chat_slim.py#L16) |
-| function | `use_slim_block` | `(name, *, mode)` | True only for Chat with master ON and this legacy block OFF. | [src](../../../core/services/prompt_chat_slim.py#L26) |
-| function | `section_visible` | `(label, *, mode)` | Leave unrelated sections and all non-chat callers unchanged. | [src](../../../core/services/prompt_chat_slim.py#L50) |
 

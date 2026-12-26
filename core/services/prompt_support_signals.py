@@ -20,16 +20,16 @@ from core.memory.private_retained_memory_projection import (
     build_private_retained_memory_projection,
 )
 from core.runtime.db import (
-    get_private_self_model,
-    get_private_temporal_promotion_signal,
     list_runtime_awareness_signals,
     list_runtime_development_focuses,
     list_runtime_goal_signals,
     list_runtime_reflection_signals,
-    recent_private_inner_notes,
 )
 from core.services.retained_owner_reader import recent_owner_retained_records
 from core.services.growth_owner_reader import recent_owner_growth_notes
+from core.services.private_signal_owner_reader import (
+    latest_owner_temporal_signal, recent_owner_inner_notes,
+)
 from core.services.world_facts import (
     build_world_fact_prompt_section,
     list_world_facts,
@@ -37,7 +37,9 @@ from core.services.world_facts import (
 
 
 def _private_support_signal_instruction() -> str | None:
-    notes = recent_private_inner_notes(limit=1)
+    from core.identity.workspace_context import current_user_id
+
+    notes = recent_owner_inner_notes(current_user_id(), limit=1)
     if not notes:
         return None
     note = notes[0]
@@ -74,20 +76,9 @@ def _growth_support_signal_instruction() -> str | None:
 
 
 def _self_model_support_signal_instruction() -> str | None:
-    model = get_private_self_model()
-    if not model:
-        return None
-    focus = str(model.get("identity_focus") or "").strip()
-    work_mode = str(model.get("preferred_work_mode") or "").strip()
-    if not focus or not work_mode:
-        return None
-    return "\n".join(
-        [
-            "Self-model support signal:",
-            f"- identity_focus={focus} | preferred_work_mode={work_mode}",
-            "Use only as subordinate support. Runtime and visible truth outrank it.",
-        ]
-    )
+    # private_self_models is one global current row derived from a visible run,
+    # but it stores no run or owner link. It cannot safely enter an owner prompt.
+    return None
 
 
 def _retained_memory_support_signal_instruction() -> str | None:
@@ -313,7 +304,9 @@ def _development_focus_support_signal_instruction() -> str | None:
 
 
 def _temporal_support_signal_instruction() -> str | None:
-    signal = get_private_temporal_promotion_signal()
+    from core.identity.workspace_context import current_user_id
+
+    signal = latest_owner_temporal_signal(current_user_id())
     if not signal:
         return None
     rhythm = str(signal.get("rhythm_state") or "").strip()

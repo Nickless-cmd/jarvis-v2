@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12969/23288 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12971/23290 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12969/23288 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8871 | 16013 | 55% |
+| `core.services` | 8873 | 16015 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2774,9 +2774,9 @@ Generated from source. 12969/23288 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
 - `core/services/visible_model.py` :: `stream_visible_model` (L344)
 - `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
-- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L318)
-- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L359)
-- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L350)
+- `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
+- `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
+- `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)
 - `core/services/visible_outcome_text.py` :: `preview_text` (L5)
 - `core/services/visible_preview_crypto.py` :: `member_for_run` (L11)
 - `core/services/visible_preview_crypto.py` :: `protect_preview` (L23)

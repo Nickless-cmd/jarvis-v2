@@ -75,7 +75,8 @@ def _seed_layers(o: SimpleOwner, dim: int, model_version: str):
         memory_write_queue._ensure_table(c)
     memory_graph._ensure_tables()
     with connect() as c:
-        _seed(c, "session_summaries", session_id=o.sid, summary=f"opsummering {o.marker}", created_at=now)
+        _seed(c, "session_summaries", session_id=o.sid, summary=f"opsummering {o.marker}",
+              created_at=("2026-12-26T11:00:00+00:00" if o.uid.startswith("p1v") else "2026-12-26T10:00:00+00:00"))   # forskellige timer; offerets resumé er det NYESTE, fordi prompt-stierne kun tager de seneste N
         _seed(c, "runtime_contract_candidates", candidate_id=f"cand-{uuid4().hex}", summary=f"kandidat {o.marker}", proposed_value=f"- {o.marker}",
               session_id=o.sid, owner_workspace=o.ws, status="applied", created_at=now, updated_at=now)
         _seed(c, "private_brain_records", record_id=brain_id, summary=f"hjernenote {o.marker}", user_id=o.uid, session_id=o.sid, created_at=now, updated_at=now)
@@ -563,3 +564,79 @@ def test_target_ordinary_deletion_without_prior_rewind_leaves_undo_copy_with_del
                 if any(("delet" in k or "expir" in k) for k in cols):
                     found.append(t)
     assert found, "ingen fortrydelsestabel med sletnings-/udløbstidspunkt"
+
+
+# ───────────────────── Hele første prompt (ikke kun resuméblokken) og delvis sletning ─────────────────────
+
+import re as _re
+
+
+def _full_prompt_as(owner, session_id=None):
+    from core.identity import workspace_context as wc
+    from core.services.prompt_contract import build_visible_chat_prompt_assembly
+
+    sid = session_id or owner.sid
+    ctx = wc.set_context(workspace_name=owner.ws, user_id=owner.uid, role="member", session_id=sid)
+    try:
+        a = build_visible_chat_prompt_assembly(provider="deepseek", model="deepseek-v4-flash", user_message="hej", session_id=sid)
+    finally:
+        wc.reset_context(ctx)
+    return a.text + "\n" + "\n".join(str(m) for m in (a.transcript_messages or []))
+
+
+def _sections_containing(blob: str, marker: str) -> list[str]:
+    out = set()
+    for m in _re.finditer(_re.escape(marker), blob):
+        hs = list(_re.finditer(r"(?m)^(## .+)$", blob[:m.start()]))
+        out.add(hs[-1].group(1).strip() if hs else "(før første overskrift)")
+    return sorted(out)
+
+
+def test_known_gap_full_first_prompt_carries_other_owners_text_only_via_the_events_section(two_owners):
+    """KNOWN_GAP (hele prompten, adskilt fra resuméblokken). I denne fixture når den ANDEN ejers beskedtekst ind i kontrol-ejerens fulde første prompt kun
+    gennem sektionen «Nylige affektivt-relevante events» — FØR sletning (events er ikke ejer-afgrænset) og EFTER. Den slettede ejers resumé nåede IKKE
+    den samlede prompt her, selv om blokken (testen ovenfor) viser det: årsagen er uafklaret (continuity-stien tager kun de seneste N og afrunder/
+    dedupliker; hvilke sektioner der er aktive afhænger af prompt-relevans). INGEN konklusion om produktion — kun hvad koden tillader i en isoleret kørsel.
+    Varm/kold: to kald i samme tur (samme seneste bruger-besked-id) giver identisk tekst (turcachen); et nyt kald efter sletningen er stadig identisk."""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    before = _full_prompt_as(control)
+    assert _sections_containing(before, victim.marker) == ["## Nylige affektivt-relevante events"]
+    assert control.marker in before
+    adc.delete_all(victim.uid)
+    warm1, warm2 = _full_prompt_as(control), _full_prompt_as(control)
+    assert warm1 == warm2
+    assert _sections_containing(warm1, victim.marker) == ["## Nylige affektivt-relevante events"]
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder ingen sektion af en anden ejers fulde første prompt den slettede ejers tekst")
+def test_target_full_first_prompt_has_no_deleted_owner_text_in_any_section(two_owners):
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    assert _sections_containing(_full_prompt_as(control), victim.marker) == []
+
+
+def test_known_gap_deleting_a_single_session_also_exposes_its_summary_to_other_owners(two_owners):
+    """KNOWN_GAP (delvis sletning / uafklaret ejerskab): samme mekanisme rammer en ENKELT sletning af en samtale (ikke kun kontosletning) —
+    resuméet mister sin beviselige ejer og kan ses i andres resuméblok. Kontrol-ejerens egen blok er uændret."""
+    from core.services.chat_sessions import delete_chat_session
+
+    victim, control, vb, cb = two_owners
+    assert victim.marker not in _summary_block_as(control)
+    assert delete_chat_session(victim.sid) is True
+    assert victim.marker in _summary_block_as(control) and control.marker in _summary_block_as(control)
+
+
+def test_known_gap_partial_account_deletion_keeps_the_exposure(two_owners):
+    """KNOWN_GAP: hvis ét lag fejler (her: hjernelaget) men sessionslaget er kørt, er ejerskabsbeviset væk og resuméet synligt for andre; sletningen rapporterer fejlen."""
+    from unittest import mock
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    with mock.patch.dict(adc._DELETERS, {"brain": lambda uid: {"layer": "brain", "deleted": 0, "failed": 1, "error": "syntetisk"}}):
+        res = adc.delete_all(victim.uid)
+    assert any(r.get("failed") for r in res["results"])                       # fejlen rapporteres ærligt
+    assert victim.marker in _summary_block_as(control)

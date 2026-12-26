@@ -450,13 +450,20 @@ def get_message_reasoning(message_id: str) -> str | None:
     return str(row["reasoning_content"] or "")
 
 
-def get_message_content(message_id: str) -> str | None:
-    """Beskedindhold for ÉN besked via message_id.
+def get_message_content(
+    message_id: str,
+    *,
+    session_id: str | None = None,
+    user_id: str | None = None,
+) -> str | None:
+    """Beskedindhold for ÉN besked via message_id — scopet til session/ejer.
 
     Persisterede events bærer kun minimal historik uden beskedtekst (beslutning
     3, 26/12-2026), så lyttere der før læste `message.content` fra `events` slår
     indholdet op her i stedet — chat_messages er sandheden. Dekrypterer
-    medlems-workspaces. ``None`` = beskeden findes ikke.
+    medlems-workspaces. ``None`` = beskeden findes ikke, hører ikke til den
+    opgivne session/ejer, eller kunne ikke dekrypteres (fail-closed — en
+    krypteret række må aldrig lække som rå `enc:v1:`-tekst).
     """
     normalized = (message_id or "").strip()
     if not normalized:
@@ -470,11 +477,19 @@ def get_message_content(message_id: str) -> str | None:
     if row is None:
         return None
     raekke = dict(row)
+    if session_id is not None and str(raekke.get("session_id") or "") != str(session_id):
+        return None
+    if user_id is not None and str(raekke.get("user_id") or "") != str(user_id):
+        return None
     try:
-        from core.services.chat_crypto import dekrypter_raekke
+        from core.services.chat_crypto import dekrypter_raekke, er_krypteret
         raekke = dekrypter_raekke(raekke)
+        if er_krypteret(raekke.get("content")):
+            logger.warning("get_message_content: kunne ikke dekryptere message_id=%s", normalized)
+            return None
     except Exception:
         logger.warning("get_message_content: dekryptering fejlede for message_id=%s", normalized, exc_info=True)
+        return None
     return str(raekke.get("content") or "")
 
 

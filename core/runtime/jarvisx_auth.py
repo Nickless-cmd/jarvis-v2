@@ -46,6 +46,7 @@ from typing import Any
 import jwt  # PyJWT
 
 from core.runtime.config import CONFIG_DIR
+from core.services import legacy_token_floor
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,10 @@ _MIN_SECRET_BYTES = 32
 
 class AuthError(RuntimeError):
     """Raised when a token is missing, malformed, expired, or forged."""
+
+
+class AuthBackendUnavailable(AuthError):
+    """Token verification failed closed because its authority could not be read."""
 
 
 class _UlaeseligConfig(RuntimeError):
@@ -322,10 +327,11 @@ def verify_token(token: str, *, allow_service_principal: bool = False) -> dict[s
         if 'canonical_generation' not in claims:
             # Legacy-token: en vedvarende iat-graense overlever rollback af piloten (plan §7).
             try:
-                from core.services.legacy_token_floor import kraev_over_graensen
-                kraev_over_graensen(claims.get('iat'))
-            except Exception as exc:
+                legacy_token_floor.kraev_over_graensen(claims.get('iat'))
+            except legacy_token_floor.FloorViolation as exc:
                 raise AuthError('token predates the legacy floor') from exc
+            except Exception as exc:
+                raise AuthBackendUnavailable('token floor unavailable') from exc
     try:
         from core.services.user_erasure_jobs import account_blocked
         if account_blocked(str(claims["sub"])):

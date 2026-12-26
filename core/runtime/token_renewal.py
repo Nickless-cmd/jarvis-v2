@@ -62,6 +62,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import jwt
+from core.services import legacy_token_floor
 
 logger = logging.getLogger(__name__)
 
@@ -219,11 +220,12 @@ def renew(raw_token: str, *, now: datetime | None = None) -> dict[str, Any]:
         return {"ok": False, "reason": "account generation unavailable"}
     if 'canonical_generation' not in claims:
         try:
-            from core.services.legacy_token_floor import kraev_over_graensen
-            kraev_over_graensen(claims.get("iat"))
-        except Exception:
-            # En fornyelse udsteder et NYT token med friskt iat: et token under graensen maa ikke kunne genoplives her.
+            legacy_token_floor.kraev_over_graensen(claims.get("iat"))
+        except legacy_token_floor.FloorViolation:
+            # Et token under graensen maa ikke kunne genoplives med friskt iat.
             return {"ok": False, "reason": "token predates the legacy floor"}
+        except Exception:  # Ulæselig floor-authority må ikke udstede et friskt token eller dømmes som forkert token.
+            return {"ok": False, "reason": "token floor unavailable"}
 
     # Renewal also accepts expired tokens and therefore cannot rely on the
     # regular verify_token path to enforce the erasure tombstone.

@@ -6,6 +6,7 @@ heavninger, rollback af piloten, fornyelse og opaque refresh. Hver afvisning tje
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -114,7 +115,7 @@ def test_graense_der_er_sat_men_ugyldig_afviser_legacy_men_ikke_stemplede(m, vae
     db_core.clear_runtime_state_cache()
     with pytest.raises(ValueError):
         lf.read_floor()
-    assert m.ok(m.token(int(time.time()))) == 'token predates the legacy floor'
+    assert m.ok(m.token(int(time.time()))) == 'token floor unavailable'
     m.pilot(True)
     assert m.ok(m.token(int(time.time()), sub=m.K, gen=_gen(m))) is None
     with pytest.raises(ValueError, match='invalid'):
@@ -232,6 +233,30 @@ def test_http_et_gammelt_legacy_token_faar_401_med_aarsag_et_nyt_virker(m):
         r_nyt = c.get('/chat/sessions', headers={'Authorization': 'Bearer ' + nyt})
     assert r_gammelt.status_code == 401 and r_gammelt.json()['error'] == 'token predates the legacy floor'
     assert r_nyt.status_code == 200, r_nyt.text
+
+
+def test_floor_read_error_returns_503_and_does_not_invalidate_login(m, monkeypatch):
+    """An unreadable authority must block access without claiming the token was rejected."""
+    from apps.api.jarvis_api.app import app
+    token = m.token(int(time.time()))
+    m.pilot(False)
+    headers = {'Authorization': 'Bearer ' + token}
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get('/api/whoami', headers=headers).status_code == 200
+
+    def unreadable():
+        raise sqlite3.OperationalError('synthetic floor read error')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lf, '_connect', unreadable)
+        response = client.get('/api/whoami', headers=headers)
+        renewal = client.post('/api/auth/renew', headers=headers)
+        self_check = client.get('/api/auth/whoami-token', headers=headers)
+    assert response.status_code == 503
+    assert response.json()['error'] == 'token floor unavailable'
+    assert renewal.status_code == 503
+    assert self_check.status_code == 503
+    assert client.get('/api/whoami', headers=headers).status_code == 200
 
 
 def test_lower_floor_er_beskyttet_mod_utilsigtet_saenkning(m):

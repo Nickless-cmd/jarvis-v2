@@ -367,6 +367,11 @@ def read_daily_snapshot_strict(uid: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for p in daily_memory_files(uid):
         text = read_text_for_path(p)
+        if text is None:
+            # Filen er LISTET (findes fysisk) men laeseren siger «ikke fundet».
+            # Det er en modstrid, ikke en verificeret tom/fravaerende fil: at
+            # springe den over ville slette den uden fortrydelseskopi (Codex 26/12).
+            raise OSError(f"daily-fil {p.name} er listet men read_text_for_path gav None")
         if text:
             out[str(p)] = text
     return out

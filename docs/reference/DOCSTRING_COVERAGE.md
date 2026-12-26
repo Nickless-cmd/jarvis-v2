@@ -1329,7 +1329,7 @@ Generated from source. 12980/23304 functions/methods documented (55%). The list 
 - `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L43)
 - `core/services/deletion_undo.py` :: `ensure_table` (L56)
 - `core/services/deletion_undo.py` :: `pending_for` (L206)
-- `core/services/derived_data_erasure.py` :: `erase_daily_files` (L375)
+- `core/services/derived_data_erasure.py` :: `erase_daily_files` (L380)
 - `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
 - `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)
 - `core/services/desire_daemon.py` :: `build_desire_surface` (L141)

@@ -940,3 +940,36 @@ def test_unreadable_daily_file_stops_ordinary_deletion_before_loss(world, monkey
     assert (after["memory_file_MEMORY"], after["memory_file_USER"], after["memory_file_daily"]) == (1, 1, 1)
     assert (read_text_for_path(daily) or "").strip()               # daglig fil gendannet med indhold
     assert physical(control) == before_control
+
+
+@pytest.mark.parametrize("layer", ["identity", "all"])
+def test_daily_file_listed_but_read_none_stops_deletion_before_loss(world, monkeypatch, layer):
+    """P1 (Codex 26/12): en LISTET daily-fil der læses som None er ikke fraværende — STOP.
+
+    ``read_text_for_path`` kontrakt: None = ikke fundet. Men filen er fysisk listet af
+    ``daily_memory_files``. Modstriden må ikke tolkes som verificeret tom/fraværende, for så
+    sletter ``erase_daily_files`` den uden fortrydelseskopi.
+    """
+    from core.services import account_data_controls as adc
+    from core.services import deletion_undo, workspace_crypto
+
+    victim, control = world.a, world.b
+    daily = victim["ws"] / "memory" / "daily" / "2026-12-01.md"
+    before_daily = _daily_file_bytes(victim["ws"])
+    assert before_daily is not None
+    before_victim, before_control = physical(victim), physical(control)
+    real_read = workspace_crypto.read_text_for_path
+
+    def read_none(path):
+        if Path(path) == daily:
+            return None
+        return real_read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_crypto, "read_text_for_path", read_none)
+        with pytest.raises(deletion_undo.DeletionStopped) as exc:
+            adc.delete_all(victim["uid"]) if layer == "all" else adc.delete_layer(victim["uid"], "identity")
+    assert exc.value.reason == "read_failed" and exc.value.layer == "identity"
+    assert _daily_file_bytes(victim["ws"]) == before_daily          # filen står byte-identisk
+    assert physical(victim) == before_victim                        # intet slettet
+    assert physical(control) == before_control                      # kontrol uberørt

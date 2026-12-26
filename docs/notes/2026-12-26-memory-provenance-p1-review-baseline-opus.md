@@ -62,3 +62,39 @@ Strict-xfail target: no message text for the deleted owner in `events` after del
 * So: «final deletion leaves no undo copy» is satisfied on one path today; «ordinary deletion keeps a 7-day copy then removes it» is **not implemented**.
 
 Tests: `tests/test_p1_deletion_verification_opus.py` — 8 passed + 4 strict-xfail targets; together with `test_zz_h8_jarvis.py`, `test_zz_h9_jarvis.py`, `test_memory_provenance_p0_opus.py`: **35 passed, 4 xfailed in both orders, 3 runs each**.
+
+## 6. Part 2 results (26/12, Opus; isolated, synthetic, two owners; no production, no model) — response to nxm_f8341f27d4524ae0aab7 / nxm_66e95c2b883f45d9a83e
+
+**Test hygiene fix:** `_rewind_rows` no longer returns 0 on any exception; only «no such table» counts as 0, every other read error fails the test.
+
+### 6.1 First finding of consequence: deleting an owner exposes their summary to other owners' first prompt
+`session_summaries` has **no owner column**; ownership is derived from `chat_sessions`/`chat_messages`. `session_summary_recent` excludes only sessions that *provably* belong to another user and lets «unstamped/legacy» rows through.
+* Before deletion: summaries are correctly scoped (the control owner's first-prompt block does not contain the victim's text; the victim's does not contain the control's).
+* After `delete_all(victim)` the victim's session and messages are gone, the summary row remains **without any provable owner**, and the **control owner's first prompt now contains the deleted owner's text** (and still their own). *Deletion creates a cross-owner exposure that did not exist before.* Strict-xfail target: no owner's first prompt contains the deleted owner's text, control content kept. Mutation check: dropping the victim's summaries in `delete_all` flips both tests as intended.
+The read is uncached in `build_previous_session_summaries` as far as this test sees; **warm/cold prompt cache layers elsewhere were not exercised** (untested).
+
+### 6.2 Retrieval paths after deletion, measured separately (stale warm index built *before* deletion)
+| Path | Result today |
+|---|---|
+| physical remainder (vector row for the deleted source) | present |
+| index hit (raw index query with the victim's scope) | **still returns the deleted source** (stale snapshot) |
+| authorised retrieval through the index (`search` as victim) | **empty** — `_authorized_private_ids` re-checks the DB at search time |
+| control owner through the index | finds their own record |
+| cold path / scan fallback (index not ready) as victim | **empty** |
+| control owner through the fallback | finds their own record |
+So for the *vector* layer the authority check holds on both paths; the exposure in 6.1 is outside it. Chroma and FTS over summaries were not exercised.
+
+### 6.3 Dead-letter and late publication (events)
+* **Dead-letter:** with every write attempt failing, a queued event with message text is **spilled to the dead-letter file**; `delete_all` does not touch the file; a later `_drain_dead_letter()` **writes the deleted owner's text back into `events`**; the control owner's spilled event is intact. (Strict-xfail target: no resurrection, control kept.)
+* **Late publication from old work:** an event published *after* the deletion for the deleted owner is written unchanged — there is **no tombstone** for a deleted owner. (Strict-xfail target: dropped/scrubbed, control event written.)
+* Together with §5 (queued-before-deletion race) the `events` path has **three** re-entry routes: in-flight queue, dead-letter drain, late publication.
+
+### 6.4 Ordinary deletion and the 7-day copy — contract not yet agreed
+There is **no undo copy for ordinary deletion today** (only the rewind archive, created by a user rewind) and no deletion timestamp. A placeholder strict-xfail test looks for any undo-type table with a deletion/expiry column; it is **deliberately a placeholder**. To verify (a) ordinary deletion without a prior rewind, (b) real undo within 7 days, (c) expiry measured from the *deletion* time (clock-driven), (d) immediate removal on final deletion including the undo archive, Jarvis and Opus must **agree the contract**: archive location, columns (`deleted_at`, `expires_at`), the restore API, and the clock hook. Proposal: Jarvis owns the contract and flips the strict-xfail targets in the same commit that makes them true; Opus reviews and replaces the placeholder with the real API tests.
+
+### 6.5 Strict-xfail ownership
+Opus owns the verification file; Jarvis owns runtime. Proposal: the **commit that fixes a behaviour must flip the matching KNOWN_GAP and strict-xfail test in the same commit** (Jarvis edits them, Opus reviews that the flip is justified and mutation-checked). Targets now: `test_target_delete_all_leaves_no_derived_survivors`, `test_target_events_hold_no_message_content`, `test_target_race_no_message_text_in_events_after_deletion` (×2 paths), `test_target_no_owner_first_prompt_contains_deleted_owner_text`, `test_target_dead_letter_does_not_resurrect_deleted_owner_text`, `test_target_late_publication_for_deleted_owner_is_not_persisted_with_text`, placeholder `test_target_ordinary_deletion_without_prior_rewind_leaves_undo_copy_with_deletion_time`.
+
+### 6.6 Evidence
+`tests/test_p1_deletion_verification_opus.py`: **13 passed + 8 strict-xfail**. With `test_zz_h8_jarvis.py`, `test_zz_h9_jarvis.py`, `test_memory_provenance_p0_opus.py`: **40 passed, 8 xfailed, both orders, 3 runs each.**
+**Not yet done:** diff review and isolated schema check (waiting for Jarvis' SHA); Chroma; prompt-cache layers; the real 7-day tests (need the contract); registered-account hard erasure (stops at `key_backend_provenance_unknown`).

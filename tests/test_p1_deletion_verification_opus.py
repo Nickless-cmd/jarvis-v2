@@ -335,13 +335,17 @@ def test_target_race_no_message_text_in_events_after_deletion(two_owners, path):
 # ───────────────────── Fortrydelseskopi (rewind-arkiv): endelig sletning må ikke efterlade en ─────────────────────
 
 def _rewind_rows(sid):
+    """Tæl fortrydelseskopier. KUN «tabellen findes ikke» tæller som 0; enhver anden læsefejl fejler testen (så den ikke ligner en sletning)."""
+    import sqlite3
     from core.runtime.db_core import connect
 
     with connect() as c:
         try:
             return c.execute("SELECT COUNT(*) FROM chat_messages_rewound WHERE session_id=?", (sid,)).fetchone()[0]
-        except Exception:
-            return 0
+        except sqlite3.OperationalError as e:
+            if "no such table" in str(e):
+                return 0
+            raise
 
 
 def _make_undo_copy(owner):
@@ -377,3 +381,185 @@ def test_invariant_final_deletion_removes_undo_copy_today_via_user_id_sweep(two_
     r = de.erase_user(victim.uid, mode="hard")
     assert r["status"] == "not_found" and r["workspace_wiped"] is True
     assert _rewind_rows(victim.sid) == 0 and _rewind_rows(control.sid) >= 1
+
+
+# ───────────────────── Del 2: første prompt, indeks, autoriseret genfinding, fallback ─────────────────────
+
+def _summary_block_as(owner):
+    from core.identity import workspace_context as wc
+    from core.services.session_distillation import build_previous_session_summaries
+
+    ctx = wc.set_context(workspace_name=owner.ws, user_id=owner.uid, role="member")
+    try:
+        return build_previous_session_summaries(limit=5) or ""
+    finally:
+        wc.reset_context(ctx)
+
+
+def test_invariant_before_deletion_first_prompt_summaries_are_owner_scoped(two_owners):
+    victim, control, vb, cb = two_owners
+    vblock, cblock = _summary_block_as(victim), _summary_block_as(control)
+    assert victim.marker in vblock and control.marker not in vblock
+    assert control.marker in cblock and victim.marker not in cblock
+
+
+def test_known_gap_deleting_an_owner_exposes_their_summary_to_other_owners_first_prompt(two_owners):
+    """KNOWN_GAP (alvorlig): `session_summaries` har ingen ejer-kolonne; ejerskab udledes af chat_sessions/chat_messages. Efter `delete_all` er de væk,
+    summarien står tilbage uden bevist ejer og slipper igennem som «legacy/ustemplet» — så KONTROL-ejerens første prompt indeholder nu den slettede
+    ejers tekst. Sletningen skaber altså en krydsejer-eksponering, som ikke fandtes før. (Prompt-blokken læses ugemt i denne funktion: ingen cache set her.)"""
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    assert victim.marker in _summary_block_as(control)
+    assert control.marker in _summary_block_as(control)
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning indeholder INGEN ejers første prompt den slettede ejers tekst (heller ikke kontrol-ejerens)")
+def test_target_no_owner_first_prompt_contains_deleted_owner_text(two_owners):
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    assert victim.marker not in _summary_block_as(control) and victim.marker not in _summary_block_as(victim)
+    assert control.marker in _summary_block_as(control)
+
+
+def _search_as(owner, sm, vi, idx_or_none, vec):
+    from unittest import mock
+    from core.identity import workspace_context as wc
+
+    ctx = wc.set_context(workspace_name=owner.ws, user_id=owner.uid, role="member")
+    try:
+        with mock.patch.object(sm, "_memory_embed_text", lambda t: vec), mock.patch.object(vi, "enabled", lambda: True), \
+                mock.patch.object(vi, "get", lambda v: idx_or_none):
+            return sm.search("q", source_tables=["private_brain_records"], min_score=0.1, limit=10)
+    finally:
+        wc.reset_context(ctx)
+
+
+def test_known_gap_retrieval_paths_after_deleting_the_owner(two_owners):
+    """Måler adskilt (i dag), efter `delete_all(victim)` med en forældet (varm) indeks-snapshot taget FØR sletningen:
+    * fysisk rest: vektor-rækken findes; * indekstræf: det rå indeks returnerer stadig den slettede kilde;
+    * autoriseret genfinding via indekset: tom for den slettede ejer, kontrol-ejeren finder sin egen;
+    * kold sti / fallback-scan (indeks ikke klar): samme spørgsmål — se asserts for dagens adfærd."""
+    import numpy as np
+    from core.runtime.db_embeddings import _scope_ids
+    from core.services import account_data_controls as adc
+    from core.services import semantic_memory as sm
+    from core.services import semantic_vector_index as vi
+
+    victim, control, vb, cb = two_owners
+    mv = sm._memory_model_version(); dim = 3072 if "openai" in mv else 768
+    vec = np.zeros(dim, dtype=np.float32); vec[0] = 1.0
+    idx = vi.build(mv, dim=dim)                                    # varm snapshot med BEGGE ejeres vektorer
+    adc.delete_all(victim.uid)
+    assert _embedding_rows(vb) == 1                                # fysisk rest
+    raw = idx.search(vec, source_tables=["private_brain_records"], modalities=None, owner_ids=_scope_ids(victim.uid), keep=10)
+    assert vb in [h[2] for h in raw]                               # indekstræf på den slettede kilde (forældet snapshot)
+    warm_victim = _search_as(victim, sm, vi, idx, vec)
+    warm_control = _search_as(control, sm, vi, idx, vec)
+    assert [h["source_id"] for h in warm_victim] == []             # autoriseret genfinding afvist ved søgetid
+    assert [h["source_id"] for h in warm_control] == [cb]           # kontrol-ejeren uberørt
+    cold_victim = _search_as(victim, sm, vi, None, vec)            # indeks ikke klar → scan-fallback
+    cold_control = _search_as(control, sm, vi, None, vec)
+    print("PART2 cold fallback: victim hits", [h["source_id"] for h in cold_victim], "| control hits", [h["source_id"] for h in cold_control])
+    assert [h["source_id"] for h in cold_victim] == []
+    assert [h["source_id"] for h in cold_control] == [cb]
+
+
+# ───────────────────── Dead-letter og forsinket publicering ─────────────────────
+
+def _dead_letter_text():
+    from core.eventbus.bus import event_bus
+
+    p = event_bus.dead_letter_path()
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def _spill_one_event_for(owner):
+    """Tving ÉN batch til dead-letter: skriveren fejler ved DB-skrivningen første gang."""
+    import sqlite3
+    from unittest import mock
+    from core.eventbus import bus as busmod
+    from core.eventbus.bus import event_bus
+
+    def failing():
+        raise sqlite3.OperationalError("syntetisk skrivefejl")   # skriveren forsøger flere gange; ALLE forsøg fejler → batchen spilles
+
+    with mock.patch.object(busmod, "connect", failing):
+        event_bus.publish("channel.chat_message_appended", {"session_id": owner.sid, "user_id": owner.uid, "text": _race_marker(owner) + "-dl"})
+        event_bus.flush(timeout=15)
+
+
+def test_known_gap_dead_letter_keeps_deleted_owner_text_and_drain_resurrects_it(two_owners):
+    """KNOWN_GAP: en spillet event med beskedtekst overlever sletning i dead-letter-filen, og en senere drain skriver den tilbage i `events`.
+    Positiv kontrol: uden spild ville eventen være skrevet (testet ovenfor). Kontrol-ejerens spillede event er upåvirket af sletningen."""
+    from core.eventbus.bus import event_bus
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    _spill_one_event_for(victim); _spill_one_event_for(control)
+    assert _race_marker(victim) + "-dl" in _dead_letter_text() and _race_marker(control) + "-dl" in _dead_letter_text()   # spild bekræftet
+    adc.delete_all(victim.uid)
+    assert _race_marker(victim) + "-dl" in _dead_letter_text()                      # sletningen rører ikke dead-letter
+    event_bus._drain_dead_letter(); event_bus.flush(timeout=15)
+    assert _events_with(_race_marker(victim) + "-dl") == 1 and _events_with(_race_marker(control) + "-dl") == 1
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): dead-letter og drain genopliver ikke den slettede ejers tekst; kontrol-ejerens spillede event bevares")
+def test_target_dead_letter_does_not_resurrect_deleted_owner_text(two_owners):
+    from core.eventbus.bus import event_bus
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    _spill_one_event_for(victim); _spill_one_event_for(control)
+    adc.delete_all(victim.uid)
+    event_bus._drain_dead_letter(); event_bus.flush(timeout=15)
+    assert _events_with(_race_marker(victim) + "-dl") == 0 and _events_with(_race_marker(control) + "-dl") == 1
+
+
+def test_known_gap_late_publication_from_old_work_is_written_after_deletion(two_owners):
+    """KNOWN_GAP: gammelt arbejde der publicerer EFTER sletningen (samme session/ejer) skrives uændret; der findes ingen tombstone for den slettede ejer."""
+    from core.eventbus.bus import event_bus
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    for o in (victim, control):
+        event_bus.publish("channel.chat_message_appended", {"session_id": o.sid, "user_id": o.uid, "text": _race_marker(o) + "-late"})
+    event_bus.flush(timeout=15)
+    assert _events_with(_race_marker(victim) + "-late") == 1 and _events_with(_race_marker(control) + "-late") == 1
+
+
+@pytest.mark.xfail(strict=True, reason="TARGET (P1): efter sletning dropper/renser systemet events for den slettede ejer; kontrol-ejerens events skrives uændret")
+def test_target_late_publication_for_deleted_owner_is_not_persisted_with_text(two_owners):
+    from core.eventbus.bus import event_bus
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    for o in (victim, control):
+        event_bus.publish("channel.chat_message_appended", {"session_id": o.sid, "user_id": o.uid, "text": _race_marker(o) + "-late"})
+    event_bus.flush(timeout=15)
+    assert _events_with(_race_marker(victim) + "-late") == 0 and _events_with(_race_marker(control) + "-late") == 1
+
+
+# ───────────────────── Almindelig sletning: fortrydelse i 7 dage (kontrakt endnu ikke aftalt) ─────────────────────
+
+@pytest.mark.xfail(strict=True, reason="TARGET (beslutning 3, PLADSHOLDER): almindelig sletning UDEN forudgående rewind efterlader en fortrydelseskopi med sletningstidspunkt; kontrakten "
+                   "(tabel/kolonne/API for fortryd og udløb) aftales med Jarvis og erstatter denne test")
+def test_target_ordinary_deletion_without_prior_rewind_leaves_undo_copy_with_deletion_time(two_owners):
+    from core.runtime.db_core import connect
+    from core.services import account_data_controls as adc
+
+    victim, control, vb, cb = two_owners
+    adc.delete_all(victim.uid)
+    with connect() as c:
+        found = []
+        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            if any(k in t.lower() for k in ("undo", "trash", "rewound", "restore")):
+                cols = [r[1].lower() for r in c.execute(f'PRAGMA table_info("{t}")')]
+                if any(("delet" in k or "expir" in k) for k in cols):
+                    found.append(t)
+    assert found, "ingen fortrydelsestabel med sletnings-/udløbstidspunkt"

@@ -13,7 +13,7 @@ import { prepareExternalWindow } from '../../lib/host'
  *  ikke-forbundne). Composeren gives som children, så den sidder under hilsenen
  *  (spec §3.4).
  *
- *  Companion 1:1 (Bjørns valg 27/12-2026, demo jarvis-companion-v1.html):
+ *  Companion — paritet hvor det er relevant, ikke 1:1 (Jarvis' bekymring 27/12-2026, Bjørns ja samme dag; demo jarvis-companion-v1.html):
  *  venstrestillet hilsen med luft og mint #84ecd0 i greeting.css, spejlet
  *  fra mobilens GreetingHero. Kun ægte data — tid (greeting.ts) og
  *  presence fra serveren (ProactiveOpening); intet opdigtet vejr/aftaler.
@@ -42,8 +42,14 @@ export function GreetingHero({
   mode?: 'chat' | 'code'
   children: ReactNode
 }) {
-  // Random men stabil pr. mount (seed varierer mellem sessioner — "random greeting").
-  const g = useMemo(() => greetingFor(new Date(), Math.floor(Math.random() * 1000)), [])
+  // Hilsen-random afklaret (Jarvis 27/12-2026): ikke ny ved hvert mount.
+  // Deterministisk seed pr. dag + tidsbucket — samme hilsen ved genåbning
+  // samme aften, variation fra dag til dag. Charmant uden at forvirre.
+  const g = useMemo(() => {
+    const now = new Date()
+    const seed = Math.floor(now.getTime() / 86400000) * 8 + Math.floor(now.getHours() / 4)
+    return greetingFor(now, seed)
+  }, [])
   const [suggestions, setSuggestions] = useState<Connector[]>([])
   // Post-connect-hook (engangs): lige forbundet → tilbyd connector-specifikt forslag.
   const [hint, setHint] = useState<string | null>(null)

@@ -11,7 +11,7 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
  * tidspunkt (spejlet fra jarvis-desk GreetingHero). Vises når chatten er tom
  * — dvs. ved opstart/ny samtale — og forsvinder så snart der er beskeder.
  *
- * Companion 1:1 (Bjørns valg 27/12-2026, demo jarvis-companion-v1.html,
+ * Companion — paritet hvor det er relevant, ikke 1:1 (Jarvis' bekymring 27/12-2026, Bjørns ja samme dag; demo jarvis-companion-v1.html,
  * SHA256 e901cc12…): venstrestillet hilsen med luft og demoens mint
  * #84ecd0 i stedet for centreret dashboard-ro. Kun ægte data vises —
  * hilsen efter lokal tid og presence fra serveren, intet opdigtet vejr
@@ -25,8 +25,14 @@ export function GreetingHero({ userName, presence }: {
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
-  // Random men stabil pr. mount (varierer mellem opstart — "random greeting").
-  const g = useMemo(() => greetingFor(new Date(), Math.floor(Math.random() * 1000)), [])
+  // Hilsen-random afklaret (Jarvis 27/12-2026): ikke ny ved hvert mount.
+  // Deterministisk seed pr. dag + tidsbucket — samme hilsen ved genåbning
+  // samme aften, variation fra dag til dag. Charmant uden at forvirre.
+  const g = useMemo(() => {
+    const now = new Date()
+    const seed = Math.floor(now.getTime() / 86400000) * 8 + Math.floor(now.getHours() / 4)
+    return greetingFor(now, seed)
+  }, [])
 
   return (
     <View style={styles.root} testID="greeting-hero">

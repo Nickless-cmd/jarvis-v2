@@ -2,7 +2,13 @@
 
 Reference: `jarvis-companion-v1.html`, 27.281 bytes,
 SHA256 `e901cc1266ec19a8426d174c747134c656b740103a5fe5078b0b17611723ca86`
-(Bjørns upload 27/12-2026, valgt 1:1). Base: main `ab943e5b0`.
+(Bjørns upload 27/12-2026). Base: main `ab943e5b0`.
+
+**Ordlyd (Jarvis' bekymring 27/12-2026, Bjørns ja: «det er hans app»):**
+paritet hvor det er relevant — ikke 1:1. Mobil og Desk er ikke samme
+skærm; hver flade beholder det, den er bedst til (mobil: push, sanser,
+lokation; Desk: delt browser, draft pr. flade). "1:1" bruges ikke som
+krav eller løfte i denne PR.
 Ingen merge/deploy/flag i denne PR.
 
 | Funktion | Mobil APK | Desk | PWA | Status |
@@ -20,3 +26,38 @@ Ingen merge/deploy/flag i denne PR.
 
 Åbne forskelle meldes her, ikke skjules. Næste trin efter Bjørns review:
 Spor B bygget lokalt efter Bjørns ja 27/12 18:20. Push/merge/deploy kræver nyt ja. Live-verifikation på telefon + CI udestår.
+
+## Jarvis' bekymringer anvendt (27/12-2026)
+
+1. **Ordet 1:1** — fjernet som krav; se ordlyd ovenfor.
+2. **Intet målt live** — sandt. Kode + unit-tests + CI 8/8 er ikke
+   live-bevis. Live-testplan nedenfor; intet kaldes færdigt før den.
+3. **Delt browser er største nye flade** — telefon styrer browseren på
+   CheifOne. Owner-only håndhæves server-side (`/ws/browser`), men vejen
+   er ny og ikke live-prøvet. Testes sidst i planen, med stop-kriterium.
+4. **Hilsen-random** — afklaret: deterministisk seed pr. dag +
+   tidsbucket i begge GreetingHero. Samme hilsen ved genåbning samme
+   aften; variation fra dag til dag. Ikke ny ved hvert mount.
+
+## Live-testplan (før merge/deploy-beslutning tages som live)
+
+Forudsætning: Bjørns ja til merge + deploy + ny APK. Hvert trin meldes
+som målt/ikke-målt; fejl stopper næste trin, ikke hele planen.
+
+1. **APK på Bjørns telefon** — installér, åbn tom chat: hilsen
+   venstrestillet, mint, presence ærlig (unknown lyver ikke grønt).
+   Luk/åbn igen samme aften: samme hilsen-linje.
+2. **Composer** — fold ud mens aktiv runde kører: runde-linjen synlig,
+   ikke bag composer. Tastatur op/ned.
+3. **Draft** — skriv kladde, skift session, tilbage: kladde gendannet.
+   Send: kladde ryddet. Paste-dokument overskrives ikke af ren tekst.
+4. **Mermaid** — gantt med kolonner i titler på mobil + Desk: tegnes,
+   ikke rå CodeBlock. Fejltilfælde falder tilbage til CodeBlock.
+5. **Render-ACK** — flade i svar på telefon: server logger
+   offer → rendered med klient/fladetype. Tvetydig span: ingen ACK.
+6. **Desk/PWA-hilsen** — samme ordlyd/seed-regel; PWA deler Desk-view.
+7. **Delt browser (sidst, størst flade)** — mobil åbner BrowserPanel,
+   tryk=klik, træk=rul, fane/URL/tekst. Ikke-ejer afvises server-side.
+   Stop-kriterium: enhver adgang uden owner-token = stop + rapport.
+8. **Regression** — push med handlinger, Sansernes Arkiv-gate og
+   lokation uændret efter APK-opdatering.

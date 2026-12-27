@@ -24,6 +24,10 @@ const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
   ]},
 ]
 
+function isTouchLayout() {
+  return window.matchMedia?.('(pointer: coarse), (max-width: 600px)').matches ?? false
+}
+
 export function MessageReaction({ reaction, onChange, variant = 'glass', placement = 'badge' }: {
   reaction?: string
   placement?: 'badge' | 'action'
@@ -58,8 +62,15 @@ export function MessageReaction({ reaction, onChange, variant = 'glass', placeme
       const viewport = window.visualViewport
       const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0
       const vw = viewport?.width || window.innerWidth, vh = viewport?.height || window.innerHeight
-      if (rect.width > 0 && (rect.bottom <= top || rect.top >= top + vh || rect.right <= left || rect.left >= left + vw)) { setOpen(false); return }
       const width = Math.min(320, vw - 16), maxHeight = Math.min(340, vh - 16)
+      // The software keyboard can cover the trigger while the user is searching.
+      // Keep the touch picker in the visible viewport, independent of the row.
+      if (isTouchLayout()) {
+        setPickerStyle({ width, height: maxHeight, maxHeight,
+          left: left + (vw - width) / 2, top: top + (vh - maxHeight) / 2 })
+        return
+      }
+      if (rect.width > 0 && (rect.bottom <= top || rect.top >= top + vh || rect.right <= left || rect.left >= left + vw)) { setOpen(false); return }
       const height = Math.min(picker.current?.offsetHeight || maxHeight, maxHeight)
       setPickerStyle({ width, maxHeight,
         left: Math.max(left + 8, Math.min(rect.left, left + vw - width - 8)),
@@ -100,7 +111,7 @@ export function MessageReaction({ reaction, onChange, variant = 'glass', placeme
         if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus() }
       }}>
         <button type="button" className="msg-action-btn msg-reaction-close" aria-label="Luk reaktionsvælger" onClick={close}><X size={13} aria-hidden="true" /></button>
-        <label className="msg-reaction-search">Søg emoji<input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <label className="msg-reaction-search">Søg emoji<input autoFocus={!isTouchLayout()} type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <div className="msg-reaction-options">
           {visible.map((category) => <div key={category.name} className="msg-reaction-category">
             <h4>{category.name}</h4>

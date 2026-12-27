@@ -222,7 +222,7 @@ function MessageRowImpl({
             )
             : <div className="bubble">{text}</div>
         )}
-        {reaction && <MessageReaction reaction={reaction} />}
+        {reaction && <MessageReaction key={reaction} reaction={reaction} />}
         </div>
         {!streaming && (
           <MessageActions

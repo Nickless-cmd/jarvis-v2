@@ -83,6 +83,8 @@ def chat_active_runs() -> dict:
     authoritative = bool(load_settings().server_authoritative_runs)
     session_ids: list[str] = []
     sessions: list[dict] = []
+    activity: dict[str, bool] = {}
+    access: dict[str, bool] = {}
     degraded: dict | None = None
     try:
         locations = active_locations(max_idle_s=_JOURNAL_STILSTAND_LOFT_S)
@@ -93,13 +95,21 @@ def chat_active_runs() -> dict:
                     "error_type": type(exc).__name__}
     for location in locations:
         session_id = location.session_id
-        if not session_id or session_id in session_ids:
+        if not session_id:
             continue
-        try:
-            allowed = maa_tilgaa_session(session_id)
-        except Exception:
-            allowed = False
-        if not allowed:
+        if session_id not in access:
+            try:
+                access[session_id] = maa_tilgaa_session(session_id)
+            except Exception:
+                access[session_id] = False
+                degraded = {"degraded": True, "source": "session_access"}
+        if not access[session_id]:
+            continue
+        # The tray needs concurrent work, including a wakeup inside an ordinary
+        # chat. Keep the existing single follow target per session unchanged.
+        if authoritative and location.run_id:
+            activity[location.run_id] = bool(getattr(location, "autonomous", False))
+        if session_id in session_ids:
             continue
         session_ids.append(session_id)
         item = {
@@ -136,7 +146,13 @@ def chat_active_runs() -> dict:
             except Exception:  # optional research enrichment must not hide the run
                 pass
         sessions.append(item)
-    return {"session_ids": session_ids, "sessions": sessions, **(degraded or {})}
+    payload = {"session_ids": session_ids, "sessions": sessions, **(degraded or {})}
+    if authoritative:
+        payload["activity"] = [
+            {"run_id": run_id, "autonomous": autonomous}
+            for run_id, autonomous in activity.items()
+        ]
+    return payload
 
 
 def _katalog(request) -> str | None:

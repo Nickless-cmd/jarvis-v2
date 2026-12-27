@@ -141,12 +141,12 @@ _Active-run discovery and replayable SSE follow routes._
 | function | `disclose_surface_identities` | `(session_id, run_id, request)` | Explicit request for technical IDs of proven, released surfaces. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L34) |
 | function | `_journal_sessions` | `()` | Sessioner med et levende run i den delte journal. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L57) |
 | function | `chat_active_runs` | `()` | Sessioner med et aktivt visible-run lige nu. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L78) |
-| function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L142) |
-| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L147) |
-| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L219) |
-| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L225) |
-| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L237) |
-| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L281) |
+| function | `_katalog` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L158) |
+| function | `subscribe_authorized` | `(location, from_idx, request=…)` | Authorize and resolve one stream without inventing completion. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L163) |
+| function | `chat_run_subscribe` | `(run_id, from_idx=…, request=…)` | Gen-abonner paa et server-autoritativt run fra et offset. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L235) |
+| function | `chat_session_live` | `(session_id, request=…)` | Attach til sessionens aktive run fra offset nul. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L241) |
+| function | `chat_session_follow` | `(session_id)` | Token-stream det aktive autonome run i sessionen. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L253) |
+| function | `routine_updates` | `(session_id, request)` | Owner-scoped, freshly authenticated routine assistant results. | [src](../../../apps/api/jarvis_api/routes/chat_run_streams.py#L297) |
 
 ## `apps/api/jarvis_api/routes/chat_session_routes.py`
 _Session endpoints; chat.py retains the router and monkeypatch facade._

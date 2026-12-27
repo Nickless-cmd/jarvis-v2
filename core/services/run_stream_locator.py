@@ -18,6 +18,7 @@ class RunStreamLocation:
     producer_process: ProducerProcess
     local_available: bool
     journal_status: str
+    autonomous: bool = False
 
 
 def _role(value: object) -> ProducerProcess:
@@ -64,6 +65,7 @@ def _from_record(run_id: str, record: dict) -> RunStreamLocation:
         producer_process=_role(record.get("producer_process")),
         local_available=False,
         journal_status=status,
+        autonomous=record.get("kind") in ("autonomous", "heartbeat"),
     )
 
 
@@ -86,6 +88,10 @@ def locate_run(run_id: str) -> RunStreamLocation:
             producer_process=_local_role(),
             local_available=True,
             journal_status=str((record or {}).get("status") or ""),
+            autonomous=bool(
+                record and record.get("session_id") == local_session
+                and record.get("kind") in ("autonomous", "heartbeat")
+            ),
         )
     if record is not None:
         return _from_record(requested, record)

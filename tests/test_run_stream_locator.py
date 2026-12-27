@@ -171,3 +171,15 @@ def test_active_locations_maal_er_stilstand_ikke_samlet_levetid(
     ifr._mutate(lambda r: (skru(r), 0)[1])
 
     assert [l.run_id for l in locator.active_locations()] == ["gammelt-men-levende"]
+
+
+def test_wakeup_in_chat_keeps_journal_kind_for_both_producers(isolated_runtime, monkeypatch):
+    ifr, rel, locator = _modules()
+    ifr.mark_started(run_id="wake", session_id="chat", kind="autonomous", user_message="x")
+    monkeypatch.setattr(ifr, "owner_still_alive", lambda owner: True)
+    assert locator.locate_run("wake").autonomous
+    monkeypatch.setattr(rel, "session_for_run", lambda rid: "chat")
+    monkeypatch.setattr(rel, "read_from", lambda *a: ([], False, 0))
+    assert locator.locate_run("wake").autonomous
+    monkeypatch.setattr(rel, "session_for_run", lambda rid: "other")
+    assert not locator.locate_run("wake").autonomous

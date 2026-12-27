@@ -32,7 +32,7 @@ describe('MermaidBlock (mobil)', () => {
   it('tegner serverens PNG når blokken er færdig', async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,
-      json: async () => ({ png_base64: 'aGVsbG8=', bredde: 1400, hoejde: 700 }),
+      json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }),
     })) as never
     const screen = await render(<MermaidBlock code={KODE} />)
     await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())

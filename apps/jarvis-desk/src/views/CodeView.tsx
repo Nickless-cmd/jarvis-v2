@@ -198,7 +198,7 @@ export function CodeView({
     settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
   )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const { steerRunId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
   const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   // Genstarter af follow-strømmen (16/11-2026, portet fra ChatView): tælleren
   // hæves kun ved et ægte netværksbrud og nulstilles af ÆGTE fremgang, så et
@@ -1334,7 +1334,7 @@ export function CodeView({
               <GodkendelsesKort sessionId={sessionId ?? null} />
             )}
             {/* pause_and_ask hører HER, ikke i tråden (9/11-2026) — se ChatView. */}
-            <PauseAskKort sessionId={sessionId} />
+            <PauseAskKort sessionId={sessionId} follow={followAskId ? { state: followState, id: followAskId } : undefined} />
             <InterruptedBanner
               status={stream.status}
               onResume={() => stream.continueFromPartial()}

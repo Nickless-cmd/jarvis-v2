@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
+import { KADENCE_FRAMES } from '../lib/useRammeReducer'
 import * as api from '../lib/api'
 
 // Real view, queue and HTTP serialization. Supply the two discovery shapes
@@ -59,6 +60,77 @@ export function wakeupSteer(mount: () => { unmount: () => void }) {
       fetchMock.mockRestore()
       poll.mockResolvedValue([])
       host.jarvisDesk = before
+    }
+  })
+
+  it('binder wakeup-spørgsmål til den aktive tur og isolerer en sen kvittering', async () => {
+    const poll = vi.mocked(api.getActiveRunSessions)
+    const follow = vi.mocked(api.followRun)
+    const steer = vi.mocked(api.steerRun)
+    poll.mockResolvedValue([{ session_id: 's1', run_id: '', status: 'working' }])
+    follow.mockClear()
+    steer.mockClear()
+    let view = mount()
+    try {
+      await waitFor(() => expect(follow).toHaveBeenCalled())
+      let emit = follow.mock.calls.at(-1)![2]
+      const start = (session_id: string, id: string) => emit({ type: 'message_start', message: {
+        id, session_id, origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        usage: { input_tokens: 0, output_tokens: 0 },
+      } })
+      const ask = (question: string) => {
+        emit({ type: 'content_block_start', index: 0, content_block: {
+          type: 'tool_use', name: 'pause_and_ask', id: 'ask-live', input: {},
+        } })
+        emit({ type: 'content_block_start', index: 1, content_block: {
+          type: 'tool_result', tool_use_id: 'ask-live', status: 'done',
+          content: JSON.stringify({ kind: 'pause_and_ask', question, options: ['Fortsæt her'] }),
+        } })
+      }
+      const flushStream = async () => {
+        for (let i = 0; i < KADENCE_FRAMES; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      }
+      const cards = () => document.querySelectorAll('.pauseask')
+      await act(async () => { start('anden', 'udenfor'); ask('Fremmed?'); await flushStream() })
+      expect(cards()).toHaveLength(0)
+      await act(async () => {
+        start('s1', '')
+        emit({ type: 'system_event', kind: 'run', payload: { run_id: 'bg-a', origin: 'wakeup' } })
+        ask('Første valg?')
+        await flushStream()
+      })
+      expect(cards()).toHaveLength(1)
+      expect(document.querySelector('.composer-notices .pauseask')).toHaveTextContent('Første valg?')
+      let confirm!: () => void
+      steer.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve }))
+      fireEvent.click(screen.getByRole('button', { name: 'Fortsæt her' }))
+      const submit = screen.getByText('Send svar')
+      fireEvent.click(submit)
+      fireEvent.click(submit)
+      expect(steer).toHaveBeenCalledTimes(1)
+      expect(steer).toHaveBeenCalledWith(expect.anything(), 'bg-a', 'Fortsæt her')
+      await act(async () => {
+        emit({ type: 'message_stop' })
+        follow.mock.calls.at(-1)![3]('terminal')
+        await flushStream()
+      })
+      expect(cards()).toHaveLength(0)
+      view.unmount()
+      follow.mockClear()
+      view = mount()
+      await waitFor(() => expect(follow).toHaveBeenCalled())
+      emit = follow.mock.calls.at(-1)![2]
+      await act(async () => { start('s1', 'bg-b'); ask('Andet valg?'); await flushStream() })
+      await act(async () => confirm())
+      expect(cards()).toHaveLength(1)
+      expect(document.querySelector('.composer-notices .pauseask')).toHaveTextContent('Andet valg?')
+      expect(screen.getByRole('button', { name: 'Fortsæt her' })).toHaveAttribute('aria-pressed', 'false')
+      act(() => follow.mock.calls.at(-1)![3]('terminal'))
+      expect(cards()).toHaveLength(0)
+      expect(steer).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+      poll.mockResolvedValue([])
     }
   })
 }

@@ -48,3 +48,38 @@ it('keeps the active manual turn ahead of any passive snapshot', () => {
   const {result} = renderHook(() => useSteerTarget('a', false, null, 'manual', 'old'))
   expect(result.current.steerRunId).toBe('manual')
 })
+
+it('requires a question on the current bound subscription, never a retained or unbound block', () => {
+  const {result, rerender} = renderHook((session: string) =>
+    useSteerTarget(session, true, null, null, 'w'), { initialProps: 'a' })
+  const ask = { type: 'content_block_start', index: 0, content_block: {
+    type: 'tool_use', name: 'pause_and_ask', id: 'question', input: {},
+  } } as const
+  const follow = result.current.beginFollow()
+  act(() => { follow(start('')); follow(ask); follow(run('w')) })
+  expect(result.current.steerRunId).toBe('w')
+  expect(result.current.followAskId).toBeUndefined()
+  act(() => { follow(ask) })
+  expect(result.current.followAskId).toBe('question')
+  act(() => { follow(null) })
+  expect(result.current.followAskId).toBeUndefined()
+  const resume = result.current.beginFollow()
+  act(() => { resume(start('w')) })
+  expect(result.current.followAskId).toBeUndefined()
+  act(() => { resume(ask) })
+  expect(result.current.followAskId).toBe('question')
+  rerender('b')
+  expect(result.current.followAskId).toBeUndefined()
+})
+
+it('rejects a question when a follow header contradicts the polled run', () => {
+  const {result} = renderHook(() => useSteerTarget('a', true, 'w', 'w', 'w'))
+  const follow = result.current.beginFollow()
+  act(() => {
+    follow({ type: 'content_block_start', index: 0, content_block: {
+      type: 'tool_use', name: 'pause_and_ask', id: 'foreign', input: {},
+    } }, 'other')
+  })
+  expect(result.current.followAskId).toBeUndefined()
+  expect(result.current.steerRunId).toBeNull()
+})

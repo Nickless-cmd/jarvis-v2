@@ -166,7 +166,7 @@ export function ChatView({
   // Follow-stream: token-stream et autonomt wakeup-runs svar live (i stedet for
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const { steerRunId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
   const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   const [followRetry, setFollowRetry] = useState(0)
   // Loftet der manglede (14/11-2026). `followRetry` blev hævet på HVER fejl, og
@@ -1382,7 +1382,7 @@ export function ChatView({
           {/* pause_and_ask hører HER, ikke i tråden (9/11-2026). Bjørn: «det er
               inline så det ruller med transcriptet». Spørgsmålet skal stå fast
               over composeren indtil han svarer — se `PauseAskKort`. */}
-          <PauseAskKort sessionId={sessionId} />
+          <PauseAskKort sessionId={sessionId} follow={followAskId ? { state: followState, id: followAskId } : undefined} />
           <InterruptedBanner
             status={stream.status}
             onResume={() => stream.continueFromPartial()}

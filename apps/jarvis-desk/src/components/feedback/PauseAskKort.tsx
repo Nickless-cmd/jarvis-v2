@@ -3,7 +3,7 @@ import { PauseAndAskCard } from '../rich/PauseAndAskCard'
 import { useStreamForSession } from '../../hooks/useStreamForSession'
 import { useSettings } from '../../hooks/useSettings'
 import { steerRun } from '../../lib/api'
-import { liveChatBlokke } from '../../lib/streamReducer'
+import { liveChatBlokke, type StreamState } from '../../lib/streamReducer'
 import {
   abonnérPauseLukket, erPauseLukket, lukPause, parsePauseAsk, pauseLukketSnapshot,
 } from '../../lib/pauseAsk'
@@ -19,8 +19,12 @@ function subscribe(fn: () => void) {
 function notify() { for (const fn of listeners) fn() }
 const failed = new Set<string>()
 
-export function PauseAskKort({ sessionId }: { sessionId?: string | null }) {
-  const stream = useStreamForSession(sessionId)
+export function PauseAskKort({ sessionId, follow }: {
+  sessionId?: string | null
+  follow?: { state: StreamState; id: string }
+}) {
+  const local = useStreamForSession(sessionId)
+  const stream = follow?.state ?? local
   const { settings } = useSettings()
   const run = stream.activeRunId
   const blocks = liveChatBlokke(stream)
@@ -38,7 +42,8 @@ export function PauseAskKort({ sessionId }: { sessionId?: string | null }) {
   const state = useSyncExternalStore(subscribe, () =>
     sending.has(key) ? 'sending' : failed.has(key) ? 'failed' : 'ready')
 
-  if (!sessionId || stream.turSessionId !== sessionId || !run || !id || !ask || !settings || erPauseLukket(key)
+  if (follow ? id !== follow.id || stream.status !== 'working' : local.turSessionId !== sessionId) return null
+  if (!sessionId || !run || !id || !ask || !settings || erPauseLukket(key)
     || !['working', 'reconnecting', 'hung'].includes(stream.status)) return null
 
   const submit = async (answer: string) => {

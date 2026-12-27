@@ -55894,7 +55894,7 @@
       ]
     },
     "visible_runs": {
-      "digest": "3b:b5:2e:95:97:b9:cf:b5:de:63:28:0c:e7:14:a1:97:05:9d:2b:5f:6a:ed:24:69:9c:85:5e:6d:87:30:1b:16",
+      "digest": "d4:e2:7f:53:25:6b:6b:6d:74:bd:6d:54:93:f7:13:87:3d:c0:45:e7:3a:c7:09:17:c6:81:e9:78:d1:71:e8:9e",
       "schema": {
         "columns": [
           {
@@ -56108,6 +56108,35 @@
         ],
         "indexes": [
           {
+            "name": "idx_visible_failed_session",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "tool_scope",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "finished_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_visible_failed_session ON visible_runs(session_id,tool_scope,finished_at) WHERE status='failed'"
+          },
+          {
             "name": "idx_visible_runs_vindue",
             "unique": false,
             "origin": "c",
@@ -56130,6 +56159,35 @@
               }
             ],
             "sql": "CREATE INDEX idx_visible_runs_vindue ON visible_runs(started_at, finished_at)"
+          },
+          {
+            "name": "idx_visible_verified_recovery",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "recovery_task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "recovery_attempt",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_visible_verified_recovery ON visible_runs(recovery_task_id,session_id,recovery_attempt) WHERE status='completed' AND verified_delivery=1 AND recovery_task_id<>''"
           },
           {
             "name": "sqlite_autoindex_visible_runs_1",

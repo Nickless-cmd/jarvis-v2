@@ -35,6 +35,8 @@ export interface StreamHandlers {
   onError?: (error: Error) => void
   onComplete?: () => void
   onReconcile?: (reason: 'unknown' | 'pruned') => void
+  /** Render-ack-tilbud (`flade_ack_offer`). Sættes handleren, sendes `X-Jarvis-Render-Ack: v1`. Tilbuddet går ALDRIG gennem onEvent/reduceren. */
+  onRenderOffer?: (offer: unknown) => void
 }
 
 export function errorDetail(event: unknown): string {
@@ -88,7 +90,7 @@ export interface StreamControl {
  * position for rammerne efter den (`resume_idx`).
  */
 export function naesteOffset(offset: number, ramme: { type?: string; kind?: string; payload?: unknown }): number {
-  if (ramme.type === 'ping') return offset
+  if (ramme.type === 'ping' || ramme.type === 'flade_ack_offer') return offset
   if (ramme.type === 'system_event' && ramme.kind === 'relay_gap') {
     const r = (ramme as { resume_idx?: unknown; payload?: { resume_idx?: unknown } })
     const idx = typeof r.resume_idx === 'number' ? r.resume_idx : r.payload?.resume_idx
@@ -117,7 +119,10 @@ const eventNames = [
   // Runde-etiketten. Uden navnet her leverer `react-native-sse` den ALDRIG —
   // samme fælde som `retry` og `round_restart_discard_partial` ovenfor, hvor
   // desk fik dem og mobilen ikke.
-  'tool_round_label'
+  'tool_round_label',
+  // Render-ack-tilbud: kun leveret hvis forespørgslen bærer `X-Jarvis-Render-Ack: v1`.
+  // Tæller ikke i offset (ikke en run-log-ramme) og går ikke gennem onEvent.
+  'flade_ack_offer'
 ] as const
 
 type StreamEventName = (typeof eventNames)[number]
@@ -146,7 +151,10 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
   const authHeaders = (json: boolean): Record<string, string> => {
     const h: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
     if (json) h['Content-Type'] = 'application/json'
-    if (request.config.authToken) h.Authorization = `Bearer ${request.config.authToken}`
+    if (request.config.authToken) {
+      h.Authorization = `Bearer ${request.config.authToken}`
+      if (handlers.onRenderOffer) h['X-Jarvis-Render-Ack'] = 'v1'
+    }
     return h
   }
 
@@ -235,6 +243,13 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           return
         }
         armSilenceTimer(source)
+        if (name === 'flade_ack_offer') {
+          // Privat, forbindelsesbundet kapabilitet: aldrig i reduceren, aldrig i offset.
+          if ((parsed as { type?: string }).type === 'flade_ack_offer') {
+            try { handlers.onRenderOffer?.(parsed) } catch { /* ukendt ved forbrugerfejl */ }
+          }
+          return
+        }
         offset = naesteOffset(offset, parsed)
         attempt = 0 // fremgang → nulstil reconnect-tæller (tillader mange reconnects på lange runs)
         // 'skipped' er et sentinel, ikke et run: sæt det aldrig som aktivt run.

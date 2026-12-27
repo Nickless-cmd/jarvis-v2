@@ -33,6 +33,8 @@ import { VideoGenerationCard } from './VideoGenerationCard'
 import { ImageAnalysisCard } from './ImageAnalysisCard'
 import { billedArbejdeFor } from '../lib/billedArbejde'
 import { usePacedBlocks } from '../lib/usePacedBlocks'
+import type { AckSource, AckSegment } from '../lib/renderAckSource'
+import { getRenderAck } from '../lib/renderAckStore'
 import { useChatPacedBlocks } from '../lib/useChatPacedBlocks'
 import { ChatFlowActivity } from './ChatFlowActivity'
 import { CompactMarkerRow, NyeBeskederRow } from './MessageListMarkers'
@@ -140,6 +142,8 @@ interface MessageListProps {
 
 type Row = (
   | { kind: 'msg'; key: string; message: ChatMessage; hideActions?: boolean
+      /** Render-ack: hvilke strømblokke boblens tekst består af (kun den levende tur). */
+      ack?: AckSource
       // Turens blokke følger med den SIDSTE tekstboble, så «Kilder» kan bygges
       // af det han faktisk slog op. Uden dem faldt kilderne væk i samme sekund
       // streamen stoppede.
@@ -390,6 +394,8 @@ function toolBody(block: Extract<ContentBlock, { type: 'tool_use' }>): string {
 export function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
   const rows: Row[] = []
   let textBuf = ''
+  let textSegs: AckSegment[] = []
+  const ackTurn = getRenderAck()?.turnId
   let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
   let thinkingBuf = ''
   // Taenketiden for den raekke der bygges nu. Bufferen kan samle flere
@@ -408,12 +414,14 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
           content: textBuf,
           created_at: new Date().toISOString()
         },
+        ...(ackTurn && textSegs.length ? { ack: { turn: ackTurn, segments: textSegs } } : {}),
         // En uafklaret tidlig tekst hører til den levende arbejdsstrøm. Når
         // serveren senere afgør fasen, flytter samme række — uden tekst-dublet.
         work: textPhase === 'commentary'
           || (textPhase == null && working && !finalAnswerStarted),
       })
       textBuf = ''
+      textSegs = []
       textPhase = undefined
     }
   }
@@ -457,6 +465,8 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
       flushThinking()
       if (textBuf && textPhase !== b.phase) flushText()
       textPhase = b.phase
+      const streamIndex = blocks.indexOf(b)
+      if (streamIndex >= 0) textSegs.push({ index: streamIndex, from: textBuf.length, len: b.text.length })
       textBuf += b.text
     }
     else if (b.type === 'thinking') {
@@ -1299,6 +1309,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         return (
           <MessageBubble
             message={item.message}
+            ack={item.ack}
             sessionId={sessionId}
             reaction={egen ? reaktioner.reactions[serverId] : undefined}
             onReaction={egen && sessionId && !serverId.startsWith('stream-')

@@ -83,10 +83,10 @@ _Scope-aware capability truth for visible prompts._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L18) |
-| function | `_legacy_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L26) |
-| function | `_visible_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L44) |
-| function | `_visible_capability_id_summary` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L77) |
+| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L25) |
+| function | `_legacy_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L33) |
+| function | `_visible_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L49) |
+| function | `_visible_capability_id_summary` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L81) |
 
 ## `core/services/prompt_sections/workspace_files.py`
 _Workspace file section helpers — udskilt fra prompt_contract.py (Boy Scout)._

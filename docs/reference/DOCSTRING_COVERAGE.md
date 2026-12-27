@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12902/23180 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12903/23180 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12902/23180 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8827 | 15941 | 55% |
+| `core.services` | 8828 | 15941 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 12902/23180 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3199)
+## Undocumented public functions (3198)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1161)
@@ -1429,7 +1429,6 @@ Generated from source. 12902/23180 functions/methods documented (55%). The list 
 - `core/services/epistemics.py` :: `list_wrongness` (L374)
 - `core/services/epistemics.py` :: `looks_like_recommendation` (L301)
 - `core/services/error_healers.py` :: `ErrorHealer.heal` (L231)
-- `core/services/execution_limits.py` :: `round_limit_short` (L38)
 - `core/services/executive_contradiction_signal_tracking.py` :: `build_runtime_executive_contradiction_signal_surface` (L70)
 - `core/services/executive_contradiction_signal_tracking.py` :: `refresh_runtime_executive_contradiction_signal_statuses` (L66)
 - `core/services/executive_contradiction_signal_tracking.py` :: `track_runtime_executive_contradiction_signals_for_visible_turn` (L40)
@@ -2761,7 +2760,7 @@ Generated from source. 12902/23180 functions/methods documented (55%). The list 
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L218)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L172)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
-- `core/services/visible_followup_results.py` :: `to_followup_results` (L53)
+- `core/services/visible_followup_results.py` :: `to_followup_results` (L54)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)

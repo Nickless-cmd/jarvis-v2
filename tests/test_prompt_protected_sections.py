@@ -35,6 +35,18 @@ def _lean(tail: str) -> str:
     return out[1]["content"]
 
 
+def test_script_default_and_toolbox_survive_together_inside_the_lean_tail():
+    from core.services.prompt_workflow_contract import workflow_narration_contract
+
+    workflow = workflow_narration_contract()
+    _register("workflow contract", workflow)
+    _register("ptc toolbox", _TOOLBOX)
+    lean = _lean("\n\n".join(["head", "[SELF-MONITOR]", _NOISE, workflow, _TOOLBOX, _ANCHOR]))
+    assert _NOISE not in lean and _TOOLBOX in lean
+    assert workflow in lean and "default to ONE short `run_code` script" in lean
+    assert "direct tools when the count is two" not in lean
+
+
 def test_protected_sections_survive_and_the_rest_is_still_cut():
     tail = "\n\n".join([
         "hoved",

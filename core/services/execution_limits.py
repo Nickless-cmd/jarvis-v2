@@ -1,11 +1,7 @@
-"""Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt.
+"""Describe native execution waves without promising a fixed round size.
 
-The number of tool calls one round may carry is owned by the executor (`visible_runs._MAX_CAPABILITIES_PER_TURN`; the executor
-slices `tool_calls[:limit]`, and a call beyond it gets a terminal error result). Prompts used to promise something else:
-on 2026-12-07 a deployed rule said "no upper limit" while the executor refused call 6+. This module is the single place
-prompts read that limit from, so the wording follows the configuration instead of a copy of it.
-
-Order, concurrency and budget are separate limits in the long run; today only the order limit exists as a number.
+visible_tool_exec queues remaining calls for later waves in the same round.
+The legacy Ollama capability-plan slice does not govern that queue.
 """
 from __future__ import annotations
 
@@ -14,27 +10,33 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def max_calls_per_round() -> int | None:
-    """The executor's per-round call limit, or None when it cannot be read (the prompt then names no number)."""
+def max_calls_per_wave() -> int | None:
+    """Return the native wave capacity when the execution budget is readable."""
     try:
-        from core.services import visible_runs
-        n = int(visible_runs._MAX_CAPABILITIES_PER_TURN)
-    except Exception:  # the prompt must still build; a missing number is worded without one rather than invented
-        logger.warning("kunne ikke laese runtimens kald-graense til prompten", exc_info=True)
+        from core.services.execution_budget import DEFAULT_MAX_CONCURRENT, haarde_graenser
+
+        limits = haarde_graenser()
+        if limits.utilgaengelig:
+            return None
+        size = int(limits.max_concurrent) or DEFAULT_MAX_CONCURRENT
+        return size if size > 0 else None
+    except Exception:
+        logger.warning("Kunne ikke læse bølgestørrelsen til prompten", exc_info=True)
         return None
-    return n if n > 0 else None
 
 
 def round_limit_sentence() -> str:
-    """One sentence for the batching rules. States the real limit; promises nothing beyond it."""
-    n = max_calls_per_round()
+    """Describe native scheduling without imposing a second cap on the model."""
+    n = max_calls_per_wave()
     if n is None:
-        return ("En runde har en øvre grænse for antal kald; kald ud over den udføres ikke og får en fejl "
-                "som resultat.")
-    return (f"En runde rummer højst {n} kald: kald nr. {n + 1} og frem udføres ikke og får en fejl som resultat, "
-            "så saml flere læsninger i ét script eller tag det vigtigste først.")
+        return "The runtime schedules native calls in waves subject to the available budget."
+    return (f"The runtime schedules up to {n} native calls per wave. "
+            "One round may span multiple waves within budget.")
 
 
 def round_limit_short() -> str:
-    n = max_calls_per_round()
-    return f"Højst {n} kald pr. runde." if n is not None else "Kald ud over runtimens grænse udføres ikke."
+    """Compact scheduling guidance for chat mode."""
+    n = max_calls_per_wave()
+    if n is None:
+        return "Runtime fordeler kald i bølger inden for budgettet."
+    return f"Op til {n} kald pr. bølge. En runde kan have flere bølger."

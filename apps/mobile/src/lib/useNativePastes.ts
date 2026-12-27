@@ -32,6 +32,9 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
     if (!pending || !config) return
     try {
       const store = await nativePasteStore(config)
+      // En paste kan vaere fanget efter den rene tekst blev planlagt;
+      // dens dokument (med markoer) maa aldrig overskrives af kladden.
+      if ((await store.draft(pending.key)).length) return
       await store.edit(pending.key, pending.text)
     } catch { /* kladden er stadig i feltet; naeste redigering proever igen */ }
   }
@@ -40,6 +43,8 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
     if (locked.current || uncertain) return false
     if (!config) { setCaptureFailed(true); setError('Log ind for at gemme indsat tekst'); return false }
     const generation = epoch.current
+    if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null }
+    pendingDraft.current = null
     locked.current = true; setBusy(true)
     try {
       const store = await nativePasteStore(config)

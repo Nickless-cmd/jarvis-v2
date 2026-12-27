@@ -105,6 +105,13 @@ def record_self_acknowledged_correction(
         return {"outcome": "error", "reason": str(exc)}
 
 
+_PROVIDER_TIMEOUT = re.compile(
+    r"^(?:interrupted:\s*)?(?:(?:agentic|followup)-round-\d+-)?provider-round-timeout(?:[: ]|$)", re.I
+)
+_TIMEOUT_LESSON = ("Modelsvaret fik timeout under streaming. Det er ikke bevis for, "
+                   "at det foregående værktøj fejlede. Tjek resultatet før et nyt kald.")
+
+
 def record_tool_error(*, tool_name: str, error_text: str, context: str = "") -> dict[str, Any]:
     """A tool call failed. Proposed until it happens twice, then active."""
     name = str(tool_name or "").strip() or "ukendt"
@@ -115,6 +122,10 @@ def record_tool_error(*, tool_name: str, error_text: str, context: str = "") -> 
     signature = f"tool_error: {name}: {head}"
     ctx = f" (kontekst: {_clip(context, 80)})" if context else ""
     lesson = f"Værktøjet {name} fejlede: {err}{ctx}. Tjek forudsætningerne før næste kald."
+    if _PROVIDER_TIMEOUT.match(err):
+        # The run watchdog reports this after the tool has already returned.
+        signature = "tool_error: provider: provider-round-timeout"
+        lesson = _TIMEOUT_LESSON
     try:
         return db_lessons.upsert_lesson(signature=signature, lesson=lesson, source=db_lessons.SOURCE_TOOL_ERROR)
     except Exception as exc:
@@ -143,7 +154,12 @@ def _format(lesson: dict[str, Any]) -> str:
     tag = f"{src}, x{ev}"
     if rep:
         tag += f", gentaget {rep}×"
-    return f"- [{tag}] {_clip(str(lesson.get('lesson') or ''), _MAX_LINE)}"
+    text = str(lesson.get("lesson") or "")
+    if src == db_lessons.SOURCE_TOOL_ERROR:
+        old = re.match(r"^Værktøjet [^ ]+ fejlede: (.*)", text)
+        if old and _PROVIDER_TIMEOUT.match(old[1]):
+            text = _TIMEOUT_LESSON
+    return f"- [{tag}] {_clip(text, _MAX_LINE)}"
 
 
 def build_lessons_section(user_message: str, *, limit_similar: int = 3, limit_strong: int = 3) -> str:

@@ -84,3 +84,16 @@ def test_arc_rules_go_to_lessons_as_proposed_and_section_is_retired(db, tmp_path
     active = L.list_lessons(status="active")
     assert not active
     assert proposed and "governance" in proposed[0]["lesson"].lower()
+
+
+def test_provider_timeout_is_not_a_file_failure(monkeypatch):
+    monkeypatch.setattr(L, "upsert_lesson", lambda **kwargs: kwargs)
+    error = "provider-round-timeout: timed out waiting for provider stream item"
+    record = S.record_tool_error(tool_name="read_file", error_text=error)
+    other = S.record_tool_error(tool_name="bash", error_text="agentic-round-2-" + error)
+    assert record == other and "read_file" not in record["signature"]
+    old = dict(record, lesson="Værktøjet read_file fejlede: " + error)
+    assert S._format(old) == S._format(record)
+    assert "Modelsvaret" in S._format(old) and "read_file" in old["lesson"]
+    actual = S.record_tool_error(tool_name="read_file", error_text="file not found")
+    assert "read_file fejlede" in S._format(actual)

@@ -150,3 +150,10 @@ def test_nexus_er_et_direkte_kald_ogsaa_for_nye_beskeder():
     description = NEXUS_POST_TOOL_DEFINITIONS[0]['function']['description']
     assert 'direkte' in description and 'ikke i run_code' in description
     assert 'script i `bash`' in pt.ptc_toolbox_section("", None)
+
+
+def test_no_fabricated_file_signature_when_schema_is_missing(monkeypatch):
+    monkeypatch.setattr(pt, "_toolbox", lambda: (["read_file"], []))
+    text = pt.ptc_toolbox_section()
+    assert "Object.keys(tools)" in text and "tools.read_file" not in text
+    assert "flere" not in text

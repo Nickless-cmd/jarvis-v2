@@ -183,8 +183,9 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     batch_hint = ""
     if sum(result.tool_name == "bash" for result in ud) >= 2:
         batch_hint = (
-            "\nFor further related shell reads use one short bash script, reporting each result. "
-            "Keep writes and approvals separate. For listed PTC readers use Promise.allSettled."
+            "\nNext file checks: prefer one run_code with Promise.allSettled over separate grep/sed "
+            "calls when search/read_file are listed. For shell-only checks use one short bash script "
+            "reporting each result. Keep writes and approvals separate."
         )
     ud[-1] = _vf.ToolResult(
         tool_call_id=last.tool_call_id,

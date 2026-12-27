@@ -2,6 +2,44 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_view_scope.py`
+_Scope-before-count read boundary for the unified inbox view (M4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SourceCoverage` | `` | — | [src](../../../core/services/inbox_view_scope.py#L75) |
+| method | `SourceCoverage.to_dict` | `(self)` | — | [src](../../../core/services/inbox_view_scope.py#L88) |
+| class | `_SourceReadResult` | `` | — | [src](../../../core/services/inbox_view_scope.py#L104) |
+| function | `_freshness_iso` | `(nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L116) |
+| function | `_scope_dict` | `(scope)` | — | [src](../../../core/services/inbox_view_scope.py#L120) |
+| function | `_authority_meta` | `(auth)` | — | [src](../../../core/services/inbox_view_scope.py#L131) |
+| function | `_empty_section_counts` | `()` | — | [src](../../../core/services/inbox_view_scope.py#L142) |
+| function | `_unknown_scope_view` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L157) |
+| function | `_error_reason` | `(exc)` | — | [src](../../../core/services/inbox_view_scope.py#L201) |
+| function | `_safe_er_udloebet` | `(post)` | — | [src](../../../core/services/inbox_view_scope.py#L207) |
+| function | `_capture_verified_scope` | `(bruger_id)` | — | [src](../../../core/services/inbox_view_scope.py#L214) |
+| function | `_safe_decision_for_item` | `(post)` | — | [src](../../../core/services/inbox_view_scope.py#L246) |
+| function | `_safe_evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…)` | — | [src](../../../core/services/inbox_view_scope.py#L254) |
+| function | `_authorize_durable_row` | `(post, scope)` | Verify a durable inbox_items row without touching body/summary fields. | [src](../../../core/services/inbox_view_scope.py#L274) |
+| function | `_extract_native_id` | `(raw, id_keys)` | — | [src](../../../core/services/inbox_view_scope.py#L289) |
+| function | `_authorize_raw_record` | `(raw, scope, *, default_kind, id_keys)` | Verify a raw source dict through fresh M1 authority. | [src](../../../core/services/inbox_view_scope.py#L297) |
+| function | `_compose_reason` | `(*parts)` | — | [src](../../../core/services/inbox_view_scope.py#L346) |
+| function | `_filter_raw_rows` | `(source, raw_rows, scope, *, default_kind, id_keys, capped=…, cap_reason=…, extra_errors=…, subsource_failed=…)` | — | [src](../../../core/services/inbox_view_scope.py#L354) |
+| function | `_failed_source` | `(source, reason)` | — | [src](../../../core/services/inbox_view_scope.py#L407) |
+| function | `_read_default_poster` | `(scope)` | Prefer M1 `scoped_items`, requesting all locally authorized rows in one scan. | [src](../../../core/services/inbox_view_scope.py#L427) |
+| function | `_read_injected_poster` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L514) |
+| function | `_read_vaekninger` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L579) |
+| function | `_read_side_opgaver` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L622) |
+| function | `_read_jobs` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L664) |
+| function | `_read_godkendelser` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L724) |
+| function | `_read_optional_list_source` | `(source, scope, reader, *, default_kind)` | — | [src](../../../core/services/inbox_view_scope.py#L764) |
+| function | `_read_gentagende` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L795) |
+| class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L809) |
+| function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L836) |
+| function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
+| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1085) |
+| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1148) |
+
 ## `core/services/inbox_vist.py`
 _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._
 
@@ -683,16 +721,4 @@ _Normaliserer og validerer ``jarvis-ui``-blokke FØR de når chatten._
 | function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1553) |
 | function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L1565) |
 | function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1593) |
-
-## `core/services/jarvis_ui_scene.py`
-_Bounds and evaluation helpers for native geometry surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_endeligt_tal` | `(vaerdi)` | Et tal vi kan regne med. ``NaN`` og ``Infinity`` ER tal for Python, men | [src](../../../core/services/jarvis_ui_scene.py#L11) |
-| function | `_scene_tal` | `(raa, scope, *, lo, hi)` | Læs én scene-værdi: et tal eller en ``{udtryk}``-streng. | [src](../../../core/services/jarvis_ui_scene.py#L51) |
-| function | `_scene_tilstande` | `(slidere, *, trin=…, loft=…)` | De tilstande sliderne kan NÅ — ikke kun den første. | [src](../../../core/services/jarvis_ui_scene.py#L81) |
-| function | `_scene_tilstand_tekst` | `(tilstand)` | — | [src](../../../core/services/jarvis_ui_scene.py#L112) |
-| function | `_scene_maal` | `(el, felt, tilstande, *, lo, hi)` | Mål ét felt i HELE det rum sliderne kan nå. Tom streng = brugbar overalt. | [src](../../../core/services/jarvis_ui_scene.py#L116) |
-| function | `_scene_punkter` | `(el, tilstande)` | Mål en polygons ``points``: 3–12 par ``[x, y]``, hvert tal 0–100 i hele rummet. | [src](../../../core/services/jarvis_ui_scene.py#L129) |
 

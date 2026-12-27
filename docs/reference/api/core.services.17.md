@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_surface_provenance.py`
+_Bounded process-local proof from producer gate to exact public v2 release._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SurfaceProvenance` | `` | — | [src](../../../core/services/flade_surface_provenance.py#L18) |
+| method | `SurfaceProvenance.__init__` | `(self, *, clock=…, capacity=…, ttl=…)` | — | [src](../../../core/services/flade_surface_provenance.py#L19) |
+| method | `SurfaceProvenance._prune` | `(self)` | — | [src](../../../core/services/flade_surface_provenance.py#L29) |
+| method | `SurfaceProvenance.remember` | `(self, run, surface, text)` | — | [src](../../../core/services/flade_surface_provenance.py#L39) |
+| method | `SurfaceProvenance.bind` | `(self, producer_run, wire_run, source, raw, mapped)` | — | [src](../../../core/services/flade_surface_provenance.py#L58) |
+| method | `SurfaceProvenance.verify` | `(self, wire_run, surfaces)` | — | [src](../../../core/services/flade_surface_provenance.py#L97) |
+| method | `SurfaceProvenance.verified_digest` | `(self, wire_run, surface, *, producer_run=…)` | Return the digest for exact coordinates and, if supplied, producer. | [src](../../../core/services/flade_surface_provenance.py#L117) |
+| method | `SurfaceProvenance.locate` | `(self, wire_run, surface_id, revision)` | Resolve one already-bound identity to its exact public coordinates. | [src](../../../core/services/flade_surface_provenance.py#L136) |
+| method | `SurfaceProvenance.public_identities` | `(self, wire_run)` | Return only previously bound identities for an authorized run. | [src](../../../core/services/flade_surface_provenance.py#L150) |
+| method | `SurfaceProvenance.verify_stream` | `(self, wire_run, surfaces, capability)` | — | [src](../../../core/services/flade_surface_provenance.py#L160) |
+
 ## `core/services/flade_surface_release_binding.py`
 _One authority for binding producer surface identity to public wire placement._
 
@@ -506,12 +522,4 @@ _Goal reporter — fører systemets egne målinger tilbage til målet der bad om
 | function | `compute_progress` | `(*, tick_score, coverage_rate, hollow_rate=…, adherence=…, prediction_accuracy=…, prediction_n=…, window_days=…)` | progress_pct + de enkelte kriterier. Svageste MÅLTE led bestemmer. | [src](../../../core/services/goal_reporter.py#L351) |
 | function | `_format_note` | `(metrics, progress)` | Én kort note til update-loggen — tallene, ikke fortællingen om dem. | [src](../../../core/services/goal_reporter.py#L457) |
 | function | `report_goal_metrics` | `(*, days=…, dry_run=…, goal_title_fragment=…)` | Mål, skriv til målet, returnér hvad der skete. Aldrig stille. | [src](../../../core/services/goal_reporter.py#L575) |
-
-## `core/services/goal_signal_synthesizer.py`
-_Goal signal synthesizer — surface candidate goals from dreams/reflections._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_gather_signals` | `()` | Collect recent introspective signals as text for LLM. | [src](../../../core/services/goal_signal_synthesizer.py#L23) |
-| function | `synthesize_candidate_goals` | `(*, max_candidates=…)` | Run one synthesis pass — propose new goals from recent signals. | [src](../../../core/services/goal_signal_synthesizer.py#L52) |
 

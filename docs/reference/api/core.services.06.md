@@ -504,6 +504,19 @@ _core/services/central_hypothesis_sampler.py_
 | function | `run_hypothesis_sampler_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: test hver aktiv CAUSAL-hypotese mod event-strømmen, registrér ét grounded | [src](../../../core/services/central_hypothesis_sampler.py#L680) |
 | function | `register_hypothesis_sampler_producer` | `()` | Registrér samleren som cadence-producer (~hvert 30 min). | [src](../../../core/services/central_hypothesis_sampler.py#L768) |
 
+## `core/services/central_inbox_adapter.py`
+_Inbox-adapter for `central`-kildetypen — Centralen og dæmoner → fælles inbox._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `posts` | `()` | — | [src](../../../core/services/central_inbox_adapter.py#L22) |
+| function | `_remember` | `(source_id, record)` | — | [src](../../../core/services/central_inbox_adapter.py#L26) |
+| function | `_forget` | `(source_id)` | Fjern en record hvis registreringen blev afvist — så et nyt forsøg kan prøve. | [src](../../../core/services/central_inbox_adapter.py#L34) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/central_inbox_adapter.py#L43) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/central_inbox_adapter.py#L55) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/central_inbox_adapter.py#L59) |
+| function | `publish` | `(*, source_id, text, owner=…, session_id=…, importance=…)` | Opret (idempotent) en central-post i indbakken gennem den verificerede vej. | [src](../../../core/services/central_inbox_adapter.py#L68) |
+
 ## `core/services/central_initiative_ladder.py`
 _central_initiative_ladder — den gradvise, gatede initiativ-stige (rådets #3)._
 
@@ -636,26 +649,4 @@ _The Keymaker — optjent, udløbende, én-dør-ad-gangen autonomi._
 | function | `expire_due` | `()` | Cadence: reverter flag for udløbne nøgler (tilladelse mistes hvis ikke fornyet). Self-safe. | [src](../../../core/services/central_keymaker.py#L397) |
 | function | `_mind_om_ventende` | `()` | Mind om noegler der har ventet paa godkendelse i mere end tre dage. | [src](../../../core/services/central_keymaker.py#L428) |
 | function | `build_keymaker_surface` | `()` | Owner-view: aktive/afventende nøgler + fortjente dimensioner. Self-safe. | [src](../../../core/services/central_keymaker.py#L478) |
-
-## `core/services/central_layer_contract.py`
-_core/services/central_layer_contract.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Egress` | `` | — | [src](../../../core/services/central_layer_contract.py#L30) |
-| class | `DecideMode` | `` | — | [src](../../../core/services/central_layer_contract.py#L35) |
-| class | `LayerContract` | `` | — | [src](../../../core/services/central_layer_contract.py#L42) |
-| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_layer_contract.py#L61) |
-| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_layer_contract.py#L70) |
-| function | `_scalars` | `(meta)` | Privatlags-membran ÉT sted (§24.4): kun tal/bool/str krydser — aldrig lister/nested/blobs. | [src](../../../core/services/central_layer_contract.py#L78) |
-| function | `_mode` | `(name)` | — | [src](../../../core/services/central_layer_contract.py#L83) |
-| function | `_sink` | `(c, value, meta, reason=…)` | — | [src](../../../core/services/central_layer_contract.py#L89) |
-| function | `_run_contract_tick` | `(c)` | — | [src](../../../core/services/central_layer_contract.py#L104) |
-| function | `_held_get` | `(name, held_key)` | — | [src](../../../core/services/central_layer_contract.py#L123) |
-| function | `note_held` | `(name, held_key, *, key, value)` | Fodr det friske selv TILBAGE i Centralen (NED-holdet) efter en ægte genudledning. Self-safe. | [src](../../../core/services/central_layer_contract.py#L131) |
-| function | `get_held` | `(name, held_key=…)` | NED-læser for forbrugere (prompt/voice). Ren KV-read (ingen syntese på læse-tid → hot-path-sikker). | [src](../../../core/services/central_layer_contract.py#L146) |
-| function | `get_held_age` | `(name, held_key=…)` | Alder (sekunder) siden den holdte aflæsning blev skrevet, eller None hvis fraværende/ukendt. | [src](../../../core/services/central_layer_contract.py#L151) |
-| function | `decide` | `(name, *, key, held_key=…)` | Centralen BESTEMMER: genudled via LLM, eller genbrug holdt selv? off/shadow/on. Self-safe. | [src](../../../core/services/central_layer_contract.py#L163) |
-| function | `register_layer` | `(c)` | Deklarativ binding: registrér laget på cadence-motoren via en genereret run_fn. Idempotent, self-safe. | [src](../../../core/services/central_layer_contract.py#L184) |
-| function | `build_layer_surface` | `(name)` | Generisk MC-projektion (read-only): mode + holdt selv pr. held_key. | [src](../../../core/services/central_layer_contract.py#L201) |
 

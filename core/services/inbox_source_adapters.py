@@ -15,7 +15,8 @@ BUILTINS = {'ci_svar': 'core.services.ci_inbox_adapter',
             'agent_completion': 'core.services.agent_completion_inbox_adapter',
             'living_executive': 'core.services.living_executive_inbox_adapter',
             'message_feedback': 'core.services.message_feedback_inbox_adapter',
-            'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter'}
+            'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter',
+            'central': 'core.services.central_inbox_adapter'}
 
 
 def adapter(kind):

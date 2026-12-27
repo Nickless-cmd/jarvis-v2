@@ -27,6 +27,7 @@ SOURCE_DOMAINS = {
     'message_feedback': frozenset({'system'}),
     'baggrundsjob_vagt': frozenset({'system'}),
     'system_job': frozenset({'system'}),
+    'central': frozenset({'chat', 'code', 'system'}),
 }
 
 

@@ -54,6 +54,16 @@ def _nulstil_for_tests() -> None:
     _last_result = {}
 
 
+def _central_pilot(nu: datetime, antal: int) -> None:
+    """Melder udløbne godkendelser til den fælles indbakke — én post pr. dag."""
+    from core.services import central_inbox_adapter
+    dato = nu.date().isoformat()
+    central_inbox_adapter.publish(
+        source_id=f"approval_expiry:{dato}",
+        text=f"{antal} godkendelse(r) udløb uden at blive behandlet ({dato}).",
+    )
+
+
 def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object]:
     """Fej udløbne godkendelser hvis kadencen er gået. Selv-sikker.
 
@@ -75,6 +85,16 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
         # Forældreløse afsendelser (15/9-2026) — se broen. Samme fejning, en
         # anden tilstand: `expire_stale` roerer stadig aldrig `dispatching`.
         foraeldreloese = int(abandon_orphaned_dispatching(now=nu))
+        # ── Centralens pilot (28/12-2026) ──────────────────────────────────
+        #
+        # Første post gennem den nye `central`-kildetype: en dæmon der melder
+        # noget et menneske bør se. Egen try/except — en fejl i posten må ikke
+        # slukke fejningen af godkendelserne.
+        if antal > 0:
+            try:
+                _central_pilot(nu, antal)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("approval_expiry: central-post kunne ikke oprettes: %s", exc)
         # ── Indbakkens fejer (5/10-2026) ────────────────────────────────────
         #
         # `db_inbox.fej_udloebne()` er den SAMME fejlform som `expire_stale`

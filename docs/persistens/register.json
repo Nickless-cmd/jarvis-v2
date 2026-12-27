@@ -121,6 +121,11 @@
       "beskrivelse": "Live killswitch for samtale-reglerne i chat mode — {\"enabled\": bool} laeses ved hver prompt-build, saa reglerne kan slaaes fra uden genstart.",
       "registreret": "2026-10-22"
     },
+    "central-inbox-posts": {
+      "ejer": "core/services/central_inbox_adapter.py",
+      "beskrivelse": "Durable central-poster (dæmon → fælles inbox) med den silo-scope der bærer authority.",
+      "registreret": "2026-12-28"
+    },
     "ci-inbox-results": {
       "ejer": "core/services/ci_inbox_adapter.py",
       "beskrivelse": "Durable CI results and the exact session that subscribed to them.",

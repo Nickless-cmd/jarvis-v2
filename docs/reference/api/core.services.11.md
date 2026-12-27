@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/contextual_followups.py`
+_Same-turn follow-up metadata in the existing composer suggestion store._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/contextual_followups.py#L11) |
+| function | `save_followups` | `(*, session_id, user_id, run_id, suggestions)` | Store zero to three optional choices without invoking another model. | [src](../../../core/services/contextual_followups.py#L24) |
+| function | `bind_followups` | `(message_id, run_id)` | Called by the existing authoritative message/run persistence boundary. | [src](../../../core/services/contextual_followups.py#L59) |
+| function | `read_followups` | `(*, session_id, user_id)` | Only offer the current completed answer; replay is read-only. | [src](../../../core/services/contextual_followups.py#L71) |
+| function | `_read_current` | `(conn, session_id, user_id)` | — | [src](../../../core/services/contextual_followups.py#L82) |
+| function | `claim_followup` | `(*, session_id, user_id, suggestion_id, index)` | One cross-client claim. It returns text; it never submits a turn or approval. | [src](../../../core/services/contextual_followups.py#L101) |
+
 ## `core/services/contextual_resolution.py`
 _Contextual Resolution — relevansbaseret kontekst-resolver (P2)._
 
@@ -669,16 +681,4 @@ _Curiosity daemon — detects gaps in Jarvis' thought stream and generates curio
 | function | `_store_curiosity` | `(signal, source_fragment=…)` | — | [src](../../../core/services/curiosity_daemon.py#L139) |
 | function | `get_latest_curiosity` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L174) |
 | function | `build_curiosity_surface` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L178) |
-
-## `core/services/curiosity_hypothesis_debt.py`
-_Active curiosity with hypothesis debt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `register_hypothesis_debt` | `(*, hypothesis, why_it_matters, resolving_observation, source=…, priority=…)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L16) |
-| function | `maybe_register_from_text` | `(*, text, source=…)` | Registrér en aaben hypotese hvis teksten rummer en. | [src](../../../core/services/curiosity_hypothesis_debt.py#L64) |
-| function | `build_curiosity_debt_surface` | `(*, limit=…)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L100) |
-| function | `build_curiosity_debt_prompt_section` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L113) |
-| function | `_load` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L124) |
-| function | `_save` | `(state)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L129) |
 

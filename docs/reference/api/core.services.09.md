@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/chat_session_listing.py`
+_Scoped chat-session listing and search._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `list_chat_sessions` | `(*, user_id=…, inkluder_arkiverede=…, kind=…, kun_delte=…)` | List chat sessions, optionally filtered to one user. | [src](../../../core/services/chat_session_listing.py#L5) |
+| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L183) |
+| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
+| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
+
 ## `core/services/chat_session_owner_migration.py`
 _Fail-closed owner-id-migration for chat_sessions (P1 i Intelligent UI v2)._
 
@@ -669,14 +679,4 @@ _Fælles proces-stream for CLI-ruterne — linjer mens de ankommer, ikke bagefte
 | function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L51) |
 | function | `_poll` | `(proc)` | Processens returnkode hvis den er afsluttet, ellers ``None``. | [src](../../../core/services/cli_stream.py#L92) |
 | function | `stream_process` | `(proc, *, provider=…, on_line=…, on_session=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L110) |
-
-## `core/services/close_derive.py`
-_Udled en normaliseret lukke-grund for en kørsel._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `derive_close` | `(status, error, *, error_kind=…)` | Udled lukke-grunden for én kørsel. | [src](../../../core/services/close_derive.py#L136) |
-| function | `_svar` | `(kind, aktor, raw, *, clean)` | — | [src](../../../core/services/close_derive.py#L178) |
-| function | `derive_for_run` | `(run)` | Convenience: udled fra en række/dict der ligner `visible_runs`. | [src](../../../core/services/close_derive.py#L187) |
-| function | `summarize` | `(runs)` | Tæl kørsler pr. lukke-type. | [src](../../../core/services/close_derive.py#L196) |
 

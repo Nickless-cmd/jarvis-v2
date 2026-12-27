@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/close_derive.py`
+_Udled en normaliseret lukke-grund for en kørsel._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `derive_close` | `(status, error, *, error_kind=…)` | Udled lukke-grunden for én kørsel. | [src](../../../core/services/close_derive.py#L136) |
+| function | `_svar` | `(kind, aktor, raw, *, clean)` | — | [src](../../../core/services/close_derive.py#L178) |
+| function | `derive_for_run` | `(run)` | Convenience: udled fra en række/dict der ligner `visible_runs`. | [src](../../../core/services/close_derive.py#L187) |
+| function | `summarize` | `(runs)` | Tæl kørsler pr. lukke-type. | [src](../../../core/services/close_derive.py#L196) |
+
 ## `core/services/cluster_daemon.py`
 _Cluster-daemon primitive — one Central-governed daemon per FAMILY of nerves._
 
@@ -694,16 +704,4 @@ _Context window manager — strategies for keeping prompts within budget._
 | function | `context_window_section` | `()` | Awareness-section warning when degradation detected. | [src](../../../core/services/context_window_manager.py#L253) |
 | function | `_exec_context_pressure` | `(args)` | — | [src](../../../core/services/context_window_manager.py#L269) |
 | function | `_exec_manage_context_window` | `(args)` | Apply a chosen context-management strategy. | [src](../../../core/services/context_window_manager.py#L277) |
-
-## `core/services/contextual_followups.py`
-_Same-turn follow-up metadata in the existing composer suggestion store._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_schema` | `(conn)` | — | [src](../../../core/services/contextual_followups.py#L11) |
-| function | `save_followups` | `(*, session_id, user_id, run_id, suggestions)` | Store zero to three optional choices without invoking another model. | [src](../../../core/services/contextual_followups.py#L24) |
-| function | `bind_followups` | `(message_id, run_id)` | Called by the existing authoritative message/run persistence boundary. | [src](../../../core/services/contextual_followups.py#L59) |
-| function | `read_followups` | `(*, session_id, user_id)` | Only offer the current completed answer; replay is read-only. | [src](../../../core/services/contextual_followups.py#L71) |
-| function | `_read_current` | `(conn, session_id, user_id)` | — | [src](../../../core/services/contextual_followups.py#L82) |
-| function | `claim_followup` | `(*, session_id, user_id, suggestion_id, index)` | One cross-client claim. It returns text; it never submits a turn or approval. | [src](../../../core/services/contextual_followups.py#L101) |
 

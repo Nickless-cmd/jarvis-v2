@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13135/23622 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13138/23630 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1970 | 57% |
-| `core.services` | 8970 | 16188 | 55% |
+| `core.services` | 8973 | 16196 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3258)
+## Undocumented public functions (3262)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -614,11 +614,11 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/runtime/db_heartbeat.py` :: `recent_heartbeat_runtime_ticks` (L790)
 - `core/runtime/db_heartbeat.py` :: `record_heartbeat_runtime_tick` (L639)
 - `core/runtime/db_heartbeat.py` :: `upsert_heartbeat_runtime_state` (L462)
-- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L183)
-- `core/runtime/db_inbox_admission.py` :: `claim_item` (L133)
+- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L184)
+- `core/runtime/db_inbox_admission.py` :: `claim_item` (L134)
 - `core/runtime/db_inbox_admission.py` :: `occurrence_key` (L31)
 - `core/runtime/db_inbox_admission.py` :: `register_occurrence` (L37)
-- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L272)
+- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L273)
 - `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L127)
 - `core/runtime/db_inbox_decisions.py` :: `acknowledge_ci_result` (L331)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
@@ -1097,6 +1097,10 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/services/central_existence_feel.py` :: `get_subjective_time_reading` (L155)
 - `core/services/central_ghost.py` :: `get_profile` (L273)
 - `core/services/central_hypothesis_governance.py` :: `get_anchored_baseline` (L303)
+- `core/services/central_inbox_adapter.py` :: `posts` (L22)
+- `core/services/central_inbox_adapter.py` :: `resolve_authority` (L43)
+- `core/services/central_inbox_adapter.py` :: `source_event` (L59)
+- `core/services/central_inbox_adapter.py` :: `wake_gate` (L55)
 - `core/services/central_injection_registry.py` :: `register` (L50)
 - `core/services/central_injection_registry.py` :: `registered_keys` (L54)
 - `core/services/central_injection_registry.py` :: `set_injection_live` (L140)
@@ -1592,14 +1596,14 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/services/inbox_attention.py` :: `acknowledge` (L171)
 - `core/services/inbox_batch_sources.py` :: `family` (L16)
 - `core/services/inbox_batch_sources.py` :: `fingerprint` (L12)
-- `core/services/inbox_binding.py` :: `authority_dict` (L173)
-- `core/services/inbox_binding.py` :: `authority_from_dict` (L167)
-- `core/services/inbox_binding.py` :: `canonical_owner` (L77)
-- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L129)
-- `core/services/inbox_binding.py` :: `decision_for_item` (L245)
-- `core/services/inbox_binding.py` :: `evaluate_authority` (L177)
-- `core/services/inbox_binding.py` :: `item_in_scope` (L257)
-- `core/services/inbox_binding.py` :: `validate_scope` (L122)
+- `core/services/inbox_binding.py` :: `authority_dict` (L174)
+- `core/services/inbox_binding.py` :: `authority_from_dict` (L168)
+- `core/services/inbox_binding.py` :: `canonical_owner` (L78)
+- `core/services/inbox_binding.py` :: `capture_authenticated_scope` (L130)
+- `core/services/inbox_binding.py` :: `decision_for_item` (L246)
+- `core/services/inbox_binding.py` :: `evaluate_authority` (L178)
+- `core/services/inbox_binding.py` :: `item_in_scope` (L258)
+- `core/services/inbox_binding.py` :: `validate_scope` (L123)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
 - `core/services/inbox_identity.py` :: `ryd_cache` (L42)
 - `core/services/inbox_idle_review.py` :: `run_once` (L221)
@@ -1608,9 +1612,9 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L21)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L26)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L31)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L22)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L27)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L32)
 - `core/services/inbox_verified_closure.py` :: `owner_scope` (L158)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)

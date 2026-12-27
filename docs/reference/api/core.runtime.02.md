@@ -80,45 +80,45 @@ _Core infrastructure for core.runtime.db modulet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ClosingConnection` | `` | — | [src](../../../core/runtime/db_core.py#L80) |
-| method | `ClosingConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L81) |
-| class | `PooledConnection` | `` | Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer | [src](../../../core/runtime/db_core.py#L88) |
-| method | `PooledConnection.set_authorizer` | `(self, callback)` | — | [src](../../../core/runtime/db_core.py#L91) |
-| method | `PooledConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L97) |
-| method | `PooledConnection.close` | `(self)` | — | [src](../../../core/runtime/db_core.py#L105) |
-| function | `_journal_size_limit` | `()` | WAL-filens loft i bytes efter et reset. Kan tunes uden commit. | [src](../../../core/runtime/db_core.py#L117) |
-| function | `_test_guard_active` | `()` | Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør. | [src](../../../core/runtime/db_core.py#L159) |
-| function | `_test_guard_targets` | `()` | Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv. | [src](../../../core/runtime/db_core.py#L173) |
-| function | `_test_guard_check` | `(database)` | Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv. | [src](../../../core/runtime/db_core.py#L189) |
-| function | `_has_sqlite_guard` | `(attr)` | — | [src](../../../core/runtime/db_core.py#L216) |
-| function | `_install_sqlite_worktree_guard` | `()` | Gør sqlite3.connect fail-closed mod den delte live-DB i en agent-worktree. | [src](../../../core/runtime/db_core.py#L227) |
-| function | `_install_sqlite_test_guard` | `()` | Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn). | [src](../../../core/runtime/db_core.py#L246) |
-| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L267) |
-| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L323) |
-| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L353) |
-| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L369) |
-| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L420) |
-| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L451) |
-| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L463) |
-| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L509) |
-| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L513) |
-| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L519) |
-| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L534) |
-| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L581) |
-| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L769) |
-| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L774) |
-| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L780) |
-| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L800) |
-| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L827) |
-| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L831) |
-| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L874) |
-| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L906) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L925) |
-| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L930) |
-| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L1021) |
-| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L1045) |
-| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L1055) |
-| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L1073) |
+| class | `ClosingConnection` | `` | — | [src](../../../core/runtime/db_core.py#L81) |
+| method | `ClosingConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L82) |
+| class | `PooledConnection` | `` | Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer | [src](../../../core/runtime/db_core.py#L89) |
+| method | `PooledConnection.set_authorizer` | `(self, callback)` | — | [src](../../../core/runtime/db_core.py#L92) |
+| method | `PooledConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L98) |
+| method | `PooledConnection.close` | `(self)` | — | [src](../../../core/runtime/db_core.py#L106) |
+| function | `_journal_size_limit` | `()` | WAL-filens loft i bytes efter et reset. Kan tunes uden commit. | [src](../../../core/runtime/db_core.py#L118) |
+| function | `_test_guard_active` | `()` | Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør. | [src](../../../core/runtime/db_core.py#L160) |
+| function | `_test_guard_targets` | `()` | Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv. | [src](../../../core/runtime/db_core.py#L174) |
+| function | `_test_guard_check` | `(database)` | Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv. | [src](../../../core/runtime/db_core.py#L190) |
+| function | `_has_sqlite_guard` | `(attr)` | — | [src](../../../core/runtime/db_core.py#L217) |
+| function | `_install_sqlite_worktree_guard` | `()` | Gør sqlite3.connect fail-closed mod den delte live-DB i en agent-worktree. | [src](../../../core/runtime/db_core.py#L228) |
+| function | `_install_sqlite_test_guard` | `()` | Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn). | [src](../../../core/runtime/db_core.py#L247) |
+| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L268) |
+| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L326) |
+| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L356) |
+| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L372) |
+| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L423) |
+| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L454) |
+| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L466) |
+| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L512) |
+| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L516) |
+| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L522) |
+| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L537) |
+| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L584) |
+| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L772) |
+| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L777) |
+| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L783) |
+| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L803) |
+| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L830) |
+| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L834) |
+| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L877) |
+| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L909) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L928) |
+| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L933) |
+| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L1024) |
+| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L1048) |
+| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L1058) |
+| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L1076) |
 
 ## `core/runtime/db_credit_assignment.py`
 _Credit assignment — schema migration, choice recording, and outcome querying._
@@ -196,22 +196,22 @@ _Enheder — hvem må styre denne computer, og hvem må bruge code mode._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_sikr` | `(conn)` | — | [src](../../../core/runtime/db_devices.py#L51) |
-| function | `_raekke` | `(r)` | — | [src](../../../core/runtime/db_devices.py#L73) |
-| function | `registrer_telefon` | `(user_id, *, navn=…, platform=…)` | En ny telefon. Id'et bliver tokenets `enhed`-claim. | [src](../../../core/runtime/db_devices.py#L78) |
-| function | `registrer_computer` | `(user_id, app_id, *, navn=…, platform=…)` | En desk-installation. Idempotent pr. bruger og app_id (genaktiverer en fjernet). | [src](../../../core/runtime/db_devices.py#L95) |
-| function | `liste` | `(user_id)` | Brugerens aktive enheder, nyeste først. | [src](../../../core/runtime/db_devices.py#L123) |
-| function | `fjern` | `(enheds_id, user_id)` | Fjern én enhed — kun brugerens egen. En telefons tokens dør med det samme. | [src](../../../core/runtime/db_devices.py#L135) |
-| function | `telefon_status` | `(enheds_id)` | 'aktiv' / 'fjernet' for en telefon-post, None hvis ukendt. | [src](../../../core/runtime/db_devices.py#L146) |
-| function | `maa_bruge_kode` | `(user_id, *, enhed=…, app_id=…)` | Matcher tokenet en AKTIV post for brugeren? | [src](../../../core/runtime/db_devices.py#L159) |
-| function | `er_betroet_desk` | `(user_id, app_id)` | Kun en aktiv Electron-installation må godkende en browser. | [src](../../../core/runtime/db_devices.py#L185) |
-| function | `_browser_request_row` | `(row)` | — | [src](../../../core/runtime/db_devices.py#L200) |
-| function | `opret_browser_anmodning` | `(user_id, app_id, *, navn=…, ttl_seconds=…)` | Opret eller genbrug en kortlivet pending anmodning for samme browser. | [src](../../../core/runtime/db_devices.py#L213) |
-| function | `browser_anmodning` | `(request_id, user_id)` | — | [src](../../../core/runtime/db_devices.py#L248) |
-| function | `ventende_browser_anmodninger` | `(user_id)` | Ventende anmodninger; udloebne markeres som 'expired' undervejs. | [src](../../../core/runtime/db_devices.py#L259) |
-| function | `afgoer_browser_anmodning` | `(request_id, user_id, *, godkend)` | Afgør kun en stadig-gyldig pending anmodning; beslutningen er endelig. | [src](../../../core/runtime/db_devices.py#L292) |
-| function | `kraev_aktivt` | `()` | — | [src](../../../core/runtime/db_devices.py#L336) |
-| function | `saet_kraev` | `(aktiv, *, af=…)` | — | [src](../../../core/runtime/db_devices.py#L345) |
+| function | `_sikr` | `(conn)` | — | [src](../../../core/runtime/db_devices.py#L50) |
+| function | `_raekke` | `(r)` | — | [src](../../../core/runtime/db_devices.py#L72) |
+| function | `registrer_telefon` | `(user_id, *, navn=…, platform=…)` | En ny telefon. Id'et bliver tokenets `enhed`-claim. | [src](../../../core/runtime/db_devices.py#L77) |
+| function | `registrer_computer` | `(user_id, app_id, *, navn=…, platform=…)` | En desk-installation. Idempotent pr. bruger og app_id (genaktiverer en fjernet). | [src](../../../core/runtime/db_devices.py#L94) |
+| function | `liste` | `(user_id)` | Brugerens aktive enheder, nyeste først. | [src](../../../core/runtime/db_devices.py#L122) |
+| function | `fjern` | `(enheds_id, user_id)` | Fjern én enhed — kun brugerens egen. En telefons tokens dør med det samme. | [src](../../../core/runtime/db_devices.py#L134) |
+| function | `telefon_status` | `(enheds_id)` | 'aktiv' / 'fjernet' for en telefon-post, None hvis ukendt. | [src](../../../core/runtime/db_devices.py#L145) |
+| function | `maa_bruge_kode` | `(user_id, *, enhed=…, app_id=…)` | Matcher tokenet en AKTIV post for brugeren? | [src](../../../core/runtime/db_devices.py#L158) |
+| function | `er_betroet_desk` | `(user_id, app_id)` | Kun en aktiv Electron-installation må godkende en browser. | [src](../../../core/runtime/db_devices.py#L184) |
+| function | `_browser_request_row` | `(row)` | — | [src](../../../core/runtime/db_devices.py#L199) |
+| function | `opret_browser_anmodning` | `(user_id, app_id, *, navn=…, ttl_seconds=…)` | Opret eller genbrug en kortlivet pending anmodning for samme browser. | [src](../../../core/runtime/db_devices.py#L212) |
+| function | `browser_anmodning` | `(request_id, user_id)` | — | [src](../../../core/runtime/db_devices.py#L252) |
+| function | `ventende_browser_anmodninger` | `(user_id)` | List unexpired requests without acquiring the writer lock on each Desk poll. | [src](../../../core/runtime/db_devices.py#L263) |
+| function | `afgoer_browser_anmodning` | `(request_id, user_id, *, godkend)` | Afgør kun en stadig-gyldig pending anmodning; beslutningen er endelig. | [src](../../../core/runtime/db_devices.py#L279) |
+| function | `kraev_aktivt` | `()` | — | [src](../../../core/runtime/db_devices.py#L323) |
+| function | `saet_kraev` | `(aktiv, *, af=…)` | — | [src](../../../core/runtime/db_devices.py#L332) |
 
 ## `core/runtime/db_dream_bias.py`
 _DB helpers for dream_bias_active (Lag 2 dream-bias)._

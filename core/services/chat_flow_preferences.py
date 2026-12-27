@@ -82,12 +82,15 @@ def _state_from_row(row) -> dict[str, Any]:
 
 
 def get_chat_flow_state(principal_id: str) -> dict[str, Any]:
+    principal = str(principal_id or "").strip()
+    if not principal:
+        raise ChatFlowIdentityError("stable authenticated user id required")
+    sql = "SELECT * FROM chat_flow_preferences WHERE principal_id = ?"
     with connect() as conn:
-        _ensure_row(conn, principal_id)
-        row = conn.execute(
-            "SELECT * FROM chat_flow_preferences WHERE principal_id = ?",
-            (principal_id,),
-        ).fetchone()
+        row = conn.execute(sql, (principal,)).fetchone()
+        if row is None:
+            _ensure_row(conn, principal)
+            row = conn.execute(sql, (principal,)).fetchone()
     return _state_from_row(row)
 
 

@@ -28,6 +28,7 @@ import time as _time_rs
 from datetime import UTC, datetime
 from pathlib import Path
 
+from core.runtime.sqlite_writer_watch import ObservedConnection as _ObservedConnection
 from core.runtime.config import (
     STATE_DIR,
     WorktreeLiveDbError,
@@ -77,7 +78,7 @@ _SOURCE_KIND_RANKS = {
 }
 
 
-class ClosingConnection(sqlite3.Connection):
+class ClosingConnection(_ObservedConnection):
     def __exit__(self, exc_type, exc_value, traceback):
         try:
             return super().__exit__(exc_type, exc_value, traceback)
@@ -85,7 +86,7 @@ class ClosingConnection(sqlite3.Connection):
             self.close()
 
 
-class PooledConnection(sqlite3.Connection):
+class PooledConnection(_ObservedConnection):
     """Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer
     livscyklussen (thread-local genbrug). __exit__ committer/rollbacker som normalt."""
     def set_authorizer(self, callback):
@@ -272,6 +273,8 @@ def _make_connection(_factory) -> sqlite3.Connection:
     if not _DB_WAL_INITIALIZED:
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, factory=_factory)
+    if isinstance(conn, _ObservedConnection):
+        conn._watch_db = str(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
         # 20 s (målt 21/12-2026): skrivetransaktioner i runtime kan holde låsen

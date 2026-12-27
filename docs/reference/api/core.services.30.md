@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/retention.py`
+_Retention-sweep — bremser ubegrænset vækst på høj-volumen tabeller._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_configured_days` | `(key, default)` | — | [src](../../../core/services/retention.py#L35) |
+| function | `_should_run` | `(last_run_iso, now)` | — | [src](../../../core/services/retention.py#L44) |
+| function | `_prune_telemetry` | `(table, max_age_days, now)` | — | [src](../../../core/services/retention.py#L54) |
+| function | `_prune_unmatched_policies` | `(max_age_days, now)` | Slet generaliserede principper der ALDRIG har matchet og er >max_age gamle — | [src](../../../core/services/retention.py#L66) |
+| function | `run_retention_sweep` | `(*, force=…, now=…)` | Kør retention. Selv-throttlende (max 1×/24h) medmindre force=True. | [src](../../../core/services/retention.py#L83) |
+
 ## `core/services/retention_coverage.py`
 _Vagt: hvilke store tabeller i `jarvis.db` har ingen aftale om oprydning?_
 
@@ -473,48 +484,4 @@ _Server-owned owner+home mutation guard verified inside a dedicated BEGIN IMMEDI
 | function | `verify_booked_home_on_conn` | `(conn, *, owner_user_id, workspace, session_id, row, key, expected_domain=…, require_booking=…)` | Verify session and encrypted booking metadata strictly on the given transaction connection. | [src](../../../core/services/routine_scoped_mutation.py#L127) |
 | function | `verify_update_changes` | `(guard, changes)` | Ensure a guarded definition update preserves home and increments booking revision by 1. | [src](../../../core/services/routine_scoped_mutation.py#L187) |
 | function | `verify_in_transaction` | `(conn, row, guard)` | Re-verify durable owner role, exact home, version, status, and booking revision under BEGIN IMMEDIATE. | [src](../../../core/services/routine_scoped_mutation.py#L207) |
-
-## `core/services/routine_service.py`
-_Authorized lifecycle service for versioned Routine definitions and runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `StaleRoutineVersion` | `` | An edit lost the optimistic version race. | [src](../../../core/services/routine_service.py#L23) |
-| class | `InvalidRoutineTransition` | `` | A requested lifecycle transition is not valid from the current state. | [src](../../../core/services/routine_service.py#L27) |
-| class | `RoutineView` | `` | — | [src](../../../core/services/routine_service.py#L32) |
-| method | `RoutineView.id` | `(self)` | — | [src](../../../core/services/routine_service.py#L57) |
-| class | `RunView` | `` | — | [src](../../../core/services/routine_service.py#L62) |
-| function | `_routine_view` | `(row)` | — | [src](../../../core/services/routine_service.py#L107) |
-| function | `_som_tekst` | `(value)` | Gør et gemt resultat til tekst. | [src](../../../core/services/routine_service.py#L134) |
-| function | `_run_view` | `(row)` | — | [src](../../../core/services/routine_service.py#L149) |
-| function | `_command_values` | `(command)` | — | [src](../../../core/services/routine_service.py#L168) |
-| function | `_apply_classification` | `(values)` | Validér oprettelsens valg og læg den udledte klassifikation i policy'en. | [src](../../../core/services/routine_service.py#L175) |
-| class | `RoutineService` | `` | — | [src](../../../core/services/routine_service.py#L199) |
-| method | `RoutineService.__init__` | `(self, principal=…)` | — | [src](../../../core/services/routine_service.py#L200) |
-| method | `RoutineService._actor` | `(self, supplied=…)` | — | [src](../../../core/services/routine_service.py#L203) |
-| method | `RoutineService._actor_and_rest` | `(self, args)` | — | [src](../../../core/services/routine_service.py#L209) |
-| method | `RoutineService._project` | `(view, event_type)` | — | [src](../../../core/services/routine_service.py#L215) |
-| method | `RoutineService.create_and_activate` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L225) |
-| method | `RoutineService.create_proposal` | `(self, principal, *, for_owner, command)` | — | [src](../../../core/services/routine_service.py#L276) |
-| method | `RoutineService.get` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L302) |
-| method | `RoutineService.update` | `(self, *args, expected_version=…, patch=…, reactivate=…, expected_status=…, mutation_guard=…, **changes)` | — | [src](../../../core/services/routine_service.py#L314) |
-| method | `RoutineService._transition` | `(self, operation, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L368) |
-| method | `RoutineService.pause` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L419) |
-| method | `RoutineService.resume` | `(self, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L422) |
-| method | `RoutineService.archive` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L435) |
-| method | `RoutineService.restore` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L438) |
-| method | `RoutineService.stop` | `(self, *args, expected_version=…, expected_status=…, mutation_guard=…)` | — | [src](../../../core/services/routine_service.py#L441) |
-| method | `RoutineService.restart` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L495) |
-| method | `RoutineService.delete` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L519) |
-| method | `RoutineService.enqueue_run` | `(self, *args, trigger_key, execution_context=…)` | — | [src](../../../core/services/routine_service.py#L534) |
-| method | `RoutineService.get_run` | `(self, *args, decrypt=…)` | — | [src](../../../core/services/routine_service.py#L556) |
-| method | `RoutineService.cancel_run` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L568) |
-| method | `RoutineService.list` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L587) |
-| method | `RoutineService.list_runs` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L597) |
-| method | `RoutineService.get_run_activation` | `(self, *args)` | Ventegrund/claim for et uafsluttet run; ``None`` når der ingen er. | [src](../../../core/services/routine_service.py#L616) |
-| method | `RoutineService.list_run_events` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L630) |
-| method | `RoutineService.get_inbox_defaults` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L643) |
-| method | `RoutineService.set_inbox_defaults` | `(self, policy, *args)` | — | [src](../../../core/services/routine_service.py#L649) |
-| method | `RoutineService.get_redacted_diagnostic` | `(self, *args)` | — | [src](../../../core/services/routine_service.py#L659) |
-| method | `RoutineService.archive_stopped_before` | `(self, *, now=…)` | — | [src](../../../core/services/routine_service.py#L682) |
 

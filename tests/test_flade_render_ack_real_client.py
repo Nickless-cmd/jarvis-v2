@@ -25,7 +25,8 @@ VITEST = DESK / 'node_modules' / '.bin' / 'vitest'
 pytestmark = pytest.mark.skipif(not VITEST.exists() or not shutil.which('node'), reason='desk-afhængigheder ikke installeret')
 
 
-def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated_runtime, monkeypatch, tmp_path):
+@pytest.mark.parametrize("selected_owner", [False, True])
+def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated_runtime, monkeypatch, tmp_path, selected_owner):
     from apps.api.jarvis_api.middleware.jarvisx_user_routing import jarvisx_user_routing_middleware
     from apps.api.jarvis_api.routes import chat_stream_v2 as route
     from core.identity import user_db, users, workspace_context
@@ -37,13 +38,46 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     from core.services.flade_late_tickets import capture_generation, finish, initialize, issue
 
     monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
-    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    db_core.set_runtime_state_value('flade_render_ack_pilot', True)
+    db_core.set_runtime_state_value('canonical_token_generation_pilot', False)
+    assert not ack.enabled()
+    if not selected_owner:
+        db_core.set_runtime_state_value('canonical_token_generation_pilot', True)
+        assert ack.enabled()
+    role = 'owner' if selected_owner else 'member'
     from core.services import keyring_store
     monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
-    user = user_db.create_user(email='real-425@example.test', name='render', password='synthetic-password')  # pragma: allowlist secret
+    user = user_db.create_user(email='real-425@example.test', name='render', role=role, password='synthetic-password')  # pragma: allowlist secret
     uid, workspace = user['user_id'], user['workspace']
-    users.add_user(discord_id=uid, name='render', workspace=workspace)
-    ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member')
+    external = '1234567890123456789' if selected_owner else uid
+    users.add_user(discord_id=external, name='render', workspace=workspace, role=role)
+    if selected_owner:
+        from core.runtime import db, jarvisx_auth
+        from core.services import flade_render_login, google_login
+        db.update_user_row(uid, {'discord_id_enc': user_db._enc(uid, external)})
+        user_db.set_google_email(external, 'real-425@example.test', role=role)
+        legacy = issue_token(user_id=external, role=role)['token']
+        db_core.set_runtime_state_value(flade_render_login.STATE_KEY, {
+            'user_id': uid, 'generation': active_generation(uid)})
+        assert ack.enabled()
+        nonce, state = google_login.begin_login()
+        google_login.complete(state, 'real-425@example.test')
+        login = google_login.take_result(nonce)
+        assert login['status'] == 'ok' and login['user_id'] == external
+        token = login['token']
+        claims = jarvisx_auth.verify_token(token)
+        assert claims['sub'] == external and 'canonical_generation' not in claims
+        assert flade_render_login.render_generation(claims, uid) == active_generation(uid)
+        assert flade_render_login.render_generation(claims, 'other') is None
+        from core.runtime import token_renewal
+        fresh = token_renewal.renew(token)
+        assert fresh["ok"]
+        renewed = jarvisx_auth.verify_token(fresh["token"])
+        assert renewed["sub"] == external
+        assert flade_render_login.render_generation(renewed, uid) == active_generation(uid)
+        assert flade_render_login.render_generation(jarvisx_auth.verify_token(legacy), uid) is None
+        assert 'canonical_generation' not in jarvisx_auth.verify_token(legacy)
+    ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role=role)
     try:
         sid = chat_sessions.create_chat_session(title='Synthetic')['id']
         surface = '```jarvis-ui\n{"type":"comparison","title":"A mod B","columns":["A","B"],"rows":[{"label":"Pris","values":["1","2"]}]}\n```'
@@ -58,7 +92,8 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     initialize()
     assert issue(scope, connection, ticket, hashlib.sha256(surface.encode()).hexdigest(), expected_generation=capture_generation(scope))
     assert broker.consume_failure(scope, {'surface'}, final=True) is None          # runnet er finaliseret, men IKKE terminalt
-    token = issue_token(user_id=uid, role='member', canonical_generation=active_generation(uid))['token']
+    if not selected_owner:
+        token = issue_token(user_id=uid, role=role, canonical_generation=active_generation(uid))['token']
 
     app = FastAPI()
     app.middleware('http')(jarvisx_user_routing_middleware)
@@ -106,9 +141,43 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     with sqlite3.connect(str(db_core.DB_PATH)) as conn:
         rows = conn.execute('SELECT observation, failure_context, followup_id FROM flade_late_tickets').fetchall()
     assert len(rows) == 1 and rows[0][0] == 'render_failed' and '"via":"sen"' in rows[0][1] and rows[0][2].startswith('message-render-')
-    c = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member')
+    c = workspace_context.set_context(workspace_name=workspace, user_id=uid, role=role)
     try:
         beskeder = chat_sessions.get_chat_session(sid)['messages']
     finally:
         workspace_context.reset_context(c)
     assert len(beskeder) == 2                                                            # originalen + PRÆCIS én notits
+
+    from core.services.prompt_sections.flade_render_feedback import flade_render_feedback_section as feedback
+
+    def note(session_id):
+        ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role=role, session_id=session_id)
+        try:
+            return feedback()
+        finally:
+            workspace_context.reset_context(ctx)
+
+    assert not note(sid)
+    db_core.set_runtime_state_value('flade_render_feedback_v1', True)
+    assert not note(sid + '-other')
+    assert 'status=render_failed' in note(sid)
+    assert 'type=comparison' in note(sid)
+    if selected_owner:
+        db_core.set_runtime_state_value(flade_render_login.STATE_KEY, None)
+        assert jarvisx_auth.verify_token(legacy)['sub'] == external
+        assert jarvisx_auth.verify_token(token)['sub'] == external
+        assert flade_render_login.render_generation(jarvisx_auth.verify_token(token), uid) is None
+    db_core.set_runtime_state_value('flade_render_feedback_v1', False)
+    assert not note(sid)
+    db_core.set_runtime_state_value('canonical_token_generation_pilot', False)
+    assert not ack.enabled()
+    db_core.set_runtime_state_value('flade_render_feedback_v1', True)
+    ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role=role, session_id=sid)
+    try:
+        chat_sessions.append_chat_message(session_id=sid, role='user', content='Next')
+        assert 'status=render_failed' in note(sid)
+        chat_sessions.append_chat_message(session_id=sid, role='assistant', content='Completed', run_id='next')
+        chat_sessions.append_chat_message(session_id=sid, role='user', content='Second')
+    finally:
+        workspace_context.reset_context(ctx)
+    assert not note(sid)  # Ticketen er endnu gyldig, men næste tur er passeret.

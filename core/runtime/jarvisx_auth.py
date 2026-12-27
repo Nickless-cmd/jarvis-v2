@@ -152,6 +152,7 @@ def issue_token(
     extra_claims: dict[str, Any] | None = None,
     canonical_generation: int | None = None,
     service_principal: str | None = None,
+    render_account: tuple[str, int] | None = None,
 ) -> dict[str, Any]:
     """Mint a signed bearer token for a user.
 
@@ -185,7 +186,8 @@ def issue_token(
         raise ValueError('account generation unavailable') from None
     if service_principal is not None:
         from core.services import service_principal_token as _sp
-        if canonical_generation is not None or service_principal != user_id or not (0 < int(ttl_seconds or 0) <= _sp.MAX_TTL_S):
+        if (canonical_generation is not None or render_account is not None or service_principal != user_id
+                or not (0 < int(ttl_seconds or 0) <= _sp.MAX_TTL_S)):
             raise ValueError('service principal token not permitted')
         try:
             role = _sp.registreret_rolle(user_id)
@@ -221,12 +223,18 @@ def issue_token(
         payload['canonical_generation'] = canonical_generation
     if service_principal is not None:
         payload["service_principal"] = service_principal
+    if render_account is not None:
+        from core.services.flade_render_login import verified_render_account
+        uid, generation = render_account
+        payload["render_account_v1"] = {"user_id": uid, "generation": generation}
+        if verified_render_account(payload) != render_account:
+            raise ValueError("render account unavailable")
     if app_id:
         payload["app_id"] = str(app_id)
     if extra_claims:
         # Merge but don't let extras overwrite reserved claims
         for k, v in extra_claims.items():
-            if k not in payload and k not in ('canonical_generation', 'service_principal'):
+            if k not in payload and k not in ('canonical_generation', 'service_principal', 'render_account_v1'):
                 payload[k] = v
 
     # Hvert token får en jti — også dem der ikke er API-nøgler.

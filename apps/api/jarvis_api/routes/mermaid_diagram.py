@@ -41,9 +41,9 @@ def _kraev_bruger(request: Request) -> dict[str, Any] | JSONResponse:
         return _error(401, "bearer token required", "unauthorized")
     try:
         claims = verify_token(auth)
-    except AuthBackendUnavailable:
+    except AuthBackendUnavailable:  # auth-backend nede mappes til generisk 503 uden intern detalje
         return _error(503, "auth authority unavailable", "auth_unavailable", 5)
-    except Exception:
+    except Exception:  # ugyldig token mappes til generisk 401 uden intern detalje
         return _error(401, "invalid token", "unauthorized")
     if not isinstance(claims, dict) or not str(claims.get("sub") or "").strip():
         return _error(401, "invalid token", "unauthorized")
@@ -96,7 +96,7 @@ async def render_diagram(request: Request) -> JSONResponse:
         body.extend(chunk)
     try:
         payload = _strict_json_object(bytes(body).decode("utf-8"))
-    except Exception:
+    except Exception:  # ugyldig JSON mappes til generisk 422 uden kildeekko
         return _error(422, "invalid request body", "invalid_body")
     if set(payload) != {"kilde"} or not isinstance(payload.get("kilde"), str):
         return _error(422, "invalid request body", "invalid_body")
@@ -118,7 +118,7 @@ async def render_diagram(request: Request) -> JSONResponse:
             if await request.is_disconnected():
                 cancel_event.set()
                 return _error(499, "client disconnected", "renderer_cancelled")
-    except MermaidFejl as exc:
+    except MermaidFejl as exc:  # typed rendererfejl mappes til sin offentlige kode/status
         return _error(exc.http_status, str(exc), exc.code, exc.retry_after)
     except asyncio.CancelledError:
         cancel_event.set()

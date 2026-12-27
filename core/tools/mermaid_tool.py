@@ -112,7 +112,7 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
             bredde=BREDDE,
             maks_hoejde=MAKS_HOEJDE,
         )
-    except MermaidFejl as exc:
+    except MermaidFejl as exc:  # typed rendererfejl returneres med offentlig kode/retryable
         return {
             "status": "error",
             "error": f"mermaid-rendering fejlede ({exc.code}): {exc}",
@@ -124,7 +124,7 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
     sti = _generated_dir() / navn
     try:
         sti.write_bytes(png)
-    except OSError as exc:
+    except OSError as exc:  # filskrivningsfejl returneres uden intern sti
         return {"status": "error", "error": f"kunne ikke skrive diagrammet: {exc}"}
 
     attachment_id = ""

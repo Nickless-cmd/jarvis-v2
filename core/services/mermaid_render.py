@@ -730,7 +730,7 @@ class _Permit:
         for fd in reversed(self._fds):
             try:
                 fcntl.flock(fd, fcntl.LOCK_UN)
-            except OSError:
+            except OSError:  # lock-filen kan allerede være væk ved cleanup
                 pass
             os.close(fd)
         self._fds = []
@@ -811,7 +811,7 @@ def _dir_size(path: Path) -> int:
         for name in files:
             try:
                 total += os.lstat(os.path.join(root, name)).st_size
-            except OSError:
+            except OSError:  # lock-filen kan allerede være væk ved cleanup
                 pass
             if total > WORKER_TMPFS_BYTES:
                 return total
@@ -830,16 +830,16 @@ def _kill_job(proc: subprocess.Popen, unit: str) -> None:
                 stderr=subprocess.DEVNULL, env=_minimal_env(), timeout=2,
                 close_fds=True,
             )
-        except Exception:
+        except Exception:  # systemctl-kill er best-effort; process-group-kill nedenfor er autoritativ
             pass
     try:
         os.killpg(proc.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
+    except (ProcessLookupError, PermissionError):  # processen kan allerede være død
         pass
     try:
         proc.wait(timeout=CLEANUP_GRACE_S)
         return
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:  # reap forsøges igen efter SIGKILL
         pass
     if systemctl:
         try:
@@ -850,11 +850,11 @@ def _kill_job(proc: subprocess.Popen, unit: str) -> None:
                 stderr=subprocess.DEVNULL, env=_minimal_env(), timeout=2,
                 close_fds=True,
             )
-        except Exception:
+        except Exception:  # systemctl-kill er best-effort; process-group-kill nedenfor er autoritativ
             pass
     try:
         os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
+    except (ProcessLookupError, PermissionError):  # processen kan allerede være død
         pass
     try:
         proc.wait(timeout=CLEANUP_GRACE_S)
@@ -914,7 +914,7 @@ def _run_bounded(
             for fd, (stream, buffer, cap) in list(streams.items()):
                 try:
                     chunk = os.read(fd, 65536)
-                except BlockingIOError:
+                except BlockingIOError:  # pipe er tom lige nu; deadline/cancel polles videre
                     continue
                 except OSError:
                     chunk = b""
@@ -938,7 +938,7 @@ def _run_bounded(
         for stream in (proc.stdout, proc.stderr):
             try:
                 stream.close()
-            except Exception:
+            except Exception:  # selector-close må ikke skjule jobresultatet
                 pass
         if proc.poll() is None and failure is None:
             _kill_job(proc, unit)

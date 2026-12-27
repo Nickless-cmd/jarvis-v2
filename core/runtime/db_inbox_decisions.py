@@ -170,13 +170,27 @@ def reserve_or_settle_decision(
             return {'status': 'denied', 'type': source_kind, 'id': post_id,
                     'reason': 'source_evidence_required',
                     'error': 'Nexus kræver kildebevis. En kvittering afgør ikke posten.'}
-        if source_kind == 'agent_result':
+        ci_result = source_kind == 'ci_svar' and stored_auth.occurrence_id == 'result'
+        if action == 'ack':
+            if not ci_result:
+                return _denied(post_id)
+            if row['result_ack_at']:
+                if not _terminal_authority_matches(fresh, stored_auth, scope):
+                    return _denied(post_id)
+                return {'status': 'ok', 'id': post_id, 'acknowledged': True, 'replayed': True}
+            decision = binding.decision_for_item(fresh, action='read')
+            if not decision.allowed or row['status'] != db.STATUS_AABEN:
+                return _denied(post_id)
+            conn.execute('UPDATE inbox_items SET result_ack_at=? WHERE id=?', (db._nu(), row['id']))
+            conn.commit()
+            return {'status': 'ok', 'id': post_id, 'acknowledged': True, 'replayed': False}
+        if source_kind == 'agent_result' or (ci_result and not row['result_ack_at']):
             return {
                 'status': 'denied',
                 'type': source_kind,
                 'id': post_id,
                 'reason': 'use_inbox_ack',
-                'error': 'agent_result items must be acknowledged via inbox_ack',
+                'error': f'{source_kind} items must be acknowledged via inbox_ack',
             }
 
         cur_status = str(row['status'] or '')
@@ -312,6 +326,16 @@ def reserve_or_settle_decision(
             'post': db._post_fra_raekke(updated),
             'authority': stored_auth,
         }
+
+
+def acknowledge_ci_result(bruger_id: str, post_id: str) -> dict[str, Any]:
+    from core.runtime import db_inbox as db
+
+    return reserve_or_settle_decision(
+        bruger_id=bruger_id, post_id=post_id, action='ack',
+        target_status=db.STATUS_DONE, grund='',
+        plan_source_effect=lambda *_: ('none', '', ''),
+    )
 
 
 def commit_decision_fence(

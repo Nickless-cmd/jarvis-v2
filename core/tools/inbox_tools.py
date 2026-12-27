@@ -151,7 +151,8 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "inbox_ack",
             "description": (
                 "Kvittér modtagelse i den aktuelle session. For agentresultater bruges "
-                "assignment-id alene. For ack-id ved fejl eller Nexus med svarpligt skal "
+                "assignment-id alene. For CI-svar bruges postens inbox-id alene. "
+                "For ack-id ved fejl eller Nexus med svarpligt skal "
                 "du også vælge action. Kvittering lukker aldrig posten, foretager ingen "
                 "genkørsel og sender intet svar. Læsning kvitterer ikke."
             ),
@@ -160,7 +161,7 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "properties": {
                     "id": {
                         "type": "string",
-                        "description": "Det nøjagtige id fra inbox eller værnet (asg-… eller ack-…).",
+                        "description": "Det nøjagtige id fra inbox eller værnet (asg-…, inbox-… eller ack-…).",
                     },
                     "action": {
                         "type": "string", "enum": ["investigate", "retry", "answer", "needs_owner"],
@@ -375,6 +376,9 @@ def _exec_inbox_ack(arguments: dict[str, Any] | None = None, **_kw) -> dict[str,
     if follow_up:
         from core.services.inbox_attention import acknowledge
         return acknowledge(asg_id, a.get("action"))
+    if asg_id.startswith("inbox-"):
+        from core.runtime.db_inbox_decisions import acknowledge_ci_result
+        return acknowledge_ci_result(_bruger(), asg_id)
     from core.services.agent_result_inbox_adapter import acknowledge_agent_result
     r = acknowledge_agent_result(asg_id)
     if r.get("status") != "ok":

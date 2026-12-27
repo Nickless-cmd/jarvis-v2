@@ -301,16 +301,27 @@ def abonner(sha: str, *, note: str = "", workflow: str = "") -> dict[str, Any]:
     if len(ren) < 7 or any(c not in "0123456789abcdef" for c in ren):
         raise ValueError(f"ugyldig sha: {sha!r}")
 
-    post = _abonnementer()
-    # Samme SHA to gange er ikke to løfter — det er ét. Noten opdateres, saa en
-    # senere note ikke overskriver en tidligere med samme indhold.
-    post[ren] = {
-        "oprettet": _nu().isoformat(),
-        "note": str(note or "").strip()[:200],
-        "workflow": str(workflow or "").strip()[:80],
-    }
-    _gem_abonnementer(post)
-    return {"status": "ok", "sha": ren, "venter": len(post)}
+    from dataclasses import asdict
+    from uuid import uuid4
+
+    from core.runtime import state_store
+    from core.services import inbox_binding
+
+    scope = inbox_binding.capture_authenticated_scope()
+    key = f"{scope.owner_id}:{scope.session_id}:{ren}" if scope else ren
+    with state_store.med_laas(_ABONNEMENTER):
+        post = _abonnementer()
+        post[key] = {
+            "sha": ren,
+            "source_id": uuid4().hex,
+            "scope": asdict(scope) if scope else {},
+            "oprettet": _nu().isoformat(),
+            "note": str(note or "").strip()[:200],
+            "workflow": str(workflow or "").strip()[:80],
+        }
+        state_store.save_json_strict(_ABONNEMENTER, post)
+    venter = sum(meta.get("scope") == post[key]["scope"] for meta in post.values())
+    return {"status": "ok", "sha": ren, "venter": venter}
 
 
 def _hent_sha_runs(sha: str) -> list[dict[str, Any]]:
@@ -373,54 +384,47 @@ def scan_abonnementer() -> list[dict[str, Any]]:
         return []
 
     afgjorte: list[dict[str, Any]] = []
-    tilbage: dict[str, dict[str, Any]] = {}
-    aendret = False
-    for sha, meta in post.items():
+    from core.runtime import state_store
+    from core.services import ci_inbox_adapter
+
+    for key, meta in post.items():
+        sha = meta.get("sha", key)
         try:
             oprettet = datetime.fromisoformat(str(meta.get("oprettet")))
-        except (ValueError, TypeError):  # ulaeseligt stempel — kan ikke udloebe, behold
-            tilbage[sha] = meta
+        except (ValueError, TypeError):
+            logger.warning("CI-abonnement %s har et ulæseligt tidspunkt", key)
             continue
         alder_min = (_nu() - oprettet).total_seconds() / 60.0
-
-        # Udloeb foer API-kaldet: et abonnement der har ventet for lenge skal
-        # ikke koste et kald mere at afslutte.
         if alder_min > _ABONNEMENT_UDLOEB_MIN:
-            afgjorte.append({
-                "sha": sha,
-                "note": str(meta.get("note") or ""),
-                "workflow": str(meta.get("workflow") or ""),
-                "udfald": "intet_run",
-                "runs": [],
-                "alder_min": round(alder_min, 1),
-            })
-            aendret = True
-            continue
+            udfald, valgte = "intet_run", []
+        else:
+            try:
+                runs = _hent_sha_runs(sha)
+            except ApiUkendt:
+                continue  # Næste tik prøver igen, frem til abonnementets udløb.
+            udfald, valgte = _afgoer(runs, str(meta.get("workflow") or ""))
+            if udfald == "venter":
+                continue
 
-        try:
-            runs = _hent_sha_runs(sha)
-        except ApiUkendt:
-            # Behold abonnementet: vi ved ikke om det er afgjort. Naeste tik
-            # proever igen, og udloebsgraensen fanger det hvis det aldrig sker.
-            tilbage[sha] = meta
-            continue
-
-        udfald, valgte = _afgoer(runs, str(meta.get("workflow") or ""))
-        if udfald == "venter":
-            tilbage[sha] = meta
-            continue
-        afgjorte.append({
+        svar = {
             "sha": sha,
             "note": str(meta.get("note") or ""),
             "workflow": str(meta.get("workflow") or ""),
             "udfald": udfald,
             "runs": valgte,
             "alder_min": round(alder_min, 1),
-        })
-        aendret = True
-
-    if aendret:
-        _gem_abonnementer(tilbage)
+        }
+        with state_store.med_laas(_ABONNEMENTER):
+            aktuelle = _abonnementer()
+            if aktuelle.get(key) != meta:
+                continue
+            ci_inbox_adapter.remember(
+                meta.get("source_id") or f"legacy:{sha}:{meta['oprettet']}",
+                {"scope": meta.get("scope") or {}, "text": _beskriv_svar(svar)},
+            )
+            del aktuelle[key]
+            state_store.save_json_strict(_ABONNEMENTER, aktuelle)
+        afgjorte.append(svar)
     return afgjorte
 
 
@@ -441,39 +445,6 @@ def _beskriv_svar(a: dict[str, Any]) -> str:
     for r in (a.get("runs") or [])[:5]:
         linjer.append("  " + _beskriv(r).lstrip("- "))
     return "\n".join(linjer)
-
-
-def _lever_abonnementer(afgjorte: list[dict[str, Any]]) -> dict[str, Any]:
-    """Skriv de afgjorte abonnementer i indbakken. Kaster ikke."""
-    from core.services.inbox_state import laese_bruger, registrer_kilde
-
-    bruger = laese_bruger()
-    if not bruger:
-        return {"status": "fejl", "grund": "ingen-bruger", "antal": len(afgjorte)}
-
-    leveret = 0
-    fejl: list[str] = []
-    for a in afgjorte:
-        tekst = "CI-abonnement indfriet:\n" + _beskriv_svar(a)
-        try:
-            svar = registrer_kilde(
-                bruger_id=bruger,
-                # `ci_svar`, ikke `ci_alarm`: en grøn kørsel er ikke en fejl.
-                # Men den SKAL kunne vække — det er hele pointen med at vente
-                # paa den i stedet for at polle i hånden.
-                kildetype="ci_svar",
-                kilde_id=f"ci-abonnement-{str(a.get('sha') or '')[:12]}",
-                beskrivelse=tekst[:1000],
-            )
-        except Exception as exc:
-            logger.warning("ci_status_watch: kunne ikke levere abonnements-svar: %s", exc)
-            fejl.append(str(exc)[:80])
-            continue
-        if str(svar.get("status") or "") != "ok":
-            fejl.append(f"levering-{svar.get('status') or 'error'}")
-            continue
-        leveret += 1
-    return {"status": "ok" if not fejl else "delvist", "antal": leveret, "fejl": fejl}
 
 
 def _beskriv(run: dict[str, Any]) -> str:
@@ -498,6 +469,20 @@ def _sekunder_siden(sidste: Any) -> float | None:
         return None
 
 
+def _scan_abonnementer_hvis_klar():
+    from core.runtime import state_store
+
+    aktive = _abonnementer()
+    if not aktive:
+        return
+    sidste = state_store.load_json(_SIDSTE_ABONNEMENT_TJEK, None)
+    forloeb = _sekunder_siden(sidste)
+    krav = _MIN_MELLEMRUM_ABONNEMENT_S * len(aktive)
+    if forloeb is None or forloeb >= krav:
+        scan_abonnementer()
+        state_store.save_json(_SIDSTE_ABONNEMENT_TJEK, {"ved": _nu().isoformat()})
+
+
 def tik() -> dict[str, Any]:
     """Tjek CI og indfri afgjorte abonnementer.
 
@@ -510,30 +495,22 @@ def tik() -> dict[str, Any]:
     standse et hjerteslag: hver fejl returneres som en status.
     """
     from core.runtime import state_store
+    from core.services import ci_inbox_adapter
 
     # ── Abonnementerne foerst ──────────────────────────────────────────────
     # De ligger FOER throttlen, fordi de har deres egen. En fejl her maa ikke
     # kunne standse det brede scan nedenfor — de to veje er uafhaengige.
     abonnement: dict[str, Any] = {"antal": 0}
     try:
-        aktive = _abonnementer()
-        if aktive:
-            sidste_ab = state_store.load_json(_SIDSTE_ABONNEMENT_TJEK, None)
-            forloeb_ab = _sekunder_siden(sidste_ab)
-            # Intervallet SKAL skalere med antallet, ellers sprænger N
-            # abonnementer rate-limit-loftet. Se regnestykket ved konstanten.
-            krav = _MIN_MELLEMRUM_ABONNEMENT_S * max(1, len(aktive))
-            if forloeb_ab is None or forloeb_ab >= krav:
-                afgjorte = scan_abonnementer()
-                state_store.save_json(
-                    _SIDSTE_ABONNEMENT_TJEK, {"ved": _nu().isoformat()}
-                )
-                if afgjorte:
-                    abonnement = _lever_abonnementer(afgjorte)
-                    abonnement.setdefault("antal", len(afgjorte))
-    except Exception as exc:  # et abonnement maa ikke kunne standse vagtposten
+        _scan_abonnementer_hvis_klar()
+    except Exception as exc:
         logger.warning("ci_status_watch: abonnements-tjek fejlede: %s", exc)
-        abonnement = {"status": "fejl", "grund": str(exc)[:120], "antal": 0}
+        abonnement["scan_fejl"] = str(exc)[:120]
+    try:
+        abonnement.update(ci_inbox_adapter.deliver_pending())
+    except Exception as exc:
+        logger.warning("ci_status_watch: abonnementslevering fejlede: %s", exc)
+        abonnement.update(status="fejl", fejl=[{"error": str(exc)[:200]}])
 
     # Throttle for det brede scan. Tidsstemplet ligger i state_store, så
     # målingen holder hen over genstart.

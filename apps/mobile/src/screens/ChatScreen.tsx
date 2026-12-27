@@ -84,6 +84,7 @@ import { tokens } from '../theme/tokens'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { LiveSamtale } from '../components/LiveSamtale'
 import { useFladeLogSender } from '../lib/fladeLog'
+import { composerBottomInset } from '../lib/composerClearance'
 
 interface ChatScreenProps {
   /** Stiger når TopBars menu-knap trykkes — åbner sidepanelet. */
@@ -1009,7 +1010,7 @@ export function ChatScreen({
               onTogglePin={sessions.activeId ? handleTogglePin : undefined}
               onSaveMemory={config ? handleSaveMemory : undefined}
               onScrollOffset={onScrollOffset}
-              bottomInset={liftPadding}
+              bottomInset={composerBottomInset(liftPadding, composerHeight)}
             />
             </WidgetPrompt.Provider>
           )}
@@ -1017,7 +1018,7 @@ export function ChatScreen({
         {!showGreeting ? (
           <ScrollToBottom
             visible={scrolledUp && !composerFocused && sessions.messages.length >= 2}
-            bottom={liftPadding + 84}
+            bottom={composerBottomInset(liftPadding, composerHeight) + 84}
             onPress={jumpToBottom}
             live={stream.state.status === 'working' || serverBusy}
           />

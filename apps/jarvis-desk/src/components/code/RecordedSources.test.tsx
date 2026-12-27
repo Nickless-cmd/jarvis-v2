@@ -140,3 +140,13 @@ it('does not infer a revision or open a mismatched line interval', () => {
   expect(recordedExcerpt({ ...read, input: { path: 'a.ts', end_line: 40 } })).toBeUndefined()
 })
 
+it('omits a partial line and refuses a shortened revision on a clipped historical read', () => {
+  const read = tool('read', 'read_file', { path: 'a.ts', start_line: 40 }, {
+    path: '/repo/a.ts', start_line: 40, end_line: 41, text: 'hele linjen\nafbr',
+    git_sha: 'abc1234', truncated: true,
+  })
+  if (read.type !== 'tool_use') throw Error('missing fixture')
+  expect(recordedExcerpt(read)).toEqual({
+    path: '/repo/a.ts', first: 40, lines: ['hele linjen'], clipped: true,
+  })
+})

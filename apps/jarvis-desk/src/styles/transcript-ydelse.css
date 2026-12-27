@@ -53,7 +53,7 @@
    så ankeret bliver hvor det er. Er man rullet op, er ankeret ude af syne, og
    intet flytter sig. Ingen JavaScript, ingen scrollHeight-læsning pr. opdatering. */
 .transcript * { overflow-anchor: none; }
-.transcript > .bund-anker { overflow-anchor: auto; height: 1px; flex: none; }
+.transcript > .bund-anker { overflow-anchor: auto; height: max(1px, 100% - var(--sent-used, 100%)); flex: none; }
 /* Mens den glidende følger kører (useChatScroll) ejer den bevægelsen — ellers snapper ankeret først. */
 .transcript[data-glid] > .bund-anker { overflow-anchor: none; }
 

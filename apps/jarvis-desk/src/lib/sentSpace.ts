@@ -3,20 +3,24 @@
 export function sentSpace(el: HTMLElement, row: HTMLElement, end: HTMLElement) {
   const gap = 16 // under masken i chat-viewport.css
   let current = row
-  let height = 1
+  let occupied = -1
   let closed = false
 
   const measure = () => {
     if (closed || current.parentElement !== el || end.parentElement !== el) return
     const box = current.getBoundingClientRect()
-    const bottom = parseFloat(getComputedStyle(el).paddingBottom) || 0
-    const room = el.clientHeight - gap - bottom
-    const tail = Math.max(1, Math.round(room - (end.getBoundingClientRect().top - box.top)))
-    if (tail !== height) {
-      height = tail
-      end.style.height = tail > 1 ? tail + 'px' : ''
-      end.style.overflowAnchor = tail > 1 ? 'none' : ''
+    const style = getComputedStyle(el)
+    const room = el.clientHeight - gap - (parseFloat(style.paddingBottom) || 0)
+    // Procenten følger viewporten i SELVE layoutet. Ved lukning af et
+    // spørgsmål ville en fast px-højde først blive rettet af observeren,
+    // efter browseren allerede havde klemt scrollTop til den gamle bund.
+    const used = end.getBoundingClientRect().top - box.top + gap - (parseFloat(style.paddingTop) || 0)
+    if (used !== occupied) {
+      occupied = used
+      end.style.setProperty('--sent-used', used + 'px')
     }
+    const anchor = end.offsetHeight > 1 ? 'none' : ''
+    if (end.style.overflowAnchor !== anchor) end.style.overflowAnchor = anchor
     // Ved en besked højere end læsefeltet skal første linje stadig kunne
     // læses. Resten er almindelig historik, indtil læseren selv når bunden.
     if (box.height > room) {
@@ -50,7 +54,7 @@ export function sentSpace(el: HTMLElement, row: HTMLElement, end: HTMLElement) {
     closed = true
     sizes?.disconnect()
     changes.disconnect()
-    end.style.height = ''
+    end.style.removeProperty('--sent-used')
     end.style.overflowAnchor = ''
   }
   changes.observe(el, { childList: true })

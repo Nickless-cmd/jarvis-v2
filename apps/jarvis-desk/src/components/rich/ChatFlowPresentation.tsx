@@ -226,11 +226,8 @@ export function ChatFlowPresentation({
   // The first answer boundary owns subsequent text. Never recover content by
   // comparing strings: equal prefixes may belong to distinct source blocks.
   const retainedWork = model.workBlocks
-  // Et blokerende spørgsmål er ikke en arbejdsdetalje der må gemmes bag
-  // turhovedets fold. Det er en samtalebesked med et svarfelt og skal stå
-  // inline, synligt og tastaturtilgængeligt mens resten af arbejdet fortsat
-  // kan være kompakt.
-  const inlineQuestions = retainedWork.filter((block) =>
+  // Kun den læsbare historik. Den aktive formular bor over composeren.
+  const inlineQuestions = streaming ? [] : retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
   const pauseApprovals = blocks.filter((block) => block?.type === 'routine_pause_approval')
   const billedArbejde = streaming

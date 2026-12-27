@@ -8,7 +8,6 @@ import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Bot, ListTodo, Monitor, Search, Share2 } from 'lucide-react'
-import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStreamForSession } from '../hooks/useStreamForSession'
 import { usePermission } from '../hooks/usePermission'
 import { useSettings } from '../hooks/useSettings'
@@ -797,29 +796,6 @@ export function CodeView({
     })
   }
 
-  // Et levende pause_and_ask-run kan ikke afslutte før svaret kommer. Send
-  // derfor direkte ind i run'et; den almindelige sendekø ville først blive
-  // tømt efter afslutningen og dermed låse begge sider fast.
-  const pauseSvarRef = useRef<(svar: string) => void>(() => {})
-  pauseSvarRef.current = (svar) => {
-    const runId = stream.activeRunId
-    if (runId) {
-      if (!config) return
-      void steerRun(config, runId, svar)
-      return
-    }
-    resend(svar)
-  }
-  useEffect(() => onPauseSvar((svar) => pauseSvarRef.current(svar)), [])
-  // Krydset på pause_and_ask — se ChatView. Et levende run skal have besked,
-  // ellers venter det for evigt og composeren låser; uden aktivt run sendes intet.
-  const pauseLukRef = useRef<() => void>(() => {})
-  pauseLukRef.current = () => {
-    const runId = stream.activeRunId
-    if (!runId || !config) return
-    void steerRun(config, runId, 'Lukket uden svar — fortsæt som du vurderer bedst.')
-  }
-  useEffect(() => onPauseLuk(() => pauseLukRef.current()), [])
 
   const trustBanner = trusted === false ? (
     <div className="trust-banner">
@@ -1345,7 +1321,7 @@ export function CodeView({
               <GodkendelsesKort sessionId={sessionId ?? null} />
             )}
             {/* pause_and_ask hører HER, ikke i tråden (9/11-2026) — se ChatView. */}
-            <PauseAskKort />
+            <PauseAskKort sessionId={sessionId} />
             <InterruptedBanner
               status={stream.status}
               onResume={() => stream.continueFromPartial()}

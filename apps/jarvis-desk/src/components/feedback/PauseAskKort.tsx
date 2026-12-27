@@ -1,57 +1,68 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { PauseAndAskCard } from '../rich/PauseAndAskCard'
-import { useStream } from '../../hooks/useStream'
+import { useStreamForSession } from '../../hooks/useStreamForSession'
+import { useSettings } from '../../hooks/useSettings'
+import { steerRun } from '../../lib/api'
 import { liveChatBlokke } from '../../lib/streamReducer'
 import {
-  abonnérPauseLukket, emitPauseLuk, erPauseLukket, lukPause, onPauseSvar,
-  pauseAskIn, pauseIdentitet, pauseLukketSnapshot,
+  abonnérPauseLukket, erPauseLukket, lukPause, parsePauseAsk, pauseLukketSnapshot,
 } from '../../lib/pauseAsk'
 
-/** `pause_and_ask`-kortet, vist over composeren — ikke i transcriptet.
- *
- * 9/11-2026. Bjørns symptom: «problemet med pause and ask er det er inline så
- * det ruller med transcriptet». Det er præcis hvad der skete: spørgsmålet blev
- * tegnet af `ToolCard` inde i tråden, så det rullede væk når turen skrev videre
- * — og et spørgsmål der ruller væk er et spørgsmål han ikke kan svare på.
- *
- * `lib/pauseAsk.ts` havde allerede begge funktioner til at løse det:
- * `pauseAskIn` (find spørgsmålet i blokkene) og `withoutPauseAsk` (skjul det i
- * tråden). Ingen af dem blev kaldt fra en view. Det er samme fejlform som
- * resten af dagen: mekanismen findes, koblingen gør ikke.
- *
- * Samme form som `GodkendelsesKort`: tilstanden læses fra den delte
- * StreamContext, og svaret sendes gennem `emitPauseSvar` — den pub/sub som
- * begge views allerede lytter på (`onPauseSvar`), så svaret bliver den næste
- * brugerbesked uden at kortet skal kende viewet.
- *
- * 15/11-2026 (Bjørn): «pause_and_ask forsvinder ikk når man trykker send og det
- * mangler et kryds». Blokken ligger VARIGT i stream-state — den forsvinder først
- * når run'et ryddes — så kortet blev stående som «Svar sendt» længe efter
- * svaret var givet. Lukke-tilstanden bor derfor i `lib/pauseAsk.ts` på
- * modul-niveau, ikke i React-state: kortet monteres i både ChatView og
- * CodeView, og et view-skift ville ellers vække spørgsmålet igen.
- */
-export function PauseAskKort() {
-  const stream = useStream()
-  // Re-render når et spørgsmål lukkes — ellers står kortet til næste stream-tick.
+// Et skift Chat ↔ Code kan afmontere kortet mens POST stadig er på vej.
+// Del kun leveringsstatus, aldrig fritekst, mellem monteringer.
+const sending = new Set<string>()
+const listeners = new Set<() => void>()
+function subscribe(fn: () => void) {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+function notify() { for (const fn of listeners) fn() }
+const failed = new Set<string>()
+
+export function PauseAskKort({ sessionId }: { sessionId?: string | null }) {
+  const stream = useStreamForSession(sessionId)
+  const { settings } = useSettings()
+  const run = stream.activeRunId
+  const blocks = liveChatBlokke(stream)
+  // Et nyere spørgsmål uden resultat må heller ikke genåbne det forrige.
+  let index = blocks.length - 1
+  for (; index >= 0; index--) {
+    const b = blocks[index]
+    if (b?.type === 'tool_use' && b.name === 'pause_and_ask') break
+  }
+  const call = blocks[index]
+  const ask = call?.type === 'tool_use' && call.status !== 'error' ? parsePauseAsk(call.result) : null
+  const id = call?.type === 'tool_use' ? call.id : null
+  const key = JSON.stringify([sessionId, run, id])
   useSyncExternalStore(abonnérPauseLukket, pauseLukketSnapshot, pauseLukketSnapshot)
+  const state = useSyncExternalStore(subscribe, () =>
+    sending.has(key) ? 'sending' : failed.has(key) ? 'failed' : 'ready')
 
-  const ask = pauseAskIn(liveChatBlokke(stream))
-  const ident = ask ? pauseIdentitet(ask) : ''
+  if (!sessionId || stream.turSessionId !== sessionId || !run || !id || !ask || !settings || erPauseLukket(key)
+    || !['working', 'reconnecting', 'hung'].includes(stream.status)) return null
 
-  // Et svar — sendt herfra eller ad en anden vej — lukker spørgsmålet med det
-  // samme. Svaret bliver selv den næste brugerbesked, så det er synligt i
-  // tråden; kortet behøver ikke stå tilbage som kvittering.
-  useEffect(() => {
-    if (!ident) return
-    return onPauseSvar(() => lukPause(ident))
-  }, [ident])
+  const submit = async (answer: string) => {
+    if (sending.has(key) || erPauseLukket(key) || stream.status !== 'working') return
+    sending.add(key)
+    failed.delete(key)
+    notify()
+    try {
+      await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, run, answer)
+      // Serveren har kvitteret for køen. Forbrug ved næste runde er separat.
+      lukPause(key)
+    } catch (error) {
+      const status = (error as { statusCode?: number } | null)?.statusCode
+      if (status === 404 || status === 410) lukPause(key)
+      else failed.add(key)
+    } finally {
+      sending.delete(key)
+      notify()
+    }
+  }
 
-  if (!ask || erPauseLukket(ident)) return null
-  return (
-    <PauseAndAskCard
-      ask={ask}
-      onLuk={() => { lukPause(ident); emitPauseLuk() }}
-    />
-  )
+  return <PauseAndAskCard key={key} ask={ask}
+    pending={state === 'sending'} offline={stream.status !== 'working'}
+    error={state === 'failed' ? 'Ingen kvittering. Tjek turen, før du sender igen.' : undefined}
+    onAnswer={submit}
+    onLuk={() => void submit('Lukket uden svar — fortsæt som du vurderer bedst.')} />
 }

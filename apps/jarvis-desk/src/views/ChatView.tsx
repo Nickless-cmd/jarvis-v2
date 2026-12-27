@@ -27,7 +27,7 @@ import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { registrerSkaerm } from '../lib/skaermRegister'
-import { onPauseLuk, onPauseSvar, withoutPauseAsk } from '../lib/pauseAsk'
+import { withoutPauseAsk } from '../lib/pauseAsk'
 import { levendeReaktionForUkendtBesked } from '../lib/liveReaktion'
 import { useRedning } from '../hooks/useRedning'
 import { streamReducer, initialStreamState, liveChatBlokke } from '../lib/streamReducer'
@@ -554,36 +554,6 @@ export function ChatView({
     },
     kanSteer: !!steerRunId,
   })
-  // pause_and_ask holder det aktuelle run åbent og venter på svaret. Det må
-  // derfor aldrig ende i den almindelige kø, som først tømmes NÅR run'et er
-  // færdigt. Et levende run får svaret via steer; et historisk kort starter
-  // fortsat en almindelig brugerbesked.
-  const pauseSvarRef = useRef<(svar: string) => void>(() => {})
-  pauseSvarRef.current = (svar) => {
-    const runId = stream.activeRunId
-    if (runId) {
-      if (!settings) return
-      void steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, svar)
-      return
-    }
-    resend(svar)
-  }
-  useEffect(() => onPauseSvar((svar) => pauseSvarRef.current(svar)), [])
-  // Krydset på pause_and_ask: spørgsmålet afvises uden svar. Et levende run
-  // skal have besked, ellers venter det for evigt — og composeren låser, fordi
-  // dens kø først tømmes når run'et slutter. Uden aktivt run er der intet at
-  // fortsætte, så der sendes intet (et historisk kort må ikke starte en tur).
-  const pauseLukRef = useRef<() => void>(() => {})
-  pauseLukRef.current = () => {
-    const runId = stream.activeRunId
-    if (!runId || !settings) return
-    void steerRun(
-      { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken },
-      runId,
-      'Lukket uden svar — fortsæt som du vurderer bedst.',
-    )
-  }
-  useEffect(() => onPauseLuk(() => pauseLukRef.current()), [])
   // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
   const tilbage = useTilbagespol({ config: settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId, genindlaes: () => sessions.refresh() })
   useEffect(() => { tilbage.glem() }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1400,7 +1370,7 @@ export function ChatView({
           {/* pause_and_ask hører HER, ikke i tråden (9/11-2026). Bjørn: «det er
               inline så det ruller med transcriptet». Spørgsmålet skal stå fast
               over composeren indtil han svarer — se `PauseAskKort`. */}
-          <PauseAskKort />
+          <PauseAskKort sessionId={sessionId} />
           <InterruptedBanner
             status={stream.status}
             onResume={() => stream.continueFromPartial()}

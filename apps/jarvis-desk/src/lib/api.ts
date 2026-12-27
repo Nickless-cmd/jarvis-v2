@@ -999,10 +999,13 @@ export async function cancelActiveRun(config: ApiConfig, sessionId: string): Pro
  *  ikke turen. Bruges af køens «Send nu». Spejler mobilens `steerRun`;
  *  serveren svarer {ok, run_id, queued} og 404 hvis runnet ikke er aktivt. */
 export async function steerRun(config: ApiConfig, runId: string, content: string): Promise<void> {
-  await apiFetch(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
+  const ack = await apiFetch<{ ok: boolean; run_id: string; queued: boolean }>(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
     method: 'POST',
     body: { content },
   })
+  if (ack?.ok !== true || ack.run_id !== runId || ack.queued !== true) {
+    throw new Error('Der mangler en kvittering fra den aktive tur.')
+  }
 }
 
 /** Hent authentificeret bruger + rolle. Serveren returnerer felterne

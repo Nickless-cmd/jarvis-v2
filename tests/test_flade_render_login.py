@@ -1,0 +1,58 @@
+"""Additive account pilot. No implicit upgrade, global cutover or logout."""
+from types import SimpleNamespace
+import pytest
+
+from core.services import flade_render_login as pilot
+
+
+def request(generation, role="owner"):
+    return SimpleNamespace(state=SimpleNamespace(jarvis_render_generation=generation, jarvis_role=role))
+
+
+@pytest.mark.parametrize("generation", [None, False, True, 0, 7, "8"])
+def test_legacy_or_wrong_generation_cannot_receive_an_offer(monkeypatch, generation):
+    monkeypatch.setattr(pilot, "selection", lambda: ("owner", 8))
+    monkeypatch.setattr("core.services.canonical_token_authority.writer_enabled", lambda: False)
+    assert not pilot.request_matches(request(generation), "owner", "owner")
+
+
+def test_external_id_requires_unique_two_way_alias(monkeypatch):
+    from core.services import routine_migration as identities
+    monkeypatch.setattr(pilot, "selection", lambda: ("owner", 8))
+    monkeypatch.setattr("core.services.canonical_token_authority.writer_enabled", lambda: False)
+    monkeypatch.setattr(identities, "canonical_identity_aliases", lambda uid: (uid, "external"))
+    monkeypatch.setattr(identities, "resolve_canonical_identity", lambda uid: "owner")
+    assert pilot.request_matches(request(8), "owner", "external")
+    assert not pilot.request_matches(request(8), "owner", "other")
+    assert not pilot.request_matches(request(8), "different", "external")
+    assert not pilot.request_matches(request(8, "member"), "owner", "external")
+    monkeypatch.setattr(identities, "resolve_canonical_identity", lambda uid: None)
+    assert not pilot.request_matches(request(8), "owner", "external")
+    assert not pilot.google_subject("test@example.test", "external", "owner")
+
+
+def test_member_and_other_accounts_keep_original_login(isolated_runtime, monkeypatch):
+    from core.services import google_login
+    from core.runtime import jarvisx_auth
+    from core.identity import user_db
+    monkeypatch.setattr(pilot, "selection", lambda: ("selected-owner", 8))
+    for role in ("member", "owner"):
+        email = f"other-{role}@example.test"
+        user = user_db.create_user(email=email, name="other", password="pw", role=role)
+        user_db.set_google_email(user["user_id"], email, role=role)
+        nonce, state = google_login.begin_login()
+        google_login.complete(state, email)
+        result = google_login.take_result(nonce)
+        assert result["user_id"] == user["user_id"]
+        claims = jarvisx_auth.verify_token(result["token"])
+        assert "canonical_generation" not in claims
+        assert claims["role"] == role
+
+
+def test_bad_or_stale_selector_is_off(isolated_runtime):
+    from core.runtime.db_core import set_runtime_state_value
+    set_runtime_state_value("flade_render_ack_pilot", True)
+    for value in (True, {}, {"user_id": "missing", "generation": True},
+                  {"user_id": "missing", "generation": 1}):
+        set_runtime_state_value(pilot.STATE_KEY, value)
+        assert pilot.selection() is None

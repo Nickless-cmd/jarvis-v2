@@ -36,7 +36,8 @@ def enabled() -> bool:
             return False
         from core.services.canonical_token_authority import writer_enabled
 
-        return writer_enabled()
+        from core.services.flade_render_login import selection
+        return writer_enabled() or selection() is not None
     except Exception:  # flag-filen kan ikke læses: piloten er slukket, aldrig tændt ved en fejl
         return False
 

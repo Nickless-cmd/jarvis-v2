@@ -304,27 +304,37 @@ _Bounded, process-local state for the default-off client render pilot._
 |---|---|---|---|---|
 | function | `_read_flag` | `()` | — | [src](../../../core/services/flade_render_ack_state.py#L22) |
 | function | `enabled` | `()` | Offer ACK only when login can issue the generation claim ACK requires. | [src](../../../core/services/flade_render_ack_state.py#L31) |
-| function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L44) |
-| function | `canonical_principal` | `(raw)` | Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id). | [src](../../../core/services/flade_render_ack_state.py#L50) |
-| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L71) |
-| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L77) |
-| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L83) |
-| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L89) |
-| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L93) |
-| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L100) |
-| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L115) |
-| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L125) |
-| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L143) |
-| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L152) |
-| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L175) |
-| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L190) |
-| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L217) |
-| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L229) |
-| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L251) |
-| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L271) |
-| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L287) |
-| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L292) |
-| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L296) |
+| function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L45) |
+| function | `canonical_principal` | `(raw)` | Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id). | [src](../../../core/services/flade_render_ack_state.py#L51) |
+| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L72) |
+| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L78) |
+| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L84) |
+| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L90) |
+| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L94) |
+| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L101) |
+| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L116) |
+| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L126) |
+| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L144) |
+| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L153) |
+| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L176) |
+| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L191) |
+| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L218) |
+| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L230) |
+| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L252) |
+| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L272) |
+| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L288) |
+| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L293) |
+| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L297) |
+
+## `core/services/flade_render_login.py`
+_Opt one account generation into render ACK on its next verified Google login._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `selection` | `()` | Read fresh, strict selection. Missing or invalid data disables the pilot. | [src](../../../core/services/flade_render_login.py#L17) |
+| function | `same_account` | `(uid, external)` | An external workspace identity needs both directions, without a cache. | [src](../../../core/services/flade_render_login.py#L45) |
+| function | `google_subject` | `(email, linked, role)` | Only the verified Google callback can request a new generation claim. | [src](../../../core/services/flade_render_login.py#L52) |
+| function | `request_matches` | `(request, uid, bound_user)` | Apply the extra offer gate to the selected account, even on reconnect. | [src](../../../core/services/flade_render_login.py#L72) |
 
 ## `core/services/flade_repair.py`
 _Bounded flade-repair for Chat Mode (side-41673c3b7e)._
@@ -512,11 +522,4 @@ _Conservative mapping of one gate release through order-preserving transforms._
 | class | `TextPart` | `` | — | [src](../../../core/services/flade_surface_remap.py#L20) |
 | class | `MappedSurface` | `` | — | [src](../../../core/services/flade_surface_remap.py#L27) |
 | function | `remap_surfaces` | `(result, parts)` | Map only proven, unchanged releases in linear time; otherwise return (). | [src](../../../core/services/flade_surface_remap.py#L41) |
-
-## `core/services/flade_surface_wire.py`
-_Translate a verified terminal release into conservative v2 surface offsets._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `map_terminal_release` | `(source, raw, block_index, start, text)` | — | [src](../../../core/services/flade_surface_wire.py#L12) |
 

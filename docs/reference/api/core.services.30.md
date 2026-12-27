@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/retry_admissibility.py`
+_Et ukendt udfald maa aldrig gentages automatisk — Fase 3, K7._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Dom` | `` | — | [src](../../../core/services/retry_admissibility.py#L43) |
+| function | `_er_beviseligt_uskadeligt` | `(tool_name)` | Kun `read_only` — og kun naar den er ERKLAERET, ikke gaettet. | [src](../../../core/services/retry_admissibility.py#L49) |
+| function | `may_auto_retry` | `(tool_name, arguments)` | Maa dette kald gentages AUTOMATISK — uden at et menneske ser paa det? | [src](../../../core/services/retry_admissibility.py#L59) |
+| function | `advar_hvis_gentagelse` | `(tool_name, arguments)` | Sig hoejt at dette kald gentager noget med ukendt udfald. | [src](../../../core/services/retry_admissibility.py#L86) |
+
 ## `core/services/retry_runtime.py`
 _`RetryRuntime` — genforsøg som en BEGRÆNSET beslutning, ikke en refleks._
 
@@ -512,15 +522,4 @@ _Rutinens egen samtale — fladen hvor man kan SE hvad den gjorde, og svare den.
 | function | `_tom_tekst` | `(status, diagnostic_code=…)` | Hvad fladen siger når kørslen ikke efterlod et svar. | [src](../../../core/services/routine_session.py#L155) |
 | function | `append_run` | `(session_id, *, run_id, instruction=…, result=…, created_at=…, status=…, diagnostic_code=…)` | Skriv én kørsel ind i rutinens session som opgave + svar. | [src](../../../core/services/routine_session.py#L172) |
 | function | `backfill` | `(session_id, runs, *, instruction=…, limit=…)` | Skriv de seneste kørsler ind i en NY rutine-session. | [src](../../../core/services/routine_session.py#L223) |
-
-## `core/services/routine_transcript_write.py`
-_Fenced routine transcript preparation and connection-owned publication._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PreparedRoutineTranscript` | `` | — | [src](../../../core/services/routine_transcript_write.py#L13) |
-| method | `PreparedRoutineTranscript.write` | `(self, conn)` | Validate both leases and the owner inside the success transaction. | [src](../../../core/services/routine_transcript_write.py#L36) |
-| method | `PreparedRoutineTranscript.finish` | `(self)` | — | [src](../../../core/services/routine_transcript_write.py#L88) |
-| method | `PreparedRoutineTranscript.close` | `(self)` | — | [src](../../../core/services/routine_transcript_write.py#L112) |
-| function | `prepare` | `(run_id, holder, generation, session_id, instruction, result)` | Prepare keys and session lease without nesting a connection in a transaction. | [src](../../../core/services/routine_transcript_write.py#L116) |
 

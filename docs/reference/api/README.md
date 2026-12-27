@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23508 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23512 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,31 +50,31 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23508 functions/
 - [`core.services.13`](core.services.13.md) — `desire_daemon` … `dream_carry_over`
 - [`core.services.14`](core.services.14.md) — `dream_consolidation_daemon` … `end_of_run_memory_consolidation`
 - [`core.services.15`](core.services.15.md) — `endpoint_usage_store` … `first_pass_recovery`
-- [`core.services.16`](core.services.16.md) — `flade_ack_authority` … `flade_surface_wire`
-- [`core.services.17`](core.services.17.md) — `flade_terminal_provenance` … `google_connector`
-- [`core.services.18`](core.services.18.md) — `google_login` … `identity_composer`
-- [`core.services.19`](core.services.19.md) — `identity_drift_daemon` … `inheritance_seed`
-- [`core.services.20`](core.services.20.md) — `initiative_accumulator` … `layer_tension_daemon`
-- [`core.services.21`](core.services.21.md) — `learning_pipeline_orchestrator` … `mcp_registry`
-- [`core.services.22`](core.services.22.md) — `mcp_trust` … `model_context`
-- [`core.services.23`](core.services.23.md) — `model_pair_resolver` … `nexus_ops_grants`
-- [`core.services.24`](core.services.24.md) — `nexus_ops_inbox` … `ollama_model_names`
-- [`core.services.25`](core.services.25.md) — `ollama_usage` … `policy_abstraction`
-- [`core.services.26`](core.services.26.md) — `post_run_compaction` … `prompt_assembly_runtime`
-- [`core.services.27`](core.services.27.md) — `prompt_assembly_telemetri` … `prose_tool_calls`
-- [`core.services.28`](core.services.28.md) — `provider_adapter` … `recurrence_loop_daemon`
-- [`core.services.29`](core.services.29.md) — `recurring_inbox_adapter` … `retry_admissibility`
-- [`core.services.30`](core.services.30.md) — `retry_runtime` … `routine_transcript_write`
-- [`core.services.31`](core.services.31.md) — `routine_types` … `runtime_surface_cache`
-- [`core.services.32`](core.services.32.md) — `runtime_tasks` … `self_review_signal_tracking`
-- [`core.services.33`](core.services.33.md) — `self_review_unified` … `shadow_counters`
-- [`core.services.34`](core.services.34.md) — `shadow_experiment_registry` … `social_labilizer`
-- [`core.services.35`](core.services.35.md) — `somatic_daemon` … `temporal_narrative`
-- [`core.services.36`](core.services.36.md) — `temporal_recurrence_signal_tracking` … `tool_result_binding_store`
-- [`core.services.37`](core.services.37.md) — `tool_result_store` … `verification_gate_telemetry`
-- [`core.services.38`](core.services.38.md) — `verified_delivery` … `visible_preview_crypto`
-- [`core.services.39`](core.services.39.md) — `visible_prompt_manifest` … `visible_text_scrub`
-- [`core.services.40`](core.services.40.md) — `visible_thinking_trace` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `flade_ack_authority` … `flade_surface_remap`
+- [`core.services.17`](core.services.17.md) — `flade_surface_wire` … `good_enough_gate`
+- [`core.services.18`](core.services.18.md) — `google_connector` … `identity_canon`
+- [`core.services.19`](core.services.19.md) — `identity_composer` … `infra_weather_daemon`
+- [`core.services.20`](core.services.20.md) — `inheritance_seed` … `klient_versioner`
+- [`core.services.21`](core.services.21.md) — `layer_tension_daemon` … `mcp_manager`
+- [`core.services.22`](core.services.22.md) — `mcp_registry` … `model_catalogue_sweep`
+- [`core.services.23`](core.services.23.md) — `model_context` … `nexus_ops_evidence_review`
+- [`core.services.24`](core.services.24.md) — `nexus_ops_grants` … `ollama_kvote_vagt`
+- [`core.services.25`](core.services.25.md) — `ollama_model_names` … `plugin_ruleset_store`
+- [`core.services.26`](core.services.26.md) — `policy_abstraction` … `promise_ledger`
+- [`core.services.27`](core.services.27.md) — `prompt_assembly_runtime` … `prosa_struktur_guard`
+- [`core.services.28`](core.services.28.md) — `prose_tool_calls` … `recall_scheduler`
+- [`core.services.29`](core.services.29.md) — `recurrence_loop_daemon` … `retention_coverage`
+- [`core.services.30`](core.services.30.md) — `retry_admissibility` … `routine_session`
+- [`core.services.31`](core.services.31.md) — `routine_transcript_write` … `runtime_self_model_surfaces`
+- [`core.services.32`](core.services.32.md) — `runtime_surface_cache` … `self_review_run_tracking`
+- [`core.services.33`](core.services.33.md) — `self_review_signal_tracking` … `settlement_shadow`
+- [`core.services.34`](core.services.34.md) — `shadow_counters` … `smith_noise_veto`
+- [`core.services.35`](core.services.35.md) — `social_labilizer` … `temporal_depth`
+- [`core.services.36`](core.services.36.md) — `temporal_narrative` … `tool_result_aging`
+- [`core.services.37`](core.services.37.md) — `tool_result_binding_store` … `verification_gate_denominators`
+- [`core.services.38`](core.services.38.md) — `verification_gate_telemetry` … `visible_post_tool_synthesis`
+- [`core.services.39`](core.services.39.md) — `visible_preview_crypto` … `visible_terminal_policy`
+- [`core.services.40`](core.services.40.md) — `visible_text_scrub` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

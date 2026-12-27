@@ -470,6 +470,7 @@ async def jarvisx_user_routing_middleware(
         request.state.jarvis_user_id = user_id
         from apps.api.jarvis_api.nexus_request_metadata import verified_token_metadata
         request.state.jarvis_token_metadata = verified_token_metadata(token_claims)
+        request.state.jarvis_render_generation = (token_claims or {}).get('canonical_generation')
     except Exception:  # state findes ikke uden for en request; metadata er valgfri
         pass
 

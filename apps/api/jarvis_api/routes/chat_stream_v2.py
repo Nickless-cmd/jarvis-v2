@@ -49,8 +49,9 @@ def _verified_render_scope(request: Request, session_id: str, run_id: str):
     from core.services.flade_render_ack_state import RunScope
     user = str(getattr(request.state, 'jarvis_user_id', '') or '')
     metadata = getattr(request.state, 'jarvis_token_metadata', None)
+    from core.services.flade_render_login import request_matches
     if (not user or not isinstance(metadata, dict) or metadata.get('status') != 'verified'
-            or metadata.get('principal') != user or current_user_id() != user):
+            or metadata.get('principal') != user or not request_matches(request, user, current_user_id())):
         raise HTTPException(status_code=401, detail='Verified authentication required')
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
     kraev_adgang(session_id)

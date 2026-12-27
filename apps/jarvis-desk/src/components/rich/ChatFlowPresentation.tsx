@@ -150,7 +150,9 @@ export function ChatFlowPresentation({
   // providerens store bidder, mens autonome follow-runs så fine ud. Samme
   // cursor følger nu teksten gennem syntese → slutsvar → message_stop.
   const pacingFinal = finalAnswerStarted || (paceFinalAnswer && status === 'done')
+  const surfaceHost = useRef<HTMLDivElement>(null)
   const paced = useChatPacedBlocks(blocks, {
+    surfaceHost,
     live: streaming || paceFinalAnswer,
     finalAnswerStarted: pacingFinal,
     paceAllText: streaming,
@@ -584,7 +586,7 @@ export function ChatFlowPresentation({
       value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}
     >
     <FladeDeferredTurnContext.Provider value={deferredTurn}>
-    <div className="chat-flow">
+    <div className="chat-flow" ref={surfaceHost}>
       {visTurhoved ? (
           <TurHoved
             knapRef={turHovedRef}

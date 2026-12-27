@@ -38,7 +38,8 @@ jest.mock('../state/AuthContext', () => {
   return {
     AuthProvider: ({ children }: { children: React.ReactNode }) =>
       ReactLib.createElement(ReactLib.Fragment, null, children),
-    useAuth: () => mockAuthState
+    useAuth: () => mockAuthState,
+    useAuthOptional: () => ({ config: mockAuthState.config ?? null })
   }
 })
 

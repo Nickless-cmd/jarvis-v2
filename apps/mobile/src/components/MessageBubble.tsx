@@ -13,7 +13,9 @@ import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
 import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
-import { FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
+import { MermaidBlock } from './MermaidBlock'
+import { FladeAckContext, FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
+import { jarvisUiFences, type FladeSpan } from '../lib/renderAck'
 import { MessageAttachments } from './MessageAttachments'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
@@ -58,6 +60,12 @@ const MARKDOWN_REGLER = {
     const lang = String(node.sourceInfo ?? '').trim().toLowerCase()
     if (lang === 'jarvis-ui') {
       return <FladeFence key={node.key} code={node.content} language={node.sourceInfo} />
+    }
+    if (lang === 'mermaid') {
+      // Som desk: et diagram, ikke rå kilde. Mobilen får serverens PNG
+      // (lib/mermaid.ts); kan det ikke tegnes, falder blokken selv
+      // tilbage til CodeBlock.
+      return <MermaidBlock key={node.key} code={node.content} />
     }
     return <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
   },
@@ -145,6 +153,7 @@ export const MessageBubble = memo(function MessageBubble({
   reaction,
   onReaction,
   jarvisReaction,
+  ackBlockIndex,
 }: {
   message: ChatMessage
   sessionId?: string | null
@@ -186,6 +195,8 @@ export const MessageBubble = memo(function MessageBubble({
    * dem én gang, under turens sidste afsnit — resten er støj.
    */
   hideActions?: boolean
+  /** Render-ACK: stream-blokindeks naar raekken er praecis én tekstblok. */
+  ackBlockIndex?: number
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -199,6 +210,20 @@ export const MessageBubble = memo(function MessageBubble({
     const md = enforceStructure(message.content)
     return streaming ? delIBlokke(md) : [md]
   }, [message.content, streaming])
+  // Render-ACK-opslag: kun naar teksten er uaendret af enforceStructure og
+  // fence-koden er entydig i beskeden. Ellers null = ingen kvittering.
+  const ackOpslag = useMemo(() => {
+    if (ackBlockIndex === undefined) return null
+    if (enforceStructure(message.content) !== message.content) return null
+    const fences = jarvisUiFences(message.content)
+    if (!fences.length) return null
+    return (code: string): FladeSpan | null => {
+      const hit = fences.filter(f => f.code === code || f.code.replace(/\n$/, '') === code.replace(/\n$/, ''))
+      return hit.length === 1
+        ? { blockIndex: ackBlockIndex, start: hit[0]!.start, end: hit[0]!.end }
+        : null
+    }
+  }, [ackBlockIndex, message.content])
   const { config } = useAuthOptional()
   const isUser = message.role === 'user'
   const [speaking, setSpeaking] = useState(false)
@@ -367,7 +392,7 @@ export const MessageBubble = memo(function MessageBubble({
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
           <FladeFriskContext.Provider value={frisk}>
             <View>
-              {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}
+              <FladeAckContext.Provider value={ackOpslag}>{blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}</FladeAckContext.Provider>
             </View>
           </FladeFriskContext.Provider>
         </Pressable>

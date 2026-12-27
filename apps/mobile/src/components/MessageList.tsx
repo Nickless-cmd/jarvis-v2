@@ -153,7 +153,11 @@ type Row = (
        * oplæs-ikonerne og så ud som om det kom efter svaret i stedet for at
        * være en del af det. Bjørn så det på telefonen.
        */
-      vedhaeftninger?: PersistedBlock[] }
+      vedhaeftninger?: PersistedBlock[]
+      /** Render-ACK-attribution: sat KUN naar raekkens tekst er praecis én
+       *  stream-blok, saa fence-span kan maales i den blok serveren
+       *  adresserer. Ellers undefined = ingen kvittering (aldrig gaet). */
+      ackBlockIndex?: number }
   /** «Tænkte i 14 s ›» — foldet spor af turens overvejelse.
    *  `live`: tænkningen streames lige nu → «Tænker…» med åndedrag.
    *  `messageId`: beskedens id — nøglen til at hente den FULDE strøm, hvis
@@ -390,6 +394,7 @@ function toolBody(block: Extract<ContentBlock, { type: 'tool_use' }>): string {
 export function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
   const rows: Row[] = []
   let textBuf = ''
+  let textBlockIndices: number[] = []
   let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
   let thinkingBuf = ''
   // Taenketiden for den raekke der bygges nu. Bufferen kan samle flere
@@ -412,8 +417,10 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
         // serveren senere afgør fasen, flytter samme række — uden tekst-dublet.
         work: textPhase === 'commentary'
           || (textPhase == null && working && !finalAnswerStarted),
+        ackBlockIndex: textBlockIndices.length === 1 ? textBlockIndices[0] : undefined,
       })
       textBuf = ''
+      textBlockIndices = []
       textPhase = undefined
     }
   }
@@ -451,12 +458,14 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
   // Før blev rå CoT lagt direkte i svarets tekstboble — en ny bruger så
   // intern monolog flyde ind i det svar han skulle læse. Nu står tænkningen
   // som én foldbar linje (Brain-ikon + «Tænker…»), præcis som værktøjerne.
-  for (const b of denseBlocks(blocks)) {
+  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+    const b = blocks[blockIndex]
     if (!b) continue
     if (b.type === 'text') {
       flushThinking()
       if (textBuf && textPhase !== b.phase) flushText()
       textPhase = b.phase
+      if (!textBlockIndices.includes(blockIndex)) textBlockIndices.push(blockIndex)
       textBuf += b.text
     }
     else if (b.type === 'thinking') {
@@ -1305,6 +1314,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
               ? (value) => reaktioner.setReaction(serverId, value) : undefined}
             jarvisReaction={reaktioner.enabled && item.message.role === 'user' ? reaktioner.assistantReactions[serverId] : undefined}
             kildeBlokke={item.kildeBlokke}
+            ackBlockIndex={item.ackBlockIndex}
             vedhaeftninger={item.vedhaeftninger}
             onResend={item.message.role === 'user' && onResend ? genSend : undefined}
             // Kun en besked serveren kender (ikke en lokal/optimistisk), og kun

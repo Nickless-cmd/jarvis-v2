@@ -11,7 +11,13 @@ import { prepareExternalWindow } from '../../lib/host'
  *  loeftet, saa kalderen kan se om browseren faktisk aabnede. */
 /** Tom-session-skærm: tids-bevidst greeting + op til 3 connector-forslag (kun
  *  ikke-forbundne). Composeren gives som children, så den sidder under hilsenen
- *  (spec §3.4). */
+ *  (spec §3.4).
+ *
+ *  Companion 1:1 (Bjørns valg 27/12-2026, demo jarvis-companion-v1.html):
+ *  venstrestillet hilsen med luft og mint #84ecd0 i greeting.css, spejlet
+ *  fra mobilens GreetingHero. Kun ægte data — tid (greeting.ts) og
+ *  presence fra serveren (ProactiveOpening); intet opdigtet vejr/aftaler.
+ *  PWA deler dette view, så alignment dækker begge flader. */
 /** Chat: hukommelse og samtale — det fladen ER til. */
 const CHAT_FORSLAG = [
   'Hvad talte vi om sidst?',

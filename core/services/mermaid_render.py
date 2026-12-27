@@ -1183,20 +1183,29 @@ def render_png(
     job_id = uuid.uuid4().hex
     started = time.monotonic()
     detached = False
+    detach_lock = threading.Lock()
+    faerdig = threading.Event()
 
     def detach_once() -> None:
         nonlocal detached
-        if not detached:
+        with detach_lock:
+            if detached:
+                return
             detached = True
-            _detach_flight(key, flight)
+        _detach_flight(key, flight)
 
     watcher: threading.Thread | None = None
     if cancel_event is not None:
         def watch_cancel() -> None:
-            cancel_event.wait()
-            detach_once()
+            # Afslut ved BÅDE afmelding og jobafslutning; ellers hænger
+            # tråden efter succes, til cancel_event tilfældigvis sættes.
+            while not faerdig.wait(timeout=0.05):
+                if cancel_event.is_set():
+                    detach_once()
+                    return
 
-        watcher = threading.Thread(target=watch_cancel, daemon=True)
+        watcher = threading.Thread(
+            target=watch_cancel, daemon=True, name="mermaid-cancel-watch")
         watcher.start()
 
     try:
@@ -1269,7 +1278,10 @@ def render_png(
                 "duration_ms": int((time.monotonic() - started) * 1000),
             })
     finally:
+        faerdig.set()
         detach_once()
+        if watcher is not None:
+            watcher.join(timeout=1)
 
 
 def render(kilde: str, *, timeout: int = TEGN_GRAENSE_S) -> str:

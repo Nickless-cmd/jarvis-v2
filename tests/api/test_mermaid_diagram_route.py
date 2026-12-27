@@ -45,7 +45,7 @@ def client(monkeypatch, tmp_path):
             return {"sub": "user-a", "role": "member", "canonical_generation": 7}
         if auth == "Bearer service":
             return {"sub": "svc", "role": "member", "service_principal": "svc"}
-        raise ValueError("hemmelig intern detalje")
+        raise __import__("core.runtime.jarvisx_auth", fromlist=["AuthError"]).AuthError("hemmelig intern detalje")
 
     monkeypatch.setattr("core.runtime.jarvisx_auth.verify_token", verify)
     app = FastAPI()
@@ -183,10 +183,10 @@ def test_forskellige_kilder_samme_principal_er_fail_fast(client, monkeypatch):
 
 
 def test_auth_backend_utilgaengelig_er_503(client, monkeypatch):
-    from core.runtime.jarvisx_auth import AuthBackendUnavailable
+    from core.runtime.jarvisx_auth import AuthError
 
     def unavailable(auth):
-        raise AuthBackendUnavailable("intern detalje")
+        raise AuthError("account state unavailable: intern detalje")
 
     monkeypatch.setattr("core.runtime.jarvisx_auth.verify_token", unavailable)
     c, kald = client

@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react-native'
+import { act, render, waitFor } from '@testing-library/react-native'
 import { MermaidBlock } from './MermaidBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
 import { _nulstilMermaidCache } from '../lib/mermaid'
@@ -46,5 +46,30 @@ describe('MermaidBlock (mobil)', () => {
     const screen = await render(<MermaidBlock code={'gantt\n  title Plan: Q1'} />)
     // CodeBlock viser sprognavnet — det er fallbacken, ikke en tom rude.
     await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
+  })
+
+  it('skift fra færdigt A til ventende B viser pending, ikke A', async () => {
+    let loesB: ((v: unknown) => void) | undefined
+    let kald = 0
+    global.fetch = jest.fn(() => {
+      kald += 1
+      if (kald === 1) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }),
+        })
+      }
+      return new Promise((resolve) => { loesB = resolve })
+    }) as never
+    const screen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
+    await act(async () => {
+      screen.rerender(<MermaidBlock code={'flowchart TD\n  C --> D'} />)
+    })
+    expect(screen.getByTestId('mermaid-pending')).toBeTruthy()
+    expect(screen.queryByTestId('mermaid-block')).toBeNull()
+    await act(async () => {
+      loesB?.({ ok: false, json: async () => ({ detail: 'nej' }) })
+    })
   })
 })

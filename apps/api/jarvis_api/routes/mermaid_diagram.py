@@ -34,17 +34,24 @@ def _error(status: int, detail: str, code: str, retry_after: int | None = None) 
 
 
 def _kraev_bruger(request: Request) -> dict[str, Any] | JSONResponse:
-    from core.runtime.jarvisx_auth import AuthBackendUnavailable, verify_token
+    from core.runtime.jarvisx_auth import AuthError, verify_token
 
     auth = request.headers.get("authorization") or ""
     if not auth.lower().startswith("bearer "):
         return _error(401, "bearer token required", "unauthorized")
     try:
         claims = verify_token(auth)
-    except AuthBackendUnavailable:  # auth-backend nede mappes til generisk 503 uden intern detalje
-        return _error(503, "auth authority unavailable", "auth_unavailable", 5)
-    except Exception:  # ugyldig token mappes til generisk 401 uden intern detalje
+    except AuthError as exc:
+        # Det reelle interface har kun AuthError; beskeden skelner
+        # utilgængelig backend ("... unavailable") fra ugyldig adgang.
+        besked = str(exc).lower()
+        if "unavailable" in besked:
+            return _error(503, "auth authority unavailable", "auth_unavailable", 5)
+        if "service principal" in besked:
+            return _error(403, "service principal not permitted", "forbidden")
         return _error(401, "invalid token", "unauthorized")
+    except Exception:  # uventet auth-fejl er backend, ikke brugerens token
+        return _error(503, "auth authority unavailable", "auth_unavailable", 5)
     if not isinstance(claims, dict) or not str(claims.get("sub") or "").strip():
         return _error(401, "invalid token", "unauthorized")
     if claims.get("service_principal"):

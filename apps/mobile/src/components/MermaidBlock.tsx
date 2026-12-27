@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
@@ -22,35 +22,46 @@ export function MermaidBlock({ code }: { code: string }) {
   const streaming = useContext(FladeStreamingContext)
   const { config } = useAuthOptional()
   const styles = useStyles(makestyles)
-  const [billede, setBillede] = useState<MermaidBillede | null>(
-    () => cachetMermaid(config, code) ?? null,
-  )
-  const [fejlet, setFejlet] = useState(() => cachetMermaid(config, code) === null)
+  // Visning er bundet til aktuel kilde+konfiguration: skift A→B må
+  // aldrig vise A's billede, mens B tegnes (pending straks).
+  const noegle = `${config?.apiBaseUrl ?? ''}\0${config?.localUserId ?? ''}\0${code}`
+  const [tilstand, setTilstand] = useState<{
+    noegle: string
+    billede: MermaidBillede | null
+    fejlet: boolean
+  }>(() => {
+    const cachet = cachetMermaid(config, code)
+    return { noegle, billede: cachet ?? null, fejlet: cachet === null }
+  })
+  const aktuel = tilstand.noegle === noegle
+  const billede = aktuel ? tilstand.billede : null
+  const fejlet = aktuel ? tilstand.fejlet : false
 
+  const configRef = useRef(config)
+  configRef.current = config
   useEffect(() => {
     if (streaming) return
+    const config = configRef.current
     const cachet = cachetMermaid(config, code)
     if (cachet !== undefined) {
-      setBillede(cachet)
-      setFejlet(cachet === null)
+      setTilstand((prev) => prev.noegle === noegle && prev.billede === cachet ? prev : { noegle, billede: cachet, fejlet: cachet === null })
       return
     }
     if (!config) {
       // Uden config kan vi ikke spørge serveren. Det er en fejltilstand,
       // ikke en ventetilstand — vis koden frem for at stå og tegne evigt.
-      setFejlet(true)
+      setTilstand((prev) => prev.noegle === noegle && prev.fejlet ? prev : { noegle, billede: null, fejlet: true })
       return
     }
     let alive = true
     void hentMermaid(config, code).then((b) => {
       if (!alive) return
-      setBillede(b)
-      setFejlet(b === null)
+      setTilstand({ noegle, billede: b, fejlet: b === null })
     })
     return () => {
       alive = false
     }
-  }, [code, streaming, config])
+  }, [code, streaming, noegle])
 
   if (streaming || (!billede && !fejlet)) {
     return (

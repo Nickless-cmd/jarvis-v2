@@ -446,3 +446,35 @@ def test_m07_events_er_metadata_only(tmp_path, monkeypatch):
         "mermaid.requested", "mermaid.admitted",
         "mermaid.succeeded", "mermaid.cleaned",
     ]
+
+
+def test_watch_cancel_afsluttes_ved_succes_og_to_ventende(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    _mr._clear_cache_for_tests()
+    _fake_stages(monkeypatch, delay=0.2)
+    foer = {t.name for t in _threading.enumerate()}
+    resultater, fejl = [], []
+
+    def kald():
+        try:
+            resultater.append(_mr.render_png(
+                "flowchart TD\n A-->B", principal="user:a", caller="api",
+                cancel_event=_threading.Event()))
+        except BaseException as exc:
+            fejl.append(exc)
+
+    traade = [_threading.Thread(target=kald) for _ in range(2)]
+    for t in traade:
+        t.start()
+    for t in traade:
+        t.join(timeout=10)
+    assert fejl == [] and len(resultater) == 2
+    # Ingen watcher må hænge efter succes uden cancel.
+    deadline = _time.monotonic() + 2
+    while _time.monotonic() < deadline:
+        if not [t for t in _threading.enumerate()
+                if t.name == "mermaid-cancel-watch" and t.is_alive()]:
+            break
+        _time.sleep(0.02)
+    assert not [t for t in _threading.enumerate()
+                if t.name == "mermaid-cancel-watch" and t.is_alive()]

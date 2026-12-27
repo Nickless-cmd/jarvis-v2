@@ -83,3 +83,23 @@ Server-Mermaid holdes bag én facade for API + tool:
 **Ikke live-bevis endnu:** ægte pinned Chromium+Mermaid i bwrap/cgroup,
 egress/canary, foreignObject-labels og cleanup skal måles i isoleret
 staging før merge/deploy/aktivering. Unit/CI-grønt er ikke den måling.
+
+### Staging-plan for readiness/renderer (fund 4, Codex 28/12)
+
+Readiness `true` er ikke bevis: proben kører kun `true`, og et simpelt
+flowchart gav `renderer_unavailable` lokalt. Før merge/aktivering måles
+i isoleret staging (ikke CT105-produktion, ingen rigtige tokens/data):
+
+1. Pinned Chromium+Mermaid-assets med hashes som i readiness; syntetisk
+   auth-principal, eget lock-dir og jobdir.
+2. Begge stadier ægte: SVG-render + PNG-rasterisering af flowchart,
+   gantt (HH:mm) og foreignObject-labels; PNG-signatur/dimensioner.
+3. Sandbox-bevis: bwrap uden netværk (egress/canary fejler), clearenv,
+   read-only assets, Chromium-sandbox uden `--no-sandbox`, cgroup-
+   grænser (TasksMax/MemoryMax/CPUQuota/swap=0) observeret under job.
+4. Fejlveje: ugyldig kilde=422, admission 429, timeout/cancel reaper
+   børn og rydder jobdir, readiness=false når asset/hash mangler.
+5. Oprydning: ingen orphan-processer/filer efter succes, fejl, timeout
+   og disconnect; metadata-only events uden kildetekst.
+6. Gate: alle punkter målt grønne på samme SHA som merge-kandidaten;
+   ellers holdes serverintegration slukket (`503`, ingen fallback).

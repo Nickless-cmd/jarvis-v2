@@ -8,7 +8,7 @@ skrevet i samme transaktion som notitsen) og gives som en kort systemnote i den 
 
 REGLER
 * Samme binding som resten af ticketmekanismen: principal, workspace, session, sessionsgeneration og authority-epoch skal matche (ingen anden brugers/sessions fejl).
-* AKTUALITET: kun ticketens egen levetid (``expires``); rækken er væk derefter. Ingen permanent injektion, ingen ekstra ventetid og ingen modelrunde.
+* AKTUALITET: højst til næste brugerbesked og aldrig efter ticketens udløb. Ingen permanent injektion, ingen ekstra ventetid og ingen modelrunde.
 * RELEVANS: kun fejl med committet ``failure_context``: SEN fejl (``deliver``, via='sen') eller en UAFKLARET fejl i den aktive tur (``active_render_notice``, via='aktiv').
   En fejl observeret i den aktive tur som korrektionsrunden HÅNDTEREDE (``flade_ack_authority`` saetter også ``observation='render_failed'``) har ingen kontekst og
   må ikke blive en gammel «nyhed» næste tur. Én ticket-række pr. flade ⇒ aldrig dobbelt-injektion fra de to veje.
@@ -90,13 +90,28 @@ def flade_render_feedback_section() -> str | None:
             return None
         principal = canonical_principal(raa) or raa
         with sqlite3.connect(str(db_core.DB_PATH), timeout=0.2) as conn:
+            # Notitsen er anker for sene fejl, også ved forsinket levering.
+            # En aktiv fejl har kun den oprindelige assistentbesked. Sammenlign
+            # med næstnyeste brugerbesked, så genbygning i samme tur er stabil.
+            # Ingen kvittering ved læsning og ingen hentning af beskedtekst.
             raekker = conn.execute('''SELECT t.surface_id, t.revision, t.failure_context, t.run_id FROM flade_late_tickets t
                 JOIN chat_sessions s ON s.session_id=t.session_id AND s.id=t.session_generation
                   AND s.flade_authority_epoch=t.authority_epoch AND s.owner_user_id=t.principal
                 JOIN users u ON u.user_id=t.principal AND u.workspace=t.workspace AND u.deleted_at IS NULL
                 WHERE t.principal=? AND t.workspace=? AND t.session_id=? AND t.terminal=1 AND t.expires>?
                   AND t.observation='render_failed' AND t.failure_context IS NOT NULL
-                ORDER BY t.rowid DESC LIMIT 12''', (principal, workspace, session, time.time())).fetchall()
+                  AND CASE WHEN t.followup_id != '' THEN (
+                    SELECT m.id FROM chat_messages m WHERE m.message_id=t.followup_id
+                      AND m.session_id=t.session_id AND m.role='assistant'
+                  ) ELSE (
+                    SELECT m.id FROM chat_messages m WHERE m.session_id=t.session_id
+                      AND m.run_id != '' AND m.run_id=t.producer_run AND m.role='assistant'
+                    ORDER BY m.id DESC LIMIT 1
+                  ) END > COALESCE((
+                    SELECT id FROM chat_messages WHERE session_id=? AND role='user'
+                    ORDER BY id DESC LIMIT 1 OFFSET 1
+                  ), 0)
+                ORDER BY t.rowid DESC LIMIT 12''', (principal, workspace, session, time.time(), session)).fetchall()
     except Exception:  # noqa: BLE001 — en prompt-sektion maa aldrig vaelte en tur
         logger.debug('flade_render_feedback: kunne ikke laese', exc_info=True)
         return None

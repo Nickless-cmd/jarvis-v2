@@ -37,7 +37,11 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     from core.services.flade_late_tickets import capture_generation, finish, initialize, issue
 
     monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
-    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    db_core.set_runtime_state_value('flade_render_ack_pilot', True)
+    db_core.set_runtime_state_value('canonical_token_generation_pilot', False)
+    assert not ack.enabled()
+    db_core.set_runtime_state_value('canonical_token_generation_pilot', True)
+    assert ack.enabled()
     from core.services import keyring_store
     monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
     user = user_db.create_user(email='real-425@example.test', name='render', password='synthetic-password')  # pragma: allowlist secret
@@ -112,3 +116,32 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     finally:
         workspace_context.reset_context(c)
     assert len(beskeder) == 2                                                            # originalen + PRÆCIS én notits
+
+    from core.services.prompt_sections.flade_render_feedback import flade_render_feedback_section as feedback
+
+    def note(session_id):
+        ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member', session_id=session_id)
+        try:
+            return feedback()
+        finally:
+            workspace_context.reset_context(ctx)
+
+    assert not note(sid)
+    db_core.set_runtime_state_value('flade_render_feedback_v1', True)
+    assert not note(sid + '-other')
+    assert 'status=render_failed' in note(sid)
+    assert 'type=comparison' in note(sid)
+    db_core.set_runtime_state_value('flade_render_feedback_v1', False)
+    assert not note(sid)
+    db_core.set_runtime_state_value('canonical_token_generation_pilot', False)
+    assert not ack.enabled()
+    db_core.set_runtime_state_value('flade_render_feedback_v1', True)
+    ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role='member', session_id=sid)
+    try:
+        chat_sessions.append_chat_message(session_id=sid, role='user', content='Next')
+        assert 'status=render_failed' in note(sid)
+        chat_sessions.append_chat_message(session_id=sid, role='assistant', content='Completed', run_id='next')
+        chat_sessions.append_chat_message(session_id=sid, role='user', content='Second')
+    finally:
+        workspace_context.reset_context(ctx)
+    assert not note(sid)  # Ticketen er endnu gyldig, men næste tur er passeret.

@@ -178,13 +178,13 @@ def _outcome(raw: str) -> dict[str, Any]:
 
 # --- raekker -----------------------------------------------------------------------------------
 
-def _latest_assignments(owner: str, agent_id: str = "") -> list[dict[str, Any]]:
+def _latest_assignments(owner: str, agent_id: str = "", *, panel: bool = False, session_id: str = "") -> list[dict[str, Any]]:
     """Ejerens SENESTE assignment pr. agent (LEFT JOIN: en agent uden assignment er stadig en raekke)."""
-    q = ("SELECT g.agent_id, g.parent_agent_id, g.role, g.goal AS agent_goal, g.status AS agent_status, "
-         "g.lifecycle_status, g.owner_session_id, g.council_id, g.provider AS agent_provider, "
-         "g.model AS agent_model, g.last_error, g.created_at AS agent_created_at, "
-         "a.assignment_id, a.status AS assignment_status, a.target, a.goal, a.origin_session_id, "
-         "a.parent_run_id, a.expected_result, a.deadline_at, a.budget_json, a.outcome_json, a.operation, "
+    q = ("SELECT g.agent_id, g.parent_agent_id, g.role, "
+         "g.lifecycle_status, g.owner_session_id, g.council_id, "
+         "g.last_error, "
+         "a.assignment_id, a.status AS assignment_status, a.target, COALESCE(NULLIF(a.goal, ''), g.goal) AS goal, "
+         "a.origin_session_id, a.outcome_json, "
          "a.created_at AS assignment_created_at, a.updated_at, a.terminal_at "
          "FROM agent_registry g LEFT JOIN agent_assignments a ON a.assignment_id = "
          "(SELECT assignment_id FROM agent_assignments WHERE agent_id = g.agent_id "
@@ -193,15 +193,23 @@ def _latest_assignments(owner: str, agent_id: str = "") -> list[dict[str, Any]]:
     if agent_id:
         q += " AND g.agent_id = ?"
         args.append(agent_id)
+    if session_id:
+        q += " AND COALESCE(NULLIF(a.origin_session_id, ''), g.owner_session_id) = ?"
+        args.append(session_id)
+    if panel:
+        # Filter AFTER choosing the latest assignment, so old failures never resurface.
+        q += " AND a.assignment_id IS NOT NULL AND COALESCE(a.status, '') NOT IN ('completed','declined')"
     return _all(q + " ORDER BY COALESCE(a.updated_at, g.updated_at) DESC", args)
 
 
-def _run_facts(owner: str) -> dict[str, dict[str, Any]]:
+def _run_facts(owner: str, assignments: list[str]) -> dict[str, dict[str, Any]]:
     """Seneste runstatus, antal forsoeg, forbrug og seneste fejl pr. assignment - EN forespoergsel."""
     rows = _all("SELECT r.assignment_id, r.run_id, r.attempt_no, r.status, r.started_at, r.finished_at, "
                 "r.input_tokens, r.output_tokens, r.cost_usd, r.failure_reason, r.error_phase, r.error_code, "
                 "r.updated_at FROM agent_runs r JOIN agent_assignments a ON a.assignment_id = r.assignment_id "
-                "WHERE a.owner_user_id = ? AND r.owner_user_id = ? ORDER BY r.attempt_no", [owner, owner])
+                "WHERE a.owner_user_id = ? AND r.owner_user_id = ? "
+                "AND r.assignment_id IN (SELECT value FROM json_each(?)) ORDER BY r.attempt_no",
+                [owner, owner, json.dumps(assignments)])
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
         f = out.setdefault(r["assignment_id"], {"attempts": 0, "tokens": 0, "cost": 0.0, "used": False,
@@ -246,11 +254,12 @@ def _pending_approvals(owner: str) -> dict[str, int]:
     return out
 
 
-def _last_messages(owner: str) -> dict[str, dict[str, Any]]:
+def _last_messages(owner: str, agents: list[str]) -> dict[str, dict[str, Any]]:
     rows = _all("SELECT m.agent_id, m.direction, m.role, m.kind, m.content, m.created_at FROM agent_messages m "
-                "JOIN agent_registry g ON g.agent_id = m.agent_id WHERE g.owner_user_id = ? AND m.rowid = "
+                "JOIN agent_registry g ON g.agent_id = m.agent_id WHERE g.owner_user_id = ? "
+                "AND g.agent_id IN (SELECT value FROM json_each(?)) AND m.rowid = "
                 "(SELECT x.rowid FROM agent_messages x WHERE x.agent_id = m.agent_id AND x.kind != 'lifecycle' "
-                " ORDER BY x.created_at DESC, x.rowid DESC LIMIT 1)", [owner])
+                " ORDER BY x.created_at DESC, x.rowid DESC LIMIT 1)", [owner, json.dumps(agents)])
     return {r["agent_id"]: r for r in rows}
 
 
@@ -307,7 +316,7 @@ def _row(g: dict[str, Any], *, facts: dict, leases: dict, routes: dict, outbox: 
     pending = pend.get(aid, 0)
     return {
         "agent_id": g["agent_id"], "parent_agent_id": g.get("parent_agent_id") or "",
-        "role": g.get("role") or "", "goal": safe_text(g.get("goal") or g.get("agent_goal"), GOAL_LIMIT),
+        "role": g.get("role") or "", "goal": safe_text(g.get("goal"), GOAL_LIMIT),
         "council_id": g.get("council_id") or "", "children": children.get(g["agent_id"], 0),
         "lifecycle_status": g.get("lifecycle_status") or "", "target": g.get("target") or "runtime-container",
         "assignment_id": aid, "assignment_status": a_status, "origin_session_id": g.get("origin_session_id")
@@ -331,28 +340,40 @@ def _row(g: dict[str, Any], *, facts: dict, leases: dict, routes: dict, outbox: 
     }
 
 
-def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_id: str = "") -> list[dict[str, Any]]:
+def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_id: str = "",
+                for_feed: bool = False) -> list[dict[str, Any]]:
     now = datetime.now(UTC)
+    candidates = _latest_assignments(owner, agent_id, panel=panel, session_id=session_id)
+    if not candidates:
+        return []
     refs = feed_db.refs_for_owner(owner)
-    kids: dict[str, int] = {}
-    for r in _all("SELECT parent_agent_id, COUNT(*) AS n FROM agent_registry WHERE owner_user_id = ? "
-                  "AND parent_agent_id != '' GROUP BY parent_agent_id", [owner]):
-        kids[r["parent_agent_id"]] = int(r["n"])
-    ctx = dict(facts=_run_facts(owner), leases=_leases(owner), routes=_routes(owner), outbox=_outbox(owner),
-               pend=_pending_approvals(owner), msgs=_last_messages(owner), refs=refs, now=now, children=kids)
+    if for_feed:
+        # Feed cards have no last_message and never include idle or acknowledged agents.
+        candidates = [g for g in candidates if g["assignment_id"] and
+                      not refs.get(("agent", g["assignment_id"]), {}).get("acknowledged_at")]
+        if not candidates:
+            return []
+    facts = _run_facts(owner, [g["assignment_id"] for g in candidates if g["assignment_id"]])
     selected = []
-    for g in _latest_assignments(owner, agent_id):
-        if session_id and (g.get("origin_session_id") or g.get("owner_session_id") or "") != session_id:
-            continue
+    for g in candidates:
         if panel:
             aid = g.get("assignment_id") or ""
             status = g.get("assignment_status") or ""
-            last = ctx["facts"].get(aid, {}).get("last") or {}
+            last = facts.get(aid, {}).get("last") or {}
             bucket = classify(status, last.get("status", "")) if aid else "idle"
             acknowledged = bool(refs.get(("agent", aid), {}).get("acknowledged_at"))
             if status not in ("queued", "active", "waiting") and not _needs_attention(bucket, acknowledged):
                 continue
         selected.append(g)
+    if not selected:
+        return []
+    kids: dict[str, int] = {}
+    for r in _all("SELECT parent_agent_id, COUNT(*) AS n FROM agent_registry WHERE owner_user_id = ? "
+                  "AND parent_agent_id != '' GROUP BY parent_agent_id", [owner]):
+        kids[r["parent_agent_id"]] = int(r["n"])
+    ctx = dict(facts=facts, leases=_leases(owner), routes=_routes(owner), outbox=_outbox(owner),
+               pend=_pending_approvals(owner), msgs={} if for_feed else _last_messages(owner, [g["agent_id"] for g in selected]),
+               refs=refs, now=now, children=kids)
     return [_row(g, **ctx) for g in selected]
 
 
@@ -531,7 +552,7 @@ def feed(owner_user_id: str) -> dict[str, Any]:
 
 
 def _build_feed(owner: str) -> dict[str, Any]:
-    cards = [c for c in (_agent_card(r) for r in _build_rows(owner)) if c]
+    cards = [c for c in (_agent_card(r) for r in _build_rows(owner, for_feed=True)) if c]
     refs = feed_db.refs_for_owner(owner)
     from core.runtime import db_agent_approvals as appr
     for a in appr.list_for_owner(owner_user_id=owner, status="pending", limit=200):

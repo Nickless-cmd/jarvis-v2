@@ -12,6 +12,31 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
 describe('Arbejdes fælles hændelsesforbindelse', () => {
+  it('keeps only explicit background consumers live and resyncs foreground on return', () => {
+    const front = vi.fn(), back = vi.fn(), resume = vi.fn()
+    const offFront = subscribeWorkEvents(cfg, front, resume)
+    const offBack = subscribeWorkEvents(cfg, back, undefined, { background: true })
+    expect(sockets).toHaveLength(1)
+    const ws = sockets[0]!
+    Object.assign(ws, { readyState: 1 })
+    ws.onopen!()
+    const setVisibility = (value: string) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    setVisibility('hidden')
+    ws.onmessage!({ data: JSON.stringify({ kind: 'notifikation.agent' }) })
+    expect(front).not.toHaveBeenCalled()
+    expect(back).toHaveBeenCalledOnce()
+    expect(ws.close).not.toHaveBeenCalled()
+    setVisibility('visible')
+    expect(resume).toHaveBeenCalledOnce()
+    expect(sockets).toHaveLength(1)
+    setVisibility('hidden')
+    offBack()
+    expect(ws.close).toHaveBeenCalledOnce()
+    offFront()
+  })
   it('deler én forbindelse, ignorerer ping og lukker først når sidste abonnent forlader den', () => {
     const a=vi.fn(), b=vi.fn(); const offA=subscribeWorkEvents(cfg,a); const offB=subscribeWorkEvents(cfg,b)
     expect(sockets).toHaveLength(1)

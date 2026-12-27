@@ -3,6 +3,11 @@ import { useStreamUdsnit } from '../../hooks/useStream'
 import { getActiveRunSnapshot, type ApiConfig } from '../../lib/api'
 import { erKontraktAktiv, getKontraktOverblik, type ContractAgentRow } from '../../lib/agentContractApi'
 import { erLevendeTransport } from '../../lib/svarPacing'
+import { subscribeWorkEvents } from '../../lib/workEvents'
+import { lavTrailingThrottle } from '../../lib/trailingThrottle'
+
+const runChange = /^runtime\.visible_run_(started|completed|failed|cancelled|interrupted)$/
+const agentChange = new Set(['notifikation.agent', 'runtime.agent_auto_cancelled', 'agent.outcome_unknown'])
 
 type Agent = Pick<ContractAgentRow, 'agent_id' | 'run_id' | 'bucket'>
 type Counts = { runs: number; autonomous: number; agents: number; uncertain: boolean }
@@ -48,7 +53,12 @@ export function TrayActivity({ config }: { config: ApiConfig }) {
     const cfg = { apiBaseUrl, authToken }
     let disposed = false
     let reading = false
-    let reconnect = false
+    let queued = false
+    let pollDue = true
+    let freshRuns = false
+    let freshAgents = false
+    let runsUnknown = true
+    let agentsUnknown = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let local: string | null = null
     let last = ''
@@ -63,32 +73,56 @@ export function TrayActivity({ config }: { config: ApiConfig }) {
       return counts.runs + counts.autonomous + counts.agents
     }
     update.current = id => { local = id; publish() }
-    const tick = async (fresh = false) => {
+    const tick = async () => {
       if (disposed) return
-      clearTimeout(timer)
-      if (reading) { reconnect = true; return }
+      if (reading) { queued = true; return }
+      if (!pollDue && !freshRuns && !freshAgents) return
       reading = true
-      const age = fresh ? 0 : 3000
+      const full = pollDue
+      const readRuns = full || freshRuns
+      const readAgents = full || freshAgents
+      const runAge = freshRuns ? 0 : 3000
+      const agentAge = freshAgents ? 0 : 3000
+      pollDue = freshRuns = freshAgents = false
       const [runs, agents] = await Promise.allSettled([
-        getActiveRunSnapshot(cfg, age),
-        getKontraktOverblik(cfg, 'panel', age),
+        readRuns ? getActiveRunSnapshot(cfg, runAge) : undefined,
+        readAgents ? getKontraktOverblik(cfg, 'panel', agentAge) : undefined,
       ])
       reading = false
       if (disposed) return
-      if (reconnect) { reconnect = false; void tick(true); return }
-      // A transport failure is neither idle nor confirmation that stale
-      // work continues. Display uncertainty until the next complete read.
-      data.runs = runs.status === 'fulfilled' ? runs.value : { sessions: [], activity: undefined }
-      data.agents = agents.status === 'fulfilled' ? agents.value.agents : []
-      data.uncertain = runs.status === 'rejected' || agents.status === 'rejected'
+      // Discard a read overtaken by a newer signal for the same source.
+      if (readRuns && !freshRuns) {
+        runsUnknown = runs.status === 'rejected'
+        data.runs = runs.status === 'fulfilled' && runs.value ? runs.value : { sessions: [], activity: undefined }
+      }
+      if (readAgents && !freshAgents) {
+        agentsUnknown = agents.status === 'rejected'
+        data.agents = agents.status === 'fulfilled' && agents.value ? agents.value.agents : []
+      }
+      data.uncertain = runsUnknown || agentsUnknown || freshRuns || freshAgents
       const active = publish()
-      timer = setTimeout(tick, data.uncertain ? 12000 : active ? 4000 : 10000)
+      // An event for one source must never push back the other source's poll.
+      if (full) {
+        timer = setTimeout(() => { pollDue = true; void tick() }, data.uncertain ? 12000 : active ? 4000 : 10000)
+      }
+      if (queued) { queued = false; void tick() }
     }
-    const online = () => { void tick(true) }
+    // The bus may include replayed events or metadata for another session.
+    // Treat only the kind as a hint. Counts always come from scoped reads.
+    const refresh = lavTrailingThrottle(() => { void tick() }, 1000)
+    const online = () => { freshRuns = freshAgents = true; refresh.kald() }
+    const off = subscribeWorkEvents(cfg, ({ kind }) => {
+      if (runChange.test(kind)) freshRuns = true
+      else if (agentChange.has(kind)) freshAgents = true
+      else return
+      refresh.kald()
+    }, online, { background: true })
     window.addEventListener('online', online)
     void tick()
     return () => {
       disposed = true
+      off()
+      refresh.annuller()
       clearTimeout(timer)
       window.removeEventListener('online', online)
       update.current = null

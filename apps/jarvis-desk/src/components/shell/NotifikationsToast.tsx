@@ -33,7 +33,7 @@ import {
   Package, Radar, ShieldAlert, ShieldX, X,
 } from 'lucide-react'
 import type { ApiConfig } from '../../lib/api'
-import { openEventSocket } from '../../lib/api'
+import { subscribeWorkEvents } from '../../lib/workEvents'
 import {
   afgoerNotifikation, hentNotifikationer, setNotifikation, type Notifikation,
 } from '../../lib/notifikationerApi'
@@ -287,18 +287,9 @@ export function NotifikationsToast({ config, onAabenSession }: {
   // samme i stedet for op til otte sekunder senere.
   useEffect(() => {
     if (!apiBaseUrl) return
-    let ws: WebSocket | null = null
-    try {
-      ws = openEventSocket({ apiBaseUrl, authToken })
-      ws.onmessage = (e) => {
-        try {
-          const kind = String(JSON.parse(String(e.data))?.kind || '')
-          if (kind.startsWith('notifikation.')) hentNu()
-        } catch { /* ikke-JSON paa bussen er ikke vores */ }
-      }
-      ws.onerror = () => { /* pollet daekker */ }
-    } catch { /* pollet daekker */ }
-    return () => { try { ws?.close() } catch { /* noop */ } }
+    return subscribeWorkEvents({ apiBaseUrl, authToken }, ({ kind }) => {
+      if (kind.startsWith('notifikation.')) hentNu()
+    }, undefined, { background: true })
   }, [apiBaseUrl, authToken, hentNu])
 
   useEffect(() => {

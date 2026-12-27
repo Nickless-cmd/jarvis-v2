@@ -25,17 +25,18 @@ _Afledte lag under sletning (P1, plan 26/12-2026). Bruges AF de eksisterende del
 | function | `owned_session_ids` | `(conn, uid)` | Sessioner brugeren ejer. En session ejet af en ANDEN ikke-tom ejer medtages aldrig. | [src](../../../core/services/derived_data_erasure.py#L65) |
 | function | `_own_runs_sql` | `(conn)` | SQL-fragment (parameter ``:u``) over brugerens run-id'er. | [src](../../../core/services/derived_data_erasure.py#L85) |
 | function | `_withdraw_runtime_candidates` | `(conn, where_sql, params)` | — | [src](../../../core/services/derived_data_erasure.py#L97) |
-| function | `_minimal_payload` | `(raw)` | — | [src](../../../core/services/derived_data_erasure.py#L108) |
-| function | `minimize_events` | `(conn, session_ids)` | Events der nævner et EJET session_id beholder kun minimal historik (kind, tidspunkt, id'er) — ingen | [src](../../../core/services/derived_data_erasure.py#L122) |
-| function | `erase_session_derived` | `(conn, uid, session_ids)` | Afledt af brugerens samtaler. Kaldes FØR baserækkerne slettes. Returnerer tællere + Chroma-oprydning | [src](../../../core/services/derived_data_erasure.py#L143) |
-| function | `erase_chroma_for_sessions` | `(session_ids)` | Fjern brugerens episoder i BEGGE Chroma-lagre (``experience_substrate`` og ``experience_episodes``). | [src](../../../core/services/derived_data_erasure.py#L174) |
-| function | `erase_sense_derived` | `(conn, uid)` | — | [src](../../../core/services/derived_data_erasure.py#L212) |
-| function | `erase_brain_derived` | `(conn, uid)` | Afledt af brugerens brain-poster/runs. Kaldes FØR private_brain_records slettes. | [src](../../../core/services/derived_data_erasure.py#L224) |
-| function | `erasure_workspace_dir` | `(uid)` | ``workspace_dir(uid)``, men også for en TOMBSTONET konto med et erasure-job. | [src](../../../core/services/derived_data_erasure.py#L302) |
-| function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L328) |
-| function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L348) |
-| function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L361) |
-| function | `erase_daily_files` | `(uid, *, fingerprints=…, final=…)` | Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version | [src](../../../core/services/derived_data_erasure.py#L382) |
+| function | `erase_session_memory_links_locked` | `(conn, session_id)` | Remove summary text and withdraw candidates in the caller's delete transaction. | [src](../../../core/services/derived_data_erasure.py#L106) |
+| function | `_minimal_payload` | `(raw)` | — | [src](../../../core/services/derived_data_erasure.py#L115) |
+| function | `minimize_events` | `(conn, session_ids)` | Events der nævner et EJET session_id beholder kun minimal historik (kind, tidspunkt, id'er) — ingen | [src](../../../core/services/derived_data_erasure.py#L129) |
+| function | `erase_session_derived` | `(conn, uid, session_ids)` | Afledt af brugerens samtaler. Kaldes FØR baserækkerne slettes. Returnerer tællere + Chroma-oprydning | [src](../../../core/services/derived_data_erasure.py#L150) |
+| function | `erase_chroma_for_sessions` | `(session_ids)` | Fjern brugerens episoder i BEGGE Chroma-lagre (``experience_substrate`` og ``experience_episodes``). | [src](../../../core/services/derived_data_erasure.py#L181) |
+| function | `erase_sense_derived` | `(conn, uid)` | — | [src](../../../core/services/derived_data_erasure.py#L219) |
+| function | `erase_brain_derived` | `(conn, uid)` | Afledt af brugerens brain-poster/runs. Kaldes FØR private_brain_records slettes. | [src](../../../core/services/derived_data_erasure.py#L231) |
+| function | `erasure_workspace_dir` | `(uid)` | ``workspace_dir(uid)``, men også for en TOMBSTONET konto med et erasure-job. | [src](../../../core/services/derived_data_erasure.py#L309) |
+| function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L335) |
+| function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L355) |
+| function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L368) |
+| function | `erase_daily_files` | `(uid, *, fingerprints=…, final=…)` | Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version | [src](../../../core/services/derived_data_erasure.py#L389) |
 
 ## `core/services/desire_daemon.py`
 _Desire daemon — emergent appetites based on Jarvis' actual experiences._
@@ -334,8 +335,8 @@ _Owner-stamped journal and fenced file storage for private Discord DMs._
 | function | `ingest` | `(dm, *, url, filename, mime_type, size_bytes, session_id, channel_type, headers=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L111) |
 | function | `_store_downloaded` | `(dm, aid, data, safe_name, safe_mime, *, connect)` | — | [src](../../../core/services/discord_dm_attachments.py#L151) |
 | function | `delete_session` | `(session_id, owner, *, expected_generation=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L191) |
-| function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L218) |
-| function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L242) |
+| function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L221) |
+| function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L245) |
 
 ## `core/services/discord_dm_authority.py`
 _Server-owned identity and random-generation session binding for private DMs._

@@ -829,15 +829,14 @@ def test_target_new_session_after_deletion_has_no_deleted_owner_text_anywhere(tw
     assert {"sum", "ret"} <= set(_present(control, t, tr)["text"])        # kontrol-ejerens egne lag er bevaret
 
 
-def test_known_gap_deleting_a_single_session_also_exposes_its_summary_to_other_owners(two_owners):
-    """KNOWN_GAP (delvis sletning / uafklaret ejerskab): samme mekanisme rammer en ENKELT sletning af en samtale (ikke kun kontosletning) —
-    resuméet mister sin beviselige ejer og kan ses i andres resuméblok. Kontrol-ejerens egen blok er uændret."""
+def test_single_session_deletion_preserves_summary_isolation(two_owners):
+    """Et slettet resumé må ikke blive synligt for den anden ejer."""
     from core.services.chat_sessions import delete_chat_session
 
     victim, control, vb, cb = two_owners
     assert victim.marker not in _summary_block_as(control)
     assert delete_chat_session(victim.sid) is True
-    assert victim.marker in _summary_block_as(control) and control.marker in _summary_block_as(control)
+    assert victim.marker not in _summary_block_as(control) and control.marker in _summary_block_as(control)
 
 
 def test_known_gap_partial_account_deletion_keeps_the_exposure(two_owners):

@@ -553,41 +553,40 @@ def session_summary_insert(
 
 
 def session_summary_recent(limit: int = 3) -> list[dict[str, object]]:
-    """Return the most recent session summaries FOR THIS USER.
+    """Require positive ownership evidence even for late or orphaned summaries."""
+    from core.identity.workspace_context import current_workspace_name
+    from core.runtime.db_fts import _equivalent_principals
+    from core.services.scoped_recall_policy import MissingRecallScope, require_private_scope
 
-    Målt 6/10-2026: uden scope hentede denne de 3 nyeste summaries på tværs af
-    ALLE brugere, og `build_previous_session_summaries` injicerede dem i prompten
-    (transcript_sections.py:120). Michelles eller Mikkels samtale kunne dermed
-    ligge i Bjørns prompt. `chat_crypto`'s nordstjerne forbyder det direkte:
-    «hverken Bjørn eller Jarvis må kunne læse andres private sessioner».
-
-    Samme retning som `chat_crypto.should_encrypt` og `proactive_candidates`:
-    ekskludér KUN sessioner der beviseligt tilhører en anden bruger. Ustemplede
-    (legacy, enbruger-æraen) og egne slipper igennem — ellers ville 25.212 af
-    74.411 rækker uden user_id blive usynlige for deres egen ejer.
-    """
     try:
-        from core.services.user_scope import scope_uid
-
-        uid = (scope_uid() or "").strip()
-    except Exception:
-        uid = ""
+        uid = require_private_scope()
+    except MissingRecallScope:  # Without a verified principal no private summaries may enter the prompt.
+        return []
     with connect() as conn:
         _ensure_session_summaries_table(conn)
-        if uid:
-            rows = conn.execute(
-                "SELECT s.* FROM session_summaries s "
-                "WHERE s.session_id NOT IN ("
-                "  SELECT DISTINCT session_id FROM chat_messages "
-                "  WHERE user_id IS NOT NULL AND user_id <> '' AND user_id <> ?) "
-                "ORDER BY s.created_at DESC LIMIT ?",
-                (uid, limit),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM session_summaries ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+        principals = _equivalent_principals(conn, uid)
+        marks = ",".join("?" for _ in principals)
+        rows = conn.execute(
+            f"""
+            SELECT s.* FROM session_summaries s
+            LEFT JOIN chat_sessions cs ON cs.session_id = s.session_id
+            WHERE (COALESCE(cs.owner_user_id, '') = '' OR cs.owner_user_id IN ({marks}))
+              AND EXISTS (
+                  SELECT 1 FROM chat_messages own
+                  WHERE own.session_id = s.session_id AND own.role = 'user'
+                    AND own.user_id IN ({marks})
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM chat_messages other
+                  WHERE other.session_id = s.session_id AND (
+                      (COALESCE(other.user_id, '') <> '' AND other.user_id NOT IN ({marks}))
+                      OR (COALESCE(other.workspace_name, '') <> '' AND other.workspace_name <> ?)
+                  )
+              )
+            ORDER BY s.created_at DESC, s.id DESC LIMIT ?
+            """,
+            (*principals, *principals, *principals, current_workspace_name(), limit),
+        ).fetchall()
     return [
         {
             "id": r["id"],

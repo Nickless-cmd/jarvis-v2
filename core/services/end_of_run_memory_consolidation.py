@@ -569,13 +569,22 @@ def _seen_in_another_session(
     """
     try:
         from core.runtime.db import list_runtime_contract_candidates
+        from core.services.chat_sessions import get_session_owner
+
+        workspace = _owner_workspace_for_session(session_id)
+        owner = get_session_owner(session_id)
+        if not (canonical_key and owner and workspace):
+            return False
         for other in list_runtime_contract_candidates(
-            candidate_type=candidate_type, target_file=target, limit=40,
+            candidate_type=candidate_type, target_file=target,
+            canonical_key=canonical_key, owner_workspace=workspace, limit=1,
         ):
-            if str(other.get("canonical_key") or "") != canonical_key:
+            if other.get("canonical_key") != canonical_key or other.get("owner_workspace") != workspace:
+                continue
+            if other.get("status") not in {"proposed", "approved"}:
                 continue
             other_session = str(other.get("session_id") or "")
-            if other_session and other_session != str(session_id or ""):
+            if other_session and other_session != session_id and get_session_owner(other_session) == owner:
                 return True
     except Exception:
         return False

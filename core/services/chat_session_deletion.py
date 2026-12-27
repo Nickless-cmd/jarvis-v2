@@ -44,6 +44,9 @@ def delete_chat_session(session_id: str) -> bool:
         row = (conn.execute('SELECT owner_user_id, discord_dm_binding, id FROM chat_sessions WHERE session_id=?', (normalized,)).fetchone()
                if 'discord_dm_binding' in columns else None)
         if not row or not row[1]:
+            from core.services.derived_data_erasure import erase_session_memory_links_locked
+
+            erase_session_memory_links_locked(conn, normalized)
             conn.execute('DELETE FROM chat_messages WHERE session_id = ?', (normalized,))
             conn.execute('DELETE FROM chat_sessions WHERE session_id = ?', (normalized,))
             slettet = True

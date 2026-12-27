@@ -45,8 +45,8 @@ def test_auto_apply_eligibility_by_label_alone(isolated_runtime, evidence):
     assert eligible is (evidence == "explicit")
 
 
-def test_inferred_line_is_promoted_when_the_same_line_appears_in_another_session(isolated_runtime):
-    """H2: «udledt» skrives først når samme konklusion (samme linje-hash) optræder i en ANDEN session. Der kontrolleres ikke at session 2 er uafhængig (kun at session_id er forskelligt)."""
+def test_inferred_line_needs_owner_evidence_across_sessions(isolated_runtime):
+    """Two unstamped sessions cannot establish a personal preference."""
     line = LINE + " [rep]"
     eorm._persist_memory_candidates(items=[_item("inferred", line)], session_id="s-A", run_id="r-A")
     first = [c for c in _cands("SYNTETISK-MARKØR-7") if "[rep]" in c["proposed_value"]]
@@ -54,8 +54,8 @@ def test_inferred_line_is_promoted_when_the_same_line_appears_in_another_session
     eorm._persist_memory_candidates(items=[_item("inferred", line)], session_id="s-B", run_id="r-B")
     second = [c for c in _cands("SYNTETISK-MARKØR-7") if "[rep]" in c["proposed_value"] and c["session_id"] == "s-B"][0]
     print("H2", second["source_kind"], second["evidence_class"], cw._candidate_eligible_for_auto_apply(second))
-    assert (second["source_kind"], second["evidence_class"]) == ("runtime-inference", "repeated_cross_session")
-    assert cw._candidate_eligible_for_auto_apply(second) is True
+    assert (second["source_kind"], second["evidence_class"]) == ("runtime-inference", "runtime_inference")
+    assert cw._candidate_eligible_for_auto_apply(second) is False
 
 
 @pytest.mark.parametrize("evidence", ["explicit", "confirmed", "inferred"])

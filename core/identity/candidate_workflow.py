@@ -525,6 +525,8 @@ def _memory_candidate_eligible_for_auto_apply(candidate: dict[str, object]) -> b
             continue
         if str(other.get("canonical_key") or "") != canonical_key:
             continue
+        if str(other.get("owner_workspace") or "") != str(candidate.get("owner_workspace") or ""):
+            continue
         return False
     return True
 

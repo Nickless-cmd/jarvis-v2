@@ -163,6 +163,21 @@ _DB helpers for concept_baseline_stats table._
 | function | `list_concept_baseline_stats` | `()` | — | [src](../../../core/runtime/db_concept_baseline.py#L110) |
 | function | `_row_to_dict` | `(row)` | — | [src](../../../core/runtime/db_concept_baseline.py#L120) |
 
+## `core/runtime/db_contract_candidates.py`
+_Persist and resolve runtime contract candidates within their owning workspace._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `upsert_runtime_contract_candidate` | `(*, candidate_id, candidate_type, target_file, status, source_kind, source_mode, actor, session_id, run_id, canonical_key, summary, reason, evidence_summary, support_summary, confidence, evidence_class, support_count, session_count, created_at, updated_at, status_reason=…, proposed_value=…, write_section=…, owner_workspace=…)` | Insert or merge a runtime contract candidate, keyed on | [src](../../../core/runtime/db_contract_candidates.py#L19) |
+| function | `list_runtime_contract_candidates` | `(*, candidate_type=…, target_file=…, status=…, owner_workspace=…, canonical_key=…, limit=…)` | Return runtime contract candidates newest-first, optionally filtered by | [src](../../../core/runtime/db_contract_candidates.py#L328) |
+| function | `runtime_contract_candidate_status_for_key` | `(*, candidate_type, target_file, canonical_key, owner_workspace=…)` | Returnér status for den nyeste kandidat med præcis denne nøgle, ellers None. | [src](../../../core/runtime/db_contract_candidates.py#L399) |
+| function | `get_runtime_contract_candidate` | `(candidate_id)` | Return the contract-candidate row dict for ``candidate_id``, or None if absent. | [src](../../../core/runtime/db_contract_candidates.py#L435) |
+| function | `runtime_contract_candidate_counts` | `()` | Return per-(candidate_type, status) row counts keyed as ``"{type}:{status}"``. | [src](../../../core/runtime/db_contract_candidates.py#L478) |
+| function | `update_runtime_contract_candidate_status` | `(candidate_id, *, status, updated_at, status_reason=…)` | Update status/status_reason/updated_at for one contract candidate. | [src](../../../core/runtime/db_contract_candidates.py#L499) |
+| function | `supersede_runtime_contract_candidates` | `(*, candidate_type, target_file, canonical_key, exclude_candidate_id, updated_at, status_reason)` | Mark all proposed/approved contract candidates matching | [src](../../../core/runtime/db_contract_candidates.py#L535) |
+| function | `_ensure_runtime_contract_candidate_table` | `(conn)` | — | [src](../../../core/runtime/db_contract_candidates.py#L582) |
+| function | `_runtime_contract_candidate_from_row` | `(row)` | — | [src](../../../core/runtime/db_contract_candidates.py#L651) |
+
 ## `core/runtime/db_core.py`
 _Core infrastructure for core.runtime.db modulet._
 
@@ -756,14 +771,4 @@ _Atomic routine booking and definition creation, on the existing routine tables.
 | class | `BookingConflict` | `` | The owner already used this booking identity for a different payload. | [src](../../../core/runtime/db_routine_booking.py#L100) |
 | function | `create_booked_routine` | `(*, owner_user_id, booking_key, booking_payload_hash, values, prepare_home)` | — | [src](../../../core/runtime/db_routine_booking.py#L104) |
 | function | `mark_booking_projected` | `(routine_id, *, owner_user_id, booking_key, booking_payload_hash)` | Clear only the acknowledged booking's repair marker, never another owner's. | [src](../../../core/runtime/db_routine_booking.py#L133) |
-
-## `core/runtime/db_routine_delivery.py`
-_Durable routine delivery and lease transitions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `create_delivery` | `(*, run_id, channel, payload=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L7) |
-| function | `claim_delivery_for_run` | `(run_id, *, holder)` | — | [src](../../../core/runtime/db_routine_delivery.py#L34) |
-| function | `claim_next_delivery` | `(*, holder)` | Claim the oldest due outbox item across all Routine runs. | [src](../../../core/runtime/db_routine_delivery.py#L77) |
-| function | `settle_delivery` | `(delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L102) |
 

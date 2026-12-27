@@ -910,6 +910,7 @@ def _extract_candidates_from_messages(
             if key in seen:
                 continue
             enriched = _enrich_candidate_evidence(candidate, session_id=session_id)
+            enriched["owner_workspace"] = _owner_workspace_for_session(session_id)
             if _candidate_already_applied(enriched):
                 continue
             seen.add(key)
@@ -1042,7 +1043,10 @@ def _candidate_already_applied(candidate: dict[str, str]) -> bool:
     for evigt, og nøglen blev genskabt 680 gange. Et opslag på nøglen er
     både billigere og korrekt.
     """
+    from core.identity.workspace_context import current_workspace_name
+
     status = runtime_contract_candidate_status_for_key(
+        owner_workspace=candidate.get("owner_workspace", current_workspace_name()),
         candidate_type=str(candidate["candidate_type"]),
         target_file=str(candidate["target_file"]),
         canonical_key=str(candidate["canonical_key"]),
@@ -1126,7 +1130,7 @@ def _candidate_history(candidate: dict[str, str], *, session_id: str) -> dict[st
     distinct_sessions: set[str] = set()
     total_occurrences = 0
     current_session_occurrences = 0
-    for message in _recent_user_message_history(limit_sessions=6, per_session_limit=10):
+    for message in _recent_user_message_history(session_id=session_id, limit_sessions=6, per_session_limit=10):
         if not _message_matches_candidate(
             canonical_key=str(candidate["canonical_key"]),
             message=message["content"],
@@ -1145,11 +1149,16 @@ def _candidate_history(candidate: dict[str, str], *, session_id: str) -> dict[st
     }
 
 
-def _recent_user_message_history(*, limit_sessions: int, per_session_limit: int) -> list[dict[str, str]]:
+def _recent_user_message_history(*, session_id: str, limit_sessions: int, per_session_limit: int) -> list[dict[str, str]]:
+    from core.services.chat_sessions import get_session_owner
+
+    owner = get_session_owner(session_id)
+    if not owner:
+        return []
     items: list[dict[str, str]] = []
     for summary in list_chat_sessions()[: max(limit_sessions, 1)]:
         session_id = str(summary.get("id") or "").strip()
-        if not session_id:
+        if not session_id or get_session_owner(session_id) != owner:
             continue
         session = get_chat_session(session_id)
         if session is None:

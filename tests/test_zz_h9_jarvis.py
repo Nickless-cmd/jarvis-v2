@@ -94,9 +94,19 @@ def test_h9_summary_prompt_block_has_no_origin(isolated_runtime, tmp_path):
             "INSERT INTO session_summaries (session_id, summary, created_at) VALUES (?,?,?)",
             (sid, f"Summary with {marker}", now),
         )
+        c.execute(
+            "INSERT INTO chat_messages(message_id,session_id,role,content,user_id,created_at) "
+            "VALUES (?,?,'user','test','h9-owner',?)", (uuid4().hex, sid, now),
+        )
         c.commit()
 
-    block = build_previous_session_summaries(limit=3) or ""
+    from core.identity.workspace_context import reset_context, set_context
+
+    token = set_context(workspace_name="h9", user_id="h9-owner")
+    try:
+        block = build_previous_session_summaries(limit=3) or ""
+    finally:
+        reset_context(token)
     print("H9 prompt-blok:", block[:200].replace("\n", " | "))
     assert marker in block, "session-summaryen skal injiceres i prompt-blokken"
     assert not any(

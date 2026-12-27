@@ -103,6 +103,13 @@ def _withdraw_runtime_candidates(conn, where_sql: str, params: dict | list) -> i
         f"updated_at=CURRENT_TIMESTAMP WHERE {where_sql}", params).rowcount or 0)
 
 
+def erase_session_memory_links_locked(conn, session_id: str) -> None:
+    """Remove summary text and withdraw candidates in the caller's delete transaction."""
+    if _has(conn, "session_summaries"):
+        conn.execute("DELETE FROM session_summaries WHERE session_id = ?", (session_id,))
+    _withdraw_runtime_candidates(conn, "session_id = ?", [session_id])
+
+
 # ── events: minimal historik ─────────────────────────────────────────────────
 
 def _minimal_payload(raw: str) -> str:

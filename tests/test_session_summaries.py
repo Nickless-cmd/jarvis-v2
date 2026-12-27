@@ -121,28 +121,28 @@ class TestSessionSummaryRecent:
     def test_returns_recent_entries(self, isolated_runtime) -> None:
         from core.runtime import db as db_mod
 
-        for i in range(5):
-            db_mod.session_summary_insert(
-                session_id=f"chat-{i}",
-                summary=f"Summary {i}",
+        from core.identity.workspace_context import reset_context, set_context
+
+        with db_mod.connect() as conn:
+            conn.executemany(
+                "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, created_at) "
+                "VALUES (?, ?, 'user', 'x', 'owner-uid', '2026-09-03T10:00:00')",
+                [(f"msg-{i}", f"chat-{i}") for i in range(5)],
             )
+        for i in range(5):
+            db_mod.session_summary_insert(session_id=f"chat-{i}", summary=f"Summary {i}")
 
-        results = db_mod.session_summary_recent(limit=3)
-        assert len(results) == 3
-        assert "summary" in results[0]
-        assert "session_id" in results[0]
+        t = set_context(workspace_name="bjorn", user_id="owner-uid")
+        try:
+            results = db_mod.session_summary_recent(limit=3)
+        finally:
+            reset_context(t)
+        assert [(r["session_id"], r["summary"]) for r in results] == [
+            (f"chat-{i}", f"Summary {i}") for i in (4, 3, 2)
+        ]
 
-    def test_ustemplede_sessioner_slipper_igennem_til_deres_egen_ejer(
-        self, isolated_runtime
-    ) -> None:
-        """De fem summaries ovenfor har INGEN raekker i `chat_messages`, og de
-        skal stadig komme igennem.
-
-        Det er den bevidste retning i filterets docstring: udelukkelsen rammer
-        kun sessioner der beviseligt tilhoerer en anden — ustemplede (25.212 af
-        74.411 raekker fra enbruger-aeraen) og egne slipper igennem. Et
-        fail-closed filter ville gøre en bruger blind for sin egen historik.
-        """
+    def test_ustemplede_sessioner_udelades(self, isolated_runtime) -> None:
+        """Et resumé uden ejerbevis må ikke komme med i en anden samtale."""
         from core.identity.workspace_context import reset_context, set_context
         from core.runtime import db as db_mod
 
@@ -152,7 +152,7 @@ class TestSessionSummaryRecent:
             sids = [r["session_id"] for r in db_mod.session_summary_recent(limit=10)]
         finally:
             reset_context(t)
-        assert "chat-ustemplet" in sids
+        assert "chat-ustemplet" not in sids
 
     def test_empty_when_no_summaries(self, isolated_runtime) -> None:
         from core.runtime import db as db_mod

@@ -62,7 +62,10 @@ def test_request_without_five_words_is_dropped():
 
 
 def test_inferred_escalates_when_the_same_conclusion_returns_in_another_session(monkeypatch):
-    rows = [{"canonical_key": "user-preference:llm:preference-abc", "session_id": "s-1"}]
+    monkeypatch.setattr("core.services.chat_sessions.get_session_owner", lambda sid: "owner-a")
+    monkeypatch.setattr(EOR, "_owner_workspace_for_session", lambda sid: "work-a")
+    rows = [{"canonical_key": "user-preference:llm:preference-abc", "session_id": "s-1",
+             "status": "proposed", "owner_workspace": "work-a"}]
     monkeypatch.setattr("core.runtime.db.list_runtime_contract_candidates",
                         lambda **kw: rows)
     assert EOR._seen_in_another_session(
@@ -77,6 +80,8 @@ def test_inferred_escalates_when_the_same_conclusion_returns_in_another_session(
 
 
 def test_lookup_failure_never_escalates(monkeypatch):
+    monkeypatch.setattr("core.services.chat_sessions.get_session_owner", lambda sid: "owner-a")
+    monkeypatch.setattr(EOR, "_owner_workspace_for_session", lambda sid: "work-a")
     def _boom(**_kw):
         raise RuntimeError("db nede")
     monkeypatch.setattr("core.runtime.db.list_runtime_contract_candidates", _boom)

@@ -209,6 +209,9 @@ def delete_session(session_id: str, owner: str, *, expected_generation: int | No
                 return False
         else:
             conn.execute("UPDATE discord_dm_attachment_journal SET state='deleting' WHERE session_id=? AND owner_user_id=?", (session_id, owner))
+            from core.services.derived_data_erasure import erase_session_memory_links_locked
+
+            erase_session_memory_links_locked(conn, session_id)
             conn.execute('DELETE FROM chat_messages WHERE session_id=?', (session_id,))
             conn.execute('DELETE FROM chat_sessions WHERE session_id=? AND owner_user_id=?', (session_id, owner))
         conn.commit()

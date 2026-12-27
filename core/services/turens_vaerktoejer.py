@@ -48,6 +48,13 @@ def _navn(d: dict[str, Any]) -> str:
     return str((d.get("function") or d).get("name") or "")
 
 
+def _session_extras(catalog: set[str]) -> set[str]:
+    """Keep the PTC entry promised by the prompt available even on an old pin."""
+    from core.tools.copilot_tool_pruning import flag_gated_pilot_names
+
+    return (set(flag_gated_pilot_names()) | {"run_code"}) & catalog
+
+
 # Hvilke saet af uleverbare garanterede er allerede meldt i denne proces. Uden
 # dedup ville hver agentisk runde (median 9 pr. tur) gentage samme advarsel.
 _MELDT: set[frozenset[str]] = set()
@@ -159,10 +166,7 @@ def vaerktoejer_for_session(
         laast = get_pinned(sid)
         if not laast:
             return None
-        from core.tools.copilot_tool_pruning import (
-            flag_gated_pilot_names,
-            required_native_tool_names,
-        )
+        from core.tools.copilot_tool_pruning import required_native_tool_names
         by_name, malformed_names, unregistered_names = index_catalog_definitions(
             alle, registered_names=registered_names,
         )
@@ -184,7 +188,7 @@ def vaerktoejer_for_session(
         valid_laast = [n for n in laast if n in leverbare]
         if not valid_laast:
             return None
-        ekstra = flag_gated_pilot_names() & set(by_name)
+        ekstra = _session_extras(set(by_name))
         saet = (set(_med_garanterede(valid_laast)) | ekstra) & leverbare
         _meld_uleverbare(list(by_name.values()), injected)
         ud = _filtrer(alle, saet, injected, by_name=by_name)
@@ -224,8 +228,8 @@ def vaerktoejer_for_turen(
         filter_returned_tools,
         has_active_routine_fence,
     )
+    from core.services.run_autonomy_context import is_autonomous
     from core.tools.copilot_tool_pruning import (
-        flag_gated_pilot_names,
         required_native_tool_names,
         select_tools_for_visible,
     )
@@ -293,9 +297,10 @@ def vaerktoejer_for_turen(
                 kandidater = [_navn(d) for d in eget]
         else:
             kandidater = list(valg.selected_names or [])
-        ekstra = tuple(sorted(flag_gated_pilot_names() & fra_katalog))
-        if routine_active:
-            # Never contaminate persisted shared session pins during a routine run.
+        ekstra = tuple(sorted(_session_extras(fra_katalog)))
+        # First-pass adapters use the default lane even during autonomous work.
+        # A temporary restriction must never prune or seed the shared session pin.
+        if routine_active or is_autonomous() or lane == "autonomous":
             existing_pin = [n for n in get_pinned(str(session_id)) if n in leverbare]
             navne = existing_pin if existing_pin else list(kandidater)
         else:

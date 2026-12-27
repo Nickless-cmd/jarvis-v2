@@ -104,7 +104,9 @@ def udvid_laasen(session_id: str, navne: list[str]) -> bool:
     """
     if not navne or not session_id:
         return False
-    if frosset():
+    from core.services.run_autonomy_context import is_autonomous
+
+    if frosset() or is_autonomous():
         return False
     try:
         from core.services.session_tool_pin import extend as _extend

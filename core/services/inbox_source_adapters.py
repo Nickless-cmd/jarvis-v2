@@ -22,6 +22,8 @@ LEGACY_CLOSURE = {
     'vaekning': 'core.services.agent_wake_inbox_adapter',
     'nexus': 'core.services.nexus_inbox_adapter',
     'digest': 'core.services.autonomous_run_digest',
+    'worktree_decision': 'core.services.inbox_legacy_evidence',
+    'scheduled': 'core.services.inbox_legacy_evidence',
 }
 
 

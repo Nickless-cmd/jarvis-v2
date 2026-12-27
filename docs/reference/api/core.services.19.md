@@ -215,6 +215,16 @@ _Shared importance and delivery policy for Jarvis' inbox surfaces._
 | function | `is_round_worthy` | `(value)` | — | [src](../../../core/services/inbox_importance.py#L16) |
 | function | `prompt_order` | `(item)` | Unseen always wins, then importance, then durable creation order. | [src](../../../core/services/inbox_importance.py#L20) |
 
+## `core/services/inbox_legacy_evidence.py`
+_Read-only evidence for historical assignment decisions, reminders and digests._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_worktree` | `(row, facts)` | — | [src](../../../core/services/inbox_legacy_evidence.py#L12) |
+| function | `_scheduled` | `(row, facts)` | — | [src](../../../core/services/inbox_legacy_evidence.py#L24) |
+| function | `_digest` | `(row, facts)` | — | [src](../../../core/services/inbox_legacy_evidence.py#L35) |
+| function | `assess_legacy_closure` | `(conn, row, identity)` | Match one exact source in the planner's existing SQLite read transaction. | [src](../../../core/services/inbox_legacy_evidence.py#L56) |
+
 ## `core/services/inbox_legacy_repair.py`
 _Idempotent repair of open inbox rows that predate owner-binding (binding_version=0)._
 
@@ -339,11 +349,11 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L28) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L33) |
-| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L38) |
-| function | `legacy_closure_assessor` | `(kildetype)` | — | [src](../../../core/services/inbox_source_adapters.py#L44) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L49) |
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L30) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L35) |
+| function | `closure_assessor` | `(kind)` | Optional read-only historical evidence hook; never grants run authority. | [src](../../../core/services/inbox_source_adapters.py#L40) |
+| function | `legacy_closure_assessor` | `(kildetype)` | — | [src](../../../core/services/inbox_source_adapters.py#L46) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L51) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
@@ -731,25 +741,4 @@ _Bounded inner voice daemon light — private heartbeat-driven inner voice._
 | function | `_extract_initiative_from_thought` | `(text)` | Extract a short initiative description from a thought. | [src](../../../core/services/inner_voice_daemon.py#L1275) |
 | function | `_blocked` | `(reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/inner_voice_daemon.py#L1301) |
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/inner_voice_daemon.py#L1318) |
-
-## `core/services/inner_voice_notifier.py`
-_Inner voice notifier — proactive notification when a thought has substance._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `start_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L41) |
-| function | `stop_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L59) |
-| function | `_subscriber_loop` | `(*, subscriber)` | — | [src](../../../core/services/inner_voice_notifier.py#L73) |
-| function | `_handle_event` | `(payload)` | — | [src](../../../core/services/inner_voice_notifier.py#L91) |
-| function | `_is_substantive` | `(*, summary, mode, initiative, initiative_detected)` | — | [src](../../../core/services/inner_voice_notifier.py#L182) |
-| function | `_format_message` | `(*, summary, initiative, mode)` | — | [src](../../../core/services/inner_voice_notifier.py#L198) |
-| function | `_notifier_enabled` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L206) |
-| function | `_min_summary_chars` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L215) |
-| function | `_cooldown_minutes` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L225) |
-| function | `_quiet_hours` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L235) |
-| function | `_in_quiet_hours` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L246) |
-| function | `_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L257) |
-| function | `_in_cooldown` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L262) |
-| function | `_record_sent` | `(now, *, record_id)` | — | [src](../../../core/services/inner_voice_notifier.py#L274) |
-| function | `get_inner_voice_notifier_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L289) |
 

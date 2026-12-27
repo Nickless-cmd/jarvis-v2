@@ -29,10 +29,14 @@ def test_nexus_delivery_and_view_still_require_fenced_message_and_gate():
 
 def test_digest_exact_run_and_expiry_still_need_owner_review_policy():
     conn = sqlite3.connect(":memory:")
-    result = assess_row(conn, _row("digest", "referat-run-1", "run-1"))
+    conn.execute("CREATE TABLE visible_runs (run_id,user_id,session_id,status)")
+    conn.execute("INSERT INTO visible_runs VALUES ('run-1','L','chat','completed')")
+    row = _row("digest", "referat-run-1", "run-1")
+    row["session_id"] = "chat"
+    result = assess_row(conn, row)
     assert result["disposition"] == "review"
     assert result["target_status"] is None
-    assert result["reason_code"] == "digest_treatment_policy_required"
+    assert result["reason_code"] == "digest_treatment_unverified"
     assert result["source_id"] == "run-1"
     assert result["evidence_refs"] == ["visible_runs:run-1"]
     assert assess_row(conn, _row("digest", "referat-run-2", "run-1"))[
@@ -46,6 +50,7 @@ def test_historical_k_l_inventory_does_not_reduce_criterion_8_from_reviews():
                  "session_id TEXT, kildetype TEXT, kilde_id TEXT, "
                  "oprettende_run_id TEXT, status TEXT, binding_version INTEGER, "
                  "binding_json TEXT, vist_at TEXT, leveret_at TEXT, expires_at TEXT)")
+    conn.execute("CREATE TABLE visible_runs (run_id,user_id,session_id,status)")
     rows = [(i, "K" if i <= 195 else "L", "nexus" if i <= 71 else "digest",
              f"nxm_{i}" if i <= 71 else f"referat-run-{i}",
              "" if i <= 71 else f"run-{i}") for i in range(1, 404)]

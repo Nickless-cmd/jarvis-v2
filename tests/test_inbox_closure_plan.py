@@ -62,13 +62,13 @@ def _assess(conn):
     return assess_row(conn, dict(conn.execute("SELECT * FROM inbox_items WHERE id=1").fetchone()))
 
 
-def test_exact_agent_result_requires_both_outbox_and_feed_ack():
+def test_exact_agent_result_with_both_acks_still_lacks_treatment():
     conn = _db()
     _result(conn)
     result = _assess(conn)
-    assert result["disposition"] == "eligible"
-    assert result["target_status"] == "done"
-    assert result["reason_code"] == "agent_result_delivery_acknowledged"
+    assert result["disposition"] == "review"
+    assert result["target_status"] is None
+    assert result["reason_code"] == "agent_result_treatment_unverified"
     assert result["delivery_proven"] is True and result["treatment_proven"] is False
     assert result["source_revision"] and len(result["evidence_refs"]) == 3
     assert conn.execute("SELECT status FROM inbox_items").fetchone()[0] == "aaben"
@@ -132,8 +132,8 @@ def test_full_inventory_keeps_unknown_and_legacy_rows_visible():
     snapshot = assess_all(conn)
     assert snapshot["total_open"] == 3
     assert {row["row_id"] for row in snapshot["rows"]} == {1, 2, 3}
-    assert snapshot["dispositions"] == {"eligible": 1, "review": 2}
-    assert all(row["target_status"] is None for row in snapshot["rows"][1:])
+    assert snapshot["dispositions"] == {"review": 3}
+    assert all(row["target_status"] is None for row in snapshot["rows"])
     assert snapshot["rows"][1]["reason_code"] == "digest_run_identity_unverified"
     assert snapshot["transition_authorized"] is False
     assert snapshot["criterion_8"]["status"] == "unavailable"
@@ -185,6 +185,9 @@ def test_criterion_8_breaches_at_exactly_400():
 
 def test_historical_shape_195_plus_208_plus_13_keeps_every_row():
     conn = _db()
+    conn.execute("CREATE TABLE agent_worktrees (assignment_id,worktree_id,owner_user_id,status,decision,decided_at)")
+    conn.execute("CREATE TABLE scheduled_tasks (task_id,owner_id,scheduled_for_user_id,session_id,"
+                 "occurrence_id,status,accepted_run_id,terminal_outcome,terminal_at)")
     groups = [("K", "vaekning", 193), ("K", "digest", 2),
               ("L", "vaekning", 2), ("L", "digest", 87),
               ("L", "nexus", 71), ("L", "worktree_decision", 20),

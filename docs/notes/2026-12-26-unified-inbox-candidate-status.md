@@ -1,10 +1,38 @@
 # Unified Inbox closure candidate: evidence and remaining work
 
-26 December 2026. This is a separate, inactive candidate. It has not been
-merged, deployed, or run against CT105's production database. No flag, live
-guard, stored owner, source record, or inbox status was changed.
+## Historical treatment review on 27 December 2026
 
-## Fresh read-only CT105 count
+This branch remains inactive. The owner requires evidence from the source
+that processing is complete. Keep every other row open and keep the raw
+K+L threshold at 400. Delivery, viewing, expiry, a reply link or an agent
+acknowledging receipt cannot establish completion on their own.
+
+At approximately 16:38 CET, a read-only CT105 SQLite snapshot supplied
+selected metadata to the local planner in memory. All 658 open rows needed
+review. The two previously identified owner groups accounted for 645 rows
+and other or unresolved owners for 13. At that snapshot 246 owner rows would
+need independent proof and safe closure to reach 399, before any new arrivals.
+This is a measurement, never a cleanup quota. The snapshot contains only
+selected columns. Its row hashes cannot be used to authorize a write.
+The separate Nexus check held both shared store locks while reading the
+SQLite IDs and JSON stores. Its results describe a separate observation.
+
+| Source | Open across all owners | Evidence and missing proof |
+|---|---:|---|
+| Nexus | 289 | 116 had matching reply links but still lacked proof for owner, home and completed obligations. The other 173 failed earlier checks. |
+| Wake | 221 | 115 had result acknowledgements without treatment proof. 47 lacked full acknowledgements, one had an unresolved trigger, 30 had an unknown legacy source and 28 lacked a historical policy. |
+| Digest | 97 | 52 had a completed run with matching owner and session but no receipt for the report. 43 had different stored owner IDs requiring verification. Two runs had not completed successfully. |
+| Worktree decision | 21 | Each exact assignment still had a retained worktree and no decision. Verify the decision, its revision and the historical occurrence before considering closure. |
+| Scheduled | 13 | All fired. None had a source owner, occurrence ID, accepted run or terminal outcome recorded. |
+| Other | 17 | Seven routine events, five restart notices, three run closures, one background attention item and one wakeup still need source rules. |
+
+The historical hooks read the same SQLite transaction as the planner. A
+missing schema returns `unavailable`. Missing or ambiguous source records
+stay under review. No database rows, flags or guard settings changed.
+The focused planner, inventory, source lifecycle, agent result and digest
+suites passed 100 tests locally. No production transition was attempted.
+
+## Earlier measurements on 26 December 2026
 
 At about 22:15 CET on 26 December, a direct SQLite `mode=ro` / `query_only`
 read found **604** open rows. The two owner groups identified in the earlier
@@ -38,7 +66,7 @@ Do not suppress registration merely to lower the count: that would hide new
 obligations. Historical rows require their own source-specific evidence and
 must not be cleaned by a generic sweep.
 
-The isolated fixtures currently prove **zero safe closures**: they make one
+The earlier isolated fixtures demonstrated **zero safe closures**: they made one
 positive *eligibility proposal* for a directly bound agent result, and the
 historical 403/416-row fixtures stay in `review`. There is no serialized
 closure transition, durable receipt or crash/concurrency proof yet. The
@@ -58,11 +86,11 @@ production count of eligible rows is unknown.
   Unknown source policies and unbound legacy rows remain review. It reports
   the original criterion-8 K+L count at threshold 400 separately from all
   open rows when both owner IDs are supplied.
-- The first positive source rule is for **direct agent results only**. It
+- The **direct agent result** check
   requires exact assignment/binding owner and session, terminal assignment,
   matching outbox and feed records, acknowledged outbox and feed timestamp.
-  Its acknowledgement proves delivery, not treatment or follow-up. The result
-  is a proposal for a future serialized transition, not a closure.
+  Its acknowledgement proves delivery, not treatment or follow-up. The planner
+  keeps the result in review until the source proves treatment and follow-up.
   Historical `agentwake-*` wake rows now have a read-only evidence rule: exact
   wait contract, assignment, outbox and feed records are inspected together.
   It reports incomplete result receipts, owner/home gaps and follow-up work,
@@ -71,7 +99,7 @@ production count of eligible rows is unknown.
   digest rows now have source-specific negative assessments. Nexus identifies
   the row's message ID but requires a fenced snapshot of its separate message
   and response-gate stores. Digest checks `referat-<run_id>` against the
-  row's stored producing-run ID but requires an owner-review retention decision.
+  row's stored producing-run ID and verifies the source owner and session.
   Neither assessment proposes closure from delivery, view or expiry. Other
   source classes remain review or retain until their own rules exist.
 - `scripts/inbox_rollback_reachability.py` checks canonical rows, including
@@ -99,11 +127,11 @@ timer elapsed. No measured number of production rows is claimed eligible.
 |---|---|---|---|
 | Historical `agentwake-*` (`vaekning`) | `agent_wait_contracts` identifies the exact fired contract and assignments; `agent_assignments`, `agent_result_outbox` and `agent_feed_refs` can prove scoped terminal results and both delivery acknowledgements. The read-only assessor fingerprints those facts. | The acknowledgements do not identify a treated wake run or prove its follow-up. Historical inbox rows have no M1 binding or session; a K/L owner alias also needs fresh two-way proof. A later source-specific join must connect the exact wake occurrence to an admitted run, terminal outcome and represented follow-up before any positive proposal. | `review`, including when every result has both acknowledgements. |
 | Historical `nexus` | `nexus_messages` is a separate private JSON store. Its `delivery_status`, `read_status`, `model_activation_status`, `processing_status`, `response_refs` and `inbox_turn_outcome` represent different facts. `nexus_response_gate` also keeps work and reply lifecycles separately. The read-only assessor records the row's `nxm_` ID and reports the missing cross-store fence. | A shown or delivered inbox row does not prove message treatment. Even `processing_status=processed` must be checked against the exact message ID, reply/explicit treatment evidence, applicable response-gate obligation, owner and home. The SQLite-only offline planner has no atomic snapshot of the JSON store or its gate; it cannot infer these facts from the row or from a shared thread. Closed-side-task archival already has its own source path and must not be repeated by a cleanup. | `review` for unbound rows; no positive Nexus rule yet. |
-| Historical `digest` | `autonomous_run_digest` registers `referat-<run_id>` with the originating run/session and a seven-day expiry. The read-only assessor checks that identifier against the row's stored producing-run ID; it does not confirm the run record. The UI presents it as orientation, not a blocking request. | The source has no separate treatment or acknowledgement ledger. `vist_at`, `leveret_at`, a terminal run and `expires_at` prove presentation, delivery, run outcome and age respectively; none alone says whether the owner still needs the report. A positive retention/closure policy and exact owner/home rule require an owner decision. | `review` for unbound rows; expiry never authorizes cleanup. |
+| Historical `digest` | `autonomous_run_digest` registers `referat-<run_id>` with the originating run/session and a seven-day expiry. The read-only assessor checks that identifier against the row's stored producing-run ID; it also reads the matching run, owner, session and status. The UI presents it as orientation, not a blocking request. | The source has no separate treatment or acknowledgement ledger. `vist_at`, `leveret_at`, a terminal run and `expires_at` prove presentation, delivery, run outcome and age respectively; none alone says whether the owner still needs the report. The owner requires explicit source treatment evidence for the report itself. | `review` for unbound rows; expiry never authorizes cleanup. |
 
 These are source-specific evidence requirements, not inferred permissions to
-close rows. The next implementation step is a read-only, synchronized source
-snapshot for Nexus and a durable treatment/follow-up link for wakes; any
+close rows. The next implementation step is a durable treatment and follow-up
+link for Nexus and wakes; any
 positive transition still needs the serialized receipt and tests listed below.
 
 ## Required before any integration or activation

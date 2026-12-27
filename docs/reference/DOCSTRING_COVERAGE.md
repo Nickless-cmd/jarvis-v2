@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12945/23245 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12946/23249 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 12945/23245 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1126 | 1949 | 57% |
-| `core.services` | 8845 | 15964 | 55% |
+| `core.services` | 8846 | 15968 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -867,8 +867,8 @@ Generated from source. 12945/23245 functions/methods documented (55%). The list 
 - `core/services/agent_observation_compressor.py` :: `get_agent_observation` (L179)
 - `core/services/agent_observation_compressor.py` :: `list_agent_observations` (L137)
 - `core/services/agent_prompt_layers.py` :: `ensure_prompt_tables` (L37)
-- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L442)
-- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L426)
+- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L443)
+- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L427)
 - `core/services/agent_retention.py` :: `sweep_artifacts` (L137)
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
@@ -1582,10 +1582,10 @@ Generated from source. 12945/23245 functions/methods documented (55%). The list 
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
-- `core/services/inbox_source_adapters.py` :: `adapter` (L28)
-- `core/services/inbox_source_adapters.py` :: `legacy_closure_assessor` (L44)
-- `core/services/inbox_source_adapters.py` :: `resolver` (L33)
-- `core/services/inbox_source_adapters.py` :: `source_event` (L49)
+- `core/services/inbox_source_adapters.py` :: `adapter` (L30)
+- `core/services/inbox_source_adapters.py` :: `legacy_closure_assessor` (L46)
+- `core/services/inbox_source_adapters.py` :: `resolver` (L35)
+- `core/services/inbox_source_adapters.py` :: `source_event` (L51)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)
 - `core/services/inbox_vist.py` :: `ryd_til_test` (L106)

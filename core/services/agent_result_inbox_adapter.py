@@ -417,9 +417,10 @@ def assess_closure(
         result.update(disposition="review", reason_code="terminal_failure_followup_unverified",
                       remaining_work="Verify any follow-up is fulfilled or durably represented")
         return result
-    result.update(disposition="eligible", target_status="done",
-                  reason_code="agent_result_delivery_acknowledged",
-                  remaining_work="Serialized source recheck and durable inbox closure receipt")
+    result.update(disposition="review", target_status=None,
+                  reason_code="agent_result_treatment_unverified",
+                  obligations=["source_treatment", "follow_up"],
+                  remaining_work="Verify source treatment and resolution of follow-up for this result")
     return result
 
 

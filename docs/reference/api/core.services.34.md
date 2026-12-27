@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/side_task_inbox_adapter.py`
+_Authenticated side-task origin and current execution authority for the inbox._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `capture_origin` | `(owner, supplied_session)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L7) |
+| function | `authorization_evidence` | `(record, auth)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L19) |
+| function | `occurrence` | `(record)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L37) |
+| function | `authority_for` | `(record, occurrence_id, *, require_occurrence=…)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L42) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L65) |
+| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L71) |
+| function | `submit` | `(source_id)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L83) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/side_task_inbox_adapter.py#L97) |
+| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Execute a bounded done/drop decision under side_tasks lock reusing resolve lifecycle. | [src](../../../core/services/side_task_inbox_adapter.py#L148) |
+
 ## `core/services/side_task_lifecycle.py`
 _Pure lifecycle rules for durable side tasks._
 
@@ -619,19 +634,4 @@ _Degenerations-guard — fang model-repetitions-løkker i streaming-laget._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `check_degeneration` | `(text)` | → (er_degenereret, menneskelæsbar_grund). Self-safe → (False, '') ved enhver fejl. | [src](../../../core/services/stream_degeneration.py#L29) |
-
-## `core/services/stream_failure_kind.py`
-_Struktureret failure-taksonomi for streaming/followup (spec §11.1 B11, I5)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `FailureKind` | `` | Kanoniske failure-kind-strenge (str-const set fremfor Enum så de | [src](../../../core/services/stream_failure_kind.py#L37) |
-| function | `_scan_http_status` | `(text)` | — | [src](../../../core/services/stream_failure_kind.py#L121) |
-| function | `_contains` | `(text, needles)` | — | [src](../../../core/services/stream_failure_kind.py#L131) |
-| function | `classify_failure` | `(*, http_status=…, error_text=…, kind_hint=…)` | Klassificér en streaming/followup-fejl → (failure_kind, retryable). | [src](../../../core/services/stream_failure_kind.py#L135) |
-| function | `is_retryable_kind` | `(failure_kind)` | Er ``failure_kind`` retryable på SAMME provider? (provider_stall = False.) | [src](../../../core/services/stream_failure_kind.py#L225) |
-| function | `compute_backoff_with_jitter` | `(attempt, *, base=…, cap=…, retry_after=…)` | Eksponentiel backoff MED jitter (spec §11.2, OpenAI-SDK-mønster). | [src](../../../core/services/stream_failure_kind.py#L242) |
-| class | `MalformedStreamPayload` | `` | Streamen sluttede malformet (trunkeret final-JSON / ingen terminal/``done``) | [src](../../../core/services/stream_failure_kind.py#L291) |
-| function | `safe_decode_line` | `(raw_line)` | Decode én rå stream-linje UDEN nogensinde at rejse. | [src](../../../core/services/stream_failure_kind.py#L298) |
-| function | `try_parse_json_line` | `(data)` | Parse én JSON ``data:``-streng → ``(payload, ok)``, ALDRIG rejsende. | [src](../../../core/services/stream_failure_kind.py#L319) |
 

@@ -10,6 +10,7 @@ import type { PersistedBlock } from '../lib/persistedBlocks'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { nextUserRow } from '../lib/messageNav'
+import { CompanionReply } from '../companion/Conversation'
 import { MessageBubble } from './MessageBubble'
 import { InlineToolGroup, type TankeRaekke } from './InlineToolGroup'
 import { formatTid } from '../lib/arbejdslinje'
@@ -193,7 +194,7 @@ type Row = (
    * serialiserede transcript (målt 111k tegn).
    */
   | { kind: 'compact-marker'; key: string; content: string }
-  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean; sekunder?: number | null }
+  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
   | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
@@ -374,7 +375,7 @@ function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
         (sekunder > 0 ? `Tænkte i ${formatTid(sekunder)}` : 'Arbejdede')
       const label = vaerktoejer.length && sekunder > 0 ? `${fortalt} · ${formatTid(sekunder)}` : fortalt
       ud.push({ kind: 'turn-header', key: `turn-${row.turnId}`, turnId: row.turnId,
-        label, live: row.turnId === 'stream', open: aaben(row.turnId) })
+        label, steps: vaerktoejer.length, live: row.turnId === 'stream', open: aaben(row.turnId) })
     }
     if (aaben(row.turnId)) ud.push(row)
   }
@@ -1099,7 +1100,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         && gammel.text === row.text && gammel.seconds === row.seconds
         && gammel.live === row.live) stabil = gammel
       if (row.kind === 'turn-header' && gammel.kind === 'turn-header'
-        && gammel.label === row.label && gammel.open === row.open
+        && gammel.label === row.label && gammel.open === row.open && gammel.steps === row.steps
         && gammel.live === row.live) stabil = gammel
     }
     naesteLive.set(row.key, stabil)
@@ -1282,7 +1283,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       renderItem={({ item }) => {
         if (item.kind === 'turn-header') {
           return <TurnHeader
-            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder}
+            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
           />
@@ -1348,7 +1349,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const beskedId = String(item.message.id)
         const serverId = item.turnId && beskedId.startsWith(`${item.turnId}-b`) ? item.turnId : beskedId
         const egen = reaktioner.enabled && item.message.role === 'assistant' && !item.hideActions
-        return (
+        const bubble = (
           <MessageBubble
             message={item.message}
             ack={item.ack}
@@ -1381,6 +1382,9 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             hideActions={item.hideActions}
           />
         )
+        return item.message.role === 'assistant' && !item.hideActions && !item.work && !item.ack
+          ? <CompanionReply id={serverId}>{bubble}</CompanionReply>
+          : bubble
       }}
       // INVERTERET: paddingTop lander visuelt NEDERST — det er dér tastaturet
       // og komponisten æder plads.

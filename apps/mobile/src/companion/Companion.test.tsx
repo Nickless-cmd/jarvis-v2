@@ -1,4 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { Text } from 'react-native'
+import { CompanionReply, ConversationContext } from './Conversation'
 import { Composer } from '../components/Composer'
 import { CompanionFrame, useCompanion } from './Companion'
 import { latestWeather } from './weather'
@@ -60,7 +62,15 @@ it('uses only recent paired weather results from the assistant and parses local 
 const send = jest.fn(),
   action = jest.fn(),
   mode = jest.fn()
-function Host() {
+function Host({
+  messages = [],
+  busy = false,
+  code = false,
+}: {
+  messages?: ChatMessage[]
+  busy?: boolean
+  code?: boolean
+}) {
   const state = useCompanion(null, true)
   return (
     <>
@@ -68,13 +78,19 @@ function Host() {
         nav={{ active: true, push: jest.fn(), work: jest.fn(), more: jest.fn() }}
         state={state}
         name="Anne"
-        code={false}
-        busy={false}
+        code={code}
+        busy={busy}
         bottom={100}
-        messages={[]}
+        messages={messages}
         posts={Array.from({ length: 329 }, (_, i) => ({
-          id: String(i), slags: 'update', titel: 'Udgivelse', tekst: '', session_id: null,
-          oprettet: '2026-12-27T18:00:00Z', foraeldet: i === 327, kan_afgoere: i === 328,
+          id: String(i),
+          slags: 'update',
+          titel: 'Udgivelse',
+          tekst: '',
+          session_id: null,
+          oprettet: '2026-12-27T18:00:00Z',
+          foraeldet: i === 327,
+          kan_afgoere: i === 328,
         }))}
         error={false}
         action={action}
@@ -107,6 +123,7 @@ it('keeps the mounted input and draft through first key, back and resume without
   expect(v.getByTestId('greeting-hero')).toBeTruthy()
   await fireEvent.changeText(input, 'hej')
   expect(v.queryByTestId('greeting-hero')).toBeNull()
+  await waitFor(() => expect(v.queryByTestId('home-setup', { includeHiddenElements: true })).toBeNull())
   expect(v.getByPlaceholderText('Skriv til Jarvis')).toBe(input)
   await fireEvent.press(v.getByLabelText(/Til start/))
   expect(v.getByTestId('greeting-hero')).toBeTruthy()
@@ -120,8 +137,75 @@ it('keeps the mounted input and draft through first key, back and resume without
 it('opens the actual profile sheet and closes it without changing conversation', async () => {
   const v = await render(<Host />)
   await fireEvent.press(v.getByTestId('topbar-mere'))
-  await fireEvent.press(v.getByText('Sammenlign start'))
+  await fireEvent.press(v.getByRole('button', { name: /Sammenlign start.*Vælg/ }))
   expect(v.getByText('Hvordan skal jeg åbne?')).toBeTruthy()
   await fireEvent.press(v.getByLabelText('Luk'))
   expect(v.getByTestId('greeting-hero')).toBeTruthy()
+})
+
+it('åbner første opstart fra startsiden og viser hjælp efter et nej', async () => {
+  const request = jest.requireMock('../lib/permissionRequests').bedOmTilladelse
+  request.mockResolvedValueOnce(false)
+  const v = await render(<Host />)
+  await fireEvent.press(v.getByTestId('home-setup'))
+  expect(v.getByText('Fortsæt til Jarvis')).toBeTruthy()
+  await fireEvent.press(v.getByText('Kamera'))
+  expect(request).not.toHaveBeenCalled()
+  await fireEvent.press(v.getByText('Anmod om adgang'))
+  expect(v.getByText('Det er helt okay')).toBeTruthy()
+  await fireEvent.press(v.getByText('Hjælp mig med at ændre det'))
+  expect(v.getByText('Vi tager det sammen')).toBeTruthy()
+  await fireEvent.press(v.getByText('Alle adgange'))
+  expect(v.getByText('Afvist · få hjælp')).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('bevarer flere indstillinger bag en særskilt indgang', async () => {
+  const v = await render(<Host />)
+  await fireEvent.press(v.getByTestId('topbar-mere'))
+  expect(v.queryByText('Arbejdsområde')).toBeNull()
+  await fireEvent.press(v.getByText('Samtaler og indstillinger'))
+  await fireEvent.press(v.getByText('Samtaler'))
+  expect(action).toHaveBeenCalledWith('menu')
+})
+
+it.each([false, true])('viser kun forslag i en tom, inaktiv samtale, code=%s', async (code) => {
+  const v = await render(<Host code={code} />)
+  await fireEvent.press(v.getByText('Fortsæt samtalen'))
+  expect(v.getByText(code ? 'Gennemgå ændringer' : 'Dagens nyheder')).toBeTruthy()
+  await v.rerender(<Host code={code} busy />)
+  expect(v.queryByTestId('start-suggestions')).toBeNull()
+  await v.rerender(<Host code={code} messages={[event()]} />)
+  expect(v.queryByTestId('start-suggestions')).toBeNull()
+})
+
+it('keeps forecast, answer and shortcuts in one ordered cell and scopes them to the right turn', async () => {
+  const choose = jest.fn()
+  const chat = jest.fn()
+  const ctx = { choose, chat, weather: latestWeather([event()], now), weatherId: 'a', answerId: 'a' }
+  const cell = (id: string, busy = false, code = false) => (
+    <ConversationContext.Provider value={{ ...ctx, busy, code }}>
+      <CompanionReply id={id}>
+        <Text>Tag handsker med</Text>
+      </CompanionReply>
+    </ConversationContext.Provider>
+  )
+  const v = await render(cell('a'))
+  const row = v.getByTestId('companion-reply')
+  expect(row.children).toHaveLength(3)
+  expect(row.children[1]).toBe(v.getByText('Tag handsker med'))
+  expect(v.getByText('Kl. 13')).toBeTruthy()
+  expect(choose).not.toHaveBeenCalled()
+  await fireEvent.press(v.getByText('Vælg by'))
+  expect(choose).toHaveBeenCalledWith('weather')
+  await v.rerender(cell('a', true))
+  expect(v.queryByText('Vælg by')).toBeNull()
+  expect(v.getByTestId('answer-weather')).toBeTruthy()
+  await v.rerender(cell('previous'))
+  expect(v.queryByTestId('companion-reply')).toBeNull()
+  expect(v.getByText('Tag handsker med')).toBeTruthy()
+  await v.rerender(cell('a', false, true))
+  expect(v.queryByTestId('answer-weather')).toBeNull()
+  await fireEvent.press(v.getByText('Til Chat'))
+  expect(chat).toHaveBeenCalledTimes(1)
 })

@@ -25,9 +25,13 @@ export function Sheet({
   children,
   back = close,
   ownScroll = false,
+  eyebrow = 'Jarvis',
+  shortcut,
 }: {
   title: string
   /** Samtalepanelet har selv søgning, rulleliste og en fast knaprække. */
+  shortcut?: { label: string; press: () => void }
+  eyebrow?: string
   ownScroll?: boolean
   close: () => void
   children: ReactNode
@@ -72,26 +76,57 @@ export function Sheet({
         <Pressable
           onPress={close}
           accessible={false}
-          style={[StyleSheet.absoluteFill, { backgroundColor: '#010607a8' }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: '#0009' }]}
         />
         <Animated.View
-          style={[ui.sheet, ownScroll && { height: '94%', paddingHorizontal: 0 }, { transform: [{ translateY: y }], paddingBottom: Math.max(22, bottom) }]}
+          style={[
+            ui.sheet,
+            ownScroll && { height: '94%', paddingHorizontal: 0 },
+            {
+              opacity: y.interpolate({ inputRange: [0, 55], outputRange: [1, 0] }),
+              transform: [{ translateY: y }],
+              paddingBottom: ownScroll ? Math.max(22, bottom) : bottom + 22,
+            },
+          ]}
         >
           <View style={ui.grip} />
-          {ownScroll ? children : <>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: mint, fontSize: 13, fontWeight: '600' }}>Jarvis</Text>
-            <Pressable accessibilityLabel="Luk" accessibilityRole="button" onPress={close} style={ui.close}>
-              <X size={21} color="#f2f6f5" />
-            </Pressable>
-          </View>
-          <Text accessibilityRole="header" style={ui.h2}>
-            {title}
-          </Text>
-          <ScrollView ref={ref} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {children}
-          </ScrollView>
-          </>}
+          {ownScroll ? (
+            children
+          ) : (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: mint, fontSize: 13, fontWeight: '600' }}>{eyebrow}</Text>
+                  {shortcut && (
+                    <>
+                      <Text style={{ color: mint }}>·</Text>
+                      <Pressable
+                        style={{ flexShrink: 1, paddingVertical: 10 }}
+                        onPress={shortcut.press}
+                        accessibilityRole="button"
+                      >
+                        <Text style={{ color: '#a7dccc', fontSize: 13 }}>{shortcut.label}</Text>
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+                <Pressable
+                  accessibilityLabel="Luk"
+                  accessibilityRole="button"
+                  onPress={close}
+                  style={ui.close}
+                >
+                  <X size={21} color="#f2f6f5" />
+                </Pressable>
+              </View>
+              <Text accessibilityRole="header" style={ui.h2}>
+                {title}
+              </Text>
+              <ScrollView ref={ref} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {children}
+              </ScrollView>
+            </>
+          )}
         </Animated.View>
       </View>
     </Modal>
@@ -132,24 +167,24 @@ const kinds = {
     MapPin,
     'Placering',
     'Vejret der, hvor du er',
-    'En omtrentlig placering er nok. Du kan altid skrive byen selv.',
+    'Jeg kan hente vejret for dit område, når du spørger. En omtrentlig placering er nok. Du kan altid skrive byen selv.',
   ],
   push: [
     Bell,
     'Notifikationer',
     'Besked når en opgave er klar',
-    'Du kan også selv åbne appen og se aktiviteten.',
+    'Jeg kan give dig besked, når en opgave er færdig. Du kan også bare åbne appen og se efter.',
   ],
   kamera: [
     Camera,
     'Kamera',
-    'Vis mig noget',
+    'Vis mig, hvad du ser',
     'Du kan vise mig en fejl eller en ting, du har et spørgsmål til. Du kan også vælge et billede.',
   ],
   mikrofon: [
     Mic,
     'Mikrofon',
-    'Tal med mig',
+    'Tal i stedet for at skrive',
     'Brug stemmen til at diktere en besked. Du kan altid skrive i stedet.',
   ],
 } as const
@@ -169,20 +204,28 @@ export function Access({
 }) {
   const [selected, select] = useState<Tilladelse | undefined>(initial)
   const [granted, set] = useState<Tilladelse[]>([])
-  const [denied, deny] = useState(false)
+  const [refused, remember] = useState<Tilladelse[]>([])
+  const [view, change] = useState<'detail' | 'guide' | 'denied' | 'success'>('detail')
+  const denied = selected && refused.includes(selected)
+  const revision = useRef(0)
   const [busy, wait] = useState(false)
   const [problem, fail] = useState(false)
   const gate = useRef(false)
   useEffect(() => {
     let live = true
-    const refresh = () =>
+    const refresh = () => {
+      if (gate.current) return
+      const version = ++revision.current
       void alleredeGivneTilladelser()
         .then((v) => {
-          if (live) set(v)
+          if (!live || revision.current !== version) return
+          set(v)
+          remember((old) => old.filter((k) => !v.includes(k)))
         })
         .catch(() => {
-          if (live) fail(true)
+          if (live && revision.current === version) fail(true)
         })
+    }
     refresh()
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') refresh()
@@ -193,90 +236,154 @@ export function Access({
     }
   }, [])
   const reset = () => {
+    if (gate.current) return
     select(undefined)
-    deny(false)
+    change('detail')
     fail(false)
   }
   const ask = async () => {
     if (!selected || gate.current) return
     gate.current = true
+    revision.current++
     wait(true)
+    fail(false)
     try {
       const ok = await bedOmTilladelse(selected)
-      deny(!ok)
+      remember((old) => (ok ? old.filter((k) => k !== selected) : [...new Set([...old, selected])]))
+      change(ok ? 'success' : 'denied')
       if (ok && selected === 'push') onPush?.()
       if (ok) set((prev) => [...new Set([...prev, selected])])
+    } catch {
+      fail(true)
     } finally {
       gate.current = false
       wait(false)
     }
   }
   const ok = selected && granted.includes(selected)
+  const guide = view === 'guide' && !ok
+  const refusedNow = view === 'denied' && !ok
+  const title = !selected
+    ? first
+      ? 'Hvad må jeg hjælpe med?'
+      : 'Dine adgange'
+    : guide
+      ? 'Vi tager det sammen'
+      : refusedNow
+        ? 'Det er helt okay'
+        : ok && view === 'success'
+          ? kinds[selected][1] + ' er tilladt'
+          : kinds[selected][1]
+  const settings = () => void Linking.openSettings().catch(() => fail(true))
   return (
     <Sheet
-      title={selected ? kinds[selected][1] : first ? 'Hvad må jeg hjælpe med?' : 'Dine adgange'}
+      title={title}
       close={close}
-      back={selected ? reset : close}
+      eyebrow={first ? 'Første opstart' : 'Jarvis'}
+      back={guide ? () => change('detail') : selected ? reset : close}
     >
-      {selected ? (
-        <View>
-          <Text style={ui.body}>
-            {kinds[selected][2]}. {kinds[selected][3]}
-          </Text>
-          {ok ? (
-            <>
-              <Text style={ui.body}>Tilladt på telefonen.</Text>
-              {use && selected !== 'push' && <Choice title="Brug funktionen" action={() => use(selected)} />}
-            </>
-          ) : (
-            <Choice
-              disabled={busy}
-              title={denied ? 'Prøv at spørge igen' : 'Anmod om adgang'}
-              action={() => void ask()}
-            />
-          )}
-          {denied && (
-            <Text style={ui.body}>
-              Det er helt okay at sige nej. Viser Android ikke spørgsmålet igen, kan du åbne Appinfo og vælge{' '}
-              {selected === 'push' ? 'Notifikationer' : 'Tilladelser → ' + kinds[selected][1]}. Vend tilbage
-              hertil bagefter.
-            </Text>
-          )}
-          <Choice
-            secondary
-            title="Åbn Android-indstillinger"
-            action={() => void Linking.openSettings().catch(() => fail(true))}
-          />
-          <Choice secondary title="Alle adgange" action={reset} />
-        </View>
-      ) : (
+      {!selected ? (
         <>
           <Text style={ui.body}>
             {first
               ? 'Vælg det, du vil prøve. Du kan springe alt over og spørge mig senere.'
               : 'Tryk for at se hvorfor, få hjælp eller ændre dit valg.'}
           </Text>
-          {(Object.keys(kinds) as Tilladelse[]).map((k) => (
+          {(Object.keys(kinds) as Tilladelse[]).map((k, i) => (
             <ActionRow
               key={k}
+              divider={i > 0}
               icon={kinds[k][0]}
               title={kinds[k][1]}
-              detail={granted.includes(k) ? 'Tilladt på telefonen' : kinds[k][2]}
-              action={() => select(k)}
+              detail={
+                granted.includes(k)
+                  ? 'Tilladt · ændr valg'
+                  : refused.includes(k)
+                    ? 'Afvist · få hjælp'
+                    : kinds[k][2]
+              }
+              action={() => {
+                change('detail')
+                select(k)
+              }}
             />
           ))}
+          <Choice title={first ? 'Fortsæt til Jarvis' : 'Færdig'} action={close} />
+          {first && (
+            <Pressable accessibilityRole="button" onPress={close}>
+              <Text style={ui.link}>Spørg mig først, når jeg får brug for det</Text>
+            </Pressable>
+          )}
+          <Text style={ui.note}>Du kan altid ændre dine valg i telefonens indstillinger.</Text>
+        </>
+      ) : (
+        <>
+          {guide ? (
+            <>
+              <Text style={ui.body}>
+                Hvis telefonen ikke spørger igen, kan du typisk gøre sådan på Android.
+              </Text>
+              {[
+                'Hold fingeren på Jarvis-ikonet.',
+                'Tryk på ⓘ Appinfo.',
+                'Vælg ' +
+                  (selected === 'push' ? 'Notifikationer' : 'Tilladelser → ' + kinds[selected][1]) +
+                  ' og tillad adgang.',
+                'Gå tilbage til Jarvis.',
+              ].map((step, i) => (
+                <Text key={i} style={ui.body}>
+                  {i + 1}. {step}
+                </Text>
+              ))}
+              <Choice title="Åbn Android-indstillinger" action={settings} />
+            </>
+          ) : refusedNow ? (
+            <>
+              <Text style={ui.body}>
+                Du kan altid få hjælp senere ved at trykke på Adgange under skrivefeltet.
+              </Text>
+              <Choice title="Fortsæt uden" action={close} />
+              <Choice secondary title="Hjælp mig med at ændre det" action={() => change('guide')} />
+            </>
+          ) : (
+            <>
+              <Text style={ui.body}>{kinds[selected][3]}</Text>
+              {ok ? (
+                <>
+                  {use && selected !== 'push' && (
+                    <Choice title="Prøv funktionen" action={() => use(selected)} />
+                  )}
+                  <Choice secondary title="Ændr adgang på telefonen" action={settings} />
+                </>
+              ) : (
+                <>
+                  {denied && (
+                    <>
+                      <Text style={ui.note}>Du sagde nej tidligere. Det er helt i orden.</Text>
+                      <Choice title="Vis mig hvordan" action={() => change('guide')} />
+                    </>
+                  )}
+                  <Choice
+                    disabled={busy}
+                    secondary={!!denied}
+                    title={denied ? 'Prøv at spørge igen' : 'Anmod om adgang'}
+                    action={() => void ask()}
+                  />
+                  {!denied && <Choice secondary title="Fortsæt uden" action={close} />}
+                </>
+              )}
+            </>
+          )}
+          <Pressable disabled={busy} accessibilityRole="button" onPress={reset}>
+            <Text style={ui.link}>Alle adgange</Text>
+          </Pressable>
         </>
       )}
       {problem && (
         <Text accessibilityRole="alert" style={ui.body}>
-          Kunne ikke åbne telefonens indstillinger.
+          Tjek adgangen i telefonens indstillinger.
         </Text>
       )}
-      <Choice
-        secondary
-        title={first ? 'Spring over' : selected ? 'Fortsæt uden ændringer' : 'Færdig'}
-        action={close}
-      />
     </Sheet>
   )
 }
@@ -288,15 +395,15 @@ export const ui = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 22,
     maxHeight: '94%',
-    paddingTop: 10,
+    paddingTop: 11,
   },
   grip: {
     alignSelf: 'center',
     height: 4,
     width: 40,
     borderRadius: 4,
-    backgroundColor: '#53615f',
-    marginBottom: 8,
+    backgroundColor: '#566361',
+    marginBottom: 16,
   },
   close: {
     borderRadius: 20,
@@ -313,13 +420,23 @@ export const ui = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.6,
     color: '#f2f6f5',
-    marginTop: 8,
-    marginBottom: 12,
+    lineHeight: 29,
+    marginVertical: 10,
   },
-  body: { fontSize: 15, lineHeight: 23, color: '#b9c9c6', marginVertical: 8 },
+  body: { fontSize: 15, lineHeight: 23, color: '#bfccca', marginVertical: 10 },
+  note: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#b0c1be',
+    backgroundColor: '#ffffff08',
+    padding: 13,
+    borderRadius: 14,
+    marginVertical: 14,
+  },
+  link: { fontSize: 14, lineHeight: 21, color: '#a8beb9', paddingVertical: 12, textAlign: 'center' },
   button: {
-    backgroundColor: '#81e7c7',
-    borderRadius: 24,
+    backgroundColor: mint,
+    borderRadius: 17,
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,

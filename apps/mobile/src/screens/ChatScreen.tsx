@@ -964,6 +964,7 @@ export function ChatScreen({
         />
         </View>
         <CompanionFrame nav={companion} context={kontekst} state={shell} name={displayName} code={kodeTilstand}
+          pending={changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
           bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
           subject={synligApproval ? 'Afventer din godkendelse' : pendingPauseAsk ? 'Jarvis venter på dit svar' :
             canRetry ? 'Svar afbrudt · åbn for at prøve igen' : sessions.sessions?.find(s => s.id === sessions.activeId)?.title}
@@ -986,7 +987,7 @@ export function ChatScreen({
             kamera:()=>setCameraOpen(true), lokation:()=>void handleKontekst('lokation'),
             mikrofon:()=>{voice.exit();void dictation.start()}, push:()=>companion?.push(),
           })[key]()}>
-        <Animated.View style={{ flex: 1, opacity: sessionFade }}>
+        <Animated.View style={{ flex: 1, opacity: sessionFade, marginTop: companion ? 34 : 0, overflow: 'hidden' }}>
           {!companion && showGreeting ? (
             <GreetingHero userName={displayName} presence={presence} />
           ) : (
@@ -997,7 +998,7 @@ export function ChatScreen({
               presentation={art}
               runId={stream.state.activeRunId}
               outputTokens={stream.state.usage.output}
-              topInset={companion ? 44 : topInset}
+              topInset={companion ? 10 : topInset}
               messages={sessions.messages}
               blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(annoteredeBlokke) ?? [])}
               // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):

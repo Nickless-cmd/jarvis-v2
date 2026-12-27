@@ -10,7 +10,7 @@ import { formatTid } from '../lib/arbejdslinje'
 
 /** Turens arbejdsdør. Svaret ligger udenfor og bliver altid synligt. */
 export const TurnHeader = memo(function TurnHeader({
-  label, live, open, onToggle, tokens: tokenCount, sekunder,
+  label, live, open, onToggle, tokens: tokenCount, sekunder, steps,
 }: {
   label: string
   live: boolean
@@ -19,6 +19,7 @@ export const TurnHeader = memo(function TurnHeader({
   tokens?: number
   /** Turens samlede tid (desk: «Arbejdet 12s ›»). Udeladt/0 = intet ur. */
   sekunder?: number | null
+  steps?: number
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -55,35 +56,36 @@ export const TurnHeader = memo(function TurnHeader({
     <Pressable
       testID="turn-header"
       accessibilityRole="button"
-      accessibilityLabel={`${tekst}, ${open ? 'skjul' : 'vis'} arbejdet`}
+      accessibilityLabel={`${tekst}${!live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
-      style={styles.row}
+      style={[styles.row, !live && styles.info]}
     >
       {/* Under arbejdet står det animerede logo foran teksten (desk: «◖◗ Arbejder»), og der er INTET at folde ud endnu —
           derfor ingen pil i den fase. Pilen hører til den færdige tur og til runder der kan foldes ud. */}
       {live ? <AnimeretPuls size={15} farve={tokens.color.accent} testID="hoved-puls" /> : null}
+      {live ? null : (
+        <Animated.View style={{ opacity: caretLight }}>
+          {open
+            ? <ChevronDown size={16} color={tokens.color.fg1} strokeWidth={1.8} />
+            : <ChevronRight size={16} color={tokens.color.fg1} strokeWidth={1.8} />}
+        </Animated.View>
+      )}
       <View style={styles.tekst}>
         {live
           ? <GlidendeTekst text={tekst} aktiv style={styles.label} numberOfLines={1} />
-          : <Text style={styles.label} numberOfLines={1}>{tekst}</Text>}
+          : <Text style={[styles.label, styles.summary]} numberOfLines={1}>{tekst}</Text>}
       </View>
       {sekunder != null && sekunder > 0 ? (
         <Text testID="turn-header-tid" style={styles.sekunder}>{formatTid(sekunder)}</Text>
       ) : null}
+      {!live && !!steps && <Text style={styles.sekunder} testID="turn-steps">· {steps} trin</Text>}
       {tokenCount != null && tokenCount > 0 ? (
         <View style={styles.meta}>
           <RullendeTokens tokens={tokenCount} farve={tokens.color.fg3} tegnFarve={tokens.color.fg3} />
           <Text style={styles.metaText}>tokens</Text>
         </View>
       ) : null}
-      {live ? null : (
-        <Animated.View style={{ opacity: caretLight }}>
-          {open
-            ? <ChevronDown size={18} color={tokens.color.fg3} strokeWidth={1.8} />
-            : <ChevronRight size={18} color={tokens.color.fg3} strokeWidth={1.8} />}
-        </Animated.View>
-      )}
     </Pressable>
     </Animated.View>
   )
@@ -92,15 +94,20 @@ export const TurnHeader = memo(function TurnHeader({
 const makestyles = (tokens: Theme) => StyleSheet.create({
   row: {
     marginHorizontal: tokens.spacing.lg,
-    // Ingen streg under hovedet (desk 15/11-2026: hovedet er en LABEL over indholdet, ikke en blok med en streg).
     paddingVertical: 9,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+  info: {
+    marginVertical: 6, padding: 16, paddingVertical: 16, borderRadius: 17,
+    backgroundColor: tokens.scheme === 'dark' ? '#192222' : tokens.color.bg1,
+    borderWidth: 1, borderColor: tokens.scheme === 'dark' ? '#ffffff12' : tokens.color.line,
+  },
+  summary: { color: tokens.color.fg1, fontSize: 16, lineHeight: 24 },
   tekst: { flexShrink: 1, minWidth: 0 },
   label: { color: tokens.color.fg3, fontSize: 14, fontWeight: '400' },
-  sekunder: { color: tokens.color.fg3, fontSize: 12 },
+  sekunder: { color: tokens.color.fg2, fontSize: 14 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { color: tokens.color.fg3, fontSize: 13 },
 })

@@ -12,7 +12,7 @@ import {
   type Valg,
 } from '../lib/forslag'
 import type { ApiConfig } from '../lib/types'
-import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { haptik } from '../lib/haptics'
 import { ArrowUp, ChevronDown, FileText, Mic, Plus, ShieldCheck, Square } from 'lucide-react-native'
 import { PulsIkon } from './PulsIkon'
@@ -111,6 +111,7 @@ export function Composer({
   onStopDictation?: () => void
   onCancelDictation?: () => void
 }) {
+  const { height: viewportHeight } = useWindowDimensions()
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const tanke = thinkingMode ? TANKE_KORT[thinkingMode] : undefined
@@ -443,11 +444,11 @@ export function Composer({
               setForslag(INTET_FORSLAG)
               inputRef.current?.focus()
             }}
-            style={styles.forslag}
+            style={companion ? companionStyles.chip : styles.forslag}
           >
-            <Text numberOfLines={1} style={styles.forslagTekst}>
+            <Text numberOfLines={1} style={companion ? companionStyles.chipText : styles.forslagTekst}>
               {forslag.tekst}
-              <Text style={styles.forslagHint}>{'  mellemrum'}</Text>
+              {!companion && <Text style={styles.forslagHint}>{'  mellemrum'}</Text>}
             </Text>
           </Pressable>
         ) : null}
@@ -553,7 +554,7 @@ export function Composer({
         </View>
         </>}
       </View>
-      {companion && <View style={companionStyles.footer}>
+      {companion && viewportHeight > 540 && <View style={companionStyles.footer}>
         <View style={[companionStyles.dot,!companion.online && {backgroundColor:'#90a29f'}]}/>
         <Text style={{fontSize:12,color:'#90a29f'}}>Jarvis · {companion.status}  ·</Text>
         <Pressable hitSlop={7} accessibilityRole="button" onPress={companion.access} style={{paddingHorizontal:5}}>
@@ -759,6 +760,8 @@ function ModelPille({ navn, tanke, onPress }: { navn: string; tanke?: string; on
 }
 
 const companionStyles=StyleSheet.create({
+ chip:{alignSelf:'flex-start',backgroundColor:'#152a28',borderColor:'#2a4842',borderWidth:1,borderRadius:20,paddingVertical:8,paddingHorizontal:14,marginBottom:6},
+ chipText:{color:'#b2e8d9',fontSize:14,lineHeight:21},
  outer:{paddingHorizontal:14,paddingTop:10,paddingBottom:11,backgroundColor:'#0b1011'},
  card:{backgroundColor:'#1b2122',borderColor:'#343c3d',borderWidth:1,borderRadius:29,padding:7},
  row:{flexDirection:'row',alignItems:'flex-end',gap:5},

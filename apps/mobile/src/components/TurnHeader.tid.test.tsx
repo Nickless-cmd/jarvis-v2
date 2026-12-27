@@ -39,6 +39,7 @@ it('den afsluttede tur står som «Arbejdet» med HELE turens tid — ikke runde
   })
   expect(s.getByTestId('turn-header')).toBeTruthy()
   expect(s.getByText('Arbejdet')).toBeTruthy()
+  expect(s.getByTestId('turn-steps')).toHaveTextContent('· 1 trin')
   expect(s.getByTestId('turn-header-tid')).toHaveTextContent('13s')
 })
 

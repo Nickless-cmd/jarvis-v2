@@ -2,6 +2,7 @@ import { parseBlocks } from '../lib/persistedBlocks'
 import type { ChatMessage } from '../lib/types'
 
 export type Forecast = {
+  messageId?: string
   city: string
   at: number
   now: number
@@ -48,6 +49,7 @@ export function latestWeather(messages: ChatMessage[], now: number): Forecast | 
           .slice(0, 4)
         return {
           at,
+          messageId: String(m.id),
           city: d.city.split(',')[0].trim(),
           now: d.temp_c,
           feels: valid(d.feels_like_c) ? d.feels_like_c : undefined,

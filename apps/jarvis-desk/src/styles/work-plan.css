@@ -1,0 +1,27 @@
+.work-plan { color: var(--fg-2); overflow-wrap: anywhere; min-width: 0; }
+.work-plan small { font-size: 11px; color: var(--fg-3); }
+.work-plan strong { margin: 8px 0 4px; font-size: 13px; color: var(--fg-1); }
+.work-plan p { margin: 6px 0; font-size: 12px; }
+.work-plan select { width: 100%; color: var(--fg-2); background: var(--bg-2); border: 1px solid var(--line); padding: 5px; font: inherit; }
+.work-progress { margin: 8px 0; display: flex; gap: 4px; }
+.work-progress i { flex: 1; background: var(--fg-3); height: 2px; opacity: .25; }
+.work-progress [data-state="completed"] { background: var(--accent); opacity: 1; }
+.work-progress [data-state="in_progress"] { background: var(--accent); opacity: .65; }
+.work-plan button.work-row, .work-lines button, .composer-line-ref {
+  display: flex; align-items: center; gap: 7px; background: transparent; color: inherit;
+  font: inherit; font-size: 13px; border: 0; padding: 4px 2px; min-height: 30px;
+  cursor: pointer; border-radius: var(--radius-sm); text-align: left; width: 100%;
+}
+.work-row small { margin-left: auto; white-space: nowrap; }
+.work-row svg, .composer-line-ref svg { flex: none; }
+.work-row[data-state="completed"] svg { color: var(--success-fg, var(--accent)); }
+.work-plan .work-row[data-state="in_progress"] { color: var(--accent-text); }
+.work-plan button.work-row:hover, .work-lines button:hover, .composer-line-ref:hover,
+.work-lines button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.work-plan :focus-visible, .composer-line-ref:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.work-lines { overflow: auto; max-height: 36vh; margin-block: 8px; }
+.work-lines button { align-items: baseline; font-size: 12px; }
+.work-lines span { min-width: 4ch; text-align: end; color: var(--fg-3); }
+.work-lines code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.work-plan button:disabled { color: var(--fg-3); cursor: default; }
+.composer-line-ref { width: fit-content; max-width: 100%; color: var(--accent-text); padding-inline: 8px; overflow-wrap: anywhere; }

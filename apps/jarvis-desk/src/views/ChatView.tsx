@@ -1,3 +1,4 @@
+import { usePlanDraft } from '../hooks/usePlanDraft'
 import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
@@ -866,9 +867,12 @@ export function ChatView({
   const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
 
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'chat')
+  const planDraft = usePlanDraft(preferenceScope, sessionId, 'chat')
   const composer = (
     <>
       <Composer
+        planDraft={planDraft}
         /* `streaming` er kun MIT EGET svar. Et væknings-/baggrunds-run kører ad
            `followState`/`bgActive` og satte derfor aldrig stop-knappen — Bjørn
            12/11-2026: «jeg har aldrig mulighed for at afbryde en wakeup stream».
@@ -1041,11 +1045,16 @@ export function ChatView({
     () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
     [historicalEvidence, localEvidence, followedEvidence],
   )
-  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'chat')
   const envNode = cfgSkinne && envOpen ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
       config={cfgSkinne}
+      planSource={planDraft.key && sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt ? {
+        session: sessionId, messages: sessions.messages, draft: planDraft,
+        live: stream.status === 'working' && stream.activeRunId
+          ? { id: stream.activeRunId, blocks: stream.blocks }
+          : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
+      } : undefined}
       evidence={environmentEvidence}
       onOpenSource={(source) => {
         const tool = environmentEvidence.tools.find(item => item.id === source.toolUseId)

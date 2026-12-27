@@ -1,3 +1,4 @@
+import { WorkPlan, type PlanSource } from './WorkPlan'
 import { useEnvironmentFolds } from './useEnvironmentFolds'
 import { EnvironmentSources } from './EnvironmentSources'
 import { EnvironmentTasks } from './EnvironmentTasks'
@@ -275,7 +276,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  evidence, onOpenSource, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
+  planSource, evidence, onOpenSource, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -286,6 +287,7 @@ export function EnvironmentPanel({
   refreshKey?: number
   working: boolean
   totalTokens?: number
+  planSource?: PlanSource
   evidence?: EnvironmentEvidence
   onOpenSideopgaver?: () => void
   /** Kortets start-handlinger (worktree/baggrund/løs her) — flyttet med
@@ -1210,6 +1212,8 @@ export function EnvironmentPanel({
         </div>
       </section>
 
+      {planSource && <WorkPlan key={planSource.draft.key} source={planSource}
+        expanded={read('plan')} toggle={() => toggle('plan')} />}
       {order.map(key => sections[key] && <Fragment key={key}>
         <div className="miljoe-skel" />
         {sections[key]}

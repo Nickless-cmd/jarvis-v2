@@ -1,3 +1,4 @@
+import { usePlanDraft } from '../hooks/usePlanDraft'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
@@ -980,8 +981,11 @@ export function CodeView({
     </>
   )
 
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'code')
+  const planDraft = usePlanDraft(preferenceScope, sessionId, JSON.stringify([kind, effRoot]))
   const composer = (
     <Composer
+      planDraft={planDraft}
       // 4/12-2026 (Bjørn): «sluk lige for contekts ringen i composer. den er
       // daekket af den i environtment panelet». Ringen findes allerede i
       // miljø-feltet, saa den samme maaling stod to steder i samme flade.
@@ -1247,7 +1251,6 @@ export function CodeView({
   const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
-  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'code')
   const envNode = config && miljoeVises ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
@@ -1267,6 +1270,12 @@ export function CodeView({
       onManualCompact={() => void triggerManualCompact('')}
       sessionId={sessionId}
       hasHistory={visibleMessages.length > 0}
+      planSource={planDraft.key && sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt ? {
+        session: sessionId, messages: sessions.messages, draft: planDraft,
+        live: stream.status === 'working' && stream.activeRunId
+          ? { id: stream.activeRunId, blocks: stream.blocks }
+          : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
+      } : undefined}
       evidence={environmentEvidence}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}

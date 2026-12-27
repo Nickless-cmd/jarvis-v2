@@ -1,7 +1,7 @@
 import { usePersistedState } from '../../hooks/usePersistedState'
 
 const defaults = {
-  context: false, files: false, sources: false, agents: false, tasks: true,
+  plan: true, context: false, files: false, sources: false, agents: false, tasks: true,
   outputs: true, jobs: true, routines: false,
 }
 

@@ -6,6 +6,7 @@ import { recordedExcerpt, type FileExcerpt } from './workPlan'
 
 type Proof = ReturnType<typeof collectAnswerProof>
 type Item =
+  | { kind: 'journal'; service: string; call: string; text: string }
   | { kind: 'test'; log: Proof['tests'][number] }
   | { kind: 'change'; change: Proof['changes'][number] }
   | { kind: 'read'; file: FileExcerpt; call: string }
@@ -18,6 +19,27 @@ export interface RecordedSource {
   run?: string
   at: string
   item: Item
+}
+
+// Only the returned excerpt is evidence. Never re-run a command or fetch
+// the current machine's journal when inspecting an earlier message.
+function journal(b: Extract<ChatMessage['content'][number], { type: 'tool_use' }>): Item | undefined {
+  if (!b.id || b.status !== 'done' || b.resultAfkortet || typeof b.result !== 'string'
+    || !b.result || b.result.length > 65536) return
+  const command = b.input?.command
+  const direct = (b.name === 'bash' || b.name === 'operator_bash') && typeof command === 'string'
+    && /^(?:\/usr\/bin\/|\/bin\/)?journalctl(?:\s|$)/.test(command.trim())
+    && !/[;&|<>$`\n\r]/.test(command)
+  if (!direct && b.name !== 'tail_log') return
+  let data: Record<string, unknown>
+  try { data = JSON.parse(b.result) } catch { return }
+  if (!data || data.status !== 'ok' || data.error || data.timed_out || data.stderr) return
+  if (direct && data.exit_code !== 0) return
+  const service = direct ? 'journalctl' : data.service
+  if (typeof service !== 'string' || !service.trim() || (!direct && service !== b.input?.service)) return
+  const text = direct ? data.text : data.log
+  if (typeof text !== 'string' || !text.trim() || ['[no output]', '-- No entries --'].includes(text.trim())) return
+  return { kind: 'journal', service, call: b.id, text }
 }
 
 function attachmentPath(url: string | undefined, base: string) {
@@ -54,6 +76,10 @@ export function recordedSources(m: ChatMessage, base: string): RecordedSource[] 
       } }, key)
     }
     if (m.role !== 'assistant') continue
+    if (b.type === 'tool_use' && m.run_id) {
+      const log = journal(b)
+      if (log) add(log, index)
+    }
     if (b.type === 'tool_use' && b.name === 'read_file' && b.id && m.run_id) {
       const file = recordedExcerpt(b)
       if (file) add({ kind: 'read', file, call: b.id }, index)

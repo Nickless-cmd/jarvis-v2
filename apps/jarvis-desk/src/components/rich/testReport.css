@@ -1,0 +1,11 @@
+.captured-report { min-width: 0; }
+.captured-report > button {
+  display: flex; width: 100%; gap: 8px; align-items: center; padding: 6px;
+  color: var(--fg-1); font: inherit; text-align: left; background: var(--bg-2);
+  margin: 4px 0; cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.captured-report > button > span:first-child { color: var(--fg-3); }
+.captured-report > button > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.captured-report > button:is(:hover, :focus-visible, [aria-pressed=true]) { border-color: var(--accent); }
+.captured-report mark { background: color-mix(in srgb, var(--warn-fg) 20%, transparent); color: var(--fg-1); }
+@media (pointer: coarse) { .captured-report > button { min-height: 44px; } }

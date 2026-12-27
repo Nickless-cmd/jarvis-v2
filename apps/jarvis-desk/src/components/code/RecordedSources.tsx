@@ -1,5 +1,7 @@
-import { useContext, useState } from 'react'
-import { ChevronRight, Code2, FileDiff, FileText, ListChecks, MessageSquare, Paperclip } from 'lucide-react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { ChevronRight, Code2, FileDiff, FileText, ListChecks, MessageSquare, Paperclip, ScrollText } from 'lucide-react'
+import { TestReport } from '../rich/TestReport'
+import type { SourceRequest } from '../../contexts/SourceLibrary'
 import { ArtifactNavigation } from '../../contexts/ArtifactNavigation'
 import type { PlanDraft } from '../../hooks/usePlanDraft'
 import type { InspectorTarget } from '../../lib/inspectorTargets'
@@ -19,8 +21,9 @@ export function SourceOrigin({ message, at, run }: { message?: string; at?: stri
     title={title} aria-label={title}><MessageSquare size={12} />{label}</button> : <small>{label}</small>
 }
 
-function description(item: RecordedSource['item']) {
+export function sourceDescription(item: RecordedSource['item']) {
   switch (item.kind) {
+    case 'journal': return { Icon: ScrollText, label: 'Journal · ' + item.service }
     case 'read': return { Icon: FileText, label: item.file.path.split('/').pop() + ' · L' + item.file.first + '–' + (item.file.first + item.file.lines.length - 1) }
     case 'change': return { Icon: FileDiff, label: 'Diff · ' + item.change.path.split('/').pop() }
     case 'test': return { Icon: ListChecks, label: 'Testlog · exit ' + item.log.exit }
@@ -33,7 +36,8 @@ type Actions = { draft?: PlanDraft; open?: (target: InspectorTarget) => void }
 
 function Detail({ row: { item, message, run }, draft, open }: Actions & { row: RecordedSource }) {
   switch (item.kind) {
-    case 'test': return <><small>Kald {item.log.id}</small><pre>{item.log.text}</pre></>
+    case 'journal': return <><small>Uddrag · kald {item.call}</small><pre>{item.text}</pre></>
+    case 'test': return <TestReport log={item.log} />
     case 'change': return <><small>Kald {item.change.id}</small>
       <DiffView filename={item.change.path} oldText={item.change.oldText} newText={item.change.newText} /></>
     case 'read': return draft?.key && run
@@ -50,17 +54,30 @@ function Detail({ row: { item, message, run }, draft, open }: Actions & { row: R
 
 // Mount expensive previews only on demand. A new run never retargets the
 // existing selection merely because it has the same path or call ID.
-export function RecordedSources({ records, draft, open }: Actions & { records: RecordedSource[] }) {
+export function RecordedSources({ records, draft, open, request }: Actions & {
+  records: RecordedSource[]; request?: SourceRequest
+}) {
   const [limit, setLimit] = useState(6)
   const [selected, select] = useState('')
+  const target = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!request) return
+    select(request.key)
+    const frame = requestAnimationFrame(() => {
+      target.current?.focus({ preventScroll: true })
+      target.current?.scrollIntoView?.({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [request])
   const index = records.findIndex(r => r.key === selected)
   const end = Math.max(limit, index + 1)
   return <div className="work-plan source-records">
     {records.slice(0, end).map(row => {
-      const { Icon, label } = description(row.item)
+      const { Icon, label } = sourceDescription(row.item)
       const expanded = row.key === selected
       return <div className="source-record" key={row.key}>
         <button className="work-row" type="button" aria-expanded={expanded} title={label}
+          ref={row.key === request?.key ? target : undefined}
           onClick={() => select(expanded ? '' : row.key)}>
           <Icon size={14} /><span>{label}</span><ChevronRight size={13} />
         </button>

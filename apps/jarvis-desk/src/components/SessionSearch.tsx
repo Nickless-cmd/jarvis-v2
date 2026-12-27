@@ -75,7 +75,7 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
           <button type="button" aria-label="Luk søgning" onClick={onClose}><X size={15}/></button>
         </div>}
         <input ref={inputRef} className="search-input" type="text" aria-label={pages[page]}
-          placeholder={page === 'tasks' ? 'Søg i sideopgaver…' : page === 'library' ? 'Søg i filer og artefakter…'
+          placeholder={page === 'tasks' ? 'Søg i sideopgaver…' : page === 'library' ? 'Søg i kilder, journaler, rapporter og filer…'
             : onNavigate ? 'Søg i samtaler, eller gå til…' : 'Søg i samtaler…'}
           value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
@@ -88,7 +88,7 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
           }}
         />
         {page !== 'sessions' ? config && indexes && (
-          <SearchIndexes key={page} page={page} config={config} query={query} actions={indexes} />
+          <SearchIndexes key={page} page={page} config={config} query={query} actions={{ ...indexes, close: onClose }} />
         ) : <div className="search-results">
           {handlinger.length > 0 && <>
             <div className="search-gruppe">Gå til</div>

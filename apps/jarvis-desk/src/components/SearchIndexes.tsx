@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
+import { LibrarySources } from './LibrarySources'
 import { ArrowLeft, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
 import type { ApiConfig } from '../lib/api'
 import { hentArtefakter, laesKodeMappe, type Artefakt } from '../lib/artefakter'
 import { getAlleSideTasks, type SideTask } from '../lib/sideTasksApi'
 
 export interface IndexActions {
+  close?: () => void
   artifact: (target: { root: string; path: string }) => void
   gallery: () => void
   session: (id: string) => void
@@ -81,11 +83,12 @@ export function SearchIndexes({ page, config, query, actions }: {
     <div className="search-results" hidden={!!task}>
       {page === 'library' && <>
         <button type="button" className="index-link" onClick={actions.gallery}><Images size={15}/> Billeder</button>
+        {actions.close && <LibrarySources query={query} close={actions.close} />}
         <div className="search-gruppe">Artefakter i {folder.root}</div>
       </>}
       {error ? <div role="alert" className="search-empty">Listen kunne ikke hentes.</div>
         : !rows ? <div role="status" className="search-empty">Henter…</div>
-          : !rows.length && <div className="search-empty">Ingen match.</div>}
+          : !rows.length && <div className="search-empty">{page === 'library' ? 'Ingen match blandt artefakter.' : 'Ingen match.'}</div>}
       {taskHits?.map(t => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
         previous.current = e.currentTarget
         setSelected(t.side_task_id)

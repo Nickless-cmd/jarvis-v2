@@ -3,6 +3,7 @@ import { useEnvironmentFolds } from './useEnvironmentFolds'
 import { EnvironmentSources } from './EnvironmentSources'
 import { RecordedSources } from './RecordedSources'
 import type { RecordedSource } from '../../lib/recordedSources'
+import type { SourceRequest } from '../../contexts/SourceLibrary'
 import type { InspectorTarget } from '../../lib/inspectorTargets'
 import { EnvironmentTasks } from './EnvironmentTasks'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -279,7 +280,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  planSource, evidence, onOpenSource, onOpenRecord, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
+  planSource, evidence, sourceRequest, onOpenSource, onOpenRecord, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -292,6 +293,7 @@ export function EnvironmentPanel({
   totalTokens?: number
   planSource?: PlanSource
   evidence?: EnvironmentEvidence & { records?: RecordedSource[] }
+  sourceRequest?: SourceRequest
   onOpenRecord?: (target: InspectorTarget) => void
   onOpenSideopgaver?: () => void
   /** Kortets start-handlinger (worktree/baggrund/løs her) — flyttet med
@@ -380,7 +382,8 @@ export function EnvironmentPanel({
   /** Hvilken baggrundsrække der har et stop i gang — knappen lukkes mens
    *  kaldet kører, så et dobbeltklik ikke sender to stop. */
   const [busyId, setBusyId] = useState('')
-  const outputsOpen = read('outputs')
+  const [dismissed, dismiss] = useState<SourceRequest>()
+  const outputsOpen = read('outputs') || (!!sourceRequest && sourceRequest !== dismissed)
   /** Background tasks foldet sammen som standard? Samme form som de fire
    * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
    * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
@@ -865,7 +868,10 @@ export function EnvironmentPanel({
           type="button"
           className="miljoe-sec-toggle"
           aria-expanded={outputsOpen}
-          onClick={() => toggle('outputs')}
+          onClick={() => {
+            dismiss(sourceRequest)
+            if (read('outputs') === outputsOpen) toggle('outputs')
+          }}
         >
           <span className="miljoe-navn">Kilder</span>
           {outputsOpen
@@ -898,8 +904,10 @@ export function EnvironmentPanel({
           )
         )}
 
-        {outputsOpen && records.length > 0 && <RecordedSources records={records} draft={planSource?.draft} open={onOpenRecord} />}
-        {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource} />}
+        {outputsOpen && records.length > 0 && <RecordedSources records={records} draft={planSource?.draft} open={onOpenRecord}
+          request={sourceRequest?.kind === 'record' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
+        {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource}
+          request={sourceRequest?.kind === 'web' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
       </section>
     ),
     routines: (rutiner.length > 0) && (

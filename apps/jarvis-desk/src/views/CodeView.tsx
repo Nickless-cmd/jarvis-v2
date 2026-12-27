@@ -78,6 +78,7 @@ import type { SideOpgaveHandlinger } from '../components/chat/SideOpgaveKort'
 import { startSideOpgave, worktreeTilOpgave } from '../lib/sideOpgaveStart'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { useConversationEvidence } from '../hooks/useConversationEvidence'
+import { useSourceDestination } from '../contexts/SourceLibrary'
 import { varighedFraTider } from '../lib/turTid'
 import { svarPacingGate } from '../lib/svarPacing'
 
@@ -1131,6 +1132,11 @@ export function CodeView({
     !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
     stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
   )
+  const sourceRequest = useSourceDestination(sessionId, environmentEvidence, () => {
+    setFuldRude('')
+    envColumn.show()
+    setEnvManual(true)
+  })
   const envNode = config && envMounted && !ingenSynligSession && !ikkeDeltSession ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
@@ -1157,6 +1163,7 @@ export function CodeView({
           : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
       } : undefined}
       evidence={environmentEvidence}
+      sourceRequest={sourceRequest}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}
       onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}

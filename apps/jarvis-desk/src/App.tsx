@@ -1,5 +1,6 @@
 import { useDeskHistory } from './hooks/useDeskHistory'
 import { ArtifactNavigation } from './contexts/ArtifactNavigation'
+import { SourceLibraryProvider } from './contexts/SourceLibrary'
 import { erKodeSamtale } from './lib/sessionGroups'
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
@@ -371,6 +372,7 @@ function Shell({
                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />
     }>
       <main className="main">
+        <SourceLibraryProvider>
         <ShortcutsHost setSurface={setSurface} onSearch={() => openSearch('sessions')} />
         <PresenceHost />
 
@@ -519,6 +521,7 @@ function Shell({
             onAabenSession={(id) => { if (id) select(id); setSurface('chat') }}
           />
         )}
+        </SourceLibraryProvider>
       </main>
     </WebSidebarFrame>
   )

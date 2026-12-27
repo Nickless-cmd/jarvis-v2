@@ -1,7 +1,7 @@
 import type { ContentBlock } from './sseProtocol'
 import { diffFraResultat } from './diffStat'
 
-type RunLog = { id: string; exit: number; text: string }
+export type RunLog = { id: string; exit: number; text: string }
 type Change = { id: string; path: string; oldText: string; newText: string }
 
 // Only a direct runner in a recorded call. Never interpret assistant prose,

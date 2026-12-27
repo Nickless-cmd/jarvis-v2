@@ -3,6 +3,7 @@ import { FileDiff, ListChecks } from 'lucide-react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { collectAnswerProof } from '../../lib/answerProof'
 import { DiffView } from './DiffView'
+import { TestReport } from './TestReport'
 import './answerEvidence.css'
 
 export function AnswerEvidence({ blocks, fresh }: { blocks: ContentBlock[]; fresh: boolean }) {
@@ -27,9 +28,8 @@ export function AnswerEvidence({ blocks, fresh }: { blocks: ContentBlock[]; fres
       aria-controls={showing ? id : undefined} onClick={() => setDetail(d => d === 'diff' ? null : 'diff')}>
       <FileDiff size={14} /> Gennemgå diff</button>}
     {showing && <div id={id} className="answer-proof" tabIndex={0}>
-      {detail === 'test' ? tests.map(t => <div key={t.id}>
-        <strong>Testlog · {t.id} · exit {t.exit}</strong><pre>{t.text}</pre>
-      </div>) : changes.map(c => <DiffView key={c.id} filename={c.path} oldText={c.oldText} newText={c.newText} />)}
+      {detail === 'test' ? tests.map(t => <TestReport key={t.id} log={t} />)
+        : changes.map(c => <DiffView key={c.id} filename={c.path} oldText={c.oldText} newText={c.newText} />)}
     </div>}
   </section>
 }

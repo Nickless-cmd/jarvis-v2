@@ -2,6 +2,7 @@ import { useMessageDestination } from '../hooks/useMessageDestination'
 import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
 import { useConversationEvidence } from '../hooks/useConversationEvidence'
+import { useSourceDestination } from '../contexts/SourceLibrary'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
@@ -988,6 +989,10 @@ export function ChatView({
     !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
     stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
   )
+  const sourceRequest = useSourceDestination(sessionId, environmentEvidence, () => {
+    setFuldRude('')
+    setEnvOpen(true)
+  })
   const envNode = cfgSkinne && envMounted ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
@@ -999,6 +1004,7 @@ export function ChatView({
           : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
       } : undefined}
       evidence={environmentEvidence}
+      sourceRequest={sourceRequest}
       onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
       onOpenRecord={panel.openTarget}
       kind="container"

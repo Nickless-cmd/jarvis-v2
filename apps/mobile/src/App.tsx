@@ -12,6 +12,7 @@ import { WorkScreen } from './screens/WorkScreen'
 import { TopBar, type AppMode } from './components/TopBar'
 import { onRefAabn } from './lib/refAabn'
 import { TopBarMenu } from './components/TopBarMenu'
+import { BrowserPanel } from './components/BrowserPanel'
 import type { ContextUsage, GitStatus } from './lib/apiClient'
 import { OnboardingGuide } from './components/OnboardingGuide'
 import { erGennemfoert, type Tilladelse } from './lib/onboarding'
@@ -86,6 +87,7 @@ function AppBody() {
   // aktive session. Headeren ejer ringen, men ikke tallet.
   const [kontekst, setKontekst] = useState<ContextUsage | null>(null)
   const [mereAaben, setMereAaben] = useState(false)
+  const [browserAaben, setBrowserAaben] = useState(false)
   const [compactSignal, setCompactSignal] = useState(0)
   const [workspaceSignal, setWorkspaceSignal] = useState(0)
   const [jobsSignal, setJobsSignal] = useState(0)
@@ -286,6 +288,7 @@ function AppBody() {
           aaben={mereAaben}
           onClose={() => setMereAaben(false)}
           onSync={() => { setSyncing(true); setSyncSignal((n) => n + 1) }}
+          onBrowser={() => setBrowserAaben(true)}
           // Komprimér vises KUN når der er en ring at komprimere. Et punkt
           // der ikke kan gøre noget er værre end et der ikke er der.
           onCompact={mode === 'snak' && kodeTilstand && kontekst ? () => setCompactSignal((n) => n + 1) : undefined}
@@ -328,6 +331,7 @@ function AppBody() {
             />
           </ErrorBoundary>
         </View>
+        <BrowserPanel aaben={browserAaben} onClose={() => setBrowserAaben(false)} />
       </StreamProvider>
     </SessionProvider>
   )

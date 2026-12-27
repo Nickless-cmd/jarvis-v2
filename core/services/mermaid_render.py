@@ -119,9 +119,65 @@ mermaid.render('jarvis-diagram', KILDE).then(
 </script></body></html>"""
 
 
+#: Fuldbredde-kolon. Ser ud som en kolon, er ikke mermaids grammatik-token.
+_FULDBREDDE_KOLON = '：'
+
+#: Metadata efter en gantt-opgaves kolon: status, dato, varighed, `after`.
+_GANTT_METADATA = re.compile(
+    r'(?:\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}|\d+\s*[dwmyhms]\b)'
+)
+
+
+def rens_gantt_kolonner(kilde: str) -> str:
+    """Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde.
+
+    Kendt fejl (companion-paritet, 27/12-2026): modellen skriver naturligt
+    ``title Plan: Q1`` eller ``Review: kode :a1, 2026-01-01, 3d``, men i
+    gantt-grammatikken er kolonnet det token der starter opgavens metadata,
+    så mermaid afviser hele diagrammet og klienten falder tilbage til rå
+    kode. Kolonnen i TEKSTEN er ikke en fejl i indholdet — den skal bare
+    ikke læses som grammatik. Fuldbredde-kolon (：) tegnes som en kolon og
+    parses ikke som token.
+
+    Kun gantt røres, og kun tekst-kolonner: den SIDSTE kolon på en
+    opgavelinje er metadata-kolonnet og står urørt, når det efter den
+    ligner metadata (dato/varighed/status/after). Er der ingen metadata,
+    er kolonnen tekst. Alt andet — flowchart, sequence, … — returneres
+    uændret; dér er kolonner lovlige og meningsbærende.
+
+    Samme regel findes i desk (`rensGanttKolonner` i MermaidBlock.tsx),
+    fordi desk rendrer klient-side og aldrig når denne funktion. Ændres
+    reglen her, skal den ændres dér — testene på begge sider bruger de
+    samme eksempler.
+    """
+    linjer = (kilde or '').split('\n')
+    foerste = next((ln.strip() for ln in linjer if ln.strip()), '')
+    if not foerste.lower().startswith('gantt'):
+        return kilde
+    ud: list[str] = []
+    for ln in linjer:
+        strippet = ln.strip()
+        if re.match(r'(?i)(title|section)\b', strippet):
+            ud.append(ln.replace(':', _FULDBREDDE_KOLON))
+            continue
+        if ':' not in ln or re.match(
+            r'(?i)(dateformat|axisformat|tickinterval|excludes|includes|'
+            r'todaymarker|weekday|weekend|%%)',
+            strippet,
+        ):
+            ud.append(ln)
+            continue
+        navn, _, metadata = ln.rpartition(':')
+        if _GANTT_METADATA.search(metadata):
+            ud.append(navn.replace(':', _FULDBREDDE_KOLON) + ':' + metadata)
+        else:
+            ud.append(ln.replace(':', _FULDBREDDE_KOLON))
+    return '\n'.join(ud)
+
+
 def render(kilde: str, *, timeout: int = TEGN_GRAENSE_S) -> str:
     """Mermaid-kilde → SVG. Rejser `MermaidFejl` hvis det ikke kan lade sig gøre."""
-    raa = (kilde or '').strip()
+    raa = rens_gantt_kolonner((kilde or '').strip())
     if not raa:
         raise MermaidFejl('tom mermaid-kilde — der er intet diagram at tegne')
     n = len(raa.encode('utf-8'))

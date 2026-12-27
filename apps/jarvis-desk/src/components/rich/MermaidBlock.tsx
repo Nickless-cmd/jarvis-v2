@@ -58,6 +58,50 @@ const ZOOM_TRIN = 1.25
 const klampZoom = (n: number) =>
   Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(n.toFixed(3))))
 
+/** Fuldbredde-kolon: tegnes som kolon, parses ikke som grammatik-token. */
+const FULDBREDDE_KOLON = '：'
+
+/** Metadata efter en gantt-opgaves kolon: status, dato, varighed, `after`. */
+const GANTT_METADATA = /\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}|\d+\s*[dwmyhms]\b/
+
+/** Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde.
+ *
+ *  Kendt fejl (companion-paritet, 27/12-2026): modellen skriver naturligt
+ *  `title Plan: Q1` eller `Review: kode :a1, 2026-01-01, 3d`, men i
+ *  gantt-grammatikken starter kolonnet opgavens metadata, så mermaid
+ *  afviser hele diagrammet og blokken falder tilbage til rå kode.
+ *  Tekst-kolonner renses; den sidste kolon på en opgavelinje står urørt,
+ *  når det efter den ligner metadata. Kun gantt røres.
+ *
+ *  Samme regel server-side i `rens_gantt_kolonner`
+ *  (core/services/mermaid_render.py), fordi mobilens diagram rendres dér.
+ *  Ændres reglen her, skal den ændres dér — testene bruger samme eksempler. */
+export function rensGanttKolonner(kilde: string): string {
+  const linjer = kilde.split('\n')
+  const foerste = linjer.map((ln) => ln.trim()).find((ln) => ln.length > 0) ?? ''
+  if (!foerste.toLowerCase().startsWith('gantt')) return kilde
+  return linjer
+    .map((ln) => {
+      const strippet = ln.trim()
+      if (/^(title|section)\b/i.test(strippet)) {
+        return ln.replace(/:/g, FULDBREDDE_KOLON)
+      }
+      if (
+        !ln.includes(':') ||
+        /^(dateformat|axisformat|tickinterval|excludes|includes|todaymarker|weekday|weekend|%%)/i.test(strippet)
+      ) {
+        return ln
+      }
+      const sidste = ln.lastIndexOf(':')
+      const metadata = ln.slice(sidste + 1)
+      if (GANTT_METADATA.test(metadata)) {
+        return ln.slice(0, sidste).replace(/:/g, FULDBREDDE_KOLON) + ':' + metadata
+      }
+      return ln.replace(/:/g, FULDBREDDE_KOLON)
+    })
+    .join('\n')
+}
+
 /** Modul-niveau: overlever StrictMode's dobbelt-mount og remounts uden flicker.
  *  Værdi `null` = «denne kilde kan ikke parses» — så prøver vi ikke igen. */
 const svgCache = new Map<string, string | null>()
@@ -92,7 +136,7 @@ export function MermaidBlock({ code }: { code: string }) {
     // diagrammer med samme id kolliderer i StrictMode's dobbelt-mount.
     const id = `mermaid-${Math.random().toString(36).slice(2)}`
     hentMermaid()
-      .then((m) => m.default.render(id, code))
+      .then((m) => m.default.render(id, rensGanttKolonner(code)))
       .then(({ svg: tegnet }) => {
         const ren = udenAnimation(tegnet, id)
         svgCache.set(code, ren)

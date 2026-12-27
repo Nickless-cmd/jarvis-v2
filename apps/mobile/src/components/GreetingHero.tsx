@@ -10,6 +10,12 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
  * Tom-session-skærm: tids-bevidst greeting + presence-ring tonet efter
  * tidspunkt (spejlet fra jarvis-desk GreetingHero). Vises når chatten er tom
  * — dvs. ved opstart/ny samtale — og forsvinder så snart der er beskeder.
+ *
+ * Companion 1:1 (Bjørns valg 27/12-2026, demo jarvis-companion-v1.html,
+ * SHA256 e901cc12…): venstrestillet hilsen med luft og demoens mint
+ * #84ecd0 i stedet for centreret dashboard-ro. Kun ægte data vises —
+ * hilsen efter lokal tid og presence fra serveren, intet opdigtet vejr
+ * eller aftaler.
  */
 export function GreetingHero({ userName, presence }: {
   userName: string
@@ -24,7 +30,7 @@ export function GreetingHero({ userName, presence }: {
 
   return (
     <View style={styles.root} testID="greeting-hero">
-      <View style={[styles.ring, { borderColor: g.tint }]}>
+      <View style={[styles.ring, { borderColor: '#84ecd0' }]}>
         <Text style={styles.glyph}>{g.glyph}</Text>
       </View>
       <Text style={styles.hello}>
@@ -44,32 +50,33 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   presence: { marginTop: tokens.spacing.sm },
   root: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'center',
     paddingHorizontal: tokens.spacing.xl,
     gap: tokens.spacing.md
   },
   ring: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 3,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: tokens.spacing.sm
   },
   glyph: {
-    fontSize: 40
+    fontSize: 30
   },
   hello: {
     color: tokens.color.fg1,
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700',
-    textAlign: 'center'
+    textAlign: 'left'
   },
   line: {
     color: tokens.color.fg3,
     fontSize: 16,
-    textAlign: 'center'
+    lineHeight: 23,
+    textAlign: 'left'
   }
 })

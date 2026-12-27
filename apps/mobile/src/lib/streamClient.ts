@@ -35,6 +35,8 @@ export interface StreamHandlers {
   onError?: (error: Error) => void
   onComplete?: () => void
   onReconcile?: (reason: 'unknown' | 'pruned') => void
+  /** Privat render-tilbud (flade_ack_offer). Ligger IKKE i run-loggen. */
+  onRenderOffer?: (offer: unknown) => void
 }
 
 export function errorDetail(event: unknown): string {
@@ -88,7 +90,7 @@ export interface StreamControl {
  * position for rammerne efter den (`resume_idx`).
  */
 export function naesteOffset(offset: number, ramme: { type?: string; kind?: string; payload?: unknown }): number {
-  if (ramme.type === 'ping') return offset
+  if (ramme.type === 'ping' || ramme.type === 'flade_ack_offer') return offset
   if (ramme.type === 'system_event' && ramme.kind === 'relay_gap') {
     const r = (ramme as { resume_idx?: unknown; payload?: { resume_idx?: unknown } })
     const idx = typeof r.resume_idx === 'number' ? r.resume_idx : r.payload?.resume_idx
@@ -117,7 +119,10 @@ const eventNames = [
   // Runde-etiketten. Uden navnet her leverer `react-native-sse` den ALDRIG —
   // samme fælde som `retry` og `round_restart_discard_partial` ovenfor, hvor
   // desk fik dem og mobilen ikke.
-  'tool_round_label'
+  'tool_round_label',
+  // Privat render-tilbud til DENNE forbindelse. Uden navnet leverer
+  // react-native-sse det aldrig, og mobilen kunne aldrig kvittere.
+  'flade_ack_offer'
 ] as const
 
 type StreamEventName = (typeof eventNames)[number]
@@ -253,7 +258,11 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.
         try { noterEvent(activeRunId || undefined) } catch { /* en maaling maa ikke vaelte en stream */ }
-        handlers.onEvent(parsed)
+        if (parsed.type === 'flade_ack_offer') {
+          handlers.onRenderOffer?.(parsed)
+        } else {
+          handlers.onEvent(parsed)
+        }
         if (parsed.type === 'message_stop') {
           gotStop = true
           handlers.onComplete?.()
@@ -384,7 +393,8 @@ export function followSession(
         activeRunId = parsed.payload.run_id
         handlers.onRunId?.(parsed.payload.run_id)
       }
-      handlers.onEvent(parsed)
+      if (parsed.type === 'flade_ack_offer') handlers.onRenderOffer?.(parsed)
+      else handlers.onEvent(parsed)
       if (parsed.type === 'message_stop') {
         handlers.onComplete?.()
         source.close()

@@ -166,20 +166,100 @@ def test_afbrudt_sletning_efter_rename_ryddes_af_final(owner, format_flag, monke
     assert not _quarantines(folder, name), "final skulle rydde karantæne-resten"
 
 
-def test_karantaene_med_nyere_ejerdata_gendannes_ved_almindelig_sletning(owner, format_flag):
-    from core.services import account_data_controls as adc, workspace_crypto
+@pytest.mark.parametrize("final", [False, True])
+def test_ukendte_karantaenenavne_bevares(owner, final):
+    from core.services import account_data_controls as adc
 
+    ws = owner["ws"]
+    files = [
+        folder / f".{name}{ext}.slettes-{suffix}"
+        for folder, name in [(ws, "MEMORY.md"), (ws / "memory" / "daily", "2026-12-01.md")]
+        for ext in ("", ".enc")
+        for suffix in ("owner-notes", "a" * 12, "f" * 32)
+    ]
+    for p in files:
+        p.write_bytes(b"owner-notes")
+    adc.delete_all(owner["uid"], final=final)
+    assert all(p.read_bytes() == b"owner-notes" for p in files)
+    assert not (ws / "MEMORY.md").exists()
+    assert not (ws / "MEMORY.md.enc").exists()
+
+
+def _interrupt_move(owner, monkeypatch, *, newer=False, before=False):
+    from core.services import deletion_quarantine as journal, deletion_undo, workspace_crypto
+
+    target = owner["ws"] / "MEMORY.md"
+    actual = target if target.exists() else target.with_name("MEMORY.md.enc")
+    expected = deletion_undo.file_fingerprint(actual)
+    assert expected
+    if newer:
+        workspace_crypto.write_text_for_path(target, "nyere-ejerdata")
+    real_rename = os.rename
+
+    def stop(src, dst):
+        if not before:
+            real_rename(src, dst)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "rename", stop)
+        with pytest.raises(KeyboardInterrupt):
+            journal.remove(owner["uid"], actual, expected, final=False)
+    return actual
+
+
+def test_afbrudt_foer_rename_bevarer_original(owner, monkeypatch):
+    from core.services import deletion_quarantine as journal
+
+    actual = _interrupt_move(owner, monkeypatch, before=True)
+    data = actual.read_bytes()
+    assert journal.recover(owner["uid"]) == 0
+    assert actual.read_bytes() == data
+
+
+@pytest.mark.parametrize("undo", [False, True])
+def test_nyere_ejerdata_gendannes_efter_afbrydelse(owner, monkeypatch, undo):
+    from core.services import account_data_controls as adc, deletion_undo, workspace_crypto
+
+    _interrupt_move(owner, monkeypatch, newer=True)
     uid, ws = owner["uid"], owner["ws"]
-    memory = ws / "MEMORY.md"
-    enc = ws / "MEMORY.md.enc"
-    # Efterladt karantæne fra en afbrudt sletning: ejerens nyere indhold, intet levende navn.
-    for cand in (memory, enc):
-        if cand.exists():
-            cand.unlink()
-    leftover = ws / f".MEMORY.md.slettes-{'a' * 12}"
-    leftover.write_text("nyere-ejerdata", encoding="utf-8")
+    if undo:
+        deletion_undo.restore_user(uid)
+    else:
+        adc.delete_layer(uid, "identity")
+    assert workspace_crypto.read_text_for_path(ws / "MEMORY.md") == "nyere-ejerdata"
+    assert not _quarantines(ws, "MEMORY.md")
 
-    adc.delete_layer(uid, "identity")
 
-    assert not leftover.exists()
-    assert (workspace_crypto.read_text_for_path(memory) or "") == "nyere-ejerdata"
+def test_anden_ejer_og_udskiftet_fil_afvises(owner, monkeypatch):
+    from core.services import deletion_quarantine as journal
+
+    _interrupt_move(owner, monkeypatch)
+    q, = _quarantines(owner["ws"], "MEMORY.md")
+    assert journal.recover("other", final=True) == 0
+    assert q.exists()
+    replacement = q.with_name("other")
+    replacement.write_bytes(b"unrelated")
+    replacement.replace(q)
+    assert journal.recover(owner["uid"], final=True) == 1
+    assert q.read_bytes() == b"unrelated"
+
+
+def test_genoptag_efter_fejl_i_fjernelse(owner, monkeypatch):
+    from core.services import deletion_quarantine as journal
+
+    _interrupt_move(owner, monkeypatch)
+    q, = _quarantines(owner["ws"], "MEMORY.md")
+    real_remove = os.remove
+
+    def fail(path, *args, **kwargs):
+        if Path(path) == q:
+            raise OSError("test")
+        return real_remove(path, *args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "remove", fail)
+        assert journal.recover(owner["uid"]) == 1
+    assert q.exists()
+    assert journal.recover(owner["uid"]) == 0
+    assert not q.exists()

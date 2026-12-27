@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13107/23531 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13106/23531 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13107/23531 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8950 | 16120 | 55% |
+| `core.services` | 8949 | 16120 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1335,7 +1335,7 @@ Generated from source. 13107/23531 functions/methods documented (55%). The list 
 - `core/services/deletion_undo.py` :: `ensure_table` (L107)
 - `core/services/deletion_undo.py` :: `pending_for` (L257)
 - `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
-- `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)
+- `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L348)
 - `core/services/desire_daemon.py` :: `build_desire_surface` (L141)
 - `core/services/desktop_notifications.py` :: `drain` (L30)
 - `core/services/desktop_notifications.py` :: `enqueue` (L20)

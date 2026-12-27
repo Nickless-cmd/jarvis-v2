@@ -513,6 +513,18 @@ _Slette-model — hvem må slette hvad, og hvor hårdt (spec §4.3)._
 | function | `resolve_delete_action` | `(*, role, is_own_workspace, gdpr_erasure=…)` | Afgør slette-mode for (rolle, om det er eget workspace). | [src](../../../core/services/delete_policy.py#L22) |
 | function | `is_delete_confirmed` | `(*, role, confirmations_received)` | True hvis sletningen må udføres givet antal modtagne bekræftelser. | [src](../../../core/services/delete_policy.py#L55) |
 
+## `core/services/deletion_quarantine.py`
+_Crash recovery for owner file deletion. No authority from filename patterns._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_prefix` | `(owner)` | — | [src](../../../core/services/deletion_quarantine.py#L21) |
+| function | `_identity` | `(path)` | — | [src](../../../core/services/deletion_quarantine.py#L27) |
+| function | `_forget` | `(key, raw)` | — | [src](../../../core/services/deletion_quarantine.py#L34) |
+| function | `_quarantine` | `(path, operation)` | — | [src](../../../core/services/deletion_quarantine.py#L40) |
+| function | `remove` | `(owner, path, expected, *, final)` | Reserve this exact file and operation, then verify the file actually moved. | [src](../../../core/services/deletion_quarantine.py#L44) |
+| function | `recover` | `(owner, *, final=…)` | Return unresolved operation count. Never discover files by scanning a directory. | [src](../../../core/services/deletion_quarantine.py#L87) |
+
 ## `core/services/deletion_undo.py`
 _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 
@@ -541,18 +553,12 @@ _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 | function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L250) |
 | function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L257) |
 | function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L266) |
-| function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L284) |
-| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L350) |
-| function | `_hash_file` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L396) |
-| function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L404) |
-| function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L412) |
-| function | `_quarantine_path` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L423) |
-| function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L428) |
-| function | `remove_archived_file` | `(path, expected_sha256)` | Fjern KUN den version af ``path`` der blev arkiveret. | [src](../../../core/services/deletion_undo.py#L441) |
-| function | `remove_file_now` | `(path)` | Endelig sletning uden fortrydelse: navnet frigives atomisk og filen slettes. | [src](../../../core/services/deletion_undo.py#L474) |
-| function | `_quarantine_prefix` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L500) |
-| function | `_leftover_quarantines` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L504) |
-| function | `recover_leftover_quarantines` | `(paths, *, final=…, fingerprints=…)` | Ryd rester efter en afbrudt tidligere sletning af de præcise stier. | [src](../../../core/services/deletion_undo.py#L514) |
+| function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L287) |
+| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L353) |
+| function | `_hash_file` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L399) |
+| function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L407) |
+| function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L415) |
+| function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L426) |
 
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
@@ -592,27 +598,4 @@ _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_
 | function | `afslut` | `(noegle, *, run_id=…)` | Skriv opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L129) |
 | function | `noter_laesning` | `(noegle, *, blokeret_s, behandlet_s)` | Registrér ÉN læsning fra udbyderens stream — og hvor tiden gik. | [src](../../../core/services/delta_trace.py#L180) |
 | function | `afslut_laesning` | `(noegle, *, run_id=…)` | Skriv læse-opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L232) |
-
-## `core/services/derived_data_erasure.py`
-_Afledte lag under sletning (P1, plan 26/12-2026). Bruges AF de eksisterende deleters i_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_has` | `(conn, table)` | — | [src](../../../core/services/derived_data_erasure.py#L52) |
-| function | `_cols` | `(conn, table)` | — | [src](../../../core/services/derived_data_erasure.py#L56) |
-| function | `_chunks` | `(items, n=…)` | — | [src](../../../core/services/derived_data_erasure.py#L60) |
-| function | `owned_session_ids` | `(conn, uid)` | Sessioner brugeren ejer. En session ejet af en ANDEN ikke-tom ejer medtages aldrig. | [src](../../../core/services/derived_data_erasure.py#L65) |
-| function | `_own_runs_sql` | `(conn)` | SQL-fragment (parameter ``:u``) over brugerens run-id'er. | [src](../../../core/services/derived_data_erasure.py#L85) |
-| function | `_withdraw_runtime_candidates` | `(conn, where_sql, params)` | — | [src](../../../core/services/derived_data_erasure.py#L97) |
-| function | `_minimal_payload` | `(raw)` | — | [src](../../../core/services/derived_data_erasure.py#L108) |
-| function | `minimize_events` | `(conn, session_ids)` | Events der nævner et EJET session_id beholder kun minimal historik (kind, tidspunkt, id'er) — ingen | [src](../../../core/services/derived_data_erasure.py#L122) |
-| function | `erase_session_derived` | `(conn, uid, session_ids)` | Afledt af brugerens samtaler. Kaldes FØR baserækkerne slettes. Returnerer tællere + Chroma-oprydning | [src](../../../core/services/derived_data_erasure.py#L143) |
-| function | `erase_chroma_for_sessions` | `(session_ids)` | Fjern brugerens episoder i BEGGE Chroma-lagre (``experience_substrate`` og ``experience_episodes``). | [src](../../../core/services/derived_data_erasure.py#L174) |
-| function | `erase_sense_derived` | `(conn, uid)` | — | [src](../../../core/services/derived_data_erasure.py#L212) |
-| function | `erase_brain_derived` | `(conn, uid)` | Afledt af brugerens brain-poster/runs. Kaldes FØR private_brain_records slettes. | [src](../../../core/services/derived_data_erasure.py#L224) |
-| function | `erasure_workspace_dir` | `(uid)` | ``workspace_dir(uid)``, men også for en TOMBSTONET konto med et erasure-job. | [src](../../../core/services/derived_data_erasure.py#L302) |
-| function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L328) |
-| function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L346) |
-| function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L359) |
-| function | `erase_daily_files` | `(uid, *, fingerprints=…, final=…)` | Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version | [src](../../../core/services/derived_data_erasure.py#L380) |
 

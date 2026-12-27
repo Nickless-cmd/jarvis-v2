@@ -338,6 +338,8 @@ def daily_memory_files(uid: str) -> list[Path]:
         return []
     names = set()
     for p in base.iterdir():
+        if p.name.startswith(".") and ".slettes-" in p.name:
+            continue  # Only the owner's move journal can identify a quarantine.
         if p.is_file() and not p.is_symlink():
             names.add(p.name[:-4] if p.name.endswith(".enc") else p.name)
     return sorted(base / n for n in names)
@@ -382,22 +384,15 @@ def erase_daily_files(uid: str, *, fingerprints: dict[str, str] | None = None,
     """Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version
     (fingerprint): en fil ejeren har skrevet siden, bliver liggende og tælles som
     fejlet. ``final=True`` er endelig sletning uden fortrydelse."""
-    from core.services.deletion_undo import (
-        recover_leftover_quarantines, remove_archived_file, remove_file_now,
-    )
+    from core.services import deletion_quarantine
     deleted, failed = 0, 0
-    # Rester efter en afbrudt tidligere sletning af PRÆCIS disse daglige filer.
-    sweep = [str(c) for p in daily_memory_files(uid)
-             for c in (p, p.with_name(p.name + ".enc"))]
-    rec = recover_leftover_quarantines(sweep, final=bool(final), fingerprints=fingerprints)
-    failed += int(rec["failed"])
     for p in daily_memory_files(uid):
         for cand in (p, p.with_name(p.name + ".enc")):
             try:
                 if not (cand.exists() or cand.is_symlink()):
                     continue
-                status = (remove_file_now(cand) if final
-                          else remove_archived_file(cand, (fingerprints or {}).get(str(cand))))
+                status = deletion_quarantine.remove(
+                    uid, cand, (fingerprints or {}).get(str(cand)), final=final)
             except OSError:  # fjernelsen kunne ikke gennemfoeres: taelles som fejlet
                 status = "failed"
             if status == "deleted":

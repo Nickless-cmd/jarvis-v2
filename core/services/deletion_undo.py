@@ -273,6 +273,9 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
     require_cache_epoch_bump(user_id)   # pre-bump-gate: fejler den, afbryd FOER mutationen
     with owner_restore_lock(user_id):
         try:
+            from core.services import deletion_quarantine
+            if deletion_quarantine.recover(user_id):
+                raise DeletionStopped("quarantine_unresolved", layer="identity")
             out = _restore_user_rows(user_id, now=now)
         except Exception:  # ukendt udfald: raekker/filer kan vaere genskabt undervejs → invalider foer fejlen gives videre
             invalidate_owner_caches(user_id)
@@ -420,11 +423,6 @@ def archive_fingerprints(paths: list[str]) -> dict[str, str]:
     return out
 
 
-def _quarantine_path(path: str) -> str:
-    return os.path.join(os.path.dirname(path),
-                        f".{os.path.basename(path)}.slettes-{uuid.uuid4().hex[:12]}")
-
-
 def _restore_quarantine(quarantine: str, target: str) -> str:
     """Læg den flyttede fil tilbage på ``target`` uden at overskrive noget."""
     try:
@@ -436,117 +434,3 @@ def _restore_quarantine(quarantine: str, target: str) -> str:
     except OSError:  # hårdt link findes på target; karantænen er kun endnu et navn
         pass
     return "kept"
-
-
-def remove_archived_file(path: str | os.PathLike, expected_sha256: str | None) -> str:
-    """Fjern KUN den version af ``path`` der blev arkiveret.
-
-    ``expected_sha256=None`` betyder «ikke arkiveret» → filen røres ikke. Returnerer
-    ``"deleted"``, ``"absent"``, ``"kept"`` (nyere indhold lagt tilbage),
-    ``"kept_quarantine"`` (navnet blev taget igen; filen ligger i karantæne-stien)
-    eller ``"failed"``.
-    """
-    p = str(path)
-    if expected_sha256 is None:
-        return "kept"
-    if not os.path.lexists(p):
-        return "absent"
-    quarantine = _quarantine_path(p)
-    try:
-        os.rename(p, quarantine)
-    except FileNotFoundError:  # forsvandt mellem opslag og rename: intet at fjerne
-        return "absent"
-    except OSError:  # mappen naegtede flytningen: filen står urørt
-        return "failed"
-    try:
-        if file_fingerprint(quarantine) != expected_sha256:
-            return _restore_quarantine(quarantine, p)
-        try:
-            os.remove(quarantine)
-        except OSError:  # karantænen kunne ikke fjernes: data ligger i arkivet, men status er ikke «deleted»
-            return "failed"
-        return "deleted"
-    except Exception:  # uventet fejl efter flytningen: læg filen tilbage før fejlen går videre
-        _restore_quarantine(quarantine, p)
-        raise
-
-
-def remove_file_now(path: str | os.PathLike) -> str:
-    """Endelig sletning uden fortrydelse: navnet frigives atomisk og filen slettes."""
-    p = str(path)
-    if not os.path.lexists(p):
-        return "absent"
-    quarantine = _quarantine_path(p)
-    try:
-        os.rename(p, quarantine)
-    except FileNotFoundError:  # forsvandt mellem opslag og rename: intet at fjerne
-        return "absent"
-    except OSError:  # mappen naegtede flytningen: filen står urørt
-        return "failed"
-    try:
-        os.remove(quarantine)
-    except OSError:  # kunne ikke fjerne karantænen: filen ligger i karantæne-stien
-        return "failed"
-    return "deleted"
-
-
-# ── Crash-recovery for karantæne-rester (Codex 27/12-2026) ───────────────────
-#
-# Afbrydes processen mellem rename og remove, bliver den arkiverede fil liggende
-# som ``.<basename>.slettes-<id>`` i ejerens mappe. En senere sletning af samme
-# sti skal rydde resten; navnet bærer stien, så opslaget rammer kun rester af
-# PRÆCIS den fil der slettes nu — aldrig en blind glob i mappen.
-
-def _quarantine_prefix(path: str) -> str:
-    return f".{os.path.basename(path)}.slettes-"
-
-
-def _leftover_quarantines(path: str) -> list[str]:
-    directory = os.path.dirname(path) or "."
-    prefix = _quarantine_prefix(path)
-    try:
-        names = os.listdir(directory)
-    except OSError:  # mappen findes ikke eller kan ikke læses: ingen rester at finde
-        return []
-    return sorted(os.path.join(directory, n) for n in names if n.startswith(prefix))
-
-
-def recover_leftover_quarantines(paths: list[str], *, final: bool = False,
-                                 fingerprints: dict[str, str] | None = None) -> dict[str, int]:
-    """Ryd rester efter en afbrudt tidligere sletning af de præcise stier.
-
-    Ved endelig sletning fjernes resten. Ved almindelig sletning fjernes den kun
-    hvis dens bytes matcher arkivets fingerprint; ellers lægges den tilbage på
-    den ledige sti (no-clobber), så nyere ejerdata bevares.
-    """
-    removed = restored = failed = 0
-    fps = fingerprints or {}
-    seen: set[str] = set()
-    for raw in paths:
-        p = str(raw)
-        for q in _leftover_quarantines(p):
-            if q in seen:
-                continue
-            seen.add(q)
-            if final:
-                try:
-                    os.remove(q)
-                    removed += 1
-                except OSError:  # karantænen kunne ikke fjernes: resten staar tilbage
-                    failed += 1
-                continue
-            expected = fps.get(p)
-            if expected is not None and file_fingerprint(q) == expected:
-                try:
-                    os.remove(q)
-                    removed += 1
-                except OSError:  # karantænen kunne ikke fjernes: resten staar tilbage
-                    failed += 1
-            elif not os.path.lexists(p):
-                if _restore_quarantine(q, p) == "kept":
-                    restored += 1
-                else:
-                    failed += 1
-            else:  # nyere indhold end arkivet, og den levende sti er optaget: filen bliver liggende
-                failed += 1
-    return {"removed": removed, "restored": restored, "failed": failed}

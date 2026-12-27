@@ -507,7 +507,7 @@ def reset_identity(user_id: str) -> dict[str, Any]:
                if p.exists() or p.with_name(p.name + ".enc").exists()]
     undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
     # Fingerprint af hver fil vi arkiverer, taget FØR læsningen. Fjernelsen må kun
-    # ramme den version der står i arkivet (se deletion_undo.remove_archived_file);
+    # ramme den version der står i arkivet (se deletion_quarantine.remove);
     # en fil ejeren har skrevet siden, bliver liggende.
     fingerprints: dict[str, str] = {}
     if pre is not None and "identity" in pre:
@@ -546,15 +546,9 @@ def reset_identity(user_id: str) -> dict[str, Any]:
             except Exception as exc:
                 raise deletion_undo.DeletionStopped(
                     "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
-    verify = bool(uid) and not final   # alm. sletning: kun den arkiverede version må fjernes
-    # Karantæne-rester fra en afbrudt tidligere sletning af PRÆCIS disse stier ryddes
-    # FØR den nye sletning. Navnet bærer stien, og opslaget rammer også når den
-    # levende fil ikke findes (den ligger så i karantænen).
-    sweep = [str(c) for p in _identity_paths(user_id)
-             for c in (p, p.with_name(p.name + ".enc"))]
-    rec = deletion_undo.recover_leftover_quarantines(
-        sweep, final=bool(final), fingerprints=fingerprints)
-    failed.extend(["karantaene"] * int(rec["failed"]))
+    from core.services import deletion_quarantine
+    if uid:
+        failed.extend(["karantaene"] * deletion_quarantine.recover(uid, final=bool(final)))
     for path in targets:
         kept_path = False
         try:
@@ -564,8 +558,8 @@ def reset_identity(user_id: str) -> dict[str, Any]:
             for cand in (path, path.with_name(path.name + ".enc")):
                 if not (cand.exists() or cand.is_symlink()):
                     continue
-                status = (deletion_undo.remove_archived_file(cand, fingerprints.get(str(cand)))
-                          if verify else deletion_undo.remove_file_now(cand))
+                status = deletion_quarantine.remove(
+                    uid, cand, fingerprints.get(str(cand)), final=bool(final)) if uid else "failed"
                 if status not in ("deleted", "absent"):
                     kept_path = True
                     break

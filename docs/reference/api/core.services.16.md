@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/first_pass_recovery.py`
+_Hvad gør vi når FØRSTE pas kom tilbage ubrugelig?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resend_target` | `(provider, model)` | (provider, model, thinking_mode) til ét gen-spørg efter et TOMT første pas. | [src](../../../core/services/first_pass_recovery.py#L35) |
+| function | `first_pass_is_hollow` | `(text, tool_calls)` | Lovede første pas en handling uden at kalde ét eneste værktøj? | [src](../../../core/services/first_pass_recovery.py#L57) |
+| function | `nudge_for_tool_calls` | `(*, message, provider, model, session_id, thinking_mode, tool_scope=…, local_exec=…)` | Spoerg ÉN gang mere, med nudget, ad en vej der ANNONCERER vaerktoejer. | [src](../../../core/services/first_pass_recovery.py#L79) |
+
 ## `core/services/flade_ack_authority.py`
 _Atomic, conservative authorization for connection-bound render reports._
 
@@ -512,11 +521,4 @@ _Conservative mapping of one gate release through order-preserving transforms._
 | class | `TextPart` | `` | — | [src](../../../core/services/flade_surface_remap.py#L20) |
 | class | `MappedSurface` | `` | — | [src](../../../core/services/flade_surface_remap.py#L27) |
 | function | `remap_surfaces` | `(result, parts)` | Map only proven, unchanged releases in linear time; otherwise return (). | [src](../../../core/services/flade_surface_remap.py#L41) |
-
-## `core/services/flade_surface_wire.py`
-_Translate a verified terminal release into conservative v2 surface offsets._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `map_terminal_release` | `(source, raw, block_index, start, text)` | — | [src](../../../core/services/flade_surface_wire.py#L12) |
 

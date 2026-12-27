@@ -6,9 +6,6 @@ produktionens database, og (c) ikke kalder en model.
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
 from scripts import eval_contextual_resolution as ev
@@ -53,16 +50,117 @@ def test_evaluate_taeller_abstain_og_retrieval(monkeypatch):
 
 
 def test_evaluate_kalder_ikke_en_model(monkeypatch):
-    """Ingen modelrunde: resolve_context må ikke kalde en LLM."""
+    """Den rigtige resolver skal bruge rå ture, også med en varm kapitelcache."""
+    from unittest.mock import Mock
+    from core.context import compact_llm
+    from core.services import recall, session_milestones as sm, shared_cache
+
+    _isolér_setup(monkeypatch)
+    compact = Mock(side_effect=AssertionError("modelkald"))
+    embedding = Mock(side_effect=AssertionError("recall kan kalde en embedding-model"))
+    monkeypatch.setattr(compact_llm, "call_compact_llm", compact)
+    monkeypatch.setattr(recall, "recall", embedding)
+    corpus = ev._load_corpus()
+    cold = ev.evaluate(corpus)
+    key = sm._CACHE_PREFIX + ev.EVAL_SESSION
+    for count in (8, sum(m["sender"] == "bjorn" for m in corpus["messages"])):
+        cache = {"turn_count": count, "milestones": [{"anchor_id": "ukendt", "title": "vejret"}]}
+        shared_cache.set(key, cache, ttl_seconds=60)
+        assert shared_cache.get(key) == cache
+        assert ev.evaluate(corpus) == cold
+    assert cold["retrieval_hits"] > 0
+    compact.assert_not_called()
+    embedding.assert_not_called()
+
+
+def test_kronologisk_eval_genoptager_kun_tidligere_emner(monkeypatch):
+    _isolér_setup(monkeypatch)
+    corpus = ev._load_corpus()
+    result = ev.evaluate(corpus)
+    by_id = {r["id"]: r for r in result["per_message"]}
+    assert by_id["m03"]["abstain"] and not by_id["m03"]["refs"]
+    assert "m03" in by_id["m34"]["refs"] and not by_id["m34"]["abstain"]
+    assert "m01" in by_id["m15"]["refs"]
+    assert "m01" in by_id["m36"]["refs"] and "m34" not in by_id["m36"]["refs"]
+    times = {m["id"]: m["ts"] for m in corpus["messages"]}
+    for mid, row in by_id.items():
+        assert all(times[ref] < times[mid] for ref in row["refs"])
+
+    # Facit, rækkefølge i filen og senere resuméer må ikke påvirke valget.
+    for msg in corpus["messages"]:
+        for key in ("notes", "thread_refs", "expected"):
+            msg.pop(key, None)
+    corpus["threads"] = [{"navn": "vejret", "beskrivelse": "løbe", "start": "m01"}]
+    corpus["messages"].reverse()
+    replay = ev.evaluate(corpus)
+    assert replay["retrieval_total"] == 0
+    assert {r["id"]: r["refs"] for r in replay["per_message"]} == {
+        mid: r["refs"] for mid, r in by_id.items()
+    }
+
+
+def test_samtidige_beskeder_kan_ikke_genfinde_hinanden(monkeypatch):
+    _isolér_setup(monkeypatch)
+    messages = [
+        {"id": str(i), "sender": "bjorn", "content": "reservedele til guitaren",
+         "ts": f"2026-12-01T10:0{minute}:00+01:00", "thread_refs": ["t1", "t2"],
+         "expected": {"relevant_threads": ["t1"]}}
+        for i, minute in enumerate((0, 0, 1))
+    ]
+    rows = ev.evaluate({"messages": messages})
+    assert [r["refs"] for r in rows["per_message"]][:2] == [[], []]
+    assert set(rows["per_message"][2]["refs"]) == {"0", "1"}
+    assert rows["retrieval_hits"] == 1
+
+
+def test_kun_tidligere_version_af_en_registreret_traad_er_synlig(monkeypatch):
+    _isolér_setup(monkeypatch)
+    times = [f"2026-12-01T10:0{i}:00+01:00" for i in range(5)]
+    old = {"thread_id": "thr-abc123", "topic": "guitar", "status": "active",
+           "created_at": times[1], "synopsis": "guitar"}
+    updated = dict(old, last_pickup_at=times[3], synopsis="violin")
+    corpus = {"messages": [
+        {"id": str(i), "ts": ts, "sender": "jarvis",
+         "content": "guitar" if i < 3 else "violin"}
+        for i, ts in enumerate(times)
+    ]}
+    rows = ev.evaluate(corpus, thread_snapshots=[updated, old])["per_message"]
+    assert [r["refs"] for r in rows] == [[], [], ["thr-abc123"], [], ["thr-abc123"]]
+
+
+def test_katalog_er_en_saerskilt_maaling(monkeypatch):
+    _isolér_setup(monkeypatch)
+    corpus = {"messages": [
+        {"id": "første", "ts": "2026-12-01T10:00:00+01:00", "sender": "bjorn",
+         "content": "guitaren", "expected": {"relevant_threads": ["musik"]}}
+    ], "threads": [{"thread_id": "musik", "navn": "guitar"}]}
+    assert ev.evaluate(corpus)["retrieval_hits"] == 0
+    catalog = ev.evaluate(corpus, catalog=True)
+    assert catalog["mode"] == "catalog" and catalog["retrieval_hits"] == 1
+    assert ev.evaluate(corpus)["retrieval_hits"] == 0
+
+
+def test_genbrug_af_fremmed_session_afvises(monkeypatch):
+    from core.runtime.db_core import connect
+
+    _isolér_setup(monkeypatch)
+    ev.evaluate({"messages": []})
+    with connect() as conn:
+        conn.execute("UPDATE chat_sessions SET owner_user_id='anden' WHERE session_id=?",
+                     (ev.EVAL_SESSION,))
+    with pytest.raises(ValueError, match="syntetisk session"):
+        ev.evaluate({"messages": []})
+    with connect() as conn:
+        assert conn.execute("SELECT owner_user_id FROM chat_sessions WHERE session_id=?",
+                            (ev.EVAL_SESSION,)).fetchone()[0] == "anden"
+
+
+@pytest.mark.parametrize("word, stem", [("vejret", "vejr"), ("målingen", "måling")])
+def test_danske_boejninger_bevarer_overlap(word, stem):
     from core.services import contextual_resolution as cr
 
-    def _boom(*a, **k):
-        raise AssertionError("eval-harnessen må ikke kalde en model")
-
-    monkeypatch.setattr(cr, "resolve_context", _boom)
-    corpus = ev._load_corpus()
-    with pytest.raises(AssertionError):
-        ev.evaluate(corpus)
+    assert stem in cr._dansk_terms(word) & cr._dansk_terms(stem)
+    assert word in cr._dansk_terms(word)
 
 
 def test_expected_felter_er_laesbare():
@@ -98,6 +196,14 @@ def _isolér_setup(monkeypatch):
             monkeypatch.setattr(cfg, navn, getattr(cfg, navn))
     import scripts.eval_resolver_calibration as ec
 
+    from core.identity import workspace_context as wc
+    from core.services import scoped_recall_policy as policy
+    from contextvars import ContextVar
+
+    monkeypatch.setattr(wc, "_current_state", ContextVar("p5", default=wc._current_state.get()))
+    monkeypatch.setattr(policy, "require_private_scope", policy.require_private_scope)
+    # Også kalibreringstestens separate _prepare skal være uden modelkald.
+    monkeypatch.setattr("core.services.recall.recall", lambda *a, **kw: {})
     ec._setup()
     return ec
 

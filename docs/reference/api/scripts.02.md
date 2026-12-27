@@ -7,20 +7,22 @@ _Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
-| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L87) |
-| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L91) |
-| function | `isoler_home` | `(tmp_home)` | Sæt HOME og re-bind de config-stier der blev udledt ved IMPORTTID. | [src](../../../scripts/eval_contextual_resolution.py#L107) |
-| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L138) |
-| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L143) |
-| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L151) |
-| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L155) |
-| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L159) |
-| function | `_seed_runtime_structure` | `(corpus, *, runs=…, threads=…, loops=…)` | Seed de fire runtime-tabeller fra korpus' faktiske hændelser. | [src](../../../scripts/eval_contextual_resolution.py#L277) |
-| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L383) |
-| function | `_matches_thread` | `(ref, thread_id, ref_to_thread)` | En kandidat rammer en tråd hvis dens ref hører til tråden i corpus. | [src](../../../scripts/eval_contextual_resolution.py#L400) |
-| function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L405) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L478) |
+| function | `_account_home` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L61) |
+| function | `production_db_path` | `()` | — | [src](../../../scripts/eval_contextual_resolution.py#L72) |
+| function | `resolve_db_path` | `(explicit=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L76) |
+| function | `isoler_home` | `(tmp_home)` | Sæt HOME og re-bind de config-stier der blev udledt ved IMPORTTID. | [src](../../../scripts/eval_contextual_resolution.py#L92) |
+| function | `_load_corpus` | `(path=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L123) |
+| function | `_thread_titles` | `(corpus)` | — | [src](../../../scripts/eval_contextual_resolution.py#L128) |
+| function | `_expected_threads` | `(msg)` | — | [src](../../../scripts/eval_contextual_resolution.py#L136) |
+| function | `_selected_refs` | `(res)` | — | [src](../../../scripts/eval_contextual_resolution.py#L140) |
+| function | `_reset_session` | `(conn, session_id, corpus)` | Nulstil kun eval-sessionen i den isolerede database. | [src](../../../scripts/eval_contextual_resolution.py#L144) |
+| function | `_seed_sources` | `(corpus)` | Indlæs corpus som kildernes input i throwaway-DB'en. | [src](../../../scripts/eval_contextual_resolution.py#L167) |
+| function | `_seed_runtime_structure` | `(corpus, *, runs=…, threads=…, loops=…)` | Seed de fire runtime-tabeller fra korpus' faktiske hændelser. | [src](../../../scripts/eval_contextual_resolution.py#L270) |
+| function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L376) |
+| function | `_snapshot_time` | `(row)` | En opdateret synopsis er tidligst tilgængelig ved sidste ændring. | [src](../../../scripts/eval_contextual_resolution.py#L393) |
+| function | `_replay` | `(messages, session_id, snapshots, catalog_rows)` | Vælg før lagring. Ingen modelkilder eller tidligere genererede kapitler. | [src](../../../scripts/eval_contextual_resolution.py#L400) |
+| function | `evaluate` | `(corpus, *, session_id=…, catalog=…, thread_snapshots=…)` | Tilfør evt. uafhængigt daterede trådversioner med runtime-id'er i facit. | [src](../../../scripts/eval_contextual_resolution.py#L462) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L552) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._

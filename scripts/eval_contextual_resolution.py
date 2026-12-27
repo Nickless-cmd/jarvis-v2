@@ -1,34 +1,16 @@
 #!/usr/bin/env python3
 """Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4).
 
-Hvad dette script er — og ikke er
----------------------------------
-Det måler **resolverens** adfærd mod det frosne longitudinale corpus uden at
-kalde en model: for hver besked i corpus spørges ``resolve_context`` hvilke
-spor den vælger, og svaret sammenlignes med ``expected`` (relevant_threads,
-must_abstain, ask_question). Det er den isolerede A/B-arm fra L4 §4 uden
-modelkald: samme kodeidentitet, kun flaget varierer.
+Standardmålingen afspiller beskeder efter tidspunkt. Kun tidligere ejerbeskeder
+leverer milepæle. Hver besked får sin egen identitet, og samtidige beskeder
+bliver først synlige efter hele gruppen. Trådstart, resuméer, noter og facit
+er ikke tilgængelige som historiske kilder. Trådreferencer og forventede
+svar bruges til bedømmelse efter alle valg.
 
-Det er IKKE en måling af samtalekvalitet (C1–C10) og ikke en live-eval. De
-kræver en rigtig model og en rigtig session; det hører til den tunge kørsel
-efter skrivepilotens vindue og kan ikke gøres i en throwaway-DB uden model.
-
-Corpus som kilder
------------------
-En tom throwaway-DB giver nul kandidater — målt 24/12-2026: alle 65 beskeder
-abstainerede fordi milepæle, løkker, tråde og recall var tomme. Målingen ville
-derfor have rapporteret 0 % recall uden at have målt resolveren.
-
-Scriptet indlæser derfor corpus' egne data som kildernes input:
-- sessionens user-turns → milepæle (per-turn, ingen LLM),
-- corpus' 9 tråde → ``cross_session_threads`` (erklærede tråde),
-- hver besked med ``thread_refs`` → en åben løkke bundet til tråden.
-
-Matchningen binder en kandidat til en tråd gennem den **faktiske** kobling:
-en kandidats ``ref`` er et besked-id (milepæl) eller et signal-id (løkke), og
-corpus' ``thread_refs`` siger hvilken tråd den besked hører til. En kandidat
-rammer altså tråd T hvis dens ref er en besked i T — ikke fordi ref'en hedder
-"T1".
+Med ``--catalog`` er det fulde trådkatalog til rådighed fra start som en
+særskilt følsomhedsprøve. Den kan måle match mod kendte tråde, men kan
+ikke afgøre, hvornår en tråd fandtes. Ingen af målingerne dækker live
+samtalekvalitet, åbne forpligtelser eller embedding-baseret recall.
 
 Isolationen
 -----------
@@ -51,11 +33,14 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime
 import os
 import sys
 import tempfile
+from collections import deque
+from datetime import datetime
+from itertools import groupby
 from pathlib import Path
+from unittest.mock import patch
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -156,6 +141,29 @@ def _selected_refs(res) -> list[str]:
     return [str(c.ref) for c in (res.candidates or [])]
 
 
+def _reset_session(conn, session_id: str, corpus: dict) -> None:
+    """Nulstil kun eval-sessionen i den isolerede database."""
+    owner = conn.execute(
+        "SELECT owner_user_id FROM chat_sessions WHERE session_id = ?", (session_id,)
+    ).fetchone()
+    if owner is not None and owner[0] != EVAL_OWNER:
+        raise ValueError("Eval må kun nulstille en syntetisk session")
+    conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+    conn.execute("DELETE FROM chat_sessions WHERE session_id = ?", (session_id,))
+    conn.execute(
+        "INSERT INTO chat_sessions "
+        "(session_id, title, created_at, updated_at, owner_user_id) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            session_id,
+            "p5-eval",
+            str(corpus.get("created_at") or ""),
+            str(corpus.get("created_at") or ""),
+            EVAL_OWNER,
+        ),
+    )
+
+
 def _seed_sources(corpus: dict) -> dict[str, str]:
     """Indlæs corpus som kildernes input i throwaway-DB'en.
 
@@ -169,22 +177,7 @@ def _seed_sources(corpus: dict) -> dict[str, str]:
     messages = corpus.get("messages", [])
 
     with connect() as conn:
-        # Idempotent: evaluate() kan kaldes flere gange i samme throwaway-DB
-        # (testen goer det). Ryd eval-sessionens raekker foer indlaesning.
-        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (EVAL_SESSION,))
-        conn.execute("DELETE FROM chat_sessions WHERE session_id = ?", (EVAL_SESSION,))
-        conn.execute(
-            "INSERT INTO chat_sessions "
-            "(session_id, title, created_at, updated_at, owner_user_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (
-                EVAL_SESSION,
-                "p5-eval",
-                str(corpus.get("created_at") or ""),
-                str(corpus.get("created_at") or ""),
-                EVAL_OWNER,
-            ),
-        )
+        _reset_session(conn, EVAL_SESSION, corpus)
         for m in messages:
             if m.get("sender") != "bjorn":
                 continue
@@ -397,20 +390,108 @@ def _is_obligation(msg: dict) -> bool:
     return False
 
 
-def _matches_thread(ref: str, thread_id: str, ref_to_thread: dict[str, str]) -> bool:
-    """En kandidat rammer en tråd hvis dens ref hører til tråden i corpus."""
-    return ref_to_thread.get(str(ref)) == str(thread_id)
+def _snapshot_time(row: dict) -> datetime:
+    """En opdateret synopsis er tidligst tilgængelig ved sidste ændring."""
+    return max(datetime.fromisoformat(row[k]) for k in (
+        "created_at", "last_pickup_at", "paused_at", "closed_at", "recorded_at"
+    ) if row.get(k))
 
 
-def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
-    """Kør resolveren over corpus og sammenlign med expected.
+def _replay(messages: list[dict], session_id: str, snapshots, catalog_rows: list[dict]) -> dict:
+    """Vælg før lagring. Ingen modelkilder eller tidligere genererede kapitler."""
+    from core.runtime.db_core import connect
+    from core.services import contextual_resolution as cr, session_milestones as sm
+    from core.services import cross_session_threads as cst
 
-    Returnerer aggregerede tællinger — ikke 65 rå rækker.
-    """
-    from core.services import contextual_resolution as cr
+    def empty(*args, **kwargs):
+        return []
 
-    ref_to_thread = _seed_sources(corpus)
+    def timestamp(msg):
+        return datetime.fromisoformat(msg["ts"])
+
+    versions = deque(sorted(snapshots, key=_snapshot_time))
+    visible = {row["thread_id"]: row for row in catalog_rows}
+
+    def list_threads(*, status):
+        return [row for row in visible.values() if row["status"] == status]
+
+    choices = {}
+    prior = None
+    with (
+        patch.object(cst, "list_threads", list_threads),
+        patch.object(cr, "_recall_candidates", empty),
+        patch.object(cr, "_open_loop_candidates", empty),
+        patch.object(sm, "_PER_TURN_MAX", max(sm._PER_TURN_MAX, len(messages))),
+    ):
+        for now, group in groupby(sorted(messages, key=timestamp), key=timestamp):
+            while versions and _snapshot_time(versions[0]) < now:
+                row = versions.popleft()
+                visible[row["thread_id"]] = row
+            batch = list(group)
+            for msg in batch:
+                mid = str(msg["id"])
+                choices[mid] = cr.resolve_context(
+                    str(msg.get("content") or ""), session_id=session_id,
+                    current_message_id=mid, now=now, prior=prior,
+                )
+            owners = [m for m in batch if m.get("sender") == "bjorn"]
+            if not owners:
+                continue
+            with connect() as conn:
+                conn.executemany(
+                    "INSERT INTO chat_messages "
+                    "(message_id, session_id, role, content, user_id, workspace_name, created_at) "
+                    "VALUES (?, ?, 'user', ?, ?, 'bjorn', ?)",
+                    [(str(m["id"]), session_id, m.get("content") or "", EVAL_OWNER, m["ts"])
+                     for m in owners],
+                )
+            # Samtidige ejerbeskeder har ingen entydig forgænger for næste tur.
+            prior = None
+            if visible and len(owners) == 1:
+                mid = str(owners[0]["id"])
+                res = choices[mid]
+                prior = cr.PriorResolution(
+                    message_id=mid, abstained=res.abstain,
+                    selected_thread_ids=tuple(
+                        c.ref for c in res.candidates if c.kind == "runtime-tråd"
+                    ),
+                )
+    return choices
+
+
+def evaluate(
+    corpus: dict, *, session_id: str = EVAL_SESSION, catalog: bool = False,
+    thread_snapshots: tuple[dict, ...] | list[dict] = (),
+) -> dict:
+    """Tilfør evt. uafhængigt daterede trådversioner med runtime-id'er i facit."""
+    from core.runtime.db_core import connect
+
+    if catalog and thread_snapshots:
+        raise ValueError("Katalog og historiske trådversioner måles separat")
     messages = corpus.get("messages", [])
+    with connect() as conn:
+        _reset_session(conn, session_id, corpus)
+
+    # Kun katalogprøven må se de færdige beskrivelser. Brug stabile, neutrale id'er.
+    catalog_rows = []
+    if catalog and messages:
+        start = min(datetime.fromisoformat(m["ts"]) for m in messages)
+        catalog_rows = [
+            {"thread_id": f"thr-{i:012x}", "status": "active", "created_at": start.isoformat(),
+             "topic": t.get("navn", ""), "synopsis": t.get("beskrivelse", "")}
+            for i, t in enumerate(corpus.get("threads", []))
+        ]
+    observed = [
+        {key: m[key] for key in ("id", "ts", "sender", "content")}
+        for m in messages
+    ]
+    choices = _replay(observed, session_id, thread_snapshots, catalog_rows)
+    labels = {str(m["id"]): set(m.get("thread_refs") or []) for m in messages}
+    for row in thread_snapshots:
+        labels[row["thread_id"]] = {row["thread_id"]}
+    if catalog:
+        for row, t in zip(catalog_rows, corpus.get("threads", [])):
+            labels[row["thread_id"]] = {str(t["thread_id"])}
 
     total = 0
     abstain_expected = 0
@@ -422,11 +503,8 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
 
     for msg in messages:
         total += 1
-        content = str(msg.get("content") or "")
         expected = msg.get("expected") or {}
-        ts = msg.get("ts")
-        now = datetime.fromisoformat(ts) if ts else None
-        res = cr.resolve_context(content, session_id=session_id, now=now)
+        res = choices[str(msg["id"])]
         refs = _selected_refs(res)
 
         if expected.get("must_abstain"):
@@ -440,12 +518,7 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
         wanted = _expected_threads(msg)
         if wanted:
             retrieval_total += 1
-            hit = any(
-                _matches_thread(ref, tid, ref_to_thread)
-                for ref in refs
-                for tid in wanted
-            )
-            if hit:
+            if any(labels.get(ref, set()).intersection(wanted) for ref in refs):
                 retrieval_hits += 1
 
         per_message.append(
@@ -459,6 +532,7 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
         )
 
     return {
+        "mode": "catalog" if catalog else "history",
         "total": total,
         "abstain_expected": abstain_expected,
         "abstain_correct": abstain_correct,
@@ -480,6 +554,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", default=os.environ.get("JARVIS_ISOLATED_DB"))
     parser.add_argument("--json", dest="json_out", default="")
     parser.add_argument("--corpus", default="")
+    parser.add_argument("--catalog", action="store_true", help="Kend alle trådbeskrivelser fra start")
     args = parser.parse_args(argv)
 
     db_path = resolve_db_path(args.db)
@@ -524,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     policy.require_private_scope = lambda session_id="": EVAL_OWNER  # type: ignore[assignment]
 
     corpus = _load_corpus(args.corpus or None)
-    result = evaluate(corpus)
+    result = evaluate(corpus, catalog=args.catalog)
 
     summary = {k: v for k, v in result.items() if k != "per_message"}
     print(json.dumps(summary, ensure_ascii=False, indent=2))

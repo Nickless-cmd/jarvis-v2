@@ -108,3 +108,78 @@ def test_ugyldig_kilde_giver_laesbar_fejl():
     """
     with pytest.raises(MermaidFejl):
         render("flowchart TD\n  A[Start --> B")
+
+
+# ── Gantt-kolonner (companion-paritet 27/12-2026) ─────────────────────
+# Samme eksempler som desk-testen for rensGanttKolonner: reglen findes to
+# steder (desk rendrer klient-side, mobilen server-side), så eksemplerne
+# skal være de samme, ellers driver de to regler fra hinanden tavst.
+
+from core.services.mermaid_render import rens_gantt_kolonner
+
+
+def test_gantt_titel_med_kolon_renses():
+    kilde = "gantt\n  title Plan: Q1\n  Opgave :a1, 2026-01-01, 3d"
+    assert "title Plan： Q1" in rens_gantt_kolonner(kilde)
+
+
+def test_gantt_sektion_og_opgavenavn_med_kolon_renses_metadata_staar():
+    kilde = (
+        "gantt\n  section Fase: 1\n"
+        "  Review: kode :a1, 2026-01-01, 3d\n"
+        "  Anden :after a1, 2d"
+    )
+    renset = rens_gantt_kolonner(kilde)
+    assert "section Fase： 1" in renset
+    assert "Review： kode :a1, 2026-01-01, 3d" in renset
+    assert "Anden :after a1, 2d" in renset
+
+
+def test_gantt_uden_tekstkolonner_er_uroert():
+    kilde = "gantt\n  dateFormat YYYY-MM-DD\n  Opgave :done, a1, 2026-01-01, 3d"
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
+def test_gantt_klokkeslaet_er_uroert():
+    """Gyldig HH:mm-gantt må ikke ødelægges af rensningen.
+
+    Den gamle regel tog den SIDSTE kolon som metadata-kolon; i
+    ``QA :t2, 10:00, 11:15`` er det klokkeslætets kolon, metadataen
+    efter den (``15``) lignede ikke metadata, og ALLE kolonner blev
+    fuldbredde — også metadata-kolonnet selv.
+    """
+    kilde = (
+        "gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n"
+        "  Dev :t1, 09:00, 10:00\n"
+        "  QA :t2, 10:00, 11:15\n"
+        "  Efter :after t2, 1h"
+    )
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
+def test_gantt_klokkeslaet_med_tekstkolon_i_navnet():
+    """Tekst-kolon renses, men klokkeslæt og metadata står urørt."""
+    kilde = "gantt\n  dateFormat HH:mm\n  QA: tjek :t2, 10:00, 11:15"
+    assert rens_gantt_kolonner(kilde) == (
+        "gantt\n  dateFormat HH:mm\n  QA： tjek :t2, 10:00, 11:15"
+    )
+    # Klokkeslæt i selve navnet: dets kolon er tekst og renses, mens
+    # metadataens klokkeslæt står.
+    kilde2 = "gantt\n  Moede 10:00 :t2, 11:00, 12:00"
+    assert rens_gantt_kolonner(kilde2) == "gantt\n  Moede 10：00 :t2, 11:00, 12:00"
+
+
+def test_gantt_dato_med_klokkeslaet_og_status_er_uroert():
+    kilde = (
+        "gantt\n  dateFormat YYYY-MM-DD HH:mm\n"
+        "  QA :crit, t2, 2026-01-01 10:00, 2026-01-01 11:15\n"
+        "  Uden id :10:00, 11:15"
+    )
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
+def test_ikke_gantt_er_uroert():
+    kilde = "flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]"
+    assert rens_gantt_kolonner(kilde) == kilde
+    sekvens = "sequenceDiagram\n  A->>B: Hej: der"
+    assert rens_gantt_kolonner(sekvens) == sekvens

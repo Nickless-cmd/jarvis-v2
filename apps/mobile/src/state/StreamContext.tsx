@@ -9,6 +9,7 @@ import { denseBlocks } from '../lib/blockHelpers'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { beginRenderAckTurn, endRenderAckTurn } from '../lib/renderAckStore'
 import { followSession, startStream, type StreamControl, type StreamHandlers } from '../lib/streamClient'
+import { RenderAckCoordinator, saetRenderAck } from '../lib/renderAck'
 import {
   initialStreamState,
   streamReducer,
@@ -268,7 +269,18 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   /** Handlerne deles af send() og genoptagKoerende(): begge foder de SAMME
    *  frames ind i reduceren, saa et genoptaget run opfoerer sig praecis som
    *  et der aldrig blev afbrudt. */
-  const lavHandlers = (config?: ApiConfig, sessionId?: string): StreamHandlers => ({
+  const lavHandlers = (config?: ApiConfig, sessionId?: string): StreamHandlers => {
+    // Render-ACK: koordinatoren oprettes ved foerste tilbud (config+session
+    // kendes foerst her) og registreres globalt, saa monterede flader kan
+    // kvittere gennem den. Den lever videre efter message_stop, mens
+    // teksten pacés ud — finish() giver den 120 s naade som Desk.
+    let ack: RenderAckCoordinator | null = null
+    return {
+      onRenderOffer: (offer) => {
+        if (!config || !sessionId) return
+        if (!ack) { ack = new RenderAckCoordinator(config, sessionId); saetRenderAck(ack) }
+        ack.offer(offer)
+      },
       onReconnecting: () => setReconnecting(true),
       onEvent: (event) => {
         // Ubetinget: enhver indkommende frame = forbindelsen er i live igen.
@@ -302,6 +314,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
           void select(config, resyncSid).catch(() => undefined)
         }
         if (event.type === 'message_stop') {
+          ack?.finish()
           persistAssistantSnapshot('done')
         }
       },
@@ -352,7 +365,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         setLastError(err?.message ?? info.message)
         persistAssistantSnapshot('error')
       }
-  })
+    }
+  }
 
   const value = useMemo<StreamContextValue>(
     () => ({
@@ -550,7 +564,13 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         const minFollow = ++followGen.current
         const erAktuel = () => followGen.current === minFollow
         let skip = false
+        let followAck: RenderAckCoordinator | null = null
         followControl.current = followSession(config, sessionId, {
+          onRenderOffer: (offer) => {
+            if (!erAktuel() || skip) return
+            if (!followAck) { followAck = new RenderAckCoordinator(config, sessionId); saetRenderAck(followAck) }
+            followAck.offer(offer)
+          },
           onRunId: (runId) => {
             if (!erAktuel()) return
             // Dedup: er dette run allerede persisteret (vores eget afsluttede,
@@ -579,7 +599,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             if (event.type === 'system_event' && (event.kind === 'relay_gap' || event.kind === 'projection_omitted')) {
               void select(config, sessionId).catch(() => undefined)
             }
-            if (event.type === 'message_stop') persistAssistantSnapshot('done')
+            if (event.type === 'message_stop') { followAck?.finish(); persistAssistantSnapshot('done') }
           },
           // Follow der lukker uden svar er normalt (intet aktivt run) → tilbage til idle.
           onComplete: () => {

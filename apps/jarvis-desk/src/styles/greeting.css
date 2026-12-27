@@ -1,13 +1,45 @@
 /* Tom-session-hilsenen er en selvstændig visuel enhed. Den bor her, fordi
- * app.css er langt over Boy Scout-grænsen. */
-.greeting-hero { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.greeting-top { text-align: center; }
-.greeting-hello { font-size: 22px; font-weight: 600; color: var(--fg-1); }
-.greeting-line { opacity: .55; font-size: 14px; margin-top: 4px; }
+ * app.css er langt over Boy Scout-grænsen.
+ *
+ * Companion 1:1 (Bjørns valg 27/12-2026, demo jarvis-companion-v1.html,
+ * SHA256 e901cc12…): venstrestillet hilsen med luft og demoens mint
+ * #84ecd0, spejlet fra mobilens GreetingHero i PR #55. PWA deler
+ * Desk-viewet, så denne fil dækker begge flader.
+ *
+ * Kun ægte data: hilsen efter lokal tid (greeting.ts) og presence fra
+ * serveren (ProactiveOpening). Intet opdigtet vejr eller aftaler, og
+ * ingen glyph/ring — den fjernede Bjørn 13/10-2026, så mint bæres af
+ * en diskret streg over hilsenen i stedet. Mint bruges kun til
+ * dekoration/kanter, aldrig som tekstfarve (kontrast på lys flade). */
+.greeting-hero { --companion-mint: #84ecd0;
+  display: flex; flex-direction: column; align-items: stretch;
+  text-align: left; gap: 26px; }
+.greeting-top { text-align: left; max-width: 34rem; }
+.greeting-top::before { content: ''; display: block; width: 44px; height: 3px;
+  border-radius: var(--radius-pill); background: var(--companion-mint);
+  margin-bottom: 18px; }
+.greeting-hello { font-size: clamp(28px, 4vw, 34px); font-weight: 650;
+  letter-spacing: -.02em; line-height: 1.15; color: var(--fg-1); }
+.greeting-line { font-size: 16px; line-height: 1.45; color: var(--fg-3);
+  margin-top: 10px; }
+.greeting-starters { display: flex; flex-wrap: wrap; gap: 8px;
+  justify-content: flex-start; width: 100%; max-width: 560px; }
+.greeting-starter { padding: 8px 14px; text-align: left;
+  border: 1px solid color-mix(in srgb, var(--companion-mint) 32%, var(--border));
+  border-radius: var(--radius-pill); background: transparent;
+  color: var(--fg-2); cursor: pointer; font-size: 14px;
+  transition: border-color var(--dur-fast), color var(--dur-fast); }
+.greeting-starter:hover { color: var(--fg-1);
+  border-color: color-mix(in srgb, var(--companion-mint) 65%, var(--border)); }
+.greeting-starter:focus-visible { outline: 2px solid var(--companion-mint);
+  outline-offset: 2px; }
+/* Code-fladens workspace-vælger (children) skal ikke strækkes til
+ * fuld bredde af heroens stretch — den står venstre i sin egen bredde. */
+.greeting-hero > .codeview-empty-ws { align-self: flex-start; }
 .greeting-connectors { width: 100%; max-width: 560px; }
 .greeting-connectors-label { text-transform: uppercase; letter-spacing: .08em; font-size: 11px;
   opacity: .45; margin-bottom: 8px; text-align: left; }
-.greeting-connectors-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.greeting-connectors-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
 .greeting-connector { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 6px;
   border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent;
   color: var(--fg-2); cursor: pointer; font-size: 12px; transition: border-color var(--dur-fast), color var(--dur-fast); }
@@ -20,9 +52,13 @@
   background: color-mix(in srgb, var(--error-fg, #ff6b6b) 12%, transparent);
   color: var(--error-fg, #ff8e8e); }
 .greeting-hint { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 560px;
-  padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
-  border-radius: var(--radius-lg); background: color-mix(in srgb, var(--accent) 8%, var(--bg-2)); }
+  padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--companion-mint) 35%, var(--line));
+  border-radius: var(--radius-lg); background: color-mix(in srgb, var(--companion-mint) 8%, var(--bg-2)); }
 .greeting-hint-text { flex: 1; font-size: 13px; color: var(--fg-1); text-align: left; }
-.greeting-hint-yes { background: var(--accent); color: var(--bg-0); border: none; border-radius: var(--radius-md);
+.greeting-hint-yes { background: var(--companion-mint); color: #0c2821; border: none; border-radius: var(--radius-md);
   padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .greeting-hint-no { background: none; border: none; color: var(--fg-3); cursor: pointer; font-size: 16px; }
+@media (max-width: 560px) {
+  .greeting-hero { gap: 20px; }
+  .greeting-top::before { margin-bottom: 14px; }
+}

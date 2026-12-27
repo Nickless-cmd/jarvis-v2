@@ -153,7 +153,36 @@ export interface RoundRestartDiscardPartialEvent {
   round: number
 }
 
+/**
+ * Render-ACK-handshake. Serveren udsteder kun private `flade_ack_offer`-
+ * tilbud på en forbindelse der annoncerer denne header — uden den er der
+ * intet at kvittere for, uanset hvor godt fladen monterer. Samme kontrakt
+ * som Desk. Annoncér kun når klienten faktisk kan modtage tilbuddet
+ * (en render-ACK-koordinator på strømmen, eller `onRenderOffer` sat):
+ * en evne man ikke har, må ikke loves væk.
+ */
+export const RENDER_ACK_HEADER = 'X-Jarvis-Render-Ack'
+export const RENDER_ACK_VERSION = 'v1'
+
+export function renderAckHeaders(interesseret: boolean): Record<string, string> {
+  return interesseret ? { [RENDER_ACK_HEADER]: RENDER_ACK_VERSION } : {}
+}
+
+export interface FladeAckOfferEvent {
+  type: 'flade_ack_offer'
+  session_id: string
+  run_id: string
+  connection_id: string
+  surface_id: string
+  revision: number
+  nonce: string
+  block_index: number
+  start: number
+  end: number
+}
+
 export type StreamEvent =
+  | FladeAckOfferEvent
   | ToolRoundLabelEvent
   | MessageStartEvent
   | ContentBlockStartEvent
@@ -169,7 +198,18 @@ export type StreamEvent =
 export type AssistantTextPhase = 'commentary' | 'final_answer'
 
 export type ContentBlock =
-  | { type: 'text'; text: string; phase?: AssistantTextPhase }
+  | {
+      type: 'text'
+      text: string
+      phase?: AssistantTextPhase
+      /**
+       * Blokkens oprindelige strømindeks til render-ACK, stemplet af
+       * klienten FØR filtrering/pacering (`medOprindeligtIndeks` i
+       * lib/renderAck). Findes kun på den levende vej; mangler det, kan
+       * fladens identitet ikke bevises og der kvitteres ikke.
+       */
+      oprindeligBlokIndeks?: number
+    }
   | {
       type: 'thinking'
       thinking: string

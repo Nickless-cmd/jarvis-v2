@@ -119,9 +119,125 @@ mermaid.render('jarvis-diagram', KILDE).then(
 </script></body></html>"""
 
 
+#: Fuldbredde-kolon. Ser ud som en kolon, er ikke mermaids grammatik-token.
+_FULDBREDDE_KOLON = '：'
+
+#: Et klokkeslæt (``HH:mm``, evt. med sekunder) og en dato, evt. med
+#: klokkeslæt. Med ``dateFormat HH:mm`` er klokkeslæt opgavernes start/slut,
+#: og deres kolon er IKKE grammatik — den må aldrig renses væk.
+_GANTT_TID = r'\d{1,2}:\d{2}(?::\d{2})?'
+_GANTT_DATO_TID = rf'(?:\d{{4}}-\d{{2}}-\d{{2}}(?:[ ]{_GANTT_TID})?|{_GANTT_TID})'
+_GANTT_VARIGHED = r'\d+(?:\.\d+)?\s*(?:ms|[dwmyhs])'
+_GANTT_ID = r'[A-Za-z_][A-Za-z0-9_-]*'
+
+#: Hele metadata-delen efter en gantt-opgaves kolon, forankret i begge
+#: ender: status-flag, så enten ``after <id>``, ``<id>, start, slut``,
+#: ``start, slut`` eller en varighed. Forankringen er pointen — den
+#: afgør HVILKEN kolon der er metadata-kolonnet. Den gamle regel tog den
+#: SIDSTE kolon på linjen, så ``QA :t2, 10:00, 11:15`` fik alle sine
+#: kolonner (også klokkeslætets og metadataens) skiftet til fuldbredde,
+#: og et gyldigt diagram blev ødelagt af rensningen selv.
+_GANTT_METADATA_LINJE = re.compile(
+    r'^\s*(?:(?:done|active|crit|milestone)\s*,\s*)*'
+    rf'(?:after\s+{_GANTT_ID}(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_ID}\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED})'
+    rf'(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_DATO_TID}(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_VARIGHED})'
+    r'\s*$',
+    re.IGNORECASE,
+)
+
+#: Løs metadata-genkendelse til fallback: status, dato, klokkeslæt,
+#: varighed eller `after` et sted efter kolonnet.
+_GANTT_METADATA = re.compile(
+    r'(?:\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}'
+    rf'|{_GANTT_TID}|\d+\s*(?:ms|[dwmyhs])\b)'
+)
+
+
+def rens_gantt_kolonner(kilde: str) -> str:
+    """Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde.
+
+    Kendt fejl (companion-paritet, 27/12-2026): modellen skriver naturligt
+    ``title Plan: Q1`` eller ``Review: kode :a1, 2026-01-01, 3d``, men i
+    gantt-grammatikken er kolonnet det token der starter opgavens metadata,
+    så mermaid afviser hele diagrammet og klienten falder tilbage til rå
+    kode. Kolonnen i TEKSTEN er ikke en fejl i indholdet — den skal bare
+    ikke læses som grammatik. Fuldbredde-kolon (：) tegnes som en kolon og
+    parses ikke som token.
+
+    Kun gantt røres, og kun tekst-kolonner: metadata-kolonnet på en
+    opgavelinje står urørt. Det findes som den første kolon, hvor resten
+    af linjen ER metadata (status/id/dato/klokkeslæt/varighed/after) —
+    ikke som den sidste kolon, for med ``dateFormat HH:mm`` er den sidste
+    kolon klokkeslætets (``QA :t2, 10:00, 11:15`` er gyldig og skal stå
+    helt urørt). Genkendes metadataen ikke af den strenge regel, bruges
+    en løsere: den sidste kolon, der ikke sidder inde i et klokkeslæt
+    (ciffer på begge sider), og hvor resten indeholder metadata. Er der
+    ingen metadata, er kolonnerne tekst. Alt andet — flowchart,
+    sequence, … — returneres uændret; dér er kolonner lovlige og
+    meningsbærende.
+
+    Samme regel findes i desk (`rensGanttKolonner` i MermaidBlock.tsx),
+    fordi desk rendrer klient-side og aldrig når denne funktion. Ændres
+    reglen her, skal den ændres dér — testene på begge sider bruger de
+    samme eksempler.
+    """
+    linjer = (kilde or '').split('\n')
+    foerste = next((ln.strip() for ln in linjer if ln.strip()), '')
+    if not foerste.lower().startswith('gantt'):
+        return kilde
+    ud: list[str] = []
+    for ln in linjer:
+        strippet = ln.strip()
+        if re.match(r'(?i)(title|section)\b', strippet):
+            ud.append(ln.replace(':', _FULDBREDDE_KOLON))
+            continue
+        if ':' not in ln or re.match(
+            r'(?i)(dateformat|axisformat|tickinterval|excludes|includes|'
+            r'todaymarker|weekday|weekend|%%)',
+            strippet,
+        ):
+            ud.append(ln)
+            continue
+        kolonner = [i for i, tegn in enumerate(ln) if tegn == ':']
+        # Metadata-kolonnet: første kolon hvor resten af linjen er metadata.
+        # Tekst-kolonner før det renses; metadataen (inkl. klokkeslætets
+        # kolonner) står urørt.
+        valgt = next(
+            (i for i in kolonner if _GANTT_METADATA_LINJE.match(ln[i + 1:])),
+            None,
+        )
+        if valgt is None:
+            # Løsere fallback til metadata den strenge regel ikke kender
+            # (fx et id der starter med et ciffer): sidste kolon der ikke
+            # sidder inde i et klokkeslæt, med metadata efter sig.
+            valgt = next(
+                (
+                    i
+                    for i in reversed(kolonner)
+                    if not (
+                        0 < i < len(ln) - 1
+                        and ln[i - 1].isdigit()
+                        and ln[i + 1].isdigit()
+                    )
+                    and _GANTT_METADATA.search(ln[i + 1:])
+                ),
+                None,
+            )
+        if valgt is None:
+            ud.append(ln.replace(':', _FULDBREDDE_KOLON))
+        else:
+            ud.append(
+                ln[:valgt].replace(':', _FULDBREDDE_KOLON) + ':' + ln[valgt + 1:]
+            )
+    return '\n'.join(ud)
+
+
 def render(kilde: str, *, timeout: int = TEGN_GRAENSE_S) -> str:
     """Mermaid-kilde → SVG. Rejser `MermaidFejl` hvis det ikke kan lade sig gøre."""
-    raa = (kilde or '').strip()
+    raa = rens_gantt_kolonner((kilde or '').strip())
     if not raa:
         raise MermaidFejl('tom mermaid-kilde — der er intet diagram at tegne')
     n = len(raa.encode('utf-8'))

@@ -608,6 +608,10 @@ def compute_affect_substrate(
             payload = _json.loads(r["payload_json"] or "{}")
         except Exception:
             payload = {}
+        if kind == "tool.completed":
+            from core.services.prompt_tool_events import tool_event_matches_prompt
+            if not tool_event_matches_prompt(payload, owner_ids=owner_ids, workspace=workspace):
+                continue
         kerne = _summarize_affect_payload(kind, payload)
         if not kerne:
             continue

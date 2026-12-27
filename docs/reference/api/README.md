@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23622 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23625 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -62,20 +62,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23622 functions/
 - [`core.services.25`](core.services.25.md) — `nudge_broend` … `personal_project`
 - [`core.services.26`](core.services.26.md) — `personality_drift` … `projected_frame_provenance`
 - [`core.services.27`](core.services.27.md) — `projected_history_attachments` … `prompt_self_signals`
-- [`core.services.28`](core.services.28.md) — `prompt_sensory_state` … `reasoning_interceptor`
-- [`core.services.29`](core.services.29.md) — `reasoning_prefilter` … `research_orchestrator`
-- [`core.services.30`](core.services.30.md) — `research_prompt_context` … `routine_pause_authority_epoch`
-- [`core.services.31`](core.services.31.md) — `routine_pause_reconciliation` … `runtime_resource_signal`
-- [`core.services.32`](core.services.32.md) — `runtime_self_knowledge` … `self_monitor`
-- [`core.services.33`](core.services.33.md) — `self_mutation_lineage` … `session_projection_scope`
-- [`core.services.34`](core.services.34.md) — `session_spawn` … `skill_autosurface`
-- [`core.services.35`](core.services.35.md) — `skill_contract_registry` … `task_tool_mapping`
-- [`core.services.36`](core.services.36.md) — `task_worker` … `tool_intent_approval_runtime`
-- [`core.services.37`](core.services.37.md) — `tool_intent_runtime` … `user_temperature_engine`
-- [`core.services.38`](core.services.38.md) — `user_temperature_runtime` … `visible_model_observe`
-- [`core.services.39`](core.services.39.md) — `visible_model_ollama` … `visible_runs_watchdog`
-- [`core.services.40`](core.services.40.md) — `visible_self_state_summary` … `world_model_auto_extraction`
-- [`core.services.41`](core.services.41.md) — `world_model_signal_tracking` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `prompt_sensory_state` … `reasoning_escalation`
+- [`core.services.29`](core.services.29.md) — `reasoning_interceptor` … `research_ledger`
+- [`core.services.30`](core.services.30.md) — `research_orchestrator` … `routine_mutation_generation`
+- [`core.services.31`](core.services.31.md) — `routine_pause_authority_epoch` … `runtime_operational_memory`
+- [`core.services.32`](core.services.32.md) — `runtime_resource_signal` … `self_model_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `self_monitor` … `session_prewarm`
+- [`core.services.34`](core.services.34.md) — `session_projection_scope` … `simple_tool_executor`
+- [`core.services.35`](core.services.35.md) — `skill_autosurface` … `task_continuation_policy`
+- [`core.services.36`](core.services.36.md) — `task_tool_mapping` … `tool_hunt_nudge`
+- [`core.services.37`](core.services.37.md) — `tool_intent_approval_runtime` … `user_scope`
+- [`core.services.38`](core.services.38.md) — `user_temperature_engine` … `visible_model_fence_seam`
+- [`core.services.39`](core.services.39.md) — `visible_model_observe` … `visible_runs_sse_v2`
+- [`core.services.40`](core.services.40.md) — `visible_runs_watchdog` … `world_facts`
+- [`core.services.41`](core.services.41.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

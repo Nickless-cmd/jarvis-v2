@@ -96,7 +96,8 @@ def _cognitive_cache_key(mode_key: str) -> str:
         import hashlib
 
         scope = hashlib.sha256(f"{user_id}\0{workspace}".encode()).hexdigest()[:32]
-        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}:epoch:{epoch}"
+        # Older scoped entries may include summaries of other users' tool events.
+        return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}:owner:{scope}:epoch:{epoch}:v2"
     return f"{_COHERENT_CACHE_KEY_PREFIX}{mode_key}"  # autonomous legacy scope
 
 
@@ -333,12 +334,17 @@ def get_cognitive_state_cache_status() -> dict[str, object]:
     }
 
 
-def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = False) -> str | None:
+def build_cognitive_state_for_prompt(
+    *, compact: bool = False, force: bool = False, shared_injection: bool = False,
+) -> str | None:
     """Build the [COGNITIVE STATE] section for visible chat prompt injection.
 
     ``force=True`` springer cache-læsningen over og bygger frisk (bruges af
     heartbeat-warmeren, #2 2026-06-30) — den gamle cache serveres uændret indtil
     den nye er sat, så der ALDRIG er et tomt cache-vindue en visible-tur kan ramme.
+
+    Shared injections omit personal tool events and never exchange cached
+    text with per-user builds, even if a background caller has a user bound.
 
     Reads from all accumulation sources and produces a compact text block
     that fits within the attention budget (250 chars compact, 500 chars full).
@@ -367,7 +373,7 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     # --- Option 2: Cache lookup (springes over ved force = heartbeat-warmer) ---
     cache_key = "visible_compact" if compact else "visible_full"
     build_cache_key = _cognitive_cache_key(cache_key)
-    cached = None if force else _get_cached_state(cache_key, full_key=build_cache_key)
+    cached = None if force or shared_injection else _get_cached_state(cache_key, full_key=build_cache_key)
     if cached is not None:
         # Update MC transparency to reflect cache hit
         _LAST_COGNITIVE_INJECTION = {
@@ -968,7 +974,7 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
 
     try:
         from core.services.perceptual_event_engine import build_perception_prompt_section
-        perception_line = build_perception_prompt_section()
+        perception_line = build_perception_prompt_section(shared_injection=shared_injection)
         if perception_line:
             parts.append(perception_line.replace("\n", " | "))
             sources_used.append("perceptual_event_engine")
@@ -1071,7 +1077,8 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
     _LAST_COGNITIVE_INJECTION_AT = _LAST_COGNITIVE_INJECTION["assembled_at"]
 
     # Option 2: Cache the assembled state for reuse within TTL window
-    _set_cached_state(cache_key, result, sources_used, full_key=build_cache_key)
+    if not shared_injection:
+        _set_cached_state(cache_key, result, sources_used, full_key=build_cache_key)
 
     # LivingNeuron HUB 2: [COGNITIVE STATE]-prompt-tragten (importerer 53 moduler) — ét egress-frit
     # observe gør hele tragtens bidrag synligt (kun kilde-tælling, aldrig prompt-teksten).

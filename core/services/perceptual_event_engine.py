@@ -6,6 +6,7 @@ surface that can steer attention, conductor salience, and learning policy.
 """
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -13,6 +14,8 @@ from uuid import uuid4
 from core.eventbus.bus import event_bus
 from core.runtime.db import get_runtime_state_value, set_runtime_state_value
 from core.services.runtime_surface_cache import get_timed_runtime_surface
+
+logger = logging.getLogger(__name__)
 
 _STATE_KEY = "perceptual_event_engine"
 _MAX_EVENTS = 80
@@ -450,17 +453,39 @@ def _select_prompt_events(
     return [events[i] for i in sorted(valgt)]
 
 
-def build_perception_prompt_section(*, limit: int = 4) -> str | None:
-    surface = build_perception_surface(limit=limit)
-    if not surface.get("active"):
-        return None
-    # Brug den kvote-udvalgte liste, ikke de raa nyeste. `events` er bevaret
-    # uaendret for kaldere der laeser surface direkte.
-    valgte = list(surface.get("prompt_events") or []) or _select_prompt_events(
-        list(surface.get("events") or []), limit=limit
+def _is_tool_percept(item: dict[str, object]) -> bool:
+    return item.get("source_kind") == "tool.completed" or item.get("change_type") in (
+        "tool-result", "tool-error",
     )
+
+
+def build_perception_prompt_section(*, limit: int = 4, shared_injection: bool = False) -> str | None:
+    from core.identity.workspace_context import current_user_id, current_workspace_name
+    from core.runtime.db_embeddings import _scope_ids
+    from core.services.prompt_tool_events import tool_event_matches_prompt
+
+    # Keep the existing observation and sensory wakeup. Its cached projection
+    # is global and already truncated, so apply owner checks to the bounded
+    # source list before selecting the prompt quota or deriving a directive.
+    build_perception_surface(limit=limit)
+    user_id = str(current_user_id() or "").strip()
+    workspace = str(current_workspace_name() or "").strip()
+    owner_ids = _scope_ids(user_id) if user_id and workspace and not shared_injection else ()
+    events = []
+    for item in _load_state().get("events") or []:
+        if not isinstance(item, dict):
+            continue
+        if _is_tool_percept(item):
+            if not tool_event_matches_prompt(
+                item.get("evidence"), owner_ids=owner_ids, workspace=workspace,
+            ):
+                continue
+        events.append(item)
+    valgte = _select_prompt_events(events, limit=limit)
+    if not valgte:
+        return None
     lines = ["Perception/change observer:"]
-    directive = _directive_for_events(valgte) or str(surface.get("directive") or "")
+    directive = _directive_for_events(valgte)
     if directive:
         lines.append(f"- directive: {directive[:140]}")
     for item in valgte[:limit]:
@@ -638,7 +663,10 @@ def _directive_for_events(events: list[dict[str, object]]) -> str:
 def _summary_for_events(events: list[dict[str, object]]) -> str:
     high = [e for e in events if str(e.get("salience") or "") == "high"]
     head = high[0] if high else events[0]
-    return f"{len(events)} recent perceptual changes; latest={head.get('change_type')}:{head.get('summary')}"
+    # The conductor can project this shared summary directly into any frame.
+    # Only the owner-filtered prompt section may include an actual tool name.
+    prefix = f"{len(events)} recent perceptual changes; latest={head.get('change_type')}"
+    return prefix if _is_tool_percept(head) else f"{prefix}:{head.get('summary')}"
 
 
 def _load_state() -> dict[str, Any]:

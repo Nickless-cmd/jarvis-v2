@@ -376,3 +376,122 @@ def test_unknown_visible_cognitive_state_ignores_legacy_cache(isolated_runtime, 
         name="default", runtime_self_report_context=None, caller_phase="initial",
     ))
     assert result is None
+
+
+def test_tool_event_names_stay_with_their_owner_through_prompt_and_cache(owners):
+    from core.eventbus.bus import event_bus
+    from core.services import prompt_assembly_turn_cache
+    from core.services.prompt_contract import build_visible_chat_prompt_assembly
+    from core.services.visible_model import _build_visible_input
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    # These markers exist only as tool names, independently of the chat text.
+    names = {o.user_id: f"synthetic{uuid4().hex[:12]}" for o in owners}
+    for owner in owners:
+        payload = byg_completed_payload(names[owner.user_id], "ok", {
+            "_runtime_owner": owner.user_id, "_runtime_workspace": owner.workspace,
+        }, {})
+        event_bus.publish("tool.completed", payload)
+    event_bus.flush()
+    prompt_assembly_turn_cache.clear()
+
+    for current, other in (owners, owners[::-1]):
+        args = dict(session_id=current.session_id, provider="deepseek", model="deepseek-v4-flash")
+        mine, theirs = names[current.user_id], names[other.user_id]
+        for _ in range(2):
+            assembly = _as(current, lambda: build_visible_chat_prompt_assembly(
+                user_message="hej", **args,
+            ))
+            assert mine in assembly.text
+            assert theirs not in assembly.text
+            transcript = str(assembly.transcript_messages)
+            assert current.marker in transcript and other.marker not in transcript
+            assert mine not in transcript and theirs not in transcript
+            request = _as(current, lambda: _build_visible_input("hej", **args))
+            assert current.marker in str(request)
+            assert theirs not in str(request) and other.marker not in str(request)
+
+
+def test_tool_prompt_rejects_unbound_conflicting_and_foreign_events_before_quota(owners):
+    from core.eventbus.bus import event_bus
+    from core.services.perceptual_event_engine import build_perception_prompt_section
+    from core.services.prompt_sections.emotion_sections import _emotion_concept_tone_section
+
+    first, second = owners
+    payloads = {
+        "ownresult": {"user_id": first.user_id},
+        "ownerror": {"owner": second.user_id, "workspace": second.workspace, "status": "error"},
+        "foreignws": {"owner": first.user_id, "workspace": second.workspace},
+        "mismatch": {"owner": first.user_id, "user_id": second.user_id},
+        "unbound": {},
+        "anonymous": {"user_id": "UKENDT"},
+    }
+    for name, binding in payloads.items():
+        event_bus.publish("tool.completed", {"tool": name, **binding})
+    event_bus.flush()
+    for current, expected in (
+        (first, {"ownresult"}), (second, {"ownerror"}),
+        (Owner("", first.workspace, "", ""), set()),
+    ):
+        for build in (lambda: build_perception_prompt_section(limit=2), _emotion_concept_tone_section):
+            text = _as(current, build) or ""
+            assert {name for name in payloads if name in text} == expected
+        section = _as(current, lambda: build_perception_prompt_section(limit=2)) or ""
+        assert ("Attend to tool failure" in section) == (current == second)
+
+
+def test_cognitive_cache_ignores_pre_filter_owner_entries(owners):
+    import hashlib
+    from core.services import cognitive_state_assembly as csa, shared_cache
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+    current = owners[0]
+    scope = hashlib.sha256(f"{current.user_id}\0{current.workspace}".encode()).hexdigest()[:32]
+    epoch = owner_prompt_cache_epoch(current.user_id)
+    legacy = f"cognitive_state:visible_full:owner:{scope}:epoch:{epoch}"
+    shared_cache.set(legacy, {"text": "old-tool-name"}, ttl_seconds=60)
+    assert _as(current, lambda: csa._get_cached_state("visible_full")) is None
+
+
+def test_shared_cognitive_injection_never_reuses_personal_tool_events(owners):
+    from core.eventbus.bus import event_bus
+    from core.runtime.db_core import set_runtime_state_value
+    from core.services import central_injection_registry as registry
+    from core.services.central_injection_units import _compose_cognitive_state
+    from core.services.perceptual_event_engine import build_perception_prompt_section
+
+    current = owners[0]
+    name = f"synthetic{uuid4().hex[:8]}"
+    event_bus.publish("tool.completed", {"tool": name, "owner": current.user_id})
+    event_bus.flush()
+    assert name in _as(current, build_perception_prompt_section)
+    unit = registry.InjectionUnit(
+        key="cognitive_state", source_nerves=(), threshold=1, max_age_s=120,
+        compose_fn=_compose_cognitive_state,
+    )
+    now = datetime.now(UTC).timestamp()
+    set_runtime_state_value("injection:cache:cognitive_state", {"text": name, "composed_at": now})
+    assert registry.read_injection(unit.key) == ""
+    assert registry.is_dirty(unit, now)
+    _as(current, lambda: registry.refresh_unit(unit, now))
+    text = registry.read_injection(unit.key)
+    assert "[COGNITIVE STATE]" in text
+    assert name not in text
+    assert not registry.is_dirty(unit, now)
+
+
+def test_shared_perception_summary_never_contains_tool_names(owners):
+    from core.services.perceptual_event_engine import (
+        build_perception_surface, record_perceptual_event,
+    )
+
+    for status in ("tool-result", "tool-error"):
+        name = f"synthetic{uuid4().hex[:8]}"
+        record_perceptual_event(
+            source_kind="tool.completed", change_type=status,
+            summary=f"Tool completed: {name}", evidence={"owner": owners[0].user_id, "tool": name},
+        )
+        surface = build_perception_surface(scan=False, limit=1)
+        assert surface["events"][0]["evidence"]["tool"] == name
+        assert status in surface["summary"]
+        assert name not in surface["summary"]

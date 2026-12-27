@@ -23,7 +23,7 @@ def _compose_cognitive_state() -> str:
     # baggrunden (de kolde 6s betales OFF hot-path).
     try:
         from core.services.cognitive_state_assembly import build_cognitive_state_for_prompt
-        return build_cognitive_state_for_prompt(compact=False, force=True) or ""
+        return build_cognitive_state_for_prompt(compact=False, force=True, shared_injection=True) or ""
     except Exception:
         return ""
 

@@ -55,10 +55,16 @@ def registered_keys() -> list[str]:
     return list(_REGISTRY)
 
 
+def _cache_key(key: str) -> str:
+    # Old cognitive snapshots could include tool names from a personal context.
+    # Keep the live switch independent of the stored text's format.
+    return _CACHE_PREFIX + key + (":v2" if key == "cognitive_state" else "")
+
+
 def read_injection(key: str) -> str:
     """Hot-path (api-proces): læs den cachede injektions-tekst. ALDRIG et compose-kald.
     Tom streng hvis aldrig komponeret → assembly blokerer aldrig på et indre-livs-kald."""
-    blob = _kv_get(_CACHE_PREFIX + key, {})
+    blob = _kv_get(_cache_key(key), {})
     if not isinstance(blob, dict):
         return ""
     return str(blob.get("text") or "")
@@ -78,7 +84,7 @@ def _nerve_latest(nerve: str) -> float | None:
 
 def is_dirty(unit: InjectionUnit, now: float) -> bool:
     """Beskidt hvis: aldrig komponeret, over max-alder, ELLER en kilde-nerve flyttet > tærskel."""
-    blob = _kv_get(_CACHE_PREFIX + unit.key, {})
+    blob = _kv_get(_cache_key(unit.key), {})
     if not isinstance(blob, dict) or not blob.get("composed_at"):
         return True
     try:
@@ -110,7 +116,7 @@ def refresh_unit(unit: InjectionUnit, now: float) -> None:
         v = _nerve_latest(nerve)
         if v is not None:
             snap[nerve] = v
-    _kv_set(_CACHE_PREFIX + unit.key, {
+    _kv_set(_cache_key(unit.key), {
         "text": str(text), "composed_at": float(now), "source_snapshot": snap,
     })
 

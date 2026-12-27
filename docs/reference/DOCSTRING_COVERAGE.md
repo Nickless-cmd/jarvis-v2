@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13135/23622 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13136/23625 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1970 | 57% |
-| `core.services` | 8970 | 16188 | 55% |
+| `core.services` | 8971 | 16191 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1099,7 +1099,7 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/services/central_hypothesis_governance.py` :: `get_anchored_baseline` (L303)
 - `core/services/central_injection_registry.py` :: `register` (L50)
 - `core/services/central_injection_registry.py` :: `registered_keys` (L54)
-- `core/services/central_injection_registry.py` :: `set_injection_live` (L140)
+- `core/services/central_injection_registry.py` :: `set_injection_live` (L146)
 - `core/services/central_injection_units.py` :: `register_default_units` (L44)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)
@@ -1925,10 +1925,10 @@ Generated from source. 13135/23622 functions/methods documented (55%). The list 
 - `core/services/pattern_counterfactual_daemon.py` :: `run_pattern_cf_cycle` (L105)
 - `core/services/pattern_counterfactual_daemon.py` :: `tick_pattern_counterfactual_daemon` (L145)
 - `core/services/pdf_connector.py` :: `read_pdf` (L58)
-- `core/services/perceptual_event_engine.py` :: `build_perception_prompt_section` (L453)
-- `core/services/perceptual_event_engine.py` :: `build_perception_surface` (L371)
-- `core/services/perceptual_event_engine.py` :: `classify_event_change` (L157)
-- `core/services/perceptual_event_engine.py` :: `record_perceptual_event` (L307)
+- `core/services/perceptual_event_engine.py` :: `build_perception_prompt_section` (L462)
+- `core/services/perceptual_event_engine.py` :: `build_perception_surface` (L374)
+- `core/services/perceptual_event_engine.py` :: `classify_event_change` (L160)
+- `core/services/perceptual_event_engine.py` :: `record_perceptual_event` (L310)
 - `core/services/permission_classifier.py` :: `is_mutating` (L47)
 - `core/services/personal_project.py` :: `build_personal_project_surface` (L640)
 - `core/services/personal_project.py` :: `complete_project` (L412)

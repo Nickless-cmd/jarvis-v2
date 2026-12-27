@@ -452,6 +452,45 @@ describe('ChatView integration', () => {
     }
   })
 
+  it('frigiver composeren efter en vækning uden message_stop, men ikke ved pollfejl', async () => {
+    vi.useFakeTimers()
+    const active = vi.mocked(api.getActiveRunSessions)
+    const follow = vi.mocked(api.followRun)
+    active.mockResolvedValue([{ session_id: 's1', run_id: 'wake-1', status: 'working' }])
+    follow.mockClear()
+    const view = render(
+      <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
+        <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
+          <ChatView sessionId="s1" />
+        </PanelProvider></PermissionProvider></StreamProvider>
+      </SessionProvider></SettingsProvider>,
+    )
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    try {
+      await advance(100)
+      expect(follow).toHaveBeenCalledOnce()
+      act(() => follow.mock.calls[0]![2]({ type: 'message_start', message: {
+        id: 'wake-1', origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 },
+      } }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Min kladde' } })
+      active.mockRejectedValue(new Error('offline'))
+      await advance(7500)
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+      // Der kommer hverken message_stop eller nye events. Et vellykket poll
+      // efter de seks sekunders efterslæb bekræfter en tom session.
+      active.mockResolvedValue([])
+      await advance(1500)
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toHaveValue('Min kladde')
+    } finally {
+      view.unmount()
+      active.mockResolvedValue([])
+      vi.useRealTimers()
+    }
+  })
+
   it('følger fortsættelses-run selv om sessionen forbliver aktiv', async () => {
     let runId = 'run-1'
     vi.mocked(api.getActiveRunSessions).mockImplementation(async () => [{ session_id: 's1', run_id: runId, status: 'working' }])

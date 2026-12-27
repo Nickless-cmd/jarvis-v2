@@ -68,9 +68,10 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
-import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
+import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
+import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
@@ -116,6 +117,10 @@ async function pickFolder(): Promise<string | null> {
  *  Code mode havde slet ikke mekanismen: et enkelt netværksbrud midt i et run
  *  efterlod den passive klient død resten af runnet. */
 const MAX_FOLLOW_GENSTART = 5
+
+const mayPollRuns = (fuldFart: boolean) => maaPolle('kode-aktive-runs', 1500, {
+  fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
+})
 
 /** Code mode: Jarvis koder i et valgt workspace — server (repo/dit workspace) eller
  *  en mappe på din egen computer (via operator-bridgen). Stream i midten; foldbare
@@ -205,9 +210,9 @@ export function CodeView({
   // sessionen. Detaljerne genbygges fra transcriptets strukturerede evidence.
   // Cross-device live-state (effekter wires længere nede): bruges allerede her i
   // miljø-felt-beregningen, så deklarationen skal stå før den.
-  const [bgActive, setBgActive] = useState(false)
-  // run-id'et på det baggrunds-run active-runs fandt (null hvis serveren ikke oplyser det)
-  const [bgRunId, setBgRunId] = useState<string | null>(null)
+  const { bgActive, bgRunId, busy, steerRunId } = useBackgroundRun(
+    settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
+  )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
   const followCtrlRef = useRef<{ abort: () => void } | null>(null)
   // Genstarter af follow-strømmen (16/11-2026, portet fra ChatView): tælleren
@@ -530,9 +535,8 @@ export function CodeView({
 
   // Runnet lever paa serveren ogsaa under reconnecting/hung (status = override ?? reducer).
   const runLever = stream.status === 'working' || stream.status === 'reconnecting' || stream.status === 'hung'
-  const steerRunId = stream.activeRunId ?? followState.activeRunId ?? bgRunId
   const koe = useSendeKoe({
-    sessionId: sessionId ?? null, arbejder: runLever, online, send: (t, o) => doSend(t, o),
+    sessionId: sessionId ?? null, arbejder: busy, online, send: (t, o) => doSend(t, o),
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {
@@ -631,40 +635,6 @@ export function CodeView({
     return () => clearInterval(t)
   }, [bgActive])
   useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let cancelled = false
-    let cooldown = 0
-    let bgUntil = 0
-    const tick = () => {
-      // Ingen kigger → sjældnere (ro.ts). Fuld fart mens vi streamer eller
-      // lige har set et baggrunds-run.
-      // Se ChatView: et synligt vindue i ro opdager stadig en vækning hurtigt (12/11-2026).
-      if (!maaPolle('kode-aktive-runs', 1500, {
-        fuldFart: stream.status === 'working' || Date.now() < bgUntil,
-        loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
-      })) return
-      void getActiveRunSessions(cfg)
-        .then((runs) => {
-          if (cancelled) return
-          const currentRun = runs.find((run) => run.session_id === sessionId)
-          const serverHasRun = !!currentRun
-          const active = serverHasRun && stream.status !== 'working'
-            && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
-          setBgRunId(active ? currentRun?.run_id || null : null)
-          if (active) bgUntil = Date.now() + 6000
-          setBgActive(active || Date.now() < bgUntil)
-          if (active) { cooldown = 3; void sessions.refreshMessages() }
-          else if (cooldown > 0) { cooldown -= 1; void sessions.refreshMessages() }
-          else if (stream.status !== 'working') { void sessions.refreshMessages() }
-        })
-        .catch(() => { /* behold sidste — ingen flicker */ })
-    }
-    tick()
-    const id = setInterval(tick, 1500)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [settings, sessionId, stream.status, stream.activeRunId])
-  useEffect(() => {
     if (!bgActive || !sessionId || !settings) return
     if (followCtrlRef.current) return // følger allerede
     // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
@@ -743,7 +713,7 @@ export function CodeView({
   const afslutterSvarPacing = pacing.afslutterSvarPacing
   const scroll = useChatScroll(transcriptRef, {
     arbejder: stream.status === 'working',
-    aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
+    aktiv: busy,
     pacer: afslutterSvarPacing,
     glid: true,
   })
@@ -1015,22 +985,17 @@ export function CodeView({
       // daekket af den i environtment panelet». Ringen findes allerede i
       // miljø-feltet, saa den samme maaling stod to steder i samme flade.
       visKontekstRing={false}
-      streaming={runLever || bgActive || followState.status === 'working'}
+      streaming={busy}
       onSend={handleSend}
       onVoice={voice.enter}
       voiceSupported={voice.supported}
       onStop={() => {
-        // Mit eget svar har en lokal stream der kan afbrydes. Alt andet kører på
-        // serveren: ram det præcist med run-id hvis vi kender det, ellers
-        // (fallback) bed serveren stoppe sessionens aktive run.
-        if (stream.status !== 'working') {
-          // reconnecting/hung: den lokale SSE er død, men serverens run lever.
-          if (runLever && stream.activeRunId && config) void cancelRun(config, stream.activeRunId)
-          const runId = followState.activeRunId ?? bgRunId
-          if (runId && config) { void cancelRun(config, runId); return }
-          if (sessionId && config) { void cancelActiveRun(config, sessionId); return }
-        }
-        void stream.abort()
+        // StreamContext annullerer selv sit run, også under genopkobling.
+        // En passiv visning må kun standse det run, den faktisk følger.
+        if (runLever) { void stream.abort(); return }
+        if (!bgActive || !config || !sessionId) return
+        if (bgRunId) void cancelRun(config, bgRunId)
+        else void cancelActiveRun(config, sessionId)
       }}
       model="deepseek-flash"
       config={config}
@@ -1669,7 +1634,7 @@ export function CodeView({
           <JumpToLatest synlig={!scroll.atBottom} live={stream.status === 'working' || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
           <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
           <KoeChip
-            items={koe.items} busy={runLever} kanSteer={!!steerRunId} error={koe.error} online={online}
+            items={koe.items} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
             onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
           />
           {composer}

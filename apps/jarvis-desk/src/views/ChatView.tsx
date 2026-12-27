@@ -41,6 +41,7 @@ import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { VoiceConversation } from '../components/chat/VoiceConversation'
 import { usePermission } from '../hooks/usePermission'
 import { useOnline } from '../hooks/useOnline'
+import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
@@ -55,7 +56,7 @@ import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { getContextInfo, getContextUsage, getActiveRunSessions, followRun, compactNow, warmSession, steerRun, cancelRun, type CompactionStats } from '../lib/api'
+import { getContextInfo, getContextUsage, followRun, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
 import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
@@ -104,6 +105,10 @@ const CHAT_VINDUE_TRIN = 30
  *  sagen i stedet for at hamre serveren. */
 const MAX_FOLLOW_GENSTART = 5
 
+const mayPollRuns = (fuldFart: boolean) => maaPolle('chat-aktive-runs', 1500, {
+  fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
+})
+
 /** Chat-mode. Ved tom/ny samtale: composer centreret midt på skærmen. Ved
  *  første besked oprettes session (hvis nødvendigt) og layoutet skifter — composer
  *  hopper ned i bunden, transcript fylder. */
@@ -145,7 +150,9 @@ export function ChatView({
   // Autonomt baggrunds-run (fx operator_wakeup) i NETOP denne session — som
   // klienten ikke selv driver. Når det opdages, vis at Jarvis arbejder + hent
   // nye beskeder ind, så han "kalder op" i appen (Bjørn 2026-06-13).
-  const [bgActive, setBgActive] = useState(false)
+  const { bgActive, bgRunId, busy, steerRunId } = useBackgroundRun(
+    settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
+  )
   // Takeover-banner: når den ÅBNE session får cross-device-aktivitet (du tager
   // over fra mobilen) vises en lille notits "følger med live", så du ved
   // transcript'en opdaterer sig her — uden at hoppe ud og ind. Nulstilles når
@@ -154,7 +161,6 @@ export function ChatView({
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
   const followCtrlRef = useRef<{ abort: () => void } | null>(null)
-  const [bgRunId, setBgRunId] = useState<string | null>(null)
   const [followRetry, setFollowRetry] = useState(0)
   // Loftet der manglede (14/11-2026). `followRetry` blev hævet på HVER fejl, og
   // hver ny `followRun` starter sit eget `attempt`-loft på nul — så
@@ -260,86 +266,6 @@ export function ChatView({
     const b = (window as unknown as { jarvisDesk?: { setActiveSession?: (s: string | null) => void } }).jarvisDesk
     b?.setActiveSession?.(sessionId)
   }, [sessionId])
-
-  // Pickup af autonome baggrunds-runs (operator_wakeup mv.): poll backend for
-  // om DENNE session har et aktivt run vi ikke selv driver. Mens det kører:
-  // vis liveness + hent nye beskeder ind, så Jarvis' selv-startede svar dukker
-  // op live i appen i stedet for at kræve et manuelt session-skift.
-  useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let cancelled = false
-    // Häng-detektor: antal polls i træk hvor VI tror vi streamer denne session,
-    // men serveren IKKE har et aktivt run for den.
-    let staleMisses = 0
-    // Efterslæb: bliv ved med at hente et par gange EFTER et baggrunds-run
-    // slutter, så en sent-persisteret besked også fanges (ikke kun én hentning).
-    let cooldown = 0
-    // Latch: et autonomt wakeup-run kan være SÅ kort (~3s, én besked) at det
-    // starter+slutter mellem to polls → ring/systray/header (drevet af bgActive)
-    // ville aldrig nå at reagere. Når et run ses, hold bgActive i ≥6s så
-    // indikatorerne reagerer synligt (Bjørn 2026-06-13).
-    let bgUntil = 0
-    const tick = () => {
-      // Ingen kigger → sjældnere (ro.ts). Fuld fart mens vi selv streamer, og
-      // så længe der sidst blev set et baggrunds-run.
-      // `loftSynligMs`: et SYNLIGT vindue i ro skal stadig opdage en vækning inden for et par
-      // sekunder — han sidder og venter på den uden at røre skærmen (12/11-2026).
-      if (!maaPolle('chat-aktive-runs', 1500, {
-        fuldFart: stream.status === 'working' || Date.now() < bgUntil,
-        loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
-      })) return
-      void getActiveRunSessions(cfg)
-        .then((runs) => {
-          if (cancelled) return
-          const currentRun = runs.find((run) => run.session_id === sessionId)
-          const serverHasRun = !!currentRun
-          // 'working' = vi driver selv et run → ikke et baggrunds-run.
-          // Efter message_stop er det detached run stadig live under efterbehandling.
-          // Det er ikke et nyt baggrunds-run og skal ikke starte /follow igen.
-          const active = serverHasRun && stream.status !== 'working'
-            && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
-          setBgRunId(active ? currentRun?.run_id || null : null)
-          if (active) bgUntil = Date.now() + 6000
-          setBgActive(active || Date.now() < bgUntil)
-          if (active) { cooldown = 3; void sessions.refreshMessages() }       // mens det kører
-          else if (cooldown > 0) { cooldown -= 1; void sessions.refreshMessages() } // efterslæb
-          else if (stream.status !== 'working') {
-            // ROBUSTHED (cross-device realtime, Bjørn 2026-06-20): et kort mobil-
-            // svar-run kan starte+slutte mellem to ChatView-polls → vi misser
-            // active-kanten (sidebar fangede den, men transcript'en opdaterede
-            // aldrig). Pluk derfor ALTID den åbne sessions beskeder op når vi
-            // ikke selv streamer. Billig GET; mergeServer dedup'er → ingen flicker.
-            void sessions.refreshMessages()
-          }
-
-          // HÄNG-DETEKTOR — NEUTRALISERET (Bjørn 2026-06-29: "mobil tog over /
-          // desk hænger"). Vi aborterede før vores EGEN stadig-levende stream
-          // når /active-runs missede sessionen 3 polls i træk (~4.5s). Men det
-          // miss er et FALSK negativt under en langsom tool-runde: ping-loopet på
-          // det detached event-loop sultes når tool'et arbejder synkront →
-          // last_append_at fryser → live_run_ids dropper sessionen kortvarigt,
-          // selvom runnet er i bedste velgående (server-autoritativt). Vores abort
-          // dræbte så den levende stream → spinner hænger → takeover-banner, mens
-          // mobilen (passiv follower) blev ved at vise broadcast'en. Et ÆGTE dødt
-          // run dækkes nu udelukkende af stream-klientens 90s ping-watchdog
-          // (streamClient PING_TIMEOUT_MS → onHung → synlig prompt). At tabe en
-          // ægte abort er ufarligt (watchdog'en fanger den); en FALSK abort var
-          // selve fejlen. Server-side er _LIVE_IDLE_S samtidig hævet 20→45s så
-          // active-runs-misset bliver sjældnere overhovedet. Vi tæller stadig
-          // miss'ene (observerbarhed/fremtidig brug) men handler ikke på dem.
-          if (stream.status === 'working' && stream.workingSessionId === sessionId && !serverHasRun) {
-            staleMisses += 1
-          } else {
-            staleMisses = 0
-          }
-        })
-        .catch(() => { /* behold sidste — ingen flicker ved netværks-blip */ })
-    }
-    tick()
-    const id = setInterval(tick, 1500) // hurtigere → fanger korte autonome runs
-    return () => { cancelled = true; clearInterval(id) }
-  }, [settings, sessionId, stream.status, stream.workingSessionId, stream.activeRunId])
 
   useLayoutEffect(() => {
     if (stream.status === 'done' && stream.blocks.length > 0 && reconciledForRun.current !== stream.activeRunId) {
@@ -479,7 +405,7 @@ export function ChatView({
 
   const scroll = useChatScroll(transcriptRef, {
     arbejder: stream.status === 'working',
-    aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
+    aktiv: busy,
     pacer: afslutterSvarPacing,
     glid: true,
   })
@@ -604,7 +530,7 @@ export function ChatView({
   // (reconnecting/hung — status er `override ?? reducer`). Kø, steer og stop
   // skal følge RUNNET, ikke forbindelsen (Bjørn 16/11-2026).
   const runLever = streaming || stream.status === 'reconnecting' || stream.status === 'hung'
-  const followedRunId = followState.activeRunId ?? bgRunId
+  const followedRunId = bgRunId ?? followState.activeRunId
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedAnswerRunId(stream.activeRunId)
   }, [stream.activeRunId])
@@ -628,15 +554,15 @@ export function ChatView({
   }
 
   const koe = useSendeKoe({
-    sessionId: sessionId ?? null, arbejder: runLever, online, send: doSend,
+    sessionId: sessionId ?? null, arbejder: busy, online, send: doSend,
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {
-      const runId = stream.activeRunId ?? followState.activeRunId ?? bgRunId
+      const runId = steerRunId
       if (!settings || !runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
       await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, text)
     },
-    kanSteer: !!(stream.activeRunId ?? followState.activeRunId ?? bgRunId),
+    kanSteer: !!steerRunId,
   })
   // pause_and_ask holder det aktuelle run åbent og venter på svaret. Det må
   // derfor aldrig ende i den almindelige kø, som først tømmes NÅR run'et er
@@ -955,23 +881,17 @@ export function ChatView({
            12/11-2026: «jeg har aldrig mulighed for at afbryde en wakeup stream».
            Stop skal vises for ALT arbejde i samtalen, ikke kun det jeg selv
            startede her. */
-        streaming={runLever || bgActive || followState.status === 'working'}
+        streaming={busy}
         onSend={handleSend}
         onVoice={voice.enter}
         voiceSupported={voice.supported}
         onStop={() => {
-          // Et follow-run har ingen lokal SSE at abortere — det kører på
-          // serveren. Derfor rammes det med `cancelRun(runId)`; kun mit eget
-          // svar har en lokal stream der kan afbrydes.
-          const runId = followState.activeRunId ?? bgRunId
-          if (!streaming && runId && apiConfig) {
-            void cancelRun(apiConfig, runId)
-            return
-          }
-          // Under reconnect aborter stream.abort() kun den lokale (døde) SSE —
-          // serverens run skal stoppes eksplicit.
-          if (runLever && !streaming && stream.activeRunId && apiConfig) void cancelRun(apiConfig, stream.activeRunId)
-          void stream.abort()
+          // StreamContext annullerer selv sit run, også under genopkobling.
+          // En passiv visning må kun standse det run, den faktisk følger.
+          if (runLever) { void stream.abort(); return }
+          if (!bgActive || !apiConfig || !sessionId) return
+          if (bgRunId) void cancelRun(apiConfig, bgRunId)
+          else void cancelActiveRun(apiConfig, sessionId)
         }}
         model="deepseek-flash"
         config={apiConfig}
@@ -1529,7 +1449,7 @@ export function ChatView({
         <JumpToLatest synlig={!scroll.atBottom} live={streaming || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
         <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
         <KoeChip
-          items={koe.items} busy={runLever} kanSteer={!!(stream.activeRunId ?? followState.activeRunId ?? bgRunId)} error={koe.error} online={online}
+          items={koe.items} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
           onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
         />
         {composer}

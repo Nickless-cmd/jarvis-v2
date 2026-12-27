@@ -159,10 +159,9 @@ def test_continuation_baerer_samtalens_tilladelse(monkeypatch):
     niveau samtalen faktisk stod på.
     """
     from core.services import visible_runs_memory as vrm
-    from core.services import visible_autonomous_run as var
 
     spor: dict = {}
-    monkeypatch.setattr(var, "start_autonomous_run", _recorder(spor))
+    monkeypatch.setattr(vrm._vr, "start_autonomous_run", _recorder(spor))
     monkeypatch.setattr(vrm, "_CONTINUATION_DELAY_SECONDS", 0.0)
 
     # Ingen cooldown fra en tidligere test i samme proces.

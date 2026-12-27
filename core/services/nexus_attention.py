@@ -84,19 +84,8 @@ INDHOLDS_TYPER: Final[frozenset[str]] = frozenset(
 #: Beskedtyper der per definition IKKE åbner en forpligtelse.
 #:
 #: Den tredje klasse, og den der manglede (målt 4/12-2026). `INDHOLDS_TYPER`
-#: er «nyt indhold, må vække»; `VÆKNINGS_TYPER` er «kræver svar». Denne er
-#: «der er intet udestående i den» — og uden den kunne posten hverken vække
-#: eller lukke, så den lå i `pending` for evigt.
-#:
-#: Målt: 13 af 22 poster til `jarvis` stod `pending`; tolv af dem var
-#: `answer`-kvitteringer. `classify_inbound` kaldte dem «ordinary: handled at
-#: the next natural turn» — en formodning, ikke en mekanisme. Der findes intet
-#: der sikrer at det træk kommer.
-#:
-#: Grænsen er typen, ikke prioriteten. En `answer` ER svaret på noget jeg
-#: spurgte om; der er ingen anmodning i den. `followup` er bevidst IKKE med:
-#: den kan betyde «du svarede ikke», og det er en forpligtelse der skal
-#: besvares, ikke lukkes.
+#: Historiske lav-støj typer. Afsenderen vælger typen, så dette sæt giver
+#: aldrig i sig selv tilladelse til at markere en besked som behandlet.
 FORPLIGTELSESFRIE_TYPER: Final[frozenset[str]] = frozenset(
     {"answer", "ack", "comment", "kvittering"}
 )
@@ -619,27 +608,6 @@ def luk_ved_jarvis_svar(post_id: str, svar_id: str) -> None:
             kid, svar_id, resultat.get("code"))
 
 
-def _forpligtelsesfrie_kandidater(data: dict[str, Any]) -> list[tuple[str, str]]:
-    """De poster der er min, venter, og hvis type ikke åbner noget.
-
-    Ren funktion over et allerede indlæst lager, så tør-kørsel og rigtig
-    kørsel ser PRÆCIS de samme kandidater — ellers ville `torr_koersel` måle
-    noget andet end den kørsel den skulle forudsige.
-    """
-    kandidater: list[tuple[str, str]] = []
-    for kid, record in data.items():
-        if not isinstance(record, dict):
-            continue
-        if str(record.get("recipient_principal") or "") != "jarvis":
-            continue
-        if str(record.get("processing_status") or "") != "pending":
-            continue
-        typ = str(record.get("message_type") or "").strip().lower()
-        if typ in FORPLIGTELSESFRIE_TYPER:
-            kandidater.append((str(kid), typ))
-    return kandidater
-
-
 def _haandterede_kandidater(
     data: dict[str, Any], haandterede: dict[str, str] | None,
 ) -> list[tuple[str, str]]:
@@ -660,44 +628,18 @@ def _haandterede_kandidater(
 def afslut_forpligtelsesfrie(
     *, torr_koersel: bool = False, haandterede: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Luk de nexus-poster der per definition ikke kræver handling.
+    """Keep the old entry point for explicit treatment receipts only.
 
-    Den døde lukke-vej (målt 4/12-2026). `noter_behandlet` fandtes, virkede og
-    havde **nul produktionskald** — kun tests. Poster blev alligevel
-    `processed`, men ad en anden vej: svar-kæden satte feltet direkte. Så
-    `processed_evidence` var `None` på alle 32 poster der havde `processed_at`,
-    og de poster der ikke blev besvaret forlod aldrig `pending`.
-
-    Betingelsen er postens TYPE, ikke en timeout. En `answer` er svaret på
-    noget jeg spurgte om; der er intet udestående i den, og der findes ingen
-    «næste naturlige træk»-mekanisme der kan garantere at den bliver læst.
-    At vente på et træk der måske aldrig kommer er ikke en tilstandsmaskine.
-
-    Kaldes fra `inbox_idle_waker.vaek_paa_aabne_poster` i samme poll som
-    `nexus_response_gate.reconcile()` — det er der kæden allerede kører, så
-    lukningen får et kaldested uden at nogen skal huske den.
-
-    Grænsen: typen er afsenderens erklæring. En `answer` der reelt indeholder
-    en anmodning bliver lukket uden svar. Det er prisen for at kunne lukke;
-    alternativet er at hver kvittering hænger evigt, hvilket var den målte
-    tilstand. `followup`, `question`, `finding`, `proposal` og
-    `task_request` lukkes ALDRIG her — de åbner noget, og de har deres egen
-    vej gennem gaten.
-
-    `haandterede` (4/12-2026, inbox-rutinen): den SAMME atomare lukning, men for
-    poster der ER blevet behandlet af et run — `{kilde_id: bevis}`. Ingen
-    anden lukke-vej: rutinen kalder hertil i stedet for at skrive feltet selv.
-    Reglen er stram: posten skal være min, stå `pending` og bevisstrengen må
-    ikke være tom. Et run der *sluttede* er ikke et bevis på at beskeden blev
-    *behandlet*; uden bevis forbliver posten `pending` (fails closed).
+    Type-only processing is disabled: sender labels cannot establish whether
+    the actual message contained an obligation. Historical generic evidence
+    also needs review before canonical inbox closure.
     """
     try:
         from core.services import nexus_inbox
 
         if torr_koersel:
             data = nexus_inbox._load()
-            kandidater = _forpligtelsesfrie_kandidater(data)
-            kandidater += _haandterede_kandidater(data, haandterede)
+            kandidater = _haandterede_kandidater(data, haandterede)
             return {
                 "status": "ok",
                 "lukket": 0,
@@ -710,9 +652,6 @@ def afslut_forpligtelsesfrie(
         lukkede: list[tuple[str, str]] = []
         with state_store.med_laas(nexus_inbox.STORE):
             data = nexus_inbox._load()
-            for kid, typ in _forpligtelsesfrie_kandidater(data):
-                _saet_behandlet(data[kid], f"forpligtelsesfri type={typ} — ingen anmodning")
-                lukkede.append((kid, typ))
             beviser = {kid: str(b) for kid, b in (haandterede or {}).items()}
             for kid, bevis in _haandterede_kandidater(data, haandterede):
                 _saet_behandlet(data[kid], beviser[kid])

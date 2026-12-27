@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/resonance_decay.py`
+_Resonance Decay — how emotional signals persist and fade over time._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Resonance` | `` | A single active resonance — an emotional signal persisting over time. | [src](../../../core/services/resonance_decay.py#L84) |
+| class | `ResonanceField` | `` | The sum of all active resonances — the emotional tail coloring now. | [src](../../../core/services/resonance_decay.py#L95) |
+| function | `_autonomy_enabled` | `()` | Check the generative autonomy killswitch. | [src](../../../core/services/resonance_decay.py#L121) |
+| function | `_hours_since` | `(iso_ts)` | Compute hours elapsed since an ISO timestamp. | [src](../../../core/services/resonance_decay.py#L132) |
+| function | `_apply_decay` | `(resonance, hours)` | Apply exponential decay to a resonance. | [src](../../../core/services/resonance_decay.py#L142) |
+| function | `_prune_resonances` | `()` | Remove resonances below threshold and cap at max count. | [src](../../../core/services/resonance_decay.py#L151) |
+| function | `_scan_for_new_resonances` | `()` | Scan recent signal/chord history for new resonances to register. | [src](../../../core/services/resonance_decay.py#L173) |
+| function | `_direction_to_family` | `(direction)` | Map a pressure direction to its dominant signal family. | [src](../../../core/services/resonance_decay.py#L260) |
+| function | `_compute_field_quality` | `(resonances)` | Compute a qualitative description of the resonance field. | [src](../../../core/services/resonance_decay.py#L275) |
+| function | `assess_resonance_field` | `()` | Assess the current resonance field — all active emotional tails. | [src](../../../core/services/resonance_decay.py#L316) |
+| function | `get_resonance_line` | `(db_conn=…)` | Convenience: compute resonance field and format for prompt. | [src](../../../core/services/resonance_decay.py#L378) |
+| function | `get_active_resonance_count` | `()` | Return the number of currently active resonances (for debugging). | [src](../../../core/services/resonance_decay.py#L399) |
+| function | `clear_resonances` | `()` | Clear all active resonances (for testing). | [src](../../../core/services/resonance_decay.py#L404) |
+| function | `build_resonance_decay_surface` | `()` | — | [src](../../../core/services/resonance_decay.py#L410) |
+| function | `_emit_decay_event` | `(signal_id, half_life)` | — | [src](../../../core/services/resonance_decay.py#L419) |
+
+## `core/services/retained_owner_reader.py`
+_Read retained-memory support only when its run has one proven owner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `recent_owner_retained_records` | `(user_id, *, limit=…)` | Return this owner's newest retained records, excluding uncertain rows. | [src](../../../core/services/retained_owner_reader.py#L13) |
+
 ## `core/services/retention.py`
 _Retention-sweep — bremser ubegrænset vækst på høj-volumen tabeller._
 
@@ -457,31 +485,4 @@ _Session-neutral append-only recorder for observable Routine run events._
 | class | `RoutineRunRecorder` | `` | — | [src](../../../core/services/routine_run_recorder.py#L9) |
 | method | `RoutineRunRecorder.append` | `(self, run_id, *, kind, payload, terminal=…, event_id=…, generation=…)` | — | [src](../../../core/services/routine_run_recorder.py#L10) |
 | method | `RoutineRunRecorder.list` | `(self, run_id, *, decrypt_for=…)` | — | [src](../../../core/services/routine_run_recorder.py#L24) |
-
-## `core/services/routine_scheduler.py`
-_Tidsstyring for Rutiner — én scheduler for ALLE brugere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_til_dt` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L59) |
-| function | `_positivt_tal` | `(vaerdi)` | — | [src](../../../core/services/routine_scheduler.py#L70) |
-| function | `_parse_cron_felt` | `(felt, lo, hi, *, soendag_syv=…)` | Parse ét standard cron-felt (*, */n, a, a-b, a-b/n, komma-liste). | [src](../../../core/services/routine_scheduler.py#L82) |
-| function | `_seneste_cron_forekomst` | `(expr, *, now)` | Seneste forekomst af et 5-felters UTC-cron-udtryk på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L119) |
-| function | `_seneste_forekomst` | `(config, *, anchor, now)` | Den seneste planlagte forekomst der ligger på eller før ``now``. | [src](../../../core/services/routine_scheduler.py#L169) |
-| function | `_service` | `()` | — | [src](../../../core/services/routine_scheduler.py#L222) |
-| function | `fire_due` | `(*, now=…)` | Læg et run i kø for hver rutine hvis forekomst er passeret. | [src](../../../core/services/routine_scheduler.py#L231) |
-
-## `core/services/routine_scoped_mutation.py`
-_Server-owned owner+home mutation guard verified inside a dedicated BEGIN IMMEDIATE transaction._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ScopedMutationGuard` | `` | Opaque internal server capability for native owner-scoped routine mutations. | [src](../../../core/services/routine_scoped_mutation.py#L24) |
-| function | `require_guard_token` | `(guard)` | — | [src](../../../core/services/routine_scoped_mutation.py#L36) |
-| function | `capture_owner_authority` | `()` | Capture verified owner-only principal and exact Chat/Code scope from server context. | [src](../../../core/services/routine_scoped_mutation.py#L42) |
-| function | `capture_owner_mutation_guard` | `(view, *, expected_version=…, expected_status=…)` | Build a server-owned mutation guard bound to the resolved routine and current home. | [src](../../../core/services/routine_scoped_mutation.py#L72) |
-| function | `read_user_key_on_conn` | `(conn, owner_user_id)` | Read the existing headless user key directly through the active writer connection. | [src](../../../core/services/routine_scoped_mutation.py#L112) |
-| function | `verify_booked_home_on_conn` | `(conn, *, owner_user_id, workspace, session_id, row, key, expected_domain=…, require_booking=…)` | Verify session and encrypted booking metadata strictly on the given transaction connection. | [src](../../../core/services/routine_scoped_mutation.py#L127) |
-| function | `verify_update_changes` | `(guard, changes)` | Ensure a guarded definition update preserves home and increments booking revision by 1. | [src](../../../core/services/routine_scoped_mutation.py#L187) |
-| function | `verify_in_transaction` | `(conn, row, guard)` | Re-verify durable owner role, exact home, version, status, and booking revision under BEGIN IMMEDIATE. | [src](../../../core/services/routine_scoped_mutation.py#L207) |
 

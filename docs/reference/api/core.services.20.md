@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/infra_sense.py`
+_core/services/infra_sense.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tcp_probe` | `(host, port, timeout=…)` | (oppe, latency_ms) — TCP-connect. Undgår ICMP-privilegier; åben port = servicen lever. | [src](../../../core/services/infra_sense.py#L52) |
+| function | `poll_reachability` | `()` | Puls på huset: op/ned + latency for hver host → observe(cluster=infra). Self-safe. | [src](../../../core/services/infra_sense.py#L62) |
+| function | `_http_json` | `(url, *, headers=…, method=…, body=…, timeout=…)` | — | [src](../../../core/services/infra_sense.py#L83) |
+| function | `poll_pihole` | `()` | PiHole DNS-helbred: blok-rate + klienter (spike = mulig malware). Self-safe. | [src](../../../core/services/infra_sense.py#L96) |
+| function | `poll_pfsense` | `()` | pfSense gateway-liveness + uptime via REST API (X-API-Key). Read-only. Self-safe. | [src](../../../core/services/infra_sense.py#L128) |
+| function | `_ssh_run` | `(target, remote_cmd, timeout=…)` | — | [src](../../../core/services/infra_sense.py#L210) |
+| function | `_parse_kv` | `(s)` | — | [src](../../../core/services/infra_sense.py#L221) |
+| function | `_check_host_vitals` | `(name, kv)` | Flag ÉN gang pr. tilstand naar en vaerts vitals gaar ud af normalen. Self-safe. | [src](../../../core/services/infra_sense.py#L255) |
+| function | `poll_ssh_hosts` | `()` | Dyb health (disk/services/guests) via read-only SSH. Self-safe pr. host. | [src](../../../core/services/infra_sense.py#L282) |
+| function | `poll_ha` | `()` | Home Assistant: tilstedeværelse + enheder offline (netværks-/device-signal). Self-safe. | [src](../../../core/services/infra_sense.py#L318) |
+| function | `_notify_owner_security` | `(title, message)` | — | [src](../../../core/services/infra_sense.py#L344) |
+| function | `_varsle_trusler` | `(dets)` | Én notifikation pr. trussels-TYPE — ikke én pr. kilde-IP. | [src](../../../core/services/infra_sense.py#L379) |
+| function | `_pfsense_syslogd_running` | `()` | Lever syslogd-PROCESSEN på pfSense? Via REST-API command_prompt (root-shell, read-only ps). | [src](../../../core/services/infra_sense.py#L422) |
+| function | `_pfsense_restart_syslogd` | `()` | AUTO-HEAL: genstart syslogd på pfSense via REST-API command_prompt (root) og bekræft | [src](../../../core/services/infra_sense.py#L445) |
+| function | `_syslogd_doedsattest` | `()` | Hvad var der sket lige foer syslogd doede? Samles FOER genstarten. | [src](../../../core/services/infra_sense.py#L462) |
+| function | `poll_syslog` | `()` | Dræn pfSense-syslog-detektioner (port-scan/brute-force) → Centralen: observe + incident | [src](../../../core/services/infra_sense.py#L510) |
+| function | `_safe` | `(fn)` | — | [src](../../../core/services/infra_sense.py#L613) |
+| function | `run_infra_sense_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: sans huset read-only. Bulletproof — kaster ALDRIG. | [src](../../../core/services/infra_sense.py#L620) |
+| function | `register_infra_sense_producer` | `()` | Registrér infra-sansningen som cadence-producer (~hvert 3 min). Read-only. | [src](../../../core/services/infra_sense.py#L636) |
+
+## `core/services/infra_state_surface.py`
+_Samlet flade for drifts- og infrastruktur-lagene — de build_*_surface ingen læser havde._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `producer_names` | `()` | Navnene i kald-raekkefoelge — til test og introspektion. | [src](../../../core/services/infra_state_surface.py#L53) |
+| function | `_is_live` | `(surface)` | — | [src](../../../core/services/infra_state_surface.py#L58) |
+| function | `build_infra_state_surface` | `()` | Kald alle producenter og returnér deres egne signaler. Kaster ALDRIG. | [src](../../../core/services/infra_state_surface.py#L66) |
+
 ## `core/services/infra_weather_daemon.py`
 _Infra Weather Daemon — "The atmosphere of my system"._
 
@@ -696,32 +730,4 @@ _Experimental versioned headless-key creation; not an erasure attestation._
 | function | `_install_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L68) |
 | function | `create_headless_key` | `(user_id)` | — | [src](../../../core/services/key_backend_provenance.py#L73) |
 | function | `erase_headless_key` | `(user_id)` | Erase the stamped SQLite copy only; never certifies global erasure. | [src](../../../core/services/key_backend_provenance.py#L109) |
-
-## `core/services/key_erasure_inventory.py`
-_Non-creating key inventory; never an attestation of historical backends._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `inventory_headless` | `(db_path)` | Count records in one SQLite snapshot, without claiming usable keys or history. | [src](../../../core/services/key_erasure_inventory.py#L11) |
-| function | `inspect` | `(user_id)` | — | [src](../../../core/services/key_erasure_inventory.py#L40) |
-| function | `main` | `(argv=…)` | — | [src](../../../core/services/key_erasure_inventory.py#L94) |
-
-## `core/services/keyring_store.py`
-_Per-bruger nøgle-håndtering (spec §16.3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_db_scope` | `()` | Cachen er afgraenset til den aktive database, saa et test-skift af DB_PATH aldrig laekker noegler. | [src](../../../core/services/keyring_store.py#L43) |
-| function | `clear_key_caches` | `()` | — | [src](../../../core/services/keyring_store.py#L49) |
-| function | `_keyring` | `()` | — | [src](../../../core/services/keyring_store.py#L64) |
-| function | `_kek_key` | `(path)` | — | [src](../../../core/services/keyring_store.py#L111) |
-| function | `_cached_kek` | `(path)` | — | [src](../../../core/services/keyring_store.py#L118) |
-| function | `_remember_kek` | `(path, kek)` | — | [src](../../../core/services/keyring_store.py#L124) |
-| function | `_get_or_create_kek` | `()` | Master-KEK fra runtime.json; genereres + persisteres atomisk ved første brug. | [src](../../../core/services/keyring_store.py#L132) |
-| function | `_server_get_dek` | `(user_id)` | Hent (eller generér + wrap) en brugers DEK fra DB, unwrapped med KEK. | [src](../../../core/services/keyring_store.py#L163) |
-| function | `get_user_key` | `(user_id)` | Brugerens 256-bit DEK. Prøver OS keyring; ellers server-side KEK/DEK (headless). | [src](../../../core/services/keyring_store.py#L186) |
-| function | `read_existing_headless_user_key` | `(user_id, *, conn, settings_file)` | Read an existing server DEK without creating keys or falling back to OS keyring. | [src](../../../core/services/keyring_store.py#L202) |
-| function | `delete_user_key` | `(user_id)` | Slet en brugers DEK (GDPR §16.7) — krypteret data bliver derefter ulæseligt. | [src](../../../core/services/keyring_store.py#L233) |
-| function | `derive_key_from_password` | `(password, salt)` | PBKDF2-HMAC-SHA256 nøgle-derivation (fallback, §16.3). 600k iterationer. | [src](../../../core/services/keyring_store.py#L259) |
-| function | `new_salt` | `()` | Tilfældigt 16-byte salt (gemmes pr. bruger, ikke hemmeligt). | [src](../../../core/services/keyring_store.py#L267) |
 

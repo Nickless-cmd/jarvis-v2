@@ -595,6 +595,12 @@ def _deliver_message(
                 "body_bytes": 0,
             }
             nexus_sender_proof.sign_record(record)
+            if (recipient_label == "jarvis" and not room_id and not automatic
+                    and not auto_reply and record["reply_to"]):
+                # Same routing evidence as direct intake. Only an authenticated
+                # outbound task origin can supply the actual wake authority.
+                from core.services.nexus_inbox_adapter import stamp_routing
+                stamp_routing(record)
             duplicate = False
             data[message_id] = record
             nexus_inbox._save(data)

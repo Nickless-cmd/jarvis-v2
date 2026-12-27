@@ -545,3 +545,35 @@ def test_runtime_poll_sweeps_dead_claims_but_preserves_live_and_fresh(env, monke
     assert claims[mids['nxm_live']] == 'nexus-inbox-routine'
     assert claims[mids['nxm_fresh']] == 'nexus-inbox-routine'
     assert env.starts == []
+
+
+def test_verified_intake_and_canonical_owner_can_differ(env, monkeypatch):
+    from core.services import inbox_state, inbox_binding, routine_migration
+    from core.runtime import db_inbox_alias
+
+    monkeypatch.setattr(db_inbox_alias, "aktiv", lambda: False)
+    monkeypatch.setattr(inbox_state, "normaliser_indbakke_bruger", lambda _: "external-owner")
+    resolve = inbox_binding.canonical_owner
+    monkeypatch.setattr(inbox_binding, "canonical_owner",
+                        lambda u: OWNER if u == "external-owner" else resolve(u))
+    monkeypatch.setattr(routine_migration, "canonical_identity_aliases",
+                        lambda _: (OWNER, "external-owner"))
+    _besked(env)
+    assert _koer(env)["queued"] == 1
+    env.active = True
+    assert _poll(env)["vaekket"] == 0
+    env.active = False
+    assert _poll(env)["vaekket"] == 1
+    assert len(env.starts) == 1 and env.starts[0]["session_id"] == env.world[3]
+
+
+def test_ingress_unknown_reverse_owner_is_not_routable(env, monkeypatch):
+    from core.services import inbox_state, inbox_binding, routine_migration
+    monkeypatch.setattr(inbox_state, "normaliser_indbakke_bruger", lambda _: "external-owner")
+    resolve = inbox_binding.canonical_owner
+    monkeypatch.setattr(inbox_binding, "canonical_owner",
+                        lambda u: OWNER if u == "external-owner" else resolve(u))
+    monkeypatch.setattr(routine_migration, "canonical_identity_aliases", lambda _: (OWNER,))
+    _besked(env)
+    assert _koer(env)["queued"] == 0
+    assert _poll(env)["vaekket"] == 0

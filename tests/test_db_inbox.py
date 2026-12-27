@@ -277,16 +277,27 @@ def _i(sek: float) -> str:
 
 
 def test_en_UDLOEBET_post_gater_ikke_men_kan_stadig_laeses(db):
-    """Udløb er en TERMINAL tilstand, ikke en sletning. `kraever_handling`
-    falder, så en post ikke kan gate i det uendelige ved at ingen rører den."""
-    _opret("job-u")
+    """Udløb frigiver gaten, men forpligtelsen forbliver åben og synlig."""
+    _opret("job-u", kraever_handling=True, bloker=True)
     db_inbox.saet_udloeb(bruger_id=BRUGER, kilde_id="job-u", expires_at=_i(-60))
     assert db_inbox.er_udloebet(db_inbox.hent(bruger_id=BRUGER, kilde_id="job-u")) is True
     db_inbox.fej_udloebne()
     p = db_inbox.hent(bruger_id=BRUGER, kilde_id="job-u")
-    assert p["status"] == db_inbox.STATUS_UDLOEBET
+    assert p["status"] == db_inbox.STATUS_AABEN
     assert p["kraever_handling"] is False
-    assert p["afgjort_grund"] == "udloebet", "Opgave 7 kan ikke skelne udloeb fra andet"
+    assert p["bloker"] is False
+    assert p["afgjort_grund"] == ""
+    assert db_inbox.liste(bruger_id=BRUGER)[0]["kilde_id"] == "job-u"
+
+
+def test_udloebet_digest_uden_behandlingsbevis_forbliver_aaben(db):
+    _opret("digest-u", kildetype="digest", kraever_handling=False)
+    db_inbox.saet_udloeb(bruger_id=BRUGER, kilde_id="digest-u", expires_at=_i(-60))
+    assert db_inbox.fej_udloebne()["fejet"] == 0
+    post = db_inbox.hent(bruger_id=BRUGER, kilde_id="digest-u")
+    assert post["status"] == db_inbox.STATUS_AABEN
+    assert post["udloebet"] is True
+    assert post["afgjort_at"] == ""
 
 
 def test_en_post_UDEN_frist_udloeber_ALDRIG(db):
@@ -302,25 +313,17 @@ def test_en_post_UDEN_frist_udloeber_ALDRIG(db):
 
 # ── Oprydning af informerende poster (14/10-2026) ───────────────────────────
 
-def test_en_foraeldet_informerende_post_udsættes_af_fejeren(db):
-    """En post UDEN frist havde ingen vej ud over et manuelt `inbox_done`.
-
-    Målt 14/10-2026: en `run_closure`-post (id 2869) stod åben efter at have
-    beskrevet en tilstand der var væk — filerne var committet to timer efter
-    posten blev skrevet. Uden denne fejer stod den for evigt, og «N åbne
-    poster» voksede med poster der ikke er opgaver.
-    """
+def test_gammel_run_closure_bevares_uden_kildespecifikt_bevis(db):
+    """Et terminalt run beviser ikke, at dets advarsel er behandlet."""
     _opret("info-gammel", kildetype="run_closure", kraever_handling=False)
     with db_inbox.connect() as c:
         c.execute(
             "UPDATE inbox_items SET created_at = ?, vist_at = ? WHERE kilde_id = ?",
             (_i(-8 * 86400), _i(-8 * 86400), "info-gammel"))
     r = db_inbox.luk_forældede_informerende(dage=7)
-    assert r["opryddet"] == 1
+    assert r["opryddet"] == 0
     p = db_inbox.hent(bruger_id=BRUGER, kilde_id="info-gammel")
-    # `drop` — ikke `done`: kilden kan genoplive posten hvis den stadig er
-    # aktuel. Fejeren udsætter, den sletter ikke.
-    assert p["status"] == db_inbox.STATUS_DROP
+    assert p["status"] == db_inbox.STATUS_AABEN
     assert p["kraever_handling"] is False
 
 
@@ -351,12 +354,8 @@ def test_fejeren_roerer_IKKE_en_ULAEST_post_uanset_alder(db):
     assert p["vist_at"] == ""
 
 
-def test_marker_vist_stempler_posten_og_den_kan_derefter_rulle(db):
-    """Kaeden: visning -> stempel -> fejer. Uden den midterste del ruller intet.
-
-    `marker_vist` er det eneste sted «set» bliver sandt. Kaldes den ikke, staar
-    hver post fast for evigt — og saa har jeg byttet en hob ud med en laas.
-    """
+def test_marker_vist_stempler_uden_at_afslutte_posten(db):
+    """Et vist-stempel er transporthistorik, ikke en disposition."""
     _opret("info-set", kildetype="recurring", kraever_handling=False)
     with db_inbox.connect() as c:
         c.execute("UPDATE inbox_items SET created_at = ? WHERE kilde_id = ?",
@@ -367,13 +366,13 @@ def test_marker_vist_stempler_posten_og_den_kan_derefter_rulle(db):
     # oprettelsen. Den er derfor frisk igen og maa ikke fejes.
     assert db_inbox.marker_vist(["info-set"], bruger_id=BRUGER) == 1
     assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
-    # Seks timer efter visningen ruller den.
+    # Selv efter seks timer er arbejdet ikke afgjort.
     with db_inbox.connect() as c:
         c.execute("UPDATE inbox_items SET vist_at = ? WHERE kilde_id = ?",
                   (_i(-7 * 3600), "info-set"))
-    assert db_inbox.luk_forældede_informerende()["opryddet"] == 1
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
     assert db_inbox.hent(bruger_id=BRUGER,
-                         kilde_id="info-set")["status"] == db_inbox.STATUS_DROP
+                         kilde_id="info-set")["status"] == db_inbox.STATUS_AABEN
 
 
 def test_marker_vist_er_idempotent_og_nulstiller_ikke_fristen(db):
@@ -399,24 +398,13 @@ def test_fejeren_roerer_IKKE_en_FRISK_informerende_post(db):
                          kilde_id="info-frisk")["status"] == db_inbox.STATUS_AABEN
 
 
-def test_fejeren_udsætter_en_SYV_TIMER_gammel_post_med_STANDARDFRISTEN(db):
-    """Standardfristen skal følge KADENCEN, ikke en uges tålmodighed.
-
-    Målt 21/10-2026 (Bjørn: «det er et problem at de hober! Det burde bare
-    rulle»): de to produktive kilder lægger 26 poster i døgnet — 8 fra
-    `recurring` (én pr. kørsel, hver ~3. time) og 3-6 fra `dream`. Med
-    syvdages-frist stod 15 poster åbne, op til 2 døgn gamle, og ville først
-    blive fejet fem dage senere. Steady-state var ~180 poster.
-
-    Seks timer er valgt på kadencen: den tætteste kilde kører hver ~3. time,
-    så den nyeste post altid er synlig mens den forrige ruller.
-    """
+def test_syvtimers_post_bevares_uden_disposition(db):
     _opret("info-7t", kildetype="recurring", kraever_handling=False)
     with db_inbox.connect() as c:
         c.execute(
             "UPDATE inbox_items SET created_at = ?, vist_at = ? WHERE kilde_id = ?",
             (_i(-7 * 3600), _i(-7 * 3600), "info-7t"))
-    assert db_inbox.luk_forældede_informerende()["opryddet"] == 1
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
 
 
 def test_fejeren_roerer_IKKE_en_FEM_TIMER_gammel_post(db):
@@ -447,14 +435,13 @@ def test_fejeren_roerer_IKKE_en_GATENDE_post(db):
                          kilde_id="gate-gammel")["status"] == db_inbox.STATUS_AABEN
 
 
-def test_fejeren_er_IDEMPOTENT(db):
-    """Kørt to gange må den ikke tælle samme post to gange."""
+def test_fejeren_uden_disposition_er_idempotent(db):
     _opret("info-2x", kildetype="run_closure", kraever_handling=False)
     with db_inbox.connect() as c:
         c.execute(
             "UPDATE inbox_items SET created_at = ?, vist_at = ? WHERE kilde_id = ?",
             (_i(-8 * 86400), _i(-8 * 86400), "info-2x"))
-    assert db_inbox.luk_forældede_informerende(dage=7)["opryddet"] == 1
+    assert db_inbox.luk_forældede_informerende(dage=7)["opryddet"] == 0
     assert db_inbox.luk_forældede_informerende(dage=7)["opryddet"] == 0
 
 
@@ -506,10 +493,26 @@ def test_udloeb_PRAECIS_paa_graensen_er_udloebet(db):
 
 
 def test_fejeren_koert_TO_gange_taeller_ikke_samme_post_to_gange(db):
-    _opret("job-to")
+    _opret("job-to", kraever_handling=True)
     db_inbox.saet_udloeb(bruger_id=BRUGER, kilde_id="job-to", expires_at=_i(-60))
     assert db_inbox.fej_udloebne()["fejet"] == 1
     assert db_inbox.fej_udloebne()["fejet"] == 0, "fejeren taalte samme post igen"
+
+
+def test_fejeren_normaliserer_offset_og_bevarer_ugyldig_frist(db):
+    from datetime import UTC, datetime, timedelta, timezone
+
+    for kid in ("past-offset", "future-offset", "invalid"):
+        _opret(kid, kraever_handling=True)
+    past = (datetime.now(UTC) - timedelta(minutes=5)).astimezone(timezone(timedelta(hours=2)))
+    future = (datetime.now(UTC) + timedelta(hours=5)).astimezone(timezone(timedelta(hours=-3)))
+    for kid, stamp in (("past-offset", past.isoformat()),
+                       ("future-offset", future.isoformat()), ("invalid", "ikke-en-dato")):
+        db_inbox.saet_udloeb(bruger_id=BRUGER, kilde_id=kid, expires_at=stamp)
+    assert db_inbox.fej_udloebne()["gate_frigivet"] == 1
+    assert db_inbox.hent(bruger_id=BRUGER, kilde_id="past-offset")["kraever_handling"] is False
+    assert db_inbox.hent(bruger_id=BRUGER, kilde_id="future-offset")["kraever_handling"] is True
+    assert db_inbox.hent(bruger_id=BRUGER, kilde_id="invalid")["kraever_handling"] is True
 
 
 def test_fejeren_roerer_ikke_en_AFGJORT_post(db):
@@ -868,14 +871,17 @@ def test_fejeren_lukker_aldrig_en_forpligtende_post_selv_efter_den_er_vist(db, k
     assert db_inbox.hent(bruger_id=BRUGER, kilde_id=f"foerpl-{kildetype}")["status"] == db_inbox.STATUS_AABEN
 
 
-def test_fejeren_lukker_stadig_en_ren_observation_efter_visning(db):
-    """Modprøven: uden den ville en fejer der aldrig lukkede noget bestå testen ovenfor."""
+def test_ren_observation_uden_disposition_bevares_efter_visning(db):
     _opret("obs-run-closure", kildetype="run_closure", kraever_handling=False)
     with db_inbox.connect() as c:
         c.execute("UPDATE inbox_items SET vist_at = ? WHERE kilde_id = ?", (_i(-48 * 3600), "obs-run-closure"))
-    assert db_inbox.luk_forældede_informerende()["opryddet"] == 1
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
 
 
-def test_forpligtende_typer_er_en_afgraenset_liste_af_navngivne_typer():
-    assert {"nexus", "digest", "vaekning", "scheduled", "worktree_decision"} <= db_inbox.FORPLIGTENDE_KILDETYPER
-    assert not ({"run_closure", "genstart", "afvist_run", "recurring"} & db_inbox.FORPLIGTENDE_KILDETYPER)
+def test_ukendt_fremtidig_type_falder_ikke_gennem_en_denylist(db):
+    _opret("future-1", kildetype="future_obligation", kraever_handling=False)
+    with db_inbox.connect() as c:
+        c.execute("UPDATE inbox_items SET vist_at = ? WHERE kilde_id = ?",
+                  (_i(-48 * 3600), "future-1"))
+    assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
+    assert db_inbox.hent(bruger_id=BRUGER, kilde_id="future-1")["status"] == db_inbox.STATUS_AABEN

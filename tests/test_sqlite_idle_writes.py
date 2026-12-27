@@ -142,3 +142,13 @@ def test_payload_status_uses_partial_index_and_skips_identical_status(isolated_r
         update = next(s for s in traced if s.startswith("UPDATE cheap_provider_invocations SET payload_status"))
         assert "idx_cheap_invocation_public_id" in conn.execute("EXPLAIN QUERY PLAN " + update).fetchone()[3]
         assert [r[0] for r in conn.execute("SELECT id FROM touches")] == ["sample"]
+
+
+def test_idle_inbox_expiry_does_not_reserve_writer(isolated_runtime, monkeypatch):
+    from core.runtime import db_inbox
+
+    monkeypatch.setattr(db_inbox, "_skema_klar", False)
+    db_inbox.opret_eller_hent(bruger_id="local", kildetype="digest", kilde_id="d")
+    with _busy():
+        assert db_inbox.fej_udloebne()["fejet"] == 0
+        assert db_inbox.luk_forældede_informerende()["opryddet"] == 0

@@ -151,6 +151,9 @@ def _ensure_skema(conn: sqlite3.Connection) -> None:
 _SENERE_KOLONNER: Final[tuple[tuple[str, str], ...]] = (
     ("expires_at", "TEXT NOT NULL DEFAULT ''"),
     ("bloker", "INTEGER NOT NULL DEFAULT 0"),
+    # Udløb frigiver kun gatens virkning. Det oprindelige handlingskrav bliver
+    # stående i kraever_handling på den åbne række som historisk kildefaktum.
+    ("gate_frigivet_at", "TEXT NOT NULL DEFAULT ''"),
     # Vækkerens EGET spor (10/10-2026). Målt i drift: gaten og vækkeren delte
     # `sidste_paamindelse_tur`, og fordi gaten skriver sit run-id der når den
     # nægter en mutation, blev enhver post der havde fået bare én
@@ -267,6 +270,8 @@ def _post_fra_raekke(r: sqlite3.Row) -> dict[str, Any]:
         "afgjort_grund": str(r["afgjort_grund"] or ""),
         "expires_at": _felt(r, "expires_at"),
         "bloker": _felt(r, "bloker") in ("1", "True", "true"),
+        "handlingskrav_registreret": bool(r["kraever_handling"]),
+        "gate_frigivet_at": _felt(r, "gate_frigivet_at"),
         "session_id": _felt(r, "session_id"),
         "vist_at": _felt(r, "vist_at"),
         "importance": _felt(r, "importance") or "normal",
@@ -289,25 +294,12 @@ def _post_fra_raekke(r: sqlite3.Row) -> dict[str, Any]:
         post['binding'] = json.loads(post['binding_json'] or '{}')
     except (ValueError, TypeError):
         post['binding'] = {}
-    # ── Opgave 8: udløb er en BEREGNET tilstand ─────────────────────────────
-    #
-    # Den sættes her, ved LÆSNINGEN — ikke kun i fejeren. Posten dør i det
-    # øjeblik nogen læser den, uden at et job skal køre. Fejeren skriver
-    # derefter den terminale tilstand, så en post INGEN læser også får den;
-    # det er hele grunden til at Opgave 8 bygges som begge dele og ikke som
-    # beregningen alene (se `fej_udloebne`).
-    #
-    # `kraever_handling` falder SAMME sted, og det er spec'ens egen
-    # begrundelse: «en post ikke kan gate i det uendelige ved at ingen rører
-    # den.» Uden det led ville en udløbet post blive ved med at nægte en
-    # mutation — en død post der blokerer.
-    #
-    # MÅLT 5/10-2026: funktionen fandtes, men blev kaldt NUL steder i
-    # produktionen, så enhver frist var virkningsløs. Samme fejlform som
-    # `expire_stale` havde, før `approval_expiry_daemon` blev skrevet.
+    # Fristen frigiver en tidsbegrænset gate. Den afgør ikke, om levering,
+    # behandling eller en beslutning er færdig; posten forbliver synlig.
     post["udloebet"] = er_udloebet(post)
-    if post["udloebet"]:
+    if post["udloebet"] or post["gate_frigivet_at"]:
         post["kraever_handling"] = False
+        post["bloker"] = False
     return post
 
 
@@ -664,7 +656,7 @@ def genaabn_af_kilde(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
             # beregnet ved læsning. Genåbningen sætter samtidig
             # `kraever_handling = 0`, så posten ikke længere kan gate og
             # derfor heller ikke har brug for en frist.
-            "expires_at = '', "
+            "expires_at = '', gate_frigivet_at = '', "
             # `vist_at` ryddes SAMME sted (10/11-2026), af samme grund som
             # fristen: `luk_forældede_informerende` dropper en informerende post
             # hvis `vist_at` er ældre end 6 timer. Blev feltet ikke ryddet,
@@ -935,15 +927,8 @@ def nulstil_vaekning(*, bruger_id: str, kilde_id: str) -> dict[str, Any]:
 # køre). Fejeren er det der sikrer at en post ingen læser også får sin
 # terminale tilstand SKREVET, så Opgave 7 kan tælle den.
 
-#: ISO-grænsen SKAL dannes med `strftime('%Y-%m-%dT%H:%M:%S', …)`, ikke med
-#: `datetime('now', …)`. `created_at` er ISO **med `T`**, og `T` sorterer EFTER
-#: mellemrum — så `datetime('now')` som grænse slipper hele dagen igennem.
-#: Den fælde er ramt FIRE gange i dette hus.
-_ISO_NU = "strftime('%Y-%m-%dT%H:%M:%S','now')"
-
-
 def er_udloebet(post: dict[str, Any], nu: datetime | None = None) -> bool:
-    """Er posten udløbet? Beregnet, så den dør uden at et job skal køre.
+    """Er tidsfristen passeret? En udløbet gate lukker ikke forpligtelsen.
 
     Fald-retningen er **BEVAR**, ikke udløb:
 
@@ -1038,17 +1023,17 @@ def kraev_laesning(
 
 
 def fej_udloebne(*, maks: int = 500) -> dict[str, Any]:
-    """Skriv den terminale tilstand for åbne poster hvis frist er passeret.
-
-    Fejeren gør ikke posten død — beregningen har allerede gjort det. Den
-    sikrer at en post INGEN slår op igen også får sin tilstand skrevet, så
-    Opgave 7 kan skelne `udloebet` fra `released` uden årsag.
-
-    Kørt to gange tæller den ikke samme post to gange: `status = 'aaben'` i
-    WHERE gør skrivningen idempotent.
-    """
+    """Frigiv udløbne gates uden at lukke deres uafklarede forpligtelser."""
     with connect() as conn:
         _ensure_skema(conn)
+        # No writer reservation during an idle daemon sweep. The updates
+        # below repeat the predicates against current rows.
+        if not conn.execute(
+            "SELECT 1 FROM inbox_items WHERE status=? AND kraever_handling=1 "
+            "AND gate_frigivet_at='' AND (expires_at='' OR julianday(expires_at)<=julianday('now')) LIMIT 1",
+            (STATUS_AABEN,),
+        ).fetchone():
+            return {"status": "ok", "fejet": 0, "gate_frigivet": 0, "bagudfyldt": 0}
         # ── Bagudfyldning af fristen (målt 5/10-2026) ───────────────────────
         #
         # Produsenten i `opret_eller_hent` sætter kun en frist ved INDSÆTTELSE.
@@ -1067,74 +1052,37 @@ def fej_udloebne(*, maks: int = 500) -> dict[str, Any]:
         frist = (datetime.now(UTC) + timedelta(days=_FRIST_DAGE)).isoformat()
         bagud = conn.execute(
             "UPDATE inbox_items SET expires_at = ? "
-            "WHERE status = ? AND kraever_handling = 1 AND expires_at = ''",
+            "WHERE status = ? AND kraever_handling = 1 "
+            "AND gate_frigivet_at = '' AND expires_at = ''",
             (frist, STATUS_AABEN))
         bagudfyldt = bagud.rowcount
+        # julianday normaliserer offset/naive UTC og giver NULL for ugyldige
+        # stempler. Tekstsortering af ISO-stempler ville fejlfortolke offsets.
         cur = conn.execute(
-            # `expires_at != ''` er ikke pynt: tom streng sorterer FØR enhver
-            # ISO-dato, så uden den ville HVER post uden frist blive fejet.
-            f"UPDATE inbox_items SET status = ?, kraever_handling = 0, "
-            f"afgjort_at = ?, afgjort_grund = ? "
-            f"WHERE status = ? AND expires_at != '' AND expires_at <= {_ISO_NU} "
-            f"AND id IN (SELECT id FROM inbox_items WHERE status = ? "
-            f"           AND expires_at != '' AND expires_at <= {_ISO_NU} LIMIT ?)",
-            (STATUS_UDLOEBET, _nu(), "udloebet", STATUS_AABEN, STATUS_AABEN,
-             max(int(maks), 1)))
+            "UPDATE inbox_items SET gate_frigivet_at = ?, bloker = 0 "
+            "WHERE status = ? AND kraever_handling = 1 AND gate_frigivet_at = '' AND id IN ("
+            "SELECT id FROM inbox_items WHERE status = ? AND kraever_handling = 1 "
+            "AND gate_frigivet_at = '' "
+            "AND expires_at != '' AND julianday(expires_at) <= julianday('now') "
+            "ORDER BY id LIMIT ?)",
+            (_nu(), STATUS_AABEN, STATUS_AABEN, max(int(maks), 1)))
         n = cur.rowcount
     if bagudfyldt:
         logger.info("db_inbox: gav %d gatende post(er) en frist (bagudfyldning)",
                     bagudfyldt)
     if n:
-        logger.info("db_inbox: fejede %d udloebet post(er)", n)
-    return {"status": "ok", "fejet": int(n or 0), "bagudfyldt": int(bagudfyldt or 0)}
+        logger.info("db_inbox: frigav gate for %d udloebet post(er)", n)
+    return {"status": "ok", "fejet": int(n or 0), "gate_frigivet": int(n or 0),
+            "bagudfyldt": int(bagudfyldt or 0)}
 
 
-# ── Oprydning af informerende poster (14/10-2026) ───────────────────────────
-#
-# BESLUTNINGEN: en informerende post får INGEN frist — det er et bevidst valg,
-# og det står i `opret_eller_hent` med sin egen begrundelse («en post må ikke
-# kunne gate i det uendelige»; fristen hænger sammen med gating). Men valget
-# havde en konsekvens ingen havde målt: uden frist OG uden en fejer stod
-# posten `aaben` for EVIGT. Målt 14/10-2026: `run_closure`-post 2869 sagde
-# «run efterlod 4 ucommitteret fil(er)» kl. 05:01 — filerne blev committet
-# 07:01, og intet kobler posten til den tilstand den beskriver. Den stod
-# stadig åben, sandheden var væk, og tælleren «N åbne poster» voksede
-# monotont med poster der ikke er opgaver.
-#
-# Løsningen rører IKKE frist-mekanismen (de tre tests der værner den er
-# stadig sande): den giver informerende poster deres egen, langsommere vej ud.
-# `drop` — ikke `done` — fordi `drop` er i `GENAABNING_STATUSSER`: en kilde
-# der STADIG melder posten aktuel genåbner den ved næste registrering. Fejeren
-# udsætter altså, den sletter ikke — samme semantik som resten af huset.
-
-#: Hvor længe en VIST informerende post må stå åben før fejeren udsætter den.
-#:
-#: Målt 21/10-2026 (Bjørn: «det er et problem at de hober! Det burde bare
-#: rulle»). De to produktive kilder lægger 26 poster i døgnet: 8 fra
-#: `recurring` (én pr. kørsel, hver ~3. time) og 3-6 fra `dream`.
-#:
-#: ⚠️ RETTET SAMME DAG, efter Bjørn: «du kan sku da ikk bare feje dem uden og
-#: læse dem! de kunne have været vigtige». Den første udgave af denne fejer
-#: målte ALDER alene — og fejede seks runtime-inspektioner med rigtige fund
-#: ulæste, fordi de var 6 timer gamle. Alder er ikke det samme som «set».
-#: Fristen tælles derfor nu fra `vist_at`, og en post der ALDRIG har været
-#: vist (`vist_at = ''`) rører fejeren ikke. Den kan hobe — men den kan ikke
-#: forsvinde ulæst.
-_OPRYDNING_TIMER: Final[int] = 6
+# ── Historiske visningsstempler ──────────────────────────────────────────────
+# Tidligere fejede denne vej gamle poster efter prompt-visning. Stemplerne
+# bevares som transporthistorik, men de giver ikke længere lukkeautoritet.
 
 
 def marker_vist(poster: list[str], *, bruger_id: str = "") -> int:
-    """Stempl «denne post er nu vist til Jarvis». Idempotent.
-
-    Kaldes af prompt-sektionen for præcis de poster den lagde i prompten —
-    ikke for hele visningen. Det er forskellen mellem «findes i databasen» og
-    «har været på skærmen», og det er hele grunden til at fejeren kan være
-    sikker: den rører kun det der faktisk er læst.
-
-    Første stempel vinder: en post der vises igen skal ikke nulstille sin
-    egen frist, ellers kunne en post holdes i live for evigt ved at blive
-    vist. `vist_at = ''` i WHERE gør det atomart.
-    """
+    """Stempl prompt-visning én gang; stempling er ikke en disposition."""
     ids = [str(p) for p in poster if str(p or "").strip()]
     if not ids:
         return 0
@@ -1295,11 +1243,8 @@ def brugere_med_vaekkespor() -> list[str]:
     return [str(r["bruger_id"]) for r in rows if str(r["bruger_id"] or "").strip()]
 
 
-#: Kildetyper der bærer en behandlings- eller leveringsforpligtelse. Alder alene må ALDRIG afslutte dem — heller ikke efter
-#: de er vist (spec `2026-12-22-indbakke-behandlingskontrakt.md` 3.4: «alder alene ophæver ingen leveringsforpligtelse»).
-#: Fejeren herunder gjaldt før ALLE ikke-gatende poster; det var ufarligt kun så længe «vist» ikke blev stemplet (siden 21/12).
-#: Typerne er afgjort efter hvad posten FORPLIGTER til, ikke efter navnet alene; en type der ikke er opført her bevarer den
-#: tidligere adfærd, og en post kan i fremtiden mærkes pr. række.
+#: Historisk liste til baseline-revision. Ikke længere en allow/deny-liste for
+#: automatisk lukning: også ukendte og tidligere "informerende" typer bevares.
 FORPLIGTENDE_KILDETYPER: Final[frozenset[str]] = frozenset({
     "nexus", "nexus_owner_notice", "digest", "vaekning", "wakeup", "scheduled", "worktree_decision", "routine_event",
     "agent_result", "side_task", "task_continuation", "approval", "proposal", "ci_svar", "ci_alarm", "agent_smith",
@@ -1309,49 +1254,13 @@ FORPLIGTENDE_KILDETYPER: Final[frozenset[str]] = frozenset({
 def luk_forældede_informerende(
     *, timer: int | None = None, dage: int | None = None, maks: int = 500
 ) -> dict[str, Any]:
-    """Udsæt informerende poster der har været VIST og er blevet forældede.
+    """Alder og prompt-visning giver ikke et behandlingsbevis.
 
-    «Informerende» = `kraever_handling = 0 AND bloker = 0`: en post der
-    hverken kan nægte en mutation eller er flagget af et menneske.
-
-    ⚠️ TO BETINGELSER, ikke én (21/10-2026). Den første udgave krævede kun
-    alder og fejede derfor poster der aldrig havde været vist — seks
-    runtime-inspektioner med rigtige fund forsvandt ulæste. Nu kræves BÅDE:
-
-      1. `vist_at != ''` — posten har været i prompten, altså er den set
-      2. `vist_at < graense` — den har været set for længe siden
-
-    En post der aldrig er blevet vist bliver stående. Det er med vilje: hellere
-    en hob der kan ses end en tavshed der ikke kan. Hoben løses ved at hæve
-    `_PROMPT_LOFT` eller sænke produktionen — ikke ved at slette ulæst.
-
-    `status = 'aaben'` i WHERE gør skrivningen idempotent: kørt to gange
-    tæller den ikke samme post to gange.
+    Behold indgangen for eksisterende daemon-kald, men lad source-specific
+    closure-regler afgøre hver forekomst. Ukendte fremtidige kildetyper må
+    heller ikke falde gennem en denylist og lukkes automatisk.
     """
-    timer_n = int(timer) if timer is not None else (
-        int(dage) * 24 if dage is not None else _OPRYDNING_TIMER)
-    graense = (datetime.now(UTC) - timedelta(hours=timer_n)).isoformat()
-    forpligtende = ",".join("?" for _ in FORPLIGTENDE_KILDETYPER)
-    with connect() as conn:
-        _ensure_skema(conn)
-        cur = conn.execute(
-            "UPDATE inbox_items SET status = ?, kraever_handling = 0, "
-            "afgjort_at = ?, afgjort_grund = ? "
-            "WHERE status = ? AND kraever_handling = 0 AND bloker = 0 "
-            f"AND kildetype NOT IN ({forpligtende}) "
-            "AND vist_at != '' AND vist_at < ? "
-            "AND id IN (SELECT id FROM inbox_items WHERE status = ? "
-            "           AND kraever_handling = 0 AND bloker = 0 "
-            f"           AND kildetype NOT IN ({forpligtende}) "
-            "           AND vist_at != '' AND vist_at < ? LIMIT ?)",
-            (STATUS_DROP, _nu(),
-             f"informerende post — vist og udsat efter {timer_n} timer",
-             STATUS_AABEN, *sorted(FORPLIGTENDE_KILDETYPER), graense, STATUS_AABEN,
-             *sorted(FORPLIGTENDE_KILDETYPER), graense, max(int(maks), 1)))
-        n = cur.rowcount
-    if n:
-        logger.info("db_inbox: udsatte %d vist informerende post(er)", n)
-    return {"status": "ok", "opryddet": int(n or 0)}
+    return {"status": "ok", "opryddet": 0}
 
 
 # ── Opgave 9: kildens terminale tilstand ────────────────────────────────────

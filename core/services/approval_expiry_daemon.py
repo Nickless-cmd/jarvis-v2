@@ -81,12 +81,8 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
         # havde: den fandtes, den var testet, og den blev kaldt NUL steder.
         # Målt 5/10-2026: nul poster havde nogensinde båret en frist.
         #
-        # Den hører her fordi spørgsmålet er det samme — «en post ingen læser
-        # skal alligevel have sin terminale tilstand SKREVET» — og fordi
-        # kadencen passer: fem minutter er rigeligt til at en udløbet post ikke
-        # ligger og ser uafklaret ud. Indbakken DRÆBER selv posten ved
-        # læsningen (`er_udloebet` i `_post_fra_raekke`); fejeren gør kun
-        # tilstanden durabel.
+        # Fristen frigiver en tidsbegrænset gate. Uafklaret behandling eller
+        # levering bliver stående åben og synlig; intet terminalt statusskift.
         # Egen try/except, ikke den ydre: en fejl i INDBakken må ikke slukke
         # fejningen af godkendelser. De to er uafhængige mekanismer, og et
         # fælles fejlpunkt ville gøre det ene subsystems fejl til det andets.
@@ -97,15 +93,8 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
                 luk_forældede_informerende,
             )
             udloebne_indbakke = int(fej_udloebne().get("fejet") or 0)
-            # ── Oprydning af informerende poster (14/10-2026) ───────────────
-            #
-            # En informerende post får INGEN frist (bevidst valg, se
-            # `opret_eller_hent`), så uden denne fejer har den ingen vej ud
-            # over et manuelt `inbox_done`. Målt: en `run_closure`-post stod
-            # åben efter at have beskrevet en tilstand der var væk.
-            #
-            # Samme kadence og samme sted som `fej_udloebne`: begge svarer på
-            # «en post ingen læser skal alligevel have sin tilstand skrevet».
+            # Historisk indgang: alder og prompt-visning giver ikke længere
+            # lukkeautoritet uden en kildespecifik disposition.
             opryddede_indbakke = int(
                 luk_forældede_informerende().get("opryddet") or 0)
         except Exception as exc:  # noqa: BLE001

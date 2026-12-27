@@ -669,17 +669,6 @@ def _reconcile_sources(bruger_id: str) -> None:
         nexus_response_gate.reconcile()
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: response-gate reconcile fejlede: %s", exc)
-    # DEN DØDE LUKKE-VEJ (4/12-2026). `nexus_attention.noter_behandlet` fandtes
-    # og virkede, men havde nul produktionskald — så poster der ikke blev
-    # besvaret forlod aldrig `pending`, og `processed_evidence` var `None` på
-    # alle 32 poster der havde `processed_at`. Lukningen får sit kaldested her,
-    # i samme poll som gaten, så den ikke afhænger af at nogen husker den.
-    try:
-        from core.services import nexus_attention
-
-        nexus_attention.afslut_forpligtelsesfrie()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_idle_waker: kunne ikke afslutte forpligtelsesfrie poster: %s", exc)
     # NEXUS-VEJEN (4/12-2026): den event-drevne og den periodiske sti deler
     # `nexus_inbox_routine.behandl_ventende` — samme dedup, claim, cooldown og
     # idle-/aktiv-port. Nexus-poster hører derfor ikke til i per-post-loopet.
@@ -702,6 +691,8 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         if not owner:
             return {'status': 'ok', 'vaekket': 0, 'aarsag': 'unknown_owner'}
         _reconcile_sources(owner)
+        from core.services.inbox_prestart_recovery import recover
+        recover(owner)
         with db_inbox.connect() as conn:
             db_inbox._ensure_skema(conn)
             _ejere = db_inbox_alias.kandidater(owner) or (owner,)
@@ -717,10 +708,18 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     for post in posts:
         if started >= MAKS_PR_RUNDE:
             break
-        session = _maal_session(post)
-        if not session or _session_er_aktiv(session):
+        try:
+            session = _maal_session(post)
+            if not session:
+                continue
+            if _session_er_aktiv(session):
+                denials.append("session_busy")
+                continue
+            result = admissions.claim_item(post)
+        except Exception as exc:
+            logger.warning("inbox wake admission deferred error=%s", type(exc).__name__)
+            denials.append("admission_unavailable")
             continue
-        result = admissions.claim_item(post)
         if result['status'] != 'ok':
             denials.append(result['reason'])
             continue
@@ -735,10 +734,14 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
             )
             if accepted is False:
                 admissions.release_claim(claim, start_rejected=True)
+                denials.append("start_rejected")
             elif accepted is True:
                 started += 1
                 _publicer_vaekning_startet(claim, claim['kilde_id'])
             # None/exception is ambiguous. Retain the claim; never retry blindly.
         except Exception:
             logger.warning('inbox admission start outcome unknown', exc_info=True)
+    if started or denials:
+        from collections import Counter
+        logger.info("inbox wake started=%d deferred=%s", started, dict(Counter(denials)))
     return {'status': 'ok', 'vaekket': started, 'denials': denials}

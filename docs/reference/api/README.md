@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23556 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23566 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,28 +53,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23556 functions/
 - [`core.services.16`](core.services.16.md) — `first_pass_recovery` … `flade_surface_release_binding`
 - [`core.services.17`](core.services.17.md) — `flade_surface_remap` … `goal_signal_tracking`
 - [`core.services.18`](core.services.18.md) — `good_enough_gate` … `hollow_promise_round`
-- [`core.services.19`](core.services.19.md) — `identity_canon` … `infra_state_surface`
-- [`core.services.20`](core.services.20.md) — `infra_weather_daemon` … `keyring_store`
-- [`core.services.21`](core.services.21.md) — `klient_versioner` … `mcp_client`
-- [`core.services.22`](core.services.22.md) — `mcp_manager` … `model_benchmark`
-- [`core.services.23`](core.services.23.md) — `model_catalogue_sweep` … `nexus_ops_events`
-- [`core.services.24`](core.services.24.md) — `nexus_ops_evidence_review` … `ollama_balance`
-- [`core.services.25`](core.services.25.md) — `ollama_kvote_vagt` … `plan_proposals`
-- [`core.services.26`](core.services.26.md) — `plugin_ruleset` … `projection_runtime`
-- [`core.services.27`](core.services.27.md) — `projection_tool_router` … `proprioception_metrics`
-- [`core.services.28`](core.services.28.md) — `prosa_korrektion` … `recall_observability`
-- [`core.services.29`](core.services.29.md) — `recall_ownership_migration` … `retained_owner_reader`
-- [`core.services.30`](core.services.30.md) — `retention` … `routine_scoped_mutation`
-- [`core.services.31`](core.services.31.md) — `routine_service` … `runtime_self_model_identity`
-- [`core.services.32`](core.services.32.md) — `runtime_self_model_state` … `self_review_outcome_tracking`
-- [`core.services.33`](core.services.33.md) — `self_review_record_tracking` … `session_view`
-- [`core.services.34`](core.services.34.md) — `session_wakeup` … `skill_security_scanner`
-- [`core.services.35`](core.services.35.md) — `smith_confrontation` … `temporal_body`
-- [`core.services.36`](core.services.36.md) — `temporal_context` … `tool_pattern_miner`
-- [`core.services.37`](core.services.37.md) — `tool_presentation_registry` … `veo_job_store`
-- [`core.services.38`](core.services.38.md) — `verification_gate` … `visible_outcome_persist`
-- [`core.services.39`](core.services.39.md) — `visible_outcome_text` … `visible_svar_dublet_taeller`
-- [`core.services.40`](core.services.40.md) — `visible_synthesis_stream` … `world_model_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `identity_canon` … `inference_identity`
+- [`core.services.20`](core.services.20.md) — `infra_sense` … `key_backend_provenance`
+- [`core.services.21`](core.services.21.md) — `key_erasure_inventory` … `mcp_capabilities`
+- [`core.services.22`](core.services.22.md) — `mcp_catalog` … `mirror_engine`
+- [`core.services.23`](core.services.23.md) — `missions_pipeline` … `nexus_ops_brain`
+- [`core.services.24`](core.services.24.md) — `nexus_ops_context` … `oauth_store`
+- [`core.services.25`](core.services.25.md) — `offline_recomposition_engine` … `phone_wake`
+- [`core.services.26`](core.services.26.md) — `plan_mode` … `projection_drift`
+- [`core.services.27`](core.services.27.md) — `projection_guard` … `prompt_workflow_contract`
+- [`core.services.28`](core.services.28.md) — `proposal_classifier` … `reboot_repository_check`
+- [`core.services.29`](core.services.29.md) — `recall` … `research_store`
+- [`core.services.30`](core.services.30.md) — `resonance_decay` … `routine_run_recorder`
+- [`core.services.31`](core.services.31.md) — `routine_scheduler` … `runtime_self_model_boundary`
+- [`core.services.32`](core.services.32.md) — `runtime_self_model_builder` … `self_repair_engine`
+- [`core.services.33`](core.services.33.md) — `self_review_cadence_signal_tracking` … `session_tool_scope`
+- [`core.services.34`](core.services.34.md) — `session_topic_tracker` … `skill_relevance_surface`
+- [`core.services.35`](core.services.35.md) — `skill_scanner` … `telemetry_gate`
+- [`core.services.36`](core.services.36.md) — `temperament_tendency_signal_tracking` … `tool_observer`
+- [`core.services.37`](core.services.37.md) — `tool_outcome_memory` … `valence_trajectory`
+- [`core.services.38`](core.services.38.md) — `value_formation` … `visible_model_types`
+- [`core.services.39`](core.services.39.md) — `visible_outcome_blocks` … `visible_stream_gate_wrapper`
+- [`core.services.40`](core.services.40.md) — `visible_surface_gate` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

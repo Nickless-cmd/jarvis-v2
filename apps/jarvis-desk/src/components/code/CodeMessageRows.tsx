@@ -68,6 +68,7 @@ export function CodeMessageRows({ messages, live, follow, savedProps, nyeFra }: 
     return <Fragment key={row.key}>
       {m && m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
       <div key="message" data-rail-id={m?.id} className="msg-block"
+        data-user-row={m?.role === 'user' ? '' : undefined}
         data-turn-key={row.key} data-run-id={row.live?.id ?? m?.run_id}
         data-just-completed={m?.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
         <StableCodeMessage props={row.live ? row.live.props : savedProps(m!)} />

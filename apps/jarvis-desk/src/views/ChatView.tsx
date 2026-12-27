@@ -393,6 +393,7 @@ export function ChatView({
   const afslutterSvarPacing = pacing.afslutterSvarPacing
 
   const scroll = useChatScroll(transcriptRef, {
+    session: sessionId ?? null,
     arbejder: stream.status === 'working',
     aktiv: busy,
     pacer: afslutterSvarPacing,
@@ -442,15 +443,15 @@ export function ChatView({
       ...imageBlocks,
       ...(!text.trim() && imageBlocks.length === 0 ? [{ type: 'text' as const, text: message }] : []),
     ]
+    const id = `u-${Date.now()}`
+    scroll.sent(sid, id)
     sessions.appendOptimistic({
-      id: `u-${Date.now()}`,
+      id,
       role: 'user',
       content,
       created_at: new Date().toISOString(),
       parent_id: null,
     })
-    // Dit eget svar starter → til bund og bliv der (Claude Desktops pin, §10).
-    melder('pin-start')
     stream.send(message, {
       sessionId: sid,
       approvalMode: opts.permission,
@@ -1327,6 +1328,7 @@ export function ChatView({
               har deres egen — saa stregen laa forskudt (Bjoern 23/9-2026). */}
           {m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
           <div key="message" data-rail-id={m.id} className="msg-block"
+            data-user-row={m.role === 'user' ? '' : undefined}
             data-just-completed={m.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
           <MessageRow
             presentation="chat"

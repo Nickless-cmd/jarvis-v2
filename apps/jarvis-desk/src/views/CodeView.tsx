@@ -644,6 +644,7 @@ export function CodeView({
   })
   const afslutterSvarPacing = pacing.afslutterSvarPacing
   const scroll = useChatScroll(transcriptRef, {
+    session: sessionId ?? null,
     arbejder: stream.status === 'working',
     aktiv: busy,
     pacer: afslutterSvarPacing,
@@ -718,7 +719,7 @@ export function CodeView({
     if (p) { setKind('workstation'); setWsPath(p) }
   }
 
-  const doSend = async (text: string, opts: ComposerSendOpts) => {
+  const doSend = async (text: string, opts: ComposerSendOpts, localSend = true) => {
     tilbage.glem() // fortryd lukker ved næste besked (Claude Desktop §8)
     if (!ready) return
     let sid = sessionId ?? sessions.activeId
@@ -727,8 +728,10 @@ export function CodeView({
     const imageBlocks = opts.attachments
       .filter((a) => a.isImage && a.src)
       .map((a) => ({ type: 'image' as const, src: a.src as string, alt: a.name }))
+    const id = `u-${Date.now()}`
+    if (localSend) scroll.sent(sid, id)
     sessions.appendOptimistic({
-      id: `u-${Date.now()}`,
+      id,
       role: 'user',
       content: [
         ...(text.trim() ? [{ type: 'text' as const, text }] : []),
@@ -777,7 +780,7 @@ export function CodeView({
       model: sendModel,
       providerChoice: sendProvider,
       thinkingMode: readThinkingMode(),
-    })
+    }, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.autoContinue, ready, stream.status])
 

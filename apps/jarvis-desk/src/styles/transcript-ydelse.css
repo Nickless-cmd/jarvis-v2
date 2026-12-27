@@ -39,6 +39,10 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 240px;
   }
+  /* Nye rækker (og erstatningen ved serverkvittering) skal have deres
+     rigtige højde fra første layout. Et skift fra 240px midt i et glid
+     kan ellers klemme scrollTop og ligne en manuel afbrydelse. */
+  .transcript > .msg-block:nth-last-child(-n+5) { content-visibility: visible; }
 }
 
 /* Hold bunden (19/9-2026): browserens egen scroll-forankring, med et anker

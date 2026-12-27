@@ -77,13 +77,18 @@ export type MedOprindeligtIndeks<T> = T & { oprindeligBlokIndeks: number }
  *
  * Første stempel vinder: gen-annotering af en allerede filtreret liste må
  * ikke overskrive det oprindelige indeks med den nye position.
+ *
+ * `-1` er et bevidst ukendt-stempel (syntetisk foreløbig tekst før commit,
+ * se `visibleStreamBlocks`): det bevares som -1 og må aldrig erstattes med
+ * positionen, ellers kvitterer den foreløbige blok en anden bloks tilbud.
  */
 export function medOprindeligtIndeks<T extends object>(
   blokke: readonly T[],
 ): Array<MedOprindeligtIndeks<T>> {
   return blokke.map((blok, i) => {
     const eksisterende = (blok as { oprindeligBlokIndeks?: unknown }).oprindeligBlokIndeks
-    const indeks = Number.isSafeInteger(eksisterende) && (eksisterende as number) >= 0
+    const indeks = eksisterende === -1
+      || (Number.isSafeInteger(eksisterende) && (eksisterende as number) >= 0)
       ? (eksisterende as number)
       : i
     return { ...blok, oprindeligBlokIndeks: indeks }

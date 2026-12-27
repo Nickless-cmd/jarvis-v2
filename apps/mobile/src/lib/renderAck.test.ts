@@ -134,6 +134,9 @@ describe('withoutPauseAsk: oprindeligt indeks overlever filtrering', () => {
     // Gen-annotering af den filtrerede liste må ikke overskrive indekset
     // med den nye position.
     expect(medOprindeligtIndeks(viste)[1]!.oprindeligBlokIndeks).toBe(2)
+    // Ukendt-stemplet -1 (foreløbig tekst før commit) bevares og bliver
+    // aldrig til positionen — ellers kvitterede den blok 0.
+    expect(medOprindeligtIndeks([{ type: 'text', oprindeligBlokIndeks: -1 }])[0]!.oprindeligBlokIndeks).toBe(-1)
 
     const sendt: Record<string, unknown>[] = []
     const c = new RenderAckCoordinator(config, 'session', async b => { sendt.push(b) })

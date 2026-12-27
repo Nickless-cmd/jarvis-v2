@@ -256,18 +256,18 @@ _Symbol find / find usages._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_ext_patterns` | `(extensions)` | Return (patterns, ripgrep --type-add args, ripgrep -t args). | [src](../../../core/tools/code_navigation_tools.py#L118) |
-| function | `_scope_dir` | `()` | — | [src](../../../core/tools/code_navigation_tools.py#L140) |
-| function | `_ripgrep_available` | `()` | — | [src](../../../core/tools/code_navigation_tools.py#L148) |
-| function | `_run_rg` | `(patterns, symbol, scope, extra_args)` | — | [src](../../../core/tools/code_navigation_tools.py#L152) |
-| function | `_exec_find_symbol` | `(args)` | — | [src](../../../core/tools/code_navigation_tools.py#L192) |
-| function | `_mcp_tekst` | `(svar)` | Træk svarteksten ud af et MCP-svar og fjern klientens indhegning. | [src](../../../core/tools/code_navigation_tools.py#L235) |
-| function | `_lsp_repl_kode` | `(name, known=…)` | Byg REPL-koden Serena skal køre. | [src](../../../core/tools/code_navigation_tools.py#L253) |
-| function | `_cached_def` | `(name, scope)` | Hent en frisk nok cachet definition — ellers `None`. | [src](../../../core/tools/code_navigation_tools.py#L298) |
-| function | `_lsp_usages` | `(name, scope, fejl=…)` | Slå referencer op gennem Serenas LSP. | [src](../../../core/tools/code_navigation_tools.py#L319) |
-| function | `_lsp_hits` | `(data, scope)` | Byg hits i samme form som ripgrep-vejen giver. | [src](../../../core/tools/code_navigation_tools.py#L426) |
-| function | `_exec_find_usages` | `(args)` | — | [src](../../../core/tools/code_navigation_tools.py#L476) |
-| function | `_classify` | `(snippet)` | — | [src](../../../core/tools/code_navigation_tools.py#L579) |
+| function | `_ext_patterns` | `(extensions)` | Return (patterns, ripgrep --type-add args, ripgrep -t args). | [src](../../../core/tools/code_navigation_tools.py#L119) |
+| function | `_scope_dir` | `()` | Anker fra JarvisX, ellers repo-roden. | [src](../../../core/tools/code_navigation_tools.py#L141) |
+| function | `_ripgrep_available` | `()` | — | [src](../../../core/tools/code_navigation_tools.py#L157) |
+| function | `_run_rg` | `(patterns, symbol, scope, extra_args)` | — | [src](../../../core/tools/code_navigation_tools.py#L161) |
+| function | `_exec_find_symbol` | `(args)` | — | [src](../../../core/tools/code_navigation_tools.py#L201) |
+| function | `_mcp_tekst` | `(svar)` | Træk svarteksten ud af et MCP-svar og fjern klientens indhegning. | [src](../../../core/tools/code_navigation_tools.py#L244) |
+| function | `_lsp_repl_kode` | `(name, known=…)` | Byg REPL-koden Serena skal køre. | [src](../../../core/tools/code_navigation_tools.py#L262) |
+| function | `_cached_def` | `(name, scope)` | Hent en frisk nok cachet definition — ellers `None`. | [src](../../../core/tools/code_navigation_tools.py#L307) |
+| function | `_lsp_usages` | `(name, scope, fejl=…)` | Slå referencer op gennem Serenas LSP. | [src](../../../core/tools/code_navigation_tools.py#L328) |
+| function | `_lsp_hits` | `(data, scope)` | Byg hits i samme form som ripgrep-vejen giver. | [src](../../../core/tools/code_navigation_tools.py#L435) |
+| function | `_exec_find_usages` | `(args)` | — | [src](../../../core/tools/code_navigation_tools.py#L485) |
+| function | `_classify` | `(snippet)` | — | [src](../../../core/tools/code_navigation_tools.py#L588) |
 
 ## `core/tools/coding_lane_tools.py`
 _Coding lane tools — Niveau 1 skeleton dispatcher._

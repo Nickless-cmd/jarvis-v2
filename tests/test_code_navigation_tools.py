@@ -258,6 +258,25 @@ def test_mcp_svar_strippes_for_indhegning():
     assert ast.literal_eval(tekst)["defs"] == []
 
 
+def test_uden_anker_falder_tilbage_til_repo_roden(monkeypatch, tmp_path):
+    """Uden JarvisX-anker skal _scope_dir bruge repo-roden, ikke fejle.
+
+    Målt 27/12-2026: alle 10 find_symbol/find_usages-kald i autonome,
+    agent- og chat-runs fejlede med «no project anchored» fordi
+    X-JarvisX-Project kun sættes af desktop-middlewaren.
+    """
+    monkeypatch.setattr(nav, "current_project_root", lambda: "")
+    monkeypatch.setattr(nav, "PROJECT_ROOT", tmp_path)
+    assert nav._scope_dir() == tmp_path
+
+
+def test_uden_anker_og_uden_gyldig_rod_giver_None(monkeypatch, tmp_path):
+    """Findes repo-roden ikke, er svaret None — ikke en vilkårlig sti."""
+    monkeypatch.setattr(nav, "current_project_root", lambda: "")
+    monkeypatch.setattr(nav, "PROJECT_ROOT", tmp_path / "findes-ikke")
+    assert nav._scope_dir() is None
+
+
 def test_repl_koden_indsaetter_navnet_sikkert():
     """Et navn med citationstegn maa ikke kunne braekke ud af strengen."""
     kode = nav._lsp_repl_kode("foo' + __import__('os').system('id') + '")

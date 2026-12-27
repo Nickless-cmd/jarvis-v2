@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from core.identity.project_context import current_project_root
+from core.runtime.config import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -138,10 +139,18 @@ def _ext_patterns(extensions: list[str] | None) -> tuple[list[str], list[str]]:
 
 
 def _scope_dir() -> Path | None:
+    """Anker fra JarvisX, ellers repo-roden.
+
+    Målt 27/12-2026: 10 af 10 find_symbol/find_usages-kald i autonome,
+    agent- og chat-runs fejlede med «no project anchored» — contextvar'en
+    sættes kun af desktop-middlewaren (X-JarvisX-Project). Repo-roden er
+    det eneste projekt der findes her, så den bruges når ankeret mangler.
+    """
     root = current_project_root().strip()
     if not root:
-        return None
-    p = Path(root).expanduser().resolve()
+        p = PROJECT_ROOT
+    else:
+        p = Path(root).expanduser().resolve()
     return p if p.is_dir() else None
 
 

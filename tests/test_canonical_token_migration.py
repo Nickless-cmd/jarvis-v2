@@ -1,4 +1,7 @@
 """Reader-first token generation pilot; never treats legacy subjects as deleted."""
+import hashlib
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -50,7 +53,16 @@ def test_old_reader_ignores_generation_and_mixed_version_remains_unsafe(isolated
         conn.execute('DELETE FROM users WHERE user_id=?', (uid,))
     with pytest.raises(jarvisx_auth.AuthError):
         jarvisx_auth.verify_token(token)
-    old = subprocess.run(['git', 'show', 'HEAD:core/runtime/jarvisx_auth.py'], capture_output=True, check=True)
+    # En FAST, verificeret historisk «old reader»: forælderen til c0efdb051, den første commit der kender `canonical_generation`. Tidligere hentede
+    # testen `HEAD:` og målte dermed den nuværende kode mod sig selv (25/12-2026: den fejlede så snart HEAD blev den nye læser).
+    gammel_commit = 'ebbdec8b4e851391e438ee60f3e8c6a166a05961'  # pragma: allowlist secret
+    gammel_sha256 = '77fd6a40d528ee3e'  # pragma: allowlist secret
+    repo = Path(__file__).resolve().parents[1]
+    old = subprocess.run(['git', '-C', str(repo), 'show', f'{gammel_commit}:core/runtime/jarvisx_auth.py'], capture_output=True)
+    if old.returncode != 0:
+        pytest.skip(f'den historiske commit {gammel_commit[:9]} findes ikke i dette klon (grunt historik)')
+    assert hashlib.sha256(old.stdout).hexdigest().startswith(gammel_sha256), 'den historiske læser er ikke den verificerede'
+    assert b'canonical_generation' not in old.stdout, 'en «old reader» må ikke kende generation'
     path = tmp_path / 'old_jarvisx_auth.py'
     path.write_bytes(old.stdout)
     spec = importlib.util.spec_from_file_location('old_jarvisx_auth', path)

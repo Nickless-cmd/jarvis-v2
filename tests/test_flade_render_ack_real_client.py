@@ -50,7 +50,7 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     user = user_db.create_user(email='real-425@example.test', name='render', role=role, password='synthetic-password')  # pragma: allowlist secret
     uid, workspace = user['user_id'], user['workspace']
     external = '1234567890123456789' if selected_owner else uid
-    users.add_user(discord_id=external, name='render', workspace=workspace)
+    users.add_user(discord_id=external, name='render', workspace=workspace, role=role)
     if selected_owner:
         from core.runtime import db, jarvisx_auth
         from core.services import flade_render_login, google_login
@@ -63,9 +63,19 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
         nonce, state = google_login.begin_login()
         google_login.complete(state, 'real-425@example.test')
         login = google_login.take_result(nonce)
-        assert login['status'] == 'ok' and login['user_id'] == uid
+        assert login['status'] == 'ok' and login['user_id'] == external
         token = login['token']
-        assert jarvisx_auth.verify_token(token)['canonical_generation'] == active_generation(uid)
+        claims = jarvisx_auth.verify_token(token)
+        assert claims['sub'] == external and 'canonical_generation' not in claims
+        assert flade_render_login.render_generation(claims, uid) == active_generation(uid)
+        assert flade_render_login.render_generation(claims, 'other') is None
+        from core.runtime import token_renewal
+        fresh = token_renewal.renew(token)
+        assert fresh["ok"]
+        renewed = jarvisx_auth.verify_token(fresh["token"])
+        assert renewed["sub"] == external
+        assert flade_render_login.render_generation(renewed, uid) == active_generation(uid)
+        assert flade_render_login.render_generation(jarvisx_auth.verify_token(legacy), uid) is None
         assert 'canonical_generation' not in jarvisx_auth.verify_token(legacy)
     ctx = workspace_context.set_context(workspace_name=workspace, user_id=uid, role=role)
     try:
@@ -155,7 +165,8 @@ def test_rigtig_klient_genforsoeger_425_og_giver_praecis_en_observation(isolated
     if selected_owner:
         db_core.set_runtime_state_value(flade_render_login.STATE_KEY, None)
         assert jarvisx_auth.verify_token(legacy)['sub'] == external
-        assert jarvisx_auth.verify_token(token)['sub'] == uid
+        assert jarvisx_auth.verify_token(token)['sub'] == external
+        assert flade_render_login.render_generation(jarvisx_auth.verify_token(token), uid) is None
     db_core.set_runtime_state_value('flade_render_feedback_v1', False)
     assert not note(sid)
     db_core.set_runtime_state_value('canonical_token_generation_pilot', False)

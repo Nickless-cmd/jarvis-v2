@@ -102,7 +102,7 @@ def complete(state_uid: str, google_email: str, *, now: float | None = None) -> 
                 from core.services.flade_render_login import google_subject
                 selected = google_subject(google_email, user['user_id'], args['role'])
                 if selected:
-                    args['user_id'], args['canonical_generation'] = selected
+                    args['render_account'] = selected
             if writer_enabled() != pilot:
                 raise ValueError('token pilot state changed')
             tok = issue_token(**args)
@@ -110,7 +110,7 @@ def complete(state_uid: str, google_email: str, *, now: float | None = None) -> 
             _RESULTS[nonce] = {"status": "error", "error": "login_unavailable", "exp": t + _TTL}
             return "Login er midlertidigt ikke tilgængeligt."
         _RESULTS[nonce] = {
-            "status": "ok", "token": tok["token"], "user_id": args["user_id"],
+            "status": "ok", "token": tok["token"], "user_id": user["user_id"],
             "role": args['role'], "exp": t + _TTL,
         }
         # Tokens er stateless JWT'er og efterlader intet spor, saa uden denne

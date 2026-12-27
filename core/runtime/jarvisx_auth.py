@@ -151,6 +151,7 @@ def issue_token(
     app_id: str = "",
     extra_claims: dict[str, Any] | None = None,
     canonical_generation: int | None = None,
+    render_account: tuple[str, int] | None = None,
 ) -> dict[str, Any]:
     """Mint a signed bearer token for a user.
 
@@ -205,12 +206,18 @@ def issue_token(
         except Exception:
             raise ValueError('account generation unavailable') from None
         payload['canonical_generation'] = canonical_generation
+    if render_account is not None:
+        from core.services.flade_render_login import verified_render_account
+        uid, generation = render_account
+        payload["render_account_v1"] = {"user_id": uid, "generation": generation}
+        if verified_render_account(payload) != render_account:
+            raise ValueError("render account unavailable")
     if app_id:
         payload["app_id"] = str(app_id)
     if extra_claims:
         # Merge but don't let extras overwrite reserved claims
         for k, v in extra_claims.items():
-            if k not in payload and k != 'canonical_generation':
+            if k not in payload and k not in ('canonical_generation', 'render_account_v1'):
                 payload[k] = v
 
     # Hvert token får en jti — også dem der ikke er API-nøgler.

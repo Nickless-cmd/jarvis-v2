@@ -278,6 +278,10 @@ def renew(raw_token: str, *, now: datetime | None = None) -> dict[str, Any]:
         if 'canonical_generation' in claims:
             minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra,
                                  canonical_generation=claims['canonical_generation'])
+        elif 'render_account_v1' in claims and rolle == 'owner':
+            from core.services.flade_render_login import verified_render_account
+            minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra,
+                                 render_account=verified_render_account(claims))
         else:
             minted = issue_token(user_id=user_id, role=rolle, ttl_days=ttl_dage, extra_claims=ekstra)
     except ValueError:

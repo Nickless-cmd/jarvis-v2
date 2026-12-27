@@ -22,12 +22,15 @@ def test_external_id_requires_unique_two_way_alias(monkeypatch):
     monkeypatch.setattr("core.services.canonical_token_authority.writer_enabled", lambda: False)
     monkeypatch.setattr(identities, "canonical_identity_aliases", lambda uid: (uid, "external"))
     monkeypatch.setattr(identities, "resolve_canonical_identity", lambda uid: "owner")
-    assert pilot.request_matches(request(8), "owner", "external")
+    assert pilot.same_account("owner", "external")
+    assert not pilot.request_matches(request(8), "owner", "external")
+    assert pilot.request_matches(request(8), "owner", "owner")
     assert not pilot.request_matches(request(8), "owner", "other")
     assert not pilot.request_matches(request(8), "different", "external")
     assert not pilot.request_matches(request(8, "member"), "owner", "external")
     monkeypatch.setattr(identities, "resolve_canonical_identity", lambda uid: None)
     assert not pilot.request_matches(request(8), "owner", "external")
+    assert not pilot.same_account("owner", "external")
     assert not pilot.google_subject("test@example.test", "external", "owner")
 
 
@@ -64,3 +67,12 @@ def test_erasure_of_the_linked_identity_stops_issuance(monkeypatch):
     monkeypatch.setattr("core.services.user_erasure_jobs.account_blocked", lambda uid: uid == "external")
     with pytest.raises(ValueError, match="linked account unavailable"):
         pilot.google_subject("test@example.test", "external", "owner")
+
+
+def test_extra_claims_cannot_supply_render_proof(isolated_runtime):
+    from core.runtime import jarvisx_auth
+    token = jarvisx_auth.issue_token(user_id="ordinary", role="owner", extra_claims={
+        "render_account_v1": {"user_id": "other", "generation": 4}})["token"]
+    claims = jarvisx_auth.verify_token(token)
+    assert "render_account_v1" not in claims
+    assert pilot.render_generation(claims, "other") is None

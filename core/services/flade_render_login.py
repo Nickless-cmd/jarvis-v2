@@ -59,10 +59,9 @@ def google_subject(email: str, linked: str, role: str) -> tuple[str, int] | None
     uid, generation = chosen
     if not same_account(uid, linked):
         return None
-    # Changing the subject must preserve erasure checks on the linked identity.
-    # issue_token checks the canonical account independently.
+    # Existing credentials retain the external subject. Check both records.
     from core.services.user_erasure_jobs import account_blocked
-    if account_blocked(linked):
+    if account_blocked(linked) or account_blocked(uid):
         raise ValueError("linked account unavailable")
     account = user_db.get_user(uid)
     link = user_db.find_user_by_google_email(email)
@@ -74,25 +73,68 @@ def google_subject(email: str, linked: str, role: str) -> tuple[str, int] | None
     return chosen
 
 
+def verified_render_account(claims: dict) -> tuple[str, int] | None:
+    """Revalidate a reserved, render-only claim after normal bearer verification.
+
+    Never infer a generation from a legacy subject. The signed pair must match
+    the current pin, both account identities and a live owner row.
+    """
+    proof = claims.get("render_account_v1")
+    if (not isinstance(proof, dict) or set(proof) != {"user_id", "generation"}
+            or claims.get("role") != "owner" or "canonical_generation" in claims):
+        return None
+    uid, generation = proof["user_id"], proof["generation"]
+    if not isinstance(uid, str) or not uid or type(generation) is not int or generation <= 0:
+        return None
+    from core.services.user_erasure_jobs import account_blocked
+    from core.runtime import db_core
+    from core.runtime.readonly_shared import shared_readonly
+    try:
+        if selection() != (uid, generation) or not same_account(uid, claims.get("sub")):
+            return None
+        if account_blocked(uid) or account_blocked(claims["sub"]):
+            return None
+        conn = shared_readonly(db_core.DB_PATH)
+        try:
+            active = conn.execute(
+                "SELECT 1 FROM users WHERE user_id=? AND id=? AND role='owner' AND deleted_at IS NULL",
+                (uid, generation)).fetchone()
+        finally:
+            conn.close()
+        return (uid, generation) if active else None
+    except Exception as exc:
+        logger.warning("Render account verification unavailable (%s)", type(exc).__name__)
+        return None
+
+
+def render_generation(claims: dict, principal: str):
+    """Only for ACK handlers. All ordinary token consumers keep the original sub."""
+    if "render_account_v1" not in claims:
+        return claims.get("canonical_generation")
+    pair = verified_render_account(claims)
+    return pair[1] if pair and pair[0] == principal else None
+
+
 def request_matches(request, uid: str, bound_user: str) -> bool:
-    """Apply the extra offer gate to the selected account, even on reconnect."""
-    # The routing middleware stores only the claim from the verified token.
-    # An existing legacy bearer remains valid for chat, never for a new offer.
+    """Keep the original request/workspace equality and reject legacy offers."""
+    if not uid or uid != bound_user:
+        return False
     if hasattr(request.state, "jarvis_render_generation"):
         gen = request.state.jarvis_render_generation
-        if type(gen) is not int or gen <= 0:
+        if type(gen) is int and gen > 0:
+            from core.services.canonical_token_authority import writer_enabled
+            try:
+                selected = selection()
+                return selected is None or writer_enabled() or (
+                    getattr(request.state, "jarvis_role", None) == "owner" and selected == (uid, gen))
+            except Exception as exc:
+                logger.warning("Render pilot flag unavailable (%s)", type(exc).__name__)
+                return False
+        proof = getattr(request.state, "jarvis_render_account", None)
+        if proof is None:
             return False
-    chosen = selection()
-    if chosen is None:
-        return bound_user == uid
-    from core.services.canonical_token_authority import writer_enabled
-    try:
-        if writer_enabled():
-            return bound_user == uid
-        gen = getattr(request.state, "jarvis_render_generation", None)
-        return (type(gen) is int and (uid, gen) == chosen
-                and getattr(request.state, "jarvis_role", None) == "owner"
-                and same_account(uid, bound_user))
-    except Exception as exc:
-        logger.warning("Render request selection unavailable (%s)", type(exc).__name__)
-        return False
+        return verified_render_account({
+            "sub": uid, "role": getattr(request.state, "jarvis_role", None),
+            "render_account_v1": proof,
+        }) is not None
+    return selection() is None

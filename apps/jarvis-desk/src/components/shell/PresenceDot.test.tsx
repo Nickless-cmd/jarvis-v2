@@ -4,10 +4,11 @@ import { render } from '@testing-library/react'
 import { PresenceDot } from './PresenceDot'
 
 describe('PresenceDot', () => {
-  it('keeps Puls visible and stops animation when work finishes', () => {
+  it('keeps the header static and accessible while the session and round animate', () => {
     const { container, rerender, getByLabelText } = render(<PresenceDot status="working" />)
     expect(getByLabelText('Jarvis arbejder…')).toBeTruthy()
-    expect(container.querySelector('.jarvis-pulse.is-working')).not.toBeNull()
+    expect(container.querySelector('.jarvis-pulse')).not.toBeNull()
+    expect(container.querySelector('.is-working')).toBeNull()
     rerender(<PresenceDot status="done" />)
     expect(getByLabelText('Jarvis')).toBeTruthy()
     expect(container.querySelector('.jarvis-pulse')).not.toBeNull()

@@ -53,6 +53,8 @@ export interface JarvisDeskBridge {
   billede: {
     laes: (sti: string) => Promise<string | null>
   }
+  /** Kun antal. Denne kanal må aldrig vælge et stopmål. */
+  setTrayActivity: (counts: import('./trayActivity').ActivityCounts | null) => Promise<void>
   /** Registrér aktivt run_id i main-process så det kan cancelles ved quit (R3). */
   setActiveRun: (runId: string | null) => Promise<void>
   /** Giv main-process auth så den kan kalde cancel-endpoint ved quit. */
@@ -203,6 +205,7 @@ const bridge: JarvisDeskBridge = {
   billede: {
     laes: (sti: string) => ipcRenderer.invoke('billede:laes', sti),
   },
+  setTrayActivity: (counts) => ipcRenderer.invoke('tray:activity', counts),
   setActiveRun: (runId) => ipcRenderer.invoke('run:setActive', runId),
   setRunAuth: (apiBaseUrl, authToken) => ipcRenderer.invoke('run:setAuth', apiBaseUrl, authToken),
   setActiveSession: (sessionId) => ipcRenderer.invoke('run:setSession', sessionId),

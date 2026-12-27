@@ -291,15 +291,6 @@ export function ChatView({
     return undefined
   }, [stream.status])
 
-  // Systray-spinner ved autonomt baggrunds-run (StreamContext styrer egne runs).
-  // Får trayState='working' så ikonet drejer ligesom ved et normalt run.
-  useEffect(() => {
-    if (!bgActive) return
-    const b = (window as unknown as { jarvisDesk?: { setActiveRun?: (id: string | null) => void } }).jarvisDesk
-    b?.setActiveRun?.('autonomous')
-    return () => { b?.setActiveRun?.(null) }
-  }, [bgActive])
-
   // Follow-stream GENAKTIVERET (2026-06-19): den server-autoritative /live-
   // endpoint (server_authoritative_runs flag) er præcis translate-i-ENDPOINT-
   // redesignet kommentaren ventede på — frames læses fra run_event_log (translate

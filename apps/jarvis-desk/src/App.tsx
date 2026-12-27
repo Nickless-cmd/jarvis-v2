@@ -4,6 +4,7 @@ import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
 import { SessionProvider } from './contexts/SessionContext'
+import { TrayActivity } from './components/shell/TrayActivity'
 import { StreamProvider } from './contexts/StreamContext'
 import { PwaRunUpdateHost, PwaUpdateHost } from './components/PwaUpdateHost'
 import { PermissionProvider } from './contexts/PermissionContext'
@@ -143,7 +144,7 @@ export function App() {
     <ChatFlowProvider config={cfg} identity={auth!}>
     <SessionProvider config={cfg} onRestore={(s) => handleSurface(s)}>
       <StreamProvider config={cfg}>
-        {__WEB_BUILD__ && <PwaRunUpdateHost />}
+        {__WEB_BUILD__ ? <PwaRunUpdateHost /> : <TrayActivity config={cfg} />}
         <PermissionProvider config={cfg}>
           <PanelProvider defaultWidth={480}>
             <Shell

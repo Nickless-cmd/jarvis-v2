@@ -196,8 +196,19 @@ export interface ArtifactContent {
 const BASE = '/agents/contract'
 const enc = encodeURIComponent
 
-export async function getKontraktOverblik(config: ApiConfig, scope: 'panel' | 'all' = 'panel'): Promise<ContractOverview> {
-  return apiFetch(config, `${BASE}/overview?scope=${scope}`)
+export async function getKontraktOverblik(
+  config: ApiConfig, scope: 'panel' | 'all' = 'panel', maxAgeMs = 0,
+): Promise<ContractOverview> {
+  // Explicit panel refreshes stay fresh. The tray can reuse a recent result.
+  return sharedRead(
+    `contract-overview:${scope}:${config.apiBaseUrl}`,
+    async () => {
+      const result = await apiFetch<ContractOverview>(config, `${BASE}/overview?scope=${scope}`)
+      if (result?.status !== 'ok' || !Array.isArray(result.agents)) throw new Error('Ugyldig agentoversigt')
+      return result
+    },
+    { scope: config.authToken, ttlMs: maxAgeMs, maxAgeMs },
+  )
 }
 
 /** `null` = agenten er ikke en kontrakt-agent for denne bruger (404). Det er IKKE en fejl: en gammel

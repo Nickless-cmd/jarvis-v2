@@ -248,6 +248,16 @@ _Print every open inbox row's source-specific closure assessment from a read-onl
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/inbox_closure_plan.py#L16) |
 
+## `scripts/inbox_nexus_inventory.py`
+_Read-only comparison of open Inbox rows, Nexus messages and response gates._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_blocker` | `(mid, messages, gates)` | — | [src](../../../scripts/inbox_nexus_inventory.py#L17) |
+| function | `summarize` | `(ids, messages, gates)` | Count every row, including duplicate IDs. No row is marked eligible. | [src](../../../scripts/inbox_nexus_inventory.py#L57) |
+| function | `inventory` | `(state)` | Use existing writer locks, read-only and nonblocking. Refuse partial data. | [src](../../../scripts/inbox_nexus_inventory.py#L68) |
+| function | `main` | `()` | — | [src](../../../scripts/inbox_nexus_inventory.py#L85) |
+
 ## `scripts/inbox_owner_migration.py`
 _Dry-run (standard) og kontrolleret udførelse af indbakkens ejer-id-migrering. Se core/services/inbox_owner_migration.py._
 
@@ -438,11 +448,4 @@ _jarvis_bare practice runner — stripped-bare interlanguage expression generato
 | function | `_run_once` | `()` | Run a single tick and print result. Used by --once. | [src](../../../scripts/jarvis_bare_practice_runner.py#L222) |
 | function | `_run_loop` | `(args)` | Run forever (or for args.hours hours) with args.interval_min between ticks. | [src](../../../scripts/jarvis_bare_practice_runner.py#L232) |
 | function | `main` | `()` | — | [src](../../../scripts/jarvis_bare_practice_runner.py#L318) |
-
-## `scripts/konsolider_beslutninger.py`
-_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
 

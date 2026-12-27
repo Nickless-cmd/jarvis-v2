@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 12943/23241 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 12945/23245 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,13 +41,13 @@ Generated from source. 12943/23241 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 486 | 985 | 49% |
+| `scripts` | 488 | 989 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3209)
+## Undocumented public functions (3210)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -3045,6 +3045,7 @@ Generated from source. 12943/23241 functions/methods documented (55%). The list 
 - `scripts/inbox_backlog_audit.py` :: `main` (L100)
 - `scripts/inbox_backlog_audit.py` :: `revider` (L83)
 - `scripts/inbox_closure_plan.py` :: `main` (L16)
+- `scripts/inbox_nexus_inventory.py` :: `main` (L85)
 - `scripts/inbox_owner_migration.py` :: `main` (L25)
 - `scripts/inbox_rollback_reachability.py` :: `main` (L58)
 - `scripts/inbox_sweep_baseline.py` :: `maal` (L24)

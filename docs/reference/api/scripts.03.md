@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/konsolider_beslutninger.py`
+_Konsolidér de aktive beslutninger: 135 spredte -> 12 bærende._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/konsolider_beslutninger.py#L250) |
+
 ## `scripts/koordinering_maaling.py`
 _Mål koordineringen (§8) gennem den vej et initiativ faktisk går._
 
@@ -394,13 +401,4 @@ _Test 3 against the LIVE system: redeliver one already accepted event and write 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/nexus_redelivery_test.py#L29) |
-
-## `scripts/normalize_sensory_sources.py`
-_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
-| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
-| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
 

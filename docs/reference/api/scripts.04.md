@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/normalize_sensory_sources.py`
+_Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_laes_alle` | `(conn)` | — | [src](../../../scripts/normalize_sensory_sources.py#L30) |
+| function | `_plan` | `(rows)` | Returnér (id, gammel_json, ny_json, nye_metadata) for rækker der ændres. | [src](../../../scripts/normalize_sensory_sources.py#L35) |
+| function | `main` | `()` | — | [src](../../../scripts/normalize_sensory_sources.py#L59) |
+
 ## `scripts/nudge_well_cleanup.py`
 _Drain the two dead nudge wells (redesign 2026-09-04). Dry-run by default._
 
@@ -480,18 +489,4 @@ _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 | function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
 | function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
 | function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
-
-## `scripts/stop_detector.py`
-_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
-| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
-| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
-| function | `er_semantisk_kandidat` | `(tools)` | 0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt. | [src](../../../scripts/stop_detector.py#L86) |
-| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L95) |
-| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
-| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
-| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
 

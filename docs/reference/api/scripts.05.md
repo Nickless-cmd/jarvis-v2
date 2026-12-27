@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/stop_detector.py`
+_Detektor for ture der slutter med et spørgsmål i stedet for et værktøjskald._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log` | `(msg)` | — | [src](../../../scripts/stop_detector.py#L61) |
+| function | `load_seen` | `()` | — | [src](../../../scripts/stop_detector.py#L67) |
+| function | `save_seen` | `(seen)` | — | [src](../../../scripts/stop_detector.py#L74) |
+| function | `er_semantisk_kandidat` | `(tools)` | 0 værktøjskald beviser ikke alene at et afsluttende spørgsmål er legitimt. | [src](../../../scripts/stop_detector.py#L86) |
+| function | `slutter_med_spoergsmaal` | `(tekst)` | True hvis assistent-svaret (efter trim) slutter med et spørgsmålstegn. | [src](../../../scripts/stop_detector.py#L95) |
+| function | `_ture` | `(rows)` | Split en sessions raekker (ASC) i ture: user -> naeste user. | [src](../../../scripts/stop_detector.py#L105) |
+| function | `scan` | `(con, cutoff_ts, seen)` | Scan chat_messages for ture der sluttede med et spørgsmål uden værktøjskald efter. | [src](../../../scripts/stop_detector.py#L121) |
+| function | `main` | `()` | — | [src](../../../scripts/stop_detector.py#L191) |
+
 ## `scripts/tag_untagged_skills.py`
 _Batch-tag untagged skills for C2 — Skills meta-tags._
 

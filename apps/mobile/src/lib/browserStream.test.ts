@@ -102,6 +102,6 @@ describe('openBrowserStream', () => {
     expect(faner).toHaveLength(1)
 
     strom.send({ t: 'nav', action: 'goto', url: 'example.dk' })
-    expect(JSON.parse(sendt[0])).toEqual({ t: 'nav', action: 'goto', url: 'example.dk' })
+    expect(JSON.parse(sendt[0] ?? '')).toEqual({ t: 'nav', action: 'goto', url: 'example.dk' })
   })
 })

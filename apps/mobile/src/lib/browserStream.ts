@@ -112,9 +112,9 @@ const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 export function bytesTilBase64(bytes: Uint8Array): string {
   let ud = ''
   for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i]
-    const b = i + 1 < bytes.length ? bytes[i + 1] : 0
-    const c = i + 2 < bytes.length ? bytes[i + 2] : 0
+    const a = bytes[i] ?? 0
+    const b = i + 1 < bytes.length ? (bytes[i + 1] ?? 0) : 0
+    const c = i + 2 < bytes.length ? (bytes[i + 2] ?? 0) : 0
     ud += B64[a >> 2]
     ud += B64[((a & 3) << 4) | (b >> 4)]
     ud += i + 1 < bytes.length ? B64[((b & 15) << 2) | (c >> 6)] : '='

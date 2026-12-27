@@ -15,6 +15,7 @@ import { validerFelt } from '../lib/formValidering'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
 import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
+import { hentRenderAck, type FladeSpan } from '../lib/renderAck'
 
 type Json = Record<string, unknown>
 export type NativeSpec =
@@ -155,6 +156,9 @@ const MAPVIEW_MAX_RUTE = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
+/** Render-ACK-attribution: boblen kender blokindeks + fence-spans og giver
+ *  et opslag code -> span. Null = kan ikke bevises = ingen kvittering. */
+export const FladeAckContext = createContext<((code: string) => FladeSpan | null) | null>(null)
 /**
  * En FRISK besked: den gemte besked der netop afløste den levende (eller en der lige er kommet). Dens flader glider ind,
  * selv om beskeden ikke længere streamer — det er HER en flade lander, for den levende række viser den ikke (målt 22/12-2026).
@@ -768,6 +772,22 @@ export function NativeRichBlock({
     setAfvigelser(fundet)
     if (fundet.length) logRenderbeslutning('settle-afvigelse', code)
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ackOpslag = useContext(FladeAckContext)
+  const ackSendt = useRef('')
+  useEffect(() => {
+    const ack = hentRenderAck()
+    if (!ack || !ackOpslag) return
+    const span = ackOpslag(code)
+    if (!span) return
+    const noegle = `${span.blockIndex}:${span.start}:${span.end}`
+    if (ny && !program?.trunkeret && ackSendt.current !== noegle) {
+      ackSendt.current = noegle
+      ack.mounted(span)
+    } else if (!ny && afsluttet && ackSendt.current !== noegle) {
+      ackSendt.current = noegle
+      ack.failed(span)
+    }
+  }, [ackOpslag, code, ny, program?.trunkeret, afsluttet])
   const styles = useStyles(makeStyles)
   // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · fuldskærm.
   // Hooken staar foer den betingede return nedenfor — ellers skifter

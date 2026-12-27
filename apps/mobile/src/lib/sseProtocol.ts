@@ -153,7 +153,21 @@ export interface RoundRestartDiscardPartialEvent {
   round: number
 }
 
+export interface FladeAckOfferEvent {
+  type: 'flade_ack_offer'
+  session_id: string
+  run_id: string
+  connection_id: string
+  surface_id: string
+  revision: number
+  nonce: string
+  block_index: number
+  start: number
+  end: number
+}
+
 export type StreamEvent =
+  | FladeAckOfferEvent
   | ToolRoundLabelEvent
   | MessageStartEvent
   | ContentBlockStartEvent

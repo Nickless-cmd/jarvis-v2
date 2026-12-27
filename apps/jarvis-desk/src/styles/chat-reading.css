@@ -106,43 +106,7 @@
   }
 }
 
-/* ── Fladens ankomst (29/10-2026, Bjørn: «kode boksen … og så blink») ──
- *
- * Paceren springer nu over en komplet `jarvis-ui`-fence, så fladen lander i
- * ét hug i stedet for at vokse frem som en kodeboks. Et spring uden en
- * overgang læses som et blink, så den glider de sidste 10 px op mens den
- * fader ind. Varigheden er kort med vilje: over ~250 ms føles fladen som om
- * den tøver med at vise noget den allerede har.
- *
- * Animationen er bundet til `.flade-ankomst`, hvis `key` er fladens INDHOLD —
- * se `NativeRichBlock`. Uden den binding ville den fyre ved hver re-render.
- *
- * Tallene står som variabler, så de kan justeres uden at røre logikken.
- */
-.flade-ankomst {
-  --flade-ankomst-ms: 180ms;
-  --flade-ankomst-px: 10px;
-  animation: flade-ankomst var(--flade-ankomst-ms) ease-out both;
-}
-
-@keyframes flade-ankomst {
-  from { opacity: 0; transform: translateY(var(--flade-ankomst-px)); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-/* Reduced motion: ingen bevægelse, kun synlighed. */
-@media (prefers-reduced-motion: reduce) {
-  .flade-ankomst {
-    animation-name: flade-ankomst-ren;
-    animation-duration: var(--flade-ankomst-ms);
-  }
-}
-
-@keyframes flade-ankomst-ren {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
+/* Live arrival is handled by softBlink.ts. History stays static. */
 /* Placeholder for veje UDEN om paceren: persisteret besked, replay og
  * genindlæsning. Rå JSON i en kodeboks viser halve data som om det var
  * indhold — her står der i stedet at fladen er på vej. */

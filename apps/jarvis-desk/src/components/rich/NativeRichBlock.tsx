@@ -227,6 +227,9 @@ export function NativeRichBlock({
   return (
     <>
       <div className={`flade-ankomst${visningstilstand === 'fuldskaerm' ? ' flade-ankomst--fuldskaerm' : visningstilstand === 'pip' ? ' flade-ankomst--pip' : ''}`} key={nøgle} ref={domRef}
+        data-blink-ready={ny && program && !program.trunkeret && !visning.fallback
+          ? fladeInstans || (renderSource ? renderSource.blockIndex + ':' + renderSource.start : 'native')
+          : undefined}
         data-controls-visible={touchVisible || undefined} {...touchHandlers}
         data-flade-noder={JSON.stringify(toolNoegler(visning.spec))}>
         <FladeRollbackContext.Provider value={rollbackHandtag}>

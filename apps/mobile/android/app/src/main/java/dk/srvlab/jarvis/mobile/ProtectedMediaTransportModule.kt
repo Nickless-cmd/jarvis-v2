@@ -12,7 +12,8 @@ import okhttp3.OkHttpClient
 @ReactModule(name = "ProtectedMediaTransport")
 class ProtectedMediaTransportModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   override fun getName(): String = "ProtectedMediaTransport"
-  // Disabled until native queue and active sockets are cancelled across logout and account/origin changes.
+  // Generic files and APKs are separate capabilities. The image route below
+  // is owner-checked by the API and still goes through the full scope fence.
   private val lifecycleCancellationVerified = false
   private val queue = ScopedMediaQueue(OkHttpClient(), File(ctx.cacheDir, "jarvis-protected-media-native"), 2, 8)
 
@@ -43,7 +44,11 @@ class ProtectedMediaTransportModule(private val ctx: ReactApplicationContext) : 
 
   @ReactMethod
   fun download(base: String, address: String, token: String, maxBytes: Double, suffix: String, promise: Promise) {
-    if (!lifecycleCancellationVerified) {
+    val target = runCatching { java.net.URI(address) }.getOrNull()
+    val image = target != null && target.rawQuery == null && target.rawFragment == null &&
+      target.rawPath?.matches(Regex("/attachments/image/[A-Za-z0-9_-]{1,160}")) == true &&
+      suffix in setOf(".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif")
+    if (!image) {
       promise.reject("PROTECTED_DOWNLOAD_UNAVAILABLE", "Beskyttet filtransport er ikke tilgængelig")
       return
     }

@@ -69,7 +69,7 @@ export function Composer({
   onStopDictation,
   onCancelDictation,
 }: {
-  companion?: { code: boolean; begin: () => void; access: () => void; status: string; online: boolean }
+  companion?: { home?: boolean; code: boolean; begin: () => void; access: () => void; status: string; online: boolean }
 
   /** API-adgang til forslag. Udeladt = ingen forslag, alt andet virker. */
   config?: ApiConfig | null
@@ -432,7 +432,7 @@ export function Composer({
           onStop={() => onStopDictation?.()}
           onCancel={() => onCancelDictation?.()}
         />
-        {forslag.tekst ? (
+        {!companion?.home && forslag.tekst ? (
           <Pressable
             testID="composer-forslag"
             accessibilityRole="button"

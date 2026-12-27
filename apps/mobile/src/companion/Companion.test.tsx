@@ -72,7 +72,10 @@ function Host() {
         busy={false}
         bottom={100}
         messages={[]}
-        posts={[]}
+        posts={Array.from({ length: 329 }, (_, i) => ({
+          id: String(i), slags: 'update', titel: 'Udgivelse', tekst: '', session_id: null,
+          oprettet: '2026-12-27T18:00:00Z', foraeldet: i === 327, kan_afgoere: i === 328,
+        }))}
         error={false}
         action={action}
         mode={mode}
@@ -98,6 +101,8 @@ function Host() {
 
 it('keeps the mounted input and draft through first key, back and resume without sending', async () => {
   const v = await render(<Host />)
+  expect(v.getByText('327 åbne notifikationer')).toBeTruthy()
+  expect(v.queryByText(/nye beskeder/)).toBeNull()
   const input = v.getByPlaceholderText('Skriv til Jarvis')
   expect(v.getByTestId('greeting-hero')).toBeTruthy()
   await fireEvent.changeText(input, 'hej')

@@ -110,7 +110,7 @@ describe('MessageBubble', () => {
     expect(textgroup.type).toBe('Text')
     expect(textgroup.props.style).toEqual(expect.objectContaining({
       fontSize: 16,
-      lineHeight: 22,
+      lineHeight: 25,
       includeFontPadding: false,
     }))
   })
@@ -133,7 +133,7 @@ describe('MessageBubble', () => {
     }
     expect(margins(a.toJSON())).toEqual(margins(b.toJSON()))
     expect(margins(b.toJSON())).toHaveLength(3)
-    expect(margins(b.toJSON())).toEqual([10, 10, 10])
+    expect(margins(b.toJSON())).toEqual([6, 6, 6])
   })
 
   it('starter ikke indgangsanimationen igen når streamen bliver gemt', async () => {

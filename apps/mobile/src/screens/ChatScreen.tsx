@@ -941,20 +941,23 @@ export function ChatScreen({
     stream.approval && config && (!stream.approval.sessionId || stream.approval.sessionId === sessions.activeId)
       ? stream.approval
       : null
+  const startside = !!companion && home
   const hasCard = canRetry || Boolean(synligApproval) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
   return (
     <View style={[styles.root,companion && {backgroundColor:"#0b1011"}]}>
+      {!startside && <>
       <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />
       {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
+      </>}
       <View style={styles.flex}>
         {/* Svæver ligesom TopBar og komponisten. Som almindeligt søskende-
             element ville feltet lande i y=0 — altså BAG den svævende
             topbjælke, hvor man hverken kan se eller ramme det.
             insets.top + 52 = under bjælken; tråden ruller videre bagved. */}
-        <View style={[styles.floatSearch, { top: insets.top + 52 }]} pointerEvents="box-none">
+        <View style={[styles.floatSearch, { top: companion ? 64 : insets.top + 52 }]} pointerEvents="box-none">
         <ChatSearchBar
-          visible={soegAaben}
+          visible={!startside && soegAaben}
           messages={sessions.messages}
           onJump={(id) => listRef.current?.jumpToMessage(id)}
           onClose={() => setSoegAaben(false)}
@@ -962,7 +965,8 @@ export function ChatScreen({
         </View>
         <CompanionFrame nav={companion} context={kontekst} state={shell} name={displayName} code={kodeTilstand}
           bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
-          subject={sessions.sessions?.find(s => s.id === sessions.activeId)?.title}
+          subject={synligApproval ? 'Afventer din godkendelse' : pendingPauseAsk ? 'Jarvis venter på dit svar' :
+            canRetry ? 'Svar afbrudt · åbn for at prøve igen' : sessions.sessions?.find(s => s.id === sessions.activeId)?.title}
           messages={sessions.messages} posts={notifikationer} error={notifFejl}
           mode={toCode=>{
             if (pendingAttachments.length) {
@@ -1055,7 +1059,7 @@ export function ChatScreen({
             tastaturets højde og skubbede hele tråden ud af skærmen.
             En afstandsklods skal kun findes, når der er noget at holde afstand
             fra. */}
-        <View
+        {!startside && <View
           style={cardSpacerStyle(hasCard, composerHeight, liftPadding)}
           pointerEvents="box-none"
         >
@@ -1119,7 +1123,7 @@ export function ChatScreen({
             onAnswer={answerPauseAsk}
           />
         ) : null}
-        </View>
+        </View>}
         {/* Komponisten SVÆVER: tråden ruller bag den, som i ChatGPT-appen.
             Den løftes selv af tastaturet (bottom: liftPadding) frem for at
             containeren skubbes — ellers ville listen blive kortere og
@@ -1135,6 +1139,7 @@ export function ChatScreen({
         {!companion && <KantFade retning="op" navn="komponist"
           over={composerFocused ? 0 : 56} under={composerFocused ? 32 : 0} />}
         <View style={[styles.komponistIndhold,companion && {paddingBottom:0,backgroundColor:'#0b1011'}]} pointerEvents="box-none">
+        {!startside && <>
         <ResearchStatus research={stream.state.research} />
         <KodeLaastBanner vis={kodeLaast} />
         <TilbagespolBanner
@@ -1153,8 +1158,9 @@ export function ChatScreen({
           onMove={followups.move}
           onSendNow={(id) => { void followups.sendNow(id) }}
         />
+        </>}
         <Composer
-          companion={companion ? {code:kodeTilstand,begin,access:()=>shell.show('access'),
+          companion={companion ? {home,code:kodeTilstand,begin,access:()=>shell.show('access'),
             status:({awake:'vågen',working:'arbejder',quiet:'stille',unknown:'ukendt'})[presence.state],
             online:presence.state!=='unknown'} : undefined}
         config={config}
@@ -1201,7 +1207,7 @@ export function ChatScreen({
             setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
           }
           onFocusChange={setComposerFocused}
-          showJumpToBottom={scrolledUp && composerFocused}
+          showJumpToBottom={!startside && scrolledUp && composerFocused}
           onJumpToBottom={jumpToBottom}
           thinkingMode={chatCfg.thinkingMode}
           permission={chatCfg.spoergFoerst ? 'ask' : 'trust'}

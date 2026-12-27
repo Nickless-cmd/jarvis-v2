@@ -59,3 +59,22 @@ it('hides the copy when the application is backgrounded', async () => {
   expect(view.getByText('unavailable')).toBeTruthy()
   listener.mockRestore()
 })
+
+it('re-authorizes after returning and never revives a late background response', async () => {
+  let change!: (state:'background'|'active') => void
+  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, fn) => {
+    change = fn as typeof change
+    return {remove: jest.fn()}
+  })
+  let resolve!: (value:string) => void
+  load.mockImplementationOnce(()=>new Promise<string>(r=>{resolve=r})).mockResolvedValueOnce('new-file')
+  try {
+    const v = await render(<Probe />)
+    await act(async()=>change('background'))
+    await act(async()=>change('active'))
+    await act(async()=>resolve('stale-file'))
+    expect(v.queryByText('stale-file')).toBeNull()
+    expect(v.getByText('new-file')).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(2)
+  } finally {spy.mockRestore()}
+})

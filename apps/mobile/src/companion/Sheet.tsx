@@ -24,8 +24,11 @@ export function Sheet({
   close,
   children,
   back = close,
+  ownScroll = false,
 }: {
   title: string
+  /** Samtalepanelet har selv søgning, rulleliste og en fast knaprække. */
+  ownScroll?: boolean
   close: () => void
   children: ReactNode
   back?: () => void
@@ -72,9 +75,10 @@ export function Sheet({
           style={[StyleSheet.absoluteFill, { backgroundColor: '#010607a8' }]}
         />
         <Animated.View
-          style={[ui.sheet, { transform: [{ translateY: y }], paddingBottom: Math.max(22, bottom) }]}
+          style={[ui.sheet, ownScroll && { height: '94%', paddingHorizontal: 0 }, { transform: [{ translateY: y }], paddingBottom: Math.max(22, bottom) }]}
         >
           <View style={ui.grip} />
+          {ownScroll ? children : <>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ color: mint, fontSize: 13, fontWeight: '600' }}>Jarvis</Text>
             <Pressable accessibilityLabel="Luk" accessibilityRole="button" onPress={close} style={ui.close}>
@@ -87,6 +91,7 @@ export function Sheet({
           <ScrollView ref={ref} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
+          </>}
         </Animated.View>
       </View>
     </Modal>

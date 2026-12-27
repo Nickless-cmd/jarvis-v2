@@ -305,7 +305,9 @@ export function CompanionStage(p: StageProps) {
           importantForAccessibility={p.home ? 'no-hide-descendants' : 'auto'}
           style={[
             StyleSheet.absoluteFill,
-            { opacity: fade, transform: [{ translateY: shift(slide, 22, 0) }] },
+            // Lad den udgående tekst forsvinde, før næste lag bliver synligt.
+            { opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1] }),
+              transform: [{ translateY: shift(slide, 22, 0) }] },
           ]}
         >
           {p.children}
@@ -322,7 +324,7 @@ export function CompanionStage(p: StageProps) {
             StyleSheet.absoluteFill,
             {
               bottom: p.bottom,
-              opacity: shift(fade, 1, 0),
+              opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [1, 0, 0] }),
               transform: [{ translateY: shift(slide, 0, -28) }, { scale: shift(slide, 1, 0.97) }],
             },
           ]}
@@ -358,7 +360,7 @@ export function CompanionStage(p: StageProps) {
             small={small}
           />
         </Animated.ScrollView>
-        <Animated.View pointerEvents="none" style={[s.mask, { opacity: fade }]}>
+        <Animated.View pointerEvents="none" style={[s.mask, { opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1] }) }]}>
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="edge" x1="0%" x2="0%" y1="0%" y2="100%">

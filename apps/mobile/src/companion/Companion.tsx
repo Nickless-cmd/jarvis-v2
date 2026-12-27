@@ -425,14 +425,14 @@ export function CompanionFrame(p: Props) {
         weather={forecast}
         age={forecast ? Math.floor((now - forecast.at) / 60000) : undefined}
         onWeather={() => show('weather')}
-        news={count && !p.error ? 'Nyt fra Jarvis' : 'Aktivitet'}
+        news="Aktivitet"
         description={
           p.error
             ? 'Kunne ikke hente aktivitet · prøv igen'
             : count === 1
-              ? '1 ny besked'
+              ? '1 åben notifikation'
               : count
-                ? count + ' nye beskeder'
+                ? count + ' åbne notifikationer'
                 : 'Se beskeder og opgaver'
         }
         inbox={() => p.action('activity')}

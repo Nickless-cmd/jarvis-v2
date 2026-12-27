@@ -792,7 +792,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     paddingVertical: 0
   },
   assistant: {
-    // Ingen flade, ingen ramme, ingen radius — kun tekst.
+    marginVertical: 4,
     marginRight: 0,
     backgroundColor: 'transparent'
   },
@@ -866,8 +866,8 @@ const makemarkdownStyles = (tokens: Theme) => StyleSheet.create({
   // `body` bliver en View i react-native-markdown-display og kan ikke give
   // linjehøjde videre til Text. Det er textgroup, der faktisk ombryder prosa.
   body: {},
-  textgroup: { color: tokens.color.fg1, fontSize: 16, lineHeight: 22, includeFontPadding: false },
-  paragraph: { marginTop: 0, marginBottom: 10 },
+  textgroup: { color: tokens.color.fg1, fontSize: 16, lineHeight: 25, includeFontPadding: false },
+  paragraph: { marginTop: 0, marginBottom: 6 },
   text: { color: tokens.color.fg1 },
   strong: { color: tokens.color.fg1, fontWeight: '700' },
   em: { fontStyle: 'italic' },

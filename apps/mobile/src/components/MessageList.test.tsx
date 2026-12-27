@@ -176,6 +176,27 @@ it('viser turn header fra turen starter, før første blok kommer', async () => 
   expect(s.getByText('Arbejder')).toBeTruthy()
 })
 
+it.each(['chat', 'code'] as const)('%s fjerner ventehovedet ved et direkte slutsvar før streamen stopper', async (presentation) => {
+  jest.useFakeTimers()
+  try {
+    const svar = 'Her er dit svar.'
+    const view = await render(<MessageList presentation={presentation} messages={[]} blocks={[]} working />)
+    expect(view.getByTestId('turn-header')).toBeTruthy()
+    expect(view.getByText(presentation === 'chat' ? 'Tænker' : 'Arbejder')).toBeTruthy()
+
+    await view.rerender(<MessageList presentation={presentation} messages={[]} working finalAnswerStarted
+      blocks={[{ type: 'text', phase: 'final_answer', text: svar }]} />)
+    await act(async () => { jest.advanceTimersByTime(1500) })
+    expect(view.getByText(svar)).toBeTruthy()
+    expect(view.queryByTestId('turn-header')).toBeNull()
+
+    await view.rerender(<MessageList presentation={presentation} working={false} blocks={[]}
+      messages={[msg({ role: 'assistant', content: svar })]} />)
+    expect(view.getByText(svar)).toBeTruthy()
+    expect(view.queryByTestId('turn-header')).toBeNull()
+  } finally { jest.useRealTimers() }
+})
+
 it('chat mode viser Desk-flowets ene levende rundelinje og gemmer Code-detaljerne bag pilen', async () => {
   const blocks: ContentBlock[] = [
     { type: 'thinking', thinking: 'Finder filen.', startet: 1000, sidst: 3000 },
@@ -804,4 +825,14 @@ describe('korte tråde starter øverst og vokser nedad (22/12-2026)', () => {
     expect(stil.justifyContent).toBe('flex-end')
     expect(s.getByTestId('traad').props.inverted).toBe(true)
   })
+})
+
+it('viser samtalens lokale starttid én gang og udelader ugyldig tid', async () => {
+  const now = new Date()
+  now.setHours(10, 2, 0, 0)
+  const first = msg({created_at: now.toISOString()})
+  const v = await render(<MessageList messages={[first, msg({id:'m2'})]} blocks={[]} />)
+  expect(v.getByText('I dag · 10.02')).toBeTruthy()
+  await v.rerender(<MessageList messages={[msg({created_at:''})]} blocks={[]} />)
+  expect(v.queryByTestId('conversation-time')).toBeNull()
 })

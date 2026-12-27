@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { FlatList, LayoutAnimation, Pressable, StyleSheet, View } from 'react-native'
+import { FlatList, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useBundFoelger } from '../lib/voksGlid'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -1109,7 +1109,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   let medHoveder = [...gemteHoveder, ...liveHoveder]
   // En tur starter før første SSE-indholdsblok. Behold samme header-nøgle,
   // så rækken ikke hopper når den første tanke eller det første værktøj lander.
-  if (working && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
+  // Et direkte slutsvar kan stadig streame, selv om der ikke er arbejde at folde ud.
+  if (working && !finalAnswerStarted && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
     const firstLive = medHoveder.findIndex((r) => r.turnId === 'stream')
     medHoveder.splice(firstLive < 0 ? medHoveder.length : firstLive, 0, {
       kind: 'turn-header', key: 'turn-stream', turnId: 'stream',
@@ -1225,11 +1226,18 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   }, [stickyI, stickyTekst])
   useEffect(() => () => saetStickyPrompt(null), [])
 
+  const start = messages.find(m => m.role === 'user' || m.role === 'assistant')?.created_at
+  const label = start ? conversationTime(start) : ''
   return (
     <View style={styles.listeWrap}>
     <FlatList
       ref={flatRef}
       testID="traad"
+      ListFooterComponent={label ? (
+        <Text testID="conversation-time" style={{ textAlign:'center', fontSize:12, color:tokens.color.fg3, marginTop:10, marginBottom:14 }}>
+          {label}
+        </Text>
+      ) : null}
       inverted
       // Ingen linje over komponisten (Bjørn 21/9-2026: «tænke fragmenter bør
       // vises I tænke linjen i chatview og linjen over composer væk»). Den bar
@@ -1416,3 +1424,14 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     // WorkScreen. Ét tal, ét sted.
   }
 })
+
+// FlatList er vendt om. Footer står derfor over den første synlige tur.
+function conversationTime(iso: string): string {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return ''
+  const now = new Date()
+  const day = d.toDateString() === now.toDateString() ? 'I dag'
+    : d.toLocaleDateString('da-DK', {day:'numeric', month:'short', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})})
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return day + ' · ' + pad(d.getHours()) + '.' + pad(d.getMinutes())
+}

@@ -2,11 +2,14 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 def companionScene = findProperty('jarvis.companionScene') == 'true'
-if (!companionScene) apply plugin: "com.google.gms.google-services"
+
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 // Explicit test-only app and JS entry; never part of a normal build.
 def protectedBridgeFixture = (findProperty('jarvis.protectedBridgeFixture') ?: 'false') == 'true'
+
+if (companionScene && protectedBridgeFixture) throw new GradleException('Select one isolated fixture only')
+if (!companionScene && !protectedBridgeFixture) apply plugin: "com.google.gms.google-services"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -111,8 +114,8 @@ android {
         if (protectedBridgeFixture) applicationIdSuffix '.bridgefixture'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 329
-        versionName "0.2.228"
+        versionCode 330
+        versionName "0.2.229"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
 

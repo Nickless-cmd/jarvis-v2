@@ -4,8 +4,7 @@ import * as Application from 'expo-application'
 import {
   SafeAreaProvider,
   SafeAreaView,
-  initialWindowMetrics,
-  useSafeAreaInsets
+  initialWindowMetrics
 } from 'react-native-safe-area-context'
 import { ChatScreen } from './screens/ChatScreen'
 import { WorkScreen } from './screens/WorkScreen'
@@ -44,9 +43,6 @@ function AppBody() {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const { config, loading } = useAuth()
-  // En absolut placeret child slipper uden om SafeAreaViews polstring —
-  // top: 0 ville lægge bjælken op i statusbaren. Insettet skal med.
-  const insets = useSafeAreaInsets()
   const [update, setUpdate] = useState<UpdateManifest | null>(null)
   const [updBusy, setUpdBusy] = useState(false)
   const [updProgress, setUpdProgress] = useState(0)
@@ -103,14 +99,6 @@ function AppBody() {
   const [kodeKontekst, setKodeKontekst] = useState<{ titel: string; git: GitStatus | null }>({
     titel: '', git: null,
   })
-  // Headeren SVÆVER. Alt der ligger i den almindelige kolonne starter derfor
-  // øverst på skærmen — altså BAG bjælken. Tråden må gerne rulle bagved (det er
-  // med vilje), men en opdaterings- eller fejlbesked må ikke gemme sig der:
-  // Bjørn kunne se at der stod noget, men ikke læse eller trykke på det.
-  //
-  // Højden MÅLES, ikke gættes: bjælken har allerede skiftet højde én gang
-  // (44 → 40 dp), og en konstant ville tie stille næste gang den gør det.
-  const [headerHeight, setHeaderHeight] = useState(72)
   // Batterispare-flaget bruges KUN af presence, aldrig i render. Derfor en ref
   // og ikke en tilstand: en tilstand ville gentegne, OG - fordi den stod i
   // effektens afhaengigheder nedenfor - rive broen ned og bygge den op igen ved
@@ -236,7 +224,6 @@ function AppBody() {
           void markerGennemfoert().catch(() => {})
         }} />}
         {update && !updDismissed ? (
-          <View style={{ marginTop: headerHeight + insets.top }}>
           <UpdateBanner
             manifest={update}
             busy={updBusy}
@@ -244,16 +231,8 @@ function AppBody() {
             onUpdate={onUpdate}
             onDismiss={() => setUpdDismissed(true)}
           />
-          </View>
         ) : null}
-        {mode === 'arbejde' && <View
-          style={[styles.floatTop, { top: insets.top }]}
-          pointerEvents="box-none"
-          onLayout={(e) => {
-            const h = Math.round(e.nativeEvent.layout.height)
-            setHeaderHeight((prev) => (Math.abs(prev - h) > 1 ? h : prev))
-          }}
-        >
+        {mode === 'arbejde' &&
           <TopBar
             mode={mode}
             onModeChange={setMode}
@@ -278,7 +257,7 @@ function AppBody() {
             kontekst={null}
             onMereMenu={() => setMereAaben(true)}
           />
-        </View>}
+        }
         <TopBarMenu
           aaben={mereAaben}
           onClose={() => setMereAaben(false)}
@@ -300,7 +279,7 @@ function AppBody() {
             <ChatScreen
               kontekst={mode === 'snak' && kodeTilstand ? kontekst : null}
               companion={{active:mode==='snak',work:()=>setMode('arbejde'),more:()=>setMereAaben(true),push:()=>void push.current?.refresh()}}
-              topInset={headerHeight + insets.top}
+              topInset={0}
               openPanelSignal={menuSignal}
               syncSignal={mode === 'snak' ? syncSignal : 0}
               onSyncDone={() => setSyncing(false)}
@@ -319,7 +298,7 @@ function AppBody() {
         <View style={mode === 'arbejde' ? styles.visible : styles.hidden}>
           <ErrorBoundary label="arbejde">
             <WorkScreen
-              topInset={headerHeight + insets.top}
+              topInset={0}
               syncSignal={mode === 'arbejde' ? syncSignal : 0}
               onPendingCount={setPendingWork}
               onSyncDone={() => setSyncing(false)}
@@ -385,12 +364,4 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   hidden: {
     display: 'none'
   },
-  // Svævende topbjælke. `box-none` lader tryk gå igennem til tråden bagved
-  // overalt hvor der ikke sidder en knap.
-  floatTop: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 10
-  }
 })

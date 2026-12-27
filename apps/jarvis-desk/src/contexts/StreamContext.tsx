@@ -688,7 +688,7 @@ export function StreamProvider({
         },
         onError: (err) => {
           ack?.close()
-          if (err.statusCode === 401) reportUnauthorized()
+          if (err.statusCode === 401) reportUnauthorized(config)
           // Netværksfejl → genforbind AUTOMATISK til det levende run (re-attach,
           // ikke re-POST). Andre fejl → vis struktureret fejl-banner.
           if (err.category === 'network' && err.retryable && sessionRef.current) {

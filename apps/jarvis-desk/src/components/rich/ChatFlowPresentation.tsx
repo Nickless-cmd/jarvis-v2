@@ -1,3 +1,4 @@
+import { useSoftBlink } from './softBlink'
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { RenderAckContext } from '../../lib/renderAckContext'
 import type { ApiConfig } from '../../lib/api'
@@ -569,6 +570,9 @@ export function ChatFlowPresentation({
   // Sondringen lever nu som `plassering` i modellen og som `efterSegmenter`
   // ovenfor — strukturen skifter ikke, kun hvilken container der ejer hvad.
 
+  const arrival = useSoftBlink(turId || runId || beskedId || undefined,
+    (streaming || paceFinalAnswer) && !turDoed && !uafklaretTransport && !flushFinalAnswer)
+
   return (
     // `control` er kun en chat-flade (14/11-2026). `BlocksRenderer` deles med
     // `RaekkeTranskript` (code mode), så uden denne Provider ville slideren
@@ -584,7 +588,7 @@ export function ChatFlowPresentation({
       value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}
     >
     <FladeDeferredTurnContext.Provider value={deferredTurn}>
-    <div className="chat-flow">
+    <div className="chat-flow" ref={arrival}>
       {visTurhoved ? (
           <TurHoved
             knapRef={turHovedRef}

@@ -44,10 +44,10 @@ MESSAGE_REACTION_TOOL_DEFINITIONS = [{
         'name': 'react_to_message',
         'description': (
             'Optionally express one emoji on the user message preceding this Chat/Code turn. '
-            'Call it as soon as your reaction is clear — early in the turn, not as a closing gesture. '
-            'Sometimes the reaction IS the answer: a joke, a plain statement or a thanks needs no text block. '
-            'Use sparingly when it naturally adds expression; skip it when it would be decoration. '
-            'No reaction is valid. Empty string retracts your expression. This is not human feedback, '
+            'React early to shared humor, appreciation and small wins, even within a work request. '
+            'Still answer questions and carry out the task. A simple thanks can stand with just a reaction. '
+            'Skip routine instructions, serious issues and ambiguous tone. '
+            'Empty string retracts your expression. This is not human feedback, '
             'consent, task approval or learning evidence. Never start another turn merely to react.'
         ),
         'parameters': {'type': 'object', 'properties': {

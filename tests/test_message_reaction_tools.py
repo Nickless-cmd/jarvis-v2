@@ -53,3 +53,21 @@ def test_both_mode_prompts_guide_the_reaction():
     assert "react_to_message" in code, "code mode beder ikke om reaktionen"
     assert "første udtryk" in chat, "chat-reglen siger ikke at den hører tidligt"
     assert "tidligt" in code, "code-reglen siger ikke at den hører tidligt"
+
+
+def test_reactions_remain_contextual_in_compact_and_full_prompts():
+    from core.services.prompt_sections.chat_mode import _chat_tone_content
+    from core.services.prompt_sections.code_mode import base_section
+    from core.tools.message_reaction_tools import MESSAGE_REACTION_TOOL_DEFINITIONS
+    from core.tools.tool_scoping import tool_scope
+
+    for compact in (True, False):
+        with tool_scope("code"):
+            code = base_section(compact=compact) or ""
+        for section in (code, _chat_tone_content(compact=compact)):
+            rule = next(line for line in section.splitlines() if "react_to_message" in line)
+            assert all(word in rule for word in ("tidligt", "små", "opgave", "rutinebeskeder"))
+
+    description = MESSAGE_REACTION_TOOL_DEFINITIONS[0]["function"]["description"]
+    assert "small wins" in description and "sparingly" not in description
+    assert "carry out the task" in description and "Skip routine" in description

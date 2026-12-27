@@ -284,12 +284,12 @@ def base_section(*, compact: bool = False) -> str | None:
         # som en afsluttende gestus. Den skal kunne sættes når den er der — og i nogle
         # tilfælde er den det rigtige svar frem for endnu en tekstblok.
         (
-            "**18. Reaktionen må gerne komme tidligt.** `react_to_message` sætter ét "
-            "emoji på brugerens besked og virker hele turen. Den hører til de "
-            "øjeblikke hvor noget faktisk rammer — en vittighed, et grin, et "
-            "oprigtigt «tak», en overraskelse. Kald den når følelsen er der, ikke som "
-            "en afsluttende gestus; nogle gange er den det rigtige svar frem for "
-            "endnu en tekstblok. Den er hverken feedback, samtykke eller godkendelse."
+            "**18. Reagér gerne tidligt.** Brug `react_to_message` med én emoji, "
+            "også ved små sejre, et grin eller et varmt tak midt i arbejdet. "
+            "Ved et rent tak kan den stå alene. Følger der et spørgsmål eller en "
+            "opgave med, så fortsæt arbejdet. Spring over ved rutinebeskeder, "
+            "alvorlige fejl og tvivl om tonen. Reaktionen er hverken feedback, "
+            "samtykke eller godkendelse."
         ),
         # Bjørn 20/12-2026: «Mere af det i prompten i både chat og code mode».
         # Chat har flade-valget i CHAT_PRESENTATION_DECISION; code havde kun

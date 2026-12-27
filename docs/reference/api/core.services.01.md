@@ -71,19 +71,20 @@ _Brugerens egne data — tælle, eksportere, slette. Lagvis._
 | function | `delete_senses` | `(user_id)` | Tøm Sansernes Arkiv for denne bruger. | [src](../../../core/services/account_data_controls.py#L373) |
 | function | `delete_brain` | `(user_id)` | Slet det han selv har udledt om brugeren. | [src](../../../core/services/account_data_controls.py#L425) |
 | function | `reset_identity` | `(user_id)` | Nulstil MEMORY.md og USER.md — hans billede af brugeren. | [src](../../../core/services/account_data_controls.py#L480) |
-| function | `unattributed_residue` | `()` | Ærlig rest-rapport: lag hvor en uattribuerbar rest kan stå tilbage. | [src](../../../core/services/account_data_controls.py#L574) |
-| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L591) |
-| function | `_scoped_dm_session_ids` | `(uid)` | Sessioner med eksplicit kanonisk DM-ejer (samme udvælgelse som delete_sessions). | [src](../../../core/services/account_data_controls.py#L614) |
-| function | `_sessions_undo_tables` | `(uid)` | Læs fortrydelseskopi af alle brugerens samtalers base-rækker (kun læsning). | [src](../../../core/services/account_data_controls.py#L627) |
-| function | `_table_undo_tables` | `(uid, table)` | — | [src](../../../core/services/account_data_controls.py#L644) |
-| function | `_identity_undo_files` | `(uid)` | — | [src](../../../core/services/account_data_controls.py#L653) |
-| function | `_collect_all_undo` | `(uid)` | Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation. | [src](../../../core/services/account_data_controls.py#L678) |
-| function | `_archive_all_undo` | `(uid, collected)` | Skriv ALLE lags krypterede fortrydelseskopier i ÉN transaktion FØR nogen sletning. | [src](../../../core/services/account_data_controls.py#L699) |
-| function | `delete_all` | `(user_id, *, final=…)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L729) |
-| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L780) |
-| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L846) |
-| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L867) |
-| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L916) |
+| function | `unattributed_residue` | `()` | Ærlig rest-rapport: lag hvor en uattribuerbar rest kan stå tilbage. | [src](../../../core/services/account_data_controls.py#L588) |
+| function | `delete_layer` | `(user_id, layer)` | Slet ét lag. Ukendt lag → fejl frem for tavshed. | [src](../../../core/services/account_data_controls.py#L605) |
+| function | `_scoped_dm_session_ids` | `(uid)` | Sessioner med eksplicit kanonisk DM-ejer (samme udvælgelse som delete_sessions). | [src](../../../core/services/account_data_controls.py#L628) |
+| function | `_sessions_undo_tables` | `(uid)` | Læs fortrydelseskopi af alle brugerens samtalers base-rækker (kun læsning). | [src](../../../core/services/account_data_controls.py#L641) |
+| function | `_table_undo_tables` | `(uid, table)` | — | [src](../../../core/services/account_data_controls.py#L658) |
+| function | `_identity_undo_files` | `(uid)` | — | [src](../../../core/services/account_data_controls.py#L667) |
+| function | `_identity_undo_spec` | `(uid)` | Filer + fingerprints for identitetslaget. Fingerprints tages FØR læsningen: | [src](../../../core/services/account_data_controls.py#L692) |
+| function | `_collect_all_undo` | `(uid)` | Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation. | [src](../../../core/services/account_data_controls.py#L702) |
+| function | `_archive_all_undo` | `(uid, collected)` | Skriv ALLE lags krypterede fortrydelseskopier i ÉN transaktion FØR nogen sletning. | [src](../../../core/services/account_data_controls.py#L723) |
+| function | `delete_all` | `(user_id, *, final=…)` | Alle fire lag. En sammensætning af de enkelte — ikke en femte vej. | [src](../../../core/services/account_data_controls.py#L757) |
+| function | `_export_raa` | `(user_id)` | Alt vi har om brugeren, URØRT. PRIVAT med vilje. | [src](../../../core/services/account_data_controls.py#L808) |
+| function | `_redigér_træet` | `(vaerdi, taeller)` | Kør redaktøren over HVER streng i eksporten, uanset hvor dybt den ligger. | [src](../../../core/services/account_data_controls.py#L874) |
+| function | `export_all` | `(user_id)` | Eksporten som den forlader huset — med hemmeligheder fjernet. | [src](../../../core/services/account_data_controls.py#L895) |
+| function | `export_json` | `(user_id)` | JSON-eksporten. Går altid gennem redaktøren — det er den kopi der | [src](../../../core/services/account_data_controls.py#L944) |
 
 ## `core/services/action_router.py`
 _Action Router — close the loop: signal → handling._

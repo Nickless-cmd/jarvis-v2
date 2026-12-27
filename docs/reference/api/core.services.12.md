@@ -543,6 +543,13 @@ _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 | function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L266) |
 | function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L284) |
 | function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L350) |
+| function | `_hash_file` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L396) |
+| function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L404) |
+| function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L412) |
+| function | `_quarantine_path` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L423) |
+| function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L428) |
+| function | `remove_archived_file` | `(path, expected_sha256)` | Fjern KUN den version af ``path`` der blev arkiveret. | [src](../../../core/services/deletion_undo.py#L441) |
+| function | `remove_file_now` | `(path)` | Endelig sletning uden fortrydelse: navnet frigives atomisk og filen slettes. | [src](../../../core/services/deletion_undo.py#L474) |
 
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
@@ -604,5 +611,5 @@ _Afledte lag under sletning (P1, plan 26/12-2026). Bruges AF de eksisterende del
 | function | `daily_memory_files` | `(uid)` | Plaintext-stierne (uden .enc) for ``workspaces/<user>/memory/daily/*`` — begge former findes på disk. | [src](../../../core/services/derived_data_erasure.py#L328) |
 | function | `read_daily_snapshot` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L346) |
 | function | `read_daily_snapshot_strict` | `(uid)` | Som ``read_daily_snapshot``, men en ulaeselig fil STOPPER i stedet for at blive sprunget over. | [src](../../../core/services/derived_data_erasure.py#L359) |
-| function | `erase_daily_files` | `(uid)` | — | [src](../../../core/services/derived_data_erasure.py#L380) |
+| function | `erase_daily_files` | `(uid, *, fingerprints=…, final=…)` | Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version | [src](../../../core/services/derived_data_erasure.py#L380) |
 

@@ -506,11 +506,18 @@ def reset_identity(user_id: str) -> dict[str, Any]:
     targets = [p for p in _identity_paths(user_id)
                if p.exists() or p.with_name(p.name + ".enc").exists()]
     undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    # Fingerprint af hver fil vi arkiverer, taget FØR læsningen. Fjernelsen må kun
+    # ramme den version der står i arkivet (se deletion_undo.remove_archived_file);
+    # en fil ejeren har skrevet siden, bliver liggende.
+    fingerprints: dict[str, str] = {}
     if pre is not None and "identity" in pre:
         undo = pre["identity"]
+        fingerprints = dict(pre.get("_file_fingerprints") or {})
     elif final:
         pass
     elif uid:
+        fingerprints = deletion_undo.archive_fingerprints(
+            [str(p) for p in targets] + [str(p) for p in dde.daily_memory_files(uid)])
         snapshot: dict[str, str] = {}
         for path in targets:
             try:
@@ -539,21 +546,28 @@ def reset_identity(user_id: str) -> dict[str, Any]:
             except Exception as exc:
                 raise deletion_undo.DeletionStopped(
                     "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
+    verify = bool(uid) and not final   # alm. sletning: kun den arkiverede version må fjernes
     for path in targets:
+        kept_path = False
         try:
             # Begge varianter: member-filen er .enc (krypteret), ellers plaintext.
-            # Fjernelsen er kontrakten «slettet»; en tom fil ville være udelelig
-            # fra ejerens egen tomme fil, og fortrydelsen kan så ikke gendanne.
+            # Navnet frigives ved en atomisk rename og versionen efterprøves mod
+            # arkivets fingerprint, så en nyere ejerfil bevares urørt.
             for cand in (path, path.with_name(path.name + ".enc")):
-                if cand.exists() or cand.is_symlink():
-                    os.remove(cand)
-            cleared.append(path.name)
+                if not (cand.exists() or cand.is_symlink()):
+                    continue
+                status = (deletion_undo.remove_archived_file(cand, fingerprints.get(str(cand)))
+                          if verify else deletion_undo.remove_file_now(cand))
+                if status not in ("deleted", "absent"):
+                    kept_path = True
+                    break
+            (failed if kept_path else cleared).append(path.name)
         except OSError:
             failed.append(path.name)
     out: dict[str, Any] = {"layer": "identity", "cleared": cleared, "failed": failed,
                            "deleted": len(cleared)}
     if uid:
-        daily = dde.erase_daily_files(uid)
+        daily = dde.erase_daily_files(uid, fingerprints=fingerprints, final=bool(final))
         out.update(daily)
         out["failed"] = list(failed) + (["memory/daily"] * int(daily["daily_files_failed"]))
     out["undo"] = undo
@@ -675,6 +689,16 @@ def _identity_undo_files(uid: str) -> dict[str, str]:
     return snap
 
 
+def _identity_undo_spec(uid: str) -> dict[str, Any]:
+    """Filer + fingerprints for identitetslaget. Fingerprints tages FØR læsningen:
+    en fil der ændres undervejs må ikke kunne fjernes uden at være arkiveret."""
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    fingerprints = deletion_undo.archive_fingerprints(
+        [str(p) for p in _identity_paths(uid)] + [str(p) for p in dde.daily_memory_files(uid)])
+    return {"files": _identity_undo_files(uid), "fingerprints": fingerprints}
+
+
 def _collect_all_undo(uid: str) -> dict[str, dict[str, Any]]:
     """Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation."""
     from core.services import deletion_undo
@@ -683,7 +707,7 @@ def _collect_all_undo(uid: str) -> dict[str, dict[str, Any]]:
         ("sessions", lambda: {"tables": _sessions_undo_tables(uid)}),
         ("senses", lambda: {"tables": _table_undo_tables(uid, "sensory_memories")}),
         ("brain", lambda: {"tables": _table_undo_tables(uid, "private_brain_records")}),
-        ("identity", lambda: {"files": _identity_undo_files(uid)}),
+        ("identity", lambda: _identity_undo_spec(uid)),
     )
     for layer, read in readers:
         try:
@@ -712,6 +736,10 @@ def _archive_all_undo(uid: str, collected: dict[str, dict[str, Any]]) -> dict[st
                 spec = collected.get(layer) or {}
                 undo_by_layer[layer] = deletion_undo.archive_or_stop(
                     conn, uid, layer, tables=spec.get("tables"), files=spec.get("files"), key=key)
+            # Fingerprints følger arkivet videre i hukommelsen, så fjernelsen i
+            # reset_identity kan efterprøve at den version der fjernes er den arkiverede.
+            undo_by_layer["_file_fingerprints"] = dict(
+                (collected.get("identity") or {}).get("fingerprints") or {})
             try:
                 conn.commit()
             except Exception as exc:

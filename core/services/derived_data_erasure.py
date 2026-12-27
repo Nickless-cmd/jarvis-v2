@@ -377,14 +377,24 @@ def read_daily_snapshot_strict(uid: str) -> dict[str, str]:
     return out
 
 
-def erase_daily_files(uid: str) -> dict[str, Any]:
+def erase_daily_files(uid: str, *, fingerprints: dict[str, str] | None = None,
+                      final: bool = False) -> dict[str, Any]:
+    """Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version
+    (fingerprint): en fil ejeren har skrevet siden, bliver liggende og tælles som
+    fejlet. ``final=True`` er endelig sletning uden fortrydelse."""
+    from core.services.deletion_undo import remove_archived_file, remove_file_now
     deleted, failed = 0, 0
     for p in daily_memory_files(uid):
         for cand in (p, p.with_name(p.name + ".enc")):
             try:
-                if cand.exists() or cand.is_symlink():
-                    os.remove(cand)
-                    deleted += 1
-            except OSError:
+                if not (cand.exists() or cand.is_symlink()):
+                    continue
+                status = (remove_file_now(cand) if final
+                          else remove_archived_file(cand, (fingerprints or {}).get(str(cand))))
+            except OSError:  # fjernelsen kunne ikke gennemfoeres: taelles som fejlet
+                status = "failed"
+            if status == "deleted":
+                deleted += 1
+            elif status != "absent":
                 failed += 1
     return {"daily_files_deleted": deleted, "daily_files_failed": failed}

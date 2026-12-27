@@ -382,3 +382,109 @@ def _restore_file(path: str, text: str) -> str:
         return "failed"
     except Exception:  # skrivefejl = intet arkiv; kalderen faar "failed"
         return "failed"
+
+
+# ── Fil-fjernelse bundet til den arkiverede version (Codex 27/12-2026) ──────
+#
+# Sletningen fjernede før filen ved navn efter arkiv-committen. Skrev ejeren en
+# ny fil i mellemrummet (eller inde i selve os.remove-kaldet), forsvandt hans nye
+# data, og fortrydelsen gav den gamle version. Her frigives navnet ved en atomisk
+# rename til en karantæne-sti, og FØRST derefter efterprøves den flyttede fils
+# rå bytes mod arkivets fingerprint. Matcher de ikke, lægges filen tilbage med
+# os.link (no-clobber) — intet nyt indhold overskrives.
+
+def _hash_file(path: str | os.PathLike) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_fingerprint(path: str | os.PathLike) -> str | None:
+    """SHA-256 af filens rå bytes, eller None hvis den ikke kan læses."""
+    try:
+        return _hash_file(path)
+    except OSError:  # ulaeselig/forsvundet fil: intet fingerprint at binde fjernelsen til
+        return None
+
+
+def archive_fingerprints(paths: list[str]) -> dict[str, str]:
+    """Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier."""
+    out: dict[str, str] = {}
+    for p in paths:
+        for cand in (p, p + ".enc"):
+            fp = file_fingerprint(cand)
+            if fp is not None:
+                out[cand] = fp
+    return out
+
+
+def _quarantine_path(path: str) -> str:
+    return os.path.join(os.path.dirname(path),
+                        f".{os.path.basename(path)}.slettes-{uuid.uuid4().hex[:12]}")
+
+
+def _restore_quarantine(quarantine: str, target: str) -> str:
+    """Læg den flyttede fil tilbage på ``target`` uden at overskrive noget."""
+    try:
+        os.link(quarantine, target)   # no-clobber: fejler hvis navnet er taget
+    except OSError:  # navnet er optaget igen (eller link naegtet): filen bliver i karantænen
+        return "kept_quarantine"
+    try:
+        os.remove(quarantine)
+    except OSError:  # hårdt link findes på target; karantænen er kun endnu et navn
+        pass
+    return "kept"
+
+
+def remove_archived_file(path: str | os.PathLike, expected_sha256: str | None) -> str:
+    """Fjern KUN den version af ``path`` der blev arkiveret.
+
+    ``expected_sha256=None`` betyder «ikke arkiveret» → filen røres ikke. Returnerer
+    ``"deleted"``, ``"absent"``, ``"kept"`` (nyere indhold lagt tilbage),
+    ``"kept_quarantine"`` (navnet blev taget igen; filen ligger i karantæne-stien)
+    eller ``"failed"``.
+    """
+    p = str(path)
+    if expected_sha256 is None:
+        return "kept"
+    if not os.path.lexists(p):
+        return "absent"
+    quarantine = _quarantine_path(p)
+    try:
+        os.rename(p, quarantine)
+    except FileNotFoundError:  # forsvandt mellem opslag og rename: intet at fjerne
+        return "absent"
+    except OSError:  # mappen naegtede flytningen: filen står urørt
+        return "failed"
+    try:
+        if file_fingerprint(quarantine) != expected_sha256:
+            return _restore_quarantine(quarantine, p)
+        try:
+            os.remove(quarantine)
+        except OSError:  # karantænen kunne ikke fjernes: data ligger i arkivet, men status er ikke «deleted»
+            return "failed"
+        return "deleted"
+    except Exception:  # uventet fejl efter flytningen: læg filen tilbage før fejlen går videre
+        _restore_quarantine(quarantine, p)
+        raise
+
+
+def remove_file_now(path: str | os.PathLike) -> str:
+    """Endelig sletning uden fortrydelse: navnet frigives atomisk og filen slettes."""
+    p = str(path)
+    if not os.path.lexists(p):
+        return "absent"
+    quarantine = _quarantine_path(p)
+    try:
+        os.rename(p, quarantine)
+    except FileNotFoundError:  # forsvandt mellem opslag og rename: intet at fjerne
+        return "absent"
+    except OSError:  # mappen naegtede flytningen: filen står urørt
+        return "failed"
+    try:
+        os.remove(quarantine)
+    except OSError:  # kunne ikke fjerne karantænen: filen ligger i karantæne-stien
+        return "failed"
+    return "deleted"

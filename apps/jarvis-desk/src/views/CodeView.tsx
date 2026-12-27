@@ -1086,6 +1086,17 @@ export function CodeView({
   // samtale klienten ikke længere har adgang til. Kun uden for Desk: dér er et
   // 404 en slettet samtale, ikke en deling der blev trukket tilbage.
   const ikkeDeltSession = !erDesk() && sessions.ikkeDelt
+  const file = destination?.surface === 'code' && destination.session === sessionId ? destination.file : undefined
+  const wrongWorkspace = file && (file.kind !== kind || file.root !== effRoot)
+  const fileWarning = wrongWorkspace && (
+    <div role="alert" className="artefakter-fejl">Arbejdsområdet er skiftet. Vælg den oprindelige mappe for at åbne {file.rel}.</div>
+  )
+  useLayoutEffect(() => {
+    if (!file || wrongWorkspace || !config || ingenSynligSession || ikkeDeltSession) return
+    setFuldRude('')
+    setFilesOpen(true)
+    setHighlightPath('')
+  }, [file, wrongWorkspace, config, ingenSynligSession, ikkeDeltSession, setFuldRude, setFilesOpen, setHighlightPath])
 
   // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
   // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien
@@ -1197,6 +1208,7 @@ export function CodeView({
   ) : null
 
   const toolPanels = buildCodeTools(dock, {
+    file: wrongWorkspace ? undefined : file,
     config, kind, effRoot, ready, wsPath, isOwner, sessionId,
     tools: environmentEvidence.tools, panel,
   })
@@ -1238,6 +1250,7 @@ export function CodeView({
     return (
       <div className={`codeview empty${stackAaben ? ' har-skinne' : ''}`}>
         {header}
+        {fileWarning}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
             {trustBanner}
@@ -1288,6 +1301,7 @@ export function CodeView({
     <div className={`codeview${stackAaben ? ' har-skinne' : ''}`}>
       <div className="codeview-main">
         {headerActive}
+        {fileWarning}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
         {trustBanner}

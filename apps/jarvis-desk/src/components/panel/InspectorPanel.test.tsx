@@ -2,6 +2,41 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { InspectorPanel } from './InspectorPanel'
+import { PanelProvider } from '../../contexts/PanelContext'
+import { usePanel } from '../../hooks/usePanel'
+
+function InspectorFixture() {
+  const panel = usePanel()
+  return <>
+    <button onClick={() => panel.openTarget({ type: 'tool', tool: {
+      id: 'tool1', name: 'web_search', input: {}, status: 'done',
+      result: 'https://docs.example.com/a ' + 'tekst '.repeat(2400) + 'slutbevis',
+    } })}>Start</button>
+    <InspectorPanel target={panel.target} trail={panel.trail} page={panel.page} canGoBack={panel.canGoBack}
+      onBack={panel.back} onClose={panel.close} onOpenTarget={panel.openTarget} />
+  </>
+}
+
+it('bevarer udvidelse, scroll og fokus gennem kald → kilde → kald og to skridt tilbage', async () => {
+  render(<PanelProvider defaultWidth={450}><InspectorFixture /></PanelProvider>)
+  const click = async (name: string) => userEvent.click(screen.getByRole('button', { name }))
+  await click('Start')
+  await click('Vis hele resultatet')
+  const link = screen.getByRole('button', { name: 'docs.example.com' })
+  const body = link.closest('.inspector-body')!
+  body.scrollTop = 90
+  await userEvent.click(link)
+  await click('Vis tool-resultat')
+  expect(screen.getByRole('button', { name: 'Vis hele resultatet' })).toBeVisible()
+  await click('Tilbage')
+  expect(screen.getByRole('button', { name: 'Vis tool-resultat' })).toHaveFocus()
+  await click('Tilbage')
+  expect(link).toHaveFocus()
+  expect(body.scrollTop).toBe(90)
+  expect(screen.getByText(/slutbevis/)).toBeVisible()
+  await click('Start')
+  expect(screen.queryByText(/slutbevis/)).toBeNull()
+})
 
 describe('InspectorPanel', () => {
   it('renderer artifact gennem den fælles shell', () => {

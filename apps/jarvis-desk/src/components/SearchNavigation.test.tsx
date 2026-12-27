@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useRef, useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { SessionSearch } from './SessionSearch'
 import type { Surface } from './shell/Sidebar'
 import { useDeskHistory } from '../hooks/useDeskHistory'
@@ -42,6 +42,20 @@ afterEach(() => {
 })
 
 describe('Søg og navigation', () => {
+  it('genskaber filen i Code uden at gøre en Chat-samtale til en Code-samtale', () => {
+    const file = { root: 'repo', kind: 'container' as const, path: '/repo/b/a.ts', rel: 'b/a.ts', origin: 'first' }
+    const { result } = renderHook(() => {
+      const [surface, navigate] = useState<Surface>('chat')
+      const [id, select] = useState<string | null>('first')
+      return useDeskHistory(cfg, 'owner', surface, id, select, navigate, () => select(null))
+    })
+    act(() => result.current.openCodeFile(file, null))
+    expect(result.current.entry).toEqual({ surface: 'code', session: null, file })
+    act(() => result.current.back?.())
+    expect(result.current.entry).toEqual({ surface: 'chat', session: 'first' })
+    act(() => result.current.forward?.())
+    expect(result.current.entry?.file).toBe(file)
+  })
   it('monterer et ældre hit i Code, går tilbage og frem og rydder stakken ved ejerskift', async () => {
     vi.stubGlobal('CSS', { escape: (s: string) => s })
     const scroll = vi.fn()

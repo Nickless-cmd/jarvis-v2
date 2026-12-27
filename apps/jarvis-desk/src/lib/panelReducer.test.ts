@@ -7,6 +7,19 @@ const art: Artifact = { kind: 'markdown', title: 'T', content: '# x' }
 const artifactTarget: InspectorTarget = { type: 'artifact', artifact: art }
 
 describe('panelReducer', () => {
+  it('holder otte tidligere detaljer og starter forfra ved et nyt hovedmål', () => {
+    let s = initialPanelState(420)
+    const targets = Array.from({ length: 12 }, (_, i): InspectorTarget =>
+      ({ type: 'tool', tool: { id: String(i), name: 'web', status: 'done', input: {} } }))
+    for (const target of targets) s = panelReducer(s, { type: 'open-target', target, rememberCurrent: true })
+    const fresh = panelReducer(s, { type: 'open-target', target: artifactTarget })
+    expect(panelReducer(fresh, { type: 'back' }).open).toBe(false)
+    for (let i = 10; i >= 3; i--) {
+      s = panelReducer(s, { type: 'back' })
+      expect(s.target).toBe(targets[i])
+    }
+    expect(panelReducer(s, { type: 'back' }).open).toBe(false)
+  })
   it('open-target sætter open=true + target', () => {
     const s = panelReducer(initialPanelState(420), { type: 'open-target', target: artifactTarget })
     expect(s.open).toBe(true)

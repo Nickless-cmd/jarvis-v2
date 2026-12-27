@@ -1,6 +1,8 @@
 import { useDeskHistory } from './hooks/useDeskHistory'
+import { ArtifactNavigation } from './contexts/ArtifactNavigation'
+import { erKodeSamtale } from './lib/sessionGroups'
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
-import { useState, useEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
 import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
@@ -225,6 +227,8 @@ function ShellWithPanel({ children }: { children: ReactNode }) {
       onResize={panel.resize}
       panel={<InspectorPanel
         target={panel.target}
+        trail={panel.trail}
+        page={panel.page}
         canGoBack={panel.canGoBack}
         onBack={panel.back}
         onClose={panel.close}
@@ -252,7 +256,7 @@ function Shell({
   userName: string
   model: string
 }) {
-  const { activeId, sessions, select, skiftMode } = useSessions()
+  const { activeId, sessions, select, skiftMode, newChat } = useSessions()
   const { settings } = useSettings()
   const panel = usePanel()
   const apiBaseUrl = settings?.apiBaseUrl
@@ -336,7 +340,9 @@ function Shell({
     setSurface(next)
   }
 
-  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate)
+  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate, newChat)
+  const closeInspector = panel.close
+  useLayoutEffect(() => { closeInspector() }, [activeId, currentUserId, cfg, closeInspector])
   const openSession = (id: string, defaultMode: 'chat' | 'code' = 'chat') => {
     const known = sessions.find(s => s.id === id)
     select(id)
@@ -407,6 +413,19 @@ function Shell({
         <GenoptagelsesVarselHost sessionId={activeId} />
         <AppActionHost setSurface={setSurface} />
         <TakeoverHost surface={surface} setSurface={setSurface} />
+        <ArtifactNavigation.Provider key={JSON.stringify([apiBaseUrl, currentUserId, role])} value={{
+          openOrigin: id => {
+            const origin = sessions.find(s => s.id === id)
+            if (!origin) return false
+            select(id)
+            navigate(erKodeSamtale(origin) ? 'code' : 'chat')
+            return true
+          },
+          openFile: file => {
+            const origin = sessions.find(s => s.id === file.origin && erKodeSamtale(s))
+            history.openCodeFile(file, surface === 'code' ? activeId : origin?.id ?? null)
+          },
+        }}>
         <ShellWithPanel>
           {/* Chat-fladen er IKKE gated (5/12-2026): enhedsgodkendelse og remote
               control gaelder code mode. Chat mode skal virke som den altid har
@@ -446,8 +465,7 @@ function Shell({
           {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} currentUserId={currentUserId} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
           {surface === 'gallery' && <ImageGalleryView onOpenSession={openSession} onOpenChat={() => setSurface('chat')} />}
-          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact}
-            onOpenSession={id => openSession(id, 'code')} onOpenCode={() => setSurface('code')} />}
+          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact} />}
           {surface === 'scheduling' && <SchedulingView role={role} />}
           {surface === 'routines' && <RoutinesView
             config={cfg!}
@@ -467,6 +485,7 @@ function Shell({
             onSaved={() => setSurface('routines')}
           />}
         </ShellWithPanel>
+        </ArtifactNavigation.Provider>
         {privacyOpen && <PrivacyDialog config={cfg} onClose={() => setPrivacyOpen(false)} />}
         {bugOpen && <BugRapport config={cfg} onClose={() => setBugOpen(false)} />}
         {settingsModal && (

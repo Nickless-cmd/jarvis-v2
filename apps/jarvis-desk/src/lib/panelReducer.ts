@@ -8,6 +8,8 @@ export interface PanelState {
   width: number
   target: InspectorTarget | null
   previousTarget: InspectorTarget | null
+  older: readonly InspectorTarget[]
+  page: number
 }
 
 export type PanelAction =
@@ -18,7 +20,7 @@ export type PanelAction =
   | { type: 'resize'; width: number }
 
 export function initialPanelState(width: number): PanelState {
-  return { open: false, width: Math.max(MIN_WIDTH, width), target: null, previousTarget: null }
+  return { open: false, width: Math.max(MIN_WIDTH, width), target: null, previousTarget: null, older: [], page: 0 }
 }
 
 export function panelReducer(state: PanelState, action: PanelAction): PanelState {
@@ -28,14 +30,20 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
         ...state,
         open: true,
         target: action.target,
+        page: state.page + 1,
+        // Retain at most eight snapshots, even when following circular links.
+        older: action.rememberCurrent && state.previousTarget
+          ? [...state.older, state.previousTarget].slice(-7) : [],
         previousTarget: action.rememberCurrent ? state.target : null,
       }
     case 'back':
-      return state.previousTarget
-        ? { ...state, open: true, target: state.previousTarget, previousTarget: null }
-        : { ...state, open: false, target: null, previousTarget: null }
+      if (state.previousTarget) return {
+        ...state, open: true, target: state.previousTarget, page: state.page - 1,
+        previousTarget: state.older.at(-1) ?? null, older: state.older.slice(0, -1),
+      }
+      return initialPanelState(state.width)
     case 'close':
-      return { ...state, open: false, target: null, previousTarget: null }
+      return initialPanelState(state.width)
     case 'toggle':
       return { ...state, open: !state.open }
     case 'resize':

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { FileCode2, Loader2, MessageSquare, Search } from 'lucide-react'
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { Download, FileCode2, Loader2, MessageSquare, Search } from 'lucide-react'
+import { ArtifactNavigation } from '../contexts/ArtifactNavigation'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
-import { getFile } from '../lib/api'
+import { downloadBlob, getFile } from '../lib/api'
 import { hentArtefakter, laesKodeMappe, type Artefakt, type ArtefaktListe } from '../lib/artefakter'
 import { mappeNavn } from '../lib/arbejdsmapper'
 import { formatRelativeTime } from '../lib/formatTime'
@@ -22,12 +23,14 @@ import { MarkdownRenderer } from '../components/rich/MarkdownRenderer'
  * fra server-roden `repo`; artefakter kan ligge i en mappe på din maskine.
  */
 export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
-  onOpenCode: () => void
+  onOpenCode?: () => void
   onOpenSession?: (id: string) => void
   target?: { root: string; path: string }
 }) {
   const { settings } = useSettings()
   const { select } = useSessions()
+  const navigation = useContext(ArtifactNavigation)
+  const [originError, setOriginError] = useState(false)
   const base = settings?.apiBaseUrl
   const token = settings?.authToken
 
@@ -37,7 +40,8 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
   const [søg, setSøg] = useState('')
   const [valgt, setValgt] = useState<Artefakt | null>(null)
   const [missing, setMissing] = useState(false)
-  const [fil, setFil] = useState<{ content: string; language: string } | null>(null)
+  const [preview, setFil] = useState<{ item: Artefakt; content: string; language: string } | null>(null)
+  const fil = preview?.item === valgt ? preview : null
   const [filFejl, setFilFejl] = useState('')
 
   useEffect(() => {
@@ -67,11 +71,11 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
   // Filen hentes som den står NU — ikke som Jarvis efterlod den. Står der
   // noget andet end hans sidste ændring, er det den sandhed man skal se.
   useEffect(() => {
-    setFil(null); setFilFejl('')
+    setFil(null); setFilFejl(''); setOriginError(false)
     if (!valgt || !base) return
     let levende = true
     getFile({ apiBaseUrl: base, authToken: token ?? null }, mappe.root, valgt.rel, mappe.kind)
-      .then((d) => { if (levende) setFil({ content: d.content, language: d.language }) })
+      .then((d) => { if (levende) setFil({ item: valgt, content: d.content, language: d.language }) })
       .catch(() => { if (levende) setFilFejl('Filen kunne ikke hentes — den kan være flyttet eller slettet siden') })
     return () => { levende = false }
   }, [valgt, base, token, mappe.root, mappe.kind])
@@ -82,7 +86,11 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
     return q ? alle.filter((a) => a.rel.toLowerCase().includes(q)) : alle
   }, [liste, søg])
 
-  const åbnSamtale = (sid: string) => { if (sid && onOpenSession) onOpenSession(sid); else if (sid) { select(sid); onOpenCode() } }
+  const åbnSamtale = (sid: string) => {
+    if (navigation) setOriginError(!navigation.openOrigin(sid))
+    else if (onOpenSession) onOpenSession(sid)
+    else if (onOpenCode) { select(sid); onOpenCode() }
+  }
 
   return (
     <div className="artefakter">
@@ -161,7 +169,20 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
           <>
             <div className="artefakt-visning-hoved">
               <span className="artefakt-visning-sti" title={valgt.path}>{valgt.rel}</span>
-              {valgt.session_id && (
+              {fil && navigation && (
+                <button type="button" className="artefakt-samtale" title="Åbn i Code" aria-label="Åbn i Code"
+                  onClick={() => navigation.openFile({ ...mappe, path: valgt.path, rel: valgt.rel, origin: valgt.session_id })}>
+                  <FileCode2 size={14} />
+                </button>
+              )}
+              {fil && !fil.content.includes('\0') && !fil.content.includes('\uFFFD') && (
+                <button type="button" className="artefakt-samtale" title="Hent tekstkopi" aria-label="Hent tekstkopi"
+                  onClick={() => downloadBlob(new Blob([fil.content], { type: 'text/plain;charset=utf-8' }),
+                    valgt.rel.split('/').pop() || 'artefakt.txt')}>
+                  <Download size={14} />
+                </button>
+              )}
+              {valgt.session_id && (navigation || onOpenSession || onOpenCode) && (
                 <button type="button" className="artefakt-samtale" onClick={() => åbnSamtale(valgt.session_id)}
                   title="Åbn samtalen hvor filen sidst blev rørt">
                   <MessageSquare size={12} /> {valgt.session_title || 'Samtalen'}
@@ -169,6 +190,7 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
               )}
             </div>
             <div className="artefakt-visning-krop">
+              {originError && <div role="alert" className="artefakter-fejl">Samtalen er slettet eller ikke tilgængelig. Du kan stadig læse filen her.</div>}
               {filFejl && <div className="artefakter-fejl">{filFejl}</div>}
               {!filFejl && !fil && <div className="artefakter-tom"><Loader2 size={13} className="spin" /> Henter…</div>}
               {fil && (/\.mdx?$/i.test(valgt.rel)

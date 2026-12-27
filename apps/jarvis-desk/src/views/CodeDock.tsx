@@ -1,3 +1,4 @@
+import type { CodeFile } from '../contexts/ArtifactNavigation'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { LayoutList, Terminal, Folder, Diff, Globe } from 'lucide-react'
 import type { usePanel } from '../hooks/usePanel'
@@ -141,6 +142,7 @@ export function CodePanelButtons({ dock }: { dock: CodeDock }) {
 }
 
 interface ToolContext {
+  file?: CodeFile
   config: ComponentProps<typeof TerminalPanel>['config'] | undefined
   kind: 'workstation' | 'container'
   effRoot: string
@@ -183,10 +185,12 @@ export function buildCodeTools(dock: CodeDock, context: ToolContext) {
       id: 'files',
       node: (
         <FilesPanel
+          key={JSON.stringify([kind, effRoot, sessionId, !!context.file])}
           config={config}
           kind={kind}
           root={effRoot}
           highlightPath={highlightPath || undefined}
+          fileRequest={context.file}
           fuld={fuldRude === 'files'}
           onFuld={(f) => setFuldRude(f ? 'files' : '')}
           onOpenTerminal={() => setTerminalOpen(true)}
@@ -278,7 +282,7 @@ export function buildCodeTools(dock: CodeDock, context: ToolContext) {
   if (artifactsMounted) {
     toolPanels.push({
       id: 'artifacts',
-      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
+      node: <ArtifactsPanel onClose={() => setArtifactsOpen(false)} />,
     })
   }
   if (config && plansMounted) {

@@ -46,6 +46,7 @@ vi.mock('../lib/api', () => ({
   getVisibleProviders: vi.fn().mockResolvedValue([]),
   getTree: vi.fn().mockResolvedValue([{ name: 'x.py', kind: 'file' }]),
   getFile: vi.fn().mockResolvedValue({ path: 'core/x.py', content: 'print(1)', language: 'python' }),
+  getActiveFile: vi.fn().mockResolvedValue({ path: '', op: '', ts: null }),
   getWorkspaceTrust: vi.fn().mockResolvedValue(true),
   setWorkspaceTrust: vi.fn().mockResolvedValue(true),
   getContextInfo: vi.fn().mockResolvedValue({ compact_at: 200000, run_compact_at: 240000 }),
@@ -108,6 +109,25 @@ describe('CodeView', () => {
     vi.mocked(api.getSession).mockResolvedValue({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
     })
+  })
+
+  const file = { root: 'repo', kind: 'container' as const, path: '/repo/core/x.py', rel: 'core/x.py', origin: 's1' }
+  it('åbner artefaktet fra en foldet kolonne, fokuserer filen og kan prøve igen', async () => {
+    localStorage.setItem('jarvis-desk:folded:tools', 'true')
+    vi.mocked(api.getFile).mockRejectedValueOnce(new Error('404'))
+    const { container } = wrap(<CodeView sessionId="s1" destination={{ surface: 'code', session: 's1', file }} />)
+    await screen.findByText(/Filen kan være flyttet/)
+    expect(container.querySelector('.files-preview')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(container.querySelector('.files-preview-body')).toHaveTextContent('print(1)'))
+    expect(api.getFile).toHaveBeenLastCalledWith(expect.anything(), 'repo', 'core/x.py', 'container')
+  })
+
+  it('åbner aldrig en fil med samme navn fra en anden rod', async () => {
+    vi.mocked(api.getFile).mockClear()
+    wrap(<CodeView sessionId="s1" destination={{ surface: 'code', session: 's1', file: { ...file, root: 'workspace' } }} />)
+    expect(await screen.findByText(/Arbejdsområdet er skiftet/)).toBeVisible()
+    expect(api.getFile).not.toHaveBeenCalled()
   })
 
   it('en browser uden delte kode-sessioner ser hverken navn eller ikoner', async () => {

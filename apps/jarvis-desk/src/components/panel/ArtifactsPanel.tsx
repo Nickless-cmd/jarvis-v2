@@ -10,7 +10,7 @@ import { ArtifactsView } from '../../views/ArtifactsView'
  * helst. Vi genbruger den, så listen og fil-visningen er den samme som i
  * sidebaren — ingen anden sandhed om hvilke filer Jarvis har rørt.
  */
-export function ArtifactsPanel({ onOpenCode, onClose }: { onOpenCode: () => void; onClose: () => void }) {
+export function ArtifactsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="artifact-panel">
       <div className="artifact-head">
@@ -20,7 +20,7 @@ export function ArtifactsPanel({ onOpenCode, onClose }: { onOpenCode: () => void
         </button>
       </div>
       <div className="artifact-body artefakter-body">
-        <ArtifactsView onOpenCode={onOpenCode} />
+        <ArtifactsView />
       </div>
     </div>
   )

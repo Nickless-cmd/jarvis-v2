@@ -2,11 +2,13 @@ import { useLayoutEffect, useState } from 'react'
 import type { Surface } from '../components/shell/Sidebar'
 import type { ApiConfig } from '../lib/api'
 import type { SessionHit } from '../lib/sessionSearchApi'
+import type { CodeFile } from '../contexts/ArtifactNavigation'
 
 export interface Destination {
   surface: Surface
   session: string | null
   message?: string
+  file?: CodeFile
   artifact?: { root: string; path: string }
 }
 
@@ -17,7 +19,9 @@ function append(history: History, next: Destination): History {
   const here = history.entries[history.at]
   if (here?.surface === next.surface && here.session === next.session &&
       here.message === next.message && here.artifact?.path === next.artifact?.path &&
-      here.artifact?.root === next.artifact?.root) {
+      here.artifact?.root === next.artifact?.root &&
+      here.file?.path === next.file?.path && here.file?.kind === next.file?.kind &&
+      here.file?.root === next.file?.root && here.file?.origin === next.file?.origin) {
     // A repeat click should focus the destination again, without adding a step.
     const entries = history.entries.slice()
     entries[history.at] = next
@@ -30,7 +34,8 @@ function append(history: History, next: Destination): History {
 // Keep IDs in memory for this login. The regular providers still own selection,
 // permission checks and fetching, including when traversing the stack.
 export function useDeskHistory(scope: ApiConfig | undefined, owner: string, surface: Surface,
-  session: string | null, select: (id: string) => void, navigate: (surface: Surface) => void) {
+  session: string | null, select: (id: string) => void, navigate: (surface: Surface) => void,
+  newChat?: () => void) {
   const [history, setHistory] = useState<History>({ scope, owner, entries: [], at: -1 })
   const current = history.scope === scope && history.owner === owner
   const here = current ? history.entries[history.at] : undefined
@@ -50,6 +55,7 @@ export function useDeskHistory(scope: ApiConfig | undefined, owner: string, surf
     if (!current) return
     setHistory(at === undefined ? append(history, target) : { ...history, at })
     if (target.session && target.session !== session) select(target.session)
+    if (!target.session && session) newChat?.()
     navigate(target.surface)
   }
   const step = (index: number) => {
@@ -65,5 +71,7 @@ export function useDeskHistory(scope: ApiConfig | undefined, owner: string, surf
       message: hit.message_id || undefined,
     }),
     openArtifact: (artifact: Destination['artifact']) => visit({ surface: 'artifacts', session, artifact }),
+    openCodeFile: (file: CodeFile, codeSession: string | null) =>
+      visit({ surface: 'code', session: codeSession, file }),
   }
 }

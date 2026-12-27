@@ -1174,7 +1174,7 @@ export function ChatView({
   if (artifactsMounted) {
     toolPanels.push({
       id: 'artifacts',
-      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
+      node: <ArtifactsPanel onClose={() => setArtifactsOpen(false)} />,
     })
   }
   if (plansMounted && cfgSkinne) {

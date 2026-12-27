@@ -28,11 +28,16 @@ describe('shell', () => {
     const onSend = vi.fn()
     renderComposer(<Composer compacting streaming={false} onSend={onSend} onStop={() => {}} getSessionId={async () => 's1'} model="m" />)
     const ta = screen.getByRole('textbox')
-    expect(ta).toHaveAttribute('placeholder', expect.stringContaining('i baggrunden'))
+    expect(ta).toHaveAttribute('placeholder', 'Bed om hvad som helst')
     await userEvent.type(ta, 'fortsæt nu{Enter}')
     expect(onSend).toHaveBeenCalledWith('fortsæt nu', expect.objectContaining({ permission: 'ask', planMode: false }))
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Komprimerer kontekst|I kø/ })).toBeNull()
+  })
+  it('Composer bevarer follow-up under samtidig streaming og compaction', () => {
+    renderComposer(<Composer compacting streaming onSend={vi.fn()} onStop={vi.fn()} getSessionId={async () => 's1'} model="m" />)
+    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', expect.stringContaining('Skriv en follow-up'))
+    expect(screen.getByLabelText('Stop')).toBeEnabled()
   })
   it('Composer viser stop-knap der kalder onStop under streaming', async () => {
     const onStop = vi.fn()

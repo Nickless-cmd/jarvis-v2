@@ -1,9 +1,15 @@
+import { useDeskHistory } from './hooks/useDeskHistory'
+import { ArtifactNavigation } from './contexts/ArtifactNavigation'
+import { SourceLibraryProvider } from './contexts/SourceLibrary'
+import { SteerReceipts } from './contexts/SteerReceipts'
+import { erKodeSamtale } from './lib/sessionGroups'
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
-import { useState, useEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
 import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
 import { SessionProvider } from './contexts/SessionContext'
+import { TrayActivity } from './components/shell/TrayActivity'
 import { StreamProvider } from './contexts/StreamContext'
 import { PwaRunUpdateHost, PwaUpdateHost } from './components/PwaUpdateHost'
 import { PermissionProvider } from './contexts/PermissionContext'
@@ -143,7 +149,7 @@ export function App() {
     <ChatFlowProvider config={cfg} identity={auth!}>
     <SessionProvider config={cfg} onRestore={(s) => handleSurface(s)}>
       <StreamProvider config={cfg}>
-        {__WEB_BUILD__ && <PwaRunUpdateHost />}
+        {__WEB_BUILD__ ? <PwaRunUpdateHost /> : <TrayActivity config={cfg} />}
         <PermissionProvider config={cfg}>
           <PanelProvider defaultWidth={480}>
             <Shell
@@ -223,6 +229,8 @@ function ShellWithPanel({ children }: { children: ReactNode }) {
       onResize={panel.resize}
       panel={<InspectorPanel
         target={panel.target}
+        trail={panel.trail}
+        page={panel.page}
         canGoBack={panel.canGoBack}
         onBack={panel.back}
         onClose={panel.close}
@@ -250,7 +258,7 @@ function Shell({
   userName: string
   model: string
 }) {
-  const { activeId, sessions, select, skiftMode } = useSessions()
+  const { activeId, sessions, select, skiftMode, newChat } = useSessions()
   const { settings } = useSettings()
   const panel = usePanel()
   const apiBaseUrl = settings?.apiBaseUrl
@@ -293,7 +301,11 @@ function Shell({
     el.style.setProperty('--inspektor-bredde', panel.open ? `${panel.width}px` : '0px')
     return () => { el.style.removeProperty('--inspektor-bredde') }
   }, [panel.open, panel.width])
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState<{ page: 'sessions' | 'library'; config: typeof cfg; owner: string }>()
+  const openSearch = (page: 'sessions' | 'library') => {
+    if (__WEB_BUILD__ && window.matchMedia?.('(max-width: 600px)').matches) setSidebarFoldet(true)
+    setSearch({ page, config: cfg, owner: currentUserId })
+  }
   // Sidepanelet foldet sammen til en skinne (Bjørn 4/12-2026). Desk manglede
   // den knap PWA'en har haft siden 18/10; tilstanden huskes pr. maskine.
   // PWA'en starter foldet ind (18/10-2026) indtil brugeren selv vaelger; desk
@@ -330,6 +342,15 @@ function Shell({
     setSurface(next)
   }
 
+  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate, newChat)
+  const closeInspector = panel.close
+  useLayoutEffect(() => { closeInspector() }, [activeId, currentUserId, cfg, closeInspector])
+  const openSession = (id: string, defaultMode: 'chat' | 'code' = 'chat') => {
+    const known = sessions.find(s => s.id === id)
+    select(id)
+    navigate(known ? (known.kind === 'code' ? 'code' : 'chat') : defaultMode)
+  }
+
   // Mode-vælgeren. ADSKILT fra `navigate`, fordi et modeskift også skal skifte
   // samtale — og fordi `navigate` kaldes af sessionsklik, hvor klikket netop
   // HAR valgt en samtale. Blandede man dem, ville modeskiftet overskrive det
@@ -345,21 +366,30 @@ function Shell({
   }
   return (
     <WebSidebarFrame web={__WEB_BUILD__} foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)} sidebar={
-      <Sidebar surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => setSearchOpen(true)}
+      <Sidebar history={history} onLibrary={() => openSearch('library')} surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => openSearch('sessions')}
                foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
                onOpenBug={() => setBugOpen(true)}
                onOpenRoutine={(id) => { setValgtRutineId(id); navigate('routines') }}
                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />
     }>
       <main className="main">
-        <ShortcutsHost setSurface={setSurface} onSearch={() => setSearchOpen(true)} />
+        <SourceLibraryProvider>
+        <ShortcutsHost setSurface={setSurface} onSearch={() => openSearch('sessions')} />
         <PresenceHost />
 
         <SessionSearch
-          open={searchOpen}
+          open={!!search && search.config === cfg && search.owner === currentUserId}
+          initial={search?.page}
+          onHit={hit => history.openHit({ ...hit, kind: hit.kind ?? (sessions.find(s => s.id === hit.session_id)?.kind === 'code' ? 'code' : 'chat') })}
+          indexes={{
+            sessionIds: new Set(sessions.map(s => s.id)),
+            session: id => { openSession(id); setSearch(undefined) },
+            artifact: target => { history.openArtifact(target); setSearch(undefined) },
+            gallery: () => { navigate('gallery'); setSearch(undefined) },
+          }}
           config={cfg}
-          onSelect={(id) => { select(id); setSurface('chat') }}
-          onClose={() => setSearchOpen(false)}
+          onSelect={openSession}
+          onClose={() => setSearch(undefined)}
           erEjer={role === 'owner'}
           // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «settings:x» aabner den
           // selvstaendige indstillingsmodal oven paa den aktuelle flade; «zone:x»
@@ -386,12 +416,29 @@ function Shell({
         <GenoptagelsesVarselHost sessionId={activeId} />
         <AppActionHost setSurface={setSurface} />
         <TakeoverHost surface={surface} setSurface={setSurface} />
+        <ArtifactNavigation.Provider key={JSON.stringify([apiBaseUrl, currentUserId, role])} value={{
+          goToMessage: activeId && (surface === 'chat' || surface === 'code')
+            ? id => history.openHit({ session_id: activeId, kind: surface, message_id: id, title: '', snippet: '' })
+            : undefined,
+          openOrigin: id => {
+            const origin = sessions.find(s => s.id === id)
+            if (!origin) return false
+            select(id)
+            navigate(erKodeSamtale(origin) ? 'code' : 'chat')
+            return true
+          },
+          openFile: file => {
+            const origin = sessions.find(s => s.id === file.origin && erKodeSamtale(s))
+            history.openCodeFile(file, surface === 'code' ? activeId : origin?.id ?? null)
+          },
+        }}>
+        <SteerReceipts>
         <ShellWithPanel>
           {/* Chat-fladen er IKKE gated (5/12-2026): enhedsgodkendelse og remote
               control gaelder code mode. Chat mode skal virke som den altid har
               gjort, ogsaa i en browser der ikke er godkendt. */}
           {surface === 'chat' && (
-            <ChatView
+            <ChatView destination={history.entry}
               sessionId={activeId}
               userName={userName}
               onOpenPrivacy={() => setPrivacyOpen(true)}
@@ -406,7 +453,7 @@ function Shell({
           {surface === 'code' && (
             __WEB_BUILD__ ? (
               <BrowserCodeGate config={cfg!}>
-                <CodeView
+                <CodeView destination={history.entry}
                   sessionId={activeId}
                   userName={userName}
                   role={role}
@@ -414,7 +461,7 @@ function Shell({
                 />
               </BrowserCodeGate>
             ) : (
-              <CodeView
+              <CodeView destination={history.entry}
                 sessionId={activeId}
                 userName={userName}
                 role={role}
@@ -424,8 +471,8 @@ function Shell({
           )}
           {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} currentUserId={currentUserId} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
-          {surface === 'gallery' && <ImageGalleryView onOpenChat={() => setSurface('chat')} />}
-          {surface === 'artifacts' && <ArtifactsView onOpenCode={() => setSurface('code')} />}
+          {surface === 'gallery' && <ImageGalleryView onOpenSession={openSession} onOpenChat={() => setSurface('chat')} />}
+          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact} />}
           {surface === 'scheduling' && <SchedulingView role={role} />}
           {surface === 'routines' && <RoutinesView
             config={cfg!}
@@ -445,6 +492,8 @@ function Shell({
             onSaved={() => setSurface('routines')}
           />}
         </ShellWithPanel>
+        </SteerReceipts>
+        </ArtifactNavigation.Provider>
         {privacyOpen && <PrivacyDialog config={cfg} onClose={() => setPrivacyOpen(false)} />}
         {bugOpen && <BugRapport config={cfg} onClose={() => setBugOpen(false)} />}
         {settingsModal && (
@@ -475,6 +524,7 @@ function Shell({
             onAabenSession={(id) => { if (id) select(id); setSurface('chat') }}
           />
         )}
+        </SourceLibraryProvider>
       </main>
     </WebSidebarFrame>
   )

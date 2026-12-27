@@ -1,3 +1,4 @@
+import { useSoftBlink } from './softBlink'
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { RenderAckContext } from '../../lib/renderAckContext'
 import type { ApiConfig } from '../../lib/api'
@@ -150,7 +151,12 @@ export function ChatFlowPresentation({
   // providerens store bidder, mens autonome follow-runs så fine ud. Samme
   // cursor følger nu teksten gennem syntese → slutsvar → message_stop.
   const pacingFinal = finalAnswerStarted || (paceFinalAnswer && status === 'done')
+  const uafklaretTransport = status === 'hung' || status === 'reconnecting'
+  const turDoed = status === 'interrupted' || status === 'error'
+  const surfaceHost = useSoftBlink(turId || runId || beskedId || undefined,
+    (streaming || paceFinalAnswer) && !turDoed && !uafklaretTransport && !flushFinalAnswer)
   const paced = useChatPacedBlocks(blocks, {
+    surfaceHost,
     live: streaming || paceFinalAnswer,
     finalAnswerStarted: pacingFinal,
     paceAllText: streaming,
@@ -179,7 +185,6 @@ export function ChatFlowPresentation({
   const svarFaerdigPacet = targetSvar.length > 0 && targetSvar === vistSvar
   const runKey = turId ?? runId ?? '__historical-message__'
   // Transportens fase; klassificering, grænse og fold afgøres alene af den delte projektion.
-  const uafklaretTransport = status === 'hung' || status === 'reconnecting'
   // The visible frontier can still be traversing rounds after transport stop.
   // Those rounds remain active until their successor actually appears.
   const turenKoerer = streaming || arbejdeEfterSvar || uafklaretTransport || (paceFinalAnswer && !svarFaerdigPacet)
@@ -224,11 +229,8 @@ export function ChatFlowPresentation({
   // The first answer boundary owns subsequent text. Never recover content by
   // comparing strings: equal prefixes may belong to distinct source blocks.
   const retainedWork = model.workBlocks
-  // Et blokerende spørgsmål er ikke en arbejdsdetalje der må gemmes bag
-  // turhovedets fold. Det er en samtalebesked med et svarfelt og skal stå
-  // inline, synligt og tastaturtilgængeligt mens resten af arbejdet fortsat
-  // kan være kompakt.
-  const inlineQuestions = retainedWork.filter((block) =>
+  // Kun den læsbare historik. Den aktive formular bor over composeren.
+  const inlineQuestions = streaming ? [] : retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
   const pauseApprovals = blocks.filter((block) => block?.type === 'routine_pause_approval')
   const billedArbejde = streaming
@@ -280,7 +282,6 @@ export function ChatFlowPresentation({
       // round. Keep its active line stable, without exposing that monologue.
       block.type === 'thinking' && !harVaerktoejsrunde && harTekst ? { ...block, thinking: '' } : block)
   // Generated attachments retain their original segment and delivery phase.
-  const turDoed = status === 'interrupted' || status === 'error'
   // `hung` and `reconnecting` are unresolved transport states, not proof that
   // terminal delivery was committed. Keep generated presentations behind the
   // same runtime-owned phase gate until `final_answer_start` arrives. A
@@ -584,7 +585,7 @@ export function ChatFlowPresentation({
       value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}
     >
     <FladeDeferredTurnContext.Provider value={deferredTurn}>
-    <div className="chat-flow">
+    <div className="chat-flow" ref={surfaceHost}>
       {visTurhoved ? (
           <TurHoved
             knapRef={turHovedRef}

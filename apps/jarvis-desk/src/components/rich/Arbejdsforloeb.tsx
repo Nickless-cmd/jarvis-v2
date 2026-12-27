@@ -348,6 +348,8 @@ function ArbejdsrundeImpl({
   // Retain its settled state through the existing visual transition.
   const [overdraget, setOverdraget] = useState(false)
   const aktivSidste = streaming && sidste
+  // En sen fejl kan først vises efter overdragelsen. Historik åbnes uden indtoning.
+  const [startetLive] = useState(aktivSidste)
   const alleKaldFaerdige = vaerktoejer.length > 0 && vaerktoejer.every(tool => tool.roundComplete)
   const mekaniskAktiv = aktivSidste && !alleKaldFaerdige
   const [synteseStartet, setSynteseStartet] = useState(() => !sidste || !streaming)
@@ -470,6 +472,7 @@ const aktivRunde = aktivSidste && !codeClosing
       // af pacerens skjul-signal — se `RaekkeTranskript.test.tsx`, «lader
       // rundens livscyklus være uafhængig af pacerens skjul-signal».
       {...(aktivRunde ? { 'data-aktiv-runde': '' } : {})}
+      {...(startetLive ? { 'data-startet-live': '' } : {})}
       {...(udenIndgang ? { 'data-uden-indgang': '' } : {})}
       {...(!aktivRunde && !roligOvergang && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       >

@@ -1,0 +1,12 @@
+.miljoe-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 8px; font-size: 12px; color: var(--fg-2); }
+.miljoe-filter :is(input, select) { background: var(--bg-2); color: var(--fg-1); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; padding: 6px 8px; min-width: 0; max-width: 100%; }
+.miljoe-filter input { flex: 1 1 100%; }
+.miljoe-filter select { flex: 1; }
+.miljoe-filter :is(input, select):focus-visible { outline: 2px solid var(--accent); }
+
+.env-domain summary { cursor:pointer; display:flex; align-items:center; gap:5px; font-size:12px; padding:6px; overflow-wrap:anywhere; }
+.env-domain[open] summary svg { transform:rotate(90deg); }
+.env-url { display:flex; align-items:center; gap:4px; padding-left:10px; }
+.env-url > :first-child { min-width:0; flex:1; }
+.env-url .miljoe-filnavn { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.env-domain summary:hover, .env-url:hover { background:var(--bg-2); border-radius:var(--radius-sm); }

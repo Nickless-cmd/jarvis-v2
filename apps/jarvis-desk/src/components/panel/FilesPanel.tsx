@@ -4,6 +4,7 @@ import {
   RotateCw, Eye, EyeOff, ArrowLeft,
 } from 'lucide-react'
 import { FileTree } from './FileTree'
+import type { CodeFile } from '../../contexts/ArtifactNavigation'
 import { FileContextMenu } from './FileContextMenu'
 import { CodeBlock } from '../rich/CodeBlock'
 import { invalidateTree } from '../../lib/treeCache'
@@ -28,6 +29,7 @@ export function FilesPanel({
   kind,
   root,
   highlightPath,
+  fileRequest,
   fuld = false,
   onFuld,
   onClose,
@@ -38,6 +40,7 @@ export function FilesPanel({
   kind: 'container' | 'workstation'
   root: string
   highlightPath?: string
+  fileRequest?: CodeFile
   fuld?: boolean
   onFuld?: (fuld: boolean) => void
   onClose: () => void
@@ -55,6 +58,9 @@ export function FilesPanel({
   const [previewContent, setPreviewContent] = useState('')
   const [previewLang, setPreviewLang] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const request = useRef(0)
+  const previewRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -85,6 +91,7 @@ export function FilesPanel({
   }, [config])
 
   const openFile = (relPath: string) => {
+    const ticket = ++request.current
     if (onOpenFileExternal) {
       onOpenFileExternal(relPath)
       return
@@ -93,22 +100,38 @@ export function FilesPanel({
     setPreviewContent('')
     setPreviewLang('')
     setPreviewLoading(true)
+    setPreviewFailed(false)
     getFile(config, root, relPath, kind)
       .then((f) => {
+        if (ticket !== request.current) return
         setPreviewContent(f.content)
         setPreviewLang(f.language || '')
       })
       .catch(() => {
-        setPreviewContent('(kunne ikke læse fil)')
-        setPreviewLang('')
+        if (ticket === request.current) setPreviewFailed(true)
       })
-      .finally(() => setPreviewLoading(false))
+      .finally(() => { if (ticket === request.current) setPreviewLoading(false) })
   }
 
   useEffect(() => {
     if (highlightPath && highlightPath.trim()) openFile(highlightPath.trim())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightPath])
+
+  useEffect(() => {
+    if (fileRequest && fileRequest.root === root && fileRequest.kind === kind) {
+      openFile(fileRequest.rel)
+    }
+    // Each navigation (including a repeated click) has its own request object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileRequest, root, kind])
+
+  useEffect(() => {
+    if (fileRequest && previewPath === fileRequest.rel) {
+      previewRef.current?.focus({ preventScroll: true })
+      previewRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [fileRequest, previewPath])
 
   const refreshTree = () => {
     invalidateTree(kind, root, '')
@@ -139,7 +162,7 @@ export function FilesPanel({
       </div>
 
       {previewPath ? (
-        <div className="files-preview">
+        <div className="files-preview" tabIndex={-1} ref={previewRef} aria-label={previewPath}>
           <div className="files-preview-bar">
             <button
               type="button"
@@ -154,6 +177,10 @@ export function FilesPanel({
           <div className="files-preview-body">
             {previewLoading ? (
               <div className="filetree-loading">Henter…</div>
+            ) : previewFailed ? (
+              <div role="alert">Filen kan være flyttet, slettet eller utilgængelig.
+                <button type="button" onClick={() => openFile(previewPath)}>Prøv igen</button>
+              </div>
             ) : PLAIN_LANGS.has(previewLang.toLowerCase()) ? (
               <pre className="codepanel-content">{previewContent}</pre>
             ) : (

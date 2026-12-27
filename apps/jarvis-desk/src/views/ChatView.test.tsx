@@ -1,4 +1,5 @@
 import { GenoptagelsesVarselHost } from '../components/feedback/GenoptagelsesVarselHost'
+import { wakeupSteer } from '../test-support/wakeupSteer'
 import { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react'
@@ -94,6 +95,13 @@ const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
 beforeEach(() => localStorage.clear())
 
 describe('ChatView integration', () => {
+  wakeupSteer(() => render(
+    <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
+      <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
+        <ChatView sessionId="s1" />
+      </PanelProvider></PermissionProvider></StreamProvider>
+    </SessionProvider></SettingsProvider>,
+  ))
   it('viser historiske arbejdsrunder og svar ved et tomt blokindeks', async () => {
     const sparseContent = new Array<ContentBlock>(2)
     sparseContent[1] = { type: 'tool_use', id: 't1', name: 'read_file', input: {} }
@@ -120,7 +128,7 @@ describe('ChatView integration', () => {
       expect(container.querySelector('.chat-flow-work-details .rv-arbejdsrunde')).toBeInTheDocument()
   })
 
-  it('viser komprimering i composeren uden at genindføre liveness-linjen', async () => {
+  it('lader komprimering køre uden at ændre skrivefeltet', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [{ id: 'u1', role: 'user', created_at: '2026-09-23T19:00:00Z', content: [{ type: 'text', text: 'Hej' }] }],
@@ -138,7 +146,9 @@ describe('ChatView integration', () => {
           </PanelProvider></PermissionProvider></StreamProvider>
         </SessionProvider></SettingsProvider>,
       )
-      expect(await screen.findByPlaceholderText(/Komprimerer kontekst/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(screen.queryByPlaceholderText(/Komprimerer kontekst/)).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Bed om hvad som helst')).toBeEnabled()
       expect(container.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getSession).mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [], etag: null })
@@ -146,7 +156,7 @@ describe('ChatView integration', () => {
     }
   })
 
-  it('viser en gemt komprimeringsmarkør og hvor meget kontekst der blev frigjort', async () => {
+  it('udelader den gemte komprimeringsmarkør fra samtalen', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [
@@ -168,7 +178,9 @@ describe('ChatView integration', () => {
           </PanelProvider></PermissionProvider></StreamProvider>
         </SessionProvider></SettingsProvider>,
       )
-      expect(await screen.findByText(/15\.000 konteksttokens frigjort/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(document.querySelector('[data-rail-id="compact-1"]')).toBeNull()
+      expect(screen.queryByText(/Samtalen blev komprimeret|konteksttokens frigjort/)).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getSession).mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [], etag: null })
       vi.mocked(api.getContextUsage).mockResolvedValue({ tokens: 0, compact_at: 130000, effective: 130000, model_window: 0, overhead_tokens: 0, compacting: false, compacted: false })
@@ -449,6 +461,51 @@ describe('ChatView integration', () => {
       await waitFor(() => expect(api.followRun).toHaveBeenCalledOnce())
     } finally {
       vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
+    }
+  })
+
+  it.each(['Desk', 'PWA'])('%s frigiver composeren efter en vækning uden message_stop, men ikke ved pollfejl', async client => {
+    vi.useFakeTimers()
+    const host = window as unknown as { jarvisDesk?: unknown }
+    const original = host.jarvisDesk
+    host.jarvisDesk = client === 'Desk' ? { vaert: { hostname: async () => 'test' } } : undefined
+    vi.mocked(api.listSessions).mockResolvedValue([{ id: 's1', title: 'T', kind: 'chat', updated_at: '2026-12-27T18:00:00Z' }])
+    const active = vi.mocked(api.getActiveRunSessions)
+    const follow = vi.mocked(api.followRun)
+    active.mockResolvedValue([{ session_id: 's1', run_id: 'wake-1', status: 'working' }])
+    follow.mockClear()
+    const view = render(
+      <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
+        <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
+          <ChatView sessionId="s1" />
+        </PanelProvider></PermissionProvider></StreamProvider>
+      </SessionProvider></SettingsProvider>,
+    )
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    try {
+      await advance(100)
+      expect(follow).toHaveBeenCalledOnce()
+      act(() => follow.mock.calls[0]![2]({ type: 'message_start', message: {
+        id: 'wake-1', origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 },
+      } }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Min kladde' } })
+      active.mockRejectedValue(new Error('offline'))
+      await advance(7500)
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+      // Der kommer hverken message_stop eller nye events. Et vellykket poll
+      // Kun s1 er færdig. En anden sessions aktivitet må ikke låse s1.
+      active.mockResolvedValue([{ session_id: 's2', run_id: 'wake-2', status: 'working' }])
+      await advance(1500)
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toHaveValue('Min kladde')
+    } finally {
+      view.unmount()
+      active.mockResolvedValue([])
+      host.jarvisDesk = original
+      vi.mocked(api.listSessions).mockResolvedValue([])
+      vi.useRealTimers()
     }
   })
 

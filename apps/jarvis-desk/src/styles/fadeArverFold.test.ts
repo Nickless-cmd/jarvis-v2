@@ -29,6 +29,17 @@ const chat = udenKommentarer(readFileSync(join(__dirname, 'chat-flow.css'), 'utf
 const code = udenKommentarer(readFileSync(join(__dirname, 'raekkevisning.css'), 'utf8'))
 
 describe('faden arver foldens varighed og kurve', () => {
+  it('venter med ur, diff og fejl til titlen er klar og toner også sent monterede fejl ind', () => {
+    const late = code.slice(code.indexOf('@starting-style'))
+    for (const selector of ['.rv-rundeur', '.rv-diffstat', '.rv-arbejdsmeta']) {
+      const row = '.raekkevisning .rv-arbejdsindhold'
+      expect(code).toContain(row + ' > ' + selector)
+      expect(late).toContain(row + ':has(.rv-titelCrossfadeTekst[data-titel-pacing]) > ' + selector)
+      expect(late.slice(late.indexOf('@media (prefers-reduced-motion: reduce)'))).toContain(row + ' > ' + selector)
+    }
+    expect(late).toMatch(/@starting-style\s*\{[^}]*\[data-startet-live\][^}]*\.rv-arbejdsmeta[^}]*opacity: 0/)
+  })
+
   it('chat mode: variablen er defineret på containeren med foldens værdi', () => {
     const r = regel(chat, '.chat-flow')
     expect(r).toMatch(/--fold-varighed:\s*var\(--dur-fold\)/)

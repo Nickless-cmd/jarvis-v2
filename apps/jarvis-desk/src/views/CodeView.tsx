@@ -1,16 +1,18 @@
+import { useMessageDestination } from '../hooks/useMessageDestination'
+import type { Destination } from '../hooks/useDeskHistory'
+import { usePlanDraft } from '../hooks/usePlanDraft'
+import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
-import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder, Share2 } from 'lucide-react'
-import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
+import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Bot, ListTodo, Monitor, Search, Share2 } from 'lucide-react'
 import { useStreamForSession } from '../hooks/useStreamForSession'
 import { usePermission } from '../hooks/usePermission'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
 import { usePanel } from '../hooks/usePanel'
-import { usePersistedState } from '../hooks/usePersistedState'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
 import { CodeMessageRows, liveCodeRow } from '../components/code/CodeMessageRows'
 import { udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
@@ -29,25 +31,14 @@ import { DESK_CHROME } from '../lib/deskChrome'
 import { ConnectionPill } from '../components/shell/ConnectionPill'
 import { GitChip } from '../components/shell/GitChip'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
-import { DeskDock, type DockToolPanel } from '../components/panel/DeskDock'
-import { TerminalPanel } from '../components/panel/TerminalPanel'
-import { FilesPanel } from '../components/panel/FilesPanel'
+import { CodePanelButtons, buildCodeTools, useCodeDock } from './CodeDock'
+import { DeskDock } from '../components/panel/DeskDock'
 import { CentralBadge } from '../components/shell/CentralBadge'
 import { PeakBadge } from '../components/shell/PeakBadge'
 import { AndenEnhedMaerke } from '../components/shell/AndenEnhedMaerke'
-import { JobsPanel } from '../components/shell/JobsPanel'
-import { SideOpgaveListe } from '../components/shell/SideOpgaveListe'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { ShareDialog } from '../components/shell/ShareDialog'
-import { ChangesPanel } from '../components/shell/ChangesPanel'
-import { JarvisBrowserPanel } from '../components/browser/JarvisBrowserPanel'
-import { DesktopPanel } from '../components/desktop/DesktopPanel'
 import { hasHostCapability } from '../lib/host'
-import { ArtifactsPanel } from '../components/panel/ArtifactsPanel'
-import { PlansPanel } from '../components/panel/PlansPanel'
-import { PrPanel } from '../components/panel/PrPanel'
-import { AgentPanel } from '../components/AgentPanel'
-import { UsagesPanel } from '../components/UsagesPanel'
 import { paaAendringsFokus, visAendring } from '../lib/aendringsFokus'
 import { registrerSkaerm } from '../lib/skaermRegister'
 import { listJobs } from '../lib/jobsApi'
@@ -68,9 +59,11 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
-import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
+import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
+import { useSteerTarget } from '../hooks/useSteerTarget'
+import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
@@ -85,7 +78,8 @@ import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import type { SideOpgaveHandlinger } from '../components/chat/SideOpgaveKort'
 import { startSideOpgave, worktreeTilOpgave } from '../lib/sideOpgaveStart'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
-import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
+import { useConversationEvidence } from '../hooks/useConversationEvidence'
+import { useSourceDestination } from '../contexts/SourceLibrary'
 import { varighedFraTider } from '../lib/turTid'
 import { svarPacingGate } from '../lib/svarPacing'
 
@@ -117,15 +111,19 @@ async function pickFolder(): Promise<string | null> {
  *  efterlod den passive klient død resten af runnet. */
 const MAX_FOLLOW_GENSTART = 5
 
+const mayPollRuns = (fuldFart: boolean) => maaPolle('kode-aktive-runs', 1500, {
+  fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
+})
+
 /** Code mode: Jarvis koder i et valgt workspace — server (repo/dit workspace) eller
  *  en mappe på din egen computer (via operator-bridgen). Stream i midten; foldbare
  *  fil-træ- og preview-paneler i højre. Layout spejler chat (centreret velkomst). */
 export function CodeView({
-  sessionId, userName, role = 'owner', onOpenPrivacy,
-}: { sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
+  destination, sessionId, userName, role = 'owner', onOpenPrivacy,
+}: { destination?: Destination; sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
   const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
-  const { settings } = useSettings()
+  const { settings, auth } = useSettings()
   const sessions = useSessions()
   const panel = usePanel()
   const isOwner = role === 'owner'
@@ -143,11 +141,15 @@ export function CodeView({
   const [kind, setKind] = useState<WsKind>(canUseLocalWorkspace && savedWs.kind === 'workstation' ? 'workstation' : 'container')
   const [root, setRoot] = useState<string>(savedWs.root && serverRoots.includes(savedWs.root as never) ? savedWs.root : serverRoots[0])
   const [wsPath, setWsPath] = useState<string>(savedWs.wsPath || '') // valgt workstation-mappe
-  // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
-  // de var åbne … alle paneler nulstiller ved app genstart»).
-  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false) // selvstændigt fil-panel
-  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false) // selvstændigt terminal-panel
-  const [highlightPath, setHighlightPath] = useState<string>('') // Jarvis-styret highlight
+  const dock = useCodeDock()
+  const {
+    toolsColumn, envColumn, filesOpen, setFilesOpen, terminalOpen, setTerminalOpen,
+    setHighlightPath, setEnvManual, envMounted, envOpen, jobsOpen, setJobsOpen, koerendeJobs,
+    setKoerendeJobs, changesOpen, setChangesOpen, browserOpen, setBrowserOpen, desktopOpen,
+    setDesktopOpen, artifactsOpen, setArtifactsOpen, plansOpen, setPlansOpen, prOpen,
+    setPrOpen, agentsOpen, setAgentsOpen, usagesOpen, setUsagesOpen, sideOpgaveOpen,
+    setSideOpgaveOpen, setSideOpgaveRefresh, setFokusFil, fuldRude, setFuldRude,
+  } = dock
   const [trusted, setTrusted] = useState<boolean | null>(null)
   const [compactAt, setCompactAt] = useState(0)
   const [contextTokens, setContextTokens] = useState(0)
@@ -155,7 +157,6 @@ export function CodeView({
   const [modelWindow, setModelWindow] = useState(0)
   const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
-  const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
   // Ringens tal, meldt op fra Composer. Miljoe-feltet skal vise DET SAMME —
   // ellers staar der to «Kontekst»-procenter der er uenige (Bjoern 8/9-2026).
@@ -163,18 +164,6 @@ export function CodeView({
     tokens: 0, denominator: 0, provider: '', model: '',
   })
   const [gitRefresh, setGitRefresh] = useState(0) // bumpes når et run slutter → GitChip gen-henter
-  // Miljø-felt: toggle som panel-ikonerne. null = auto (vis ved fuld skærm / bredt
-  // vindue, skjul når smalt så det ikke dækker chatten). Bruger kan overstyre.
-  const [envManual, setEnvManual] = usePersistedState<boolean | null>('jarvis-desk:panel:env', null)
-  const [winW, setWinW] = useState<number>(typeof window !== 'undefined' ? window.innerWidth : 1920)
-  useEffect(() => {
-    const onResize = () => setWinW(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const envWide = winW >= 1180 // proxy for "fuld skærm / bredt nok til ikke at overlappe"
-  const envOpen = (envManual ?? envWide)
-
   // Dependency-gate: er git til stede på maskinen? (Electron deps-bro; web → antag ja.)
   const [gitMissing, setGitMissing] = useState(false)
   const [installingTool, setInstallingTool] = useState('')
@@ -205,17 +194,18 @@ export function CodeView({
   // sessionen. Detaljerne genbygges fra transcriptets strukturerede evidence.
   // Cross-device live-state (effekter wires længere nede): bruges allerede her i
   // miljø-felt-beregningen, så deklarationen skal stå før den.
-  const [bgActive, setBgActive] = useState(false)
-  // run-id'et på det baggrunds-run active-runs fandt (null hvis serveren ikke oplyser det)
-  const [bgRunId, setBgRunId] = useState<string | null>(null)
+  const { bgActive, bgRunId, busy, steerRunId: observedRunId } = useBackgroundRun(
+    settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
+  )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const followCtrlRef = useRef<{ abort: () => void } | null>(null)
+  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   // Genstarter af follow-strømmen (16/11-2026, portet fra ChatView): tælleren
   // hæves kun ved et ægte netværksbrud og nulstilles af ÆGTE fremgang, så et
   // langt, sundt run stadig må genoptage mange gange.
   const [followRetry, setFollowRetry] = useState(0)
   const followForsoegRef = useRef(0)
-  const followSidsteRunRef = useRef<string | null>(null)
+  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Hjælper: indlæs gemte session-stats fra localStorage.
   function _loadStats(sid: string | null): { tokens: number; toolCalls: number } {
@@ -335,21 +325,6 @@ export function CodeView({
   // Live (igangværende run) lægges oven i session-totalerne så tallene er "live".
   // Både vores eget lokale run OG et fulgt cross-device run (mobil).
   const bgWorking = bgActive && stream.status !== 'working'
-  const historicalEvidence = useMemo(() => buildEnvironmentEvidence(
-    sessions.messages.filter((message) => message.role === 'assistant').map((message) => message.content),
-  ), [sessions.messages])
-  const localEvidence = useMemo(
-    () => buildEnvironmentEvidence(stream.status === 'working' ? [stream.blocks] : []),
-    [stream.blocks, stream.status],
-  )
-  const followedEvidence = useMemo(
-    () => buildEnvironmentEvidence(bgActive && followState.status === 'working' ? [followState.blocks] : []),
-    [bgActive, followState.blocks, followState.status],
-  )
-  const environmentEvidence = useMemo(
-    () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
-    [historicalEvidence, localEvidence, followedEvidence],
-  )
   // MessageRow er memoiseret, men et nyt config-objekt ved hver elapsed-tick
   // tvang ALLE gemte beskeder i lange code-samtaler til at rendere igen.
   const config = useMemo(
@@ -357,43 +332,12 @@ export function CodeView({
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  // Baggrundsjob: panelet henter selv naar det er aabent. HER hentes kun
-  // TAELLEREN, saa ikonet kan sige om noget koerer uden at man skal aabne det.
-  const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
-  // Taelleren for koerende job. Den stod paa ikonet i header-rækken indtil
-  // 4/12-2026, hvor indgangen flyttede i «⋯»-menuen — tallet følger med og
-  // står nu i menupunktets tekst, så informationen ikke forsvandt med ikonet.
-  const [koerendeJobs, setKoerendeJobs] = useState(0)
-  const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
-  // Jarvis' browser. Den kom med i chat-fladen 21/9 og blev glemt her —
-  // samme hoejre-stak, samme plads i raekken, saa de to flader ikke skilles ad.
-  const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
-  // Jarvis' desktop (5/11-2026). Bygget til chat-fladen og glemt her — samme
-  // fejl som browseren 21/9: samme stak, samme plads i rækken.
-  const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
-  // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
-  // statisk i `IKKE_I_DESK`, men komponenterne fandtes hele tiden.
-  const [artifactsOpen, setArtifactsOpen] = usePersistedState('jarvis-desk:panel:artifacts', false)
-  const [plansOpen, setPlansOpen] = usePersistedState('jarvis-desk:panel:plans', false)
-  const [prOpen, setPrOpen] = usePersistedState('jarvis-desk:panel:pr', false)
-  const [agentsOpen, setAgentsOpen] = usePersistedState('jarvis-desk:panel:agents', false)
-  const [usagesOpen, setUsagesOpen] = usePersistedState('jarvis-desk:panel:usages', false)
-  // Sideopgaver (8/10-2026) — samme rude som i chatten, samme grund: Bjørn
-  // havde intet sted at se dem, og krydset i kortet afskrev dem permanent.
-  const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
   // Share-dialogen er en FORM endnu (4/12-2026) — den viser privat/offentlig,
   // men ingen af dem er koblet op. Åbnes fra «⋯»-menuen.
   const [shareOpen, setShareOpen] = useState(false)
   // Opret-sideopgave-boksen. `null` = lukket; en streng = åben med den tekst
   // der stod efter `/side` (tom streng naar den aabnes fra miljoe-feltet).
   const [nySideOpgave, setNySideOpgave] = useState<string | null>(null)
-  // Bumpes naar en opgave er oprettet, saa panelet henter igen MED DET SAMME i
-  // stedet for at vente paa sin 8-sekunders poll. Feedback paa en handling man
-  // lige har gjort skal ikke komme fra en timer.
-  const [sideOpgaveRefresh, setSideOpgaveRefresh] = useState(0)
-  const [aendredeFiler, setAendredeFiler] = useState(0)
-  const [fokusFil, setFokusFil] = useState('')
-  const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
   const workspaceBodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => paaAendringsFokus((sti) => {
@@ -485,7 +429,7 @@ export function CodeView({
 
   // Backend-autoritativt transcript-fyld + overhead + compacting-status (samme som ChatView).
   useEffect(() => {
-    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
+    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); return }
     let alive = true
     const poll = () => getContextUsage(config, sessionId, gauge.provider, gauge.model)
       .then((r) => {
@@ -493,17 +437,12 @@ export function CodeView({
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
         setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
         setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
-        setCompactions(r.compactions ?? [])
-          // En ny komprimerings-markoer er landet: hent beskederne, saa den
-          // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
-          // Ref'en er pr. session og overlever at effekten genstarter — det
-          // goer den netop naar `compacting` slaar om, dvs. i det oejeblik
-          // markoeren lander.
-          if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
-          if (r.last_compact_at !== undefined) {
-            if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
-            komprRef.current.v = r.last_compact_at
-          }
+        // Bevar synkroniseringen efter komprimering uden en synlig markør.
+        if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
+        if (r.last_compact_at !== undefined) {
+          if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
+          komprRef.current.v = r.last_compact_at
+        }
       })
       .catch(() => { /* behold sidste kendte */ })
     poll()
@@ -518,7 +457,7 @@ export function CodeView({
   // Manuel compaction (Claude-Code /compact). Udløser samme motor NU.
   const triggerManualCompact = async (focus: string) => {
     if (!config || !sessionId) return
-    setCompacting(true)  // optimistisk → liveness-pausen tænder straks
+    setCompacting(true)  // blokér et ekstra manuelt kald
     try { await compactNow(config, sessionId, focus) } catch { /* pollen forliger */ }
   }
 
@@ -530,9 +469,8 @@ export function CodeView({
 
   // Runnet lever paa serveren ogsaa under reconnecting/hung (status = override ?? reducer).
   const runLever = stream.status === 'working' || stream.status === 'reconnecting' || stream.status === 'hung'
-  const steerRunId = stream.activeRunId ?? followState.activeRunId ?? bgRunId
   const koe = useSendeKoe({
-    sessionId: sessionId ?? null, arbejder: runLever, online, send: (t, o) => doSend(t, o),
+    sessionId: sessionId ?? null, arbejder: busy, online, send: (t, o) => doSend(t, o),
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {
@@ -540,7 +478,7 @@ export function CodeView({
       if (!settings || !runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
       await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, text)
     },
-    kanSteer: !!steerRunId,
+    kanSteer: !!steerRunId, steerRunId,
   })
   const handleSend = (text: string, opts: ComposerSendOpts) => {
     const t = text.trim()
@@ -631,51 +569,18 @@ export function CodeView({
     return () => clearInterval(t)
   }, [bgActive])
   useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let cancelled = false
-    let cooldown = 0
-    let bgUntil = 0
-    const tick = () => {
-      // Ingen kigger → sjældnere (ro.ts). Fuld fart mens vi streamer eller
-      // lige har set et baggrunds-run.
-      // Se ChatView: et synligt vindue i ro opdager stadig en vækning hurtigt (12/11-2026).
-      if (!maaPolle('kode-aktive-runs', 1500, {
-        fuldFart: stream.status === 'working' || Date.now() < bgUntil,
-        loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
-      })) return
-      void getActiveRunSessions(cfg)
-        .then((runs) => {
-          if (cancelled) return
-          const currentRun = runs.find((run) => run.session_id === sessionId)
-          const serverHasRun = !!currentRun
-          const active = serverHasRun && stream.status !== 'working'
-            && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
-          setBgRunId(active ? currentRun?.run_id || null : null)
-          if (active) bgUntil = Date.now() + 6000
-          setBgActive(active || Date.now() < bgUntil)
-          if (active) { cooldown = 3; void sessions.refreshMessages() }
-          else if (cooldown > 0) { cooldown -= 1; void sessions.refreshMessages() }
-          else if (stream.status !== 'working') { void sessions.refreshMessages() }
-        })
-        .catch(() => { /* behold sidste — ingen flicker */ })
-    }
-    tick()
-    const id = setInterval(tick, 1500)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [settings, sessionId, stream.status, stream.activeRunId])
-  useEffect(() => {
     if (!bgActive || !sessionId || !settings) return
     if (followCtrlRef.current) return // følger allerede
     // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
     // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followSidsteRunRef.current !== bgRunId) {
-      followSidsteRunRef.current = bgRunId
+    if (followScopeRef.current !== beginFollow) {
+      followScopeRef.current = beginFollow
       followForsoegRef.current = 0
     }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let alive = true
     let stopped = false
+    const observeSteer = beginFollow()
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     // Abonnementet er bundet til bgRunId: et andet id end det followState
     // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
@@ -686,10 +591,11 @@ export function CodeView({
       cfg, sessionId,
       (ev) => {
         if (!alive) return
+        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
         if (ev.type === 'message_stop') stopped = true
         // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
         // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping') followForsoegRef.current = 0
+        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
         // Akkumulér tool_use på EVENT-niveau (uafhængigt af blocks-reset pr. tur)
         // så miljø-feltet fanger ALLE tool-kald i et agentisk mobil-run.
         if (ev && ev.type === 'content_block_start') {
@@ -702,6 +608,7 @@ export function CodeView({
       },
       (reason) => {
         if (!alive) return
+        observeSteer(null)
         followCtrlRef.current = null
         setTimeout(() => { void sessions.refresh() }, 600)
         setTimeout(() => { void sessions.refresh() }, 2000)
@@ -709,7 +616,7 @@ export function CodeView({
         // message_stop afventer næste run-id; et netværksbrud prøver igen —
         // men kun indtil loftet, ellers blev hver fejl til en ny `followRun`
         // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped && bgRunId) {
+        if (reason === 'error' && !stopped) {
           if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) return
           followForsoegRef.current += 1
           retryTimer = setTimeout(() => setFollowRetry((n) => n + 1), 1000)
@@ -723,7 +630,7 @@ export function CodeView({
       followCtrlRef.current?.abort()
       followCtrlRef.current = null
     }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings])
+  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
 
   // Retain the live row while its unchanged pacer catches up after stream stop.
   const [pacedRunId, setPacedRunId] = useState<string | null>(null)
@@ -742,8 +649,9 @@ export function CodeView({
   })
   const afslutterSvarPacing = pacing.afslutterSvarPacing
   const scroll = useChatScroll(transcriptRef, {
+    session: sessionId ?? null,
     arbejder: stream.status === 'working',
-    aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
+    aktiv: busy,
     pacer: afslutterSvarPacing,
     glid: true,
   })
@@ -816,7 +724,7 @@ export function CodeView({
     if (p) { setKind('workstation'); setWsPath(p) }
   }
 
-  const doSend = async (text: string, opts: ComposerSendOpts) => {
+  const doSend = async (text: string, opts: ComposerSendOpts, localSend = true) => {
     tilbage.glem() // fortryd lukker ved næste besked (Claude Desktop §8)
     if (!ready) return
     let sid = sessionId ?? sessions.activeId
@@ -825,8 +733,10 @@ export function CodeView({
     const imageBlocks = opts.attachments
       .filter((a) => a.isImage && a.src)
       .map((a) => ({ type: 'image' as const, src: a.src as string, alt: a.name }))
+    const id = `u-${Date.now()}`
+    if (localSend) scroll.sent(sid, id)
     sessions.appendOptimistic({
-      id: `u-${Date.now()}`,
+      id,
       role: 'user',
       content: [
         ...(text.trim() ? [{ type: 'text' as const, text }] : []),
@@ -875,7 +785,7 @@ export function CodeView({
       model: sendModel,
       providerChoice: sendProvider,
       thinkingMode: readThinkingMode(),
-    })
+    }, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.autoContinue, ready, stream.status])
 
@@ -892,29 +802,6 @@ export function CodeView({
     })
   }
 
-  // Et levende pause_and_ask-run kan ikke afslutte før svaret kommer. Send
-  // derfor direkte ind i run'et; den almindelige sendekø ville først blive
-  // tømt efter afslutningen og dermed låse begge sider fast.
-  const pauseSvarRef = useRef<(svar: string) => void>(() => {})
-  pauseSvarRef.current = (svar) => {
-    const runId = stream.activeRunId
-    if (runId) {
-      if (!config) return
-      void steerRun(config, runId, svar)
-      return
-    }
-    resend(svar)
-  }
-  useEffect(() => onPauseSvar((svar) => pauseSvarRef.current(svar)), [])
-  // Krydset på pause_and_ask — se ChatView. Et levende run skal have besked,
-  // ellers venter det for evigt og composeren låser; uden aktivt run sendes intet.
-  const pauseLukRef = useRef<() => void>(() => {})
-  pauseLukRef.current = () => {
-    const runId = stream.activeRunId
-    if (!runId || !config) return
-    void steerRun(config, runId, 'Lukket uden svar — fortsæt som du vurderer bedst.')
-  }
-  useEffect(() => onPauseLuk(() => pauseLukRef.current()), [])
 
   const trustBanner = trusted === false ? (
     <div className="trust-banner">
@@ -1009,28 +896,26 @@ export function CodeView({
     </>
   )
 
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'code')
+  const planDraft = usePlanDraft(preferenceScope, sessionId, JSON.stringify([kind, effRoot]))
   const composer = (
     <Composer
+      planDraft={planDraft}
       // 4/12-2026 (Bjørn): «sluk lige for contekts ringen i composer. den er
       // daekket af den i environtment panelet». Ringen findes allerede i
       // miljø-feltet, saa den samme maaling stod to steder i samme flade.
       visKontekstRing={false}
-      streaming={runLever || bgActive || followState.status === 'working'}
+      streaming={busy}
       onSend={handleSend}
       onVoice={voice.enter}
       voiceSupported={voice.supported}
       onStop={() => {
-        // Mit eget svar har en lokal stream der kan afbrydes. Alt andet kører på
-        // serveren: ram det præcist med run-id hvis vi kender det, ellers
-        // (fallback) bed serveren stoppe sessionens aktive run.
-        if (stream.status !== 'working') {
-          // reconnecting/hung: den lokale SSE er død, men serverens run lever.
-          if (runLever && stream.activeRunId && config) void cancelRun(config, stream.activeRunId)
-          const runId = followState.activeRunId ?? bgRunId
-          if (runId && config) { void cancelRun(config, runId); return }
-          if (sessionId && config) { void cancelActiveRun(config, sessionId); return }
-        }
-        void stream.abort()
+        // StreamContext annullerer selv sit run, også under genopkobling.
+        // En passiv visning må kun standse det run, den faktisk følger.
+        if (runLever) { void stream.abort(); return }
+        if (!bgActive || !config || !sessionId) return
+        if (bgRunId) void cancelRun(config, bgRunId)
+        else void cancelActiveRun(config, sessionId)
       }}
       model="deepseek-flash"
       config={config}
@@ -1071,14 +956,14 @@ export function CodeView({
   // CodeMessageRows preserves the same row when the server message takes over.
   const visLevendeTur = pacing.visLevendeTur
 
-  const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
+  const visibleMessages = useMemo(() => synligeRaekker(sessions.messages), [sessions.messages])
   // Pending approvals live above the composer; merge their history into the owning turn.
-  const flettede = fletGodkendelser(sessions.messages)
+  const flettede = useMemo(() => fletGodkendelser(sessions.messages), [sessions.messages])
   /* 6/12-2026 — `approval_request` er FJERNET, samme grund som i `ChatView`:
    * mens turen kører findes der ingen assistent-række at flette godkendelsen
    * ind i, så den stod uden for hovedets fold og hoppede ind i den da turen
    * blev skrevet. Se kommentaren i `ChatView` for den målte rækkefølge. */
-  const transcriptMessages = synligeRaekker(flettede)
+  const transcriptMessages = useMemo(() => synligeRaekker(flettede), [flettede])
   // Suppress the saved copy while the local or cross-device live row owns the run.
   // A background subscription is not itself a visible row. In particular,
   // its six-second liveness grace period can outlast the local stream while
@@ -1101,6 +986,7 @@ export function CodeView({
 
   // Kun de seneste beskeder monteres; ældre hentes ind ved rulning (se `lib/vindueretHistorik.ts`).
   const vindue = useVindueretHistorik(renderedTranscriptMessages, sessionId ?? null, transcriptRef)
+  useMessageDestination(destination, sessionId, sessions.loading, transcriptRef, vindue.sikrId, melder, vindue.synlige)
 
   const varighedForBesked = useMemo(() => {
     const ud = new Map<string, number>()
@@ -1113,7 +999,6 @@ export function CodeView({
     }
     return ud
   }, [transcriptMessages])
-  const compactionById = new Map(compactions.map((c) => [c.marker_id, c]))
   // Keep the existing new-message marker and saved-rail pin anchors.
   const nyeFra = useNyeBeskeder(sessionId ?? null, visibleMessages.map((m) => m.id), scroll.atBottom)
   const fastgjorte = useFastgjorte(sessionId)
@@ -1137,7 +1022,7 @@ export function CodeView({
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
+    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
   )
 
   // Nye beskeder: HVAD der skete meldes her — om der må flyttes på rullen afgør
@@ -1151,7 +1036,7 @@ export function CodeView({
 
   const isEmpty =
     !sessionId ||
-    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !bgActive)
+    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !koe.items.length && !koe.delivery.receipts.length && !bgActive)
 
   // Remote control (5/12-2026): Desk ser alle sessioner, andre klienter kun de
   // delte — og standard er slukket. Er listen tom for en ikke-Desk klient i
@@ -1171,6 +1056,17 @@ export function CodeView({
   // samtale klienten ikke længere har adgang til. Kun uden for Desk: dér er et
   // 404 en slettet samtale, ikke en deling der blev trukket tilbage.
   const ikkeDeltSession = !erDesk() && sessions.ikkeDelt
+  const file = destination?.surface === 'code' && destination.session === sessionId ? destination.file : undefined
+  const wrongWorkspace = file && (file.kind !== kind || file.root !== effRoot)
+  const fileWarning = wrongWorkspace && (
+    <div role="alert" className="artefakter-fejl">Arbejdsområdet er skiftet. Vælg den oprindelige mappe for at åbne {file.rel}.</div>
+  )
+  useLayoutEffect(() => {
+    if (!file || wrongWorkspace || !config || ingenSynligSession || ikkeDeltSession) return
+    setFuldRude('')
+    setFilesOpen(true)
+    setHighlightPath('')
+  }, [file, wrongWorkspace, config, ingenSynligSession, ikkeDeltSession, setFuldRude, setFilesOpen, setHighlightPath])
 
   // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
   // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien
@@ -1185,52 +1081,7 @@ export function CodeView({
       {DESK_CHROME.headerHealth && <SystemHealth errors={stream.canonicalErrors} />}
       <AndenEnhedMaerke aktiv={bgActive && stream.status !== 'working'} />
       <StickyPrompt containerRef={transcriptRef} beskeder={visibleMessages} />
-      <button
-        type="button"
-        className={`panel-toggle ${envOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul miljø-felt" title="Miljø"
-        onClick={() => setEnvManual(!(envManual ?? envWide))}
-      >
-        <LayoutList size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${terminalOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul terminal" title="Terminal"
-        onClick={() => setTerminalOpen((o) => !o)}
-      >
-        <Terminal size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${changesOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul ændringer" title="Ændringer"
-        onClick={() => setChangesOpen((o) => !o)}
-      >
-        <Diff size={15} />
-        {aendredeFiler > 0 && <span className="panel-toggle-taeller">{aendredeFiler}</span>}
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${browserOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul Jarvis' browser" title="Jarvis' browser"
-        onClick={() => setBrowserOpen((o) => !o)}
-      >
-        <Globe size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${filesOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul filer" title="Filer"
-        onClick={() => setFilesOpen((o) => !o)}
-      >
-        <Folder size={15} />
-      </button>
-      {/* 4/12-2026 (Bjørn): «ikonerne før menu'en er mange ... den burde komme
-          og hedde i denne rækkefølge: Environment panel -> Terminal -> Changes
-          -> Browser -> Files — resten ind i menuen». Baggrundsjob, Tasks og
-          Desktop stod her og gjorde rækken bred; de bor nu i «⋯»-menuen
-          sammen med de øvrige flader, så rækken er de fem man bruger konstant. */}
+      <CodePanelButtons dock={dock} />
       <HeaderMere
         valg={[
           { id: 'sideopgaver', navn: 'Tasks', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
@@ -1281,8 +1132,20 @@ export function CodeView({
   const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
-  const envNode = config && miljoeVises ? (
+  const environmentEvidence = useConversationEvidence(
+    transcriptMessages, renderedTranscriptMessages, settings?.apiBaseUrl ?? '',
+    !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
+    stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
+  )
+  const sourceRequest = useSourceDestination(sessionId, environmentEvidence, () => {
+    setFuldRude('')
+    envColumn.show()
+    setEnvManual(true)
+  })
+  const envNode = config && envMounted && !ingenSynligSession && !ikkeDeltSession ? (
     <EnvironmentPanel
+      key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
+      contextAvailable={!!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt}
       config={config}
       kind={kind}
       root={effRoot}
@@ -1299,15 +1162,18 @@ export function CodeView({
       onManualCompact={() => void triggerManualCompact('')}
       sessionId={sessionId}
       hasHistory={visibleMessages.length > 0}
+      planSource={planDraft.key && sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt ? {
+        session: sessionId, messages: sessions.messages, draft: planDraft,
+        live: stream.status === 'working' && stream.activeRunId
+          ? { id: stream.activeRunId, blocks: stream.blocks }
+          : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
+      } : undefined}
       evidence={environmentEvidence}
+      sourceRequest={sourceRequest}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}
-      onOpenSource={(source) => {
-        const tool = source.toolUseId
-          ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
-          : undefined
-        panel.openTarget({ type: 'source', source, tool })
-      }}
+      onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
+      onOpenRecord={panel.openTarget}
       gitMissing={gitMissing}
       installingTool={installingTool}
       onInstallTool={onInstallTool}
@@ -1319,162 +1185,14 @@ export function CodeView({
     />
   ) : null
 
-  const toolPanels: DockToolPanel[] = []
-  if (config && terminalOpen && ready) {
-    toolPanels.push({
-      id: 'terminal',
-      node: (
-        <TerminalPanel
-          config={config}
-          kind={kind}
-          root={effRoot}
-          fuld={fuldRude === 'terminal'}
-          onFuld={(f) => setFuldRude(f ? 'terminal' : '')}
-          onClose={() => { setTerminalOpen(false); setFuldRude((v) => v === 'terminal' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && filesOpen && ready) {
-    toolPanels.push({
-      id: 'files',
-      node: (
-        <FilesPanel
-          config={config}
-          kind={kind}
-          root={effRoot}
-          highlightPath={highlightPath || undefined}
-          fuld={fuldRude === 'files'}
-          onFuld={(f) => setFuldRude(f ? 'files' : '')}
-          onOpenTerminal={() => setTerminalOpen(true)}
-          onClose={() => { setFilesOpen(false); setFuldRude((v) => v === 'files' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && changesOpen) {
-    toolPanels.push({
-      id: 'changes',
-      node: (
-        <ChangesPanel
-          config={config}
-          onCount={setAendredeFiler}
-          fokusFil={fokusFil}
-          fuld={fuldRude === 'changes'}
-          onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-          {...(kind === 'workstation' && wsPath ? { kilde: 'maskine' as const, rod: wsPath } : {})}
-          onOpenFile={(path) => {
-            setFilesOpen(true)
-            setHighlightPath(' ')
-            requestAnimationFrame(() => setHighlightPath(path))
-          }}
-          onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && browserOpen) {
-    toolPanels.push({
-      id: 'browser',
-      node: (
-        <JarvisBrowserPanel
-          config={config}
-          aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
-          fuld={fuldRude === 'browser'}
-          onFuld={(f) => setFuldRude(f ? 'browser' : '')}
-          onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && jobsOpen) {
-    toolPanels.push({
-      id: 'jobs',
-      node: (
-        <JobsPanel
-          config={config}
-          isOwner={isOwner}
-          onCount={setKoerendeJobs}
-          onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-          fuld={fuldRude === 'jobs'}
-          onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-          onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-          sessionId={sessionId}
-        />
-      ),
-    })
-  }
-  if (config && desktopOpen) {
-    toolPanels.push({
-      id: 'desktop',
-      node: (
-        <DesktopPanel
-          config={config}
-          aaben={desktopOpen && (!fuldRude || fuldRude === 'desktop')}
-          fuld={fuldRude === 'desktop'}
-          onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
-          onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && sideOpgaveOpen) {
-    toolPanels.push({
-      id: 'sideopgaver',
-      node: (
-        <SideOpgaveListe
-          config={config}
-          refreshKey={sideOpgaveRefresh}
-          fuld={fuldRude === 'sideopgaver'}
-          onFuld={(f) => setFuldRude(f ? 'sideopgaver' : '')}
-          onClose={() => { setSideOpgaveOpen(false); setFuldRude((v) => v === 'sideopgaver' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (artifactsOpen) {
-    toolPanels.push({
-      id: 'artifacts',
-      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
-    })
-  }
-  if (config && plansOpen) {
-    toolPanels.push({
-      id: 'plans',
-      node: <PlansPanel config={config} onClose={() => setPlansOpen(false)} />,
-    })
-  }
-  if (config && prOpen) {
-    toolPanels.push({
-      id: 'pr',
-      node: <PrPanel config={config} onClose={() => setPrOpen(false)} />,
-    })
-  }
-  if (config && agentsOpen) {
-    toolPanels.push({
-      id: 'agents',
-      node: <AgentPanel config={config} canMessage={isOwner} onClose={() => setAgentsOpen(false)} />,
-    })
-  }
-  if (usagesOpen) {
-    toolPanels.push({
-      id: 'usages',
-      node: (
-        <UsagesPanel
-          tools={environmentEvidence.tools}
-          onOpenFile={(path) => {
-            setFilesOpen(true)
-            setHighlightPath(' ')
-            requestAnimationFrame(() => setHighlightPath(path))
-          }}
-          onClose={() => setUsagesOpen(false)}
-        />
-      ),
-    })
-  }
-
-  const skinne = config && stackAaben ? (
+  const toolPanels = buildCodeTools(dock, {
+    file: wrongWorkspace ? undefined : file,
+    config, kind, effRoot, ready, wsPath, isOwner, sessionId,
+    tools: environmentEvidence.tools, panel,
+  })
+  const skinne = config && !ingenSynligSession && !ikkeDeltSession && (envNode || toolPanels.length) ? (
     <DeskDock
+      toolsColumn={toolsColumn} envColumn={envColumn}
       envPanel={envNode}
       toolPanels={toolPanels}
       fuldRude={fuldRude}
@@ -1510,6 +1228,7 @@ export function CodeView({
     return (
       <div className={`codeview empty${stackAaben ? ' har-skinne' : ''}`}>
         {header}
+        {fileWarning}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
             {trustBanner}
@@ -1560,6 +1279,7 @@ export function CodeView({
     <div className={`codeview${stackAaben ? ' har-skinne' : ''}`}>
       <div className="codeview-main">
         {headerActive}
+        {fileWarning}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
         {trustBanner}
@@ -1567,13 +1287,14 @@ export function CodeView({
         <WidgetPrompt.Provider value={widgetPrompt}>
         <FladeStemmerContext.Provider value={fladeStemmerKanal}>
         <MessageRail
+          key={sessionId} onTogglePin={sessionId ? fastgjorte.skift : undefined}
           containerRef={transcriptRef}
           anchors={railAnchors}
           sikrRendering={vindue.sikrId}
         />
         <div className={`transcript${scroll.atBottom ? ' is-at-bottom' : ''}`} ref={scroll.containerRef} onScroll={scroll.onScroll}>
           <VisAeldre skjulte={vindue.skjulte} onVis={vindue.visFlere} containerRef={transcriptRef} />
-          <CodeMessageRows messages={vindue.synlige} compactions={compactionById} nyeFra={nyeFra}
+          <CodeMessageRows messages={vindue.synlige} nyeFra={nyeFra}
             savedProps={(m) => ({
               presentation: 'code', role: m.role === 'user' ? 'user' : 'assistant',
               blocks: m.content, density: 'compact', streaming: false,
@@ -1613,7 +1334,7 @@ export function CodeView({
               <GodkendelsesKort sessionId={sessionId ?? null} />
             )}
             {/* pause_and_ask hører HER, ikke i tråden (9/11-2026) — se ChatView. */}
-            <PauseAskKort />
+            <PauseAskKort sessionId={sessionId} follow={followAskId ? { state: followState, id: followAskId } : undefined} />
             <InterruptedBanner
               status={stream.status}
               onResume={() => stream.continueFromPartial()}
@@ -1669,7 +1390,7 @@ export function CodeView({
           <JumpToLatest synlig={!scroll.atBottom} live={stream.status === 'working' || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
           <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
           <KoeChip
-            items={koe.items} busy={runLever} kanSteer={!!steerRunId} error={koe.error} online={online}
+            items={koe.items} delivery={koe.delivery} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
             onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
           />
           {composer}

@@ -7,11 +7,13 @@ import '../../styles/pause-ask.css'
  *  `onLuk` er krydset: brugeren vil ikke svare på spørgsmålet. Uden en vej ud
  *  ville et levende run vente for evigt på et svar, og composeren ville låse —
  *  dens kø tømmes først når run'et slutter (15/11-2026, Bjørn). */
-export function PauseAndAskCard({ ask, onLuk }: { ask: PauseAsk; onLuk?: () => void }) {
+export function PauseAndAskCard({ ask, onLuk, onAnswer, pending = false, offline = false, error }: {
+  ask: PauseAsk; onLuk?: () => void; onAnswer?: (answer: string) => void; pending?: boolean; offline?: boolean; error?: string
+}) {
   const [selected, setSelected] = useState<string[]>([])
   const [ownAnswer, setOwnAnswer] = useState('')
   const [submittedAnswer, setSubmittedAnswer] = useState('')
-  const submitted = submittedAnswer.length > 0
+  const submitted = pending || submittedAnswer.length > 0
   const ownId = useId()
   const identity = JSON.stringify([ask.question, ask.options, ask.allowMultiple])
 
@@ -35,6 +37,7 @@ export function PauseAndAskCard({ ask, onLuk }: { ask: PauseAsk; onLuk?: () => v
       ? selected.length ? `Jeg vælger:\n${ask.options.filter((o) => selected.includes(o)).map((o) => `- ${o}`).join('\n')}` : ''
       : selected[0] || '')
     if (!answer) return
+    if (onAnswer) return onAnswer(answer)
     setSubmittedAnswer(answer)
     emitPauseSvar(answer)
   }
@@ -45,7 +48,7 @@ export function PauseAndAskCard({ ask, onLuk }: { ask: PauseAsk; onLuk?: () => v
         <span className="pauseask-pulse" aria-hidden="true" />
         <span>Jarvis venter på dig</span>
         {onLuk && (
-          <button type="button" className="pauseask-luk" aria-label="luk" title="Luk uden at svare" onClick={onLuk}>×</button>
+          <button type="button" className="pauseask-luk" aria-label="luk" title="Luk uden at svare" disabled={pending || offline} onClick={onLuk}>×</button>
         )}
       </div>
       <p className="pauseask-q">{ask.question}</p>
@@ -64,11 +67,12 @@ export function PauseAndAskCard({ ask, onLuk }: { ask: PauseAsk; onLuk?: () => v
       <label className="pauseask-own-label" htmlFor={ownId}>Skriv dit eget svar</label>
       <input id={ownId} className="pauseask-own" value={ownAnswer} onChange={(event) => setOwnAnswer(event.target.value)} disabled={submitted} placeholder="Dit svar…" />
       <div className="pauseask-actions">
-        <button type="button" className="pauseask-send" onClick={send} disabled={submitted || (!ownAnswer.trim() && selected.length === 0)}>
-          {submitted ? 'Svar sendt' : 'Send svar'}
+        {error && <span role="alert">{error}</span>}
+        <button type="button" className="pauseask-send" onClick={send} disabled={submitted || offline || (!ownAnswer.trim() && selected.length === 0)}>
+          {pending ? 'Sender …' : offline ? 'Afventer forbindelse …' : submitted ? 'Svar sendt' : 'Send svar'}
         </button>
       </div>
-      {submitted && <p className="pauseask-sent" role="status">Dit svar: {submittedAnswer}</p>}
+      {submittedAnswer && <p className="pauseask-sent" role="status">Dit svar: {submittedAnswer}</p>}
     </section>
   )
 }

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CodeView } from './CodeView'
+import { wakeupSteer } from '../test-support/wakeupSteer'
 import { skaermFor } from '../lib/skaermRegister'
 import { StreamProvider } from '../contexts/StreamContext'
 import { SettingsProvider } from '../contexts/SettingsContext'
@@ -46,6 +47,7 @@ vi.mock('../lib/api', () => ({
   getVisibleProviders: vi.fn().mockResolvedValue([]),
   getTree: vi.fn().mockResolvedValue([{ name: 'x.py', kind: 'file' }]),
   getFile: vi.fn().mockResolvedValue({ path: 'core/x.py', content: 'print(1)', language: 'python' }),
+  getActiveFile: vi.fn().mockResolvedValue({ path: '', op: '', ts: null }),
   getWorkspaceTrust: vi.fn().mockResolvedValue(true),
   setWorkspaceTrust: vi.fn().mockResolvedValue(true),
   getContextInfo: vi.fn().mockResolvedValue({ compact_at: 200000, run_compact_at: 240000 }),
@@ -93,6 +95,7 @@ const maal = (t: HTMLElement, scrollHeight: number, clientHeight: number, scroll
 }
 
 describe('CodeView', () => {
+  wakeupSteer(() => wrap(<CodeView sessionId="s1" userName="B" role="owner" />))
   beforeEach(() => {
     localStorage.clear()
     // Denne fil tester DESK-fladen. Uden broen regner `erDesk()` klienten for
@@ -108,6 +111,25 @@ describe('CodeView', () => {
     vi.mocked(api.getSession).mockResolvedValue({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
     })
+  })
+
+  const file = { root: 'repo', kind: 'container' as const, path: '/repo/core/x.py', rel: 'core/x.py', origin: 's1' }
+  it('åbner artefaktet fra en foldet kolonne, fokuserer filen og kan prøve igen', async () => {
+    localStorage.setItem('jarvis-desk:folded:tools', 'true')
+    vi.mocked(api.getFile).mockRejectedValueOnce(new Error('404'))
+    const { container } = wrap(<CodeView sessionId="s1" destination={{ surface: 'code', session: 's1', file }} />)
+    await screen.findByText(/Filen kan være flyttet/)
+    expect(container.querySelector('.files-preview')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(container.querySelector('.files-preview-body')).toHaveTextContent('print(1)'))
+    expect(api.getFile).toHaveBeenLastCalledWith(expect.anything(), 'repo', 'core/x.py', 'container')
+  })
+
+  it('åbner aldrig en fil med samme navn fra en anden rod', async () => {
+    vi.mocked(api.getFile).mockClear()
+    wrap(<CodeView sessionId="s1" destination={{ surface: 'code', session: 's1', file: { ...file, root: 'workspace' } }} />)
+    expect(await screen.findByText(/Arbejdsområdet er skiftet/)).toBeVisible()
+    expect(api.getFile).not.toHaveBeenCalled()
   })
 
   it('en browser uden delte kode-sessioner ser hverken navn eller ikoner', async () => {
@@ -167,7 +189,7 @@ describe('CodeView', () => {
     }
   })
 
-  it('viser baggrundskomprimering og den gemte tokenbesparelse', async () => {
+  it('skjuler både aktiv komprimering og gemte markører', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [
@@ -183,9 +205,12 @@ describe('CodeView', () => {
     })
     try {
       wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
-      expect(await screen.findByPlaceholderText(/Komprimerer kontekst/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(screen.queryByPlaceholderText(/Komprimerer kontekst/)).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Bed om hvad som helst')).toBeEnabled()
       expect(document.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
-      expect(await screen.findByText(/15\.000 konteksttokens frigjort/)).toBeInTheDocument()
+      expect(document.querySelector('[data-rail-id="compact-1"]')).toBeNull()
+      expect(screen.queryByText(/Samtalen blev komprimeret|konteksttokens frigjort/)).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getContextUsage).mockResolvedValue({ tokens: 0, compact_at: 130000, effective: 130000, model_window: 0, overhead_tokens: 0, compacting: false, compacted: false })
     }
@@ -553,6 +578,41 @@ describe('CodeView — cross-device: to runs på samme session', () => {
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '', phase: 'final_answer' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tekst } },
   ]
+
+  it.each(['Desk', 'PWA'])('%s frigiver kun den vækkede session efter mistet stop og genetableret forbindelse', async client => {
+    vi.useFakeTimers()
+    const host = window as unknown as { jarvisDesk?: unknown }
+    const original = host.jarvisDesk
+    host.jarvisDesk = client === 'Desk' ? { vaert: { hostname: async () => 'test' } } : undefined
+    vi.mocked(api.listSessions).mockResolvedValue([{ id: 's1', title: 'T', kind: 'code', updated_at: '2026-12-27T18:00:00Z' }])
+    const active = vi.mocked(api.getActiveRunSessions)
+    const other = { session_id: 's2', run_id: 'wake-2', status: 'working' }
+    active.mockResolvedValue([{ session_id: 's1', run_id: 'wake-1', status: 'working' }, other])
+    const view = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    try {
+      await advance(100)
+      expect(kaldet(0).runId).toBe('wake-1')
+      act(() => kaldet(0).onEvent({ type: 'message_start', message: {
+        id: 'wake-1', origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 },
+      } }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Min kladde' } })
+      active.mockRejectedValue(new Error('offline'))
+      await advance(7500)
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+      active.mockResolvedValue([other])
+      await advance(1500)
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toHaveValue('Min kladde')
+    } finally {
+      view.unmount()
+      active.mockResolvedValue([])
+      host.jarvisDesk = original
+      vi.mocked(api.listSessions).mockResolvedValue([])
+      vi.useRealTimers()
+    }
+  })
 
   it('binder abonnementet til run-id og genstarter det når et NYT run tager over', async () => {
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])

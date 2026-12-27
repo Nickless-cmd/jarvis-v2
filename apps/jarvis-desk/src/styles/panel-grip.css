@@ -1,0 +1,32 @@
+/* Hele målzonen ligger inde i panelet, også når det klipper overflow. */
+.sidebar .sidebar-greb,
+.desk-dock .desk-col-handle {
+  width: 10px;
+  touch-action: none;
+}
+.sidebar .sidebar-greb { right: 0; }
+.sidebar .sidebar-greb:is(:hover, .er-aktiv, :focus-visible)::after,
+.desk-dock .desk-col-handle:is(:hover, .er-aktiv, :focus-visible)::after {
+  width: 1px;
+  left: 0;
+  background: linear-gradient(transparent 6%, var(--accent) 18%, var(--accent) 82%, transparent 94%);
+}
+.sidebar .sidebar-greb:is(:hover, .er-aktiv, :focus-visible)::after {
+  left: auto;
+  right: 0;
+}
+.panel-close-hint {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  padding: 5px 9px;
+  white-space: nowrap;
+  color: Canvas;
+  background: CanvasText;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.sidebar-greb .panel-close-hint { left: auto; right: 12px; }
+.window.desk-sidebar-foldet .sidebar-greb { display: none; }

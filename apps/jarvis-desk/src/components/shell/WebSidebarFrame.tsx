@@ -40,6 +40,9 @@ export function WebSidebarFrame({
   const [egenFoldet, setEgenFoldet] = useState(true)
   const erFoldet = onFold ? foldet : egenFoldet
   const open = !erFoldet
+  // Bevar bl.a. rulleposition efter første åbning i den styrede ramme.
+  const [visited, setVisited] = useState(false)
+  useEffect(() => { if (web && onFold && open) setVisited(true) }, [web, onFold, open])
   const fold = () => {
     if (onFold) onFold()
     else setEgenFoldet((f) => !f)
@@ -101,7 +104,7 @@ export function WebSidebarFrame({
         {/* 4/12-2026 (Bjoern): «der er stadig 2 fold ikoner ... der skal kun
             vaere et». Naar panelet er AABENT og `Sidebar` selv har en fold-knap
             (`onFold` sat), er den inde i panelet den ene — den ydre ville vaere
-            nr. to paa samme skaerm. Er panelet LUKKET, findes `Sidebar` ikke i
+            nr. to paa samme skaerm. Er panelet LUKKET, vises `Sidebar` ikke i
             DOM'en, saa den ydre knap SKAL blive: den er den eneste vej tilbage. */}
         {visYdreKnap && (
           <button
@@ -115,7 +118,9 @@ export function WebSidebarFrame({
             {open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
           </button>
         )}
-        {open && <div className="web-sidebar-content">{sidebar}</div>}
+        {(open || visited) && (
+          <div className="web-sidebar-content" style={open ? undefined : { display: 'none' }}>{sidebar}</div>
+        )}
       </div>
       {children}
     </div>

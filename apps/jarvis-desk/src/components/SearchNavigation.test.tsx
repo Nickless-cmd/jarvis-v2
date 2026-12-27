@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useRef, useState } from 'react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { SessionSearch } from './SessionSearch'
+import type { Surface } from './shell/Sidebar'
+import { useDeskHistory } from '../hooks/useDeskHistory'
+import { useMessageDestination } from '../hooks/useMessageDestination'
+import { useVindueretHistorik } from '../lib/vindueretHistorik'
+
+const api = vi.hoisted(() => ({ sessions: vi.fn(), tasks: vi.fn(), files: vi.fn() }))
+vi.mock('../lib/sessionSearchApi', () => ({ searchSessions: api.sessions }))
+vi.mock('../lib/sideTasksApi', () => ({ getAlleSideTasks: api.tasks }))
+vi.mock('../lib/artefakter', () => ({ hentArtefakter: api.files, laesKodeMappe: () => ({ root: 'repo' }) }))
+const cfg = { apiBaseUrl: 'http://example.test', authToken: null }
+const messages = Array.from({ length: 60 }, (_, i) => ({ id: 'm' + i }))
+const intent = vi.fn()
+
+function Fixture({ owner = 'a' }: { owner?: string }) {
+  const [surface, navigate] = useState<Surface>('chat')
+  const [session, select] = useState('first')
+  const [open, show] = useState(false)
+  const history = useDeskHistory(cfg, owner, surface, session, select, navigate)
+  const ref = useRef<HTMLDivElement>(null)
+  const windowed = useVindueretHistorik(messages, session, ref, { basis: 4 })
+  useMessageDestination(history.entry, session, false, ref, windowed.sikrId, intent, windowed.synlige)
+  return <>
+    <output>{surface}/{session}/{history.entry?.artifact?.path}</output>
+    <div ref={ref}>{windowed.synlige.map(m => <div data-rail-id={m.id} key={m.id}>{m.id}</div>)}</div>
+    <button disabled={!history.back} onClick={history.back}>Tilbage</button>
+    <button disabled={!history.forward} onClick={history.forward}>Frem</button>
+    <button onClick={() => show(true)}>Søg</button>
+    <SessionSearch open={open} config={cfg} onSelect={select} onHit={history.openHit}
+      onClose={() => show(false)} indexes={{
+        artifact: target => { history.openArtifact(target); show(false) },
+        session: select, gallery: () => navigate('gallery'), sessionIds: new Set(['first']),
+      }} />
+  </>
+}
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('Søg og navigation', () => {
+  it('genskaber filen i Code uden at gøre en Chat-samtale til en Code-samtale', () => {
+    const file = { root: 'repo', kind: 'container' as const, path: '/repo/b/a.ts', rel: 'b/a.ts', origin: 'first' }
+    const { result } = renderHook(() => {
+      const [surface, navigate] = useState<Surface>('chat')
+      const [id, select] = useState<string | null>('first')
+      return useDeskHistory(cfg, 'owner', surface, id, select, navigate, () => select(null))
+    })
+    act(() => result.current.openCodeFile(file, null))
+    expect(result.current.entry).toEqual({ surface: 'code', session: null, file })
+    act(() => result.current.back?.())
+    expect(result.current.entry).toEqual({ surface: 'chat', session: 'first' })
+    act(() => result.current.forward?.())
+    expect(result.current.entry?.file).toBe(file)
+  })
+  it('monterer et ældre hit i Code, går tilbage og frem og rydder stakken ved ejerskift', async () => {
+    vi.stubGlobal('CSS', { escape: (s: string) => s })
+    const scroll = vi.fn()
+    const previous = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      api.sessions.mockResolvedValue([{ session_id: 'other', kind: 'code', message_id: 'm2', title: 'Resultat' }])
+      const view = render(<Fixture />)
+      expect(screen.queryByText('m2')).toBeNull()
+      fireEvent.click(screen.getByText('Søg'))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'opsætning' } })
+      fireEvent.click(await screen.findByText('Resultat'))
+      await waitFor(() => expect(screen.getByText('m2')).toHaveFocus())
+      expect(screen.getByText('code/other/')).toBeVisible()
+      expect(intent).toHaveBeenCalledWith('soegeresultat')
+      fireEvent.click(screen.getByText('Tilbage'))
+      expect(screen.getByText('chat/first/')).toBeVisible()
+      fireEvent.click(screen.getByText('Frem'))
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2))
+      view.rerender(<Fixture owner="b" />)
+      expect(screen.getByText('Tilbage')).toBeDisabled()
+      expect(screen.getByText('Frem')).toBeDisabled()
+    } finally { HTMLElement.prototype.scrollIntoView = previous }
+  })
+
+  it('søger kun i det valgte indeks og åbner opgaven uden at ændre dens status', async () => {
+    api.tasks.mockResolvedValue([{ side_task_id: 'side-x', title: 'Arkiv', prompt: 'understøt særtegn', session_id: 'hidden' }])
+    render(<Fixture />)
+    fireEvent.click(screen.getByText('Søg'))
+    expect(api.tasks).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Opgaver'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'særtegn' } })
+    fireEvent.click(await screen.findByText('Arkiv'))
+    expect(screen.getByText('understøt særtegn')).toBeVisible()
+    expect(screen.queryByText('Åbn samtalen')).toBeNull()
+    fireEvent.click(screen.getByText('Tilbage til opgaver'))
+    expect(screen.getByRole('textbox')).toHaveValue('særtegn')
+    expect(api.tasks).toHaveBeenCalledTimes(1)
+    expect(api.files).not.toHaveBeenCalled()
+    expect(api.sessions).not.toHaveBeenCalled()
+  })
+
+  it('skelner samme filnavn i to mapper, og et nyt valg sletter fremhistorik', async () => {
+    api.files.mockResolvedValue({ ok: true, artifacts: ['a','b'].map(dir => ({
+      rel: dir + '/test.ts', path: '/repo/' + dir + '/test.ts',
+    })) })
+    render(<Fixture />)
+    for (const dir of ['b', 'a']) {
+      fireEvent.click(screen.getByText('Søg'))
+      fireEvent.click(screen.getByText('Bibliotek'))
+      fireEvent.click(await screen.findByText(dir + '/test.ts'))
+      expect(screen.getByText('artifacts/first//repo/' + dir + '/test.ts')).toBeVisible()
+      expect(screen.getByText('Frem')).toBeDisabled()
+      fireEvent.click(screen.getByText('Tilbage'))
+    }
+  })
+
+  it('kan ikke åbne et forældet svar under en ny søgning', async () => {
+    api.sessions.mockResolvedValueOnce([{ session_id: 'old', title: 'Gammelt' }])
+      .mockRejectedValueOnce(new Error('offline'))
+    render(<Fixture />)
+    fireEvent.click(screen.getByText('Søg'))
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'old' } })
+    await screen.findByText('Gammelt')
+    fireEvent.change(input, { target: { value: 'new' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByText('Gammelt')).toBeNull()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Søgningen mislykkedes')
+    expect(screen.getByText('chat/first/')).toBeVisible()
+  })
+})

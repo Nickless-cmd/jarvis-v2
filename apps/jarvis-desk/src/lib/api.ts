@@ -808,13 +808,35 @@ export interface ActiveRunSession {
   label?: string
 }
 
-export async function getActiveRunSessions(config: ApiConfig): Promise<ActiveRunSession[]> {
-  const data = await sharedRead(
+export type RunActivity = { run_id: string; autonomous: boolean }
+
+export async function getActiveRunSnapshot(config: ApiConfig, maxAgeMs?: number) {
+  return sharedRead(
     `active-runs:${config.apiBaseUrl}`,
-    () => apiFetch<{ session_ids: string[]; sessions?: ActiveRunSession[] }>(config, '/chat/active-runs'),
-    { ttlMs: 2_000, streamingTtlMs: 10_000, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS },
+    async () => {
+      const data = await apiFetch<{ degraded?: boolean; session_ids?: string[]; sessions?: ActiveRunSession[]; activity?: RunActivity[] }>(
+        config, '/chat/active-runs',
+      )
+      // Journal discovery can fail with HTTP 200. Only a confirmed snapshot
+      // may release a queued message. Reject before sharedRead can cache it.
+      if (data.degraded) throw new Error('Aktive sessioner kunne ikke bekræftes')
+      const rows = data.sessions ?? data.session_ids?.map(session_id => ({ session_id, run_id: '', status: 'working' }))
+      if (!Array.isArray(rows) || rows.some(row => typeof row?.session_id !== 'string' || !row.session_id.trim())) {
+        throw new Error('Ugyldig liste over aktive sessioner')
+      }
+      const activity = data.activity
+      if (activity !== undefined && (!Array.isArray(activity) ||
+        activity.some(r => !r?.run_id || typeof r.run_id !== 'string' || typeof r.autonomous !== 'boolean'))) {
+        throw new Error('Ugyldig aktivitet')
+      }
+      return { sessions: rows as ActiveRunSession[], activity }
+    },
+    { scope: config.authToken, maxAgeMs, ttlMs: 2_000, streamingTtlMs: 10_000, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS },
   )
-  return data.sessions ?? (data.session_ids ?? []).map((session_id) => ({ session_id, run_id: '', status: 'working' }))
+}
+
+export async function getActiveRunSessions(config: ApiConfig): Promise<ActiveRunSession[]> {
+  return (await getActiveRunSnapshot(config)).sessions
 }
 
 export async function getActiveRuns(config: ApiConfig): Promise<string[]> {
@@ -977,10 +999,13 @@ export async function cancelActiveRun(config: ApiConfig, sessionId: string): Pro
  *  ikke turen. Bruges af køens «Send nu». Spejler mobilens `steerRun`;
  *  serveren svarer {ok, run_id, queued} og 404 hvis runnet ikke er aktivt. */
 export async function steerRun(config: ApiConfig, runId: string, content: string): Promise<void> {
-  await apiFetch(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
+  const ack = await apiFetch<{ ok: boolean; run_id: string; queued: boolean }>(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
     method: 'POST',
     body: { content },
   })
+  if (ack?.ok !== true || ack.run_id !== runId || ack.queued !== true) {
+    throw new Error('Der mangler en kvittering fra den aktive tur.')
+  }
 }
 
 /** Hent authentificeret bruger + rolle. Serveren returnerer felterne

@@ -262,6 +262,21 @@ describe('artifact-badge hører til code mode, ikke samtalen', () => {
 })
 
 
+it('restarts the user badge animation only when the reaction changes', () => {
+  const row = (reaction: string) => (
+    <MessageRow role="user" blocks={[{ type: 'text', text: 'Det virker!' }]}
+      density="compact" streaming={false} reaction={reaction} />
+  )
+  const view = render(row('🥳'))
+  const first = screen.getByLabelText('Reaktion 🥳')
+  view.rerender(row('🥳'))
+  expect(screen.getByLabelText('Reaktion 🥳')).toBe(first)
+  view.rerender(row('🎉'))
+  expect(screen.getByLabelText('Reaktion 🎉')).not.toBe(first)
+  expect(view.container.querySelector('.bubble')?.textContent).toBe('Det virker!')
+  expect(view.container.querySelectorAll('.msg-reaction-anchor')).toHaveLength(1)
+})
+
 it('anchors both reactions inside message content, excluding action rows', () => {
   const user=render(<MessageRow role="user" blocks={[{type:'text',text:'Question'}]} density="compact" streaming={false} reaction="🤔" />)
   const anchor=user.container.querySelector('.msg-reaction-anchor')

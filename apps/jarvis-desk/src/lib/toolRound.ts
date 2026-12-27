@@ -279,7 +279,7 @@ const NO_SUBJECT: Record<string, [string, string]> = {
 /** MCP-kaldet bærer server og værktøj i argumenterne — navnet alene siger intet. */
 function describeMcp(input: Record<string, unknown> | undefined, partialJson: string | undefined, running: boolean): string {
   const raw = String(input?.['action'] ?? '').trim().toLowerCase()
-  const handling = raw || (/\"action\"\s*:\s*\"([a-z]+)\"/.exec(partialJson ?? '')?.[1] ?? 'status')
+  const handling = raw || (/"action"\s*:\s*"([a-z]+)"/.exec(partialJson ?? '')?.[1] ?? 'status')
   const server = typeof input?.['server'] === 'string' ? shorten(input['server'] as string) : ''
   const mcpTool = typeof input?.['tool'] === 'string' ? shorten(input['tool'] as string) : ''
   const hale = running ? '…' : ''

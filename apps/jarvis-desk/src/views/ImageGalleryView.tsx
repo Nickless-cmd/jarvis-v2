@@ -6,7 +6,7 @@ import { ListeTilstand } from '../components/feedback/ListeTilstand'
 
 /** Galleri (#6): billeder du og Jarvis har uploadet, på tværs af samtaler.
  *  Klik et billede → hop til den samtale det hører til. */
-export function ImageGalleryView({ onOpenChat }: { onOpenChat: () => void }) {
+export function ImageGalleryView({ onOpenChat, onOpenSession }: { onOpenChat: () => void; onOpenSession?: (id: string) => void }) {
   const { settings } = useSettings()
   const { select } = useSessions()
   const [images, setImages] = useState<ImageAttachment[]>([])
@@ -33,7 +33,10 @@ export function ImageGalleryView({ onOpenChat }: { onOpenChat: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings, igen])
 
-  const openSession = (sessionId: string) => { select(sessionId); onOpenChat() }
+  const openSession = (sessionId: string) => {
+    if (onOpenSession) onOpenSession(sessionId)
+    else { select(sessionId); onOpenChat() }
+  }
 
   return (
     <div className="gallery">

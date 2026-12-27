@@ -24,7 +24,7 @@
  * `@keyframes rv-skillelinje-ind` og `::after`-reglen også døde, så de er
  * fjernet frem for at stå som en kapacitet ingen flade kalder.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formaterTurTid } from '../../lib/turTid'
 import {
@@ -149,6 +149,10 @@ export function TitelCrossfade({
   paceRateRef,
 }: TitelCrossfadeProps) {
   const pacet = useTitelPace(tekst, aktiv && pace, paceRateRef)
+  // The departing label may be interrupted halfway through a working step.
+  // Never reveal the unpainted suffix through the outgoing pseudo-element.
+  const painted = useRef('')
+  useLayoutEffect(() => { painted.current = pacet.synlig }, [pacet.synlig])
   const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null; forrige?: string }>({ tekst, transition: 0, skift: null })
   const sidsteStart = useRef(0)
   const transitionCss = visuelTransitionTilCss(transition)
@@ -166,7 +170,7 @@ export function TitelCrossfade({
         setVist({ ...vist, tekst })
       } else {
         sidsteStart.current = nu
-        setVist({ tekst, transition: vist.transition + 1, skift: klassificerTitelSkift(vist.tekst, tekst), forrige: vist.tekst })
+        setVist({ tekst, transition: vist.transition + 1, skift: klassificerTitelSkift(vist.tekst, tekst), forrige: pace && aktiv ? painted.current : vist.tekst })
       }
     } else if (variant === 'organisk') {
       const nu = typeof performance !== 'undefined' ? performance.now() : Date.now()

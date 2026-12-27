@@ -159,10 +159,26 @@
 .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
 .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
 
-/* Titlens shimmer venter på den samme synlige tekstcursor. */
-.rv-titelCrossfade.shimmer:has(.rv-titelCrossfadeTekst[data-titel-pacing]) { animation-play-state: paused; }
-.shimmer .rv-titelGlidInd[data-titel-pacing] { animation-play-state: paused; }
-.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-pacing] { animation-play-state: running, paused; }
+/* The last visible glyph owns the highlight while the prefix grows. The
+   idle sweep starts afresh once typing stops, including after a step change. */
+@media (prefers-reduced-motion: no-preference) {
+  .rv-titelCrossfade.shimmer:has(> [data-titel-pacing]),
+  .raekkevisning [data-koerer] .rv-arbejdsindhold.shimmer:has([data-titel-pacing]) {
+    background: none;
+    animation: none;
+  }
+  .rv-titelCrossfade.shimmer > .rv-titelCrossfadeTekst[data-titel-pacing],
+  .raekkevisning .shimmer .rv-titelCrossfade .rv-titelCrossfadeTekst[data-titel-pacing] {
+    background-color: var(--fg-3);
+    background-image: linear-gradient(90deg, transparent, #eafff3 86%, #eafff3);
+    background-size: 4.5em 100%;
+    background-repeat: no-repeat;
+    background-position: 100% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }

@@ -1,3 +1,9 @@
+import { useMessageDestination } from '../hooks/useMessageDestination'
+import type { Destination } from '../hooks/useDeskHistory'
+import { usePlanDraft } from '../hooks/usePlanDraft'
+import { useConversationEvidence } from '../hooks/useConversationEvidence'
+import { useSourceDestination } from '../contexts/SourceLibrary'
+import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { Fragment, useCallback } from 'react'
@@ -22,7 +28,7 @@ import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { registrerSkaerm } from '../lib/skaermRegister'
-import { onPauseLuk, onPauseSvar, withoutPauseAsk } from '../lib/pauseAsk'
+import { withoutPauseAsk } from '../lib/pauseAsk'
 import { levendeReaktionForUkendtBesked } from '../lib/liveReaktion'
 import { useRedning } from '../hooks/useRedning'
 import { streamReducer, initialStreamState, liveChatBlokke } from '../lib/streamReducer'
@@ -34,13 +40,15 @@ import { useSettings } from '../hooks/useSettings'
 import { opretFladeLogSender, saetFladeLogSender } from '../lib/fladeLog'
 import { apiFetch } from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
-import { usePersistedState } from '../hooks/usePersistedState'
+import { useDockColumn, useDockPanel } from '../hooks/useDockColumn'
 import { MessageRow } from '../components/rich/MessageRow'
 import { Composer, type ComposerSendOpts } from '../components/shell/Composer'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { VoiceConversation } from '../components/chat/VoiceConversation'
 import { usePermission } from '../hooks/usePermission'
 import { useOnline } from '../hooks/useOnline'
+import { useSteerTarget } from '../hooks/useSteerTarget'
+import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
@@ -55,7 +63,7 @@ import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { getContextInfo, getContextUsage, getActiveRunSessions, followRun, compactNow, warmSession, steerRun, cancelRun, type CompactionStats } from '../lib/api'
+import { getContextInfo, getContextUsage, followRun, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
 import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
@@ -83,7 +91,6 @@ import { FladeStemmerContext } from '../components/rich/NativeRichBlock'
 import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
-import { CompactionNotice } from '../components/transcript/CompactionNotice'
 import { useChatFlow } from '../hooks/useChatFlow'
 import { deriveChatFlow } from '../lib/chatFlowModel'
 import { broId, raekkeNoegler, udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
@@ -104,13 +111,17 @@ const CHAT_VINDUE_TRIN = 30
  *  sagen i stedet for at hamre serveren. */
 const MAX_FOLLOW_GENSTART = 5
 
+const mayPollRuns = (fuldFart: boolean) => maaPolle('chat-aktive-runs', 1500, {
+  fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
+})
+
 /** Chat-mode. Ved tom/ny samtale: composer centreret midt på skærmen. Ved
  *  første besked oprettes session (hvis nødvendigt) og layoutet skifter — composer
  *  hopper ned i bunden, transcript fylder. */
 export function ChatView({
-  sessionId, userName = 'du', onOpenPrivacy,
+  destination, sessionId, userName = 'du', onOpenPrivacy,
 }: {
-  sessionId: string | null
+  destination?: Destination; sessionId: string | null
   userName?: string
   onOpenPrivacy?: () => void
 }) {
@@ -145,7 +156,9 @@ export function ChatView({
   // Autonomt baggrunds-run (fx operator_wakeup) i NETOP denne session — som
   // klienten ikke selv driver. Når det opdages, vis at Jarvis arbejder + hent
   // nye beskeder ind, så han "kalder op" i appen (Bjørn 2026-06-13).
-  const [bgActive, setBgActive] = useState(false)
+  const { bgActive, bgRunId, busy, steerRunId: observedRunId } = useBackgroundRun(
+    settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
+  )
   // Takeover-banner: når den ÅBNE session får cross-device-aktivitet (du tager
   // over fra mobilen) vises en lille notits "følger med live", så du ved
   // transcript'en opdaterer sig her — uden at hoppe ud og ind. Nulstilles når
@@ -153,8 +166,8 @@ export function ChatView({
   // Follow-stream: token-stream et autonomt wakeup-runs svar live (i stedet for
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const followCtrlRef = useRef<{ abort: () => void } | null>(null)
-  const [bgRunId, setBgRunId] = useState<string | null>(null)
+  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   const [followRetry, setFollowRetry] = useState(0)
   // Loftet der manglede (14/11-2026). `followRetry` blev hævet på HVER fejl, og
   // hver ny `followRun` starter sit eget `attempt`-loft på nul — så
@@ -164,7 +177,7 @@ export function ChatView({
   // `from_idx`. Tælleren nulstilles af ÆGTE fremgang — en modtaget ramme der
   // ikke er ping — så et langt, sundt run stadig må genoptage mange gange.
   const followForsoegRef = useRef(0)
-  const followSidsteRunRef = useRef<string | null>(null)
+  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Debounced refresh (Bjørn 2026-06-29): vi havde FIRE stablede sessions.refresh()-
   // timere (700/2200ms efter eget done + 600/2000ms efter et fulgt run sluttede).
@@ -204,10 +217,9 @@ export function ChatView({
   const [modelWindow, setModelWindow] = useState(0)
   const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
-  const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
   useEffect(() => {
-    if (!settings || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
+    if (!settings || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); return }
     let alive = true
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     const poll = () => getContextUsage(cfg, sessionId)
@@ -216,17 +228,12 @@ export function ChatView({
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
         setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
         setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
-        setCompactions(r.compactions ?? [])
-          // En ny komprimerings-markoer er landet: hent beskederne, saa den
-          // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
-          // Ref'en er pr. session og overlever at effekten genstarter — det
-          // goer den netop naar `compacting` slaar om, dvs. i det oejeblik
-          // markoeren lander.
-          if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
-          if (r.last_compact_at !== undefined) {
-            if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
-            komprRef.current.v = r.last_compact_at
-          }
+        // Bevar synkroniseringen efter komprimering uden en synlig markør.
+        if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
+        if (r.last_compact_at !== undefined) {
+          if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
+          komprRef.current.v = r.last_compact_at
+        }
       })
       .catch(() => { /* behold sidste kendte ved netværksfejl */ })
     poll()
@@ -261,86 +268,6 @@ export function ChatView({
     b?.setActiveSession?.(sessionId)
   }, [sessionId])
 
-  // Pickup af autonome baggrunds-runs (operator_wakeup mv.): poll backend for
-  // om DENNE session har et aktivt run vi ikke selv driver. Mens det kører:
-  // vis liveness + hent nye beskeder ind, så Jarvis' selv-startede svar dukker
-  // op live i appen i stedet for at kræve et manuelt session-skift.
-  useEffect(() => {
-    if (!settings || !sessionId) { setBgActive(false); return }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let cancelled = false
-    // Häng-detektor: antal polls i træk hvor VI tror vi streamer denne session,
-    // men serveren IKKE har et aktivt run for den.
-    let staleMisses = 0
-    // Efterslæb: bliv ved med at hente et par gange EFTER et baggrunds-run
-    // slutter, så en sent-persisteret besked også fanges (ikke kun én hentning).
-    let cooldown = 0
-    // Latch: et autonomt wakeup-run kan være SÅ kort (~3s, én besked) at det
-    // starter+slutter mellem to polls → ring/systray/header (drevet af bgActive)
-    // ville aldrig nå at reagere. Når et run ses, hold bgActive i ≥6s så
-    // indikatorerne reagerer synligt (Bjørn 2026-06-13).
-    let bgUntil = 0
-    const tick = () => {
-      // Ingen kigger → sjældnere (ro.ts). Fuld fart mens vi selv streamer, og
-      // så længe der sidst blev set et baggrunds-run.
-      // `loftSynligMs`: et SYNLIGT vindue i ro skal stadig opdage en vækning inden for et par
-      // sekunder — han sidder og venter på den uden at røre skærmen (12/11-2026).
-      if (!maaPolle('chat-aktive-runs', 1500, {
-        fuldFart: stream.status === 'working' || Date.now() < bgUntil,
-        loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
-      })) return
-      void getActiveRunSessions(cfg)
-        .then((runs) => {
-          if (cancelled) return
-          const currentRun = runs.find((run) => run.session_id === sessionId)
-          const serverHasRun = !!currentRun
-          // 'working' = vi driver selv et run → ikke et baggrunds-run.
-          // Efter message_stop er det detached run stadig live under efterbehandling.
-          // Det er ikke et nyt baggrunds-run og skal ikke starte /follow igen.
-          const active = serverHasRun && stream.status !== 'working'
-            && (!currentRun?.run_id || currentRun.run_id !== stream.activeRunId)
-          setBgRunId(active ? currentRun?.run_id || null : null)
-          if (active) bgUntil = Date.now() + 6000
-          setBgActive(active || Date.now() < bgUntil)
-          if (active) { cooldown = 3; void sessions.refreshMessages() }       // mens det kører
-          else if (cooldown > 0) { cooldown -= 1; void sessions.refreshMessages() } // efterslæb
-          else if (stream.status !== 'working') {
-            // ROBUSTHED (cross-device realtime, Bjørn 2026-06-20): et kort mobil-
-            // svar-run kan starte+slutte mellem to ChatView-polls → vi misser
-            // active-kanten (sidebar fangede den, men transcript'en opdaterede
-            // aldrig). Pluk derfor ALTID den åbne sessions beskeder op når vi
-            // ikke selv streamer. Billig GET; mergeServer dedup'er → ingen flicker.
-            void sessions.refreshMessages()
-          }
-
-          // HÄNG-DETEKTOR — NEUTRALISERET (Bjørn 2026-06-29: "mobil tog over /
-          // desk hænger"). Vi aborterede før vores EGEN stadig-levende stream
-          // når /active-runs missede sessionen 3 polls i træk (~4.5s). Men det
-          // miss er et FALSK negativt under en langsom tool-runde: ping-loopet på
-          // det detached event-loop sultes når tool'et arbejder synkront →
-          // last_append_at fryser → live_run_ids dropper sessionen kortvarigt,
-          // selvom runnet er i bedste velgående (server-autoritativt). Vores abort
-          // dræbte så den levende stream → spinner hænger → takeover-banner, mens
-          // mobilen (passiv follower) blev ved at vise broadcast'en. Et ÆGTE dødt
-          // run dækkes nu udelukkende af stream-klientens 90s ping-watchdog
-          // (streamClient PING_TIMEOUT_MS → onHung → synlig prompt). At tabe en
-          // ægte abort er ufarligt (watchdog'en fanger den); en FALSK abort var
-          // selve fejlen. Server-side er _LIVE_IDLE_S samtidig hævet 20→45s så
-          // active-runs-misset bliver sjældnere overhovedet. Vi tæller stadig
-          // miss'ene (observerbarhed/fremtidig brug) men handler ikke på dem.
-          if (stream.status === 'working' && stream.workingSessionId === sessionId && !serverHasRun) {
-            staleMisses += 1
-          } else {
-            staleMisses = 0
-          }
-        })
-        .catch(() => { /* behold sidste — ingen flicker ved netværks-blip */ })
-    }
-    tick()
-    const id = setInterval(tick, 1500) // hurtigere → fanger korte autonome runs
-    return () => { cancelled = true; clearInterval(id) }
-  }, [settings, sessionId, stream.status, stream.workingSessionId, stream.activeRunId])
-
   useLayoutEffect(() => {
     if (stream.status === 'done' && stream.blocks.length > 0 && reconciledForRun.current !== stream.activeRunId) {
       reconciledForRun.current = stream.activeRunId
@@ -363,15 +290,6 @@ export function ChatView({
     return undefined
   }, [stream.status])
 
-  // Systray-spinner ved autonomt baggrunds-run (StreamContext styrer egne runs).
-  // Får trayState='working' så ikonet drejer ligesom ved et normalt run.
-  useEffect(() => {
-    if (!bgActive) return
-    const b = (window as unknown as { jarvisDesk?: { setActiveRun?: (id: string | null) => void } }).jarvisDesk
-    b?.setActiveRun?.('autonomous')
-    return () => { b?.setActiveRun?.(null) }
-  }, [bgActive])
-
   // Follow-stream GENAKTIVERET (2026-06-19): den server-autoritative /live-
   // endpoint (server_authoritative_runs flag) er præcis translate-i-ENDPOINT-
   // redesignet kommentaren ventede på — frames læses fra run_event_log (translate
@@ -385,13 +303,14 @@ export function ChatView({
     if (followCtrlRef.current) return // følger allerede
     // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
     // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followSidsteRunRef.current !== bgRunId) {
-      followSidsteRunRef.current = bgRunId
+    if (followScopeRef.current !== beginFollow) {
+      followScopeRef.current = beginFollow
       followForsoegRef.current = 0
     }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let alive = true
     let stopped = false
+    const observeSteer = beginFollow()
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     // Abonnementet er bundet til bgRunId: et andet id end det followState
     // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
@@ -400,14 +319,16 @@ export function ChatView({
       cfg, sessionId,
       (ev) => {
         if (!alive) return
+        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
         if (ev.type === 'message_stop') stopped = true
         // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
         // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping') followForsoegRef.current = 0
+        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
         followDispatch(ev)
       },
       (reason) => {
         if (!alive) return
+        observeSteer(null)
         followCtrlRef.current = null
         // Et fulgt (cross-device/autonomt) run er afsluttet → hent den
         // persisterede + rensede besked ind i den ÅBNE transcript. Uden dette
@@ -421,7 +342,7 @@ export function ChatView({
         // message_stop afventer næste run-id; et netværksbrud prøver igen —
         // men kun indtil loftet. Uden det blev hver fejl til en ny `followRun`
         // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped && bgRunId) {
+        if (reason === 'error' && !stopped) {
           if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) {
             // Vi kommer ingen vegne. Stop med at hamre; hent det persisterede
             // indhold, så visningen ikke står tom, og lad pollet afgøre sagen.
@@ -440,7 +361,7 @@ export function ChatView({
       followCtrlRef.current?.abort()
       followCtrlRef.current = null
     }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings])
+  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
 
   // Én scroll-koordinator (spec'ens punkt 1a, 29/9-2026). Før skrev fire steder i
   // dette view til `scrollTop`, hver med sin egen opfattelse af hvem der bestemte:
@@ -478,8 +399,9 @@ export function ChatView({
   const afslutterSvarPacing = pacing.afslutterSvarPacing
 
   const scroll = useChatScroll(transcriptRef, {
+    session: sessionId ?? null,
     arbejder: stream.status === 'working',
-    aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
+    aktiv: busy,
     pacer: afslutterSvarPacing,
     glid: true,
   })
@@ -527,15 +449,15 @@ export function ChatView({
       ...imageBlocks,
       ...(!text.trim() && imageBlocks.length === 0 ? [{ type: 'text' as const, text: message }] : []),
     ]
+    const id = `u-${Date.now()}`
+    scroll.sent(sid, id)
     sessions.appendOptimistic({
-      id: `u-${Date.now()}`,
+      id,
       role: 'user',
       content,
       created_at: new Date().toISOString(),
       parent_id: null,
     })
-    // Dit eget svar starter → til bund og bliv der (Claude Desktops pin, §10).
-    melder('pin-start')
     stream.send(message, {
       sessionId: sid,
       approvalMode: opts.permission,
@@ -604,7 +526,7 @@ export function ChatView({
   // (reconnecting/hung — status er `override ?? reducer`). Kø, steer og stop
   // skal følge RUNNET, ikke forbindelsen (Bjørn 16/11-2026).
   const runLever = streaming || stream.status === 'reconnecting' || stream.status === 'hung'
-  const followedRunId = followState.activeRunId ?? bgRunId
+  const followedRunId = bgRunId ?? followState.activeRunId
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedAnswerRunId(stream.activeRunId)
   }, [stream.activeRunId])
@@ -621,53 +543,23 @@ export function ChatView({
   // "/compact behold API-kontrakten vi lige lavede".
   const triggerManualCompact = async (focus: string) => {
     if (!settings || !sessionId) return
-    setCompacting(true)  // optimistisk → liveness-linjen + composer-pausen tænder straks
+    setCompacting(true)  // blokér et ekstra manuelt kald
     try {
       await compactNow({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, sessionId, focus)
     } catch { /* pollen forliger tilstanden */ }
   }
 
   const koe = useSendeKoe({
-    sessionId: sessionId ?? null, arbejder: runLever, online, send: doSend,
+    sessionId: sessionId ?? null, arbejder: busy, online, send: doSend,
     // «Send nu» midt i et run: serverens steer samler beskeden op ved næste
     // runde-grænse, så den afbryder ikke turen (Bjørn 3/10-2026).
     steer: async (text) => {
-      const runId = stream.activeRunId ?? followState.activeRunId ?? bgRunId
+      const runId = steerRunId
       if (!settings || !runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
       await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, text)
     },
-    kanSteer: !!(stream.activeRunId ?? followState.activeRunId ?? bgRunId),
+    kanSteer: !!steerRunId, steerRunId,
   })
-  // pause_and_ask holder det aktuelle run åbent og venter på svaret. Det må
-  // derfor aldrig ende i den almindelige kø, som først tømmes NÅR run'et er
-  // færdigt. Et levende run får svaret via steer; et historisk kort starter
-  // fortsat en almindelig brugerbesked.
-  const pauseSvarRef = useRef<(svar: string) => void>(() => {})
-  pauseSvarRef.current = (svar) => {
-    const runId = stream.activeRunId
-    if (runId) {
-      if (!settings) return
-      void steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, svar)
-      return
-    }
-    resend(svar)
-  }
-  useEffect(() => onPauseSvar((svar) => pauseSvarRef.current(svar)), [])
-  // Krydset på pause_and_ask: spørgsmålet afvises uden svar. Et levende run
-  // skal have besked, ellers venter det for evigt — og composeren låser, fordi
-  // dens kø først tømmes når run'et slutter. Uden aktivt run er der intet at
-  // fortsætte, så der sendes intet (et historisk kort må ikke starte en tur).
-  const pauseLukRef = useRef<() => void>(() => {})
-  pauseLukRef.current = () => {
-    const runId = stream.activeRunId
-    if (!runId || !settings) return
-    void steerRun(
-      { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken },
-      runId,
-      'Lukket uden svar — fortsæt som du vurderer bedst.',
-    )
-  }
-  useEffect(() => onPauseLuk(() => pauseLukRef.current()), [])
   // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
   const tilbage = useTilbagespol({ config: settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId, genindlaes: () => sessions.refresh() })
   useEffect(() => { tilbage.glem() }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -784,6 +676,7 @@ export function ChatView({
     ? [...renderedTranscriptMessages, levendeRaekke]
     : renderedTranscriptMessages
   const vindue = useVindueretHistorik(raekkerTilVisning, sessionId ?? null, transcriptRef, { basis: CHAT_VINDUE_BASIS, trin: CHAT_VINDUE_TRIN })
+  useMessageDestination(destination, sessionId, sessions.loading, transcriptRef, vindue.sikrId, melder, vindue.synlige)
   const visteTranscriptMessages = vindue.synlige
   const raekkeNoegle = raekkeNoegler(visteTranscriptMessages)
 
@@ -803,7 +696,6 @@ export function ChatView({
     }
     return ud
   }, [transcriptMessages])
-  const compactionById = useMemo(() => new Map(compactions.map((c) => [c.marker_id, c])), [compactions])
   // «Nye beskeder»-skillelinjen: første besked man ikke har set (Claude Desktop §10).
   // Id-listen blev bygget forfra ved hver render — 13.000 strenge pr. tastetryk.
   const visibleIds = useMemo(() => visibleMessages.map((m) => m.id), [visibleMessages])
@@ -849,11 +741,11 @@ export function ChatView({
   const fastgjorte = useFastgjorte(sessionId)
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
+    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
   )
   const isEmpty =
     !sessionId ||
-    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && koe.items.length === 0 && !bgActive)
+    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !koe.items.length && !koe.delivery.receipts.length && !bgActive)
 
   const ensureSessionId = async () => {
     if (sessionId ?? sessions.activeId) return (sessionId ?? sessions.activeId)!
@@ -947,31 +839,28 @@ export function ChatView({
   const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId, runLever, stream.liveReaktioner)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
 
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'chat')
+  const planDraft = usePlanDraft(preferenceScope, sessionId, 'chat')
   const composer = (
     <>
       <Composer
+        planDraft={planDraft}
         /* `streaming` er kun MIT EGET svar. Et væknings-/baggrunds-run kører ad
            `followState`/`bgActive` og satte derfor aldrig stop-knappen — Bjørn
            12/11-2026: «jeg har aldrig mulighed for at afbryde en wakeup stream».
            Stop skal vises for ALT arbejde i samtalen, ikke kun det jeg selv
            startede her. */
-        streaming={runLever || bgActive || followState.status === 'working'}
+        streaming={busy}
         onSend={handleSend}
         onVoice={voice.enter}
         voiceSupported={voice.supported}
         onStop={() => {
-          // Et follow-run har ingen lokal SSE at abortere — det kører på
-          // serveren. Derfor rammes det med `cancelRun(runId)`; kun mit eget
-          // svar har en lokal stream der kan afbrydes.
-          const runId = followState.activeRunId ?? bgRunId
-          if (!streaming && runId && apiConfig) {
-            void cancelRun(apiConfig, runId)
-            return
-          }
-          // Under reconnect aborter stream.abort() kun den lokale (døde) SSE —
-          // serverens run skal stoppes eksplicit.
-          if (runLever && !streaming && stream.activeRunId && apiConfig) void cancelRun(apiConfig, stream.activeRunId)
-          void stream.abort()
+          // StreamContext annullerer selv sit run, også under genopkobling.
+          // En passiv visning må kun standse det run, den faktisk følger.
+          if (runLever) { void stream.abort(); return }
+          if (!bgActive || !apiConfig || !sessionId) return
+          if (bgRunId) void cancelRun(apiConfig, bgRunId)
+          else void cancelActiveRun(apiConfig, sessionId)
         }}
         model="deepseek-flash"
         config={apiConfig}
@@ -1003,32 +892,19 @@ export function ChatView({
     </>
   )
 
-  // Baggrundsjob i CHATTEN ogsaa. Panelet fandtes kun i Code-visningen, saa
-  // i chat — hvor Bjoern arbejder mest — var der ingen vej til det overhovedet.
-  // (16/9-2026: «hvorfor de ikk bliver vist overhovede … alt du naesten laver
-  // bliver vist der i».)
-  // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
-  // de var åbne … alle paneler nulstiller ved app genstart»).
-  const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
-  // Miljøet er sit EGET panel (Bjørn 4/12-2026). Foer var dets synlighed
-  // betinget af at et af de andre paneler var aabent — saa det kunne ikke
-  // aabnes selvstaendigt, og det er praecis den afhaengighed der goer det
-  // til en container i stedet for en oversigt.
-  const [envOpen, setEnvOpen] = usePersistedState('jarvis-desk:panel:env', false)
-  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false)
-  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false)
-  const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
-  const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
-  // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
-  // statisk i `IKKE_I_DESK`, men komponenterne fandtes hele tiden.
-  const [artifactsOpen, setArtifactsOpen] = usePersistedState('jarvis-desk:panel:artifacts', false)
-  const [plansOpen, setPlansOpen] = usePersistedState('jarvis-desk:panel:plans', false)
-  const [prOpen, setPrOpen] = usePersistedState('jarvis-desk:panel:pr', false)
-  // Sideopgaver (8/10-2026). Bjørn: «jeg har intet sted jeg kan se dem».
-  // Panelet FANDTES, men lå som en sektion inde i Indstillinger → Arbejdsområde
-  // — og det er ikke der man leder efter sine egne opgaver. Nu en rude i samme
-  // stak som baggrundsjob, åbnet fra headerens 3-prik-menu.
-  const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
+  const toolsColumn = useDockColumn('tools')
+  const envColumn = useDockColumn('env')
+  const [jobsOpen, setJobsOpen, jobsMounted] = useDockPanel('jobs', toolsColumn)
+  // Miljø og værktøjsstakken kan foldes uafhængigt.
+  const [envOpen, setEnvOpen, envMounted] = useDockPanel('env', envColumn)
+  const [terminalOpen, setTerminalOpen, terminalMounted] = useDockPanel('terminal', toolsColumn)
+  const [filesOpen, setFilesOpen, filesMounted] = useDockPanel('files', toolsColumn)
+  const [browserOpen, setBrowserOpen, browserMounted] = useDockPanel('browser', toolsColumn)
+  const [desktopOpen, setDesktopOpen, desktopMounted] = useDockPanel('desktop', toolsColumn)
+  const [artifactsOpen, setArtifactsOpen, artifactsMounted] = useDockPanel('artifacts', toolsColumn)
+  const [plansOpen, setPlansOpen, plansMounted] = useDockPanel('plans', toolsColumn)
+  const [prOpen, setPrOpen, prMounted] = useDockPanel('pr', toolsColumn)
+  const [sideOpgaveOpen, setSideOpgaveOpen, sideOpgaveMounted] = useDockPanel('sideopgaver', toolsColumn)
   // Opret-dialogen. CodeView har haft den siden 15/10; chat-fladen fik først
   // miljøfeltet 4/12, og uden denne var «Opret side-opgave» den ene knap der
   // ikke kunne trykkes paa i chat. `null` = lukket, `''` = aaben uden forvalgt tekst.
@@ -1036,7 +912,7 @@ export function ChatView({
   const [, setKoerendeJobs] = useState(0)
   // Aendringer: diff'en mens turen koerer. Samme skinne som jobs — de to kan
   // staa hver for sig i fuld hoejde eller ovenpaa hinanden.
-  const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
+  const [changesOpen, setChangesOpen, changesMounted] = useDockPanel('changes', toolsColumn)
   const [, setAendredeFiler] = useState(0)
   const [fokusFil, setFokusFil] = useState('')
   const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
@@ -1113,9 +989,30 @@ export function ChatView({
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const envNode = cfgSkinne && envOpen ? (
+  const environmentEvidence = useConversationEvidence(
+    transcriptMessages, renderedTranscriptMessages, settings?.apiBaseUrl ?? '',
+    !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
+    stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
+  )
+  const sourceRequest = useSourceDestination(sessionId, environmentEvidence, () => {
+    setFuldRude('')
+    setEnvOpen(true)
+  })
+  const envNode = cfgSkinne && envMounted ? (
     <EnvironmentPanel
+      key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
+      contextAvailable={!!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt}
       config={cfgSkinne}
+      planSource={planDraft.key && sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt ? {
+        session: sessionId, messages: sessions.messages, draft: planDraft,
+        live: stream.status === 'working' && stream.activeRunId
+          ? { id: stream.activeRunId, blocks: stream.blocks }
+          : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
+      } : undefined}
+      evidence={environmentEvidence}
+      sourceRequest={sourceRequest}
+      onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
+      onOpenRecord={panel.openTarget}
       kind="container"
       root="repo"
       working={stream.status === 'working'}
@@ -1139,7 +1036,7 @@ export function ChatView({
   ) : null
 
   const toolPanels: DockToolPanel[] = []
-  if (terminalOpen && cfgSkinne) {
+  if (terminalMounted && cfgSkinne) {
     toolPanels.push({
       id: 'terminal',
       node: (
@@ -1154,7 +1051,7 @@ export function ChatView({
       ),
     })
   }
-  if (filesOpen && cfgSkinne) {
+  if (filesMounted && cfgSkinne) {
     toolPanels.push({
       id: 'files',
       node: (
@@ -1170,7 +1067,7 @@ export function ChatView({
       ),
     })
   }
-  if (changesOpen && cfgSkinne) {
+  if (changesMounted && cfgSkinne) {
     toolPanels.push({
       id: 'changes',
       node: (
@@ -1187,7 +1084,7 @@ export function ChatView({
       ),
     })
   }
-  if (browserOpen) {
+  if (browserMounted) {
     toolPanels.push({
       id: 'browser',
       node: (
@@ -1201,7 +1098,7 @@ export function ChatView({
       ),
     })
   }
-  if (jobsOpen && cfgSkinne) {
+  if (jobsMounted && cfgSkinne) {
     toolPanels.push({
       id: 'jobs',
       node: (
@@ -1218,7 +1115,7 @@ export function ChatView({
       ),
     })
   }
-  if (desktopOpen) {
+  if (desktopMounted) {
     toolPanels.push({
       id: 'desktop',
       node: (
@@ -1232,7 +1129,7 @@ export function ChatView({
       ),
     })
   }
-  if (sideOpgaveOpen && cfgSkinne) {
+  if (sideOpgaveMounted && cfgSkinne) {
     toolPanels.push({
       id: 'sideopgaver',
       node: (
@@ -1245,27 +1142,28 @@ export function ChatView({
       ),
     })
   }
-  if (artifactsOpen) {
+  if (artifactsMounted) {
     toolPanels.push({
       id: 'artifacts',
-      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
+      node: <ArtifactsPanel onClose={() => setArtifactsOpen(false)} />,
     })
   }
-  if (plansOpen && cfgSkinne) {
+  if (plansMounted && cfgSkinne) {
     toolPanels.push({
       id: 'plans',
       node: <PlansPanel config={cfgSkinne} onClose={() => setPlansOpen(false)} />,
     })
   }
-  if (prOpen && cfgSkinne) {
+  if (prMounted && cfgSkinne) {
     toolPanels.push({
       id: 'pr',
       node: <PrPanel config={cfgSkinne} onClose={() => setPrOpen(false)} />,
     })
   }
 
-  const jobsRude = skinneAaben ? (
+  const jobsRude = settings && (envNode || toolPanels.length) ? (
     <DeskDock
+      toolsColumn={toolsColumn} envColumn={envColumn}
       envPanel={envNode}
       toolPanels={toolPanels}
       fuldRude={fuldRude}
@@ -1369,6 +1267,7 @@ export function ChatView({
       <WidgetPrompt.Provider value={widgetPrompt}>
       <FladeStemmerContext.Provider value={fladeStemmerKanal}>
       <MessageRail
+        key={sessionId} onTogglePin={sessionId ? fastgjorte.skift : undefined}
         containerRef={transcriptRef}
         anchors={railAnchors}
         sikrRendering={vindue.sikrId}
@@ -1404,10 +1303,6 @@ export function ChatView({
                 onAnswerPaced={markerSvarPacet} />
             </div>
           </Fragment>
-        ) : m.role === 'compact_marker' ? (
-          <div key={raekkeNoegle[i]} data-rail-id={m.id} className="msg-block">
-            <CompactionNotice stats={compactionById.get(m.id)} />
-          </div>
         ) : (
           <Fragment key={raekkeNoegle[i]}>
           {/* Samme boks som en besked. Stod den som en bar flex-soeskende af
@@ -1415,6 +1310,7 @@ export function ChatView({
               har deres egen — saa stregen laa forskudt (Bjoern 23/9-2026). */}
           {m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
           <div key="message" data-rail-id={m.id} className="msg-block"
+            data-user-row={m.role === 'user' ? '' : undefined}
             data-just-completed={m.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
           <MessageRow
             presentation="chat"
@@ -1486,7 +1382,7 @@ export function ChatView({
           {/* pause_and_ask hører HER, ikke i tråden (9/11-2026). Bjørn: «det er
               inline så det ruller med transcriptet». Spørgsmålet skal stå fast
               over composeren indtil han svarer — se `PauseAskKort`. */}
-          <PauseAskKort />
+          <PauseAskKort sessionId={sessionId} follow={followAskId ? { state: followState, id: followAskId } : undefined} />
           <InterruptedBanner
             status={stream.status}
             onResume={() => stream.continueFromPartial()}
@@ -1529,7 +1425,7 @@ export function ChatView({
         <JumpToLatest synlig={!scroll.atBottom} live={streaming || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
         <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
         <KoeChip
-          items={koe.items} busy={runLever} kanSteer={!!(stream.activeRunId ?? followState.activeRunId ?? bgRunId)} error={koe.error} online={online}
+          items={koe.items} delivery={koe.delivery} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
           onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
         />
         {composer}

@@ -1,3 +1,4 @@
+import { SavedRail } from './SavedRail'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useSkinneSynlig } from '../../lib/railSynlighed'
 import { Bookmark, Pin } from 'lucide-react'
@@ -50,8 +51,9 @@ export interface RailAnchor {
 export function MessageRail({
   containerRef,
   anchors,
-  sikrRendering,
+  sikrRendering, onTogglePin,
 }: {
+  onTogglePin?: (id: string) => void
   containerRef: RefObject<HTMLElement | null>
   anchors: RailAnchor[]
   /** Hop til en ÆLDRE besked der ikke er monteret (vinduet over historikken): monterer den, returnerer om der blev udvidet. */
@@ -115,20 +117,23 @@ export function MessageRail({
   // folde sig ud hen over samtalen. Kriteriet er transcriptets EGEN bredde,
   // ikke vinduets: aabner man kode-panelet krymper transcriptet uden at
   // vinduet roerer sig. (spec punkt 3.5)
-  if (!synlig) return null
+  if (!synlig && !onTogglePin) return null
   if (anchors.length < 2) return null
 
   const jump = (id: string) => {
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     const c = containerRef.current
     const el = c?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)
-    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+    if (el) { el.scrollIntoView({ behavior, block: 'start' }); return }
     // Ikke monteret (ældre end vinduet): hent den ind, og hop så snart den står i DOM'en.
     if (sikrRendering?.(id)) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        containerRef.current?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        containerRef.current?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior, block: 'start' })
       }))
     }
   }
+
+  if (onTogglePin) return <SavedRail anchors={anchors} active={aktivId} jump={jump} togglePin={onTogglePin} />
 
   /** Kortet staar VED den raekke musen er paa. Maalt mod railens egen kant, saa
    *  det foelger raekken ogsaa naar panelet er rullet.

@@ -1,6 +1,8 @@
+import { usePanelDrag } from '../../hooks/usePanelDrag'
+import type { DockColumn } from '../../hooks/useDockColumn'
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
-  type KeyboardEvent, type ReactNode, type RefObject,
+  type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject,
 } from 'react'
 import { BREDDE_NOEGLE } from '../../lib/skinneBredde'
 import { erDesk } from '../../lib/vaert'
@@ -73,11 +75,14 @@ function saveStoredWidth(key: string, px: number): void {
  * så terminal-sessioner, browser-visninger og scrollposition aldrig går tabt.
  */
 export function DeskDock({
+  envColumn, toolsColumn,
   envPanel,
   toolPanels,
   fuldRude,
   containerRef,
 }: {
+  envColumn?: DockColumn
+  toolsColumn?: DockColumn
   envPanel?: ReactNode
   toolPanels: DockToolPanel[]
   fuldRude: string
@@ -85,6 +90,10 @@ export function DeskDock({
 }) {
   const hasEnv = Boolean(envPanel)
   const hasTools = toolPanels.length > 0
+
+  const envVisible = hasEnv && !envColumn?.folded
+  const toolsVisible = hasTools && !toolsColumn?.folded
+  const drag = usePanelDrag()
 
   const [envW, setEnvW] = useState(() =>
     readStoredWidth(ENV_BREDDE_NOEGLE, ENV_DEFAULT_W, ENV_MIN_W, ENV_MAX_W, 320),
@@ -95,7 +104,7 @@ export function DeskDock({
   const [availW, setAvailW] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1440,
   )
-  const [dragging, setDragging] = useState<'' | 'env' | 'tools' | `v:${number}`>('')
+  const [dragging, setDragging] = useState<'' | `v:${number}`>('')
   const [weights, setWeights] = useState<Record<string, number>>({})
 
   const envColRef = useRef<HTMLDivElement>(null)
@@ -133,16 +142,16 @@ export function DeskDock({
   // Beregn effektive kolonnebredder med kontrolleret minimumsbredde for samtalen.
   // Træk 1px fra til venstre border-left så dock.right aldrig overskrider viewporten.
   const maxDockW = Math.max(0, availW - MIN_CONV_W - 2)
-  let effEnvW = hasEnv ? envW : 0
-  let effToolsW = hasTools ? toolsW : 0
+  let effEnvW = envVisible ? envW : 0
+  let effToolsW = toolsVisible ? toolsW : 0
   if (!fuldRude && maxDockW > 0 && effEnvW + effToolsW > maxDockW) {
-    if (hasEnv && hasTools) {
+    if (envVisible && toolsVisible) {
       const ratio = maxDockW / (effEnvW + effToolsW)
       effEnvW = Math.floor(effEnvW * ratio)
       effToolsW = Math.max(0, maxDockW - effEnvW)
-    } else if (hasEnv) {
+    } else if (envVisible) {
       effEnvW = Math.min(effEnvW, maxDockW)
-    } else if (hasTools) {
+    } else if (toolsVisible) {
       effToolsW = Math.min(effToolsW, maxDockW)
     }
   }
@@ -157,41 +166,24 @@ export function DeskDock({
   }, [effEnvW, effToolsW, fuldRude])
 
   // ── Horisontal kolonne-resizing (Miljø-kolonne eller Tools-kolonne) ──
-  const startColDrag = useCallback((col: 'env' | 'tools', startX: number) => {
-    const startW = col === 'env' ? effEnvW : effToolsW
-    setDragging(col)
-    document.body.classList.add('desk-resizing-col')
-
-    const onMove = (e: PointerEvent) => {
-      e.preventDefault()
-      // Begge kolonner vokser mod venstre fra deres højre kant.
-      const delta = startX - e.clientX
-      if (col === 'env') {
-        const next = clamp(startW + delta, ENV_MIN_W, ENV_MAX_W)
-        envWRef.current = next
-        setEnvW(next)
-      } else {
-        const maxAllowed = Math.min(TOOLS_MAX_W, Math.max(TOOLS_MIN_W, maxDockW - (hasEnv ? effEnvW : 0)))
-        const next = clamp(startW + delta, TOOLS_MIN_W, Math.max(TOOLS_MIN_W, maxAllowed))
-        toolsWRef.current = next
-        setToolsW(next)
-      }
-    }
-    const onEnd = () => {
-      setDragging('')
-      document.body.classList.remove('desk-resizing-col')
-      if (col === 'env') saveStoredWidth(ENV_BREDDE_NOEGLE, envWRef.current)
-      else saveStoredWidth(BREDDE_NOEGLE, toolsWRef.current)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onEnd)
-      window.removeEventListener('pointercancel', onEnd)
-      window.removeEventListener('blur', onEnd)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onEnd)
-    window.addEventListener('pointercancel', onEnd)
-    window.addEventListener('blur', onEnd)
-  }, [effEnvW, effToolsW, hasEnv, maxDockW])
+  const startColDrag = (col: 'env' | 'tools', event: ReactPointerEvent) => {
+    const env = col === 'env'
+    const original = env ? envW : toolsW
+    const rightEdge = event.clientX + (env ? effEnvW : effToolsW)
+    const maxTools = Math.min(TOOLS_MAX_W, Math.max(TOOLS_MIN_W, maxDockW - effEnvW))
+    const ref = env ? envWRef : toolsWRef
+    const setWidth = env ? setEnvW : setToolsW
+    drag.start(event, col, {
+      widthAt: x => rightEdge - x,
+      preview: w => {
+        ref.current = env ? clamp(w, ENV_MIN_W, ENV_MAX_W) : clamp(w, TOOLS_MIN_W, maxTools)
+        setWidth(ref.current)
+      },
+      restore: () => { ref.current = original; setWidth(original) },
+      save: () => saveStoredWidth(env ? ENV_BREDDE_NOEGLE : BREDDE_NOEGLE, ref.current),
+      close: (env ? envColumn : toolsColumn)?.hide,
+    })
+  }
 
   const onColKeyDown = (col: 'env' | 'tools') => (e: KeyboardEvent) => {
     const step = e.shiftKey ? 32 : 12
@@ -276,11 +268,11 @@ export function DeskDock({
 
   const envMaximized = fuldRude === 'env'
   const toolMaximized = Boolean(fuldRude && !envMaximized)
-  const showEnvCol = hasEnv && !toolMaximized
-  const showToolsCol = hasTools && !envMaximized
+  const showEnvCol = envVisible && !toolMaximized
+  const showToolsCol = toolsVisible && !envMaximized
 
   return (
-    <div className={`code-right-stack desk-dock${fuldRude ? ' er-fuld' : ''}${erMobil ? ' er-mobil' : ''}`} data-testid="desk-dock">
+    <div className={`code-right-stack desk-dock${!showEnvCol && !showToolsCol ? ' desk-slot-hidden' : ''}${fuldRude ? ' er-fuld' : ''}${erMobil ? ' er-mobil' : ''}`} data-testid="desk-dock">
       {/* Kolonne 1: Miljø-oversigt (altid selvstændig kolonne til venstre for værktøjspanelet) */}
       {hasEnv && (
         <div
@@ -291,7 +283,7 @@ export function DeskDock({
         >
           {!fuldRude && !erMobil && (
             <div
-              className={`desk-col-handle${dragging === 'env' ? ' er-aktiv' : ''}`}
+              className={`desk-col-handle${drag.dragging === 'env' ? ' er-aktiv' : ''}`}
               role="separator"
               aria-orientation="vertical"
               aria-label="Træk for at ændre miljøpanelets bredde"
@@ -299,10 +291,12 @@ export function DeskDock({
               aria-valuemax={ENV_MAX_W}
               aria-valuenow={effEnvW}
               tabIndex={0}
-              onPointerDown={(e) => { e.preventDefault(); startColDrag('env', e.clientX) }}
+              onPointerDown={(e) => startColDrag('env', e)}
               onKeyDown={onColKeyDown('env')}
               onDoubleClick={() => { setEnvW(ENV_DEFAULT_W); saveStoredWidth(ENV_BREDDE_NOEGLE, ENV_DEFAULT_W) }}
-            />
+            >
+              {drag.dragging === 'env' && drag.ready && <span className="panel-close-hint">Slip for at lukke</span>}
+            </div>
           )}
           {envPanel}
         </div>
@@ -318,7 +312,7 @@ export function DeskDock({
         >
           {!fuldRude && !erMobil && (
             <div
-              className={`skinne-greb desk-col-handle${dragging === 'tools' ? ' er-aktiv' : ''}`}
+              className={`skinne-greb desk-col-handle${drag.dragging === 'tools' ? ' er-aktiv' : ''}`}
               role="separator"
               aria-orientation="vertical"
               aria-label="Træk for at ændre panelbredden"
@@ -326,10 +320,12 @@ export function DeskDock({
               aria-valuemax={TOOLS_MAX_W}
               aria-valuenow={effToolsW}
               tabIndex={0}
-              onPointerDown={(e) => { e.preventDefault(); startColDrag('tools', e.clientX) }}
+              onPointerDown={(e) => startColDrag('tools', e)}
               onKeyDown={onColKeyDown('tools')}
               onDoubleClick={() => { setToolsW(TOOLS_DEFAULT_W); saveStoredWidth(BREDDE_NOEGLE, TOOLS_DEFAULT_W) }}
-            />
+            >
+              {drag.dragging === 'tools' && drag.ready && <span className="panel-close-hint">Slip for at lukke</span>}
+            </div>
           )}
 
           {toolPanels.map((item, idx) => {

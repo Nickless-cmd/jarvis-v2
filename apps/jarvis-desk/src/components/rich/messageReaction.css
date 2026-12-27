@@ -22,9 +22,26 @@
 .msg-reaction-category button:hover, .msg-reaction-category button:focus-visible { background: var(--bg-3); outline: 2px solid var(--accent); }
 .msg-reaction-remove { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-2); color: var(--fg-1); cursor: pointer; }
 
-/* A constant right gutter holds the out-of-flow badge without reserving height. */
-.msg-user-content { position:relative; display:flex; flex-direction:column; align-items:flex-end; max-width:75%; min-width:0; margin-bottom:0; padding-right:40px; box-sizing:border-box; }
+.msg-user-content { position:relative; display:flex; flex-direction:column; align-items:flex-end; max-width:75%; min-width:0; margin-bottom:0; box-sizing:border-box; }
 .msg-user-content > .bubble { max-width:100%; box-sizing:border-box; }
+.msg-user-content .msg-reaction-anchor {
+  bottom: -4px;
+  pointer-events: none;
+  user-select: none;
+}
+.msg-user-content .msg-reaction-cloud { height: 22px; }
+.msg-user-images + .msg-reaction-anchor { bottom: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .msg-user-content .msg-reaction-cloud {
+    transform-origin: 75% 15%;
+    animation: user-reaction-in 240ms ease-out;
+  }
+}
+@keyframes user-reaction-in {
+  from { opacity: 0; transform: translateY(-3px) scale(.65); }
+  68% { opacity: 1; transform: scale(1.06); }
+  to { transform: scale(1); }
+}
 .msg-jarvis-wrap > .msg-jarvis { margin-bottom:0; padding-right:40px; }
 .msg-reaction-action { display:inline-flex; }
 .msg-actions:focus-within, .msg-actions:has([aria-expanded="true"]) { opacity:1; }
@@ -34,3 +51,11 @@
 
 .msg-reaction-picker { box-sizing:border-box; }
 .msg-reaction-close { align-self:flex-end; }
+@media (pointer: coarse), (max-width: 600px) {
+  .msg-reaction-search input { font-size: 16px; }
+  .msg-reaction-category button { width: 40px; height: 40px; }
+  .msg-reaction-close { width: 36px; height: 36px; }
+  .msg-reaction-options { min-height: 0; touch-action: pan-y; }
+  .msg-reaction-action { position: relative; }
+  .msg-reaction-action > button::after { content: ''; position: absolute; inset: -8px -3px; }
+}

@@ -50,7 +50,7 @@ describe('SidebarGreb', () => {
     traekTil(300)
     fireEvent.blur(window)
     traekTil(500)
-    expect(bredde()).toBe('300px')       // uændret efter at trækket sluttede
+    expect(bredde()).toBe('290px')       // afbrudt træk gendanner udgangspunktet
   })
 
   it('kan betjenes med TASTATUR', () => {

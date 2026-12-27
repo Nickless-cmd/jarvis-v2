@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ContentBlock } from './sseProtocol'
 import { scanFences, type FenceSpan } from './fenceScanner'
 import { naesteRate, startPace, PACE_GULV, PACE_ANKOMST_VINDUE_S, type RateTilstand } from './paceRate'
@@ -28,6 +28,9 @@ const MAX_CODE_POINTS_PER_FRAME = 6
 const MAX_FRAME_DELTA_S = 0.1
 /** Give a fast, already completed work round time to be perceived at the front. */
 const WORK_FRONT_MS = 160
+// Backstops for older WebViews and animations suspended by the browser.
+const ARRIVAL_FALLBACK_MS = 180
+const ARRIVAL_LIMIT_MS = 1000
 
 export interface ChatPacingOptions {
   live: boolean
@@ -37,6 +40,8 @@ export interface ChatPacingOptions {
   /** Pace også levende synteser før serveren kender slutsvarsgrænsen. */
   paceAllText?: boolean
   runId?: string | null
+  /** Only observe arrivals in this turn, never other messages or tabs. */
+  surfaceHost?: { current: HTMLElement | null }
   /** Får pacerens øjeblikkelige rate skrevet ind hvert frame.
    *
    *  En ref og ikke en returværdi: raten ændrer sig næsten hvert frame, og et
@@ -70,8 +75,8 @@ function erFlade(target: string, span: FenceSpan): boolean {
  * Hvor skal cursoren lande, hvis næste skridt rammer en `jarvis-ui`-flade?
  *
  * `null` = ingen flade i vejen, rul normalt.
- * `offset` = stå stille: fladen er ikke komplet, og halv JSON må ikke vises.
- * andet = spring hertil (fence-slut), så fladen lander i ét hug.
+ * Først vises teksten frem til hegnet. Ved hegnet springer vi kun til
+ * slutningen når fladen er komplet, så halv JSON aldrig kommer på skærmen.
  *
  * Springet flytter cursoren FREM i den samme streng, så `shown` er stadig et
  * præfiks af `target` — kontrakten hele hooket bygger på.
@@ -81,19 +86,17 @@ function fladeSpring(
   offset: number,
   step: number,
   hold: boolean,
-): number | null {
+): FenceSpan | null {
   for (const span of scanFences(target)) {
     if (span.end <= offset) continue          // allerede passeret
     if (!erFlade(target, span)) continue      // ikke en flade — rør den ikke
     if (offset >= span.start) {
       // Inde i fladen. Kan kun ske hvis et tidligere spring blev klippet.
-      if (span.closed) return span.end
-      return hold ? offset : null
+      return span.closed || hold ? span : null
     }
     if (offset + step <= span.start) return null   // næste skridt rammer ikke
     // Næste skridt ville lande inde i fladen.
-    if (span.closed) return span.end
-    return hold ? span.start : null
+    return span.closed || hold ? span : null
   }
   return null
 }
@@ -194,6 +197,15 @@ export function useChatPacedBlocks(
   // svar — ellers arver svaret det forriges tempo (målt 20/11-2026).
   const paceTilstand = useRef<RateTilstand>(startPace())
   const workFront = useRef<{ key: string; offset: number; since: number } | null>(null)
+  const arrival = useRef<{ cursor: Cursor; since: number; host?: HTMLElement | null; animations?: Animation[] } | null>(null)
+  // The frame that advances the cursor can precede React's DOM commit.
+  // Bind the committed host now. Soft blink starts in a MutationObserver
+  // after layout effects, so sample its animations on the next pacing frame.
+  useLayoutEffect(() => {
+    const gate = arrival.current
+    if (!gate || gate.cursor !== cursor) return
+    gate.host = options.surfaceHost?.current
+  }, [cursor, options.surfaceHost])
   const seenWorkFronts = useRef(new Set<number>())
   const sidsteKey = useRef('')
   if (sidsteKey.current !== key) {
@@ -203,6 +215,7 @@ export function useChatPacedBlocks(
     ankomst.current = { maal: 0, tid: 0, rate: BASE_CODE_POINTS_PER_SECOND }
     paceTilstand.current = startPace()
     workFront.current = null
+    arrival.current = null
     seenWorkFronts.current.clear()
   }
   const tickRef = useRef<FrameRequestCallback>(() => undefined)
@@ -228,14 +241,25 @@ export function useChatPacedBlocks(
       workFront.current = { key: current.key, offset: shownPoints.length, since: nu }
     }
     const front = workFront.current
-    if (front?.key === current.key && front.offset === shownPoints.length
-        && current.workBoundaries.includes(front.offset) && nu - front.since < WORK_FRONT_MS) {
+    const waitingForWork = front?.key === current.key && front.offset === shownPoints.length
+      && current.workBoundaries.includes(front.offset) && nu - front.since < WORK_FRONT_MS
+    const gate = arrival.current
+    if (gate?.cursor === previous && !gate.animations && gate.host?.getAnimations) {
+      gate.animations = gate.host.getAnimations({ subtree: true }).filter(animation =>
+        animation.id === 'jarvis-soft-blink' || ('animationName' in animation &&
+          (animation.animationName === 'flade-ankomst' || animation.animationName === 'flade-ankomst-ren')))
+    }
+    const waitingForSurface = gate?.cursor === previous && current.target.startsWith(prefix)
+      && nu - gate.since < ARRIVAL_LIMIT_MS
+      && (gate.animations?.some(a => a.pending || a.playState === 'running') ?? (nu - gate.since < ARRIVAL_FALLBACK_MS))
+    if (waitingForWork || waitingForSurface) {
       sidst.current = nu
       kredit.current = 0
       frame.current = requestAnimationFrame((time) => tickRef.current(time))
       return
     }
     workFront.current = null
+    arrival.current = null
 
     // Sekunder siden sidste frame — grundlaget for et jævnt trin uanset fps.
     const dt = sidst.current > 0
@@ -313,8 +337,9 @@ export function useChatPacedBlocks(
     // umuligt. `prefix.length` er en UTF-16-offset (fence-scanneren regner i
     // UTF-16), mens cursoren tæller kodepunkter — derfor konverteres tilbage.
     const nextWorkBoundary = current.workBoundaries.find(pos => pos > shownPoints.length)
-    const spring = fladeSpring(current.target, prefix.length, step, current.hold)
-    if (spring !== null) {
+    const surface = fladeSpring(current.target, prefix.length, step, current.hold)
+    if (surface !== null) {
+      const spring = prefix.length < surface.start ? surface.start : surface.closed ? surface.end : prefix.length
       const unboundedSpringPoints = spring === prefix.length
         ? shownPoints.length
         : codePoints(current.target.slice(0, spring)).length
@@ -327,6 +352,10 @@ export function useChatPacedBlocks(
         return
       }
       const sprunget = { key: current.key, shown: targetPoints.slice(0, springPoints).join('') }
+      if (surface.closed && sprunget.shown.length === surface.end) {
+        arrival.current = { cursor: sprunget, since: nu }
+        kredit.current = 0
+      }
       if (nextWorkBoundary === springPoints && springPoints < targetPoints.length) {
         seenWorkFronts.current.add(springPoints)
         workFront.current = { key: current.key, offset: springPoints, since: nu }

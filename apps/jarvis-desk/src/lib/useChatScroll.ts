@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { sentSpace } from './sentSpace'
 
 /** Hvor ofte ruden pinnes til bund mens der arbejdes. */
 export const PIN_INTERVAL_MS = 250
@@ -69,6 +70,7 @@ const BEVAEGELSE_EPS = 0.5
  * `til-bund` er eksplicitte ønsker om bunden og rydder den afventende afregning.
  */
 export type ScrollIntent =
+  | 'soegeresultat'
   | 'pin-start'   // dit eget svar begynder
   | 'ny-session'  // sessionen blev skiftet
   | 'ny-besked'   // besked-antallet ændrede sig
@@ -77,6 +79,8 @@ export type ScrollIntent =
   | 'til-bund'    // brugeren trykkede på til-bund-pilen
 
 export interface ChatScroll {
+  /** Kun ved lokal afsendelse, før den optimistiske række monteres. */
+  sent: (session: string, id: string) => void
   /** Læserens sandhed: står brugeren i bunden? */
   atBottom: boolean
   /** Beskeder der er kommet til mens brugeren ikke stod i bunden. */
@@ -143,11 +147,16 @@ export interface ChatScroll {
  */
 export function useChatScroll(
   ref: RefObject<HTMLElement | null>,
-  { arbejder, aktiv, pacer = false, glid = false }: { arbejder: boolean; aktiv: boolean; pacer?: boolean; glid?: boolean },
+  { arbejder, aktiv, pacer = false, glid = false, session }: {
+    arbejder: boolean; aktiv: boolean; pacer?: boolean; glid?: boolean; session?: string | null
+  },
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true)
   const [unread, setUnread] = useState(0)
   const [container, setContainer] = useState<HTMLElement | null>(null)
+  const pending = useRef<{ session: string; id: string } | null>(null)
+  const space = useRef<ReturnType<typeof sentSpace> | null>(null)
+  const sent = useCallback((session: string, id: string) => { pending.current = { session, id } }, [])
 
   // Sandheden om bunden holdes i en ref ved siden af staten. `melder` kaldes fra
   // effekter og intervaller, hvor staten fra denne render allerede kan være
@@ -174,7 +183,8 @@ export function useChatScroll(
   const maal = useCallback(() => {
     const el = ref.current
     if (!el) return null
-    return { el, top: el.scrollTop, gulv: el.scrollHeight - el.clientHeight }
+    const firstLine = space.current?.measure()
+    return { el, top: el.scrollTop, gulv: el.scrollHeight - el.clientHeight, firstLine }
   }, [ref])
 
   // ── Den ENESTE skriver ────────────────────────────────────────────────────
@@ -298,16 +308,26 @@ export function useChatScroll(
   useEffect(() => stopPinGlid, [stopPinGlid])
 
   /** Som `foelgNu`, men glidende: ease-out cubic mod det FRISKE gulv hvert billede (indholdet vokser jo mens vi glider). */
-  const glidTilBund = useCallback(() => {
+  const glidTilBund = useCallback((localSend = false) => {
+    stopPinGlid()
     afbrydAfventende()
     foelgerRef.current = true
     setAtBottom(true)
     setUnread(0)
     const m = maal()
     if (!m) return
-    const afstand = m.gulv - m.top
-    if (afstand <= 1 || afstand > PIN_GLID_MAKS_PX || typeof requestAnimationFrame === 'undefined') { skrivTilBund(); return }
-    stopPinGlid()
+    const target = (pos: typeof m) => localSend ? pos.firstLine ?? pos.gulv : pos.gulv
+    const finish = (pos: typeof m) => {
+      if (localSend && pos.firstLine !== undefined && pos.firstLine < pos.gulv) {
+        pos.el.scrollTop = pos.firstLine
+        sampletTopRef.current = pos.el.scrollTop
+        foelgerRef.current = false
+        setAtBottom(false)
+      } else skrivTilBund()
+    }
+    const afstand = target(m) - m.top
+    if (afstand <= 1 || afstand > PIN_GLID_MAKS_PX || typeof requestAnimationFrame === 'undefined'
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { finish(m); return }
     const fra = m.top
     const varighed = pinGlidVarighed(afstand)
     let start: number | undefined
@@ -316,15 +336,36 @@ export function useChatScroll(
       const t = Math.min(1, (nu - start) / varighed)
       const mm = maal()
       if (!mm) { pinGlidRef.current = null; return }
-      mm.el.scrollTop = fra + (mm.gulv - fra) * (1 - Math.pow(1 - t, 3))
+      mm.el.scrollTop = fra + (target(mm) - fra) * (1 - Math.pow(1 - t, 3))
       sampletTopRef.current = mm.el.scrollTop
       if (t < 1) pinGlidRef.current = requestAnimationFrame(tik)
-      else { pinGlidRef.current = null; skrivTilBund() }
+      else { pinGlidRef.current = null; finish(mm) }
     }
     pinGlidRef.current = requestAnimationFrame(tik)
   }, [afbrydAfventende, maal, skrivTilBund, stopPinGlid])
 
+  useLayoutEffect(() => () => {
+    stopPinGlid()
+    space.current?.dispose()
+    space.current = null
+  }, [session, stopPinGlid])
+
+  useLayoutEffect(() => {
+    const request = pending.current
+    const el = ref.current
+    if (!request || !el || request.session !== session) return
+    const row = Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-user-row]'))
+      .find(node => node.dataset.railId === request.id)
+    const end = el.querySelector<HTMLElement>(':scope > .bund-anker')
+    if (!row || !end) return
+    pending.current = null
+    space.current?.dispose()
+    space.current = sentSpace(el, row, end)
+    glidTilBund(true)
+  })
+
   const melder = useCallback((kind: ScrollIntent) => {
+    if (pinGlidRef.current !== null && (kind === 'ny-besked' || kind === 'resize' || kind === 'indhold')) return
     switch (kind) {
       case 'pin-start':
       case 'til-bund':
@@ -333,7 +374,14 @@ export function useChatScroll(
         // pending reader sample.» Med `glid` glider vi derhen; ellers som før.
         if (glid) glidTilBund(); else foelgNu()
         break
+      case 'soegeresultat':
+        stopPinGlid()
+        afbrydAfventende()
+        foelgerRef.current = false
+        setAtBottom(false)
+        break
       case 'ny-session':
+        if (space.current) break // første lokale besked i tom samtale
         // En ny samtale springer — der er intet at glide FRA.
         stopPinGlid()
         foelgNu()
@@ -362,7 +410,7 @@ export function useChatScroll(
         if (foelgerRef.current) skrivTilBund()
         break
     }
-  }, [foelgNu, skrivTilBund, glid, glidTilBund, stopPinGlid])
+  }, [foelgNu, skrivTilBund, glid, glidTilBund, stopPinGlid, afbrydAfventende])
 
   // ── Læseren ───────────────────────────────────────────────────────────────
   // Den ENESTE der flytter follow-ejerskabet — og den flytter det ikke straks.
@@ -380,7 +428,7 @@ export function useChatScroll(
     if (!flyttet) {
       // Levering uden læserbevægelse: vores egen skrivning, eller browseren der
       // flyttede os. Følger vi, holdes gulvet — der er intet at afgøre.
-      if (foelgerRef.current && !glidRef.current) skrivTilBund()
+      if (foelgerRef.current && !glidRef.current && pinGlidRef.current === null) skrivTilBund()
       return
     }
 
@@ -424,8 +472,9 @@ export function useChatScroll(
   useEffect(() => {
     const startede = arbejder && !foerArbejdede.current
     foerArbejdede.current = arbejder
-    if (startede) melder('pin-start')
-  }, [arbejder, melder])
+    // Chat og Code melder egne afsendelser. En wakeup er ikke et nyt send.
+    if (startede && session === undefined) melder('pin-start')
+  }, [arbejder, melder, session])
 
   // ── Interval-nettet ───────────────────────────────────────────────────────
   // Målt i Chromium 29/9-2026 med 20 indholdsvækster på ~1 sekund: med
@@ -567,5 +616,5 @@ export function useChatScroll(
     setContainer(node)
   }, [ref])
 
-  return { atBottom, unread, onScroll, containerRef, melder }
+  return { atBottom, unread, onScroll, containerRef, melder, sent }
 }

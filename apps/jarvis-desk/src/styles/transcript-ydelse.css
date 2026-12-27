@@ -39,27 +39,11 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 240px;
   }
+  /* Nye rækker (og erstatningen ved serverkvittering) skal have deres
+     rigtige højde fra første layout. Et skift fra 240px midt i et glid
+     kan ellers klemme scrollTop og ligne en manuel afbrydelse. */
+  .transcript > .msg-block:nth-last-child(-n+5) { content-visibility: visible; }
 }
-
-.komprimeringslinje {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 16px;
-  color: var(--fg-3);
-  font-size: 12px;
-  letter-spacing: .01em;
-}
-.komprimeringslinje::before,
-.komprimeringslinje::after {
-  content: '';
-  height: 1px;
-  max-width: 70px;
-  flex: 1;
-  background: var(--line);
-}
-.komprimeringslinje svg { flex: none; color: var(--accent); }
 
 /* Hold bunden (19/9-2026): browserens egen scroll-forankring, med et anker
    nederst som det ENESTE der må forankres til. Står man i bund, er ankeret på
@@ -69,7 +53,7 @@
    så ankeret bliver hvor det er. Er man rullet op, er ankeret ude af syne, og
    intet flytter sig. Ingen JavaScript, ingen scrollHeight-læsning pr. opdatering. */
 .transcript * { overflow-anchor: none; }
-.transcript > .bund-anker { overflow-anchor: auto; height: 1px; flex: none; }
+.transcript > .bund-anker { overflow-anchor: auto; height: max(1px, 100% - var(--sent-used, 100%)); flex: none; }
 /* Mens den glidende følger kører (useChatScroll) ejer den bevægelsen — ellers snapper ankeret først. */
 .transcript[data-glid] > .bund-anker { overflow-anchor: none; }
 

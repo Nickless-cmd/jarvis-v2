@@ -7,7 +7,6 @@ import { erDokVaerktoej } from '../../lib/dokFlade'
 import { visAendring } from '../../lib/aendringsFokus'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
 import { DiffView } from './DiffView'
-import { PauseAndAskCard } from './PauseAndAskCard'
 import { parsePauseAsk } from '../../lib/pauseAsk'
 import { memoryWriteOutcome } from '../../lib/toolRound'
 import { hentVaerktoejsResultat, type ApiConfig } from '../../lib/api'
@@ -150,10 +149,9 @@ export function ToolCard({
             : 'Intet resultat blev gemt for dette kald — udfaldet er ukendt.'}
         </div>
       )}
-      {/* Et spørgsmål er ikke tool-output man folder ud — det skal ses med
-          det samme, også i kompakt tilstand. */}
+      {/* Historikken er kun læsbar. Svar hører til den aktive tur over composeren. */}
       {ask
-        ? <div className="toolcard-body"><PauseAndAskCard ask={ask} /></div>
+        ? <div className="toolcard-body">{ask.question}</div>
         : expanded && (
         <div className="toolcard-body">
           {renderBody(fam, args, terminalText)}

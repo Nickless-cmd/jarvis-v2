@@ -1,6 +1,7 @@
+import { SessionTitle } from './SessionTitle'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
-  Plus, MoreVertical, Pencil, Download, Trash2, Search, Images, Code, FileCode2,
+  Library, ChevronLeft, Plus, MoreVertical, Pencil, Download, Trash2, Search, Images, Code, FileCode2,
   Pin, Archive, ArchiveRestore, FolderInput, FolderMinus, FolderPlus,
   ChevronRight, ChevronDown, MessageSquare,
   LayoutDashboard, Blocks, Settings, Brain, Cpu,
@@ -80,7 +81,7 @@ export function Sidebar({
   surface,
   onSurface,
   userName,
-  onSearch,
+  onSearch, onLibrary, history,
   onOpenBug,
   onOpenAgent,
   routineReturnMode = 'chat',
@@ -95,6 +96,8 @@ export function Sidebar({
   /** Åbner AgentInspector i sidepanelet — bruges af agentkort i notifikationsfeedet. */
   onOpenAgent?: (agent: AgentReference) => void
   /** Aabner Ctrl+K-paletten. Samme vej som genvejen — ét sted at rette. */
+  onLibrary?: () => void
+  history?: { back?: () => void; forward?: () => void }
   onSearch?: () => void
   /** Aabner fejl-rapporten MIDT PAA SKAERMEN. Rapporten sendes til
    *  `/chat/inbox/flag`, ikke til skrivefeltet. (Bjørn 4/10-2026.) */
@@ -239,7 +242,7 @@ export function Sidebar({
   // som klienten ikke selv driver). Union'es med workingSessionId fra streamen.
   const [activeRunSessions, setActiveRunSessions] = useState<Set<string>>(new Set())
   useEffect(() => {
-    if (!settings) return
+    if (!settings || foldet) return
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let cancelled = false
     const tick = () => {
@@ -253,7 +256,7 @@ export function Sidebar({
     tick()
     const id = setInterval(tick, 4000)
     return () => { cancelled = true; clearInterval(id) }
-  }, [settings])
+  }, [settings, foldet])
   const isWorking = (id: string) => id === workingSessionId || activeRunSessions.has(id)
 
   // Søgningen bor nu ÉT sted: Ctrl+K-paletten (SessionSearch), som kalder
@@ -262,7 +265,7 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <SidebarGreb />
+      <SidebarGreb onClose={foldet ? undefined : onFold} />
       {/* Mode-vaelger + de to handlinger man bruger oftest. Slideren brugte hele
           bredden paa at vise tre valg; dropdown'en viser det aktive og frigoer
           plads ved siden af. */}
@@ -305,10 +308,14 @@ export function Sidebar({
           )}
           {!ingenSynligSession && (
           <>
-          <ModeBladrer
-            active={modeFor(surface, routineReturnMode)}
-            onChange={(m) => (onMode ?? onSurface)(m)}
-          />
+          {history ? <>
+            <button type="button" className="icon-btn" aria-label="Tilbage" title="Tilbage"
+              disabled={!history.back} onClick={history.back}><ChevronLeft size={15} /></button>
+            <button type="button" className="icon-btn" aria-label="Frem" title="Frem"
+              disabled={!history.forward} onClick={history.forward}><ChevronRight size={15} /></button>
+          </> : (
+            <ModeBladrer active={modeFor(surface, routineReturnMode)} onChange={(m) => (onMode ?? onSurface)(m)} />
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -392,13 +399,13 @@ export function Sidebar({
           <Plus size={14} /> Ny samtale
         </button>
 
-        <button
-          type="button"
-          className={`sidebar-nav-row ${surface === 'gallery' ? 'active' : ''}`}
-          onClick={() => onSurface('gallery')}
-        >
-          <Images size={14} /> Billeder
-        </button>
+        {onLibrary ? (
+          <button type="button" className={`sidebar-nav-row ${surface === 'gallery' || surface === 'artifacts' ? 'active' : ''}`}
+            onClick={onLibrary}><Library size={14} /> Bibliotek</button>
+        ) : (
+          <button type="button" className={`sidebar-nav-row ${surface === 'gallery' ? 'active' : ''}`}
+            onClick={() => onSurface('gallery')}><Images size={14} /> Billeder</button>
+        )}
 
         <button
           type="button"
@@ -412,7 +419,7 @@ export function Sidebar({
             har skrevet og rettet i den valgte mappe, på tværs af samtaler
             (Bjørn 18/9-2026). Samme mønster som Billeder: en destination der
             ikke er en session. */}
-        {modeFor(surface, routineReturnMode) === 'code' && (
+        {!onLibrary && modeFor(surface, routineReturnMode) === 'code' && (
           <button
             type="button"
             className={`sidebar-nav-row ${surface === 'artifacts' ? 'active' : ''}`}
@@ -958,7 +965,7 @@ function SessionItem({
           {erKode
             ? <Code size={12} className="session-mode-icon" />
             : <MessageSquare size={12} className="session-mode-icon" />}
-          <span className="session-titel">{title}</span>
+          <SessionTitle title={title} />
           {/* Aktiviteten har sin EGEN plads til hoejre, hvor der er raad til at
               maerket kan laeses. Ved 12px — prikkernes gamle plads — er de tre
               bjaelker 2,3px med 0,84px luft og smelter sammen til én klat. */}

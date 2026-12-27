@@ -1,0 +1,8 @@
+.queued-chip:has(.steer-receipt) { max-height: 28dvh; overflow-y: auto; overscroll-behavior: contain; }
+.steer-receipt { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.steer-receipt > div { min-width: 0; }
+.steer-receipt summary { color: var(--accent-text); cursor: pointer; }
+.steer-receipt pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.steer-receipt button { border: none; background: transparent; padding: 6px; color: var(--fg-2); cursor: pointer; }
+.steer-receipt button:hover { color: var(--fg-1); }
+@media (pointer: coarse) { .steer-receipt button { min-width: 44px; min-height: 44px; } }

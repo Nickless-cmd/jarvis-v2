@@ -2,6 +2,8 @@ import { apiFetch, type ApiConfig } from './api'
 
 export interface SessionHit {
   session_id: string
+  kind?: 'chat' | 'code'
+  message_id?: string | null
   title: string
   snippet: string
   updated_at?: string

@@ -1,102 +1,114 @@
 import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { filtrerHandlinger } from '../lib/paletteActions'
 import type { ApiConfig } from '../lib/api'
 import { searchSessions, type SessionHit } from '../lib/sessionSearchApi'
+import { SearchIndexes, type IndexActions, type SearchPage } from './SearchIndexes'
+import '../styles/search-navigation.css'
 
-/** Ctrl/Cmd+K søge-palette på tværs af sessioner (§14.3). Debounced, tastatur-venlig.
- *  Prop-drevet → testbar. onSelect(session_id) skifter session; Esc/baggrund lukker. */
-export function SessionSearch({
-  open,
-  config,
-  onSelect,
-  onClose,
-  onNavigate,
-  erEjer = false,
-}: {
+interface SearchProps {
   open: boolean
   config?: ApiConfig
   onSelect: (sessionId: string) => void
+  onHit?: (hit: SessionHit) => void
   onClose: () => void
-  /** Naviger til en flade/zone. Uden den vises kun samtaler (bagudkompat). */
   onNavigate?: (id: string) => void
   erEjer?: boolean
-}) {
+  indexes?: IndexActions
+  initial?: SearchPage
+}
+
+export function SessionSearch(props: SearchProps) {
+  return props.open ? <SearchDialog {...props} /> : null
+}
+
+function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = false,
+  indexes, initial = 'sessions' }: SearchProps) {
+  const [page, setPage] = useState<SearchPage>(initial)
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<SessionHit[]>([])
+  const [results, setResults] = useState<{ query: string; hits: SessionHit[]; error?: boolean }>()
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const query = q.trim()
 
   useEffect(() => {
-    if (!open) return undefined
-    setQ('')
-    setHits([])
-    const id = setTimeout(() => inputRef.current?.focus(), 0)
-    return () => clearTimeout(id)
-  }, [open])
+    const node = dialog.current
+    if (node?.showModal) node.showModal()
+    else node?.setAttribute("open", "")
+    inputRef.current?.focus()
+    return () => node?.close?.()
+  }, [])
 
   useEffect(() => {
-    if (!open || !config || !q.trim()) {
-      setHits([])
-      return
-    }
+    if (!config || !query || page !== 'sessions') return
     let cancelled = false
     const t = setTimeout(() => {
-      searchSessions(config, q).then((r) => { if (!cancelled) setHits(r) }).catch(() => {})
+      searchSessions(config, query).then(hits => {
+        if (!cancelled) setResults({ query, hits })
+      }).catch(() => {
+        if (!cancelled) setResults({ query, hits: [], error: true })
+      })
     }, 200)
     return () => { cancelled = true; clearTimeout(t) }
-  }, [q, open, config])
+  }, [query, page, config])
 
-  if (!open) return null
-
-  const pick = (id: string) => { onSelect(id); onClose() }
+  const hits = results?.query === query ? results.hits : []
+  const pending = !!query && !!config && results?.query !== query
+  const pick = (hit: SessionHit) => {
+    if (onHit) onHit(hit)
+    else onSelect(hit.session_id)
+    onClose()
+  }
   const gaaTil = (id: string) => { onNavigate?.(id); onClose() }
   const handlinger = onNavigate ? filtrerHandlinger(q, erEjer).slice(0, 6) : []
-
+  const pages = { sessions: 'Samtaler', tasks: 'Opgaver', library: 'Bibliotek' } as const
   return (
-    <div className="search-overlay" onClick={onClose}>
-      <div className="search-box" onClick={(e) => e.stopPropagation()}>
-        <input
-          ref={inputRef}
-          className="search-input"
-          type="text"
-          placeholder={onNavigate ? 'Søg i samtaler, eller gå til…' : 'Søg i samtaler…'}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose()
-            if (e.key === 'Enter') {
-              // Handlinger vinder ved tom soegning: skriver man «arbejde» og
-              // trykker retur, vil man DERHEN — ikke ind i en samtale der
-              // tilfaeldigvis naevner ordet.
-              if (handlinger[0] && !hits[0]) { gaaTil(handlinger[0].id); return }
-              if (hits[0]) pick(hits[0].session_id)
-            }
+    <dialog ref={dialog} className="search-overlay" aria-label="Søg i Desk"
+      onCancel={e => { e.preventDefault(); onClose() }}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="search-box">
+        {indexes && <div className="search-pages">
+          {(Object.keys(pages) as SearchPage[]).map(id => (
+            <button type="button" key={id} aria-pressed={page === id}
+              onClick={() => { setPage(id); inputRef.current?.focus() }}>{pages[id]}</button>
+          ))}
+          <button type="button" aria-label="Luk søgning" onClick={onClose}><X size={15}/></button>
+        </div>}
+        <input ref={inputRef} className="search-input" type="text" aria-label={pages[page]}
+          placeholder={page === 'tasks' ? 'Søg i sideopgaver…' : page === 'library' ? 'Søg i kilder, journaler, rapporter og filer…'
+            : onNavigate ? 'Søg i samtaler, eller gå til…' : 'Søg i samtaler…'}
+          value={q} onChange={e => setQ(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Escape') { e.preventDefault(); onClose() }
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            if (page !== 'sessions') {
+              dialog.current?.querySelector<HTMLButtonElement>('.search-results:not([hidden]) .search-hit')?.click()
+            } else if (hits[0]) pick(hits[0])
+            else if (!pending && handlinger[0]) gaaTil(handlinger[0].id)
           }}
         />
-        <div className="search-results">
-          {handlinger.length > 0 && (
-            <>
-              <div className="search-gruppe">Gå til</div>
-              {handlinger.map((h) => (
-                <button key={h.id} type="button" className="search-hit"
-                        onClick={() => gaaTil(h.id)}>
-                  <span className="search-hit-title">{h.navn}</span>
-                  {h.hvad && <span className="search-hit-snippet">{h.hvad}</span>}
-                </button>
-              ))}
-              {hits.length > 0 && <div className="search-gruppe">Samtaler</div>}
-            </>
-          )}
-          {q.trim() && hits.length === 0 && handlinger.length === 0 && (
-            <div className="search-empty">Ingen match.</div>
-          )}
-          {hits.map((h) => (
-            <button key={h.session_id} type="button" className="search-hit" onClick={() => pick(h.session_id)}>
+        {page !== 'sessions' ? config && indexes && (
+          <SearchIndexes key={page} page={page} config={config} query={query} actions={{ ...indexes, close: onClose }} />
+        ) : <div className="search-results">
+          {handlinger.length > 0 && <>
+            <div className="search-gruppe">Gå til</div>
+            {handlinger.map(h => <button key={h.id} type="button" className="search-hit" onClick={() => gaaTil(h.id)}>
+              <span className="search-hit-title">{h.navn}</span>
+              {h.hvad && <span className="search-hit-snippet">{h.hvad}</span>}
+            </button>)}
+          </>}
+          {pending ? <div role="status" className="search-empty">Søger…</div>
+            : query && results?.error ? <div role="alert" className="search-empty">Søgningen mislykkedes.</div>
+              : query && !hits.length && !handlinger.length && <div className="search-empty">Ingen match.</div>}
+          {hits.length > 0 && <div className="search-gruppe">Samtaler</div>}
+          {hits.map(h => (
+            <button key={h.session_id} type="button" className="search-hit" onClick={() => pick(h)}>
               <span className="search-hit-title">{h.title || '(uden titel)'}</span>
               {h.snippet && <span className="search-hit-snippet">{h.snippet}</span>}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
-    </div>
+    </dialog>
   )
 }

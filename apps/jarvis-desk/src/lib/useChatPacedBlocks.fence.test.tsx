@@ -85,6 +85,63 @@ describe('useChatPacedBlocks — spring over jarvis-ui-flader', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each(['flade-ankomst', 'flade-ankomst-ren'])('holds later chunks until %s finishes, even after stop', (animationName) => {
+    const surface = { animationName, playState: 'running' }
+    const getAnimations = vi.fn(() => [surface, { animationName: 'shimmer', playState: 'running' }])
+    const host = Object.assign(document.createElement('div'), { getAnimations })
+    const before = 'Før 🐾\n\n' + FLADE
+    const view = renderHook(({ tail, live }) => useChatPacedBlocks(
+      [{ type: 'text', text: before }, { type: 'text', text: tail }],
+      { live, finalAnswerStarted: true, runId: 'r', surfaceHost: { current: host } },
+    ), { initialProps: { tail: '', live: true } })
+    let time = 0
+    const tick = () => act(() => flushFrame(time += 16))
+    while (tekst(view.result.current) !== before && time < 1000) tick()
+    expect(tekst(view.result.current)).toBe(before)
+    view.rerender({ tail: EFTER, live: false })
+    for (let i = 0; i < 20; i++) tick()
+    expect(tekst(view.result.current)).toBe(before)
+    surface.playState = 'finished'
+    for (let i = 0; i < 4; i++) tick()
+    expect(tekst(view.result.current).length).toBeGreaterThan(before.length)
+    expect(tekst(view.result.current)).not.toBe(before + EFTER)
+    for (let i = 0; i < 80; i++) tick()
+    expect(tekst(view.result.current)).toBe(before + EFTER)
+  })
+
+  it('waits for the last soft blink created after the surface commits', () => {
+    const animations: { id: string; playState: string }[] = []
+    const host = Object.assign(document.createElement('div'), { getAnimations: () => animations.slice() })
+    const before = FOER + FLADE
+    const text = before + EFTER
+    const view = renderHook(() => useChatPacedBlocks([{ type: 'text', text }], {
+      live: true, finalAnswerStarted: true, surfaceHost: { current: host },
+    }))
+    let time = 0
+    const tick = () => act(() => flushFrame(time += 16))
+    while (tekst(view.result.current) !== before && time < 1000) tick()
+    expect(tekst(view.result.current)).toBe(before)
+    // The MutationObserver creates animations after React's layout effects.
+    const last = { id: 'jarvis-soft-blink', playState: 'running' }
+    animations.push({ id: 'jarvis-soft-blink', playState: 'finished' }, last, { id: 'shimmer', playState: 'running' })
+    for (let i = 0; i < 32; i++) tick()
+    expect(tekst(view.result.current)).toBe(before)
+    last.playState = 'finished'
+    for (let i = 0; i < 4; i++) tick()
+    expect(tekst(view.result.current).length).toBeGreaterThan(before.length)
+  })
+
+  it('does not strand trailing text if a surface animation never completes', () => {
+    const host = Object.assign(document.createElement('div'), {
+      getAnimations: () => [{ animationName: 'flade-ankomst', playState: 'running' }],
+    })
+    const text = FOER + FLADE + EFTER
+    const view = renderHook(() => useChatPacedBlocks([{ type: 'text', text }], {
+      live: true, finalAnswerStarted: true, surfaceHost: { current: host },
+    }))
+    expect(rulOgSaml(view, 170).at(-1)).toBe(text)
+  })
+
   it('springer over en KOMPLET flade — JSON bliver aldrig synlig halvt', () => {
     const view = opsæt(FOER + FLADE + EFTER)
     const set = rulOgSaml(view)

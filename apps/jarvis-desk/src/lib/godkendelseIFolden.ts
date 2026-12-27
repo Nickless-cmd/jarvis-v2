@@ -24,8 +24,8 @@ import type { ContentBlock } from './sseProtocol'
  * er derfor ikke en samtale-række — hverken før eller efter fletning.
  */
 export function synligeRaekker<T extends { role: string }>(raekker: readonly T[]): T[] {
-  return raekker.filter((m) =>
-    m.role === 'user' || m.role === 'assistant' || m.role === 'compact_marker')
+  // Komprimeringsmarkører bevares i historikken uden at optage en synlig række.
+  return raekker.filter(m => m.role === 'user' || m.role === 'assistant')
 }
 
 /** Ét godkendelses-kort, læst ud af en persisteret række. */

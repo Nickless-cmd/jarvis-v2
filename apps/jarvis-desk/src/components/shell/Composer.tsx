@@ -1,3 +1,4 @@
+import { lineLabel, type PlanDraft } from '../../hooks/usePlanDraft'
 import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, FileText, ListChecks, Loader2, Mic, Paperclip, Plus, Puzzle, ShieldCheck, Square, X } from 'lucide-react'
 import { JarvisRing } from './JarvisRing'
@@ -165,6 +166,7 @@ export function Composer({
   onVoice,
   voiceSupported = false,
   indsaet,
+  planDraft,
   draftKey = 'chat',
   footerSlot,
   visProjekter = false,
@@ -209,7 +211,7 @@ export function Composer({
   /** System-overhead (stabil prefix) — til tooltip'ens ægte total-tal. */
   overheadTokens?: number
   compactAt?: number
-  /** Compaction kører i baggrunden. Bruges kun til status og til at forhindre et ekstra manuelt compact-kald. */
+  /** Compaction kører i baggrunden. Undgå forslag og dobbelte kald, mens konteksten opdateres. */
   compacting?: boolean
   /** Sat → context-ringen bliver en knap der udløser manuel compaction (Claude-Code /compact). */
   onManualCompact?: () => void
@@ -242,6 +244,7 @@ export function Composer({
    * Uden den delte chat og kode om samme kladde — en kode-tekst ville dukke op
    * i chatfeltet.
    */
+  planDraft?: PlanDraft
   draftKey?: string
 }) {
   // Kladden huskes pr. flade (Bjørn 4/10-2026): mode-skift unmounter denne
@@ -292,7 +295,7 @@ export function Composer({
     items: pasteItems, sendState: pasteSendState, references: pasteReferences, available: pasteAvailable,
     add: pasteAdd, remove: pasteRemove, syncAll: pasteSyncAll, retry: pasteRetry, markSent: pasteMarkSent,
   } = pastes
-  const tomt = !text.trim() && attachments.length === 0 && pasteItems.length === 0
+  const tomt = !planDraft?.items.length && !text.trim() && attachments.length === 0 && pasteItems.length === 0
   const [pasteFejl, setPasteFejl] = useState<string | null>(null)
   const sendBegaeretRef = useRef(false)
   const doSendRef = useRef<() => void>(() => { /* sat nedenfor */ })
@@ -524,7 +527,7 @@ export function Composer({
     // fortsat state, som der ER committet naar effekten kører.
     const t = emojify((tekstOverstyring ?? text).trim())  // :) ;) :P → 🙂 😉 😛 (vises som emoji i boblen)
     const ready = attachments.filter((a) => a.id && !a.error)
-    if (!t && ready.length === 0 && pasteItems.length === 0) return
+    if (!t && !planDraft?.items.length && ready.length === 0 && pasteItems.length === 0) return
     if (persistPrivateText) pushComposerHistory(t)
     else if (t) {
       const history = memberHistory.current
@@ -559,7 +562,9 @@ export function Composer({
       setPasteFejl(null)
       // Pastes er nu afsendt: ud af kladden, men bevaret lokalt som cache (kan vises uden netværk).
       void pasteMarkSent()
-      onSend(finalText, {
+      const lines = planDraft?.items.map(r => 'Filreference · ' + lineLabel(r)).join('\n')
+      if (lines) planDraft?.clear()
+      onSend(lines ? [finalText, lines].filter(Boolean).join('\n\n') : finalText, {
         planMode,
         permission,
         attachments: readyAttachments,
@@ -582,7 +587,7 @@ export function Composer({
     // modellen ser den fulde tekst præcis én gang (`project_paste_for_model` på serveren).
     const suffix = pasteReferences.join('\n')
     emit(t ? `${t}\n\n${suffix}` : suffix)
-  }, [text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+  }, [planDraft, text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
   doSendRef.current = doSend
 
   // Anden halvdel af vent-og-send: når den sidste upload har fået svar (eller
@@ -830,6 +835,11 @@ export function Composer({
           <ContextRing tokens={contextTokens} compactAt={ringDenominator} overheadTokens={overheadTokens} modelLabel={currentModelLabel} onManualCompact={compacting ? undefined : onManualCompact} />
         </div>
       )}
+      {planDraft?.items.map(item => (
+        <button type="button" className="composer-line-ref" key={lineLabel(item)}
+          aria-label={'Fjern filreference ' + lineLabel(item)} title={lineLabel(item)}
+          onClick={() => planDraft.remove(item)}>{item.path}:{item.line} ×</button>
+      ))}
       {attachments.length > 0 && (
         <div className="composer-attachments">
           {attachments.map((a) => (
@@ -895,10 +905,8 @@ export function Composer({
           inputRef={ref}
           value={text}
           placeholder={
-            compacting ? 'Komprimerer kontekst i baggrunden — du kan stadig sende…'
-              : streaming ? 'Skriv en follow-up (sendes når J.A.R.V.I.S. er færdig)…'
-                : ghostAktiv ? ''
-                  : 'Bed om hvad som helst'
+            streaming ? 'Skriv en follow-up (sendes når J.A.R.V.I.S. er færdig)…'
+              : ghostAktiv ? '' : 'Bed om hvad som helst'
           }
           onChange={onInputChange}
           onKeyDown={onInputKeyDown}

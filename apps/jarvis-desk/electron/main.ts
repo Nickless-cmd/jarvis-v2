@@ -11,12 +11,12 @@
  * (eller stored config) og at skrive den. Selve HTTP/SSE-kommunikationen
  * sker fra renderer via fetch() — main process er ikke en proxy.
  */
+import { TrayActivity, trayAsset, type ActivityCounts } from './trayActivity'
 import {
   app,
   BrowserWindow,
   ipcMain,
   Menu,
-  nativeImage,
   shell,
   session,
   Tray,
@@ -152,7 +152,7 @@ function loadConfig(): AppConfig {
   }
   // Selv-heling ved navne-skift: mangler token her, så arv URL+token fra den gamle app-mappe.
   let migrated = false
-  if (!parsed.authToken) {
+  if (parsed.authToken === undefined) {
     const legacy = migrateLegacyConfig()
     if (legacy?.authToken) {
       parsed.authToken = legacy.authToken
@@ -219,72 +219,12 @@ function toggleWindow(): void {
   }
 }
 
-/**
- * Opret system tray icon. På Linux GNOME kræver det at brugeren har
- * en tray-udvidelse (AppIndicator etc.). Funktionen returnerer pænt
- * hvis tray ikke kan oprettes (logger advarsel, fortsætter uden tray).
- */
-// ─── Puls systray med tilstande (idle / pulsing / attention) ───
-type TrayState = 'idle' | 'working'
-let trayState: TrayState = 'idle'
-let trayAttention = false
-let traySpinTimer: ReturnType<typeof setInterval> | null = null
-let traySpinFrame = 0
-const TRAY_ROT_FRAMES = 40
-
-// Menulinje-/tray-ikon-størrelse pr. platform. Kilde-PNG er 44×44 (HiDPI). macOS-
-// menulinjen vil have ~18pt (ellers fylder ikonet alt for meget — Bjørn 2026-06-21);
-// Linux-tray ~22px; Windows skalerer selv 44px fint. Uden resize på darwin brugte
-// macOS de rå 44pt → kæmpe ikon.
-function _traySize(): { width: number; height: number } | null {
-  if (process.platform === 'darwin') return { width: 18, height: 18 }
-  if (process.platform === 'linux') return { width: 22, height: 22 }
-  return null
-}
-
-function trayAsset(name: 'idle' | 'bright' | 'attention') {
-  const img = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', `tray-${name}.png`))
-  const sz = _traySize()
-  return sz ? img.resize(sz) : img
-}
-
-function trayRotAsset(frame: number) {
-  const n = String(frame % TRAY_ROT_FRAMES).padStart(2, '0')
-  const img = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', `tray-rot-${n}.png`))
-  const sz = _traySize()
-  return sz ? img.resize(sz) : img
-}
-
-function applyTrayImage(): void {
-  if (!tray) return
-  if (trayAttention) { tray.setImage(trayAsset('attention')); return }
-  if (trayState === 'working') { tray.setImage(trayRotAsset(traySpinFrame)); return }
-  tray.setImage(trayAsset('idle'))
-}
-
-function refreshTrayState(): void {
-  if (!tray) return
-  // Pulsér mærket mens 'working' og IKKE attention; ellers står den stille.
-  const shouldSpin = trayState === 'working' && !trayAttention
-  if (shouldSpin && !traySpinTimer) {
-    // 40 ms = 1,6 s pr. omløb, samme takt som mærket på skærmen (JarvisPulse.css).
-    // Før: 100 ms = 4 s, og Bjørn 20/9-2026: «bevæger sig meget langsomt».
-    // Timeren kører KUN mens noget arbejder, så de 25 billeder i sekundet
-    // koster ikke noget i hvile.
-    traySpinTimer = setInterval(() => { traySpinFrame = (traySpinFrame + 1) % TRAY_ROT_FRAMES; applyTrayImage() }, 40)
-  } else if (!shouldSpin && traySpinTimer) {
-    clearInterval(traySpinTimer); traySpinTimer = null; traySpinFrame = 0
-  }
-  applyTrayImage()
-  tray.setToolTip(
-    trayAttention ? 'J.A.R.V.I.S. vil dig noget' : trayState === 'working' ? 'J.A.R.V.I.S. arbejder…' : 'J.A.R.V.I.S.',
-  )
-}
+const trayActivity = new TrayActivity(() => tray)
 
 function createTray(): void {
   try {
     tray = new Tray(trayAsset('idle'))
-    tray.setToolTip('J.A.R.V.I.S.')
+    trayActivity.refresh()
 
     const contextMenu = Menu.buildFromTemplate([
       {
@@ -481,7 +421,9 @@ function createMainWindow(): void {
     }
   })
 
+  mainWindow.webContents.on('render-process-gone', () => trayActivity.reset())
   mainWindow.on('closed', () => {
+    trayActivity.reset()
     mainWindow = null
   })
 
@@ -573,13 +515,20 @@ ipcMain.handle('config:set', (_event, cfg: Partial<AppConfig>) => {
   // Bevar app-ID — renderer sender kun apiBaseUrl/authToken og må ikke kunne
   // nulstille installationens identitet.
   const existing = loadConfig()
+  const token = cfg.authToken === undefined ? existing.authToken : cfg.authToken
+  if (!token || (cfg.apiBaseUrl && cfg.apiBaseUrl !== existing.apiBaseUrl)) {
+    activeRunId = null
+    runAuthToken = null
+    runApiBaseUrl = ''
+    trayActivity.reset()
+  }
   saveConfig({
     apiBaseUrl: cfg.apiBaseUrl ?? existing.apiBaseUrl,
-    authToken: cfg.authToken ?? existing.authToken,
+    authToken: token,
     appId: existing.appId,
     channelPlugins: cfg.channelPlugins ?? existing.channelPlugins,
   })
-  jb.saetApiAuth(cfg.apiBaseUrl ?? existing.apiBaseUrl, cfg.authToken ?? existing.authToken)
+  jb.saetApiAuth(cfg.apiBaseUrl ?? existing.apiBaseUrl, token)
   // Genstart operator-broen + lokale kanal-gateways med de nye credentials/plugins.
   void bootstrapBridge()
   void bootstrapLocalDiscord()
@@ -622,14 +571,14 @@ ipcMain.handle('shell:openExternal', (_event, url: string) => {
 
 // R3: renderer registrerer aktivt run_id + auth så main kan server-cancelle ved quit.
 ipcMain.handle('run:setActive', (_event, runId: string | null) => {
-  activeRunId = runId
-  trayState = runId ? 'working' : 'idle'
-  refreshTrayState()
+  if (runId !== 'autonomous') activeRunId = runId
+})
+ipcMain.handle('tray:activity', (event, counts: ActivityCounts | null) => {
+  if (event.sender === mainWindow?.webContents) trayActivity.setActivity(counts)
 })
 // Systray attention-prik (Jarvis vil noget mens vinduet er skjult/ude af fokus).
 ipcMain.handle('tray:attention', (_event, on: boolean) => {
-  trayAttention = !!on
-  refreshTrayState()
+  trayActivity.setAttention(!!on)
 })
 ipcMain.handle('run:setAuth', (_event, apiBaseUrl: string, authToken: string | null) => {
   runApiBaseUrl = apiBaseUrl
@@ -1323,6 +1272,7 @@ if (!gotSingleInstance) {
 
 app.on('before-quit', () => {
   appQuitting = true
+  trayActivity.reset()
   try { activeBridge?.stop() } catch { /* best-effort */ }
   try { activeLocalDiscord?.stop() } catch { /* best-effort */ }
   try { activeAppDispatch?.stop() } catch { /* best-effort */ }

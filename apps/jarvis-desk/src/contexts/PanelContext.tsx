@@ -9,6 +9,8 @@ export interface PanelContextValue {
   width: number
   target: InspectorTarget | null
   previousTarget: InspectorTarget | null
+  trail?: readonly InspectorTarget[]
+  page?: number
   canGoBack: boolean
   openTarget: (target: InspectorTarget, rememberCurrent?: boolean) => void
   openArtifact: (artifact: Artifact) => void
@@ -45,6 +47,8 @@ export function PanelProvider({ defaultWidth, children }: { defaultWidth: number
       width: state.width,
       target: state.target,
       previousTarget: state.previousTarget,
+      trail: state.previousTarget ? [...state.older, state.previousTarget] : [],
+      page: state.page,
       canGoBack: state.previousTarget !== null,
       openTarget,
       openArtifact,
@@ -54,7 +58,7 @@ export function PanelProvider({ defaultWidth, children }: { defaultWidth: number
       toggle,
       resize,
     }),
-    [state.open, state.width, state.target, state.previousTarget, openTarget, openArtifact, open_, back, close, toggle, resize],
+    [state, openTarget, openArtifact, open_, back, close, toggle, resize],
   )
   return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>
 }

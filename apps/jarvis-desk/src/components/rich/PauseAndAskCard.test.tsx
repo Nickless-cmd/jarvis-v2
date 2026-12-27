@@ -88,6 +88,7 @@ describe('ToolCard · pause_and_ask', () => {
     const json = JSON.stringify({ kind: 'pause_and_ask', ...ask })
     render(<ToolCard block={blok(json) as never} density="compact" />)
     expect(screen.getByText(ask.question)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Send svar' })).toBeNull()
     expect(screen.queryByText(/"kind"/)).toBeNull()
   })
 
@@ -106,14 +107,13 @@ describe('ToolCard · pause_and_ask', () => {
     expect(container.querySelector('.toolgroup')).toBeNull()
   })
 
-  it('står uden for Code-visningens sammenfoldede arbejdsspor', () => {
+  it('viser ingen kopi i den levende Code-runde', () => {
     const json = JSON.stringify({ kind: 'pause_and_ask', ...ask })
     const { container } = render(
       <FoldScenarie blocks={[blok(json) as never]} streaming />,
     )
 
-    expect(screen.getByText(ask.question)).toBeVisible()
-    expect(container.querySelector('.chat-flow-inline-question')).toBeTruthy()
-    expect(container.querySelector('.chat-flow-gruppe')?.contains(screen.getByText(ask.question))).toBe(false)
+    expect(container.querySelector('.chat-flow-inline-question, .pauseask')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send svar' })).toBeNull()
   })
 })

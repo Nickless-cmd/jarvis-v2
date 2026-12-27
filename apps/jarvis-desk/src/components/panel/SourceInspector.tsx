@@ -47,6 +47,8 @@ export function SourceInspector({
         <div className="inspector-kicker">Proveniens</div>
         <dl className="inspector-facts">
           <div><dt>Oprindelse</dt><dd>{originLabel(source)}</dd></div>
+          {source.message && <div><dt>Besked</dt><dd className="inspector-mono">{source.message}</dd></div>}
+          {source.run && <div><dt>Tur</dt><dd className="inspector-mono">{source.run}</dd></div>}
           {toolLabel && <div><dt>Tool</dt><dd>{toolLabel}</dd></div>}
           {source.toolUseId && <div><dt>Tool-ID</dt><dd className="inspector-mono">{source.toolUseId}</dd></div>}
         </dl>

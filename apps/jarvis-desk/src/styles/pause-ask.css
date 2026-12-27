@@ -1,4 +1,11 @@
-/* Spørgsmålet er en varig blok i transcriptet i både Desk og PWA. */
+/* Hold svarfelt og knapper tilgængelige når mobiltastaturet tager plads. */
+.composer-notices .pauseask {
+  max-height: min(45dvh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.composer-notices .pauseask > * { flex-shrink: 0; }
 .pauseask {
   display: flex;
   flex-direction: column;
@@ -116,8 +123,10 @@
   font: inherit;
   font-size: 14px;
 }
-.pauseask-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.pauseask-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
+.pauseask-actions [role="alert"] { flex: 1; color: var(--warn-fg); font-size: 13px; line-height: 1.35; }
 .pauseask-send {
+  flex-shrink: 0;
   padding: 9px 15px;
   border: 0;
   border-radius: var(--radius-md);

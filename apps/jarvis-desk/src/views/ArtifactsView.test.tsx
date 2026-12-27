@@ -4,6 +4,8 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { ArtifactNavigation } from '../contexts/ArtifactNavigation'
+import { ArtifactsPanel } from '../components/panel/ArtifactsPanel'
 
 const hent = vi.fn()
 const getFile = vi.fn()
@@ -34,6 +36,18 @@ describe('artefakt-fladen', () => {
     })
     getFile.mockReset().mockResolvedValue({ path: 'x', content: 'print(1)', language: 'python' })
     select.mockReset()
+  })
+
+  it('åbner bibliotekets præcise fil fra det aktuelle indeks', async () => {
+    render(<ArtifactsView onOpenCode={vi.fn()} target={{ root: ROD, path: ROD + '/README.md' }} />)
+    await waitFor(() => expect(getFile).toHaveBeenCalledWith(
+      expect.anything(), ROD, 'README.md', 'workstation'))
+  })
+
+  it('åbner ikke en fil fra et andet arbejdsområde selv med samme sti', async () => {
+    render(<ArtifactsView onOpenCode={vi.fn()} target={{ root: 'repo', path: ROD + '/README.md' }} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('ikke længere')
+    expect(getFile).not.toHaveBeenCalled()
   })
 
   it('henter for den mappe code står i', async () => {
@@ -73,6 +87,21 @@ describe('artefakt-fladen', () => {
     fireEvent.click(await screen.findByTitle('Åbn samtalen hvor filen sidst blev rørt'))
     expect(select).toHaveBeenCalledWith('chat-1')
     expect(tilCode).toHaveBeenCalled()
+  })
+
+  it('sender filens mappe og sti fra docken og bevarer preview når samtalen mangler', async () => {
+    const openFile = vi.fn()
+    const openOrigin = vi.fn(() => false)
+    render(<ArtifactNavigation.Provider value={{ openFile, openOrigin }}>
+      <ArtifactsPanel onClose={vi.fn()} />
+    </ArtifactNavigation.Provider>)
+    fireEvent.click(await screen.findByText('README.md'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Åbn i Code' }))
+    expect(openFile).toHaveBeenCalledWith({ root: ROD, kind: 'workstation', path: ROD + '/README.md', rel: 'README.md', origin: 'chat-1' })
+    fireEvent.click(screen.getByTitle('Åbn samtalen hvor filen sidst blev rørt'))
+    expect(openOrigin).toHaveBeenCalledWith('chat-1')
+    expect(screen.getByRole('alert')).toHaveTextContent('ikke tilgængelig')
+    expect(select).not.toHaveBeenCalled()
   })
 
   it('filtrerer på sti', async () => {

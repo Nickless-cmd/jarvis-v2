@@ -61,14 +61,17 @@ export function RecordedSources({ records, draft, open, request }: Actions & {
   const [selected, select] = useState('')
   const target = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!request) return
-    select(request.key)
+    if (request) select(request.key)
+  }, [request])
+  // Rows outside the first page mount only after selection has committed.
+  useEffect(() => {
+    if (!request || selected !== request.key) return
     const frame = requestAnimationFrame(() => {
       target.current?.focus({ preventScroll: true })
       target.current?.scrollIntoView?.({ block: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [request])
+  }, [request, selected])
   const index = records.findIndex(r => r.key === selected)
   const end = Math.max(limit, index + 1)
   return <div className="work-plan source-records">

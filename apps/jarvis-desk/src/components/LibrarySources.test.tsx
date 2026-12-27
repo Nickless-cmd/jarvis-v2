@@ -61,6 +61,21 @@ it('opens an old journal beyond the first six records and returns to its own mes
   expect(jump).toHaveBeenCalledWith('m-old')
 })
 
+it('waits for the extra rows to mount even if the next frame arrives before selection commits', async () => {
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
+    fn(0)
+    return 1
+  })
+  try {
+    render(<SourceLibraryProvider><Host /></SourceLibraryProvider>)
+    const input = screen.getByRole('textbox', { name: 'Bibliotek' })
+    fireEvent.change(input, { target: { value: 'service-old' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const row = (await screen.findByText('service-old')).closest<HTMLElement>('.source-record')!
+    expect(row.querySelector('[aria-expanded=true]')).toHaveFocus()
+  } finally { frame.mockRestore() }
+})
+
 it('jumps to the failing line of the correct run and selects a reused web address inside its domain', async () => {
   render(<SourceLibraryProvider><Host /></SourceLibraryProvider>)
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'tests/old.py' } })

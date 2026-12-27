@@ -61,8 +61,37 @@ const klampZoom = (n: number) =>
 /** Fuldbredde-kolon: tegnes som kolon, parses ikke som grammatik-token. */
 const FULDBREDDE_KOLON = '：'
 
-/** Metadata efter en gantt-opgaves kolon: status, dato, varighed, `after`. */
-const GANTT_METADATA = /\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}|\d+\s*[dwmyhms]\b/
+/** Et klokkeslæt (`HH:mm`, evt. med sekunder) og en dato, evt. med
+ *  klokkeslæt. Med `dateFormat HH:mm` er klokkeslæt opgavernes start/slut,
+ *  og deres kolon er IKKE grammatik — den må aldrig renses væk. */
+const GANTT_TID = '\\d{1,2}:\\d{2}(?::\\d{2})?'
+const GANTT_DATO_TID = `(?:\\d{4}-\\d{2}-\\d{2}(?:[ ]${GANTT_TID})?|${GANTT_TID})`
+const GANTT_VARIGHED = '\\d+(?:\\.\\d+)?\\s*(?:ms|[dwmyhs])'
+const GANTT_ID = '[A-Za-z_][A-Za-z0-9_-]*'
+
+/** Hele metadata-delen efter en gantt-opgaves kolon, forankret i begge
+ *  ender: status-flag, så enten `after <id>`, `<id>, start, slut`,
+ *  `start, slut` eller en varighed. Forankringen er pointen — den afgør
+ *  HVILKEN kolon der er metadata-kolonnet. Den gamle regel tog den SIDSTE
+ *  kolon på linjen, så `QA :t2, 10:00, 11:15` fik alle sine kolonner
+ *  (også klokkeslætets og metadataens) skiftet til fuldbredde, og et
+ *  gyldigt diagram blev ødelagt af rensningen selv. */
+const GANTT_METADATA_LINJE = new RegExp(
+  '^\\s*(?:(?:done|active|crit|milestone)\\s*,\\s*)*' +
+    `(?:after\\s+${GANTT_ID}(?:\\s*,\\s*(?:${GANTT_DATO_TID}|${GANTT_VARIGHED}))?` +
+    `|${GANTT_ID}\\s*,\\s*(?:${GANTT_DATO_TID}|${GANTT_VARIGHED})` +
+    `(?:\\s*,\\s*(?:${GANTT_DATO_TID}|${GANTT_VARIGHED}))?` +
+    `|${GANTT_DATO_TID}(?:\\s*,\\s*(?:${GANTT_DATO_TID}|${GANTT_VARIGHED}))?` +
+    `|${GANTT_VARIGHED})` +
+    '\\s*$',
+  'i',
+)
+
+/** Løs metadata-genkendelse til fallback: status, dato, klokkeslæt,
+ *  varighed eller `after` et sted efter kolonnet. */
+const GANTT_METADATA = new RegExp(
+  `\\b(?:done|active|crit|milestone|after)\\b|\\d{4}-\\d{2}-\\d{2}|${GANTT_TID}|\\d+\\s*(?:ms|[dwmyhs])\\b`,
+)
 
 /** Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde.
  *
@@ -70,8 +99,13 @@ const GANTT_METADATA = /\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{
  *  `title Plan: Q1` eller `Review: kode :a1, 2026-01-01, 3d`, men i
  *  gantt-grammatikken starter kolonnet opgavens metadata, så mermaid
  *  afviser hele diagrammet og blokken falder tilbage til rå kode.
- *  Tekst-kolonner renses; den sidste kolon på en opgavelinje står urørt,
- *  når det efter den ligner metadata. Kun gantt røres.
+ *  Tekst-kolonner renses; metadata-kolonnet på en opgavelinje står urørt.
+ *  Det findes som den første kolon, hvor resten af linjen ER metadata —
+ *  ikke som den sidste kolon, for med `dateFormat HH:mm` er den sidste
+ *  kolon klokkeslætets (`QA :t2, 10:00, 11:15` er gyldig og skal stå helt
+ *  urørt). Genkendes metadataen ikke af den strenge regel, bruges en
+ *  løsere: den sidste kolon, der ikke sidder inde i et klokkeslæt (ciffer
+ *  på begge sider), og hvor resten indeholder metadata. Kun gantt røres.
  *
  *  Samme regel server-side i `rens_gantt_kolonner`
  *  (core/services/mermaid_render.py), fordi mobilens diagram rendres dér.
@@ -92,12 +126,31 @@ export function rensGanttKolonner(kilde: string): string {
       ) {
         return ln
       }
-      const sidste = ln.lastIndexOf(':')
-      const metadata = ln.slice(sidste + 1)
-      if (GANTT_METADATA.test(metadata)) {
-        return ln.slice(0, sidste).replace(/:/g, FULDBREDDE_KOLON) + ':' + metadata
+      const kolonner = [...ln].flatMap((tegn, i) => (tegn === ':' ? [i] : []))
+      // Metadata-kolonnet: første kolon hvor resten af linjen er metadata.
+      // Tekst-kolonner før det renses; metadataen (inkl. klokkeslætets
+      // kolonner) står urørt.
+      let valgt = kolonner.find((i) => GANTT_METADATA_LINJE.test(ln.slice(i + 1)))
+      if (valgt === undefined) {
+        // Løsere fallback til metadata den strenge regel ikke kender (fx
+        // et id der starter med et ciffer): sidste kolon der ikke sidder
+        // inde i et klokkeslæt, med metadata efter sig.
+        valgt = [...kolonner]
+          .reverse()
+          .find(
+            (i) =>
+              !(
+                i > 0 &&
+                i < ln.length - 1 &&
+                /\d/.test(ln[i - 1] ?? '') &&
+                /\d/.test(ln[i + 1] ?? '')
+              ) && GANTT_METADATA.test(ln.slice(i + 1)),
+          )
       }
-      return ln.replace(/:/g, FULDBREDDE_KOLON)
+      if (valgt === undefined) return ln.replace(/:/g, FULDBREDDE_KOLON)
+      return (
+        ln.slice(0, valgt).replace(/:/g, FULDBREDDE_KOLON) + ':' + ln.slice(valgt + 1)
+      )
     })
     .join('\n')
 }

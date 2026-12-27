@@ -140,6 +140,44 @@ def test_gantt_uden_tekstkolonner_er_uroert():
     assert rens_gantt_kolonner(kilde) == kilde
 
 
+def test_gantt_klokkeslaet_er_uroert():
+    """Gyldig HH:mm-gantt må ikke ødelægges af rensningen.
+
+    Den gamle regel tog den SIDSTE kolon som metadata-kolon; i
+    ``QA :t2, 10:00, 11:15`` er det klokkeslætets kolon, metadataen
+    efter den (``15``) lignede ikke metadata, og ALLE kolonner blev
+    fuldbredde — også metadata-kolonnet selv.
+    """
+    kilde = (
+        "gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n"
+        "  Dev :t1, 09:00, 10:00\n"
+        "  QA :t2, 10:00, 11:15\n"
+        "  Efter :after t2, 1h"
+    )
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
+def test_gantt_klokkeslaet_med_tekstkolon_i_navnet():
+    """Tekst-kolon renses, men klokkeslæt og metadata står urørt."""
+    kilde = "gantt\n  dateFormat HH:mm\n  QA: tjek :t2, 10:00, 11:15"
+    assert rens_gantt_kolonner(kilde) == (
+        "gantt\n  dateFormat HH:mm\n  QA： tjek :t2, 10:00, 11:15"
+    )
+    # Klokkeslæt i selve navnet: dets kolon er tekst og renses, mens
+    # metadataens klokkeslæt står.
+    kilde2 = "gantt\n  Moede 10:00 :t2, 11:00, 12:00"
+    assert rens_gantt_kolonner(kilde2) == "gantt\n  Moede 10：00 :t2, 11:00, 12:00"
+
+
+def test_gantt_dato_med_klokkeslaet_og_status_er_uroert():
+    kilde = (
+        "gantt\n  dateFormat YYYY-MM-DD HH:mm\n"
+        "  QA :crit, t2, 2026-01-01 10:00, 2026-01-01 11:15\n"
+        "  Uden id :10:00, 11:15"
+    )
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
 def test_ikke_gantt_er_uroert():
     kilde = "flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]"
     assert rens_gantt_kolonner(kilde) == kilde

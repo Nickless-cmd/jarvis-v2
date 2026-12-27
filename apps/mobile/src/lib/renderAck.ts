@@ -10,11 +10,27 @@ import type { ApiConfig } from './types'
  * komponent forsøgte at montere og målte en fejl. En flade der aldrig blev
  * præsenteret er ukendt — aldrig fejlet.
  *
- * Attributionen er span-baseret: tilbuddet bærer `block_index` + `start`/
- * `end` i den blok, og kun et entydigt span-match må kvittere. Kan mobilen
- * ikke bevise hvilket span en monteret flade er, sendes INGEN kvittering —
- * et gæt ville være værre end et hul, fordi serveren bruger kvitteringen
- * som bevis for hvad brugeren så.
+ * Attributionen er identitets-bundet, ikke kun span-baseret. Et span
+ * (`blockIndex`/`start`/`end`) alene kan ikke skelne to flader med samme
+ * position i hver sin besked, session eller run — så en mount af flade B
+ * kunne kvittere tilbuddet for flade A, og serveren ville bruge den forkerte
+ * kvittering som bevis for hvad brugeren så. Derfor bærer enhver kvittering
+ * hele identiteten:
+ *
+ * - `sessionId` + `runId`: hvilken samtale og hvilket run fladen tilhører.
+ * - `blockIndex`: blokkens OPRINDELIGE strømindeks, fanget før nogen
+ *   filtrering (`withoutPauseAsk`, pacering, commit) flytter rundt på
+ *   positionerne i den viste liste. Se `medOprindeligtIndeks`.
+ * - `start`/`end`: fencens UTF-16-span i blokken.
+ * - Forbindelsen bindes af koordinatoren selv: den accepterer kun tilbud
+ *   fra én forbindelse ad gangen, og `reconnect()` ugyldiggør alt fra den
+ *   døde forbindelse — ventende tilbud, forbrugte tilbud og `rendered`-
+ *   mærker — så et `interactive_ready` aldrig kan følge op på en nonce fra
+ *   en forbindelse der ikke findes længere. Kender kalderen forbindelsens id,
+ *   kan det lægges i `forbindelse` og bliver da også kontrolleret.
+ *
+ * Kan identiteten ikke bevises entydigt, sendes INGEN kvittering — et gæt
+ * ville være værre end et hul.
  */
 export interface RenderOffer {
   type: 'flade_ack_offer'
@@ -29,20 +45,67 @@ export interface RenderOffer {
   end: number
 }
 
-export interface FladeSpan { blockIndex: number; start: number; end: number }
+/** Den monterede flades fulde identitet. Alle felter undtagen `forbindelse` er påkrævede. */
+export interface FladeIdentitet {
+  sessionId: string
+  runId: string
+  /** Oprindeligt strømindeks — ikke positionen i en filtreret visningsliste. */
+  blockIndex: number
+  start: number
+  end: number
+  /** Forbindelsens id, hvis kalderen kender det. Kontrolleres når sat. */
+  forbindelse?: string
+}
 
-const spanNoegle = (s: FladeSpan) => `${s.blockIndex}:${s.start}:${s.end}`
+/** @deprecated Brug `FladeIdentitet` — et span alene kan kvittere den forkerte flade. */
+export type FladeSpan = FladeIdentitet
+
+export function identitetNoegle(i: FladeIdentitet): string {
+  return `${i.sessionId}|${i.runId}|${i.forbindelse ?? ''}|${i.blockIndex}:${i.start}:${i.end}`
+}
+
+export type MedOprindeligtIndeks<T> = T & { oprindeligBlokIndeks: number }
+
+/**
+ * Stemplet blokkenes oprindelige indeks på dem FØR filtrering.
+ *
+ * `withoutPauseAsk` (og enhver anden filtrering/pacering) fjerner blokke fra
+ * den viste liste, så en flade efter den fjernede blok rykker én position
+ * frem. Bruger attributionen positionen i den filtrerede liste som
+ * `blockIndex`, peger den på naboblokkens tilbud: mount af B kvitterer A.
+ * Annotér derfor først, filtrér bagefter — indekset følger blokken.
+ *
+ * Første stempel vinder: gen-annotering af en allerede filtreret liste må
+ * ikke overskrive det oprindelige indeks med den nye position.
+ */
+export function medOprindeligtIndeks<T extends object>(
+  blokke: readonly T[],
+): Array<MedOprindeligtIndeks<T>> {
+  return blokke.map((blok, i) => {
+    const eksisterende = (blok as { oprindeligBlokIndeks?: unknown }).oprindeligBlokIndeks
+    const indeks = Number.isSafeInteger(eksisterende) && (eksisterende as number) >= 0
+      ? (eksisterende as number)
+      : i
+    return { ...blok, oprindeligBlokIndeks: indeks }
+  })
+}
 
 /** Efter terminal lever tilbuddet videre mens teksten pacés ud (som Desk: 120 s). */
 const LEVETID_EFTER_TERMINAL_MS = 120_000
+
+const erId = (s: unknown): s is string =>
+  typeof s === 'string' && s.length > 0 && s.length <= 200
 
 export class RenderAckCoordinator {
   private pending: RenderOffer[] = []
   private readonly rendered = new Set<string>()
   private readonly consumed = new Map<string, RenderOffer>()
   private readonly renderedSvar = new Map<string, Promise<unknown>>()
-  private run = ''
+  private readonly listeners = new Set<() => void>()
+  private run: string
   private connection = ''
+  /** Stiger ved hver genforbindelse, så en komponent kan skelne epoker. */
+  private epoke = 0
   private live = true
   private finished = false
   private expiryTimer: ReturnType<typeof setTimeout> | undefined
@@ -52,14 +115,48 @@ export class RenderAckCoordinator {
     private readonly session: string,
     private readonly send: (body: Record<string, unknown>) => Promise<unknown> =
       (body) => apiFetch(config, '/chat/render-ack', { method: 'POST', body }),
-  ) {}
+    /** Runnet, hvis det kendes ved oprettelsen (genoptag/follow). Ellers bindes det af `bindRun`/første tilbud. */
+    run = '',
+  ) {
+    this.run = erId(run) ? run : ''
+  }
+
+  get forbindelsesEpoke(): number { return this.epoke }
+
+  /**
+   * Bind koordinatoren til et run, så snart strømmen kender det
+   * (`onRunId`). Første binding vinder: en koordinator skifter aldrig run —
+   * et nyt run får en ny koordinator. Returnerer om den nu er bundet til
+   * netop dette run.
+   */
+  bindRun(runId: string): boolean {
+    if (!this.live || !erId(runId)) return false
+    if (!this.run) this.run = runId
+    return this.run === runId
+  }
+
+  /**
+   * Besked når tilbud/forbindelse ændrer sig. En flade kan montere FØR dens
+   * tilbud ankommer, og efter en genforbindelse udstedes et nyt tilbud til
+   * en flade der stadig står monteret — uden dette signal ville begge dele
+   * blive tavse huller i stedet for kvitteringer.
+   */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private varsle(): void {
+    for (const listener of this.listeners) {
+      try { listener() } catch { /* en lytter må ikke vælte kvitteringen */ }
+    }
+  }
 
   offer(input: unknown): void {
     if (!this.live || this.finished || !input || typeof input !== 'object') return
     const x = input as Partial<RenderOffer>
-    const id = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 200
-    if (x.type !== 'flade_ack_offer' || x.session_id !== this.session || !id(x.run_id)
-      || !id(x.connection_id) || !id(x.surface_id) || !id(x.nonce)
+    if (x.type !== 'flade_ack_offer' || x.session_id !== this.session || !erId(x.run_id)
+      || !erId(x.connection_id) || !erId(x.surface_id) || !erId(x.nonce)
       || x.revision !== 1
       || !Number.isSafeInteger(x.block_index) || x.block_index! < 0
       || !Number.isSafeInteger(x.start) || x.start! < 0
@@ -69,27 +166,46 @@ export class RenderAckCoordinator {
     this.run = x.run_id
     this.connection = x.connection_id
     this.pending.push(x as RenderOffer)
+    this.varsle()
   }
 
-  mounted(span: FladeSpan): void { this.report(span, 'rendered') }
-  failed(span: FladeSpan): void { this.report(span, 'render_failed') }
-  interactive(span: FladeSpan): void { this.report(span, 'interactive_ready') }
+  /** Returnerer om kvitteringen blev sendt. `false` = intet entydigt tilbud (endnu) — prøv igen ved næste varsel. */
+  mounted(identitet: FladeIdentitet): boolean { return this.report(identitet, 'rendered') }
+  failed(identitet: FladeIdentitet): boolean { return this.report(identitet, 'render_failed') }
+  interactive(identitet: FladeIdentitet): boolean { return this.report(identitet, 'interactive_ready') }
 
-  private report(span: FladeSpan, outcome: 'rendered' | 'interactive_ready' | 'render_failed'): void {
-    if (!this.live) return
-    const key = spanNoegle(span)
+  private report(
+    identitet: FladeIdentitet,
+    outcome: 'rendered' | 'interactive_ready' | 'render_failed',
+  ): boolean {
+    if (!this.live || !identitet || typeof identitet !== 'object') return false
+    // Hele identiteten skal holde, før noget overhovedet matches: forkert
+    // session eller run er en anden flade, uanset hvor ens span'et er.
+    if (identitet.sessionId !== this.session || !erId(identitet.runId)
+      || (this.run && this.run !== identitet.runId)
+      || !Number.isSafeInteger(identitet.blockIndex) || identitet.blockIndex < 0
+      || !Number.isSafeInteger(identitet.start) || identitet.start < 0
+      || !Number.isSafeInteger(identitet.end) || identitet.end <= identitet.start
+      || (identitet.forbindelse !== undefined
+        && (!erId(identitet.forbindelse) || identitet.forbindelse !== this.connection))) return false
+    // Nøglen bærer epoken, så `rendered`/`interactive_ready` kun kan følge
+    // op inden for samme forbindelse som den oprindelige kvittering.
+    const key = `${this.epoke}|${identitetNoegle({ ...identitet, forbindelse: this.connection })}`
     let offer: RenderOffer
     if (outcome === 'interactive_ready') {
       // Serveren accepterer kun dette EFTER `rendered` for samme tilbud.
-      if (!this.rendered.has(key)) return
+      if (!this.rendered.has(key)) return false
       const used = this.consumed.get(key)
-      if (!used) return
+      if (!used || used.connection_id !== this.connection) return false
       this.consumed.delete(key)
       offer = used
     } else {
       const candidates = this.pending.filter(p =>
-        p.block_index === span.blockIndex && p.start === span.start && p.end === span.end)
-      if (candidates.length !== 1) return
+        p.session_id === identitet.sessionId && p.run_id === identitet.runId
+        && p.connection_id === this.connection
+        && p.block_index === identitet.blockIndex
+        && p.start === identitet.start && p.end === identitet.end)
+      if (candidates.length !== 1) return false
       offer = candidates[0]!
       this.pending.splice(this.pending.indexOf(offer), 1)
     }
@@ -110,13 +226,25 @@ export class RenderAckCoordinator {
       this.rendered.add(key)
       this.consumed.set(key, offer)
     }
+    return true
   }
 
-  /** Genforbindelse = ny forbindelse; gamle tilbud hører til den døde. */
+  /**
+   * Genforbindelse = ny forbindelse; alt fra den døde ugyldiggøres.
+   * Ikke kun ventende tilbud: et forbrugt tilbud eller et `rendered`-mærke
+   * fra den gamle forbindelse må ikke lade et senere `interactive_ready`
+   * følge op på en nonce serveren ikke længere kender. Session og run er
+   * de samme — det er forbindelsen der er ny.
+   */
   reconnect(): void {
     if (!this.live || this.finished) return
     this.pending = []
+    this.consumed.clear()
+    this.rendered.clear()
+    this.renderedSvar.clear()
     this.connection = ''
+    this.epoke += 1
+    this.varsle()
   }
 
   finish(): void {
@@ -132,7 +260,10 @@ export class RenderAckCoordinator {
     this.expiryTimer = undefined
     this.pending = []
     this.consumed.clear()
+    this.rendered.clear()
     this.renderedSvar.clear()
+    this.varsle()
+    this.listeners.clear()
   }
 }
 

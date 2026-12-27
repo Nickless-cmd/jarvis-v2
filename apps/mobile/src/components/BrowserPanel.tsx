@@ -15,9 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react-native'
 import {
   openBrowserStream,
+  STANDARD_FRAME_MAAL,
   tilSideKoord,
   type BrowserStatus,
   type BrowserStream,
+  type FrameMaal,
   type StreamFane,
 } from '../lib/browserStream'
 import { useAuthOptional } from '../state/AuthContext'
@@ -50,6 +52,9 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
   const [genforbind, setGenforbind] = useState(0)
   const strom = useRef<BrowserStream | null>(null)
   const maal = useRef({ width: 0, height: 0 })
+  // Framens sande pixelmål (serverens fælles viewport, 1280×720), læst af
+  // hver frame. Tryk skaleres hertil — visningens mål er kun nævneren.
+  const frameMaal = useRef<FrameMaal>(STANDARD_FRAME_MAAL)
   const trykStart = useRef<{ x: number; y: number; rullet: boolean } | null>(null)
   const sidsteY = useRef(0)
 
@@ -60,25 +65,33 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
     setStatus('forbinder')
     setLukkeKode(undefined)
     setFrame(null)
+    // Kun DENNE strøm må tale. Ved genforbindelse/config-skift kører
+    // cleanup for den gamle, før den nye åbnes; en sen callback fra den
+    // gamle socket (lukket-status, en frame, en faneliste) skal afvises,
+    // ikke overskrive den nye forbindelses tilstand. browserStream
+    // afviser selv efter close() — vagten her dækker også callbacks der
+    // nåede at blive køet, før cleanup kørte.
+    let aktiv = true
     const s = openBrowserStream(config, {
-      onFrame: setFrame,
-      onTabs: setFaner,
+      onFrame: (uri, fMaal) => {
+        if (!aktiv) return
+        frameMaal.current = fMaal
+        setFrame(uri)
+      },
+      onTabs: (f) => {
+        if (aktiv) setFaner(f)
+      },
       onStatus: (st, kode) => {
+        if (!aktiv) return
         setStatus(st)
         if (st === 'lukket') setLukkeKode(kode)
-        if (st === 'aaben' && maal.current.width > 0) {
-          s.send({
-            t: 'resize',
-            w: Math.round(maal.current.width),
-            h: Math.round(maal.current.height),
-          })
-        }
       },
     })
     strom.current = s
     return () => {
+      aktiv = false
       s.close()
-      strom.current = null
+      if (strom.current === s) strom.current = null
     }
   }, [aaben, config, genforbind])
 
@@ -89,9 +102,11 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
   const paaLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout
     maal.current = { width, height }
-    if (width > 0 && height > 0) {
-      send({ t: 'resize', w: Math.round(width), h: Math.round(height) })
-    }
+    // Ingen `resize` til serveren: viewporten er den DELTE browsers
+    // (1280×720 for alle klienter). At krympe den til telefonens mål
+    // ville ændre siden for ejeren og enhver anden klient — og det var
+    // den antagelse («frame og visning er samme rum»), der fik tryk til
+    // at lande forkert. Visningen strækker framen; tryk skaleres tilbage.
   }
 
   const koord = (e: GestureResponderEvent) =>
@@ -99,9 +114,9 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
       e.nativeEvent.locationX,
       e.nativeEvent.locationY,
       maal.current,
-      // Serverens viewport er sat til visningens mål (resize ovenfor),
-      // så frame-pixels og visnings-dp er samme rum.
-      maal.current,
+      // Framens sande mål, ikke visningens: midten af en 400×600-visning
+      // af en 1280×720-frame er (640, 360) i siden.
+      frameMaal.current,
     )
 
   const paaTrykStart = (e: GestureResponderEvent) => {
@@ -121,7 +136,11 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
     if (Math.abs(e.nativeEvent.locationY - start.y) > 12) start.rullet = true
     if (start.rullet && dy !== 0) {
       const { x, y } = koord(e)
-      send({ t: 'mouse', kind: 'wheel', x, y, dy: Math.round(dy * 2) })
+      // Samme skalering som tryk: fingerens dp i visningen er frame-pixels
+      // i siden, så rul følger indholdet under fingeren.
+      const skala =
+        maal.current.height > 0 ? frameMaal.current.height / maal.current.height : 1
+      send({ t: 'mouse', kind: 'wheel', x, y, dy: Math.round(dy * skala) })
     }
   }
 

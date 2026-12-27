@@ -3,7 +3,8 @@ import EventSource from 'react-native-sse'
 import { noterEvent } from './streamTempo'
 
 import type { ApiConfig } from './types'
-import type { StreamEvent } from './sseProtocol'
+import { renderAckHeaders, type StreamEvent } from './sseProtocol'
+import { RenderAckCoordinator, hentRenderAck, saetRenderAck } from './renderAck'
 
 export interface StreamRequest {
   config: ApiConfig
@@ -37,6 +38,56 @@ export interface StreamHandlers {
   onReconcile?: (reason: 'unknown' | 'pruned') => void
   /** Privat render-tilbud (flade_ack_offer). Ligger IKKE i run-loggen. */
   onRenderOffer?: (offer: unknown) => void
+}
+
+/**
+ * Render-ACK-koordinatoren for én strøm.
+ *
+ * Den instantieres HER, fordi det er det eneste sted der ser alle tre
+ * hændelser dens kontrakt bygger på: tilbuddet (`flade_ack_offer` på
+ * netop denne forbindelse), run-id'et (`bindRun`) og genforbindelsen
+ * (`reconnect()` ugyldiggør den døde forbindelses tilbud). Før blev den
+ * aldrig oprettet, så headeren blev aldrig annonceret, serveren udstedte
+ * ingen tilbud, og `NativeRichBlock`s kvittering var et tavst hul.
+ *
+ * Én aktiv ad gangen (én levende strøm): den nyeste strøm overtager den
+ * globale plads komponenterne kvitterer gennem. En afløst koordinator
+ * røres ikke — dens egne handlere afslutter den, og dens tilbud hører til
+ * dens egen forbindelse. Uden session er der ingen identitet at binde
+ * til, så der oprettes ingen og headeren annonceres ikke.
+ */
+function nyRenderAck(
+  config: ApiConfig,
+  sessionId: string,
+  runId = '',
+): RenderAckCoordinator | null {
+  if (!sessionId) return null
+  const koordinator = new RenderAckCoordinator(config, sessionId, undefined, runId)
+  saetRenderAck(koordinator)
+  return koordinator
+}
+
+/**
+ * Strømmen er væk for alvor (abort før terminal). Den globale plads
+ * ryddes, så næste samtale ikke kvitterer gennem en død koordinator, og
+ * ventende tilbud fra den afbrudte forbindelse ugyldiggøres med det
+ * samme (`close`, ikke `finish`: forbindelsen blev revet ned med vilje,
+ * og et genoptag får en ny koordinator med nye tilbud).
+ *
+ * Efter terminal er det omvendt: `finish()` lader tilbuddet leve mens
+ * teksten pacés ud, så en flade der monterer sent stadig kan kvittere —
+ * derfor bliver den også stående på den globale plads i nådetiden. Den
+ * næste strøm overtager pladsen, og indtil da beskytter identitetens
+ * session/run mod at en anden samtales flade kvitterer gennem den.
+ */
+function lukRenderAck(koordinator: RenderAckCoordinator | null, efterTerminal: boolean): void {
+  if (!koordinator) return
+  if (efterTerminal) {
+    koordinator.finish()
+    return
+  }
+  if (hentRenderAck() === koordinator) saetRenderAck(null)
+  koordinator.close()
 }
 
 export function errorDetail(event: unknown): string {
@@ -142,14 +193,28 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
   let closed = false
   let current: EventSource<StreamEventName> | null = null
   let silenceTimer: ReturnType<typeof setTimeout> | null = null
+  // Ved genoptag kendes runnet allerede; ellers bindes det af `bindRun`
+  // når strømmen melder det (eller af første tilbud).
+  const ack = nyRenderAck(request.config, request.sessionId, request.genoptag?.runId ?? '')
 
   const clearSilenceTimer = () => {
     if (silenceTimer) clearTimeout(silenceTimer)
     silenceTimer = null
   }
 
+  // Én header-bygger til alle `startStream`-veje: POST-start, genoptag og
+  // den indbyggede reconnects subscribe. Render-ACK annonceres kun når
+  // tilbuddet faktisk kan modtages — koordinatoren ovenfor, eller en
+  // kalder-handler — ellers ville serveren udstede private tilbud til en
+  // forbindelse der smider dem væk, og kvitteringen udeblive uden at
+  // nogen kunne se hvorfor. Uden headeren udsteder serveren slet ingen
+  // tilbud (samme kontrakt som Desk).
   const authHeaders = (json: boolean): Record<string, string> => {
-    const h: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
+    const h: Record<string, string> = {
+      Accept: 'text/event-stream',
+      [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
+      ...renderAckHeaders(Boolean(ack || handlers.onRenderOffer)),
+    }
     if (json) h['Content-Type'] = 'application/json'
     if (request.config.authToken) h.Authorization = `Bearer ${request.config.authToken}`
     return h
@@ -166,16 +231,24 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
     const status = (event as { xhrStatus?: number } | undefined)?.xhrStatus
     if (activeRunId && (status === 404 || status === 410)) {
       closed = true
+      ack?.finish()
       handlers.onReconcile?.(status === 404 ? 'unknown' : 'pruned')
       return
     }
     if (status === 401 || status === 403) {
       closed = true
+      ack?.finish()
       handlers.onError?.(new Error(errorDetail(event)))
       return
     }
     if (activeRunId && attempt < MAX_RECONNECTS) {
       attempt += 1
+      // Ny forbindelse på vej: den dødes tilbud ugyldiggøres NU, ikke
+      // først når den nye åbner — ellers kunne en flade i mellemtiden
+      // kvittere en nonce serveren ikke længere kender. Den nye
+      // forbindelse udsteder et friskt tilbud, og abonnementet i
+      // `NativeRichBlock` får den stadig monterede flade til at prøve igen.
+      ack?.reconnect()
       handlers.onReconnecting?.(attempt)
       const delay = 500 * 2 ** (attempt - 1)
       setTimeout(() => {
@@ -192,6 +265,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
       return
     }
     closed = true
+    ack?.finish()
     handlers.onInterrupted?.()
     const message = event ? errorDetail(event) : 'Streamen blev tavs uden fejlmelding'
     handlers.onError?.(new Error(message))
@@ -234,6 +308,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
             error instanceof Error ? error : new Error('Malformed stream payload')
           )
           closed = true
+          ack?.finish()
           clearSilenceTimer()
           current = null
           source.close()
@@ -245,6 +320,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
         // 'skipped' er et sentinel, ikke et run: sæt det aldrig som aktivt run.
         if (parsed.type === 'message_start' && parsed.message.id && parsed.message.id !== 'skipped') {
           activeRunId = parsed.message.id
+          ack?.bindRun(parsed.message.id)
           handlers.onRunId?.(parsed.message.id)
         }
         if (
@@ -253,18 +329,22 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           typeof parsed.payload.run_id === 'string'
         ) {
           activeRunId = parsed.payload.run_id
+          ack?.bindRun(parsed.payload.run_id)
           handlers.onRunId?.(parsed.payload.run_id)
         }
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.
         try { noterEvent(activeRunId || undefined) } catch { /* en maaling maa ikke vaelte en stream */ }
         if (parsed.type === 'flade_ack_offer') {
+          ack?.offer(parsed)
           handlers.onRenderOffer?.(parsed)
         } else {
           handlers.onEvent(parsed)
         }
         if (parsed.type === 'message_stop') {
           gotStop = true
+          // Terminal: tilbuddet lever videre mens teksten pacés ud.
+          ack?.finish()
           handlers.onComplete?.()
           closed = true
           clearSilenceTimer()
@@ -296,7 +376,13 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
     })
     attach(current)
     return {
-      abort: () => { closed = true; clearSilenceTimer(); current?.close(); current = null },
+      abort: () => {
+        closed = true
+        clearSilenceTimer()
+        current?.close()
+        current = null
+        lukRenderAck(ack, gotStop)
+      },
       getRunId: () => activeRunId,
       getOffset: () => offset
     }
@@ -330,6 +416,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
       clearSilenceTimer()
       current?.close()
       current = null
+      lukRenderAck(ack, gotStop)
     },
     getRunId: () => activeRunId,
     getOffset: () => offset
@@ -356,13 +443,23 @@ export function followSession(
     return startStream({ config, sessionId, message: '', genoptag: { runId, fromIdx: 0 } }, handlers)
   }
   let activeRunId: string | null = null
+  let gotStop = false
+  const ack = nyRenderAck(config, sessionId)
   const url = new URL(
     runId
       ? `/chat/runs/${encodeURIComponent(runId)}/subscribe?from_idx=0`
       : `/chat/sessions/${encodeURIComponent(sessionId)}/live`,
     config.apiBaseUrl
   ).toString()
-  const headers: Record<string, string> = { Accept: 'text/event-stream', [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION) }
+  // Tredje vej (passiv live-follow): samme render-ACK-handshake som
+  // `startStream`, så et tilbud også kan udstedes på denne forbindelse.
+  // `runId`-grenen ovenfor går gennem `startStream`s genoptag og får
+  // headeren derfra.
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
+    ...renderAckHeaders(Boolean(ack || handlers.onRenderOffer)),
+  }
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
 
   const source = new EventSource<StreamEventName>(url, {
@@ -383,6 +480,7 @@ export function followSession(
       }
       if (parsed.type === 'message_start' && parsed.message.id) {
         activeRunId = parsed.message.id
+        ack?.bindRun(parsed.message.id)
         handlers.onRunId?.(parsed.message.id)
       }
       if (
@@ -391,11 +489,16 @@ export function followSession(
         typeof parsed.payload.run_id === 'string'
       ) {
         activeRunId = parsed.payload.run_id
+        ack?.bindRun(parsed.payload.run_id)
         handlers.onRunId?.(parsed.payload.run_id)
       }
-      if (parsed.type === 'flade_ack_offer') handlers.onRenderOffer?.(parsed)
-      else handlers.onEvent(parsed)
+      if (parsed.type === 'flade_ack_offer') {
+        ack?.offer(parsed)
+        handlers.onRenderOffer?.(parsed)
+      } else handlers.onEvent(parsed)
       if (parsed.type === 'message_stop') {
+        gotStop = true
+        ack?.finish()
         handlers.onComplete?.()
         source.close()
       }
@@ -404,6 +507,10 @@ export function followSession(
 
   // En follow der lukker (run færdigt / intet aktivt run) er normalt — ikke en fejl.
   source.addEventListener('error', (event) => {
+    // Ingen indbygget reconnect her: næste poll åbner en ny follow med en
+    // ny koordinator, og serveren udsteder et friskt tilbud på den
+    // forbindelse. Denne forbindelses tilbud får nådetiden fra `finish`.
+    ack?.finish()
     const status = (event as { xhrStatus?: number }).xhrStatus
     if (status === 404 || status === 410) {
       handlers.onReconcile?.(status === 404 ? 'unknown' : 'pruned')
@@ -418,7 +525,10 @@ export function followSession(
   return {
     // Passiv follow starter altid fra 0 og dedupes mod den gemte samtale.
     getOffset: () => 0,
-    abort: () => source.close(),
+    abort: () => {
+      source.close()
+      lukRenderAck(ack, gotStop)
+    },
     getRunId: () => activeRunId
   }
 }

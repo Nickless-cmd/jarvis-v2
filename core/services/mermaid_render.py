@@ -122,9 +122,37 @@ mermaid.render('jarvis-diagram', KILDE).then(
 #: Fuldbredde-kolon. Ser ud som en kolon, er ikke mermaids grammatik-token.
 _FULDBREDDE_KOLON = '：'
 
-#: Metadata efter en gantt-opgaves kolon: status, dato, varighed, `after`.
+#: Et klokkeslæt (``HH:mm``, evt. med sekunder) og en dato, evt. med
+#: klokkeslæt. Med ``dateFormat HH:mm`` er klokkeslæt opgavernes start/slut,
+#: og deres kolon er IKKE grammatik — den må aldrig renses væk.
+_GANTT_TID = r'\d{1,2}:\d{2}(?::\d{2})?'
+_GANTT_DATO_TID = rf'(?:\d{{4}}-\d{{2}}-\d{{2}}(?:[ ]{_GANTT_TID})?|{_GANTT_TID})'
+_GANTT_VARIGHED = r'\d+(?:\.\d+)?\s*(?:ms|[dwmyhs])'
+_GANTT_ID = r'[A-Za-z_][A-Za-z0-9_-]*'
+
+#: Hele metadata-delen efter en gantt-opgaves kolon, forankret i begge
+#: ender: status-flag, så enten ``after <id>``, ``<id>, start, slut``,
+#: ``start, slut`` eller en varighed. Forankringen er pointen — den
+#: afgør HVILKEN kolon der er metadata-kolonnet. Den gamle regel tog den
+#: SIDSTE kolon på linjen, så ``QA :t2, 10:00, 11:15`` fik alle sine
+#: kolonner (også klokkeslætets og metadataens) skiftet til fuldbredde,
+#: og et gyldigt diagram blev ødelagt af rensningen selv.
+_GANTT_METADATA_LINJE = re.compile(
+    r'^\s*(?:(?:done|active|crit|milestone)\s*,\s*)*'
+    rf'(?:after\s+{_GANTT_ID}(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_ID}\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED})'
+    rf'(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_DATO_TID}(?:\s*,\s*(?:{_GANTT_DATO_TID}|{_GANTT_VARIGHED}))?'
+    rf'|{_GANTT_VARIGHED})'
+    r'\s*$',
+    re.IGNORECASE,
+)
+
+#: Løs metadata-genkendelse til fallback: status, dato, klokkeslæt,
+#: varighed eller `after` et sted efter kolonnet.
 _GANTT_METADATA = re.compile(
-    r'(?:\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}|\d+\s*[dwmyhms]\b)'
+    r'(?:\b(?:done|active|crit|milestone|after)\b|\d{4}-\d{2}-\d{2}'
+    rf'|{_GANTT_TID}|\d+\s*(?:ms|[dwmyhs])\b)'
 )
 
 
@@ -139,11 +167,17 @@ def rens_gantt_kolonner(kilde: str) -> str:
     ikke læses som grammatik. Fuldbredde-kolon (：) tegnes som en kolon og
     parses ikke som token.
 
-    Kun gantt røres, og kun tekst-kolonner: den SIDSTE kolon på en
-    opgavelinje er metadata-kolonnet og står urørt, når det efter den
-    ligner metadata (dato/varighed/status/after). Er der ingen metadata,
-    er kolonnen tekst. Alt andet — flowchart, sequence, … — returneres
-    uændret; dér er kolonner lovlige og meningsbærende.
+    Kun gantt røres, og kun tekst-kolonner: metadata-kolonnet på en
+    opgavelinje står urørt. Det findes som den første kolon, hvor resten
+    af linjen ER metadata (status/id/dato/klokkeslæt/varighed/after) —
+    ikke som den sidste kolon, for med ``dateFormat HH:mm`` er den sidste
+    kolon klokkeslætets (``QA :t2, 10:00, 11:15`` er gyldig og skal stå
+    helt urørt). Genkendes metadataen ikke af den strenge regel, bruges
+    en løsere: den sidste kolon, der ikke sidder inde i et klokkeslæt
+    (ciffer på begge sider), og hvor resten indeholder metadata. Er der
+    ingen metadata, er kolonnerne tekst. Alt andet — flowchart,
+    sequence, … — returneres uændret; dér er kolonner lovlige og
+    meningsbærende.
 
     Samme regel findes i desk (`rensGanttKolonner` i MermaidBlock.tsx),
     fordi desk rendrer klient-side og aldrig når denne funktion. Ændres
@@ -167,11 +201,37 @@ def rens_gantt_kolonner(kilde: str) -> str:
         ):
             ud.append(ln)
             continue
-        navn, _, metadata = ln.rpartition(':')
-        if _GANTT_METADATA.search(metadata):
-            ud.append(navn.replace(':', _FULDBREDDE_KOLON) + ':' + metadata)
-        else:
+        kolonner = [i for i, tegn in enumerate(ln) if tegn == ':']
+        # Metadata-kolonnet: første kolon hvor resten af linjen er metadata.
+        # Tekst-kolonner før det renses; metadataen (inkl. klokkeslætets
+        # kolonner) står urørt.
+        valgt = next(
+            (i for i in kolonner if _GANTT_METADATA_LINJE.match(ln[i + 1:])),
+            None,
+        )
+        if valgt is None:
+            # Løsere fallback til metadata den strenge regel ikke kender
+            # (fx et id der starter med et ciffer): sidste kolon der ikke
+            # sidder inde i et klokkeslæt, med metadata efter sig.
+            valgt = next(
+                (
+                    i
+                    for i in reversed(kolonner)
+                    if not (
+                        0 < i < len(ln) - 1
+                        and ln[i - 1].isdigit()
+                        and ln[i + 1].isdigit()
+                    )
+                    and _GANTT_METADATA.search(ln[i + 1:])
+                ),
+                None,
+            )
+        if valgt is None:
             ud.append(ln.replace(':', _FULDBREDDE_KOLON))
+        else:
+            ud.append(
+                ln[:valgt].replace(':', _FULDBREDDE_KOLON) + ':' + ln[valgt + 1:]
+            )
     return '\n'.join(ud)
 
 

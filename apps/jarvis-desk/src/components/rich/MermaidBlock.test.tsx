@@ -252,4 +252,38 @@ describe('rensGanttKolonner', () => {
     const flow = 'flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]'
     expect(rensGanttKolonner(flow)).toBe(flow)
   })
+
+  // HH:mm-cases: samme eksempler som Python-testen
+  // (tests/test_mermaid_render.py). Den gamle regel tog den SIDSTE kolon
+  // som metadata-kolon; i `QA :t2, 10:00, 11:15` er det klokkeslætets
+  // kolon, metadataen efter den (`15`) lignede ikke metadata, og ALLE
+  // kolonner blev fuldbredde — også metadata-kolonnet selv. Et gyldigt
+  // diagram blev ødelagt af rensningen selv.
+  it('lader gyldig HH:mm-gantt helt urørt', () => {
+    const kilde =
+      'gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n' +
+      '  Dev :t1, 09:00, 10:00\n' +
+      '  QA :t2, 10:00, 11:15\n' +
+      '  Efter :after t2, 1h'
+    expect(rensGanttKolonner(kilde)).toBe(kilde)
+  })
+
+  it('renser tekst-kolon i navnet, men klokkeslæt og metadata står urørt', () => {
+    const kilde = 'gantt\n  dateFormat HH:mm\n  QA: tjek :t2, 10:00, 11:15'
+    expect(rensGanttKolonner(kilde)).toBe(
+      'gantt\n  dateFormat HH:mm\n  QA： tjek :t2, 10:00, 11:15',
+    )
+    // Klokkeslæt i selve navnet: dets kolon er tekst og renses, mens
+    // metadataens klokkeslæt står.
+    const kilde2 = 'gantt\n  Moede 10:00 :t2, 11:00, 12:00'
+    expect(rensGanttKolonner(kilde2)).toBe('gantt\n  Moede 10：00 :t2, 11:00, 12:00')
+  })
+
+  it('lader dato med klokkeslæt og status urørt', () => {
+    const kilde =
+      'gantt\n  dateFormat YYYY-MM-DD HH:mm\n' +
+      '  QA :crit, t2, 2026-01-01 10:00, 2026-01-01 11:15\n' +
+      '  Uden id :10:00, 11:15'
+    expect(rensGanttKolonner(kilde)).toBe(kilde)
+  })
 })

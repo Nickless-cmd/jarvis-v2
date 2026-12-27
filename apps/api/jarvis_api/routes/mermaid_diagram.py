@@ -15,6 +15,13 @@ starter en chromium (~1-2 s). Derfor caches på kildens hash i hukommelsen
 — samme diagram i samme tråd, eller tråden genåbnet, koster ét render.
 Cachen er bevidst lille og flygtig: den er en fartbump, ikke et arkiv.
 
+Ved cache-miss er renders desuden begrænsede: højst
+``_MAKS_SAMTIDIGE_RENDER`` ad gangen (hver er to chromium-kørsler på en
+maskine, hvor RAM i forvejen er stram), og samtidige kald med SAMME kilde
+deler ét render i stedet for at starte hver sin chromium for det samme
+diagram. Resten venter i kø frem for at blive afvist — en afvisning ville
+klienten cache som «kan ikke tegnes» og aldrig prøve igen.
+
 Auth: enhver verificeret bruger må se diagrammerne i sine egne svar.
 Det er ikke owner-only som den delte browser (et styrehåndtag); det her
 er en visning af tekst brugeren allerede har fået. Uverificeret afvises.
@@ -45,6 +52,21 @@ _CACHE_MAKS = 32
 _cache: OrderedDict[str, tuple[bytes, int, int]] = OrderedDict()
 _cache_laas = threading.Lock()
 
+#: Loft over samtidige renders ved cache-miss. Hvert render er to
+#: chromium-processer (SVG + rasterisering); uden loft kunne en tråd med
+#: mange diagrammer — eller mange brugere på én gang — starte dem alle
+#: samtidig. To ad gangen holder både RAM og ventetid ærlige.
+_MAKS_SAMTIDIGE_RENDER = 2
+_render_semafor = threading.BoundedSemaphore(_MAKS_SAMTIDIGE_RENDER)
+
+#: Igangværende renders pr. kilde-hash: [lås, antal ventende]. Samme
+#: kilde samtidig = ét render; de øvrige venter på låsen og rammer
+#: cachen bagefter. Antallet holder posten i live, så længe nogen venter
+#: på den — ellers kunne en ny ankomst oprette en anden lås for samme
+#: kilde, mens en ventende stadig holdt den gamle.
+_undervejs: dict[str, list[Any]] = {}
+_undervejs_laas = threading.Lock()
+
 
 class RenderAnmodning(BaseModel):
     kilde: str
@@ -70,33 +92,65 @@ def _png_maal(png: bytes) -> tuple[int, int]:
     return 0, 0
 
 
-def _render_png(kilde: str) -> tuple[bytes, int, int]:
-    """Kilde → PNG (cachet). Rejser MermaidFejl ved ugyldig kilde."""
-    noegle = hashlib.sha256(kilde.encode("utf-8")).hexdigest()
+def _cachet(noegle: str) -> tuple[bytes, int, int] | None:
     with _cache_laas:
         ramt = _cache.get(noegle)
         if ramt is not None:
             _cache.move_to_end(noegle)
-            return ramt
+        return ramt
 
-    from core.services.mermaid_render import MermaidFejl, rasteriser, render
 
-    svg = render(kilde)
-    png = rasteriser(svg, bredde=_BREDDE, maks_hoejde=_MAKS_HOEJDE)
-    if not png:
-        raise MermaidFejl("rasteriseringen gav en tom fil")
-    if len(png) > _MAKS_PNG_BYTES:
-        raise MermaidFejl(
-            f"diagrammet blev {len(png)} bytes (højst {_MAKS_PNG_BYTES}) — "
-            "forenkl diagrammet"
-        )
-    svar = (png, *_png_maal(png))
-    with _cache_laas:
-        _cache[noegle] = svar
-        _cache.move_to_end(noegle)
-        while len(_cache) > _CACHE_MAKS:
-            _cache.popitem(last=False)
-    return svar
+def _render_png(kilde: str) -> tuple[bytes, int, int]:
+    """Kilde → PNG (cachet, begrænset samtidighed).
+
+    Rejser MermaidFejl ved ugyldig kilde. Ved cache-miss deles ét render
+    mellem samtidige kald med samme kilde, og højst
+    ``_MAKS_SAMTIDIGE_RENDER`` forskellige kilder rendres ad gangen —
+    resten venter. Rækkefølgen er bevidst: kilde-låsen først, så
+    ventende på samme diagram ikke optager render-pladser, mens de venter.
+    """
+    noegle = hashlib.sha256(kilde.encode("utf-8")).hexdigest()
+    ramt = _cachet(noegle)
+    if ramt is not None:
+        return ramt
+
+    with _undervejs_laas:
+        post = _undervejs.get(noegle)
+        if post is None:
+            post = [threading.Lock(), 0]
+            _undervejs[noegle] = post
+        post[1] += 1
+    try:
+        with post[0]:
+            # En anden tråd kan have rendret samme kilde, mens vi ventede.
+            ramt = _cachet(noegle)
+            if ramt is not None:
+                return ramt
+
+            from core.services.mermaid_render import MermaidFejl, rasteriser, render
+
+            with _render_semafor:
+                svg = render(kilde)
+                png = rasteriser(svg, bredde=_BREDDE, maks_hoejde=_MAKS_HOEJDE)
+            if not png:
+                raise MermaidFejl("rasteriseringen gav en tom fil")
+            if len(png) > _MAKS_PNG_BYTES:
+                raise MermaidFejl(
+                    f"diagrammet blev {len(png)} bytes (højst {_MAKS_PNG_BYTES}) — "
+                    "forenkl diagrammet"
+                )
+            svar = (png, *_png_maal(png))
+            with _cache_laas:
+                _cache[noegle] = svar
+                _cache.move_to_end(noegle)
+                while len(_cache) > _CACHE_MAKS:
+                    _cache.popitem(last=False)
+            return svar
+    finally:
+        with _undervejs_laas:
+            post[1] -= 1
+            if post[1] <= 0 and _undervejs.get(noegle) is post:
+                del _undervejs[noegle]
 
 
 @router.post("/render")

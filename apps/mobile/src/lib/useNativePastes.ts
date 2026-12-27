@@ -74,8 +74,24 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
       if (!rows.length) {
         if (hasNativeMarker(text)) throw new Error('Lokal paste-reference mangler indhold')
         if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null }
-        pendingDraft.current = null
-        await onSend(text)
+        // pendingDraft fjernes FOERST naar onSend har svaret. Afvises
+        // afsendelsen inden 400 ms-debouncen har flushet, er den ventende
+        // kladde den eneste kopi: blev den slettet her, havde et efter-
+        // foelgende session-skifts cleanup-flush intet at gemme, og den
+        // halvskrevne besked var tavst tabt.
+        const pendingAtSend = pendingDraft.current
+        try { await onSend(text) } catch (e) {
+          // Afvist = kladden er stadig brugerens. Genplanlaeg flush, saa
+          // den naar lageret uden naeste tastetryk. Er der redigeret (eller
+          // skiftet session) under afsendelsen, ejer den nyere tilstand
+          // pendingDraft/timer — roer den ikke.
+          if (generation === epoch.current && pendingDraft.current === pendingAtSend) {
+            pendingDraft.current = { key: draftKey, text, generation }
+            draftTimer.current = setTimeout(() => { void flushDraft() }, 400)
+          }
+          throw e
+        }
+        if (pendingDraft.current === pendingAtSend) pendingDraft.current = null
         // Sendt = kladden er forbrugt. Ryd den gemte tekst, saa den ikke
         // genopstaar ved naeste session-skift. Fejler rydningen, er beskeden
         // stadig sendt — kladden er saa blot en kopi, ikke et tab.

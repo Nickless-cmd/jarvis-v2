@@ -15,7 +15,7 @@ import { validerFelt } from '../lib/formValidering'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
 import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
-import { hentRenderAck, type FladeSpan } from '../lib/renderAck'
+import { hentRenderAck, identitetNoegle, type FladeIdentitet } from '../lib/renderAck'
 
 type Json = Record<string, unknown>
 export type NativeSpec =
@@ -156,9 +156,18 @@ const MAPVIEW_MAX_RUTE = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
-/** Render-ACK-attribution: boblen kender blokindeks + fence-spans og giver
- *  et opslag code -> span. Null = kan ikke bevises = ingen kvittering. */
-export const FladeAckContext = createContext<((code: string) => FladeSpan | null) | null>(null)
+/**
+ * Render-ACK-attribution: den FULDE identitet for netop denne forekomst af
+ * fladen — session, run, blokkens oprindelige strømindeks (fanget før
+ * `withoutPauseAsk`/pacering filtrerer visningslisten, se
+ * `medOprindeligtIndeks` i lib/renderAck) og fencens span.
+ *
+ * Bevidst IKKE et opslag på `code`: to identiske fences ville dele opslag,
+ * og mount af den anden ville kvittere den førstes tilbud. Udbyderen
+ * (boblen) pakker hver forekomst i sin egen provider med dens egen
+ * identitet. Null = kan ikke bevises = ingen kvittering.
+ */
+export const FladeAckContext = createContext<FladeIdentitet | null>(null)
 /**
  * En FRISK besked: den gemte besked der netop afløste den levende (eller en der lige er kommet). Dens flader glider ind,
  * selv om beskeden ikke længere streamer — det er HER en flade lander, for den levende række viser den ikke (målt 22/12-2026).
@@ -772,22 +781,35 @@ export function NativeRichBlock({
     setAfvigelser(fundet)
     if (fundet.length) logRenderbeslutning('settle-afvigelse', code)
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
-  const ackOpslag = useContext(FladeAckContext)
+  const ackIdentitet = useContext(FladeAckContext)
+  const ackKoordinator = hentRenderAck()
+  // Tilbud kan ankomme efter mount, og en genforbindelse udsteder et nyt
+  // tilbud til en flade der stadig står monteret. Abonnementet får effekten
+  // nedenfor til at prøve igen ved begge dele i stedet for at tabe
+  // kvitteringen tavst.
+  const [ackVersion, setAckVersion] = useState(0)
+  useEffect(
+    () => ackKoordinator?.subscribe(() => setAckVersion((v) => v + 1)),
+    [ackKoordinator],
+  )
   const ackSendt = useRef('')
   useEffect(() => {
-    const ack = hentRenderAck()
-    if (!ack || !ackOpslag) return
-    const span = ackOpslag(code)
-    if (!span) return
-    const noegle = `${span.blockIndex}:${span.start}:${span.end}`
-    if (ny && !program?.trunkeret && ackSendt.current !== noegle) {
-      ackSendt.current = noegle
-      ack.mounted(span)
-    } else if (!ny && afsluttet && ackSendt.current !== noegle) {
-      ackSendt.current = noegle
-      ack.failed(span)
+    if (!ackKoordinator || !ackIdentitet) return
+    // Nøglen bærer hele identiteten plus forbindelses-epoken: genbruges
+    // komponenten til en anden flade (anden session/run/indeks), er det en
+    // ny kvittering — og efter en genforbindelse er det nye tilbud også en
+    // ny kvittering, mens den gamle forbindelses aldrig gentages.
+    const noegle = `${ackKoordinator.forbindelsesEpoke}|${identitetNoegle(ackIdentitet)}`
+    if (ackSendt.current === noegle) return
+    // Markér først som sendt når koordinatoren faktisk accepterede den.
+    // Ellers ville en mount før tilbuddets ankomst spærre for den rigtige
+    // kvittering, når tilbuddet lander.
+    if (ny && !program?.trunkeret) {
+      if (ackKoordinator.mounted(ackIdentitet)) ackSendt.current = noegle
+    } else if (!ny && afsluttet) {
+      if (ackKoordinator.failed(ackIdentitet)) ackSendt.current = noegle
     }
-  }, [ackOpslag, code, ny, program?.trunkeret, afsluttet])
+  }, [ackKoordinator, ackIdentitet, ackVersion, code, ny, program?.trunkeret, afsluttet])
   const styles = useStyles(makeStyles)
   // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · fuldskærm.
   // Hooken staar foer den betingede return nedenfor — ellers skifter

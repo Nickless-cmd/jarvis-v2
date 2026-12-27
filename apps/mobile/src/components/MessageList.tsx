@@ -154,9 +154,10 @@ type Row = (
        * være en del af det. Bjørn så det på telefonen.
        */
       vedhaeftninger?: PersistedBlock[]
-      /** Render-ACK-attribution: sat KUN naar raekkens tekst er praecis én
-       *  stream-blok, saa fence-span kan maales i den blok serveren
-       *  adresserer. Ellers undefined = ingen kvittering (aldrig gaet). */
+      /** Render-ACK-attribution: blokkens OPRINDELIGE strømindeks, sat KUN
+       *  når rækkens tekst er præcis én stream-blok med et stemplet indeks
+       *  (se `medOprindeligtIndeks`), så fence-span kan måles i den blok
+       *  serveren adresserer. Ellers undefined = ingen kvittering (aldrig gæt). */
       ackBlockIndex?: number }
   /** «Tænkte i 14 s ›» — foldet spor af turens overvejelse.
    *  `live`: tænkningen streames lige nu → «Tænker…» med åndedrag.
@@ -394,7 +395,14 @@ function toolBody(block: Extract<ContentBlock, { type: 'tool_use' }>): string {
 export function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
   const rows: Row[] = []
   let textBuf = ''
+  // Render-ACK: de OPRINDELIGE strømindekser for bufferens tekstblokke,
+  // stemplet før filtrering (`medOprindeligtIndeks` i ChatScreen).
+  // Positionen i `blocks` her er den FILTREREDE listes — `withoutPauseAsk`
+  // og paceringen har allerede flyttet rundt på den — så den må aldrig
+  // bruges som fallback: mount af blok B ville kvittere blok A's tilbud.
+  // Mangler stemplet på en blok, er indekset ukendt og der kvitteres ikke.
   let textBlockIndices: number[] = []
+  let textBlockIndexUkendt = false
   let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
   let thinkingBuf = ''
   // Taenketiden for den raekke der bygges nu. Bufferen kan samle flere
@@ -417,10 +425,13 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
         // serveren senere afgør fasen, flytter samme række — uden tekst-dublet.
         work: textPhase === 'commentary'
           || (textPhase == null && working && !finalAnswerStarted),
-        ackBlockIndex: textBlockIndices.length === 1 ? textBlockIndices[0] : undefined,
+        ackBlockIndex: !textBlockIndexUkendt && textBlockIndices.length === 1
+          ? textBlockIndices[0]
+          : undefined,
       })
       textBuf = ''
       textBlockIndices = []
+      textBlockIndexUkendt = false
       textPhase = undefined
     }
   }
@@ -458,14 +469,20 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
   // Før blev rå CoT lagt direkte i svarets tekstboble — en ny bruger så
   // intern monolog flyde ind i det svar han skulle læse. Nu står tænkningen
   // som én foldbar linje (Brain-ikon + «Tænker…»), præcis som værktøjerne.
-  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-    const b = blocks[blockIndex]
+  for (const b of blocks) {
     if (!b) continue
     if (b.type === 'text') {
       flushThinking()
       if (textBuf && textPhase !== b.phase) flushText()
       textPhase = b.phase
-      if (!textBlockIndices.includes(blockIndex)) textBlockIndices.push(blockIndex)
+      const oprindelig = b.oprindeligBlokIndeks
+      if (Number.isSafeInteger(oprindelig) && (oprindelig as number) >= 0) {
+        if (!textBlockIndices.includes(oprindelig as number)) {
+          textBlockIndices.push(oprindelig as number)
+        }
+      } else {
+        textBlockIndexUkendt = true
+      }
       textBuf += b.text
     }
     else if (b.type === 'thinking') {
@@ -1056,6 +1073,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       if (row.kind === 'msg' && gammel.kind === 'msg'
         && gammel.message.content === row.message.content
         && gammel.hideActions === row.hideActions
+        && gammel.ackBlockIndex === row.ackBlockIndex
         && gammel.kildeBlokke === row.kildeBlokke) stabil = gammel
       if (row.kind === 'tool-group' && gammel.kind === 'tool-group'
         && gammel.sidsteRunde === row.sidsteRunde
@@ -1315,6 +1333,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             jarvisReaction={reaktioner.enabled && item.message.role === 'user' ? reaktioner.assistantReactions[serverId] : undefined}
             kildeBlokke={item.kildeBlokke}
             ackBlockIndex={item.ackBlockIndex}
+            // Kun den levende række (den med et oprindeligt blokindeks) får
+            // runnet med: en gemt besked hører til et gammelt run, og dens
+            // flader må ikke kvittere det aktive runs tilbud.
+            runId={item.ackBlockIndex !== undefined ? runId : undefined}
             vedhaeftninger={item.vedhaeftninger}
             onResend={item.message.role === 'user' && onResend ? genSend : undefined}
             // Kun en besked serveren kender (ikke en lokal/optimistisk), og kun

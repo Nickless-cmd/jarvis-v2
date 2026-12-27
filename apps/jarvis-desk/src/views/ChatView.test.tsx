@@ -452,8 +452,12 @@ describe('ChatView integration', () => {
     }
   })
 
-  it('frigiver composeren efter en vækning uden message_stop, men ikke ved pollfejl', async () => {
+  it.each(['Desk', 'PWA'])('%s frigiver composeren efter en vækning uden message_stop, men ikke ved pollfejl', async client => {
     vi.useFakeTimers()
+    const host = window as unknown as { jarvisDesk?: unknown }
+    const original = host.jarvisDesk
+    host.jarvisDesk = client === 'Desk' ? { vaert: { hostname: async () => 'test' } } : undefined
+    vi.mocked(api.listSessions).mockResolvedValue([{ id: 's1', title: 'T', kind: 'chat', updated_at: '2026-12-27T18:00:00Z' }])
     const active = vi.mocked(api.getActiveRunSessions)
     const follow = vi.mocked(api.followRun)
     active.mockResolvedValue([{ session_id: 's1', run_id: 'wake-1', status: 'working' }])
@@ -479,14 +483,16 @@ describe('ChatView integration', () => {
       expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
 
       // Der kommer hverken message_stop eller nye events. Et vellykket poll
-      // efter de seks sekunders efterslæb bekræfter en tom session.
-      active.mockResolvedValue([])
+      // Kun s1 er færdig. En anden sessions aktivitet må ikke låse s1.
+      active.mockResolvedValue([{ session_id: 's2', run_id: 'wake-2', status: 'working' }])
       await advance(1500)
       expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
       expect(screen.getByRole('textbox')).toHaveValue('Min kladde')
     } finally {
       view.unmount()
       active.mockResolvedValue([])
+      host.jarvisDesk = original
+      vi.mocked(api.listSessions).mockResolvedValue([])
       vi.useRealTimers()
     }
   })

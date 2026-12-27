@@ -25,11 +25,15 @@ interface CacheEntry {
 
 const _cache = new Map<string, CacheEntry>()
 const _inflight = new Map<string, Promise<unknown>>()
+const _scope = new Map<string, string | null>()
 let _streamActive = false
 
 export interface SharedReadOptions {
   /** Hvor længe et svar må genbruges under normal drift. */
   ttlMs: number
+  /** Optional login boundary. Never include a credential in the cache key. */
+  scope?: string | null
+  maxAgeMs?: number
   /** Hvor længe det må genbruges mens et run streamer (typisk meget længere). */
   streamingTtlMs?: number
   /** Loft for hvile-forlængelsen mens vinduet er SYNLIGT — se `RoValg.loftSynligMs`. */
@@ -64,31 +68,39 @@ export async function sharedRead<T>(
   fetcher: () => Promise<T>,
   opts: SharedReadOptions,
 ): Promise<T> {
+  if (_scope.get(key) !== opts.scope) {
+    _cache.delete(key)
+    _inflight.delete(key)
+    if (opts.scope === undefined) _scope.delete(key)
+    else _scope.set(key, opts.scope)
+  }
   const hit = _cache.get(key)
-  if (hit && Date.now() - hit.at < effectiveTtl(opts)) {
+  if (hit && Date.now() - hit.at < Math.min(effectiveTtl(opts), opts.maxAgeMs ?? Infinity)) {
     return hit.value as T
   }
 
   const pending = _inflight.get(key)
   if (pending) return pending as Promise<T>
 
-  const p = (async () => {
-    try {
-      const value = await fetcher()
-      _cache.set(key, { value, at: Date.now() })
-      return value
-    } finally {
-      _inflight.delete(key)          // fejl → intet cachet, næste kald prøver igen
-    }
-  })()
-
+  // A response from a retired login cannot populate or evict its successor.
+  const p = fetcher().then(value => {
+    if (_inflight.get(key) === p) _cache.set(key, { value, at: Date.now() })
+    return value
+  }).finally(() => {
+    if (_inflight.get(key) === p) _inflight.delete(key)
+  })
   _inflight.set(key, p)
   return p
 }
 
-/** Ryd al delt state (kun til tests). */
-export function __resetSharedRead(): void {
+/** Drop responses, in-flight references and credential scopes at logout. */
+export function clearSharedReads(): void {
+  _scope.clear()
   _cache.clear()
   _inflight.clear()
+}
+
+export function __resetSharedRead(): void {
+  clearSharedReads()
   _streamActive = false
 }

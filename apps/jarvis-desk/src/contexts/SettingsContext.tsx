@@ -4,6 +4,7 @@ import { whoami, type WhoAmI } from '../lib/api'
 import { purgeLocalPastes } from '../lib/pasteScope'
 import { StreamError } from '../lib/streamClient'
 import { clearBrowserConfig, readBrowserConfig, writeBrowserConfig } from '../lib/browserConfig'
+import { clearSharedReads } from '../lib/sharedRead'
 import { stopAllLiveSubscriptions } from '../lib/liveSubscriptions'
 import { onUnauthorized } from '../lib/authEvents'
 import { clearPrivateComposerStorage } from '../lib/composerPrefs'
@@ -81,6 +82,7 @@ export function SettingsProvider({
     if (!browser) return
     return onUnauthorized(() => {
       stopAllLiveSubscriptions()
+      clearSharedReads()
       clearBrowserConfig()
       setAuth(null)
       setAuthStatus('idle')
@@ -105,6 +107,7 @@ export function SettingsProvider({
         if (!alive || !browser) return
         if (err instanceof StreamError && err.statusCode === 401) {
           stopAllLiveSubscriptions()
+          clearSharedReads()
           clearBrowserConfig()
           setSettings((s) => s ? { ...s, authToken: null } : s)
           setAuthStatus('idle')
@@ -123,6 +126,7 @@ export function SettingsProvider({
     if (settings && (('authToken' in partial && !partial.authToken && settings.authToken)
       || (partial.apiBaseUrl !== undefined && partial.apiBaseUrl !== settings.apiBaseUrl))) {
       stopAllLiveSubscriptions()
+      clearSharedReads()
     }
     setSettings(next)
     // Log ud (tokenet ryddes): lokalt paste-indhold hører til den bruger der var logget ind og

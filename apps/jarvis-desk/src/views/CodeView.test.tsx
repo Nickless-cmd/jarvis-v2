@@ -554,6 +554,41 @@ describe('CodeView — cross-device: to runs på samme session', () => {
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tekst } },
   ]
 
+  it.each(['Desk', 'PWA'])('%s frigiver kun den vækkede session efter mistet stop og genetableret forbindelse', async client => {
+    vi.useFakeTimers()
+    const host = window as unknown as { jarvisDesk?: unknown }
+    const original = host.jarvisDesk
+    host.jarvisDesk = client === 'Desk' ? { vaert: { hostname: async () => 'test' } } : undefined
+    vi.mocked(api.listSessions).mockResolvedValue([{ id: 's1', title: 'T', kind: 'code', updated_at: '2026-12-27T18:00:00Z' }])
+    const active = vi.mocked(api.getActiveRunSessions)
+    const other = { session_id: 's2', run_id: 'wake-2', status: 'working' }
+    active.mockResolvedValue([{ session_id: 's1', run_id: 'wake-1', status: 'working' }, other])
+    const view = wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    try {
+      await advance(100)
+      expect(kaldet(0).runId).toBe('wake-1')
+      act(() => kaldet(0).onEvent({ type: 'message_start', message: {
+        id: 'wake-1', origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 },
+      } }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Min kladde' } })
+      active.mockRejectedValue(new Error('offline'))
+      await advance(7500)
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+      active.mockResolvedValue([other])
+      await advance(1500)
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toHaveValue('Min kladde')
+    } finally {
+      view.unmount()
+      active.mockResolvedValue([])
+      host.jarvisDesk = original
+      vi.mocked(api.listSessions).mockResolvedValue([])
+      vi.useRealTimers()
+    }
+  })
+
   it('binder abonnementet til run-id og genstarter det når et NYT run tager over', async () => {
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
     wrap(<CodeView sessionId="s1" userName="B" role="owner" />)

@@ -913,10 +913,17 @@ def next_queued_run(exclude: set[str] | None = None) -> dict[str, Any] | None:
             params.extend(skip)
         # En konfigurationsventen løser ikke sig selv: bagest, ellers fylder
         # den hele tickets kandidatvindue og udsulter alle andre.
+        # MÅLT 27/12-2026: ti evigt-pending kørsler (Michelle/Mikkel) fyldte
+        # hele kandidatvinduet (_ROUTE_CANDIDATES_PER_TICK=10) ved hvert tick,
+        # så de fem nyeste — bl.a. Bjørns tre — aldrig blev forsøgt. Rækkefølgen
+        # er derfor «mindst nyligt forsøgt først», så vinduet roterer i stedet
+        # for at stå fast på de samme ti.
         sql += (
             " ORDER BY EXISTS(SELECT 1 FROM routine_run_activations a"
             " WHERE a.run_id=routine_runs.run_id AND a.state='waiting_configuration'),"
-            "created_at,run_id LIMIT 1"
+            " COALESCE((SELECT a.last_checked_at FROM routine_run_activations a"
+            " WHERE a.run_id=routine_runs.run_id), ''),"
+            " created_at,run_id LIMIT 1"
         )
         row = conn.execute(sql, params).fetchone()
     return None if row is None else dict(row)

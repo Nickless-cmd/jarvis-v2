@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13114/23556 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13115/23557 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13114/23556 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1129 | 1968 | 57% |
-| `core.services` | 8956 | 16129 | 55% |
+| `core.services` | 8957 | 16130 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -671,26 +671,26 @@ Generated from source. 13114/23556 functions/methods documented (55%). The list 
 - `core/runtime/db_routine_preferences.py` :: `get_inbox_preference` (L25)
 - `core/runtime/db_routine_preferences.py` :: `set_inbox_preference` (L6)
 - `core/runtime/db_routine_reconciliation.py` :: `reconcile_expired_runs` (L122)
-- `core/runtime/db_routines.py` :: `append_run_event` (L1056)
+- `core/runtime/db_routines.py` :: `append_run_event` (L1063)
 - `core/runtime/db_routines.py` :: `assert_current_run_lease` (L806)
 - `core/runtime/db_routines.py` :: `cancel_run` (L629)
 - `core/runtime/db_routines.py` :: `claim_run` (L720)
 - `core/runtime/db_routines.py` :: `clear_list_cache` (L114)
-- `core/runtime/db_routines.py` :: `count_runs` (L1207)
+- `core/runtime/db_routines.py` :: `count_runs` (L1214)
 - `core/runtime/db_routines.py` :: `create_run` (L526)
 - `core/runtime/db_routines.py` :: `get_routine` (L101)
 - `core/runtime/db_routines.py` :: `get_run` (L571)
-- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L1008)
+- `core/runtime/db_routines.py` :: `list_open_tool_effects` (L1015)
 - `core/runtime/db_routines.py` :: `list_routines` (L119)
 - `core/runtime/db_routines.py` :: `list_stopped_routines` (L650)
 - `core/runtime/db_routines.py` :: `read_run_events` (L704)
 - `core/runtime/db_routines.py` :: `reclaim_run` (L787)
-- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L925)
+- `core/runtime/db_routines.py` :: `record_tool_effect_started` (L932)
 - `core/runtime/db_routines.py` :: `renew_run_lease` (L750)
-- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1223)
-- `core/runtime/db_routines.py` :: `settle_tool_effect` (L966)
+- `core/runtime/db_routines.py` :: `run_exists_for_trigger` (L1230)
+- `core/runtime/db_routines.py` :: `settle_tool_effect` (L973)
 - `core/runtime/db_routines.py` :: `transition_routine` (L211)
-- `core/runtime/db_routines.py` :: `transition_run` (L1089)
+- `core/runtime/db_routines.py` :: `transition_run` (L1096)
 - `core/runtime/db_runtime_browser.py` :: `ensure_runtime_browser_tables` (L13)
 - `core/runtime/db_runtime_browser.py` :: `get_runtime_browser_body` (L41)
 - `core/runtime/db_runtime_browser.py` :: `list_runtime_browser_bodies` (L149)
@@ -2426,8 +2426,8 @@ Generated from source. 13114/23556 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
 - `core/services/scheduled_overview.py` :: `current_window` (L141)
-- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L534)
-- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L546)
+- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L531)
+- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L543)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)
 - `core/services/scoped_recall_policy.py` :: `recall_migration_enabled` (L21)
 - `core/services/scoped_recall_policy.py` :: `require_private_scope` (L33)

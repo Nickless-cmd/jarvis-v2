@@ -693,6 +693,41 @@ def _reconcile_sources(bruger_id: str) -> None:
         logger.warning("inbox_idle_waker: nexus-rutinen fejlede: %s", exc)
 
 
+def vaek_alle_ejere() -> dict[str, Any]:
+    """Væk åbne, bundne poster for ALLE ejere — ikke kun standard-workspacet.
+
+    MÅLT 27/12-2026: ``scheduled_tasks._poller_loop`` kaldte
+    ``vaek_paa_aabne_poster`` med ``bruger_for_workspace(current_workspace_name()
+    or "bjorn")``. I poller-tråden er workspace-konteksten altid «bjorn», så
+    Michelles og Mikkels bundne rutine-poster blev aldrig claimed og stod i
+    ``aaben`` i dagevis. Deres kørsler blev dermed evigt ``pending`` og fyldte
+    til sidst hele kandidatvinduet for alle — også Bjørns.
+
+    Self-safe: kan ejerlisten ikke læses, vækker vi ingen.
+    """
+    from core.runtime import db_inbox
+
+    try:
+        with db_inbox.connect() as conn:
+            db_inbox._ensure_skema(conn)
+            rows = conn.execute(
+                "SELECT DISTINCT bruger_id FROM inbox_items WHERE status='aaben' "
+                "AND binding_version>0 AND admission_state IN ('bound','claimed')"
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001 — ejerlisten kan ikke læses → ingen vækning
+        logger.warning("inbox_idle_waker: kunne ikke laese ejere: %s", exc)
+        return {"status": "ok", "ejere": 0, "vaekket": 0}
+    owners = [str(row[0]) for row in rows if str(row[0] or "").strip()]
+    total = 0
+    for owner in owners:
+        try:
+            res = vaek_paa_aabne_poster(bruger_id=owner)
+            total += int(res.get("vaekket") or 0)
+        except Exception as exc:  # noqa: BLE001 — én ejer må ikke stoppe de øvrige
+            logger.warning("inbox_idle_waker: vaekning fejlede for %s: %s", owner[:8], exc)
+    return {"status": "ok", "ejere": len(owners), "vaekket": total}
+
+
 def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     """Admit exact-home occurrences independently; unknown occupancy queues."""
     from core.runtime import db_inbox, db_inbox_admission as admissions, db_inbox_alias

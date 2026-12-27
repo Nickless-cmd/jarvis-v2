@@ -136,6 +136,24 @@ let aktiv: RenderAckCoordinator | null = null
 export function saetRenderAck(c: RenderAckCoordinator | null): void { aktiv = c }
 export function hentRenderAck(): RenderAckCoordinator | null { return aktiv }
 
+/**
+ * Den aktive koordinator til denne session — genbrugt, ikke erstattet.
+ * Send-, genoptag- og follow-vejene møder samme strøm; opretter hver sin
+ * koordinator og overskriver den globale plads, står tur-koordinatoren
+ * (span/turn) og handler-koordinatoren (identitet) med hver sin kopi af
+ * tilbuddet, og samme flade kan kvitteres to gange. Kun en død/terminal
+ * eller fremmed sessions koordinator erstattes.
+ */
+export function hentEllerOpretRenderAck(
+  config: ApiConfig,
+  sessionId: string,
+): RenderAckCoordinator {
+  if (aktiv?.erAktiv && aktiv.sessionId === sessionId) return aktiv
+  const koordinator = new RenderAckCoordinator(config, sessionId)
+  aktiv = koordinator
+  return koordinator
+}
+
 type BodySender = (body: Record<string, unknown>) => Promise<unknown>
 
 export class RenderAckCoordinator {
@@ -155,6 +173,15 @@ export class RenderAckCoordinator {
   private readonly unavailable = new Set<string>()
   /** Spans der allerede har fået en positiv `rendered`-kvittering. */
   private readonly rendered = new Set<string>()
+  /**
+   * Tilbud der allerede er accepteret på denne forbindelse
+   * (`connection|surface|nonce`). Dedup i `offer()` må ikke kun se på
+   * ventende tilbud: et gentaget tilbud EFTER forbrug (rendered/failed)
+   * ville ellers lægge sig som nyt ventende og give en anden `rendered`
+   * for samme nonce. Ryddes ved `reconnect()` — et friskt tilbud på den
+   * nye forbindelse er en ny kvittering, ikke en dublet.
+   */
+  private readonly accepterede = new Set<string>()
   /** Det forbrugte tilbud pr. span, så `interactive_ready` kan følge op på samme nonce. */
   private readonly consumed = new Map<string, RenderOffer>()
   /** Blok-identitet → strømindeks. Den COMMITTEDE besked erstatter de levende blokke, men bevarer `blokId`; uden dette tabes attributionen ved commit. */
@@ -318,6 +345,9 @@ export class RenderAckCoordinator {
         || !Number.isSafeInteger(x.start) || x.start! < 0 || !Number.isSafeInteger(x.end) || x.end! <= x.start!) return
     if ((this.run && this.run !== x.run_id) || (this.connection && this.connection !== x.connection_id)) return
     if (this.pending.length >= 32 || this.pending.some(p => p.offer.surface_id === x.surface_id)) return
+    const noegle = `${x.connection_id}|${x.surface_id}|${x.nonce}`
+    if (this.accepterede.has(noegle) || this.accepterede.size >= 256) return
+    this.accepterede.add(noegle)
     this.run = x.run_id
     this.connection = x.connection_id
     // Et tilbud følger FLADENS PRÆSENTATION, ikke modtagelsestidspunktet (24/12-2026): teksten pacés ud i klienten, så en flade kan først blive
@@ -511,6 +541,9 @@ export class RenderAckCoordinator {
     this.pending.length = 0
     this.consumed.clear()
     this.rendered.clear()
+    // `accepterede` ryddes IKKE: nøglen indeholder connection_id, så et
+    // friskt tilbud på den nye forbindelse passerer, mens en genafspilning
+    // af den døde forbindelses tilbud stadig afvises som dublet.
     this.renderedSvar.clear()
     for (const failure of this.failures.values()) {
       if (failure.timer !== undefined) clearTimeout(failure.timer)
@@ -567,6 +600,7 @@ export class RenderAckCoordinator {
     this.failures.clear()
     this.pending.length = 0
     this.consumed.clear()
+    this.accepterede.clear()
     this.renderedSvar.clear()
     if (aktiv === this) aktiv = null
     this.varsle()

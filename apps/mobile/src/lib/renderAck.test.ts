@@ -1,5 +1,6 @@
 import {
   RenderAckCoordinator,
+  hentEllerOpretRenderAck,
   hentRenderAck,
   jarvisUiFences,
   medOprindeligtIndeks,
@@ -111,6 +112,64 @@ describe('RenderAckCoordinator (mobil)', () => {
     expect(c.interactive(identitet())).toBe(true)
     await Promise.resolve(); await Promise.resolve()
     expect(sendt.map(b => b.outcome)).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('gentaget tilbud efter forbrug giver ikke en anden rendered (Codex #58)', async () => {
+    const sendt: Record<string, unknown>[] = []
+    const c = new RenderAckCoordinator(config, 'session', async b => { sendt.push(b) })
+    const o = offer()
+    c.offer(o)
+    expect(c.mounted(identitet())).toBe(true)
+    // Samme tilbud igen efter forbrug + mount via span/turn-vejen:
+    // dedup må se accepterede tilbud, ikke kun ventende.
+    c.offer({ ...o })
+    expect(c.mounted(2, 5, 10)).toBe(false)
+    expect(c.mounted(identitet())).toBe(false)
+    expect(sendt.map(b => b.outcome)).toEqual(['rendered'])
+    // interactive_ready på det forbrugte tilbud blokeres ikke af dedup.
+    expect(c.interactive(identitet())).toBe(true)
+    await Promise.resolve(); await Promise.resolve()
+    expect(sendt.map(b => b.outcome)).toEqual(['rendered', 'interactive_ready'])
+  })
+
+  it('subscribe-mount + to ens tilbud giver kun én rendered (Codex #58)', () => {
+    const sendt: Record<string, unknown>[] = []
+    const c = new RenderAckCoordinator(config, 'session', async b => { sendt.push(b) })
+    const afmeld = c.subscribe(() => { c.mounted(identitet()) })
+    c.offer(offer())
+    c.offer(offer())
+    afmeld()
+    expect(sendt.map(b => b.outcome)).toEqual(['rendered'])
+  })
+
+  it('friskt tilbud efter reconnect kvitteres, genafspilning af dødt tilbud afvises', () => {
+    const sendt: Record<string, unknown>[] = []
+    const c = new RenderAckCoordinator(config, 'session', async b => { sendt.push(b) })
+    c.offer(offer({ connection_id: 'c1', nonce: 'n1' }))
+    expect(c.mounted(identitet())).toBe(true)
+    c.reconnect()
+    // Genafspilning af den døde forbindelses tilbud: dublet, afvises.
+    c.offer(offer({ connection_id: 'c1', nonce: 'n1' }))
+    expect(c.mounted(identitet())).toBe(false)
+    // Friskt tilbud på ny forbindelse (ny connection+nonce): kvitteres.
+    c.reconnect()
+    c.offer(offer({ connection_id: 'c2', nonce: 'n2' }))
+    expect(c.mounted(identitet())).toBe(true)
+    expect(sendt.map(b => `${b.connection_id}:${b.outcome}`)).toEqual(['c1:rendered', 'c2:rendered'])
+  })
+
+  it('hentEllerOpretRenderAck genbruger aktiv instans til samme session', () => {
+    const send = okSvar()
+    const tur = new RenderAckCoordinator('http://t', 'tok', 'session', send as never, () => 0, 'tur-1')
+    expect(hentRenderAck()).toBe(tur)
+    // Follow/genoptag-vejen får SAMME instans som tur-koordinatoren.
+    expect(hentEllerOpretRenderAck(config, 'session')).toBe(tur)
+    // Fremmed session erstatter; terminal erstattes også.
+    const anden = hentEllerOpretRenderAck(config, 'anden-session')
+    expect(anden).not.toBe(tur)
+    anden.finish()
+    expect(hentEllerOpretRenderAck(config, 'anden-session')).not.toBe(anden)
+    tur.close()
   })
 
   it('render_failed forbruger tilbuddet', () => {

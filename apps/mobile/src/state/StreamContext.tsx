@@ -9,7 +9,7 @@ import { denseBlocks } from '../lib/blockHelpers'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { beginRenderAckTurn, endRenderAckTurn } from '../lib/renderAckStore'
 import { followSession, startStream, type StreamControl, type StreamHandlers } from '../lib/streamClient'
-import { RenderAckCoordinator, saetRenderAck } from '../lib/renderAck'
+import { hentEllerOpretRenderAck, type RenderAckCoordinator } from '../lib/renderAck'
 import {
   initialStreamState,
   streamReducer,
@@ -278,7 +278,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     return {
       onRenderOffer: (offer) => {
         if (!config || !sessionId) return
-        if (!ack) { ack = new RenderAckCoordinator(config, sessionId); saetRenderAck(ack) }
+        if (!ack) ack = hentEllerOpretRenderAck(config, sessionId)
         ack.offer(offer)
       },
       onReconnecting: () => setReconnecting(true),
@@ -568,7 +568,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         followControl.current = followSession(config, sessionId, {
           onRenderOffer: (offer) => {
             if (!erAktuel() || skip) return
-            if (!followAck) { followAck = new RenderAckCoordinator(config, sessionId); saetRenderAck(followAck) }
+            if (!followAck) followAck = hentEllerOpretRenderAck(config, sessionId)
             followAck.offer(offer)
           },
           onRunId: (runId) => {

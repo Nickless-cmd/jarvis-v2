@@ -1,3 +1,4 @@
+import { AnswerEvidence } from './AnswerEvidence'
 import { memo, useEffect, useRef } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { useSurfaceControlsReveal } from './SurfaceDisplayControls'
@@ -141,6 +142,12 @@ function MessageRowImpl({
   // (maalt tidligere i dette repo).
   const { touchVisible, touchHandlers } = useSurfaceControlsReveal()
   const blocks = denseBlocks(rawBlocks)
+  const pacing = paceFinalAnswer ?? (presentation === 'code' && !!onAnswerPaced && !streaming)
+  const awaitingAnswer = useRef(false)
+  useEffect(() => {
+    if (streaming || pacing) awaitingAnswer.current = true
+    else awaitingAnswer.current = false
+  }, [streaming, pacing])
   // ── Ord-animationen følger pacerens tempo (23/11-2026) ──────────────────
   //
   // Bjørn: «ord for ord animationen køre så hurtigt det næsten virker
@@ -248,7 +255,7 @@ function MessageRowImpl({
               varighedSekunder={varighedSekunder ?? (elapsedMs != null ? Math.floor(elapsedMs / 1000) : undefined)}
               rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} tokens={tokens}
               beskedId={beskedId} config={config} onWorkExpanded={onWorkExpanded} sessionId={sessionId}
-              paceFinalAnswer={paceFinalAnswer ?? (presentation === 'code' && !!onAnswerPaced && !streaming)}
+              paceFinalAnswer={pacing}
               flushFinalAnswer={flushFinalAnswer} onAnswerPaced={onAnswerPaced} rateRef={paceRef} />
             {/* 25/10-2026 (Bjørn): «Åbn visible_runs.py» stod under hvert svar i
                 chat mode. Detektionen er rigtig — artifacts.ts regel 3 bygger
@@ -256,7 +263,7 @@ function MessageRowImpl({
                 svaret lige der, og knappen hører til maskinrummet. `presentation`
                 fandtes allerede og blev brugt til transskriptet ovenfor; badgen
                 var det eneste sted den ikke blev brugt. */}
-            {!streaming && presentation !== 'chat' && detectArtifacts(blocks).map((a, i) => (
+            {!streaming && !pacing && presentation !== 'chat' && detectArtifacts(blocks).map((a, i) => (
               <ArtifactAffordance key={`${a.kind}-${i}`} artifact={a} />
             ))}
           </InlineErrorBoundary>
@@ -273,7 +280,7 @@ function MessageRowImpl({
              en tekst der stadig skrev sig. `paceFinalAnswer` er sand mens
              pacingen kører og falsk når `onAnswerPaced` har meldt færdig, så
              den er den rigtige betingelse: de ruller ind MED pacen. */}
-      {!streaming && !paceFinalAnswer && presentation !== 'chat'
+      {!streaming && !pacing && presentation !== 'chat'
         && <EditedFilesCard filer={redigerede} tal={maalteRedigeringer(blocks)}
           diffs={redigeredeDiffPar(blocks)} onAabn={visAendring}
           onFortryd={canUndo && config && sessionId && beskedId
@@ -284,8 +291,10 @@ function MessageRowImpl({
       {/* Kilderne står tættest på teksten: «hvor ved du det fra?».
           «Forløb»-linjen under dem er slået fra (Bjørn 17/9-2026) — runde-,
           tanke- og skill-linjerne i selve beskeden siger det samme. */}
-      {!streaming && !paceFinalAnswer && <Kilder blocks={blocks} />}
-      {!streaming && (
+      {!streaming && !pacing && <Kilder blocks={blocks} />}
+      {!streaming && !pacing && sessionId && beskedId && (!status || status === 'done') &&
+        <AnswerEvidence key={JSON.stringify([sessionId, beskedId, runId])} blocks={blocks} fresh={awaitingAnswer.current} />}
+      {!streaming && !pacing && (
         <MessageActions
           text={blocksToPlainText(blocks)}
           createdAt={createdAt}

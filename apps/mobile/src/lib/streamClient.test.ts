@@ -367,7 +367,8 @@ it('omits the authorization header when auth token is empty', () => {
       headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
-        'X-Jarvis-UI-Catalog': '1'
+        'X-Jarvis-UI-Catalog': '1',
+        'X-Jarvis-Render-Ack': 'v1'
       }
     })
   )

@@ -49,7 +49,8 @@ def test_code_collects_independent_checks_without_combining_writes(compact):
     assert "Before EVERY round" in rule and "B needs A's result" in rule
     assert "first round with a broad survey" in rule and "%" not in rule
     assert "one `run_code` script by default" in rule
-    assert "native `bash` calls run serially" in rule
+    assert "tools.search" in rule and "tools.read_file" in rule
+    assert "may overlap" in rule and "Stateful shell calls stay serial" in rule
     assert "Never batch a mutation" in rule and "two writes to the same file" in rule
     assert "read ALL results" in rule and "failures" in rule
     assert "Several calls in the same round" not in rule

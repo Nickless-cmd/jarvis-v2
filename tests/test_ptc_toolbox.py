@@ -140,3 +140,20 @@ def test_parallel_example_keeps_successes_and_reports_each_failure(monkeypatch):
     assert ok == {"path": "ok", "status": "fulfilled", "result": "excerpt"}
     assert err["path"] == "missing" and err["status"] == "rejected"
     assert "file unavailable" in err["result"]
+
+
+def test_nexus_er_et_direkte_kald_ogsaa_for_nye_beskeder():
+    from core.services import ptc_dispatch
+    from core.tools.nexus_post_tool import NEXUS_POST_TOOL_DEFINITIONS
+
+    assert not ptc_dispatch.toolbox_visible(['nexus_post'])
+    description = NEXUS_POST_TOOL_DEFINITIONS[0]['function']['description']
+    assert 'direkte' in description and 'ikke i run_code' in description
+    assert 'script i `bash`' in pt.ptc_toolbox_section("", None)
+
+
+def test_no_fabricated_file_signature_when_schema_is_missing(monkeypatch):
+    monkeypatch.setattr(pt, "_toolbox", lambda: (["read_file"], []))
+    text = pt.ptc_toolbox_section()
+    assert "Object.keys(tools)" in text and "tools.read_file" not in text
+    assert "flere" not in text

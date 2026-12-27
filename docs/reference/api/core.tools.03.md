@@ -16,16 +16,16 @@ _`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L87) |
-| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L93) |
-| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L105) |
-| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L114) |
-| function | `_ubesluttede` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L139) |
-| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L148) |
-| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L173) |
-| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L189) |
-| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L211) |
-| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L258) |
+| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L88) |
+| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L94) |
+| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L106) |
+| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L115) |
+| function | `_ubesluttede` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L140) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L149) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L174) |
+| function | `_tjek_ekstra` | `(original, ekstra)` | Fejltekst hvis `besvarer_ogsaa` rummer noget svaret ikke kan dække; ellers ''. | [src](../../../core/tools/nexus_post_tool.py#L190) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L212) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L259) |
 
 ## `core/tools/no_reply_tools.py`
 _no_reply — det terminale udfald: turen slutter med stilhed og et spor._

@@ -194,14 +194,25 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             # ptc_dispatch.bindings_for filtrerer den fra. Uden denne linje
             # gætter modellen `tools.bash(...)` og får TypeError.
             "`bash` (og andre skrivende/ukendte værktøjer) er **bevidst ikke** i toolboxen: "
-            "`tools.bash` findes ikke og kaster TypeError. Shell-kommandoer kører du som "
-            "separate `bash`-kald uden for `run_code`; brug `read_file`/`search`/`find_files` "
-            "inde i programmet til at læse og filtrere.",
+            "`tools.bash` findes ikke og kaster TypeError. Brug PTC til filopslag, når "
+            "bindingerne er vist. Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
+            "script i `bash` og vis hvert udfald. Hold ændringer og godkendelser adskilt.",
             "",
         ]
 
-        if "read_file" in navne:
+        # Dispatch bindings are the upper bound. Never infer a signature from a
+        # missing or more restrictive native catalogue (e.g. missing role).
+        listed = {d["function"]["name"] for d in definitioner}
+        if not listed:
+            return ("PTC-toolbox: intet aktivt skema. Tjek `Object.keys(tools)` i run_code "
+                    "før brug. Gæt ikke navne eller argumenter ud fra historik.")
+        if "search" in listed and "read_file" in listed:
+            linjer.append("Ved kodearbejde svarer grep til tools.search({pattern, path, glob}) "
+                          "og sed -n til tools.read_file med linjeinterval. Saml dem i samme program.")
+        if "read_file" in listed:
             linjer.extend([
+                "Brug aktuelle signaturer frem for gamle fejlnoter. read_file kan læse intervaller "
+                "med start_line og end_line (begge inklusive, fra 1). Brug absolutte stier.",
                 "Eksempel med kendte filstier i `paths`. Læs uddrag parallelt og behold fejl pr. fil.",
                 "`const rows = await Promise.allSettled(paths.map(path => "
                 "tools.read_file({path, start_line: 1, end_line: 20}))); "
@@ -233,9 +244,9 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             if vist >= MAX_TOOLS:
                 break
 
-        if vist < len(navne):
+        if vist < len(listed):
             linjer.append(
-                f"- …og {len(navne) - vist} flere. Se `Object.keys(tools)` i programmet."
+                f"- …og {len(listed) - vist} flere. Se `Object.keys(tools)` i programmet."
             )
         return "\n".join(linjer)
     except Exception as exc:  # berigelse: en fejl maa ikke vaelte assembly

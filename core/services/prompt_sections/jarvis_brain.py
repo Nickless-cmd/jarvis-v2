@@ -31,6 +31,11 @@ def build_jarvis_brain_section(*, token_budget: int = 350) -> str:
     if not raw:
         return ""
 
+    # The daemon can summarise old incidents as current tool limitations.
+    # Preserve the notes on disk. Mark their provenance at the point of use.
+    if any(term in raw.lower() for term in ("read_file", "concurrency_mode", "ptc")):
+        raw = "Historik. Turens aktuelle værktøjsskemaer og kørselsregler gælder.\n" + raw
+
     # Trim på sektions-grænser hvis over budget. Sektioner identificeres ved
     # **bold:** linjer (matcher summary-daemonens output-format).
     if _approx_tokens(raw) > token_budget:

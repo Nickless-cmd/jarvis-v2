@@ -31,6 +31,11 @@ def execute_in_persistent_session(
     changes cwd/filesystem namespace.
     """
     command = str(args.get("command") or "")
+    from core.services.parallel_shell_reads import isolated_read
+    if command and isolated_read.get() == command:
+        # Continue via the existing confined one-shot path in _exec_bash.
+        # Operator routing, command policy and approvals already ran there.
+        return None
     try:
         from core.tools.bash_session import _exec_bash_session_run
 

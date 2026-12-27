@@ -37,7 +37,7 @@ import { useSettings } from '../hooks/useSettings'
 import { opretFladeLogSender, saetFladeLogSender } from '../lib/fladeLog'
 import { apiFetch } from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
-import { usePersistedState } from '../hooks/usePersistedState'
+import { useDockColumn, useDockPanel } from '../hooks/useDockColumn'
 import { MessageRow } from '../components/rich/MessageRow'
 import { Composer, type ComposerSendOpts } from '../components/shell/Composer'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
@@ -920,32 +920,19 @@ export function ChatView({
     </>
   )
 
-  // Baggrundsjob i CHATTEN ogsaa. Panelet fandtes kun i Code-visningen, saa
-  // i chat — hvor Bjoern arbejder mest — var der ingen vej til det overhovedet.
-  // (16/9-2026: «hvorfor de ikk bliver vist overhovede … alt du naesten laver
-  // bliver vist der i».)
-  // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
-  // de var åbne … alle paneler nulstiller ved app genstart»).
-  const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
-  // Miljøet er sit EGET panel (Bjørn 4/12-2026). Foer var dets synlighed
-  // betinget af at et af de andre paneler var aabent — saa det kunne ikke
-  // aabnes selvstaendigt, og det er praecis den afhaengighed der goer det
-  // til en container i stedet for en oversigt.
-  const [envOpen, setEnvOpen] = usePersistedState('jarvis-desk:panel:env', false)
-  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false)
-  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false)
-  const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
-  const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
-  // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
-  // statisk i `IKKE_I_DESK`, men komponenterne fandtes hele tiden.
-  const [artifactsOpen, setArtifactsOpen] = usePersistedState('jarvis-desk:panel:artifacts', false)
-  const [plansOpen, setPlansOpen] = usePersistedState('jarvis-desk:panel:plans', false)
-  const [prOpen, setPrOpen] = usePersistedState('jarvis-desk:panel:pr', false)
-  // Sideopgaver (8/10-2026). Bjørn: «jeg har intet sted jeg kan se dem».
-  // Panelet FANDTES, men lå som en sektion inde i Indstillinger → Arbejdsområde
-  // — og det er ikke der man leder efter sine egne opgaver. Nu en rude i samme
-  // stak som baggrundsjob, åbnet fra headerens 3-prik-menu.
-  const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
+  const toolsColumn = useDockColumn('tools')
+  const envColumn = useDockColumn('env')
+  const [jobsOpen, setJobsOpen, jobsMounted] = useDockPanel('jobs', toolsColumn)
+  // Miljø og værktøjsstakken kan foldes uafhængigt.
+  const [envOpen, setEnvOpen, envMounted] = useDockPanel('env', envColumn)
+  const [terminalOpen, setTerminalOpen, terminalMounted] = useDockPanel('terminal', toolsColumn)
+  const [filesOpen, setFilesOpen, filesMounted] = useDockPanel('files', toolsColumn)
+  const [browserOpen, setBrowserOpen, browserMounted] = useDockPanel('browser', toolsColumn)
+  const [desktopOpen, setDesktopOpen, desktopMounted] = useDockPanel('desktop', toolsColumn)
+  const [artifactsOpen, setArtifactsOpen, artifactsMounted] = useDockPanel('artifacts', toolsColumn)
+  const [plansOpen, setPlansOpen, plansMounted] = useDockPanel('plans', toolsColumn)
+  const [prOpen, setPrOpen, prMounted] = useDockPanel('pr', toolsColumn)
+  const [sideOpgaveOpen, setSideOpgaveOpen, sideOpgaveMounted] = useDockPanel('sideopgaver', toolsColumn)
   // Opret-dialogen. CodeView har haft den siden 15/10; chat-fladen fik først
   // miljøfeltet 4/12, og uden denne var «Opret side-opgave» den ene knap der
   // ikke kunne trykkes paa i chat. `null` = lukket, `''` = aaben uden forvalgt tekst.
@@ -953,7 +940,7 @@ export function ChatView({
   const [, setKoerendeJobs] = useState(0)
   // Aendringer: diff'en mens turen koerer. Samme skinne som jobs — de to kan
   // staa hver for sig i fuld hoejde eller ovenpaa hinanden.
-  const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
+  const [changesOpen, setChangesOpen, changesMounted] = useDockPanel('changes', toolsColumn)
   const [, setAendredeFiler] = useState(0)
   const [fokusFil, setFokusFil] = useState('')
   const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
@@ -1045,7 +1032,7 @@ export function ChatView({
     () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
     [historicalEvidence, localEvidence, followedEvidence],
   )
-  const envNode = cfgSkinne && envOpen ? (
+  const envNode = cfgSkinne && envMounted ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
       config={cfgSkinne}
@@ -1083,7 +1070,7 @@ export function ChatView({
   ) : null
 
   const toolPanels: DockToolPanel[] = []
-  if (terminalOpen && cfgSkinne) {
+  if (terminalMounted && cfgSkinne) {
     toolPanels.push({
       id: 'terminal',
       node: (
@@ -1098,7 +1085,7 @@ export function ChatView({
       ),
     })
   }
-  if (filesOpen && cfgSkinne) {
+  if (filesMounted && cfgSkinne) {
     toolPanels.push({
       id: 'files',
       node: (
@@ -1114,7 +1101,7 @@ export function ChatView({
       ),
     })
   }
-  if (changesOpen && cfgSkinne) {
+  if (changesMounted && cfgSkinne) {
     toolPanels.push({
       id: 'changes',
       node: (
@@ -1131,7 +1118,7 @@ export function ChatView({
       ),
     })
   }
-  if (browserOpen) {
+  if (browserMounted) {
     toolPanels.push({
       id: 'browser',
       node: (
@@ -1145,7 +1132,7 @@ export function ChatView({
       ),
     })
   }
-  if (jobsOpen && cfgSkinne) {
+  if (jobsMounted && cfgSkinne) {
     toolPanels.push({
       id: 'jobs',
       node: (
@@ -1162,7 +1149,7 @@ export function ChatView({
       ),
     })
   }
-  if (desktopOpen) {
+  if (desktopMounted) {
     toolPanels.push({
       id: 'desktop',
       node: (
@@ -1176,7 +1163,7 @@ export function ChatView({
       ),
     })
   }
-  if (sideOpgaveOpen && cfgSkinne) {
+  if (sideOpgaveMounted && cfgSkinne) {
     toolPanels.push({
       id: 'sideopgaver',
       node: (
@@ -1189,27 +1176,28 @@ export function ChatView({
       ),
     })
   }
-  if (artifactsOpen) {
+  if (artifactsMounted) {
     toolPanels.push({
       id: 'artifacts',
       node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
     })
   }
-  if (plansOpen && cfgSkinne) {
+  if (plansMounted && cfgSkinne) {
     toolPanels.push({
       id: 'plans',
       node: <PlansPanel config={cfgSkinne} onClose={() => setPlansOpen(false)} />,
     })
   }
-  if (prOpen && cfgSkinne) {
+  if (prMounted && cfgSkinne) {
     toolPanels.push({
       id: 'pr',
       node: <PrPanel config={cfgSkinne} onClose={() => setPrOpen(false)} />,
     })
   }
 
-  const jobsRude = skinneAaben ? (
+  const jobsRude = settings && (envNode || toolPanels.length) ? (
     <DeskDock
+      toolsColumn={toolsColumn} envColumn={envColumn}
       envPanel={envNode}
       toolPanels={toolPanels}
       fuldRude={fuldRude}

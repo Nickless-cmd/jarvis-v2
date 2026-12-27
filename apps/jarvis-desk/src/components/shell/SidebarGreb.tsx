@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePanelDrag } from '../../hooks/usePanelDrag'
+import { useCallback, useEffect, useRef } from 'react'
 import {
   anvendBredde, gemBredde, klem, laesBredde, MAKS_BREDDE, MIN_BREDDE,
 } from '../../lib/sidebarBredde'
@@ -21,8 +22,8 @@ import {
  *  3. DER GEMMES FØRST VED SLIP. Et `localStorage`-skriv pr. musebevægelse er
  *     hundredvis af skrivninger for ét træk.
  */
-export function SidebarGreb() {
-  const [traekker, setTraekker] = useState(false)
+export function SidebarGreb({ onClose }: { onClose?: () => void }) {
+  const { start, dragging: traekker, ready } = usePanelDrag()
   const bredde = useRef(laesBredde())
 
   // Den gemte bredde skal sidde FØR første maling, ellers ser man panelet
@@ -34,24 +35,6 @@ export function SidebarGreb() {
     bredde.current = klem(x)
     anvendBredde(bredde.current)
   }, [])
-
-  useEffect(() => {
-    if (!traekker) return
-    const paaFlyt = (e: PointerEvent) => { e.preventDefault(); flyt(e.clientX) }
-    const slip = () => { setTraekker(false); gemBredde(bredde.current) }
-    window.addEventListener('pointermove', paaFlyt)
-    window.addEventListener('pointerup', slip)
-    // Mister vinduet musen (ud af appen, alt-tab), skal trækket slutte —
-    // ellers sidder panelet fast i musen når man kommer tilbage.
-    window.addEventListener('pointercancel', slip)
-    window.addEventListener('blur', slip)
-    return () => {
-      window.removeEventListener('pointermove', paaFlyt)
-      window.removeEventListener('pointerup', slip)
-      window.removeEventListener('pointercancel', slip)
-      window.removeEventListener('blur', slip)
-    }
-  }, [traekker, flyt])
 
   const tast = (e: React.KeyboardEvent) => {
     const skridt = e.shiftKey ? 32 : 8
@@ -77,7 +60,13 @@ export function SidebarGreb() {
       aria-valuemax={MAKS_BREDDE}
       aria-valuenow={bredde.current}
       tabIndex={0}
-      onPointerDown={(e) => { e.preventDefault(); setTraekker(true) }}
+      onPointerDown={(e) => {
+        const original = bredde.current
+        start(e, 'sidebar', {
+          widthAt: x => x, preview: flyt, restore: () => flyt(original),
+          save: () => gemBredde(bredde.current), close: onClose,
+        })
+      }}
       onKeyDown={tast}
       onDoubleClick={() => {
         // Dobbeltklik nulstiller. Har man trukket den helt smal og ikke kan
@@ -86,6 +75,8 @@ export function SidebarGreb() {
         anvendBredde(bredde.current)
         gemBredde(bredde.current)
       }}
-    />
+    >
+      {ready && <span className="panel-close-hint">Slip for at lukke</span>}
+    </div>
   )
 }

@@ -5,14 +5,13 @@ import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
-import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder, Share2 } from 'lucide-react'
+import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Bot, ListTodo, Monitor, Search, Share2 } from 'lucide-react'
 import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStreamForSession } from '../hooks/useStreamForSession'
 import { usePermission } from '../hooks/usePermission'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
 import { usePanel } from '../hooks/usePanel'
-import { usePersistedState } from '../hooks/usePersistedState'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
 import { CodeMessageRows, liveCodeRow } from '../components/code/CodeMessageRows'
 import { udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
@@ -31,25 +30,14 @@ import { DESK_CHROME } from '../lib/deskChrome'
 import { ConnectionPill } from '../components/shell/ConnectionPill'
 import { GitChip } from '../components/shell/GitChip'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
-import { DeskDock, type DockToolPanel } from '../components/panel/DeskDock'
-import { TerminalPanel } from '../components/panel/TerminalPanel'
-import { FilesPanel } from '../components/panel/FilesPanel'
+import { CodePanelButtons, buildCodeTools, useCodeDock } from './CodeDock'
+import { DeskDock } from '../components/panel/DeskDock'
 import { CentralBadge } from '../components/shell/CentralBadge'
 import { PeakBadge } from '../components/shell/PeakBadge'
 import { AndenEnhedMaerke } from '../components/shell/AndenEnhedMaerke'
-import { JobsPanel } from '../components/shell/JobsPanel'
-import { SideOpgaveListe } from '../components/shell/SideOpgaveListe'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { ShareDialog } from '../components/shell/ShareDialog'
-import { ChangesPanel } from '../components/shell/ChangesPanel'
-import { JarvisBrowserPanel } from '../components/browser/JarvisBrowserPanel'
-import { DesktopPanel } from '../components/desktop/DesktopPanel'
 import { hasHostCapability } from '../lib/host'
-import { ArtifactsPanel } from '../components/panel/ArtifactsPanel'
-import { PlansPanel } from '../components/panel/PlansPanel'
-import { PrPanel } from '../components/panel/PrPanel'
-import { AgentPanel } from '../components/AgentPanel'
-import { UsagesPanel } from '../components/UsagesPanel'
 import { paaAendringsFokus, visAendring } from '../lib/aendringsFokus'
 import { registrerSkaerm } from '../lib/skaermRegister'
 import { listJobs } from '../lib/jobsApi'
@@ -150,11 +138,15 @@ export function CodeView({
   const [kind, setKind] = useState<WsKind>(canUseLocalWorkspace && savedWs.kind === 'workstation' ? 'workstation' : 'container')
   const [root, setRoot] = useState<string>(savedWs.root && serverRoots.includes(savedWs.root as never) ? savedWs.root : serverRoots[0])
   const [wsPath, setWsPath] = useState<string>(savedWs.wsPath || '') // valgt workstation-mappe
-  // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
-  // de var åbne … alle paneler nulstiller ved app genstart»).
-  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false) // selvstændigt fil-panel
-  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false) // selvstændigt terminal-panel
-  const [highlightPath, setHighlightPath] = useState<string>('') // Jarvis-styret highlight
+  const dock = useCodeDock()
+  const {
+    toolsColumn, envColumn, filesOpen, setFilesOpen, terminalOpen, setTerminalOpen,
+    setHighlightPath, setEnvManual, envMounted, envOpen, jobsOpen, setJobsOpen, koerendeJobs,
+    setKoerendeJobs, changesOpen, setChangesOpen, browserOpen, setBrowserOpen, desktopOpen,
+    setDesktopOpen, artifactsOpen, setArtifactsOpen, plansOpen, setPlansOpen, prOpen,
+    setPrOpen, agentsOpen, setAgentsOpen, usagesOpen, setUsagesOpen, sideOpgaveOpen,
+    setSideOpgaveOpen, setSideOpgaveRefresh, setFokusFil, fuldRude, setFuldRude,
+  } = dock
   const [trusted, setTrusted] = useState<boolean | null>(null)
   const [compactAt, setCompactAt] = useState(0)
   const [contextTokens, setContextTokens] = useState(0)
@@ -170,18 +162,6 @@ export function CodeView({
     tokens: 0, denominator: 0, provider: '', model: '',
   })
   const [gitRefresh, setGitRefresh] = useState(0) // bumpes når et run slutter → GitChip gen-henter
-  // Miljø-felt: toggle som panel-ikonerne. null = auto (vis ved fuld skærm / bredt
-  // vindue, skjul når smalt så det ikke dækker chatten). Bruger kan overstyre.
-  const [envManual, setEnvManual] = usePersistedState<boolean | null>('jarvis-desk:panel:env', null)
-  const [winW, setWinW] = useState<number>(typeof window !== 'undefined' ? window.innerWidth : 1920)
-  useEffect(() => {
-    const onResize = () => setWinW(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const envWide = winW >= 1180 // proxy for "fuld skærm / bredt nok til ikke at overlappe"
-  const envOpen = (envManual ?? envWide)
-
   // Dependency-gate: er git til stede på maskinen? (Electron deps-bro; web → antag ja.)
   const [gitMissing, setGitMissing] = useState(false)
   const [installingTool, setInstallingTool] = useState('')
@@ -364,43 +344,12 @@ export function CodeView({
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  // Baggrundsjob: panelet henter selv naar det er aabent. HER hentes kun
-  // TAELLEREN, saa ikonet kan sige om noget koerer uden at man skal aabne det.
-  const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
-  // Taelleren for koerende job. Den stod paa ikonet i header-rækken indtil
-  // 4/12-2026, hvor indgangen flyttede i «⋯»-menuen — tallet følger med og
-  // står nu i menupunktets tekst, så informationen ikke forsvandt med ikonet.
-  const [koerendeJobs, setKoerendeJobs] = useState(0)
-  const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
-  // Jarvis' browser. Den kom med i chat-fladen 21/9 og blev glemt her —
-  // samme hoejre-stak, samme plads i raekken, saa de to flader ikke skilles ad.
-  const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
-  // Jarvis' desktop (5/11-2026). Bygget til chat-fladen og glemt her — samme
-  // fejl som browseren 21/9: samme stak, samme plads i rækken.
-  const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
-  // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
-  // statisk i `IKKE_I_DESK`, men komponenterne fandtes hele tiden.
-  const [artifactsOpen, setArtifactsOpen] = usePersistedState('jarvis-desk:panel:artifacts', false)
-  const [plansOpen, setPlansOpen] = usePersistedState('jarvis-desk:panel:plans', false)
-  const [prOpen, setPrOpen] = usePersistedState('jarvis-desk:panel:pr', false)
-  const [agentsOpen, setAgentsOpen] = usePersistedState('jarvis-desk:panel:agents', false)
-  const [usagesOpen, setUsagesOpen] = usePersistedState('jarvis-desk:panel:usages', false)
-  // Sideopgaver (8/10-2026) — samme rude som i chatten, samme grund: Bjørn
-  // havde intet sted at se dem, og krydset i kortet afskrev dem permanent.
-  const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
   // Share-dialogen er en FORM endnu (4/12-2026) — den viser privat/offentlig,
   // men ingen af dem er koblet op. Åbnes fra «⋯»-menuen.
   const [shareOpen, setShareOpen] = useState(false)
   // Opret-sideopgave-boksen. `null` = lukket; en streng = åben med den tekst
   // der stod efter `/side` (tom streng naar den aabnes fra miljoe-feltet).
   const [nySideOpgave, setNySideOpgave] = useState<string | null>(null)
-  // Bumpes naar en opgave er oprettet, saa panelet henter igen MED DET SAMME i
-  // stedet for at vente paa sin 8-sekunders poll. Feedback paa en handling man
-  // lige har gjort skal ikke komme fra en timer.
-  const [sideOpgaveRefresh, setSideOpgaveRefresh] = useState(0)
-  const [aendredeFiler, setAendredeFiler] = useState(0)
-  const [fokusFil, setFokusFil] = useState('')
-  const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
   const workspaceBodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => paaAendringsFokus((sti) => {
@@ -1155,52 +1104,7 @@ export function CodeView({
       {DESK_CHROME.headerHealth && <SystemHealth errors={stream.canonicalErrors} />}
       <AndenEnhedMaerke aktiv={bgActive && stream.status !== 'working'} />
       <StickyPrompt containerRef={transcriptRef} beskeder={visibleMessages} />
-      <button
-        type="button"
-        className={`panel-toggle ${envOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul miljø-felt" title="Miljø"
-        onClick={() => setEnvManual(!(envManual ?? envWide))}
-      >
-        <LayoutList size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${terminalOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul terminal" title="Terminal"
-        onClick={() => setTerminalOpen((o) => !o)}
-      >
-        <Terminal size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${changesOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul ændringer" title="Ændringer"
-        onClick={() => setChangesOpen((o) => !o)}
-      >
-        <Diff size={15} />
-        {aendredeFiler > 0 && <span className="panel-toggle-taeller">{aendredeFiler}</span>}
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${browserOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul Jarvis' browser" title="Jarvis' browser"
-        onClick={() => setBrowserOpen((o) => !o)}
-      >
-        <Globe size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${filesOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul filer" title="Filer"
-        onClick={() => setFilesOpen((o) => !o)}
-      >
-        <Folder size={15} />
-      </button>
-      {/* 4/12-2026 (Bjørn): «ikonerne før menu'en er mange ... den burde komme
-          og hedde i denne rækkefølge: Environment panel -> Terminal -> Changes
-          -> Browser -> Files — resten ind i menuen». Baggrundsjob, Tasks og
-          Desktop stod her og gjorde rækken bred; de bor nu i «⋯»-menuen
-          sammen med de øvrige flader, så rækken er de fem man bruger konstant. */}
+      <CodePanelButtons dock={dock} />
       <HeaderMere
         valg={[
           { id: 'sideopgaver', navn: 'Tasks', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
@@ -1251,7 +1155,7 @@ export function CodeView({
   const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
-  const envNode = config && miljoeVises ? (
+  const envNode = config && envMounted && !ingenSynligSession && !ikkeDeltSession ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
       config={config}
@@ -1296,162 +1200,13 @@ export function CodeView({
     />
   ) : null
 
-  const toolPanels: DockToolPanel[] = []
-  if (config && terminalOpen && ready) {
-    toolPanels.push({
-      id: 'terminal',
-      node: (
-        <TerminalPanel
-          config={config}
-          kind={kind}
-          root={effRoot}
-          fuld={fuldRude === 'terminal'}
-          onFuld={(f) => setFuldRude(f ? 'terminal' : '')}
-          onClose={() => { setTerminalOpen(false); setFuldRude((v) => v === 'terminal' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && filesOpen && ready) {
-    toolPanels.push({
-      id: 'files',
-      node: (
-        <FilesPanel
-          config={config}
-          kind={kind}
-          root={effRoot}
-          highlightPath={highlightPath || undefined}
-          fuld={fuldRude === 'files'}
-          onFuld={(f) => setFuldRude(f ? 'files' : '')}
-          onOpenTerminal={() => setTerminalOpen(true)}
-          onClose={() => { setFilesOpen(false); setFuldRude((v) => v === 'files' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && changesOpen) {
-    toolPanels.push({
-      id: 'changes',
-      node: (
-        <ChangesPanel
-          config={config}
-          onCount={setAendredeFiler}
-          fokusFil={fokusFil}
-          fuld={fuldRude === 'changes'}
-          onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-          {...(kind === 'workstation' && wsPath ? { kilde: 'maskine' as const, rod: wsPath } : {})}
-          onOpenFile={(path) => {
-            setFilesOpen(true)
-            setHighlightPath(' ')
-            requestAnimationFrame(() => setHighlightPath(path))
-          }}
-          onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && browserOpen) {
-    toolPanels.push({
-      id: 'browser',
-      node: (
-        <JarvisBrowserPanel
-          config={config}
-          aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
-          fuld={fuldRude === 'browser'}
-          onFuld={(f) => setFuldRude(f ? 'browser' : '')}
-          onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && jobsOpen) {
-    toolPanels.push({
-      id: 'jobs',
-      node: (
-        <JobsPanel
-          config={config}
-          isOwner={isOwner}
-          onCount={setKoerendeJobs}
-          onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-          fuld={fuldRude === 'jobs'}
-          onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-          onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-          sessionId={sessionId}
-        />
-      ),
-    })
-  }
-  if (config && desktopOpen) {
-    toolPanels.push({
-      id: 'desktop',
-      node: (
-        <DesktopPanel
-          config={config}
-          aaben={desktopOpen && (!fuldRude || fuldRude === 'desktop')}
-          fuld={fuldRude === 'desktop'}
-          onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
-          onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (config && sideOpgaveOpen) {
-    toolPanels.push({
-      id: 'sideopgaver',
-      node: (
-        <SideOpgaveListe
-          config={config}
-          refreshKey={sideOpgaveRefresh}
-          fuld={fuldRude === 'sideopgaver'}
-          onFuld={(f) => setFuldRude(f ? 'sideopgaver' : '')}
-          onClose={() => { setSideOpgaveOpen(false); setFuldRude((v) => v === 'sideopgaver' ? '' : v) }}
-        />
-      ),
-    })
-  }
-  if (artifactsOpen) {
-    toolPanels.push({
-      id: 'artifacts',
-      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
-    })
-  }
-  if (config && plansOpen) {
-    toolPanels.push({
-      id: 'plans',
-      node: <PlansPanel config={config} onClose={() => setPlansOpen(false)} />,
-    })
-  }
-  if (config && prOpen) {
-    toolPanels.push({
-      id: 'pr',
-      node: <PrPanel config={config} onClose={() => setPrOpen(false)} />,
-    })
-  }
-  if (config && agentsOpen) {
-    toolPanels.push({
-      id: 'agents',
-      node: <AgentPanel config={config} canMessage={isOwner} onClose={() => setAgentsOpen(false)} />,
-    })
-  }
-  if (usagesOpen) {
-    toolPanels.push({
-      id: 'usages',
-      node: (
-        <UsagesPanel
-          tools={environmentEvidence.tools}
-          onOpenFile={(path) => {
-            setFilesOpen(true)
-            setHighlightPath(' ')
-            requestAnimationFrame(() => setHighlightPath(path))
-          }}
-          onClose={() => setUsagesOpen(false)}
-        />
-      ),
-    })
-  }
-
-  const skinne = config && stackAaben ? (
+  const toolPanels = buildCodeTools(dock, {
+    config, kind, effRoot, ready, wsPath, isOwner, sessionId,
+    tools: environmentEvidence.tools, panel,
+  })
+  const skinne = config && !ingenSynligSession && !ikkeDeltSession && (envNode || toolPanels.length) ? (
     <DeskDock
+      toolsColumn={toolsColumn} envColumn={envColumn}
       envPanel={envNode}
       toolPanels={toolPanels}
       fuldRude={fuldRude}

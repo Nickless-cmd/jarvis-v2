@@ -240,7 +240,7 @@ export function Sidebar({
   // som klienten ikke selv driver). Union'es med workingSessionId fra streamen.
   const [activeRunSessions, setActiveRunSessions] = useState<Set<string>>(new Set())
   useEffect(() => {
-    if (!settings) return
+    if (!settings || foldet) return
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let cancelled = false
     const tick = () => {
@@ -254,7 +254,7 @@ export function Sidebar({
     tick()
     const id = setInterval(tick, 4000)
     return () => { cancelled = true; clearInterval(id) }
-  }, [settings])
+  }, [settings, foldet])
   const isWorking = (id: string) => id === workingSessionId || activeRunSessions.has(id)
 
   // Søgningen bor nu ÉT sted: Ctrl+K-paletten (SessionSearch), som kalder
@@ -263,7 +263,7 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <SidebarGreb />
+      <SidebarGreb onClose={foldet ? undefined : onFold} />
       {/* Mode-vaelger + de to handlinger man bruger oftest. Slideren brugte hele
           bredden paa at vise tre valg; dropdown'en viser det aktive og frigoer
           plads ved siden af. */}

@@ -115,6 +115,29 @@ def _read_owner(shm: Path):
     return (info.st_ino, pid) if pid and pid > 0 else None
 
 
+_SQL_CALLS = {ObservedConnection.execute.__code__, ObservedConnection.executemany.__code__,
+              ObservedConnection.executescript.__code__}
+
+
+def _caller(frame) -> str:
+    if frame and frame.f_code in _SQL_CALLS:
+        frame = frame.f_back
+    return _site(frame) if frame else "unknown"
+
+
+def _inflight() -> str:
+    # Slow first statements have no confirmed write site yet. Other threads
+    # here may be readers or waiting writers, so never report them as owners.
+    sites = set()
+    for frame in sys._current_frames().values():
+        while frame:
+            if frame.f_code in _SQL_CALLS:
+                sites.add(_caller(frame))
+                break
+            frame = frame.f_back
+    return ",".join(sorted(sites)[:8]) or "none"
+
+
 def _details(pid: int, now: float) -> str:
     if pid != os.getpid():
         return "site=external"
@@ -124,11 +147,11 @@ def _details(pid: int, now: float) -> str:
         if site and conn._watch_db == _watch_path:
             writers.append(site)
     if len(writers) != 1:
-        return f"site=unknown candidates={len(writers)}"
+        return f"site=unknown candidates={len(writers)} inflight={_inflight()}"
     ident, tid, origin, entered = writers[0]
     frame = sys._current_frames().get(ident)
     # A sampled frame helps identify blocking work performed after the write.
-    return (f"tid={tid} write_at={origin} current={_site(frame) if frame else 'unknown'} "
+    return (f"tid={tid} write_at={origin} current={_caller(frame)} "
             f"since_write_s={max(0.0, now - entered):.2f}")
 
 

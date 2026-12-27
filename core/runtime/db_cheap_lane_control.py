@@ -394,10 +394,11 @@ def record_redacted_payload(
             """,
             (invocation_id, prompt, response, status, expires_at, now),
         )
+        # Match the partial unique index. Empty legacy IDs are not an identity.
         conn.execute(
             "UPDATE cheap_provider_invocations SET payload_status = ? "
-            "WHERE invocation_id = ?",
-            (status, invocation_id),
+            "WHERE invocation_id = ? AND invocation_id <> '' AND payload_status IS NOT ?",
+            (status, invocation_id, status),
         )
         row = conn.execute(
             "SELECT id FROM cheap_lane_redacted_payloads WHERE invocation_id = ?",

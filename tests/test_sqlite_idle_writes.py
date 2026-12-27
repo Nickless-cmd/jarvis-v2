@@ -104,3 +104,41 @@ def test_worktree_tick_only_mutates_changed_rows(isolated_runtime, monkeypatch, 
     with _busy():
         assert tick() == {"oprettet": 0, "lukket": 0, "fejl": 0}
     assert db_inbox.hent(**key)["status"] == final_status
+
+
+def test_presence_pings_read_only_until_due(isolated_runtime):
+    from datetime import UTC, datetime, timedelta
+    from core.services.proactive_presence import note_foreground_presence, connect, _last_seen
+
+    now = datetime.now(UTC)
+    note_foreground_presence("p", now=now)
+    with _busy():
+        note_foreground_presence("p", now=now + timedelta(seconds=59))
+    note_foreground_presence("p", now=now + timedelta(seconds=60))
+    with connect() as conn:
+        assert _last_seen(conn, "user:p") == now + timedelta(minutes=1)
+
+
+def test_payload_status_uses_partial_index_and_skips_identical_status(isolated_runtime):
+    from core.runtime.db_cheap_lane_control import record_redacted_payload, connect
+    from core.runtime.db_cheap_provider import record_cheap_provider_invocation
+
+    record_cheap_provider_invocation(provider="local", model="test", status="completed",
+                                     invocation_id="sample", payload_status="captured")
+    with connect() as conn:
+        conn.execute("CREATE TEMP TABLE touches(id TEXT)")
+        conn.execute("""CREATE TEMP TRIGGER observe_status AFTER UPDATE OF payload_status
+                        ON cheap_provider_invocations BEGIN
+                          INSERT INTO touches VALUES (NEW.invocation_id);
+                        END""")
+        traced = []
+        conn.set_trace_callback(traced.append)
+        try:
+            for status in ("captured", "redaction_failed"):
+                record_redacted_payload(invocation_id="sample", prompt=None, response=None,
+                                        status=status, expires_at="2030-01-01")
+        finally:
+            conn.set_trace_callback(None)
+        update = next(s for s in traced if s.startswith("UPDATE cheap_provider_invocations SET payload_status"))
+        assert "idx_cheap_invocation_public_id" in conn.execute("EXPLAIN QUERY PLAN " + update).fetchone()[3]
+        assert [r[0] for r in conn.execute("SELECT id FROM touches")] == ["sample"]

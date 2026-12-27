@@ -54,6 +54,16 @@ def ensure_credit_assignment_tables(conn: sqlite3.Connection | None = None) -> N
                 ("credit_score", "REAL"),
             ],
         )
+        # The last-20 query runs between INSERT and COMMIT. Avoid a full scan
+        # and sort under the writer lock, also on upgraded databases.
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runtime_self_review_outcomes'"
+        ).fetchone():
+            conn.execute(
+                """CREATE INDEX IF NOT EXISTS idx_review_credit_by_decision
+                   ON runtime_self_review_outcomes(decision_id, created_at DESC)
+                   WHERE credit_score IS NOT NULL"""
+            )
         # Only create index if table exists (may not be created yet)
         table_exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_decisions'"

@@ -379,9 +379,11 @@ _Observe the main SQLite WAL writer without touching the database or logging SQL
 | method | `ObservedConnection.__exit__` | `(self, *args)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L84) |
 | function | `_owner` | `(lines, device, inode)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L91) |
 | function | `_read_owner` | `(shm)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L108) |
-| function | `_details` | `(pid, now)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L118) |
-| function | `_observe` | `(shm, stop)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L135) |
-| function | `start` | `(db_path)` | One sampler per API/runtime lifespan. Return its shutdown callback. | [src](../../../core/runtime/sqlite_writer_watch.py#L154) |
+| function | `_caller` | `(frame)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L122) |
+| function | `_inflight` | `()` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L128) |
+| function | `_details` | `(pid, now)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L141) |
+| function | `_observe` | `(shm, stop)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L158) |
+| function | `start` | `(db_path)` | One sampler per API/runtime lifespan. Return its shutdown callback. | [src](../../../core/runtime/sqlite_writer_watch.py#L177) |
 
 ## `core/runtime/state_store.py`
 _Tiny JSON-file state store for module-globals that must survive restart._

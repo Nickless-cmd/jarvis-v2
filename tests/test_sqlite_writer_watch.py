@@ -86,3 +86,25 @@ def test_long_wal_writer_reports_once_and_stops(tmp_path, caplog):
         stop()
         conn.close()
     assert watch._watch_path is None
+
+
+def test_first_statement_is_inflight_not_confirmed(tmp_path, monkeypatch):
+    db = tmp_path / "sample.db"
+    monkeypatch.setattr(watch, "_watch_path", str(db))
+    conn = sqlite3.connect(db, factory=watch.ObservedConnection)
+    conn._watch_db = str(db)
+    samples = []
+
+    def sample():
+        samples.append(watch._details(os.getpid(), time.monotonic()))
+        return 1
+
+    try:
+        conn.execute("CREATE TABLE sample (private_column TEXT)")
+        conn.create_function("sample_lock", 0, sample)
+        conn.execute("INSERT INTO sample VALUES (sample_lock() || 'never-log')")
+        assert "site=unknown candidates=0 inflight=" in samples[0]
+        assert "test_first_statement_is_inflight_not_confirmed" in samples[0]
+        assert "private_column" not in samples[0] and "never-log" not in samples[0]
+    finally:
+        conn.close()

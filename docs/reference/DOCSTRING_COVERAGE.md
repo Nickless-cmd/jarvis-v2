@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13114/23552 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13114/23556 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 13114/23552 functions/methods documented (55%). The list 
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1129 | 1966 | 57% |
-| `core.services` | 8956 | 16127 | 55% |
+| `core.runtime` | 1129 | 1968 | 57% |
+| `core.services` | 8956 | 16129 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -514,10 +514,10 @@ Generated from source. 13114/23552 functions/methods documented (55%). The list 
 - `core/runtime/db_capability_approval.py` :: `recent_capability_approval_requests` (L85)
 - `core/runtime/db_capability_approval.py` :: `record_capability_approval_request_execution` (L247)
 - `core/runtime/db_cheap_lane_control.py` :: `finalize_cheap_lane_audit` (L323)
-- `core/runtime/db_cheap_lane_control.py` :: `get_cheap_lane_invocation_detail` (L501)
+- `core/runtime/db_cheap_lane_control.py` :: `get_cheap_lane_invocation_detail` (L502)
 - `core/runtime/db_cheap_lane_control.py` :: `get_route_decision` (L205)
 - `core/runtime/db_cheap_lane_control.py` :: `list_cheap_lane_audit` (L353)
-- `core/runtime/db_cheap_lane_control.py` :: `list_cheap_lane_invocations` (L436)
+- `core/runtime/db_cheap_lane_control.py` :: `list_cheap_lane_invocations` (L437)
 - `core/runtime/db_cheap_lane_control.py` :: `list_quota_observations` (L254)
 - `core/runtime/db_cheap_lane_control.py` :: `record_cheap_lane_audit` (L283)
 - `core/runtime/db_cheap_lane_control.py` :: `record_quota_observation` (L219)

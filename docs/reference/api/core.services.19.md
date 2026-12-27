@@ -456,10 +456,11 @@ _Recover definite failures before admission and rejected self-wake receipts._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_recover` | `(owner, row_id)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L22) |
-| function | `recover` | `(owner)` | Recover a rejected source acknowledgement or a provably unused start. | [src](../../../core/services/inbox_prestart_recovery.py#L82) |
-| function | `_unused_source` | `(conn, row, records)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L112) |
-| function | `_release_unstarted` | `(old)` | The starter holds this same reservation until mandatory admission. | [src](../../../core/services/inbox_prestart_recovery.py#L137) |
+| function | `_recover` | `(owner, row_id)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L23) |
+| function | `recover` | `(owner)` | Recover a rejected source acknowledgement or a provably unused start. | [src](../../../core/services/inbox_prestart_recovery.py#L83) |
+| function | `_starting_page` | `(conn, owner)` | Rotate a bounded scan per owner. The cursor is only a scheduling hint. | [src](../../../core/services/inbox_prestart_recovery.py#L116) |
+| function | `_unused_source` | `(conn, row, records)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L148) |
+| function | `_release_unstarted` | `(old)` | The starter holds this same reservation until mandatory admission. | [src](../../../core/services/inbox_prestart_recovery.py#L173) |
 
 ## `core/services/inbox_prompt_assembly.py`
 _One read-only operational inbox projection at the dynamic prompt boundary._

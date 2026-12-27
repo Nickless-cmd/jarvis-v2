@@ -6,6 +6,7 @@ and terminal admissions fenced for explicit review.
 """
 from datetime import UTC, datetime
 import logging
+from threading import Lock
 
 from core.runtime import db_inbox, db_inbox_admission as admission, state_store
 from core.services import self_wakeup as wake, self_wakeup_inbox_adapter as source
@@ -85,9 +86,7 @@ def recover(owner):
         db_inbox._ensure_skema(conn)
         ids = conn.execute(f"SELECT id FROM inbox_items WHERE bruger_id=? AND {_CANDIDATE} LIMIT 8",
                            (owner,)).fetchall()
-        starting = conn.execute(f"SELECT * FROM inbox_items WHERE bruger_id=? AND {_STARTING} "
-                                "AND claim_expires_at<=? ORDER BY id LIMIT 8",
-                                (owner, datetime.now(UTC).isoformat())).fetchall()
+        starting = _starting_page(conn, owner)
     for row in starting:
         try:
             if _release_unstarted(dict(row)):
@@ -107,6 +106,43 @@ _STARTING = """status='aaben' AND kildetype='vaekning' AND origin IN ('self_wake
     AND source_accepted_ack=0 AND source_terminal_ack=0 AND source_callback_error=''
     AND binding_version>0 AND claim_epoch>0 AND claim_token<>'' AND claim_token=sidste_vaekning_tur
     AND admitted_run_id='' AND leveret_til_run_id='' AND leveret_at='' AND afgjort_at=''"""
+
+
+_START_PAGE_SIZE = 8
+_start_cursors: dict[str, tuple[int, int]] = {}
+_cursor_lock = Lock()
+
+
+def _starting_page(conn, owner):
+    """Rotate a bounded scan per owner. The cursor is only a scheduling hint.
+
+    Freeze the upper id for each pass so new arrivals cannot starve retries.
+    A restart simply scans from the beginning. No cursor authorizes release.
+    """
+    with _cursor_lock:
+        cursor = _start_cursors.get(owner)
+    now = datetime.now(UTC).isoformat()
+    query = f"SELECT * FROM inbox_items WHERE bruger_id=? AND {_STARTING} AND claim_expires_at<=?"
+    order = " ORDER BY id LIMIT ?"
+    rows = []
+    end = None
+    if cursor:
+        after, end = cursor
+        rows = conn.execute(query + " AND id>? AND id<=?" + order,
+                            (owner, now, after, end, _START_PAGE_SIZE)).fetchall()
+    if not rows:
+        rows = conn.execute(query + order, (owner, now, _START_PAGE_SIZE)).fetchall()
+        if len(rows) == _START_PAGE_SIZE:
+            end = conn.execute("SELECT MAX(id) FROM inbox_items WHERE bruger_id=? AND status='aaben'",
+                               (owner,)).fetchone()[0]
+    with _cursor_lock:
+        # A concurrent sweep may already have advanced this owner.
+        if _start_cursors.get(owner) == cursor:
+            if len(rows) == _START_PAGE_SIZE and end and rows[-1]["id"] < end:
+                _start_cursors[owner] = (rows[-1]["id"], end)
+            else:
+                _start_cursors.pop(owner, None)
+    return rows
 
 
 def _unused_source(conn, row, records):

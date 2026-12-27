@@ -6,6 +6,7 @@ Also reads MANIFEST.md as a special "first principles" entry.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from core.runtime.workspace_paths import shared_dir
@@ -39,9 +40,27 @@ def get_milestones_for_prompt(max_chars: int = _MAX_CHARS) -> str | None:
         return None
 
     combined = "\n\n".join(parts).strip()
-    if len(combined) > max_chars:
-        combined = clip_text(combined, limit=max_chars)
-    return combined
+    if len(combined) <= max_chars:
+        return combined
+    if max_chars <= 0:
+        return ""
+
+    # Entries are appended. Keep the longest suffix of complete entries,
+    # oldest to newest, so an overflow never hides the latest heading.
+    latest = 0
+    for heading in re.finditer(r"^##[ \t]+", combined, re.MULTILINE):
+        latest = heading.start()
+        if len(combined) - latest <= max_chars:
+            return combined[latest:]
+
+    # A single oversized entry (or legacy prose without headings) must
+    # still fit. Keep the date/title separate from the clipped body.
+    entry = combined[latest:]
+    title, separator, body = entry.partition("\n")
+    if title.startswith("## ") and separator and len(title) < max_chars:
+        remaining = max_chars - len(title) - 1
+        return title + "\n" + clip_text(body, limit=remaining, hard=True)[:remaining]
+    return clip_text(entry, limit=max_chars, hard=True)[:max_chars]
 
 
 def get_manifest_excerpt(max_chars: int = 600) -> str | None:

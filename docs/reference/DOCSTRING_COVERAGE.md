@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13129/23608 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13130/23609 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13129/23608 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1969 | 57% |
-| `core.services` | 8970 | 16180 | 55% |
+| `core.services` | 8971 | 16181 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1659,7 +1659,7 @@ Generated from source. 13129/23608 functions/methods documented (55%). The list 
 - `core/services/legacy_html_egress.py` :: `TextFilter.feed` (L19)
 - `core/services/legacy_html_egress.py` :: `redact_text` (L89)
 - `core/services/legacy_html_egress.py` :: `redact_tree` (L93)
-- `core/services/life_milestones.py` :: `build_life_milestones_surface` (L88)
+- `core/services/life_milestones.py` :: `build_life_milestones_surface` (L107)
 - `core/services/life_projects.py` :: `abandon_life_project` (L50)
 - `core/services/life_projects.py` :: `build_life_projects_surface` (L36)
 - `core/services/life_projects.py` :: `create_life_project` (L12)

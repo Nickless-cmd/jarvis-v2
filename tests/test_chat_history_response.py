@@ -19,8 +19,10 @@ class _Request:
 def _patches(monkeypatch, *, projection=False):
     monkeypatch.setattr("core.services.agentic_checkpoints._unclassified_checkpoint_restricted",
                         lambda: projection)
-    monkeypatch.setattr("core.services.central_projection_cache.cached_by_version",
-                        lambda key, version, fn: (fn(), False))
+    # Isolér cachedata. versioneret_json_svar binder cached_by_version ved
+    # første import og ville ellers beholde en mock efter testens teardown.
+    monkeypatch.setattr("core.services.central_projection_cache._VERSIONED", {})
+    monkeypatch.setattr("core.services.central_projection_cache._STATS", {"hits": 0, "misses": 0})
     monkeypatch.setattr("core.services.mcp_app_legacy_redaction.redact", lambda s: s)
     monkeypatch.setattr("core.services.legacy_html_egress.redact_tree", lambda s: s)
     monkeypatch.setattr("core.identity.workspace_context.effective_role", lambda: "")

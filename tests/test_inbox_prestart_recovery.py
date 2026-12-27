@@ -191,3 +191,105 @@ def test_only_unused_routine_released(atomic_world, case):
     post = db_routines.find_inbox_post_readonly(uid, kid)
     assert post["admission_state"] == ("bound" if case == "recover" else "starting")
     assert post["status"] == "aaben"
+
+
+def _expired_routines(atomic_world, count, exclude=()):
+    from core.runtime import db_routines
+    from core.services import routine_dispatch, routine_runner
+
+    owner, _, _, _, _, book, new_run = atomic_world
+    uid = owner["user_id"]
+    claims = {}
+    for _ in range(count):
+        routine = book(choice="NEW_DEDICATED_SESSION")
+        run = new_run(routine.id)["run_id"]
+        out = routine_dispatch.route_next(routine_runner.RoutineRunner(), exclude=set(exclude) | set(claims))
+        assert out.path == "session" and out.run_id == run
+        kid = adm.occurrence_key(uid, "routine", routine.id, run)
+        claim = adm.claim_item(db_routines.find_inbox_post_readonly(uid, kid))["claim"]
+        assert adm.start_claim(claim)
+        _age_claim(claim)
+        claims[run] = claim
+    return uid, claims
+
+
+def _starting_states():
+    with adm._authority_connection() as conn:
+        return {r["task_id"]: (r["admission_state"], r["claim_token"], r["status"])
+                for r in conn.execute("SELECT * FROM inbox_items WHERE origin='routine'")}
+
+
+def test_sweep_rotates_past_protected_starts_per_owner(atomic_world, monkeypatch):
+    uid, claims = _expired_routines(atomic_world, 10)
+    *held, ninth, foreign = claims
+    with adm._authority_connection() as conn:
+        # Even a completed visible run in a different session protects its task.
+        conn.execute("""INSERT INTO visible_runs(run_id,session_id,lane,provider,model,status,finished_at)
+                        VALUES (?,'other','visible','test','test','completed',?)""",
+                     (held[0], datetime.now(UTC).isoformat()))
+        conn.executemany("UPDATE routine_runs SET lease_generation=1,lease_holder='other' WHERE run_id=?",
+                         [(run,) for run in held[1:]])
+        # Mismatched source ownership must never allow release.
+        conn.execute("UPDATE inbox_items SET bruger_id='other-owner' WHERE task_id=?", (foreign,))
+    expected = {run: ("starting", claim["claim_token"], "aaben") for run, claim in claims.items()}
+    checked = []
+    release = recovery._release_unstarted
+
+    def observe(row):
+        checked.append(row["task_id"])
+        return release(row)
+
+    monkeypatch.setattr(recovery, "_release_unstarted", observe)
+    recovery.recover(uid)
+    assert checked == held
+    assert _starting_states() == expected
+    checked.clear()
+    recovery.recover("other-owner")
+    assert checked == [foreign]
+    assert _starting_states() == expected
+
+    # New arrivals must not extend the current pass indefinitely.
+    _, arrivals = _expired_routines(atomic_world, 1, exclude=claims)
+    newest, = arrivals
+    expected[newest] = ("starting", arrivals[newest]["claim_token"], "aaben")
+    checked.clear()
+    recovery.recover(uid)
+    expected[ninth] = ("bound", "", "aaben")
+    assert _starting_states() == expected
+    assert checked == [ninth]
+    checked.clear()
+    recovery.recover(uid)
+    assert checked == held
+    assert _starting_states() == expected
+    checked.clear()
+    recovery.recover(uid)
+    expected[newest] = ("bound", "", "aaben")
+    assert checked == [newest]
+    assert _starting_states() == expected
+    late = claims[ninth]
+    assert not adm.prepare_accept_claim(late, run_id="late", session_id=late["session_id"])
+
+
+def test_sweep_limits_work_even_when_all_starts_can_be_released(atomic_world):
+    uid, claims = _expired_routines(atomic_world, 9)
+    *first, last = claims
+    recovery.recover(uid)
+    released = {run: ("bound", "", "aaben") for run in first}
+    assert _starting_states() == {**released, last: ("starting", claims[last]["claim_token"], "aaben")}
+    recovery.recover(uid)
+    assert _starting_states() == {**released, last: ("bound", "", "aaben")}
+
+
+def test_sweep_wraps_immediately_when_tail_was_handled_elsewhere(atomic_world):
+    from core.services.background_start_reservation import reserve_background_start
+
+    uid, claims = _expired_routines(atomic_world, 9)
+    *first, last = claims
+    with reserve_background_start(claims[first[0]]["session_id"]) as active:
+        assert active.acquired  # The OS reservation covers all background starts.
+        recovery.recover(uid)
+        assert _starting_states() == {run: ("starting", claim["claim_token"], "aaben")
+                                      for run, claim in claims.items()}
+    assert adm.release_claim(claims[last], start_rejected=True)
+    recovery.recover(uid)
+    assert _starting_states() == {run: ("bound", "", "aaben") for run in claims}

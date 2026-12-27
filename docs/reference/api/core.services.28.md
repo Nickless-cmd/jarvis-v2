@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_variant_tracker.py`
+_Prompt variant tracker — log per-variant performance for self-improvement._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log_variant_outcome` | `(*, scope, variant_label, outcome_score, notes=…)` | Record a variant's outcome. scope is e.g. 'awareness.tier_recommendation'. | [src](../../../core/services/prompt_variant_tracker.py#L39) |
+| function | `variant_performance` | `(*, scope=…, min_samples=…)` | Aggregate per-variant performance, optionally filtered by scope. | [src](../../../core/services/prompt_variant_tracker.py#L76) |
+| function | `winning_variant` | `(scope, *, min_samples=…)` | Return the best-performing variant for a scope, or None if not enough data. | [src](../../../core/services/prompt_variant_tracker.py#L119) |
+| function | `_exec_log_variant_outcome` | `(args)` | — | [src](../../../core/services/prompt_variant_tracker.py#L128) |
+| function | `_exec_variant_performance` | `(args)` | — | [src](../../../core/services/prompt_variant_tracker.py#L137) |
+
+## `core/services/prompt_workflow_contract.py`
+_Visible-agent workflow and narration instructions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `synthesis_limits` | `()` | Shared approximate writing target and lossless display safeguard. | [src](../../../core/services/prompt_workflow_contract.py#L25) |
+| function | `workflow_narration_contract` | `()` | Return the stable conduct contract shared by all agentic rounds. | [src](../../../core/services/prompt_workflow_contract.py#L33) |
+
 ## `core/services/proposal_classifier.py`
 _Proposal classifier — detects action impulses in thought fragments and scores destructiveness._
 
@@ -641,58 +660,4 @@ _Reasoning Store — Phase 1 of Generalized Learning._
 | function | `set_enabled` | `(value)` | Set killswitch — toggle reasoning store on/off without restart. | [src](../../../core/services/reasoning_store.py#L320) |
 | function | `compact_stale` | `(days=…, min_confidence=…)` | Delete stale low-confidence conclusions. Returns count removed. | [src](../../../core/services/reasoning_store.py#L326) |
 | function | `compute_embedding` | `(text)` | Compute embedding vector for semantic search. | [src](../../../core/services/reasoning_store.py#L348) |
-
-## `core/services/reboot_awareness_daemon.py`
-_Reboot Awareness Daemon — proprioception: "I feel when I restart"._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_service_id` | `()` | Denne proces' service. Runtime tikker; API læser. | [src](../../../core/services/reboot_awareness_daemon.py#L65) |
-| function | `_boot_id` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L78) |
-| function | `_start_ticks` | `(pid=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L87) |
-| function | `_identity` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L96) |
-| function | `_identity_key` | `(identity)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L112) |
-| function | `_storage_dir` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L119) |
-| function | `_storage_path` | `(service_id=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L123) |
-| function | `_legacy_storage_path` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L127) |
-| function | `_shutdown_path` | `(service_id=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L131) |
-| function | `_fsync_dir` | `(path)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L137) |
-| function | `_atomic_write_json` | `(path, data)` | Unik tmp i samme mappe + fsync + rename + fsync af mappe. | [src](../../../core/services/reboot_awareness_daemon.py#L145) |
-| function | `_load_state` | `(path=…)` | (status, data). Status: missing|valid|corrupt|unavailable (R09). | [src](../../../core/services/reboot_awareness_daemon.py#L162) |
-| function | `_load` | `()` | Bagudkompatibel læser (mortality_awareness m.fl.). | [src](../../../core/services/reboot_awareness_daemon.py#L183) |
-| function | `_save` | `(data)` | Bagudkompatibel skriver til egen service-fil. Fejl meldes, sluges ikke tavst. | [src](../../../core/services/reboot_awareness_daemon.py#L196) |
-| function | `_marker_lock` | `()` | Serialisér hele read-modify-write på tværs af tråde og processer. | [src](../../../core/services/reboot_awareness_daemon.py#L205) |
-| function | `_transact` | `(mutator)` | Læs, mutér og gem under lås. Mutatoren returnerer transaktionens svar. | [src](../../../core/services/reboot_awareness_daemon.py#L218) |
-| function | `_preserve_corrupt` | `(path)` | Bevar korrupt evidens i en sidefil i stedet for at overskrive den. | [src](../../../core/services/reboot_awareness_daemon.py#L238) |
-| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L254) |
-| function | `_parse_ts_quality` | `(value)` | (tid, kvalitet). Naive tider tolkes som UTC men markeres som naive. | [src](../../../core/services/reboot_awareness_daemon.py#L259) |
-| function | `_process_start_at` | `()` | Denne proces' faktiske starttid fra /proc — ikke detektionstiden. | [src](../../../core/services/reboot_awareness_daemon.py#L273) |
-| function | `_graceful_shutdown_marker` | `()` | Skriv shutdown-evidens i separat fil. Ingen lås, ingen RMW (R02/R07). | [src](../../../core/services/reboot_awareness_daemon.py#L298) |
-| function | `_signal_handler` | `(signum, _frame)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L313) |
-| function | `_install_signal_handlers` | `()` | Installér tidligt, mål faktisk status, bevar eksisterende handlers. | [src](../../../core/services/reboot_awareness_daemon.py#L336) |
-| function | `_shutdown_evidence` | `(data)` | Saml shutdown-evidens fra separat fil eller legacy-felter. | [src](../../../core/services/reboot_awareness_daemon.py#L366) |
-| function | `_classify_restart` | `(data, prev_identity, prev_seen, prev_started, new_started)` | Adskilte evidensdimensioner (R05/R06). | [src](../../../core/services/reboot_awareness_daemon.py#L382) |
-| function | `_stable_event_id` | `(service_id, prev_identity, new_identity)` | Uændret ved replay af samme overgang; forskellig for hver genstart. | [src](../../../core/services/reboot_awareness_daemon.py#L453) |
-| function | `_incident_fields` | `(result)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L466) |
-| function | `_deliver_pending` | `()` | Forsøg at levere alle pending incidents; kvittér kun efter row-id. | [src](../../../core/services/reboot_awareness_daemon.py#L498) |
-| function | `detect_reboot` | `()` | Registrér procesovergangen holdbart, lever pending, publicér event. | [src](../../../core/services/reboot_awareness_daemon.py#L531) |
-| function | `_detect_reboot_locked` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L544) |
-| function | `_deliver_pending_quietly` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L681) |
-| function | `_update_last_seen` | `(pid)` | Heartbeat under lås. En forældet proces må ikke overskrive en nyere. | [src](../../../core/services/reboot_awareness_daemon.py#L692) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook: første kald detekterer, derefter last_seen + retry. | [src](../../../core/services/reboot_awareness_daemon.py#L718) |
-| function | `get_last_boot_event` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L732) |
-| function | `_tikket_for_nylig` | `(last_seen, now)` | Levendetegn inden for vinduet. Fremtidige tider er ikke liveness. | [src](../../../core/services/reboot_awareness_daemon.py#L741) |
-| function | `build_reboot_awareness_surface` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L750) |
-| function | `_gap_text` | `(event)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L780) |
-| function | `_surface_summary` | `(event, uptime)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L787) |
-| function | `build_reboot_awareness_prompt_section` | `()` | Announce recent reboot once; stays silent after first ~10 min. | [src](../../../core/services/reboot_awareness_daemon.py#L806) |
-
-## `core/services/reboot_repository_check.py`
-_Bounded, read-only repository verification after an unexpected restart._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `check_repository` | `(repo, *, timeout=…)` | — | [src](../../../core/services/reboot_repository_check.py#L15) |
-| function | `_check_and_report` | `(repo, reboot_at)` | — | [src](../../../core/services/reboot_repository_check.py#L41) |
-| function | `schedule_check` | `(event)` | Called by the existing once-per-process reboot detector, never by ticks. | [src](../../../core/services/reboot_repository_check.py#L53) |
 

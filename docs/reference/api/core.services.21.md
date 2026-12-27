@@ -2,6 +2,33 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/kerne_curator.py`
+_Kerne-kurator — holder USER.md `## Kerne` kort og levende (blok A, 2026-09-04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_should_run` | `(last_run_iso, now)` | — | [src](../../../core/services/kerne_curator.py#L45) |
+| function | `_workspace_dir` | `()` | — | [src](../../../core/services/kerne_curator.py#L57) |
+| function | `promotion_candidates` | `(workspace_dir)` | Lært-linjer der er brugt tit nok til at høre hjemme i Kerne. | [src](../../../core/services/kerne_curator.py#L66) |
+| function | `demotion_candidates` | `(workspace_dir)` | De dyreste Kerne-linjer der ligger ud over loftet (tomt når under). | [src](../../../core/services/kerne_curator.py#L89) |
+| function | `_move_line` | `(*, text, to_core)` | Flyt én linje mellem `## Kerne` og `## Lært` i USER.md. Atomisk. | [src](../../../core/services/kerne_curator.py#L111) |
+| function | `promote_to_kerne` | `(text)` | Flyt en Lært-linje op i Kerne (altid i prompten). | [src](../../../core/services/kerne_curator.py#L143) |
+| function | `demote_from_kerne` | `(text)` | Flyt en Kerne-linje ned i Lært (kun når den er relevant). | [src](../../../core/services/kerne_curator.py#L148) |
+| function | `build_proposal_text` | `(workspace_dir)` | Ugens ÉNE forslag — "" når Kerne er sund og intet er modnet. | [src](../../../core/services/kerne_curator.py#L153) |
+| function | `run_kerne_curator` | `(*, force=…, now=…)` | Ugentlig kuratering. Self-throttlende og self-safe — kaster aldrig. | [src](../../../core/services/kerne_curator.py#L182) |
+
+## `core/services/key_backend_provenance.py`
+_Experimental versioned headless-key creation; not an erasure attestation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProvenanceError` | `` | — | [src](../../../core/services/key_backend_provenance.py#L17) |
+| function | `_check_or_install_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L50) |
+| function | `_remove_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L63) |
+| function | `_install_fence` | `(conn)` | — | [src](../../../core/services/key_backend_provenance.py#L68) |
+| function | `create_headless_key` | `(user_id)` | — | [src](../../../core/services/key_backend_provenance.py#L73) |
+| function | `erase_headless_key` | `(user_id)` | Erase the stamped SQLite copy only; never certifies global erasure. | [src](../../../core/services/key_backend_provenance.py#L109) |
+
 ## `core/services/key_erasure_inventory.py`
 _Non-creating key inventory; never an attestation of historical backends._
 
@@ -549,40 +576,4 @@ _MCP Apps host-bro: `ui://` resource -> sikker widget i samtalen._
 | function | `bind_app_instance` | `(*, principal, server, tool_name, resource, run_id=…, now=…)` | Opret en ugætbar instans-id bundet til principal+server+tool+resource. | [src](../../../core/services/mcp_apps.py#L161) |
 | function | `verify_app_instance` | `(instance_id, *, principal, server, now=…)` | Returnér bindingen kun hvis id, principal og server alle passer. | [src](../../../core/services/mcp_apps.py#L181) |
 | function | `release_app_instances` | `(*, server=…)` | Fjern bindinger (fx når en server tilbagekaldes). | [src](../../../core/services/mcp_apps.py#L197) |
-
-## `core/services/mcp_auth.py`
-_OAuth/bearer til remote MCP-servere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tokens_path` | `()` | Token-filen — løst ved KALDSTID, ikke ved import. | [src](../../../core/services/mcp_auth.py#L27) |
-| function | `_expand_env` | `(value)` | `${MIN_NOEGLE}` slaas op i miljoeet, saa en config kan deles uden token. | [src](../../../core/services/mcp_auth.py#L53) |
-| function | `_load` | `()` | — | [src](../../../core/services/mcp_auth.py#L58) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/mcp_auth.py#L65) |
-| function | `get_token` | `(name)` | — | [src](../../../core/services/mcp_auth.py#L75) |
-| function | `set_token` | `(name, *, access_token, refresh_token=…, expires_in=…, token_url=…, client_id=…, client_secret=…)` | — | [src](../../../core/services/mcp_auth.py#L80) |
-| function | `needs_refresh` | `(name)` | — | [src](../../../core/services/mcp_auth.py#L102) |
-| function | `refresh` | `(name)` | Kør refresh_token-grantet. False = intet at fornye, eller det fejlede. | [src](../../../core/services/mcp_auth.py#L117) |
-| function | `resolve_headers` | `(name, config)` | Headers til en request mod *name*. | [src](../../../core/services/mcp_auth.py#L143) |
-
-## `core/services/mcp_capabilities.py`
-_Autoritativ kapabilitetsklassifikation for MCP-fladen (A2/A3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `CapabilityDenied` | `` | Rejst når principalen ikke har kapabiliteten. Fail-closed. | [src](../../../core/services/mcp_capabilities.py#L313) |
-| function | `_normaliser` | `(role)` | Én normalisering for HELE filen. | [src](../../../core/services/mcp_capabilities.py#L317) |
-| function | `capabilities_for_role` | `(role)` | Kapabiliteter for en rolle. Ukendt eller tom rolle giver INGEN. | [src](../../../core/services/mcp_capabilities.py#L331) |
-| function | `required_for_tool` | `(name)` | (kapabilitet, mutation) for et værktøj — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L339) |
-| function | `required_for_operation` | `(operation_id)` | (kapabilitet, mutation) for en gateway-operation — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L344) |
-| function | `required_for_resource` | `(uri)` | Kapabilitet for en resource-URI, med template-match for parametre. | [src](../../../core/services/mcp_capabilities.py#L355) |
-| function | `allowed` | `(role, capability)` | Har rollen kapabiliteten? Ukendt rolle → False. | [src](../../../core/services/mcp_capabilities.py#L370) |
-| function | `principal_er_verificeret` | `(rolle, principal_uid)` | Er der en VERIFICERET principal? Kaldes før nogen kapabilitet evalueres. | [src](../../../core/services/mcp_capabilities.py#L379) |
-| function | `maa_laese_session` | `(rolle, principal_uid, ejer_uid)` | Må principalen læse DENNE samtale? Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L422) |
-| function | `maa_soege_i_samtaler` | `(rolle)` | Må principalen søge på tværs af samtaler? | [src](../../../core/services/mcp_capabilities.py#L455) |
-| function | `_ekstern_afgoerelse` | `(rolle, principal_uid, kapabilitet, maal)` | Er principalen ekstern? Så afgør MANDATET, ikke rollen. | [src](../../../core/services/mcp_capabilities.py#L468) |
-| function | `_afgoer` | `(role, principal_uid, krav, maal, *, kind)` | Den fælles afgørelse for et værktøj OG en gateway-operation. | [src](../../../core/services/mcp_capabilities.py#L511) |
-| function | `authorize_tool` | `(role, name, principal_uid=…)` | Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L538) |
-| function | `authorize_operation` | `(role, operation_id, principal_uid=…)` | Afgør om en gateway-operation må udføres. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L555) |
-| function | `authorize_resource` | `(role, uri, principal_uid=…)` | Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L571) |
 

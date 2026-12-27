@@ -2,6 +2,44 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_pause_transaction.py`
+_Unexposed, default-OFF SQLite pilot for one immutable pause decision._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_enable_writer` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L47) |
+| function | `_install_writer_barrier` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L55) |
+| class | `_PauseConnection` | `` | Dedicated, unpooled connection whose writer capability is not reused. | [src](../../../core/services/routine_pause_transaction.py#L66) |
+| function | `_connect` | `()` | — | [src](../../../core/services/routine_pause_transaction.py#L70) |
+| function | `_verify_schema` | `(conn)` | — | [src](../../../core/services/routine_pause_transaction.py#L77) |
+| function | `install` | `()` | Install the immutable store after the generation migration, with workers stopped. | [src](../../../core/services/routine_pause_transaction.py#L114) |
+| function | `_claims` | `()` | — | [src](../../../core/services/routine_pause_transaction.py#L165) |
+| function | `_authority` | `(conn, claims, session_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L187) |
+| function | `_routine` | `(conn, claims, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L216) |
+| function | `_prepare_locked` | `(conn, claims, session_id, routine_id, epoch)` | — | [src](../../../core/services/routine_pause_transaction.py#L241) |
+| function | `prepare` | `(session_id, routine_id)` | — | [src](../../../core/services/routine_pause_transaction.py#L257) |
+| function | `_source_matches` | `(conn, binding, workspace)` | — | [src](../../../core/services/routine_pause_transaction.py#L267) |
+| function | `_check_bound_source` | `(conn, intent, *, required=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L281) |
+| function | `_event_mac` | `(key, intent, event)` | — | [src](../../../core/services/routine_pause_transaction.py#L289) |
+| function | `verify_event_provenance` | `(conn, intent, event, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L300) |
+| function | `_denial_mac` | `(key, intent)` | — | [src](../../../core/services/routine_pause_transaction.py#L306) |
+| function | `_verify_denial` | `(conn, intent, key)` | — | [src](../../../core/services/routine_pause_transaction.py#L314) |
+| function | `_verify_pause_home` | `(conn, claims, session_id, row, key, *, expected_domain=…, require_booking=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L323) |
+| function | `prepare_from_tool` | `(routine_id, *, expected_tool=…, expected_version=…)` | Create one private intention for an authenticated native Chat/Code tool call. | [src](../../../core/services/routine_pause_transaction.py#L335) |
+| function | `read_surface` | `(surface_id, *, require_source=…)` | Rebuild the fixed approval view from its server-owned immutable row. | [src](../../../core/services/routine_pause_transaction.py#L441) |
+| function | `read_surface_for_message` | `(session_id, message_id)` | Resolve a persisted message only through the server-owned binding. | [src](../../../core/services/routine_pause_transaction.py#L488) |
+| function | `has_live_tool_surface` | `(*, session_id, run_id, call_id)` | Verify a producer binding without releasing its approval identifier. | [src](../../../core/services/routine_pause_transaction.py#L500) |
+| function | `decide` | `(approval_id, *, approved, revision, require_source=…)` | — | [src](../../../core/services/routine_pause_transaction.py#L535) |
+
+## `core/services/routine_run_recorder.py`
+_Session-neutral append-only recorder for observable Routine run events._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RoutineRunRecorder` | `` | — | [src](../../../core/services/routine_run_recorder.py#L9) |
+| method | `RoutineRunRecorder.append` | `(self, run_id, *, kind, payload, terminal=…, event_id=…, generation=…)` | — | [src](../../../core/services/routine_run_recorder.py#L10) |
+| method | `RoutineRunRecorder.list` | `(self, run_id, *, decrypt_for=…)` | — | [src](../../../core/services/routine_run_recorder.py#L24) |
+
 ## `core/services/routine_scheduler.py`
 _Tidsstyring for Rutiner — én scheduler for ALLE brugere._
 
@@ -700,44 +738,4 @@ _Bounded runtime self-model._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `build_self_model_prompt_lines` | `()` | Build compact prompt lines for the visible self-report section. | [src](../../../core/services/runtime_self_model.py#L61) |
-
-## `core/services/runtime_self_model_affect.py`
-_Runtime self-model — affective awareness (flow, wonder, longing, relation)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_facade` | `()` | Return the facade module so monkeypatch-through-facade is honored. | [src](../../../core/services/runtime_self_model_affect.py#L21) |
-| function | `_observe_longing_state` | `(state, *, carried_integrity, carried_faded, carried_tracked)` | Log longing-tilstanden NAAR den skifter — ikke ved hvert kald. | [src](../../../core/services/runtime_self_model_affect.py#L43) |
-| function | `_derive_flow_state_awareness` | `(*, experiential, inner_voice, support_stream, temporal_feel, mineness)` | Derive a bounded flow-state awareness surface from runtime truth. | [src](../../../core/services/runtime_self_model_affect.py#L111) |
-| function | `_flow_narrative` | `(*, flow_state, flow_coherence, interruption_signal, carried_flow, voice_mode, pressure_state)` | Compact flow narrative. Empty when flow_state is clear. | [src](../../../core/services/runtime_self_model_affect.py#L244) |
-| function | `build_flow_state_awareness_prompt_section` | `()` | Compact heartbeat-side prompt section for flow-state awareness. | [src](../../../core/services/runtime_self_model_affect.py#L281) |
-| function | `_wonder_source_snapshot` | `()` | Safely pull dream carry signal for wonder derivation. | [src](../../../core/services/runtime_self_model_affect.py#L340) |
-| function | `_derive_wonder_awareness` | `(*, inner_voice, flow_state, temporal_feel, mineness, support_stream, sources, wonder_sources)` | Derive a bounded wonder/undren surface from existing runtime truth. | [src](../../../core/services/runtime_self_model_affect.py#L360) |
-| function | `_wonder_narrative` | `(*, wonder_state, wonder_source, opening_stream)` | Compact wonder narrative. Empty when quiet. | [src](../../../core/services/runtime_self_model_affect.py#L469) |
-| function | `build_wonder_awareness_prompt_section` | `()` | Compact heartbeat-side prompt section for wonder awareness. | [src](../../../core/services/runtime_self_model_affect.py#L504) |
-| function | `_longing_source_snapshot` | `()` | Safely gather bounded absence/relationship support for longing derivation. | [src](../../../core/services/runtime_self_model_affect.py#L603) |
-| function | `_derive_longing_awareness` | `(*, temporal_feel, mineness, support_stream, inner_voice, sources, longing_sources)` | Derive a bounded longing/absence surface from existing runtime truth. | [src](../../../core/services/runtime_self_model_affect.py#L676) |
-| function | `_longing_narrative` | `(*, longing_state, absence_relation, longing_source)` | Compact longing narrative. Empty when quiet. | [src](../../../core/services/runtime_self_model_affect.py#L833) |
-| function | `build_longing_awareness_prompt_section` | `()` | Compact heartbeat-side prompt section for longing awareness. | [src](../../../core/services/runtime_self_model_affect.py#L865) |
-| function | `_relation_continuity_self_source_snapshot` | `()` | Gather bounded substrates for relation continuity as self-truth. | [src](../../../core/services/runtime_self_model_affect.py#L917) |
-| function | `_derive_relation_continuity_self_awareness` | `(*, temporal_feel, mineness, longing, relation_sources)` | Derive a small runtime truth when relation continuity touches the self-stream. | [src](../../../core/services/runtime_self_model_affect.py#L1000) |
-| function | `_relation_continuity_self_narrative` | `(*, relation_continuity_state, relation_self_relation, relation_continuity_source, relation_anchor)` | Compact relation continuity narrative. Empty when quiet. | [src](../../../core/services/runtime_self_model_affect.py#L1134) |
-| function | `build_relation_continuity_self_awareness_prompt_section` | `()` | Compact heartbeat-side prompt section for relation continuity as self-truth. | [src](../../../core/services/runtime_self_model_affect.py#L1161) |
-
-## `core/services/runtime_self_model_boundary.py`
-_Runtime self-model — self-boundary clarity + world-contact awareness._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_facade` | `()` | Return the facade module so monkeypatch-through-facade is honored. | [src](../../../core/services/runtime_self_model_boundary.py#L28) |
-| function | `_internal_pressure_snapshot` | `()` | Pull internal pressure signals for self-boundary derivation. | [src](../../../core/services/runtime_self_model_boundary.py#L55) |
-| function | `_external_pressure_snapshot` | `()` | Pull external pressure signals for self-boundary derivation. | [src](../../../core/services/runtime_self_model_boundary.py#L123) |
-| function | `_derive_self_boundary_clarity` | `(*, internal, external)` | Synthesise internal + external pressure into a boundary-clarity surface. | [src](../../../core/services/runtime_self_model_boundary.py#L140) |
-| function | `_self_boundary_narrative` | `(*, pressure_source, primary_internal, context_pressure, in_tension)` | Compact self-boundary narrative. Empty when ambient. | [src](../../../core/services/runtime_self_model_boundary.py#L209) |
-| function | `build_self_boundary_clarity_prompt_section` | `()` | Compact prompt section for self-boundary clarity. None when ambient. | [src](../../../core/services/runtime_self_model_boundary.py#L236) |
-| function | `_self_boundary_clarity_surface` | `()` | — | [src](../../../core/services/runtime_self_model_boundary.py#L264) |
-| function | `_derive_world_contact` | `(*, tool_intent, browser_body, system_code)` | Synthesise tool/browser/system into a unified world-contact field. | [src](../../../core/services/runtime_self_model_boundary.py#L295) |
-| function | `_world_contact_narrative` | `(*, contact_state, parts, concerns)` | Felt-sense world-contact narrative — signal-first, 6-14 words. | [src](../../../core/services/runtime_self_model_boundary.py#L389) |
-| function | `build_world_contact_prompt_section` | `()` | Felt-sense prompt section for unified world awareness. None when idle. | [src](../../../core/services/runtime_self_model_boundary.py#L409) |
-| function | `_world_contact_surface` | `()` | — | [src](../../../core/services/runtime_self_model_boundary.py#L436) |
 

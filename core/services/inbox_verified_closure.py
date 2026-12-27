@@ -155,8 +155,7 @@ def _completed_task(row, tasks, owner, aliases):
             "evidence": hashlib.sha256(task["bevis"].encode()).hexdigest()}
 
 
-def _plan(conn, sources):
-    messages, gates, tasks = sources
+def owner_scope():
     user = inbox_state.normaliser_indbakke_bruger(inbox_state._ejer_id())
     owner = inbox_binding.canonical_owner(user)
     if not user or not owner:
@@ -164,6 +163,12 @@ def _plan(conn, sources):
     aliases = {owner, *canonical_identity_aliases(owner)}
     if user not in aliases or any(inbox_binding.canonical_owner(uid) != owner for uid in aliases):
         raise ValueError("owner mismatch")
+    return user, owner, aliases
+
+
+def _plan(conn, sources, *, ids=None):
+    messages, gates, tasks = sources
+    user, owner, aliases = owner_scope()
     events = defaultdict(list)
     for eid, timestamp, raw in conn.execute(
         "SELECT id, created_at, payload_json FROM events WHERE kind='nexus.message_processed'"):
@@ -172,7 +177,8 @@ def _plan(conn, sources):
     ambiguous = {r[0] for r in conn.execute(
         "SELECT kilde_id FROM inbox_items GROUP BY kilde_id HAVING COUNT(*) > 1")}
     plan = {}
-    for row in conn.execute(f"SELECT * FROM inbox_items WHERE {_OPEN} ORDER BY id"):
+    clause = "" if ids is None else " AND id IN (" + ",".join("?" for _ in ids) + ")"
+    for row in conn.execute(f"SELECT * FROM inbox_items WHERE {_OPEN}{clause} ORDER BY id", ids or ()):
         if row["kilde_id"] in ambiguous or row["bruger_id"] not in aliases:
             continue
         if row["kildetype"] == "nexus":

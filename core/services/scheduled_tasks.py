@@ -525,6 +525,12 @@ def _poller_loop() -> None:
                 )
             except Exception:  # best-effort: advarsel om dispatcher-fejl må aldrig vælte poller-loopet
                 pass
+        try:
+            from core.services import inbox_idle_review
+
+            inbox_idle_review.schedule()
+        except Exception as exc:
+            logger.warning("scheduled_tasks: inbox review unavailable (%s)", type(exc).__name__)
         _poller_stop.wait(_POLL_INTERVAL_SECONDS)
 
 

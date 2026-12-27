@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13119/23570 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13123/23589 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1969 | 57% |
-| `core.services` | 8960 | 16142 | 55% |
+| `core.services` | 8964 | 16161 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3246)
+## Undocumented public functions (3250)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1582,6 +1582,8 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
 - `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1150)
 - `core/services/inbox_agent_results_view.py` :: `read_agent_results` (L5)
+- `core/services/inbox_batch_sources.py` :: `family` (L16)
+- `core/services/inbox_batch_sources.py` :: `fingerprint` (L12)
 - `core/services/inbox_binding.py` :: `authority_dict` (L172)
 - `core/services/inbox_binding.py` :: `authority_from_dict` (L166)
 - `core/services/inbox_binding.py` :: `canonical_owner` (L76)
@@ -1592,6 +1594,7 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 - `core/services/inbox_binding.py` :: `validate_scope` (L121)
 - `core/services/inbox_gate_effect.py` :: `applicable_mutation` (L7)
 - `core/services/inbox_identity.py` :: `ryd_cache` (L42)
+- `core/services/inbox_idle_review.py` :: `run_once` (L220)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
@@ -1600,6 +1603,7 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 - `core/services/inbox_source_adapters.py` :: `adapter` (L20)
 - `core/services/inbox_source_adapters.py` :: `resolver` (L25)
 - `core/services/inbox_source_adapters.py` :: `source_event` (L30)
+- `core/services/inbox_verified_closure.py` :: `owner_scope` (L158)
 - `core/services/inbox_view_scope.py` :: `SourceCoverage.to_dict` (L88)
 - `core/services/inbox_vist.py` :: `aktiv` (L39)
 - `core/services/inbox_vist.py` :: `ryd_til_test` (L106)
@@ -2426,8 +2430,8 @@ Generated from source. 13119/23570 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
 - `core/services/scheduled_overview.py` :: `current_window` (L141)
-- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L531)
-- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L543)
+- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L537)
+- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L549)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)
 - `core/services/scoped_recall_policy.py` :: `recall_migration_enabled` (L21)
 - `core/services/scoped_recall_policy.py` :: `require_private_scope` (L33)

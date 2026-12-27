@@ -240,6 +240,18 @@ _Read-only projection of scoped agent results into the canonical inbox collector
 |---|---|---|---|---|
 | function | `read_agent_results` | `(scope)` | — | [src](../../../core/services/inbox_agent_results_view.py#L5) |
 
+## `core/services/inbox_batch_sources.py`
+_Read source facts for one owner batch. Never execute a wake or change its source._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `fingerprint` | `(record)` | — | [src](../../../core/services/inbox_batch_sources.py#L12) |
+| function | `family` | `(row)` | — | [src](../../../core/services/inbox_batch_sources.py#L16) |
+| function | `_agent` | `(conn, row, owner, aliases)` | — | [src](../../../core/services/inbox_batch_sources.py#L26) |
+| function | `_digest` | `(conn, row, aliases)` | Only informational reports whose exact source passed the delivery checks. | [src](../../../core/services/inbox_batch_sources.py#L62) |
+| function | `_safe_lookup` | `(fn, fallback, *args)` | — | [src](../../../core/services/inbox_batch_sources.py#L101) |
+| function | `assess` | `(conn, rows, scope, snapshot)` | Return id -> (reason, receipt candidate). Missing evidence always stays open. | [src](../../../core/services/inbox_batch_sources.py#L109) |
+
 ## `core/services/inbox_binding.py`
 _Exact inbox homes and closed source policy, backed by existing identity/state._
 
@@ -317,6 +329,24 @@ _Ejer-identitet for indbakken: ÉN autoritativ vej, fail-closed, og en reviewet 
 | function | `kanonisk_ejer` | `(token, *, frisk=…)` | Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``. | [src](../../../core/services/inbox_identity.py#L53) |
 | function | `verificerede_aliaser` | `(kanonisk)` | Kanonisk id + de aliaser der slaar TILBAGE til det. Et alias der ikke gor det droppes (tvetydigt/uverificeret). | [src](../../../core/services/inbox_identity.py#L79) |
 | function | `er_samme_ejer` | `(a, b)` | Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk. | [src](../../../core/services/inbox_identity.py#L96) |
+
+## `core/services/inbox_idle_review.py`
+_Recurring, tool-free owner inbox review. The ledger schedules retries only._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_local_review` | `(reports)` | Use a resident local model only. No fallback, tools, URLs from input or remote provider. | [src](../../../core/services/inbox_idle_review.py#L28) |
+| function | `_review` | `(reports)` | — | [src](../../../core/services/inbox_idle_review.py#L61) |
+| function | `_idle` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L84) |
+| function | `_quiet` | `(conn)` | — | [src](../../../core/services/inbox_idle_review.py#L93) |
+| function | `_read_state` | `(conn, key)` | — | [src](../../../core/services/inbox_idle_review.py#L102) |
+| function | `_select` | `(conn, aliases, state, now)` | — | [src](../../../core/services/inbox_idle_review.py#L107) |
+| function | `_rows` | `(conn, ids)` | — | [src](../../../core/services/inbox_idle_review.py#L139) |
+| function | `_apply` | `(conn, rows, facts, decisions, key, state, seen, lane)` | — | [src](../../../core/services/inbox_idle_review.py#L145) |
+| function | `_batch` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L176) |
+| function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L220) |
+| function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L229) |
+| function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L238) |
 
 ## `core/services/inbox_idle_waker.py`
 _One automatic user-turn boundary: verified exact-home inbox admissions._
@@ -528,8 +558,9 @@ _Reconcile owner's historical projections against terminal source evidence._
 | function | `_message_file` | `(record)` | — | [src](../../../core/services/inbox_verified_closure.py#L71) |
 | function | `_direct` | `(row, messages, gates, events)` | — | [src](../../../core/services/inbox_verified_closure.py#L82) |
 | function | `_completed_task` | `(row, tasks, owner, aliases)` | — | [src](../../../core/services/inbox_verified_closure.py#L129) |
-| function | `_plan` | `(conn, sources)` | — | [src](../../../core/services/inbox_verified_closure.py#L158) |
-| function | `reconcile` | `(*, expected=…)` | Preview by default. Apply only an identical, freshly checked receipt set. | [src](../../../core/services/inbox_verified_closure.py#L192) |
+| function | `owner_scope` | `()` | — | [src](../../../core/services/inbox_verified_closure.py#L158) |
+| function | `_plan` | `(conn, sources, *, ids=…)` | — | [src](../../../core/services/inbox_verified_closure.py#L169) |
+| function | `reconcile` | `(*, expected=…)` | Preview by default. Apply only an identical, freshly checked receipt set. | [src](../../../core/services/inbox_verified_closure.py#L198) |
 
 ## `core/services/inbox_view.py`
 _Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._
@@ -641,40 +672,4 @@ _Fælles byggeklodser til de fire «system»-vækningskilders inbox-adaptere._
 | function | `scope_for` | `(owner, session=…)` | Verificeret session-scope hvis sessionen er ejerens, ellers silo'en. | [src](../../../core/services/inbox_wake_common.py#L52) |
 | function | `authority` | `(kind, source_id, occurrence_id, scope, *, lineage, active=…)` | — | [src](../../../core/services/inbox_wake_common.py#L61) |
 | function | `wake_gate` | `(kind, auth)` | — | [src](../../../core/services/inbox_wake_common.py#L72) |
-
-## `core/services/indre_puls.py`
-_Hjertet må hverken stå stille eller løbe løbsk — og bøgerne skal passe._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Puls` | `` | En tilstand der skal slå i en kendt takt. | [src](../../../core/services/indre_puls.py#L51) |
-| class | `Afstemning` | `` | To bøger over det samme arbejde. De skal stemme. | [src](../../../core/services/indre_puls.py#L76) |
-| class | `Haendelsesdrevet` | `` | En tilstand der skrives NÅR noget sker — ikke på et ur. | [src](../../../core/services/indre_puls.py#L94) |
-| function | `_nu` | `()` | — | [src](../../../core/services/indre_puls.py#L164) |
-| function | `_alder_af_kv` | `(noegle)` | Sekunder siden nøglen sidst blev skrevet. `None` = kan ikke aflæses. | [src](../../../core/services/indre_puls.py#L168) |
-| function | `_antal` | `(tabel, tidskolonne, siden, hvor=…)` | Rækker i et vindue. `None` = kan ikke tælles (tabellen findes måske ikke). | [src](../../../core/services/indre_puls.py#L185) |
-| function | `maal_puls` | `(p, *, vindue_s=…)` | Mål én puls. ``tilstand`` er "frisk", "stille", "loebsk" eller "ukendt". | [src](../../../core/services/indre_puls.py#L202) |
-| function | `maal_afstemning` | `(a, *, vindue_s=…)` | Sammenlign to bøger over det samme arbejde. | [src](../../../core/services/indre_puls.py#L243) |
-| function | `maal_haendelsesdrevet` | `(h)` | Fyrede driveren uden at tilstanden fulgte med? | [src](../../../core/services/indre_puls.py#L269) |
-| function | `_kvitterede` | `()` | Hvad har vi allerede meldt om? | [src](../../../core/services/indre_puls.py#L315) |
-| function | `_gem_kvitterede` | `(navne)` | — | [src](../../../core/services/indre_puls.py#L334) |
-| function | `tjek` | `(*, meld=…, foerste_koersel=…)` | Mål alt, og meld det der er nyt galt. | [src](../../../core/services/indre_puls.py#L342) |
-| function | `_meld` | `(m)` | Send én melding gennem feeden. | [src](../../../core/services/indre_puls.py#L379) |
-| function | `build_indre_puls_surface` | `()` | Centralens flade. Læser kun — den melder ikke. | [src](../../../core/services/indre_puls.py#L417) |
-
-## `core/services/inference_identity.py`
-_Hvem lavede dette inferenskald, og hvorfor — båret gennem trådskift._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `new_attempt_id` | `()` | En ny intern forsøgs-nøgle. Kollisionsfri uden at spørge nogen. | [src](../../../core/services/inference_identity.py#L61) |
-| function | `current_identity` | `()` | Identiteten som den står i DENNE kontekst. Kaster aldrig. | [src](../../../core/services/inference_identity.py#L66) |
-| function | `attempt` | `(producer, purpose, *, attempt_id=…)` | Markér ét inferenskald. Yield forsøgs-nøglen så kalderen kan logge den. | [src](../../../core/services/inference_identity.py#L85) |
-| function | `bind` | `(producer, purpose, *, attempt_id=…)` | Sæt identiteten for RESTEN af denne kontekst — uden en ``with``-blok. | [src](../../../core/services/inference_identity.py#L113) |
-| function | `unbind` | `()` | Ryd identiteten i denne kontekst — husarbejde for en genbrugt tråd. | [src](../../../core/services/inference_identity.py#L139) |
-| function | `note_provider_request_id` | `(request_id)` | Gem providerens eget id på det igangværende forsøg. Returnerer det satte. | [src](../../../core/services/inference_identity.py#L148) |
-| function | `propagated` | `(fn)` | Bind ``fn`` til den kontekst der er aktiv NU. Kald den derefter i tråden. | [src](../../../core/services/inference_identity.py#L164) |
-| function | `spawn` | `(target, *args, **kwargs)` | ``threading.Thread`` der arver identiteten. Drop-in for den rå konstruktør. | [src](../../../core/services/inference_identity.py#L180) |
-| function | `export_env` | `()` | Skriv den aktive identitet til miljoeet, saa en subprocess kan arve den. | [src](../../../core/services/inference_identity.py#L212) |
-| function | `from_env` | `()` | Laes identiteten fra miljoeet — i en proces der ARVEDE den. | [src](../../../core/services/inference_identity.py#L239) |
 

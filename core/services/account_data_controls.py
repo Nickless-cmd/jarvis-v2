@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -479,20 +480,23 @@ def delete_brain(user_id: str) -> dict[str, Any]:
 def reset_identity(user_id: str) -> dict[str, Any]:
     """Nulstil MEMORY.md og USER.md — hans billede af brugeren.
 
-    Filerne TØMMES, de slettes ikke: resten af runtimen forventer at de findes,
-    og en manglende fil ville give fejl et helt andet sted end her. En tom fil
-    er den ærlige tilstand «han ved intet om dig endnu».
+    Filerne FJERNES (27/12-2026). De blev før tømt til en tom fil, men en
+    efterladt tom fil er ikke til at skelne fra ejerens egen tomme fil — fx en
+    åben fd han endnu ikke har skrevet til. Fortrydelsen kunne derfor ikke fylde
+    den uden at frigive navnet og tabe hans skriv (Codex' tre prøver). En
+    manglende fil er utvetydig: ``read_text_for_path`` giver None og
+    prompt-sektionen udelader den, så intet kræver at filen findes.
 
     USER.md står på _PROTECTED_FILES for at forhindre at Jarvis komprimerer den
     autonomt. Det værn gælder HAM, ikke brugeren: at bede om at blive glemt er
     ikke det samme som at systemet glemmer af sig selv.
 
-    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen fil tømmes.
+    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen fil fjernes.
     Kan kopien ikke sikres, kastes ``DeletionStopped`` og intet er ændret.
     """
     from core.services import deletion_undo
     from core.services import derived_data_erasure as dde
-    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+    from core.services.workspace_crypto import read_text_for_path
 
     deletion_undo.assert_deletions_allowed()
     cleared, failed = [], []
@@ -537,13 +541,14 @@ def reset_identity(user_id: str) -> dict[str, Any]:
                     "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
     for path in targets:
         try:
-            # Gennem krypto-laget, ikke direkte til disk: for en member skal den
-            # tomme fil skrives som .enc med hendes egen nøgle. Skrev vi
-            # plaintext, ville vi efterlade DEN KRYPTEREDE fil urørt ved siden af
-            # en tom — altså se ud som om vi havde slettet uden at have gjort det.
-            write_text_for_path(path, "")
+            # Begge varianter: member-filen er .enc (krypteret), ellers plaintext.
+            # Fjernelsen er kontrakten «slettet»; en tom fil ville være udelelig
+            # fra ejerens egen tomme fil, og fortrydelsen kan så ikke gendanne.
+            for cand in (path, path.with_name(path.name + ".enc")):
+                if cand.exists() or cand.is_symlink():
+                    os.remove(cand)
             cleared.append(path.name)
-        except Exception:
+        except OSError:
             failed.append(path.name)
     out: dict[str, Any] = {"layer": "identity", "cleared": cleared, "failed": failed,
                            "deleted": len(cleared)}

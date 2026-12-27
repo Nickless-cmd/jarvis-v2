@@ -82,9 +82,11 @@ def test_fejlet_filskrivning_bevarer_arkivraekken_og_genforsog_gendanner(isolate
 
     again = deletion_undo.restore_user(uid)
     assert again.get("status") != "error", again
-    assert memory.read_text(encoding="utf-8") == "v1-hemmeligt"
+    # MEMORY.md står stadig som en TOM fil: den er ejerens (kan være en åben fd), så
+    # gendannelsen må ikke overtage navnet — filen forbliver tom og arkivrækken bevares.
+    assert memory.read_text(encoding="utf-8") == ""
     assert user.read_text(encoding="utf-8") == "v1-bruger"
-    assert _archive_rows(uid) == []
+    assert [r[0] for r in _archive_rows(uid)] == [archive_id]
 
 
 def test_nyere_indhold_overskrives_ikke_og_arkivraekken_slettes(isolated_runtime, tmp_path):
@@ -180,6 +182,40 @@ def test_review_two_simultaneous_restores_leave_one_complete_file(isolated_runti
         b.result(timeout=15)
     assert target.read_text(encoding="utf-8") == "complete-content"
     assert _archive_rows(uid) == []
+
+
+def test_review_tom_fil_er_ejerens_og_overtages_ikke(isolated_runtime, tmp_path):
+    """Codex' tre prøver (27/12-2026): en TOM fil er ejerens — den kan være en åben fd ejeren
+    skriver til. Gendannelsen må ikke frigive navnet og linke sin egen inode, for så tabes
+    ejerens skriv. Arkivrækken bevares i stedet til genforsøg."""
+    import os
+    from core.services import deletion_undo as du
+
+    for navn, handling in (
+        ("replace_foer_unlink", lambda t, fd: os.replace(_tmp_med(t, "EJER-NY"), t)),
+        ("fd_skriv_ved_guard", lambda t, fd: os.write(fd, b"EJER-SKREV")),
+        ("fd_skriv_efter_retur", lambda t, fd: os.write(fd, b"EJER-EFTER")),
+    ):
+        uid = f"undo-tom-{navn}"
+        target = tmp_path / f"MEMORY-{navn}.md"
+        target.write_text("", encoding="utf-8")
+        _arkiver(uid, {str(target): "ARKIV-INDHOLD"})
+        fd = os.open(target, os.O_RDWR)
+        try:
+            du.restore_user(uid)
+            handling(target, fd)
+            assert target.read_bytes() != b"ARKIV-INDHOLD", navn
+            assert target.read_bytes().startswith(b"EJER"), navn
+        finally:
+            os.close(fd)
+        assert _archive_rows(uid), f"{navn}: arkivrækken skal bevares til genforsøg"
+
+
+def _tmp_med(target, tekst):
+    from pathlib import Path
+    tmp = Path(target).parent / f"{Path(target).name}.owner.tmp"
+    tmp.write_text(tekst, encoding="utf-8")
+    return tmp
 
 
 def test_review_partial_retry_does_not_extend_original_seven_day_window(isolated_runtime, tmp_path, monkeypatch):

@@ -322,10 +322,9 @@ def write_restored_text_for_path(path: str | os.PathLike, content: str | bytes) 
     kaldere bruger, fordi en fil ejeren har skrevet samtidig ikke må clobbes:
 
     - Findes target ikke: navnet claim'es atomisk via ``os.link`` (EEXIST = taget).
-    - Findes target som TOM fil (sådan efterlader sletningen MEMORY.md): navnet overtages
-      atomisk — den tomme inode fanges med et hardlink, navnet frigøres og claim'es igen.
-      Har ejeren skrevet indhold i mellemtiden, vinder ejerens fil.
-    - Findes target med indhold: ``FileExistsError`` (ejerens fil står urørt).
+    - Findes target (med eller uden indhold): ``FileExistsError`` — ejerens fil står urørt.
+      Også en TOM fil er ejerens: den kan være en åben fd ejeren skriver til, og at frigive
+      navnet ville tabe det skriv. Arkivrækken bevares derfor til genforsøg i stedet.
 
     Samme sti-nøgle-regel som ``atomic_write_text_for_path``: member → .enc, ellers plaintext.
     Returnerer skrevet sti.
@@ -373,48 +372,15 @@ def write_restored_text_for_path(path: str | os.PathLike, content: str | bytes) 
 def _publish_no_clobber(tmp: str, target: str) -> None:
     """Gør den færdigskrevne temp-fil til ``target`` uden nogensinde at overskrive indhold.
 
-    Kaster ``FileExistsError`` når target findes med indhold (eller blev taget i mellemtiden).
+    Kaster ``FileExistsError`` når target findes — også når den er tom. En tom fil kan være
+    en åben fd ejeren skriver til; at frigive navnet ville tabe det skriv (Codex' tre prøver,
+    27/12-2026). Arkivrækken bevares derfor til genforsøg i stedet.
     """
     try:
         os.link(tmp, target)
-        return
-    except FileExistsError:  # navnet er taget — falder videre til tom-fil-overtagelse
-        pass
-    except OSError as exc:  # kun EEXIST betyder «navnet er taget»
-        if exc.errno != errno.EEXIST:
-            raise
-    # Navnet er taget. Kun en TOM fil (sletningens efterladte MEMORY.md) må overtages.
-    guard = f"{target}.restore-{uuid.uuid4().hex}.guard"
-    try:
-        os.link(target, guard)      # fanger den eksisterende inode (atomisk)
-    except OSError:  # target kan ikke linkes: findes med indhold eller kan ikke overtages
-        raise FileExistsError(f"restore: {target} findes og kan ikke overtages") from None
-    try:
-        if os.stat(guard).st_size != 0:
-            raise FileExistsError(f"restore: {target} har indhold — ejerens fil vinder")
-        os.unlink(target)           # frigør navnet; inoden lever i guard-linket
-        try:
-            os.link(tmp, target)    # claim navnet med vores indhold
-        except FileExistsError:  # ejeren oprettede en ny fil i mellemtiden — den vinder
-            raise
-        except OSError as exc:  # Python kan rejse OSError(EEXIST) uden FileExistsError-typen
-            if exc.errno == errno.EEXIST:
-                raise FileExistsError(f"restore: {target} blev taget i mellemtiden") from None
-            raise
-        if os.stat(guard).st_size != 0:
-            # Ejeren skrev til den gamle inode (åben fd) mellem tjek og unlink: deres indhold
-            # skal vinde. Fjern vores egen fil (vi linkede den lige) og gendan ejerens inode.
-            try:
-                os.unlink(target)
-            except OSError:  # vores egen fil var allerede væk; fortsæt med gendannelsen
-                logger.debug("workspace_crypto: kunne ikke fjerne egen gendannelsesfil %s", target)
-            try:
-                os.link(guard, target)
-            except OSError:  # kunne ikke gendanne ejerens inode; filen lades som den er
-                logger.debug("workspace_crypto: kunne ikke gendanne ejerens inode %s", target)
-            raise FileExistsError(f"restore: ejeren skrev indhold i {target} under gendannelsen")
-    finally:
-        try:
-            os.unlink(guard)
-        except OSError:  # guard-linket er væk (fx allerede ryddet); target og inoden er ikke påvirket
-            logger.debug("workspace_crypto: guard-linket %s var allerede væk", guard)
+    except FileExistsError:  # navnet er taget — ejerens fil vinder
+        raise FileExistsError(f"restore: {target} findes — ejerens fil vinder") from None
+    except OSError as exc:  # Python kan rejse OSError(EEXIST) uden FileExistsError-typen
+        if exc.errno == errno.EEXIST:
+            raise FileExistsError(f"restore: {target} findes — ejerens fil vinder") from None
+        raise

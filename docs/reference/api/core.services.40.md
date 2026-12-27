@@ -441,7 +441,7 @@ _Krypteret workspace-fil-I/O (spec §16, Lag 3)._
 | function | `write_text_for_path` | `(path, content)` | Skriv workspace-fil-tekst sti-nøglet. Mens ENCRYPT_ON_WRITE er FRA skrives | [src](../../../core/services/workspace_crypto.py#L224) |
 | function | `atomic_write_text_for_path` | `(path, content)` | Som `write_text_for_path`, men atomisk (temp-fil + os.replace). | [src](../../../core/services/workspace_crypto.py#L252) |
 | function | `write_restored_text_for_path` | `(path, content)` | Gendan en fortrydelseskopi: atomisk skrivning der ALDRIG overskriver nyere indhold. | [src](../../../core/services/workspace_crypto.py#L318) |
-| function | `_publish_no_clobber` | `(tmp, target)` | Gør den færdigskrevne temp-fil til ``target`` uden nogensinde at overskrive indhold. | [src](../../../core/services/workspace_crypto.py#L373) |
+| function | `_publish_no_clobber` | `(tmp, target)` | Gør den færdigskrevne temp-fil til ``target`` uden nogensinde at overskrive indhold. | [src](../../../core/services/workspace_crypto.py#L372) |
 
 ## `core/services/workspace_trust.py`
 _Trusted-folder gate for code/cowork workspaces._

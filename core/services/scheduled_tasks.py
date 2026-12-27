@@ -493,12 +493,9 @@ def _poller_loop() -> None:
             except Exception:  # best-effort: observabilitet må aldrig vælte poller-loopet
                 pass
         try:
-            from core.services.inbox_idle_waker import vaek_paa_aabne_poster
-            from core.services.inbox_state import bruger_for_workspace
-            from core.identity.workspace_context import current_workspace_name
+            from core.services.inbox_idle_waker import vaek_alle_ejere
 
-            vaek_paa_aabne_poster(
-                bruger_id=bruger_for_workspace(current_workspace_name() or "bjorn"))
+            vaek_alle_ejere()
         except Exception as exc:
             logger.debug("scheduled_tasks: inbox-vaekker fejlede: %s", exc)
         try:

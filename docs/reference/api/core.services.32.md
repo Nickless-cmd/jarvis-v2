@@ -294,9 +294,9 @@ _Scheduled reminders service — Unified Inbox M2/M3 exact-home reminder lifecyc
 | function | `get_scheduled_tasks_state` | `()` | Return strictly scoped reminder state for the verified current Chat/Code home. | [src](../../../core/services/scheduled_tasks.py#L389) |
 | function | `_fire_due_tasks` | `(*, now=…, notification_transport=…)` | Poll due reminders and perform canonical gateway registration or notify-only. | [src](../../../core/services/scheduled_tasks.py#L435) |
 | function | `_poller_loop` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L482) |
-| function | `start_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L534) |
-| function | `stop_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L546) |
-| function | `build_scheduled_tasks_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/scheduled_tasks.py#L551) |
+| function | `start_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L531) |
+| function | `stop_scheduled_tasks_service` | `()` | — | [src](../../../core/services/scheduled_tasks.py#L543) |
+| function | `build_scheduled_tasks_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/scheduled_tasks.py#L548) |
 
 ## `core/services/scoped_recall_policy.py`
 _Fail-closed policy and independent kill switches for private recall._

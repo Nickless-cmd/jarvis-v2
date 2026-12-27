@@ -661,6 +661,10 @@ def _reconcile_sources(bruger_id: str) -> None:
         afregn_terminale_claims(bruger_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: terminal-claim sweep failed: %s", exc)
+
+
+def _poll_nexus(owner: str | None = None) -> None:
+    """Poll the shared Nexus intake once, even before any owner has a bound item."""
     # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
     # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
     try:
@@ -672,17 +676,49 @@ def _reconcile_sources(bruger_id: str) -> None:
     # NEXUS-VEJEN (4/12-2026): den event-drevne og den periodiske sti deler
     # `nexus_inbox_routine.behandl_ventende` — samme dedup, claim, cooldown og
     # idle-/aktiv-port. Nexus-poster hører derfor ikke til i per-post-loopet.
-    nexus_res: dict[str, Any] | None = None
     try:
         from core.services import nexus_inbox_routine
 
-        nexus_res = nexus_inbox_routine.behandl_ventende(
-            bruger_id=bruger_id, kilde="event")
+        nexus_inbox_routine.behandl_ventende(
+            bruger_id=owner if owner is not None else nexus_inbox_routine._ejer_bruger(), kilde="event")
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: nexus-rutinen fejlede: %s", exc)
 
 
-def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
+def vaek_alle_ejere() -> dict[str, Any]:
+    """Væk åbne, bundne poster for ALLE ejere — ikke kun standard-workspacet.
+
+    Medtag også ejere der kun mangler afregning eller gendannelse.
+    Hver post skal stadig gennem den normale sessions- og kildekontrol.
+    """
+    from core.runtime import db_inbox
+
+    _poll_nexus()
+    try:
+        with db_inbox.connect() as conn:
+            db_inbox._ensure_skema(conn)
+            rows = conn.execute(
+                "SELECT DISTINCT bruger_id FROM inbox_items WHERE binding_version>0 AND ("
+                "(status='aaben' AND admission_state IN "
+                "('bound','claimed','starting','accepting','accepted','needs_reconcile')) "
+                "OR (admitted_run_id!='' AND admission_state='terminal' "
+                "AND (source_accepted_ack=0 OR source_terminal_ack=0))) ORDER BY bruger_id"
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001 — ejerlisten kan ikke læses → ingen vækning
+        logger.warning("inbox_idle_waker: kunne ikke laese ejere: %s", exc)
+        return {"status": "ok", "ejere": 0, "vaekket": 0}
+    owners = [str(row[0]) for row in rows if str(row[0] or "").strip()]
+    total = 0
+    for owner in owners:
+        try:
+            res = vaek_paa_aabne_poster(bruger_id=owner, _nexus_checked=True)
+            total += int(res.get("vaekket") or 0)
+        except Exception as exc:  # noqa: BLE001 — én ejer må ikke stoppe de øvrige
+            logger.warning("inbox_idle_waker: owner poll failed: %s", type(exc).__name__)
+    return {"status": "ok", "ejere": len(owners), "vaekket": total}
+
+
+def vaek_paa_aabne_poster(*, bruger_id: str, _nexus_checked: bool = False) -> dict[str, Any]:
     """Admit exact-home occurrences independently; unknown occupancy queues."""
     from core.runtime import db_inbox, db_inbox_admission as admissions, db_inbox_alias
     from core.services.inbox_binding import canonical_owner
@@ -691,6 +727,8 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         if not owner:
             return {'status': 'ok', 'vaekket': 0, 'aarsag': 'unknown_owner'}
         _reconcile_sources(owner)
+        if not _nexus_checked:
+            _poll_nexus(owner)
         from core.services.inbox_prestart_recovery import recover
         recover(owner)
         with db_inbox.connect() as conn:

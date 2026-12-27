@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CodeView } from './CodeView'
+import { wakeupSteer } from '../test-support/wakeupSteer'
 import { skaermFor } from '../lib/skaermRegister'
 import { StreamProvider } from '../contexts/StreamContext'
 import { SettingsProvider } from '../contexts/SettingsContext'
@@ -94,6 +95,7 @@ const maal = (t: HTMLElement, scrollHeight: number, clientHeight: number, scroll
 }
 
 describe('CodeView', () => {
+  wakeupSteer(() => wrap(<CodeView sessionId="s1" userName="B" role="owner" />))
   beforeEach(() => {
     localStorage.clear()
     // Denne fil tester DESK-fladen. Uden broen regner `erDesk()` klienten for

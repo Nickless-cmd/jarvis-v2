@@ -62,6 +62,7 @@ import { useRefPanelLytting } from '../lib/refAabn'
 import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
+import { useSteerTarget } from '../hooks/useSteerTarget'
 import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
@@ -193,17 +194,18 @@ export function CodeView({
   // sessionen. Detaljerne genbygges fra transcriptets strukturerede evidence.
   // Cross-device live-state (effekter wires længere nede): bruges allerede her i
   // miljø-felt-beregningen, så deklarationen skal stå før den.
-  const { bgActive, bgRunId, busy, steerRunId } = useBackgroundRun(
+  const { bgActive, bgRunId, busy, steerRunId: observedRunId } = useBackgroundRun(
     settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
   )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const followCtrlRef = useRef<{ abort: () => void } | null>(null)
+  const { steerRunId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   // Genstarter af follow-strømmen (16/11-2026, portet fra ChatView): tælleren
   // hæves kun ved et ægte netværksbrud og nulstilles af ÆGTE fremgang, så et
   // langt, sundt run stadig må genoptage mange gange.
   const [followRetry, setFollowRetry] = useState(0)
   const followForsoegRef = useRef(0)
-  const followSidsteRunRef = useRef<string | null>(null)
+  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Hjælper: indlæs gemte session-stats fra localStorage.
   function _loadStats(sid: string | null): { tokens: number; toolCalls: number } {
@@ -476,7 +478,7 @@ export function CodeView({
       if (!settings || !runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
       await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, text)
     },
-    kanSteer: !!steerRunId,
+    kanSteer: !!steerRunId, steerRunId,
   })
   const handleSend = (text: string, opts: ComposerSendOpts) => {
     const t = text.trim()
@@ -571,13 +573,14 @@ export function CodeView({
     if (followCtrlRef.current) return // følger allerede
     // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
     // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followSidsteRunRef.current !== bgRunId) {
-      followSidsteRunRef.current = bgRunId
+    if (followScopeRef.current !== beginFollow) {
+      followScopeRef.current = beginFollow
       followForsoegRef.current = 0
     }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let alive = true
     let stopped = false
+    const observeSteer = beginFollow()
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     // Abonnementet er bundet til bgRunId: et andet id end det followState
     // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
@@ -588,10 +591,11 @@ export function CodeView({
       cfg, sessionId,
       (ev) => {
         if (!alive) return
+        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
         if (ev.type === 'message_stop') stopped = true
         // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
         // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping') followForsoegRef.current = 0
+        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
         // Akkumulér tool_use på EVENT-niveau (uafhængigt af blocks-reset pr. tur)
         // så miljø-feltet fanger ALLE tool-kald i et agentisk mobil-run.
         if (ev && ev.type === 'content_block_start') {
@@ -604,6 +608,7 @@ export function CodeView({
       },
       (reason) => {
         if (!alive) return
+        observeSteer(null)
         followCtrlRef.current = null
         setTimeout(() => { void sessions.refresh() }, 600)
         setTimeout(() => { void sessions.refresh() }, 2000)
@@ -611,7 +616,7 @@ export function CodeView({
         // message_stop afventer næste run-id; et netværksbrud prøver igen —
         // men kun indtil loftet, ellers blev hver fejl til en ny `followRun`
         // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped && bgRunId) {
+        if (reason === 'error' && !stopped) {
           if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) return
           followForsoegRef.current += 1
           retryTimer = setTimeout(() => setFollowRetry((n) => n + 1), 1000)
@@ -625,7 +630,7 @@ export function CodeView({
       followCtrlRef.current?.abort()
       followCtrlRef.current = null
     }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings])
+  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
 
   // Retain the live row while its unchanged pacer catches up after stream stop.
   const [pacedRunId, setPacedRunId] = useState<string | null>(null)
@@ -1031,7 +1036,7 @@ export function CodeView({
 
   const isEmpty =
     !sessionId ||
-    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !bgActive)
+    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !koe.items.length && !koe.delivery.receipts.length && !bgActive)
 
   // Remote control (5/12-2026): Desk ser alle sessioner, andre klienter kun de
   // delte — og standard er slukket. Er listen tom for en ikke-Desk klient i
@@ -1384,7 +1389,7 @@ export function CodeView({
           <JumpToLatest synlig={!scroll.atBottom} live={stream.status === 'working' || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
           <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
           <KoeChip
-            items={koe.items} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
+            items={koe.items} delivery={koe.delivery} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
             onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
           />
           {composer}

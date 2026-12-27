@@ -47,6 +47,7 @@ import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { VoiceConversation } from '../components/chat/VoiceConversation'
 import { usePermission } from '../hooks/usePermission'
 import { useOnline } from '../hooks/useOnline'
+import { useSteerTarget } from '../hooks/useSteerTarget'
 import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
@@ -155,7 +156,7 @@ export function ChatView({
   // Autonomt baggrunds-run (fx operator_wakeup) i NETOP denne session — som
   // klienten ikke selv driver. Når det opdages, vis at Jarvis arbejder + hent
   // nye beskeder ind, så han "kalder op" i appen (Bjørn 2026-06-13).
-  const { bgActive, bgRunId, busy, steerRunId } = useBackgroundRun(
+  const { bgActive, bgRunId, busy, steerRunId: observedRunId } = useBackgroundRun(
     settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
   )
   // Takeover-banner: når den ÅBNE session får cross-device-aktivitet (du tager
@@ -165,7 +166,8 @@ export function ChatView({
   // Follow-stream: token-stream et autonomt wakeup-runs svar live (i stedet for
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const followCtrlRef = useRef<{ abort: () => void } | null>(null)
+  const { steerRunId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
   const [followRetry, setFollowRetry] = useState(0)
   // Loftet der manglede (14/11-2026). `followRetry` blev hævet på HVER fejl, og
   // hver ny `followRun` starter sit eget `attempt`-loft på nul — så
@@ -175,7 +177,7 @@ export function ChatView({
   // `from_idx`. Tælleren nulstilles af ÆGTE fremgang — en modtaget ramme der
   // ikke er ping — så et langt, sundt run stadig må genoptage mange gange.
   const followForsoegRef = useRef(0)
-  const followSidsteRunRef = useRef<string | null>(null)
+  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Debounced refresh (Bjørn 2026-06-29): vi havde FIRE stablede sessions.refresh()-
   // timere (700/2200ms efter eget done + 600/2000ms efter et fulgt run sluttede).
@@ -301,13 +303,14 @@ export function ChatView({
     if (followCtrlRef.current) return // følger allerede
     // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
     // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followSidsteRunRef.current !== bgRunId) {
-      followSidsteRunRef.current = bgRunId
+    if (followScopeRef.current !== beginFollow) {
+      followScopeRef.current = beginFollow
       followForsoegRef.current = 0
     }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     let alive = true
     let stopped = false
+    const observeSteer = beginFollow()
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     // Abonnementet er bundet til bgRunId: et andet id end det followState
     // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
@@ -316,14 +319,16 @@ export function ChatView({
       cfg, sessionId,
       (ev) => {
         if (!alive) return
+        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
         if (ev.type === 'message_stop') stopped = true
         // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
         // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping') followForsoegRef.current = 0
+        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
         followDispatch(ev)
       },
       (reason) => {
         if (!alive) return
+        observeSteer(null)
         followCtrlRef.current = null
         // Et fulgt (cross-device/autonomt) run er afsluttet → hent den
         // persisterede + rensede besked ind i den ÅBNE transcript. Uden dette
@@ -337,7 +342,7 @@ export function ChatView({
         // message_stop afventer næste run-id; et netværksbrud prøver igen —
         // men kun indtil loftet. Uden det blev hver fejl til en ny `followRun`
         // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped && bgRunId) {
+        if (reason === 'error' && !stopped) {
           if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) {
             // Vi kommer ingen vegne. Stop med at hamre; hent det persisterede
             // indhold, så visningen ikke står tom, og lad pollet afgøre sagen.
@@ -356,7 +361,7 @@ export function ChatView({
       followCtrlRef.current?.abort()
       followCtrlRef.current = null
     }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings])
+  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
 
   // Én scroll-koordinator (spec'ens punkt 1a, 29/9-2026). Før skrev fire steder i
   // dette view til `scrollTop`, hver med sin egen opfattelse af hvem der bestemte:
@@ -553,7 +558,7 @@ export function ChatView({
       if (!settings || !runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
       await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, runId, text)
     },
-    kanSteer: !!steerRunId,
+    kanSteer: !!steerRunId, steerRunId,
   })
   // Spol tilbage + fortryd (Claude Desktop §8). Fortryd lukker ved næste besked.
   const tilbage = useTilbagespol({ config: settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, sessionId, genindlaes: () => sessions.refresh() })
@@ -740,7 +745,7 @@ export function ChatView({
   )
   const isEmpty =
     !sessionId ||
-    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && koe.items.length === 0 && !bgActive)
+    (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !koe.items.length && !koe.delivery.receipts.length && !bgActive)
 
   const ensureSessionId = async () => {
     if (sessionId ?? sessions.activeId) return (sessionId ?? sessions.activeId)!
@@ -1419,7 +1424,7 @@ export function ChatView({
         <JumpToLatest synlig={!scroll.atBottom} live={streaming || (bgActive && followState.status === 'working')} ulaeste={scroll.unread} onClick={() => melder('til-bund')} />
         <TilbagespolBanner fjernet={tilbage.tilbagespolet?.fjernet ?? null} fejl={tilbage.fejl} onFortryd={() => void tilbage.fortryd()} onLuk={tilbage.glem} />
         <KoeChip
-          items={koe.items} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
+          items={koe.items} delivery={koe.delivery} busy={busy} kanSteer={!!steerRunId} error={koe.error} online={online}
           onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
         />
         {composer}

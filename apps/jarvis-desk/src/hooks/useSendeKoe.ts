@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComposerSendOpts } from '../components/shell/Composer'
+import { useReceipts } from '../contexts/SteerReceipts'
 
 export interface KoetItem {
   id: number
@@ -28,7 +29,8 @@ export interface KoetItem {
  * KUN køen — aldrig streamen. Det gør `sendNu` midt i et run heller ikke:
  * den bruger serverens steer, der samles op ved næste runde-grænse.
  */
-export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, sessionId = null }: {
+export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, sessionId = null, steerRunId }: {
+  steerRunId?: string | null
   /** Den session der vises. Kø-beskeder er bundet til den de blev skrevet i (22/12-2026):
    *  før valgte `send` session ved LEVERING, så en besked køet i A landede i B ved skift. */
   sessionId?: string | null
@@ -44,6 +46,8 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, s
   const items = alle.filter((i) => i.sessionId === sessionId)
   const [error, setError] = useState('')
   const naesteId = useRef(0)
+  const { receipts, track, dismiss } = useReceipts(sessionId)
+  const claimed = useRef(new WeakSet<KoetItem>())
   // Vagt: én afsendelse ad gangen. Uden den kunne to kø-beskeder sendes i
   // samme vindue før `arbejder` nåede at slå til. Nulstilles når et run tager over.
   const sendt = useRef(false)
@@ -60,6 +64,7 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, s
     if (arbejder) { sendt.current = false; return }
     if (!online || items.length === 0 || sendt.current) return
     const foerste = items[0]!
+    if (claimed.current.has(foerste)) return
     sendt.current = true
     setItems((k) => k.filter((i) => i.id !== foerste.id))
     // Fejlede afsendelsen, er beskeden ikke tabt — den lægges forrest igen.
@@ -81,6 +86,7 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, s
 
   return {
     items,
+    delivery: { receipts, dismiss },
     error,
     sendEllerKoe,
     fjern: (id: number) => setItems((k) => k.filter((i) => i.id !== id)),
@@ -99,14 +105,26 @@ export function useSendeKoe({ arbejder, online, send, steer, kanSteer = false, s
     }),
     sendNu: async (id: number) => {
       const item = items.find((i) => i.id === id)
-      if (!item || !online) return
-      try {
-        if (arbejder) {
-          if (!kanSteer || !steer) return
+      if (!item || !online || claimed.current.has(item)) return
+      if (arbejder) {
+        if (!kanSteer || !steer || !item.text.trim() || item.opts.attachments?.length) return
+        // Claim before POST. An idle poll, lost ACK or repeated click must
+        // never turn this steer into a second delivery or a new turn.
+        claimed.current.add(item)
+        setItems(k => k.filter(i => i.id !== id))
+        setError('')
+        const finish = track(item.text, steerRunId)
+        try {
           await steer(item.text)
-        } else {
-          await send(item.text, item.opts)
+          finish('queued')
+        } catch (e) {
+          const code = (e as { statusCode?: number } | null)?.statusCode
+          finish(code === 404 || code === 410 ? 'ended' : 'unknown')
         }
+        return
+      }
+      try {
+        await send(item.text, item.opts)
         setItems((k) => k.filter((i) => i.id !== id))
         setError('')
       } catch (e) {

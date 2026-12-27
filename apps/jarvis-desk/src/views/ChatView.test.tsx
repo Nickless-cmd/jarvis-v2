@@ -1,4 +1,5 @@
 import { GenoptagelsesVarselHost } from '../components/feedback/GenoptagelsesVarselHost'
+import { wakeupSteer } from '../test-support/wakeupSteer'
 import { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react'
@@ -94,6 +95,13 @@ const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
 beforeEach(() => localStorage.clear())
 
 describe('ChatView integration', () => {
+  wakeupSteer(() => render(
+    <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
+      <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
+        <ChatView sessionId="s1" />
+      </PanelProvider></PermissionProvider></StreamProvider>
+    </SessionProvider></SettingsProvider>,
+  ))
   it('viser historiske arbejdsrunder og svar ved et tomt blokindeks', async () => {
     const sparseContent = new Array<ContentBlock>(2)
     sparseContent[1] = { type: 'tool_use', id: 't1', name: 'read_file', input: {} }

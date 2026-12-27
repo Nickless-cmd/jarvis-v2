@@ -1,6 +1,7 @@
 import { useDeskHistory } from './hooks/useDeskHistory'
 import { ArtifactNavigation } from './contexts/ArtifactNavigation'
 import { SourceLibraryProvider } from './contexts/SourceLibrary'
+import { SteerReceipts } from './contexts/SteerReceipts'
 import { erKodeSamtale } from './lib/sessionGroups'
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
@@ -431,6 +432,7 @@ function Shell({
             history.openCodeFile(file, surface === 'code' ? activeId : origin?.id ?? null)
           },
         }}>
+        <SteerReceipts>
         <ShellWithPanel>
           {/* Chat-fladen er IKKE gated (5/12-2026): enhedsgodkendelse og remote
               control gaelder code mode. Chat mode skal virke som den altid har
@@ -490,6 +492,7 @@ function Shell({
             onSaved={() => setSurface('routines')}
           />}
         </ShellWithPanel>
+        </SteerReceipts>
         </ArtifactNavigation.Provider>
         {privacyOpen && <PrivacyDialog config={cfg} onClose={() => setPrivacyOpen(false)} />}
         {bugOpen && <BugRapport config={cfg} onClose={() => setBugOpen(false)} />}

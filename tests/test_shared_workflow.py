@@ -42,6 +42,12 @@ def test_contract_carries_the_feedback_loop():
     assert "svar altid" in CONTRACT_TEXT
 
 
+def test_contract_carries_defer_until_idle():
+    """Genstart står i kontrakten: altid defer_until_idle, og den melder tilbage."""
+    assert "defer_until_idle=true" in CONTRACT_TEXT
+    assert "genstart" in CONTRACT_TEXT.lower()
+
+
 def test_both_prefix_builders_place_it_after_standing_orders():
     for fn in (build_visible_stable_prefix, _build_visible_chat_prompt_assembly_impl):
         src = inspect.getsource(fn)

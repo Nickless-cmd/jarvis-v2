@@ -54,6 +54,11 @@ uændret.
   ikke skal afbryde; lukning kræver bevis (`dismiss_side_task`).
 - **Vedvarende mekanismer:** `schedule_self_wakeup` (min–24 t),
   `schedule_recurring` (dage–måneder), `schedule_task` (denne samtale).
+- **Genstart:** book den altid med `restart_self(defer_until_idle=true)` —
+  aldrig uden. Den venter på et faktum (ingen levende runs) og genstarter så;
+  du skal ikke vente, tælle sekunder eller gætte. Den melder tilbage: «genstart
+  gennemført» ved næste opstart, eller en `genstart`-post i indbakken hvis den
+  blev udskudt eller fejlede.
 - **Læring:** beslutning (`decision_create`) når adfærden skal ændres; læring
   (`lessons`) når noget er lært; fakta (`remember_this`/MEMORY.md)."""
 

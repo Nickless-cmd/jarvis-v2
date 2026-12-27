@@ -72,3 +72,38 @@ def test_failed_prestart(sw_world, monkeypatch, fault):
         assert rec["m1_accepted"]["run_id"] == "new"
     finally:
         reset_context(ctx)
+
+
+def test_confirmed_interruption_fences_only_that_wake(sw_world):
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services import inbox_state
+
+    _, db, _, sid, *_ = sw_world
+    ctx = set_context(workspace_name="owner", user_id="owner", role="owner", session_id=sid)
+    try:
+        def book(prompt):
+            wid = wake.schedule_self_wakeup(delay_seconds=60, prompt=prompt)["wakeup"]["wakeup_id"]
+            _set_wakeup_times(db, "owner", wid, fire_at=datetime.now(UTC) - timedelta(seconds=10))
+            return _inbox_row(db, "owner", wid)
+        first, second = book("first wake"), book("second wake")
+        claim = adm.claim_item(first)["claim"]
+        run = "autonomous-interrupted"
+        assert adm.start_claim(claim)
+        assert adm.prepare_accept_claim(claim, run_id=run, session_id=sid)
+        assert life.deliver(claim, run_id=run, event="accepted")
+        assert adm.confirm_accept_claim(claim, run_id=run)
+        with db.connect() as conn:
+            conn.execute("INSERT INTO visible_runs(run_id,user_id,session_id,lane,provider,model,status,finished_at) "
+                         "VALUES (?,'other',?,'visible','test','test','interrupted','now')", (run, sid))
+        assert inbox_state.afregn_terminale_claims("owner")["afregnet"] == 0
+        assert adm.claim_item(second)["reason"] == "session_claimed"
+        assert _inbox_row(db, "owner", first["binding"]["source_id"])["admission_state"] == "accepted"
+        with db.connect() as conn:
+            conn.execute("UPDATE visible_runs SET user_id='owner' WHERE run_id=?", (run,))
+        assert inbox_state.afregn_terminale_claims("owner")["afregnet"] == 0
+        assert adm.claim_item(second)["status"] == "ok"
+        old = _inbox_row(db, "owner", first["binding"]["source_id"])
+        assert old["status"] == "aaben" and old["admission_state"] == "needs_reconcile"
+        assert adm.claim_item(old)["status"] == "denied"
+    finally:
+        reset_context(ctx)

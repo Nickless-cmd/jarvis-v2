@@ -540,16 +540,17 @@ _Binding/claim transitions on inbox_items, not a second queue or scheduler._
 | function | `register_occurrence` | `(*, owner, kind, source_id, occurrence, payload, authority=…, reason=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L36) |
 | function | `_same_claim` | `(row, claim)` | — | [src](../../../core/runtime/db_inbox_admission.py#L99) |
 | function | `_authority_connection` | `()` | Keep the writer reservation separate from nested source/identity reads. | [src](../../../core/runtime/db_inbox_admission.py#L104) |
-| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L116) |
-| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L161) |
-| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L166) |
-| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L173) |
-| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L185) |
-| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L191) |
-| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L213) |
-| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L238) |
-| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L255) |
-| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L299) |
+| function | `_confirmed_interrupted_wake` | `(conn, row)` | An interrupted self-wake stays fenced itself, not as a live session. | [src](../../../core/runtime/db_inbox_admission.py#L116) |
+| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L131) |
+| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L176) |
+| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L181) |
+| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L188) |
+| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L200) |
+| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L206) |
+| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L228) |
+| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L253) |
+| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L270) |
+| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L314) |
 
 ## `core/runtime/db_inbox_alias.py`
 _Alias-bevidste opslag (del 1, flag ``inbox_alias_laesning``) og kanonisk skrivning (del 2, flag ``inbox_kanonisk_skrivning``, kræver del 1) — begge standard SLUKKET._

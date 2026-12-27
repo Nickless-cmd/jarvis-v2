@@ -73,11 +73,13 @@ def test_vaekkeren_daekker_alle_ejere_med_aabne_bundne_poster(
             )
         conn.commit()
 
+    monkeypatch.setattr("core.services.runtime_guard.laes_anon_bytes", lambda: 0)
+    monkeypatch.setattr("core.services.in_flight_runs.levende_koersler", lambda: [])
     kaldt: list[str] = []
     monkeypatch.setattr(
         inbox_idle_waker,
         "vaek_paa_aabne_poster",
-        lambda *, bruger_id, _nexus_checked: (kaldt.append(bruger_id), {"status": "ok", "vaekket": 0})[1],
+        lambda *, bruger_id, _nexus_checked, _budget: (kaldt.append(bruger_id), {"status": "ok", "vaekket": 0})[1],
     )
     inbox_idle_waker.vaek_alle_ejere()
     assert set(kaldt) == {"u1", "u2"}, "vækkeren dækkede ikke alle ejere med åbne poster"
@@ -89,6 +91,18 @@ def test_vaekkeren_daekker_alle_ejere_med_aabne_bundne_poster(
     kaldt.clear()
     inbox_idle_waker.vaek_alle_ejere()
     assert sorted(kaldt) == ["u1", "u2"]
+    budgets = []
+    def record(*, _budget, **kwargs):
+        budgets.append(_budget)
+        return {"vaekket": _budget}
+    monkeypatch.setattr(inbox_idle_waker, "vaek_paa_aabne_poster", record)
+    assert inbox_idle_waker.vaek_alle_ejere()["vaekket"] == inbox_idle_waker.MAKS_PR_RUNDE
+    assert budgets == [inbox_idle_waker.MAKS_PR_RUNDE, 0]
+    monkeypatch.setattr("core.services.in_flight_runs.levende_koersler", lambda: [{"kind": "autonomous"}])
+    assert inbox_idle_waker.vaek_alle_ejere()["vaekket"] == inbox_idle_waker.MAKS_PR_RUNDE - 1
+    monkeypatch.setattr("core.services.runtime_guard.laes_anon_bytes", lambda: 5 * 1024**3)
+    assert inbox_idle_waker.vaek_alle_ejere()["vaekket"] == 0
+    assert budgets[-2:] == [0, 0]
 
 
 def test_nexus_poll_once_even_without_bound_items(isolated_runtime, monkeypatch):

@@ -341,7 +341,7 @@ _One automatic user-turn boundary: verified exact-home inbox admissions._
 | function | `_reconcile_sources` | `(bruger_id)` | — | [src](../../../core/services/inbox_idle_waker.py#L644) |
 | function | `_poll_nexus` | `(owner=…)` | Poll the shared Nexus intake once, even before any owner has a bound item. | [src](../../../core/services/inbox_idle_waker.py#L670) |
 | function | `vaek_alle_ejere` | `()` | Væk åbne, bundne poster for ALLE ejere — ikke kun standard-workspacet. | [src](../../../core/services/inbox_idle_waker.py#L692) |
-| function | `vaek_paa_aabne_poster` | `(*, bruger_id, _nexus_checked=…)` | Admit exact-home occurrences independently; unknown occupancy queues. | [src](../../../core/services/inbox_idle_waker.py#L725) |
+| function | `vaek_paa_aabne_poster` | `(*, bruger_id, _nexus_checked=…, _budget=…)` | Admit exact-home occurrences independently; unknown occupancy queues. | [src](../../../core/services/inbox_idle_waker.py#L734) |
 
 ## `core/services/inbox_importance.py`
 _Shared importance and delivery policy for Jarvis' inbox surfaces._

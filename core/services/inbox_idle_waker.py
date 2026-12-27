@@ -702,27 +702,37 @@ def vaek_alle_ejere() -> dict[str, Any]:
         with db_inbox.connect() as conn:
             db_inbox._ensure_skema(conn)
             rows = conn.execute(
-                "SELECT DISTINCT bruger_id FROM inbox_items WHERE binding_version>0 AND ("
+                "SELECT bruger_id FROM inbox_items WHERE binding_version>0 AND ("
                 "(status='aaben' AND admission_state IN "
                 "('bound','claimed','starting','accepting','accepted','needs_reconcile')) "
                 "OR (admitted_run_id!='' AND admission_state='terminal' "
-                "AND (source_accepted_ack=0 OR source_terminal_ack=0))) ORDER BY bruger_id"
+                "AND (source_accepted_ack=0 OR source_terminal_ack=0))) GROUP BY bruger_id "
+                "ORDER BY (SELECT MAX(h.sidste_vaekning_at) FROM inbox_items h "
+                "WHERE h.bruger_id=inbox_items.bruger_id), MIN(id)"
             ).fetchall()
     except Exception as exc:  # noqa: BLE001 — ejerlisten kan ikke læses → ingen vækning
         logger.warning("inbox_idle_waker: kunne ikke laese ejere: %s", exc)
         return {"status": "ok", "ejere": 0, "vaekket": 0}
     owners = [str(row[0]) for row in rows if str(row[0] or "").strip()]
+    # The per-poll budget applies across all owners. Under pressure keep
+    # reconciling receipts but let active turns drain before starting more.
+    from core.services import runtime_guard
+    from core.services import in_flight_runs
+    active = sum(r.get("kind") == "autonomous" for r in in_flight_runs.levende_koersler())
+    pressure = (runtime_guard.laes_anon_bytes() or 0) >= runtime_guard.MEM_ANON_TAERSKEL
     total = 0
     for owner in owners:
         try:
-            res = vaek_paa_aabne_poster(bruger_id=owner, _nexus_checked=True)
+            budget = 0 if pressure else max(0, MAKS_PR_RUNDE - active - total)
+            res = vaek_paa_aabne_poster(bruger_id=owner, _nexus_checked=True, _budget=budget)
             total += int(res.get("vaekket") or 0)
         except Exception as exc:  # noqa: BLE001 — én ejer må ikke stoppe de øvrige
             logger.warning("inbox_idle_waker: owner poll failed: %s", type(exc).__name__)
     return {"status": "ok", "ejere": len(owners), "vaekket": total}
 
 
-def vaek_paa_aabne_poster(*, bruger_id: str, _nexus_checked: bool = False) -> dict[str, Any]:
+def vaek_paa_aabne_poster(*, bruger_id: str, _nexus_checked: bool = False,
+                          _budget: int = MAKS_PR_RUNDE) -> dict[str, Any]:
     """Admit exact-home occurrences independently; unknown occupancy queues."""
     from core.runtime import db_inbox, db_inbox_admission as admissions, db_inbox_alias
     from core.services.inbox_binding import canonical_owner
@@ -748,7 +758,7 @@ def vaek_paa_aabne_poster(*, bruger_id: str, _nexus_checked: bool = False) -> di
     started = 0
     denials = []
     for post in posts:
-        if started >= MAKS_PR_RUNDE:
+        if started >= min(_budget, MAKS_PR_RUNDE):
             break
         try:
             session = _maal_session(post)

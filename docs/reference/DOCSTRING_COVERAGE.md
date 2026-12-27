@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13118/23569 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13119/23570 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 13118/23569 functions/methods documented (55%). The list 
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1129 | 1968 | 57% |
+| `core.runtime` | 1130 | 1969 | 57% |
 | `core.services` | 8960 | 16142 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -614,11 +614,11 @@ Generated from source. 13118/23569 functions/methods documented (55%). The list 
 - `core/runtime/db_heartbeat.py` :: `recent_heartbeat_runtime_ticks` (L790)
 - `core/runtime/db_heartbeat.py` :: `record_heartbeat_runtime_tick` (L639)
 - `core/runtime/db_heartbeat.py` :: `upsert_heartbeat_runtime_state` (L462)
-- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L166)
-- `core/runtime/db_inbox_admission.py` :: `claim_item` (L116)
+- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L181)
+- `core/runtime/db_inbox_admission.py` :: `claim_item` (L131)
 - `core/runtime/db_inbox_admission.py` :: `occurrence_key` (L30)
 - `core/runtime/db_inbox_admission.py` :: `register_occurrence` (L36)
-- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L255)
+- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L270)
 - `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L127)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
 - `core/runtime/db_lessons.py` :: `count_lessons` (L213)

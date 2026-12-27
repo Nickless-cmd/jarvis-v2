@@ -119,8 +119,8 @@ VARSEL_COOLDOWN = timedelta(minutes=15)
 #: 4,3 GiB: 0,29 GiB over den målte spids og 0,3 GiB under det hårde loft.
 MEM_ANON_TAERSKEL = int(4.3 * 1024**3)
 
-#: Hårdt loft: over dette genstarter vagten UANSET om en tur lever. Kernen SIGKILL'er ved ~5,05 GiB anon; 4,6 giver
-#: ~0,45 GiB, og væksten er målt til ~1 GiB/time, så en tur har ca. 18 min til at blive færdig mellem 4,3 og 4,6.
+#: High pressure is a warning, never proof that a healthy service is idle.
+#: The systemd memory limit and recovery of a dead service are unchanged.
 MEM_ANON_HAARDT_LOFT = int(4.6 * 1024**3)
 
 #: Genstarten må ikke selv blive en løkke: fejler den, prøver vi igen efter dette.
@@ -183,6 +183,16 @@ def _aktiv_tur() -> str:
     `is_visible_run_alive`, som kontrollerer at runnet faktisk lever og ikke bare står i tilstanden.
     """
     try:
+        # Multiple autonomous conversations can overlap. The most recent
+        # shared visible slot alone does not represent every live worker.
+        from core.services import in_flight_runs
+        live = in_flight_runs.levende_koersler()
+        if live:
+            return str(live[0].get("run_id") or "?")
+    except Exception:
+        logger.warning("runtime_guard: running journal unavailable", exc_info=True)
+        return "?"
+    try:
         from core.services.visible_runs import is_visible_run_alive
         from core.services.visible_runs_sections.run_control_state import _get_active_visible_run_state
     except Exception:
@@ -235,18 +245,11 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
             pass
 
     gb = anon / 1024**3
-    if anon < MEM_ANON_HAARDT_LOFT:
-        # MAALT 24/12-2026: vagten genstartede runtime hver 1,5-3 time ved 4 GiB uden at se om en tur lever; en tur i
-        # Bjoerns chat blev afbrudt og han saa det som «cutoffs». Mellem taerskel og haardt loft venter vi paa idle.
-        tur = _aktiv_tur()
-        if tur:
-            udfald["udskudt"] = True
-            udfald["tur"] = tur
-            _log(
-                f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.1f} GiB men tur {tur[:12]} lever "
-                f"— venter paa idle (haardt loft {MEM_ANON_HAARDT_LOFT / 1024**3:.1f} GiB)"
-            )
-            return udfald
+    tur = _aktiv_tur()
+    if tur:
+        udfald.update(udskudt=True, tur=tur, hoejt_tryk=anon >= MEM_ANON_HAARDT_LOFT)
+        _log(f"anon={gb:.2f} GiB — tur {tur[:12]} aktiv eller ukendt, venter paa idle")
+        return udfald
     _log(
         f"anon={gb:.2f} GiB > {MEM_ANON_TAERSKEL / 1024**3:.1f} GiB "
         f"(loft 7 GiB) -> forebyggende genstart"
@@ -263,7 +266,7 @@ def _haandter_memtryk(state: dict[str, Any]) -> dict[str, Any]:
         )
         return udfald
 
-    state["mem_genstart"] = nu.isoformat()
+    state["mem_genstart"] = _nu().isoformat()
     import time
 
     svarer = False
@@ -973,6 +976,18 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
             )
             _skriv_state(state)
         return resultat
+
+    # The next timer tick can follow a slow systemctl restart immediately.
+    # Give a *running* service time to warm up. A dead one still needs start.
+    if handling == "restart" and aktiv == "active" and state.get("mem_genstart"):
+        try:
+            age = (_nu() - datetime.fromisoformat(state["mem_genstart"])).total_seconds()
+        except (ValueError, TypeError):
+            age = None
+        if age is not None and 0 <= age < 120:
+            resultat.update(handling="vent", detalje="startup after memory restart")
+            _log(f"sund=False efter memgenstart ({age:.0f}s) -> vent paa opstart")
+            return resultat
 
     # handling er 'start' eller 'restart' — nu gælder rate-limit.
     nu = _nu()

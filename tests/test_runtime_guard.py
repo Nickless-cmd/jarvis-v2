@@ -805,18 +805,30 @@ def test_memtryk_venter_paa_idle_mellem_taerskel_og_haardt_loft(monkeypatch, var
     assert varsler == []
 
 
-def test_memtryk_genstarter_over_haardt_loft_selv_om_en_tur_lever(monkeypatch, varsler):
-    """Kernen draeber ved ~5,05 GiB; over det haarde loft (4,6) venter vi ikke laengere."""
+def test_preventive_restart_never_interrupts_active_work_at_high_pressure(monkeypatch, varsler):
     _sund_runtime(monkeypatch)
-    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.7 * 1024**3))
-    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "visible-abc123def456")
-    kaldt: list = []
-    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "ok"))[1])
-    monkeypatch.setattr("time.sleep", lambda _: None)
-
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda: int(4.95 * 1024**3))
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "autonomous-test")
+    _forbyd_rejs(monkeypatch)
     m = rg.tjek_og_rejs()["memtryk"]
+    assert m["hoejt_tryk"] and m["udskudt"] and not m["genstartet"]
 
-    assert kaldt == [("restart",)] and m["genstartet"] is True and "udskudt" not in m
+
+def test_autonomous_journal_blocks_restart_even_when_latest_slot_is_empty(monkeypatch):
+    from core.services import in_flight_runs
+    monkeypatch.setattr(in_flight_runs, "levende_koersler", lambda: [{"run_id": "autonomous-live"}])
+    assert _real_aktiv_tur() == "autonomous-live"
+
+
+def test_unhealthy_warming_service_does_not_restart_twice(monkeypatch, varsler):
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: False)
+    monkeypatch.setattr(rg, "_laes_state", lambda: {"mem_genstart": rg._nu().isoformat()})
+    _forbyd_rejs(monkeypatch)
+    assert rg.tjek_og_rejs()["handling"] == "vent"
+    monkeypatch.setattr(rg, "_laes_state", lambda: {
+        "mem_genstart": (rg._nu() - rg.timedelta(seconds=121)).isoformat()})
+    assert rg.tjek_og_rejs(tør_handle=False)["handling"] == "restart"
 
 
 def test_taersklen_er_4_3_gib_og_under_haardt_loft():

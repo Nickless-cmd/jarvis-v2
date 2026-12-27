@@ -562,12 +562,12 @@ _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L39) |
-| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L43) |
-| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L56) |
-| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L73) |
-| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L94) |
-| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L189) |
+| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L38) |
+| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L42) |
+| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L55) |
+| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L72) |
+| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L93) |
+| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L197) |
 
 ## `core/services/ptc_runtime.py`
 _PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._

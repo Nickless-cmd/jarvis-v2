@@ -8,8 +8,7 @@ skjules. Projektionen er ren, deterministisk afskæring; ingen inferens.
 Det fulde resultat kan hentes igen, når serveren giver en referencekontrakt og
 en ``AccessContext`` med (modellen kan aldrig selv udfylde dem).
 
-Der er endnu ingen værktøjsbindinger i programmet (SDK og gateway bygges
-separat), og overfladen er ikke registreret som værktøj.
+Kun bindinger fra den aktuelle dispatch-kontekst kan kaldes i programmet.
 """
 from __future__ import annotations
 
@@ -139,6 +138,15 @@ def run_code(
         stderr = result["stderr"]
         view["error"] = stderr[-MAX_ERROR_CHARS:]
         view["truncated"] = view["truncated"] or len(stderr) > MAX_ERROR_CHARS
+        if bindings and "TypeError: tools." in stderr and "is not a function" in stderr:
+            view["hint"] = (
+                "Unknown PTC binding. Do not retry that name. Check partial results first. "
+                "Use an exposed native tool directly or discover it via load_more_tools. "
+                "Available PTC names: " + ", ".join(sorted(bindings))[:900]
+            )
+    if execution.bridge is not None:
+        view["subcalls"] = execution.bridge.call_count
+        view["peak_concurrency"] = execution.bridge.peak_concurrency
 
     hidden = view["truncated"] or bool(result["stdout"])
     if hidden:
@@ -162,10 +170,10 @@ RUN_CODE_DEFINITION: dict[str, Any] = {
         "name": "run_code",
         "description": (
             "Kør ét lille TypeScript-program i en indhegnet sandkasse og få KUN "
-            "de værdier du eksplicit sender til inspect(). Brug den når en opgave "
-            "kræver flere værktøjskald hvis mellemresultater ikke skal fylde "
-            "konteksten: filtrér, aggreger og kombiner i programmet, og inspicér "
-            "kun svaret. Værktøjer kaldes som tools.<navn>(argumenter). "
+            "de værdier du sender til inspect(). Brug direkte kald til ét opslag. "
+            "Saml flere læsninger med Promise.allSettled, eller filtrér store resultater "
+            "i programmet. Brug kun navne fra PTC-toolboxen som tools.<navn>(argumenter). "
+            "Et værktøj i den almindelige liste er ikke automatisk en PTC-binding. "
             "console.log når IKKE tilbage til dig — kun dets størrelse."
         ),
         "parameters": {

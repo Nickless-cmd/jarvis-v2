@@ -7,6 +7,31 @@ import pytest
 
 from core.services import ptc_runtime
 from core.services.ptc_run_code import MAX_INSPECT_CHARS, run_code
+
+
+def test_missing_binding_guidance_and_real_batch_counts(monkeypatch):
+    from core.services import ptc_dispatch, ptc_bridge
+
+    calls = []
+
+    def dispatch(call):
+        calls.append(call.tool)
+        return ptc_bridge.DispatchResult(True, "ok")
+
+    monkeypatch.setattr(ptc_dispatch, "bindings_for", lambda ctx: ("read_file",))
+    monkeypatch.setattr(ptc_dispatch, "build_dispatch", lambda *a, **kw: dispatch)
+    for unknown in ("gmail_search", "get_news", "geocode"):
+        result = run_code({"code": f"await tools.{unknown}({{}})", "description": "test"},
+                          dispatch_ctx=object())
+        assert result["status"] == "error" and result["subcalls"] == 0
+        assert "read_file" in result["hint"] and unknown not in result["hint"]
+        assert "directly" in result["hint"]
+    assert not calls
+    result = run_code({"code": "inspect(await Promise.all([tools.read_file({}),tools.read_file({})]))",
+                       "description": "test"}, dispatch_ctx=object())
+    assert result["status"] == "ok" and result["subcalls"] == 2
+    assert 1 <= result["peak_concurrency"] <= 2
+    assert result["inspected"] == [["ok", "ok"]]
 from core.services.ptc_runtime import Limits
 from core.services.reference_contract import (
     AccessContext,

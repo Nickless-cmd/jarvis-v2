@@ -1,0 +1,12 @@
+.session-titel[data-overflow] > span {
+  display: inline-block;
+  width: max-content;
+}
+.session-titel[data-overflow="false"] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.session-titel[data-overflow="true"] {
+  -webkit-mask-image: linear-gradient(to right, #000 max(0px, 100% - 32px), transparent);
+  mask-image: linear-gradient(to right, #000 max(0px, 100% - 32px), transparent);
+}

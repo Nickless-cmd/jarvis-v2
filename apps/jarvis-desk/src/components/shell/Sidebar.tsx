@@ -1,3 +1,4 @@
+import { SessionTitle } from './SessionTitle'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
   Plus, MoreVertical, Pencil, Download, Trash2, Search, Images, Code, FileCode2,
@@ -958,7 +959,7 @@ function SessionItem({
           {erKode
             ? <Code size={12} className="session-mode-icon" />
             : <MessageSquare size={12} className="session-mode-icon" />}
-          <span className="session-titel">{title}</span>
+          <SessionTitle title={title} />
           {/* Aktiviteten har sin EGEN plads til hoejre, hvor der er raad til at
               maerket kan laeses. Ved 12px — prikkernes gamle plads — er de tre
               bjaelker 2,3px med 0,84px luft og smelter sammen til én klat. */}

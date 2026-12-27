@@ -1,3 +1,4 @@
+import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
@@ -130,7 +131,7 @@ export function CodeView({
 }: { sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
   const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
-  const { settings } = useSettings()
+  const { settings, auth } = useSettings()
   const sessions = useSessions()
   const panel = usePanel()
   const isOwner = role === 'owner'
@@ -1246,8 +1247,10 @@ export function CodeView({
   const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'code')
   const envNode = config && miljoeVises ? (
     <EnvironmentPanel
+      key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
       config={config}
       kind={kind}
       root={effRoot}
@@ -1532,6 +1535,7 @@ export function CodeView({
         <WidgetPrompt.Provider value={widgetPrompt}>
         <FladeStemmerContext.Provider value={fladeStemmerKanal}>
         <MessageRail
+          key={sessionId} onTogglePin={sessionId ? fastgjorte.skift : undefined}
           containerRef={transcriptRef}
           anchors={railAnchors}
           sikrRendering={vindue.sikrId}

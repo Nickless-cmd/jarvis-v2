@@ -7,7 +7,7 @@ import { EnvironmentPanel } from './EnvironmentPanel'
  * Miljø er en OVERSIGTSKOLONNE (1:1 efter referencebillede 01, 02, 03, 09–12).
  *
  * Fem faste sektioner: Environment, Context (udfoldelig), Subagenter (udfoldelig),
- * Outputs (udfoldelig) og Background tasks (kompakt status).
+ * Kilder (udfoldelig) og Background tasks (kompakt status).
  * Panelet ejer IKKE de øvrige paneler (Terminal, Ændringer, Browser, Filer, Baggrund).
  */
 
@@ -193,12 +193,12 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
   it('viser pil i BEGGE tilstande paa alle foldbare sektioner', async () => {
     vis()
     // Context-formen (Bjørn 5/12-2026): pilen skal vaere synlig ogsaa naar
-    // sektionen ER aabnet. Foer viste Tasks, Outputs og Subagenter kun en pil
+    // sektionen ER aabnet. Foer viste Tasks, Kilder og Subagenter kun en pil
     // naar de var lukkede — de KUNNE foldes, men de saa ikke ud som om de
     // kunne. Background tasks havde slet ingen sektionstoggle.
     // Forankret i starten: /Tasks/i ville ogsaa ramme «Background tasks», og
     // findByRole fejler paa flertydighed — ikke paa en manglende knap.
-    for (const navn of [/^Context/, /^Subagenter/, /^Tasks/, /^Outputs/, /^Background tasks/]) {
+    for (const navn of [/^Context/, /^Subagenter/, /^Tasks/, /^Kilder/, /^Background tasks/]) {
       const knap = await screen.findByRole('button', { name: navn })
       expect(knap).toHaveAttribute('aria-expanded')
       expect(knap.querySelector('.miljoe-pil')).not.toBeNull()
@@ -213,7 +213,7 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(tasks.querySelector('.miljoe-pil')).not.toBeNull()
   })
 
-  it('viser læsbare filnavne i Outputs uden at lange interne stier dominerer', async () => {
+  it('viser læsbare filnavne i Kilder uden at lange interne stier dominerer', async () => {
     vis()
     expect(await screen.findByText('CHAT_MODE_AUDIT.md')).toBeInTheDocument()
     // Kun basename vises; fuld sti ligger i title-attributten.

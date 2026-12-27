@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEnvironmentFolds } from './useEnvironmentFolds'
+import { EnvironmentSources } from './EnvironmentSources'
+import { EnvironmentTasks } from './EnvironmentTasks'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight, ChevronDown, Laptop, Folder, GitBranch, Monitor,
   Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square,
@@ -37,7 +40,6 @@ type SchedulingState = {
 }
 
 const SYNLIGE_OUTPUTS = 5
-const SYNLIGE_KILDER = 4
 
 const I_GANG: string[] = [
   'queued', 'active', 'settling', 'retry_pending',
@@ -266,7 +268,7 @@ function TaskHandlingsMenu({ t, handlinger, onTildel }: {
 }
 
 export function EnvironmentPanel({
-  config, kind, root, refreshKey = 0,
+  config, kind, root, refreshKey = 0, preferenceScope, presentation,
   working,
   sessionId,
   onVaelgWorkspace, onVaelgMappe,
@@ -277,6 +279,8 @@ export function EnvironmentPanel({
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
+  preferenceScope?: string
+  presentation?: 'code' | 'chat'
   kind: 'container' | 'workstation'
   root: string
   refreshKey?: number
@@ -353,34 +357,33 @@ export function EnvironmentPanel({
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
   const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
 
-  const { opgaver: sideTasks } = useSideTasks(config)
+  const { opgaver: sideTasks, fejl: taskError } = useSideTasks(config)
   const aabneSideTasks = useMemo(
     () => (sideTasks ?? []).filter((t) => t.status !== 'completed' && t.status !== 'dismissed'),
     [sideTasks],
   )
 
-  // Sektionernes foldetilstand (matcher billede-01 som standard:
-  // Context sammenfoldet, Connectors sammenfoldet, Outputs udfoldet).
-  const [contextOpen, setContextOpen] = useState(false)
+  const { read, toggle } = useEnvironmentFolds(preferenceScope)
+  const contextOpen = read('context')
   /** Subagenter er sammenfoldet som standard — de fylder kun naar nogen
    *  faktisk arbejder, og den foldede linje viser antallet. */
-  const [subAgenterOpen, setSubAgenterOpen] = useState(false)
+  const subAgenterOpen = read('agents')
   /** Tasks er UDFOLDET som standard: en foldet sektion skjuler netop det
    *  vi flyttede dem ud af chatten for at gøre synligt (4/12-2026). */
-  const [tasksOpen, setTasksOpen] = useState(true)
+  const tasksOpen = read('tasks')
   /** Hvilken baggrundsrække der har et stop i gang — knappen lukkes mens
    *  kaldet kører, så et dobbeltklik ikke sender to stop. */
   const [busyId, setBusyId] = useState('')
-  const [outputsOpen, setOutputsOpen] = useState(true)
+  const outputsOpen = read('outputs')
   /** Background tasks foldet sammen som standard? Samme form som de fire
    * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
    * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
-  const [bgOpen, setBgOpen] = useState(true)
+  const bgOpen = read('jobs')
   /** Rutiner har sin EGEN fold-sektion (Bjørn 6/12-2026): «rutiner bør have sin
    *  egen fold sektion». De lå før blandet ind i Background tasks sammen med
    *  wakeups og jobs, så en rutine og et job stod som samme slags række. */
-  const [rutinerOpen, setRutinerOpen] = useState(false)
-  const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
+  const rutinerOpen = read('routines')
+  const ctxSubOpen = { files: read('files'), sources: read('sources') }
   /** Klientens eget maskinnavn. PWA kan ikke læse værtsnavnet og viser derfor
    *  «Denne enhed» (Bjørn 5/12-2026). */
   const [vaert, setVaert] = useState(PWA_ETIKET)
@@ -489,16 +492,7 @@ export function EnvironmentPanel({
   }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
   // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
-  const kilder = useMemo(() => {
-    const set = new Set<string>()
-    const ud: SourceEvidence[] = []
-    for (const kilde of evidence?.sources ?? []) {
-      if (set.has(kilde.domaene)) continue
-      set.add(kilde.domaene)
-      ud.push(kilde)
-    }
-    return ud.slice(-SYNLIGE_KILDER)
-  }, [evidence])
+  const kilder = evidence?.sources ?? []
 
   // Beregn kontekst-tal fra faktiske data.
   const denom = komprimerVed > 0 ? komprimerVed : (modelWindow > 0 ? modelWindow : 0)
@@ -585,6 +579,465 @@ export function EnvironmentPanel({
   // ikke svarer. Kender vi mappen kun som «repo», bruges git-repoets navn.
   const topDir = root && root !== 'repo' ? (mappeNavn(root) || repoDisplay) : repoDisplay
   const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
+
+  const sections = {
+    context: (
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={contextOpen}
+          onClick={() => toggle('context')}
+        >
+          <span className="miljoe-navn">Context</span>
+          {contextOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!contextOpen && (
+            <span className="miljoe-ctx-compact">
+              <span className="miljoe-vaerdi">{pct === null ? '—' : `${pct}%`}</span>
+              <span className="miljoe-ctx-pill" role="presentation">
+                <span
+                  className={`miljoe-ctx-pill-fill${pctClass}`}
+                  style={{ width: `${pct ?? 0}%` }}
+                />
+              </span>
+            </span>
+          )}
+        </button>
+
+        {contextOpen && (
+          <div className="miljoe-ctx-body">
+            <div className="miljoe-ctx-summary">
+              <span className="miljoe-ctx-used">{pct === null ? '—' : `${pct}% used`}</span>
+              <span className="miljoe-ctx-ratio">
+                {denom > 0 ? `${fmtTokens(totalUsed)} / ${fmtTokens(denom)}` : fmtTokens(totalUsed)}
+              </span>
+            </div>
+
+            <div className="miljoe-ctx-segbar" role="presentation">
+              {msgPct > 0 && (
+                <span className="miljoe-seg is-msg" style={{ width: `${msgPct}%` }} />
+              )}
+              {overheadPct > 0 && (
+                <span className="miljoe-seg is-sys" style={{ width: `${overheadPct}%` }} />
+              )}
+            </div>
+
+            <div className="miljoe-ctx-autoline">
+              <span className="miljoe-ctx-autolabel">Auto-compact at</span>
+              <span className="miljoe-ctx-autoval">{komprimerVed > 0 ? `Auto (${fmtTokens(komprimerVed)})` : 'Auto'}</span>
+            </div>
+            <p className="miljoe-ctx-desc">
+              Lower uses less of your limit. Jarvis summarizes older messages at the threshold.
+            </p>
+
+            <ul className="miljoe-ctx-list">
+              <li className="miljoe-ctx-row">
+                <span className="miljoe-swatch is-msg" aria-hidden="true" />
+                <span className="miljoe-ctx-cat">Messages</span>
+                <span className="miljoe-ctx-tok">{fmtTokens(kontekstTokens)}</span>
+                <span className="miljoe-ctx-pct">{fmtPct(kontekstTokens, denom)}</span>
+              </li>
+              {overheadTokens > 0 && (
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-sys" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">System &amp; tools</span>
+                  <span className="miljoe-ctx-tok">{fmtTokens(overheadTokens)}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(overheadTokens, denom)}</span>
+                </li>
+              )}
+              {kontekstDetalje?.har_data && kontekstDetalje.tegn > 0 && (
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-mcp" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">Last turn prompt</span>
+                  <span className="miljoe-ctx-tok">~{fmtTokens(Math.round(kontekstDetalje.tegn / 4))}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(Math.round(kontekstDetalje.tegn / 4), denom)}</span>
+                </li>
+              )}
+            </ul>
+
+            {denom > 0 && (
+              <ul className="miljoe-ctx-list miljoe-ctx-list-gap">
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-free" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">Free space</span>
+                  <span className="miljoe-ctx-tok">{fmtTokens(freeTokens)}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(freeTokens, denom)}</span>
+                </li>
+              </ul>
+            )}
+
+            {kontekstDetalje?.har_data && (
+              <div className="miljoe-ctx-subs">
+                {kontekstDetalje.filer.length > 0 && (
+                  <div className="miljoe-ctx-sub">
+                    <button
+                      type="button"
+                      className="miljoe-ctx-subbtn"
+                      aria-expanded={Boolean(ctxSubOpen.files)}
+                      onClick={() => toggle('files')}
+                    >
+                      {ctxSubOpen.files ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      <span>Files</span>
+                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.filer.length}</span>
+                    </button>
+                    {ctxSubOpen.files && (
+                      <div className="miljoe-ctx-chips">
+                        {kontekstDetalje.filer.slice(0, 12).map((f) => (
+                          <span key={f} className="miljoe-ctx-chip" title={f}>{readableFileName(f)}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {kontekstDetalje.kilder.length > 0 && (
+                  <div className="miljoe-ctx-sub">
+                    <button
+                      type="button"
+                      className="miljoe-ctx-subbtn"
+                      aria-expanded={Boolean(ctxSubOpen.sources)}
+                      onClick={() => toggle('sources')}
+                    >
+                      {ctxSubOpen.sources ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      <span>Context sources</span>
+                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.kilder.length}</span>
+                    </button>
+                    {ctxSubOpen.sources && (
+                      <div className="miljoe-ctx-chips">
+                        {kontekstDetalje.kilder.slice(0, 14).map((k) => (
+                          <span key={k} className="miljoe-ctx-chip" title={k}>{k}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="miljoe-ctx-footer">
+              <span className="miljoe-ctx-until">
+                {komprimerVed > 0 ? `${fmtTokens(untilCompact)} until auto-compact` : 'Auto-compact ready'}
+              </span>
+              {onManualCompact && (
+                <button
+                  type="button"
+                  className="miljoe-compact-btn"
+                  disabled={compacting || !sessionId}
+                  onClick={onManualCompact}
+                >
+                  {compacting ? 'Compacting…' : 'Compact session'}
+                </button>
+              )}
+            </div>
+
+            {lastCompactAt && (
+              <div className="miljoe-ctx-compacted">Compacted {relativeTimeAgo(lastCompactAt)}</div>
+            )}
+          </div>
+        )}
+      </section>
+    ),
+    agents: (subAgenter.length > 0) && (
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={subAgenterOpen}
+          onClick={() => toggle('agents')}
+        >
+          <span className="miljoe-navn">Subagenter</span>
+          {subAgenterOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!subAgenterOpen && (
+            <span className="miljoe-vaerdi">
+              {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
+            </span>
+          )}
+        </button>
+
+        {subAgenterOpen && (
+          <div className="miljoe-task-body">
+            {subAgenter.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {subAgenter.map((a) => {
+                  // Klik aabner agentens eget panel i hoejre side. Uden klik var
+                  // `onOpenAgent` en DOED prop: CodeView OG ChatView sendte den
+                  // ind, men ingen raekke kaldte den — en koerende agent kunne
+                  // ses i listen, men aldrig foelges. (5/12-2026)
+                  const reference: AgentReference = {
+                    agentId: a.agent_id,
+                    role: a.role,
+                    goal: a.goal,
+                    status: a.lifecycle_status,
+                    dispatchToolUseId: a.run_id,
+                  }
+                  return (
+                    <li key={a.agent_id} className="miljoe-task-row">
+                      <AgentStatusIkon status={a.bucket} />
+                      {onOpenAgent ? (
+                        <button
+                          type="button"
+                          className="miljoe-task-title miljoe-agent-aabn"
+                          title={a.goal || a.role}
+                          onClick={() => onOpenAgent(reference)}
+                        >
+                          {a.goal || a.role || a.agent_id}
+                        </button>
+                      ) : (
+                        <span className="miljoe-task-title" title={a.goal || a.role}>
+                          {a.goal || a.role || a.agent_id}
+                        </span>
+                      )}
+                      <span className="miljoe-task-alder">{a.role}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+    ),
+    tasks: (sideTasks === null || Boolean(taskError) || aabneSideTasks.length > 0) && (
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={tasksOpen}
+          onClick={() => toggle('tasks')}
+        >
+          <span className="miljoe-navn">Tasks</span>
+          {tasksOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {aabneSideTasks.length > 0 && (
+            <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
+          )}
+        </button>
+
+        {tasksOpen && (
+          <div className="miljoe-task-body">
+            {sideTasks === null && !taskError ? <span role="status">Henter opgaver…</span> : <EnvironmentTasks tasks={aabneSideTasks} onOpenAll={onOpenSideopgaver}
+              stale={Boolean(taskError)} renderRow={(t) => (
+                  <li key={t.side_task_id} className="miljoe-task-row">
+                    <TaskStatusIkon status={t.status} />
+                    {/* Rækken var død: et tryk på titlen gjorde intet, og den
+                        eneste vej til opgaven var at gætte at den lå bag «⋯».
+                        Bjørn 6/12-2026: «Jeg kan stadig ikk trykke på en side
+                        opgave i tasks sektionen? Intet kommer frem?» */}
+                    <button
+                      type="button"
+                      className="miljoe-task-title miljoe-task-aabn"
+                      title={t.tldr || t.title}
+                      onClick={() => setDetaljeOpgave(t)}
+                    >
+                      {t.title}
+                    </button>
+                    <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
+                    {sideHandlinger && (
+            <TaskHandlingsMenu
+              t={t}
+              handlinger={sideHandlinger}
+              onTildel={config ? setTildelOpgave : undefined}
+            />
+          )}
+                  </li>
+              )} />}
+          </div>
+        )}
+      </section>
+    ),
+    sources: (filer.length + kilder.length > 0) && (
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={outputsOpen}
+          onClick={() => toggle('outputs')}
+        >
+          <span className="miljoe-navn">Kilder</span>
+          {outputsOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!outputsOpen && filer.length + kilder.length > 0 && (
+            <span className="miljoe-vaerdi">{filer.length + kilder.length}</span>
+          )}
+        </button>
+
+        {outputsOpen && (
+          visteFiler.length > 0 ? (
+            <ul className="miljoe-filer">
+              {visteFiler.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={f.path}
+                    onClick={() => visAendring(f.path)}
+                  >
+                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            null
+          )
+        )}
+
+        {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource} />}
+      </section>
+    ),
+    routines: (rutiner.length > 0) && (
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={rutinerOpen}
+          onClick={() => toggle('routines')}
+        >
+          <span className="miljoe-navn">Rutiner</span>
+          {rutinerOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!rutinerOpen && (
+            <span className="miljoe-vaerdi">{rutiner.length === 0 ? '—' : rutiner.length}</span>
+          )}
+        </button>
+
+        {rutinerOpen && (
+          <div className="miljoe-task-body">
+            {rutiner.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen aktive rutiner</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {rutiner.map((r) => (
+                  <li key={r.routine_id} className="miljoe-task-row">
+                    <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-task-title" title={r.instruction || rutineTitel(r)}>
+                      {rutineTitel(r)}
+                    </span>
+                    <span className="miljoe-task-alder">
+                      {typeof r.trigger_config?.['next_run_at'] === 'string'
+                        ? nextInText(r.trigger_config['next_run_at'])
+                        : ''}
+                    </span>
+                    {config && (
+                      <button
+                        type="button"
+                        className="miljoe-bg-stop"
+                        aria-label={`Pause ${rutineTitel(r)}`}
+                        title="Sæt på pause"
+                        onClick={() => {
+                          void routineAction(config, r.routine_id, 'pause').finally(() => hentBaggrund())
+                        }}
+                      >
+                        <CirclePause size={11} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+    ),
+    jobs: (activeBgItems.length > 0 || totalFailed > 0 || Boolean(onOpenBackground)) && (
+      <section className="miljoe-sec">
+        <div className="miljoe-sec-head">
+          <button
+            type="button"
+            className="miljoe-sec-toggle"
+            aria-expanded={bgOpen}
+            onClick={() => toggle('jobs')}
+          >
+            <span className="miljoe-navn">Background tasks</span>
+            {bgOpen
+              ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+              : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+            {!bgOpen && activeBgItems.length > 0 && (
+              <span className="miljoe-vaerdi">{activeBgItems.length}</span>
+            )}
+          </button>
+          {onOpenBackground && (
+            <button type="button" className="miljoe-bg-headbtn" onClick={onOpenBackground}>
+              Aabn
+            </button>
+          )}
+        </div>
+
+        {bgOpen && (
+        <div className="miljoe-bg-rows">
+          {activeBgItems.map((item) => {
+            const aaben = Boolean(udfoldet[item.id])
+            return (
+              <div key={item.id} className="miljoe-bg-blok">
+                <div className="miljoe-bg-row">
+                  <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
+                  <span className="miljoe-bg-title" title={item.title}>{item.title}</span>
+                  {item.status && <span className="miljoe-bg-status">{item.status}</span>}
+                  {item.meta && <span className="miljoe-bg-meta">{item.meta}</span>}
+                  {item.detail && (
+                    <button
+                      type="button"
+                      className="miljoe-bg-expand"
+                      aria-expanded={aaben}
+                      aria-label={`${aaben ? 'Skjul' : 'Vis'} instruktion for ${item.title}`}
+                      title={aaben ? 'Skjul instruktion' : 'Vis instruktion'}
+                      onClick={() => setUdfoldet((v) => ({ ...v, [item.id]: !v[item.id] }))}
+                    >
+                      {aaben ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    </button>
+                  )}
+                  {item.onStop && (
+                    <button
+                      type="button"
+                      className="miljoe-bg-stop"
+                      aria-label={`Stop ${item.title}`}
+                      title="Stop"
+                      disabled={busyId === item.id}
+                      onClick={() => {
+                        setBusyId(item.id)
+                        void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
+                      }}
+                    >
+                      <Square size={8} fill="currentColor" strokeWidth={0} />
+                    </button>
+                  )}
+                </div>
+                {aaben && item.detail && (
+                  <p className="miljoe-bg-detail">{item.detail}</p>
+                )}
+              </div>
+            )
+          })}
+
+          <button
+            type="button"
+            className="miljoe-bg-summary"
+            onClick={() => onOpenBackground?.()}
+            disabled={!onOpenBackground}
+          >
+            <Layers size={14} className="miljoe-row-icon" aria-hidden="true" />
+            <span className="miljoe-bg-finished">{totalFinished} finished</span>
+            {totalFailed > 0 && (
+              <span className="miljoe-fejl">{totalFailed} failed</span>
+            )}
+          </button>
+        </div>
+        )}
+      </section>
+    ),
+  }
+  const order: (keyof typeof sections)[] = presentation === 'chat'
+    ? ['sources', 'tasks', 'agents', 'context', 'routines', 'jobs']
+    : ['sources', 'context', 'agents', 'tasks', 'routines', 'jobs']
 
   return (
     <aside className="miljoe" aria-label="Miljø">
@@ -757,503 +1210,10 @@ export function EnvironmentPanel({
         </div>
       </section>
 
-      <div className="miljoe-skel" />
-
-      {/* ── 2. Context ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={contextOpen}
-          onClick={() => setContextOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Context</span>
-          {contextOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!contextOpen && (
-            <span className="miljoe-ctx-compact">
-              <span className="miljoe-vaerdi">{pct === null ? '—' : `${pct}%`}</span>
-              <span className="miljoe-ctx-pill" role="presentation">
-                <span
-                  className={`miljoe-ctx-pill-fill${pctClass}`}
-                  style={{ width: `${pct ?? 0}%` }}
-                />
-              </span>
-            </span>
-          )}
-        </button>
-
-        {contextOpen && (
-          <div className="miljoe-ctx-body">
-            <div className="miljoe-ctx-summary">
-              <span className="miljoe-ctx-used">{pct === null ? '—' : `${pct}% used`}</span>
-              <span className="miljoe-ctx-ratio">
-                {denom > 0 ? `${fmtTokens(totalUsed)} / ${fmtTokens(denom)}` : fmtTokens(totalUsed)}
-              </span>
-            </div>
-
-            <div className="miljoe-ctx-segbar" role="presentation">
-              {msgPct > 0 && (
-                <span className="miljoe-seg is-msg" style={{ width: `${msgPct}%` }} />
-              )}
-              {overheadPct > 0 && (
-                <span className="miljoe-seg is-sys" style={{ width: `${overheadPct}%` }} />
-              )}
-            </div>
-
-            <div className="miljoe-ctx-autoline">
-              <span className="miljoe-ctx-autolabel">Auto-compact at</span>
-              <span className="miljoe-ctx-autoval">{komprimerVed > 0 ? `Auto (${fmtTokens(komprimerVed)})` : 'Auto'}</span>
-            </div>
-            <p className="miljoe-ctx-desc">
-              Lower uses less of your limit. Jarvis summarizes older messages at the threshold.
-            </p>
-
-            <ul className="miljoe-ctx-list">
-              <li className="miljoe-ctx-row">
-                <span className="miljoe-swatch is-msg" aria-hidden="true" />
-                <span className="miljoe-ctx-cat">Messages</span>
-                <span className="miljoe-ctx-tok">{fmtTokens(kontekstTokens)}</span>
-                <span className="miljoe-ctx-pct">{fmtPct(kontekstTokens, denom)}</span>
-              </li>
-              {overheadTokens > 0 && (
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-sys" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">System &amp; tools</span>
-                  <span className="miljoe-ctx-tok">{fmtTokens(overheadTokens)}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(overheadTokens, denom)}</span>
-                </li>
-              )}
-              {kontekstDetalje?.har_data && kontekstDetalje.tegn > 0 && (
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-mcp" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">Last turn prompt</span>
-                  <span className="miljoe-ctx-tok">~{fmtTokens(Math.round(kontekstDetalje.tegn / 4))}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(Math.round(kontekstDetalje.tegn / 4), denom)}</span>
-                </li>
-              )}
-            </ul>
-
-            {denom > 0 && (
-              <ul className="miljoe-ctx-list miljoe-ctx-list-gap">
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-free" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">Free space</span>
-                  <span className="miljoe-ctx-tok">{fmtTokens(freeTokens)}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(freeTokens, denom)}</span>
-                </li>
-              </ul>
-            )}
-
-            {kontekstDetalje?.har_data && (
-              <div className="miljoe-ctx-subs">
-                {kontekstDetalje.filer.length > 0 && (
-                  <div className="miljoe-ctx-sub">
-                    <button
-                      type="button"
-                      className="miljoe-ctx-subbtn"
-                      aria-expanded={Boolean(ctxSubOpen.files)}
-                      onClick={() => setCtxSubOpen((s) => ({ ...s, files: !s.files }))}
-                    >
-                      {ctxSubOpen.files ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      <span>Files</span>
-                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.filer.length}</span>
-                    </button>
-                    {ctxSubOpen.files && (
-                      <div className="miljoe-ctx-chips">
-                        {kontekstDetalje.filer.slice(0, 12).map((f) => (
-                          <span key={f} className="miljoe-ctx-chip" title={f}>{readableFileName(f)}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {kontekstDetalje.kilder.length > 0 && (
-                  <div className="miljoe-ctx-sub">
-                    <button
-                      type="button"
-                      className="miljoe-ctx-subbtn"
-                      aria-expanded={Boolean(ctxSubOpen.sources)}
-                      onClick={() => setCtxSubOpen((s) => ({ ...s, sources: !s.sources }))}
-                    >
-                      {ctxSubOpen.sources ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      <span>Context sources</span>
-                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.kilder.length}</span>
-                    </button>
-                    {ctxSubOpen.sources && (
-                      <div className="miljoe-ctx-chips">
-                        {kontekstDetalje.kilder.slice(0, 14).map((k) => (
-                          <span key={k} className="miljoe-ctx-chip" title={k}>{k}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="miljoe-ctx-footer">
-              <span className="miljoe-ctx-until">
-                {komprimerVed > 0 ? `${fmtTokens(untilCompact)} until auto-compact` : 'Auto-compact ready'}
-              </span>
-              {onManualCompact && (
-                <button
-                  type="button"
-                  className="miljoe-compact-btn"
-                  disabled={compacting || !sessionId}
-                  onClick={onManualCompact}
-                >
-                  {compacting ? 'Compacting…' : 'Compact session'}
-                </button>
-              )}
-            </div>
-
-            {lastCompactAt && (
-              <div className="miljoe-ctx-compacted">Compacted {relativeTimeAgo(lastCompactAt)}</div>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 3. Subagenter — kørende agenter med samme række-form som Tasks ──
-          Bjoern 4/12-2026: «connector i environment panelet skal beholde form og
-          funktion men laves om til subagenter og når den folde ud viser den så
-          kørende agenter osse med state ikon lige som tasks sectionen under».
-          Formen er derfor Tasks-rækkens egne klasser: samme status-ikon, samme
-          titel-felt, samme højre-meta. Kun indholdet er et andet. */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={subAgenterOpen}
-          onClick={() => setSubAgenterOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Subagenter</span>
-          {subAgenterOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!subAgenterOpen && (
-            <span className="miljoe-vaerdi">
-              {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
-            </span>
-          )}
-        </button>
-
-        {subAgenterOpen && (
-          <div className="miljoe-task-body">
-            {subAgenter.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {subAgenter.map((a) => {
-                  // Klik aabner agentens eget panel i hoejre side. Uden klik var
-                  // `onOpenAgent` en DOED prop: CodeView OG ChatView sendte den
-                  // ind, men ingen raekke kaldte den — en koerende agent kunne
-                  // ses i listen, men aldrig foelges. (5/12-2026)
-                  const reference: AgentReference = {
-                    agentId: a.agent_id,
-                    role: a.role,
-                    goal: a.goal,
-                    status: a.lifecycle_status,
-                    dispatchToolUseId: a.run_id,
-                  }
-                  return (
-                    <li key={a.agent_id} className="miljoe-task-row">
-                      <AgentStatusIkon status={a.bucket} />
-                      {onOpenAgent ? (
-                        <button
-                          type="button"
-                          className="miljoe-task-title miljoe-agent-aabn"
-                          title={a.goal || a.role}
-                          onClick={() => onOpenAgent(reference)}
-                        >
-                          {a.goal || a.role || a.agent_id}
-                        </button>
-                      ) : (
-                        <span className="miljoe-task-title" title={a.goal || a.role}>
-                          {a.goal || a.role || a.agent_id}
-                        </span>
-                      )}
-                      <span className="miljoe-task-alder">{a.role}</span>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 4. Tasks (sideopgaver) — flyttet herind fra chatview 4/12-2026 ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={tasksOpen}
-          onClick={() => setTasksOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Tasks</span>
-          {tasksOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {aabneSideTasks.length > 0 && (
-            <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
-          )}
-        </button>
-
-        {tasksOpen && (
-          <div className="miljoe-task-body">
-            {aabneSideTasks.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen aabne sideopgaver</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {aabneSideTasks.slice(0, 5).map((t) => (
-                  <li key={t.side_task_id} className="miljoe-task-row">
-                    <TaskStatusIkon status={t.status} />
-                    {/* Rækken var død: et tryk på titlen gjorde intet, og den
-                        eneste vej til opgaven var at gætte at den lå bag «⋯».
-                        Bjørn 6/12-2026: «Jeg kan stadig ikk trykke på en side
-                        opgave i tasks sektionen? Intet kommer frem?» */}
-                    <button
-                      type="button"
-                      className="miljoe-task-title miljoe-task-aabn"
-                      title={t.tldr || t.title}
-                      onClick={() => setDetaljeOpgave(t)}
-                    >
-                      {t.title}
-                    </button>
-                    <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
-                    {sideHandlinger && (
-            <TaskHandlingsMenu
-              t={t}
-              handlinger={sideHandlinger}
-              onTildel={config ? setTildelOpgave : undefined}
-            />
-          )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {aabneSideTasks.length > 5 && onOpenSideopgaver && (
-              <button type="button" className="miljoe-show-more" onClick={onOpenSideopgaver}>
-                Vis alle {aabneSideTasks.length}
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 4. Outputs ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={outputsOpen}
-          onClick={() => setOutputsOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Outputs</span>
-          {outputsOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!outputsOpen && filer.length > 0 && (
-            <span className="miljoe-vaerdi">{filer.length}</span>
-          )}
-        </button>
-
-        {outputsOpen && (
-          visteFiler.length > 0 ? (
-            <ul className="miljoe-filer">
-              {visteFiler.map((f) => (
-                <li key={f.path}>
-                  <button
-                    type="button"
-                    className="miljoe-fil-btn"
-                    title={f.path}
-                    onClick={() => visAendring(f.path)}
-                  >
-                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
-                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
-          )
-        )}
-
-        {kilder.length > 0 && (
-          <div className="miljoe-kilder-blok">
-            <div className="miljoe-head">Kilder</div>
-            <ul className="miljoe-filer">
-              {kilder.map((kilde) => (
-                <li key={kilde.url}>
-                  <button
-                    type="button"
-                    className="miljoe-fil-btn"
-                    title={kilde.url}
-                    onClick={() => onOpenSource?.(kilde)}
-                  >
-                    <span className="miljoe-filnavn">{kilde.domaene}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 5. Rutiner — egen fold-sektion (Bjørn 6/12-2026) ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={rutinerOpen}
-          onClick={() => setRutinerOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Rutiner</span>
-          {rutinerOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!rutinerOpen && (
-            <span className="miljoe-vaerdi">{rutiner.length === 0 ? '—' : rutiner.length}</span>
-          )}
-        </button>
-
-        {rutinerOpen && (
-          <div className="miljoe-task-body">
-            {rutiner.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen aktive rutiner</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {rutiner.map((r) => (
-                  <li key={r.routine_id} className="miljoe-task-row">
-                    <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
-                    <span className="miljoe-task-title" title={r.instruction || rutineTitel(r)}>
-                      {rutineTitel(r)}
-                    </span>
-                    <span className="miljoe-task-alder">
-                      {typeof r.trigger_config?.['next_run_at'] === 'string'
-                        ? nextInText(r.trigger_config['next_run_at'])
-                        : ''}
-                    </span>
-                    {config && (
-                      <button
-                        type="button"
-                        className="miljoe-bg-stop"
-                        aria-label={`Pause ${rutineTitel(r)}`}
-                        title="Sæt på pause"
-                        onClick={() => {
-                          void routineAction(config, r.routine_id, 'pause').finally(() => hentBaggrund())
-                        }}
-                      >
-                        <CirclePause size={11} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 6. Background tasks ── */}
-      <section className="miljoe-sec">
-        <div className="miljoe-sec-head">
-          <button
-            type="button"
-            className="miljoe-sec-toggle"
-            aria-expanded={bgOpen}
-            onClick={() => setBgOpen((o) => !o)}
-          >
-            <span className="miljoe-navn">Background tasks</span>
-            {bgOpen
-              ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-              : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-            {!bgOpen && activeBgItems.length > 0 && (
-              <span className="miljoe-vaerdi">{activeBgItems.length}</span>
-            )}
-          </button>
-          {onOpenBackground && (
-            <button type="button" className="miljoe-bg-headbtn" onClick={onOpenBackground}>
-              Aabn
-            </button>
-          )}
-        </div>
-
-        {bgOpen && (
-        <div className="miljoe-bg-rows">
-          {activeBgItems.map((item) => {
-            const aaben = Boolean(udfoldet[item.id])
-            return (
-              <div key={item.id} className="miljoe-bg-blok">
-                <div className="miljoe-bg-row">
-                  <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
-                  <span className="miljoe-bg-title" title={item.title}>{item.title}</span>
-                  {item.status && <span className="miljoe-bg-status">{item.status}</span>}
-                  {item.meta && <span className="miljoe-bg-meta">{item.meta}</span>}
-                  {item.detail && (
-                    <button
-                      type="button"
-                      className="miljoe-bg-expand"
-                      aria-expanded={aaben}
-                      aria-label={`${aaben ? 'Skjul' : 'Vis'} instruktion for ${item.title}`}
-                      title={aaben ? 'Skjul instruktion' : 'Vis instruktion'}
-                      onClick={() => setUdfoldet((v) => ({ ...v, [item.id]: !v[item.id] }))}
-                    >
-                      {aaben ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    </button>
-                  )}
-                  {item.onStop && (
-                    <button
-                      type="button"
-                      className="miljoe-bg-stop"
-                      aria-label={`Stop ${item.title}`}
-                      title="Stop"
-                      disabled={busyId === item.id}
-                      onClick={() => {
-                        setBusyId(item.id)
-                        void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
-                      }}
-                    >
-                      <Square size={8} fill="currentColor" strokeWidth={0} />
-                    </button>
-                  )}
-                </div>
-                {aaben && item.detail && (
-                  <p className="miljoe-bg-detail">{item.detail}</p>
-                )}
-              </div>
-            )
-          })}
-
-          <button
-            type="button"
-            className="miljoe-bg-summary"
-            onClick={() => onOpenBackground?.()}
-            disabled={!onOpenBackground}
-          >
-            <Layers size={14} className="miljoe-row-icon" aria-hidden="true" />
-            <span className="miljoe-bg-finished">{totalFinished} finished</span>
-            {totalFailed > 0 && (
-              <span className="miljoe-fejl">{totalFailed} failed</span>
-            )}
-          </button>
-        </div>
-        )}
-      </section>
+      {order.map(key => sections[key] && <Fragment key={key}>
+        <div className="miljoe-skel" />
+        {sections[key]}
+      </Fragment>)}
       {detaljeOpgave && (
         <SideOpgaveDetalje
           opgave={detaljeOpgave}

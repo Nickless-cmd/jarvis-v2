@@ -1,3 +1,5 @@
+import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
+import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { Fragment, useCallback } from 'react'
@@ -1033,9 +1035,31 @@ export function ChatView({
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
+  const historicalEvidence = useMemo(() => buildEnvironmentEvidence(
+    sessions.messages.filter((message) => message.role === 'assistant').map((message) => message.content),
+  ), [sessions.messages])
+  const localEvidence = useMemo(
+    () => buildEnvironmentEvidence(stream.status === 'working' ? [stream.blocks] : []),
+    [stream.blocks, stream.status],
+  )
+  const followedEvidence = useMemo(
+    () => buildEnvironmentEvidence(bgActive && followState.status === 'working' ? [followState.blocks] : []),
+    [bgActive, followState.blocks, followState.status],
+  )
+  const environmentEvidence = useMemo(
+    () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
+    [historicalEvidence, localEvidence, followedEvidence],
+  )
+  const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'chat')
   const envNode = cfgSkinne && envOpen ? (
     <EnvironmentPanel
+      key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
       config={cfgSkinne}
+      evidence={environmentEvidence}
+      onOpenSource={(source) => {
+        const tool = environmentEvidence.tools.find(item => item.id === source.toolUseId)
+        panel.openTarget({ type: 'source', source, tool })
+      }}
       kind="container"
       root="repo"
       working={stream.status === 'working'}
@@ -1289,6 +1313,7 @@ export function ChatView({
       <WidgetPrompt.Provider value={widgetPrompt}>
       <FladeStemmerContext.Provider value={fladeStemmerKanal}>
       <MessageRail
+        key={sessionId} onTogglePin={sessionId ? fastgjorte.skift : undefined}
         containerRef={transcriptRef}
         anchors={railAnchors}
         sikrRendering={vindue.sikrId}

@@ -1,0 +1,23 @@
+.saved-rail { position:absolute; left:2px; top:clamp(20px,12%,105px); z-index:20; color:var(--fg-1); }
+.saved-rail button { display:flex; align-items:center; justify-content:center; border:none; background:none; color:inherit; font:inherit; cursor:pointer; padding:6px; border-radius:var(--radius-sm); gap:5px; }
+.saved-rail button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.saved-rail .saved-trigger { width:29px; height:102px; flex-direction:column; gap:7px; color:color-mix(in srgb,var(--accent) 72%,var(--fg-2)); opacity:.7; }
+.saved-rail:is(:hover,:focus-within) .saved-trigger { opacity:1; }
+.saved-trigger i { width:3px; height:3px; border-radius:var(--radius-md); background:currentColor; opacity:.65; }
+.saved-trigger .here { width:14px; opacity:1; }
+.saved-pop { position:absolute; left:27px; top:0; width:min(310px,calc(100vw - 56px)); padding:9px; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:0 16px 50px #0005; font-size:13px; }
+.saved-cap, .saved-item { display:flex; align-items:center; justify-content:space-between; gap:2px; }
+.saved-cap { padding:0 3px 6px; font-size:12px; color:var(--fg-2); }
+.saved-list { position:relative; max-height:min(56dvh,460px); overflow:auto; overscroll-behavior:contain; }
+.saved-item { border-radius:var(--radius-sm); padding:3px; }
+.saved-item button:first-child { flex:1; min-width:0; flex-direction:column; align-items:stretch; text-align:left; }
+.saved-item :is(span,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.saved-item small { font-size:11.5px; color:var(--fg-2); }
+.saved-pop button:hover, .saved-item:has([aria-current=true]), .saved-cap button[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 15%,transparent); }
+@media (max-width:670px) {
+  .saved-rail { left:0; }
+  .saved-rail .saved-trigger { width:22px; padding:0; }
+  .saved-pop { left:22px; }
+  .saved-rail .saved-item button { min-height:40px; }
+}
+@media (prefers-reduced-motion:no-preference) { .saved-trigger i { transition:width var(--dur-base) var(--ease-out); } }

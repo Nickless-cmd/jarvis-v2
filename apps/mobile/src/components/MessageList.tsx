@@ -64,12 +64,7 @@ interface MessageListProps {
   outputTokens?: number
   /** Sand mens en tur kører, også før første indholdsblok er ankommet. */
   working?: boolean
-  /**
-   * Ekstra plads i bunden mens tastaturet er fremme.
-   *
-   * Komponisten svæver og stiger med tastaturet — uden dette blev tråden
-   * stående, og de nyeste linjer forsvandt bag den. Nu følger indholdet med op.
-   */
+  /** Hele overlapningen fra den målte komponist (inkl. systemkant) og tastaturet. */
   bottomInset?: number
   /**
    * Headerens samlede højde — `insets.top + headerHeight` fra App.tsx.
@@ -627,7 +622,7 @@ function taenketid(start?: number, slut?: number): number | undefined {
   return s > 0 ? s : undefined
 }
 export const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
-  { messages, blocks, sessionId, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
+  { messages, blocks, sessionId, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = BUBBLE_CLEARANCE, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
   ref
 ) {
   const { config } = useAuthOptional()
@@ -1326,19 +1321,15 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       }}
       // INVERTERET: paddingTop lander visuelt NEDERST — det er dér tastaturet
       // og komponisten æder plads.
-      contentContainerStyle={[styles.content, { paddingTop: BOTTOM_CLEARANCE + bottomInset, paddingBottom: TOP_CLEARANCE + topInset }]}
+      contentContainerStyle={[styles.content, { paddingTop: bottomInset, paddingBottom: TOP_CLEARANCE + topInset }]}
       keyboardShouldPersistTaps="handled"
     />
     </View>
   )
 })
 
-/** INVERTERET liste: paddingTop lander visuelt nederst. Bunden er 124 og ikke bare
- * komponistens egen højde: handlingsrækken (kopiér/læs op) hænger UNDER
- * turens sidste afsnit, og med for lidt luft gled netop de to ikoner ind bag
- * komponisten. Man skal måle til bunden af det SIDSTE element, ikke af teksten.
- */
-const BOTTOM_CLEARANCE = 124
+// BubbleChat har sin egen placering uden måling. Bevar dens hidtidige afstand.
+const BUBBLE_CLEARANCE = 124
 /** Luft under den svævende header UD OVER headerens egen højde. Selve
  *  headerhøjden lægges til dynamisk via `topInset` — se `content`. */
 const TOP_CLEARANCE = 12

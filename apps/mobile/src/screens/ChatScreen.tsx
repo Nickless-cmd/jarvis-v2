@@ -1009,7 +1009,7 @@ export function ChatScreen({
               onTogglePin={sessions.activeId ? handleTogglePin : undefined}
               onSaveMemory={config ? handleSaveMemory : undefined}
               onScrollOffset={onScrollOffset}
-              bottomInset={liftPadding}
+              bottomInset={hasCard ? 0 : composerHeight + liftPadding}
             />
             </WidgetPrompt.Provider>
           )}
@@ -1131,7 +1131,7 @@ export function ChatScreen({
             foraelders boks, og laa `paddingBottom: 16` der, stoppede faden
             16 dp over skaermens bund — traaden under den var umalet. Bjørn
             28/9-2026: «Fade går ikk helt ned til bunden af skærmen». */}
-        <View style={styles.komponistIndhold} pointerEvents="box-none">
+        <View style={[styles.komponistIndhold, !liftPadding && insets.bottom > 16 && { paddingBottom: insets.bottom }]} pointerEvents="box-none">
         <ResearchStatus research={stream.state.research} />
         <KodeLaastBanner vis={kodeLaast} />
         <TilbagespolBanner

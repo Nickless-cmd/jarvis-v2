@@ -151,10 +151,10 @@ jest.mock('../components/LiveSamtale', () => ({
 }))
 
 jest.mock('../components/MessageList', () => ({
-  MessageList: () => {
+  MessageList: ({ bottomInset }: { bottomInset: number }) => {
     const ReactLib = jest.requireActual('react')
     const { Text } = jest.requireActual('react-native')
-    return ReactLib.createElement(Text, null, 'Messages')
+    return ReactLib.createElement(Text, { accessibilityHint: String(bottomInset) }, 'Messages')
   }
 }))
 
@@ -659,4 +659,33 @@ describe('genoptagelses-varslet', () => {
     // Skaermen staar: komponisten er der stadig, saa turen kan fortsaette.
     expect(s.getByText(/Composer permission/)).toBeTruthy()
   })
+})
+
+it('holder aktivitetsrækken fri af den målte komponist og tastaturet', async () => {
+  const spion = _appStateSpion()
+  const { Keyboard } = jest.requireActual('react-native')
+  const events: Record<string, (event?: unknown) => void> = {}
+  const keys = jest.spyOn(Keyboard, 'addListener').mockImplementation((name: unknown, handler: unknown) => {
+    events[String(name)] = handler as (event?: unknown) => void
+    return { remove: jest.fn() }
+  })
+  try {
+    mockStream.state.status = 'working'
+    const screen = await render(<ChatScreen />)
+    const mål = async (height: number) => {
+      await fireEvent(screen.getByText('Send mocked composer'), 'layout', { nativeEvent: { layout: { height } } })
+    }
+    const bund = () => Number(screen.getByText('Messages').props.accessibilityHint)
+    await mål(168)
+    expect(bund()).toBe(168)
+    await act(async () => { events.keyboardDidShow!({ endCoordinates: { height: 310 } }) })
+    expect(bund()).toBe(478)
+    await mål(92)
+    expect(bund()).toBe(402)
+    await act(async () => { events.keyboardDidHide!() })
+    expect(bund()).toBe(92)
+  } finally {
+    keys.mockRestore()
+    spion.mockRestore()
+  }
 })

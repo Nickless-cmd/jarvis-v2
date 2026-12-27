@@ -316,6 +316,10 @@ export function useChatScroll(
     setUnread(0)
     const m = maal()
     if (!m) return
+    // Tastaturet eller skrivefeltet kan allerede have flyttet ruden, mens
+    // scroll-eventet stadig venter. Mål fra afsendelsen, så kun en NY
+    // bevægelse kan afbryde glidet før første animationsbillede.
+    if (localSend) sampletTopRef.current = m.top
     const target = (pos: typeof m) => localSend ? pos.firstLine ?? pos.gulv : pos.gulv
     const finish = (pos: typeof m) => {
       if (localSend && pos.firstLine !== undefined && pos.firstLine < pos.gulv) {

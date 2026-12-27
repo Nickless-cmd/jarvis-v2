@@ -7,6 +7,7 @@ import type { ApprovalViewModel } from '../components/ApprovalCard'
 import type { ContentBlock } from '../lib/sseProtocol'
 import { denseBlocks } from '../lib/blockHelpers'
 import type { PersistedBlock } from '../lib/persistedBlocks'
+import { beginRenderAckTurn, endRenderAckTurn } from '../lib/renderAckStore'
 import { followSession, startStream, type StreamControl, type StreamHandlers } from '../lib/streamClient'
 import { RenderAckCoordinator, saetRenderAck } from '../lib/renderAck'
 import {
@@ -427,6 +428,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         updateState(initialStreamState())
         saetEjer(sessionId)
         const handlers = lavHandlers(config, sessionId)
+        // Render-ack: ét koordinator-liv pr. tur. Tilbuddet går uden om reduceren (privat, forbindelsesbundet).
+        const ack = beginRenderAckTurn(config, sessionId)
         let acknowledged = false
         control.current = startStream(
           {
@@ -442,8 +445,11 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             attachmentIds: opts?.attachmentIds
           },
           { ...handlers,
+            ...(ack ? { onRenderOffer: (offer: unknown) => ack.offer(offer) } : {}),
+            onReconnecting: (n: number) => { handlers.onReconnecting?.(n); ack?.reconnect() },
+            onComplete: () => { handlers.onComplete?.(); endRenderAckTurn(ack) },
             onRunId: (id) => { handlers.onRunId?.(id); if (id && !acknowledged) { acknowledged = true; opts?.onAccepted?.() } },
-            onError: (error) => { handlers.onError?.(error); if (!acknowledged) opts?.onRejected?.(error) },
+            onError: (error) => { handlers.onError?.(error); endRenderAckTurn(ack); if (!acknowledged) opts?.onRejected?.(error) },
           }
         )
       },

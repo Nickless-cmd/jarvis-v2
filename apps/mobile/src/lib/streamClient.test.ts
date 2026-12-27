@@ -556,3 +556,25 @@ describe('genoptagelses-maerket', () => {
     jest.useRealTimers()
   })
 })
+
+
+describe('render-ack', () => {
+  it('sender X-Jarvis-Render-Ack: v1 kun når onRenderOffer findes', () => {
+    startStream({ config, sessionId: 's1', message: 'hej' }, { onEvent: jest.fn(), onRenderOffer: jest.fn() })
+    expect((EventSource as unknown as jest.Mock).mock.calls[0]![1].headers['X-Jarvis-Render-Ack']).toBe('v1')
+    ;(EventSource as unknown as jest.Mock).mockClear()
+    startStream({ config, sessionId: 's1', message: 'hej' }, { onEvent: jest.fn() })
+    expect((EventSource as unknown as jest.Mock).mock.calls[0]![1].headers['X-Jarvis-Render-Ack']).toBeUndefined()
+  })
+
+  it('flade_ack_offer går til onRenderOffer — ikke onEvent, ikke offset', () => {
+    const onEvent = jest.fn()
+    const onRenderOffer = jest.fn()
+    const control = startStream({ config, sessionId: 's1', message: 'hej' }, { onEvent, onRenderOffer })
+    const offer = { type: 'flade_ack_offer', session_id: 's1', nonce: 'n' }
+    getListener('flade_ack_offer')({ data: JSON.stringify(offer) })
+    expect(onRenderOffer).toHaveBeenCalledWith(offer)
+    expect(onEvent).not.toHaveBeenCalled()
+    expect(control.getOffset()).toBe(0)
+  })
+})

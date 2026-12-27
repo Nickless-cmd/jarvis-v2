@@ -33,6 +33,8 @@ import { VideoGenerationCard } from './VideoGenerationCard'
 import { ImageAnalysisCard } from './ImageAnalysisCard'
 import { billedArbejdeFor } from '../lib/billedArbejde'
 import { usePacedBlocks } from '../lib/usePacedBlocks'
+import type { AckSource, AckSegment } from '../lib/renderAckSource'
+import { getRenderAck } from '../lib/renderAckStore'
 import { useChatPacedBlocks } from '../lib/useChatPacedBlocks'
 import { ChatFlowActivity } from './ChatFlowActivity'
 import { CompactMarkerRow, NyeBeskederRow } from './MessageListMarkers'
@@ -140,6 +142,8 @@ interface MessageListProps {
 
 type Row = (
   | { kind: 'msg'; key: string; message: ChatMessage; hideActions?: boolean
+      /** Render-ack: hvilke strømblokke boblens tekst består af (kun den levende tur). */
+      ack?: AckSource
       // Turens blokke følger med den SIDSTE tekstboble, så «Kilder» kan bygges
       // af det han faktisk slog op. Uden dem faldt kilderne væk i samme sekund
       // streamen stoppede.
@@ -403,6 +407,8 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
   // Mangler stemplet på en blok, er indekset ukendt og der kvitteres ikke.
   let textBlockIndices: number[] = []
   let textBlockIndexUkendt = false
+  let textSegs: AckSegment[] = []
+  const ackTurn = getRenderAck()?.turnId
   let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
   let thinkingBuf = ''
   // Taenketiden for den raekke der bygges nu. Bufferen kan samle flere
@@ -421,6 +427,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
           content: textBuf,
           created_at: new Date().toISOString()
         },
+        ...(ackTurn && textSegs.length ? { ack: { turn: ackTurn, segments: textSegs } } : {}),
         // En uafklaret tidlig tekst hører til den levende arbejdsstrøm. Når
         // serveren senere afgør fasen, flytter samme række — uden tekst-dublet.
         work: textPhase === 'commentary'
@@ -432,6 +439,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
       textBuf = ''
       textBlockIndices = []
       textBlockIndexUkendt = false
+      textSegs = []
       textPhase = undefined
     }
   }
@@ -483,6 +491,15 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
       } else {
         textBlockIndexUkendt = true
       }
+      // Jarvis' ack-kæde (main) adresserer segmenter ved strømindeks. Er
+      // blokken stemplet, er det OPRINDELIGE indeks det sande — positionen i
+      // den filtrerede liste kan pege på naboblokken, og en foreløbig
+      // relay_gap-blok (stemplet -1 = ukendt) må aldrig kvittere blok 0.
+      // Uden stempel falder vi tilbage til main-kædens listeposition.
+      const streamIndex = oprindelig === undefined
+        ? blocks.indexOf(b)
+        : (Number.isSafeInteger(oprindelig) && (oprindelig as number) >= 0 ? (oprindelig as number) : -1)
+      if (streamIndex >= 0) textSegs.push({ index: streamIndex, from: textBuf.length, len: b.text.length })
       textBuf += b.text
     }
     else if (b.type === 'thinking') {
@@ -1326,6 +1343,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         return (
           <MessageBubble
             message={item.message}
+            ack={item.ack}
             sessionId={sessionId}
             reaction={egen ? reaktioner.reactions[serverId] : undefined}
             onReaction={egen && sessionId && !serverId.startsWith('stream-')

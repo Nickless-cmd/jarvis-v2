@@ -1,10 +1,16 @@
 import {
   RenderAckCoordinator,
+  hentRenderAck,
   jarvisUiFences,
   medOprindeligtIndeks,
+  saetRenderAck,
   type FladeIdentitet,
 } from './renderAck'
 import { renderAckHeaders } from './sseProtocol'
+
+// Den aktive koordinator er modul-global (én levende strøm): ryd den mellem
+// tests, så en tur-koordinator fra én test ikke genbruges af den næste.
+afterEach(() => { saetRenderAck(null) })
 
 const config = { apiBaseUrl: 'https://api.srvlab.dk', authToken: 't' }
 const offer = (over: Record<string, unknown> = {}) => ({
@@ -205,5 +211,134 @@ describe('jarvisUiFences', () => {
     expect(tekst.slice(fences[0]!.start, fences[0]!.end)).toContain('jarvis-ui')
     expect(fences[0]!.code).toContain('"box"')
     expect(jarvisUiFences('```jarvis-ui\n{"type":"box"}')).toHaveLength(0)
+  })
+})
+
+const tilbud = { type: 'flade_ack_offer', session_id: 'session', run_id: 'run', connection_id: 'c',
+  surface_id: 'surface', revision: 1, nonce: 'synthetic-nonce', block_index: 2, start: 5, end: 10 }
+const okSvar = () => jest.fn().mockResolvedValue({ status: 204 } as Response)
+
+describe('mobil render-ack-koordinator', () => {
+  it('rapporterer kun det tilbudte span, og forbruger nonce én gang (rigtig body + bearer)', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'synthetic-token', 'session', send as never)
+    c.offer(tilbud)
+    c.mounted(2, 5, 9)
+    expect(send).not.toHaveBeenCalled()
+    c.mounted(2, 5, 10)
+    c.mounted(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(1)
+    const [url, init] = send.mock.calls[0]!
+    expect(url).toBe('http://t/chat/render-ack')
+    expect(init.method).toBe('POST')
+    expect(init.headers.Authorization).toBe('Bearer synthetic-token')
+    expect(JSON.parse(init.body)).toEqual({ session_id: 'session', run_id: 'run', connection_id: 'c',
+      surface_id: 'surface', revision: 1, nonce: 'synthetic-nonce', outcome: 'rendered' })
+  })
+
+  it('interactive_ready kun efter rendered, med samme nonce, og kun én gang', async () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never)
+    c.offer(tilbud)
+    c.interactive(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+    c.mounted(2, 5, 10)
+    c.interactive(2, 5, 10)
+    await new Promise(r => setTimeout(r, 0))
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('rendered')
+    expect(JSON.parse(send.mock.calls[1]![1].body)).toMatchObject({ outcome: 'interactive_ready', nonce: 'synthetic-nonce' })
+    c.interactive(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(2)
+    c.close()
+  })
+
+  it('render_failed sendes som egen udfald', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never)
+    c.offer(tilbud)
+    c.failed(2, 5, 10)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(send.mock.calls[0]![1].body).outcome).toBe('render_failed')
+    c.close()
+  })
+
+  it('afviser tilbud for en anden session, uden token og forkert revision', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never)
+    c.offer({ ...tilbud, session_id: 'andet' })
+    c.offer({ ...tilbud, revision: 2 })
+    c.mounted(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+    const d = new RenderAckCoordinator('http://t', '', 'session', send as never)
+    d.offer(tilbud); d.mounted(2, 5, 10)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('en anden turs span kvitterer ikke', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never, () => 0, 'tur-1')
+    c.offer(tilbud)
+    c.mounted(2, 5, 10, 'tur-2')
+    expect(send).not.toHaveBeenCalled()
+    c.mounted(2, 5, 10, 'tur-1')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('merge: main-kæde og PR-binding på samme koordinator', () => {
+  it('tur-koordinatoren (main) er den aktive og accepterer identitets-kvittering (PR)', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never, () => 0, 'tur-1')
+    // renderAckStore-vejen og hentRenderAck-vejen rammer samme instans.
+    expect(hentRenderAck()).toBe(c)
+    c.offer(tilbud)
+    // Span/turn-vejen med forkert turn kvitterer ikke; identitets-vejen
+    // med forkert run heller ikke. Den rigtige identitet gør.
+    expect(c.mounted(2, 5, 10, 'tur-2')).toBe(false)
+    expect(c.mounted(identitet({ runId: 'andet-run' }))).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    expect(c.mounted(identitet())).toBe(true)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(send.mock.calls[0]![1].body)).toMatchObject({
+      outcome: 'rendered', surface_id: 'surface', nonce: 'synthetic-nonce',
+    })
+    c.close()
+    expect(hentRenderAck()).toBeNull()
+  })
+
+  it('reconnect ugyldiggør også span/turn-vejens tilbud, nyt tilbud kvitteres', () => {
+    const send = okSvar()
+    const c = new RenderAckCoordinator('http://t', 'tok', 'session', send as never, () => 0, 'tur-1')
+    c.offer({ ...tilbud, connection_id: 'c1', nonce: 'n1' })
+    c.reconnect()
+    expect(c.mounted(2, 5, 10, 'tur-1')).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    c.offer({ ...tilbud, connection_id: 'c2', nonce: 'n2' })
+    expect(c.mounted(2, 5, 10, 'tur-1')).toBe(true)
+    expect(JSON.parse(send.mock.calls[0]![1].body)).toMatchObject({
+      connection_id: 'c2', nonce: 'n2', outcome: 'rendered',
+    })
+    c.close()
+  })
+
+  it('finish lukker ikke mellem rendered og interactive_ready', async () => {
+    jest.useFakeTimers()
+    try {
+      const sendt: Record<string, unknown>[] = []
+      const c = new RenderAckCoordinator(config, 'session', async b => { sendt.push(b) })
+      c.offer(offer())
+      expect(c.mounted(identitet())).toBe(true)
+      // Terminal mens interactive_ready endnu ikke er meldt: nådetiden
+      // skal holde koordinatoren levende, ikke lukke den med det samme.
+      c.finish()
+      jest.advanceTimersByTime(60_000)
+      expect(c.interactive(identitet())).toBe(true)
+      await Promise.resolve(); await Promise.resolve()
+      expect(sendt.map(b => b.outcome)).toEqual(['rendered', 'interactive_ready'])
+      c.close()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

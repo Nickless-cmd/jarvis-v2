@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFladeAnkomst } from '../lib/fladeAnkomst'
 import LottieView from 'lottie-react-native'
@@ -14,6 +14,8 @@ import { interpolérUdtryk } from '../lib/udtryk'
 import { validerFelt } from '../lib/formValidering'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
+import { getRenderAck, subscribeRenderAck } from '../lib/renderAckStore'
+import type { ResolvedSource } from '../lib/renderAckSource'
 import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
 import { hentRenderAck, identitetNoegle, type FladeIdentitet } from '../lib/renderAck'
 
@@ -752,11 +754,17 @@ function logRenderbeslutning(udfald: FladeLogUdfald, code: string): void {
   })
 }
 
+const noAckSubscribe = (): (() => void) => () => undefined
+const noAckSnapshot = (): number => 0
+
 export function NativeRichBlock({
   code,
   hostMessageIsStreaming = false,
   fallbackNode = null,
+  renderSource,
 }: {
+  /** Render-ack: fladens adresse i serverens strømblok. Uden den kvitteres intet. */
+  renderSource?: ResolvedSource
   code: string
   hostMessageIsStreaming?: boolean
   /** Vises kun når der hverken er en ny eller en sidst virkende flade. */
@@ -787,9 +795,9 @@ export function NativeRichBlock({
   // tilbud til en flade der stadig står monteret. Abonnementet får effekten
   // nedenfor til at prøve igen ved begge dele i stedet for at tabe
   // kvitteringen tavst.
-  const [ackVersion, setAckVersion] = useState(0)
+  const [ackKoordinatorVersion, setAckKoordinatorVersion] = useState(0)
   useEffect(
-    () => ackKoordinator?.subscribe(() => setAckVersion((v) => v + 1)),
+    () => ackKoordinator?.subscribe(() => setAckKoordinatorVersion((v) => v + 1)),
     [ackKoordinator],
   )
   const ackSendt = useRef('')
@@ -809,7 +817,24 @@ export function NativeRichBlock({
     } else if (!ny && afsluttet) {
       if (ackKoordinator.failed(ackIdentitet)) ackSendt.current = noegle
     }
-  }, [ackKoordinator, ackIdentitet, ackVersion, code, ny, program?.trunkeret, afsluttet])
+  }, [ackKoordinator, ackIdentitet, ackKoordinatorVersion, code, ny, program?.trunkeret, afsluttet])
+  // Render-ack (som desks NativeRichBlock): `rendered` når fladen er tolket og monteret, `interactive_ready` kun for betjenelige typer og først efter
+  // `rendered`, `render_failed` kun når et KOMPLET JSON-dokument ikke kan tolkes. Delvise/ufærdige flader forbliver ukendte.
+  const ack = useSyncExternalStore(subscribeRenderAck, getRenderAck)
+  const ackVersion = useSyncExternalStore(ack?.subscribe ?? noAckSubscribe, ack?.snapshot ?? noAckSnapshot)
+  useEffect(() => {
+    if (!ack || !renderSource) return
+    if (!ny) {
+      try { JSON.parse(code) } catch { return }
+      ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+      return
+    }
+    if (!program || program.trunkeret || visning.fallback) return
+    ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    if (visning.spec?.type === 'control' || visning.spec?.type === 'form' || visning.spec?.type === 'scene') {
+      ack.interactive(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    }
+  }, [ack, ackVersion, renderSource?.turn, renderSource?.blockIndex, renderSource?.start, renderSource?.end, code, ny, program, visning.fallback]) // eslint-disable-line react-hooks/exhaustive-deps
   const styles = useStyles(makeStyles)
   // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · fuldskærm.
   // Hooken staar foer den betingede return nedenfor — ellers skifter

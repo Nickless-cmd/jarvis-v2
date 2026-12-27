@@ -1,6 +1,6 @@
 import { NativePasteText } from './NativePasteText'
 import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, Plus, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
-import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
 import MarkdownIt from 'markdown-it'
 import { enforceStructure } from '../lib/enforceStructure'
@@ -16,6 +16,7 @@ import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { FladeAckContext, FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { jarvisUiFences, type FladeIdentitet } from '../lib/renderAck'
+import { resolveSource, type AckSource } from '../lib/renderAckSource'
 import { MessageAttachments } from './MessageAttachments'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
@@ -44,10 +45,16 @@ const REACTION_OPTIONS: Array<[string, string]> = [
 // for i `style`, fordi det ikke er en STIL-forskel men en anden komponent.
 /** `jarvis-ui`-blok (DIL lag 3+4). Under streaming tegnes en halv blok som delvis flade, og en
  *  flade der ikke kan tegnes falder tilbage til koden — men aldrig over en flade der virkede. */
+/** Boblens render-ack-kilde + dens tekst (læses af FladeFence). `md` er den strukturrettede tekst; kun hvis den er uændret har spans en sikker adresse. */
+const FladeAckKildeContext = createContext<{ source: AckSource; content: string; md: string } | null>(null)
+
 function FladeFence({ code, language }: { code: string; language?: string }) {
   const streaming = useContext(FladeStreamingContext)
+  const ak = useContext(FladeAckKildeContext)
+  const renderSource = ak ? resolveSource(ak.source, ak.md, ak.content, code) : undefined
   return (
     <NativeRichBlock
+      renderSource={renderSource}
       code={code}
       hostMessageIsStreaming={streaming}
       fallbackNode={streaming ? null : <CodeBlock code={code} language={language} />}
@@ -140,6 +147,7 @@ export function sourceDomains(text: string): string[] {
 
 export const MessageBubble = memo(function MessageBubble({
   message,
+  ack,
   sessionId,
   kildeBlokke,
   vedhaeftninger,
@@ -157,6 +165,8 @@ export const MessageBubble = memo(function MessageBubble({
   runId,
 }: {
   message: ChatMessage
+  /** Render-ack: strømblokkene boblens tekst stammer fra (kun live-turen). */
+  ack?: AckSource
   sessionId?: string | null
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
    *  slog op i stedet for af hvad der tilfældigvis står i svarteksten. */
@@ -264,6 +274,10 @@ export const MessageBubble = memo(function MessageBubble({
     }
     return segmenter
   }, [ackBlockIndex, sessionId, runId, message.content])
+  const ackKilde = useMemo(
+    () => (ack ? { source: ack, content: message.content, md: enforceStructure(message.content) } : null),
+    [ack, message.content],
+  )
   const { config } = useAuthOptional()
   const isUser = message.role === 'user'
   const [speaking, setSpeaking] = useState(false)
@@ -431,6 +445,7 @@ export const MessageBubble = memo(function MessageBubble({
           {/* Samme blokstruktur-rettelse som desk: modellen skriver tit tabeller
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
           <FladeFriskContext.Provider value={frisk}>
+            <FladeAckKildeContext.Provider value={ackKilde}>
             <View>
               {ackSegmenter ? (
                 ackSegmenter.map((segment, i) => {
@@ -460,6 +475,7 @@ export const MessageBubble = memo(function MessageBubble({
                 <FladeAckContext.Provider value={null}>{blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}</FladeAckContext.Provider>
               )}
             </View>
+            </FladeAckKildeContext.Provider>
           </FladeFriskContext.Provider>
         </Pressable>
       )}

@@ -36,7 +36,10 @@ export interface StreamHandlers {
   onError?: (error: Error) => void
   onComplete?: () => void
   onReconcile?: (reason: 'unknown' | 'pruned') => void
-  /** Privat render-tilbud (flade_ack_offer). Ligger IKKE i run-loggen. */
+  /** Render-ack-tilbud (`flade_ack_offer`). Sættes handleren (og findes
+   *  et token), sendes `X-Jarvis-Render-Ack: v1` på alle strømveje.
+   *  Tilbuddet er privat for forbindelsen, ligger IKKE i run-loggen og går
+   *  ALDRIG gennem onEvent/reduceren. */
   onRenderOffer?: (offer: unknown) => void
 }
 
@@ -50,18 +53,40 @@ export interface StreamHandlers {
  * aldrig oprettet, så headeren blev aldrig annonceret, serveren udstedte
  * ingen tilbud, og `NativeRichBlock`s kvittering var et tavst hul.
  *
- * Én aktiv ad gangen (én levende strøm): den nyeste strøm overtager den
- * globale plads komponenterne kvitterer gennem. En afløst koordinator
- * røres ikke — dens egne handlere afslutter den, og dens tilbud hører til
- * dens egen forbindelse. Uden session er der ingen identitet at binde
- * til, så der oprettes ingen og headeren annonceres ikke.
+ * Jarvis' main-kæde opretter allerede en tur-koordinator i
+ * `renderAckStore` FØR `startStream` (den registrerer sig som aktiv).
+ * Den genbruges her i stedet for at oprette en parallel kopi: ellers fik
+ * begge instanser samme tilbud, og hver sin kvitteringsvej kunne sende
+ * samme nonce. Genbrug kræver samme session, at den stadig er aktiv
+ * (ikke terminal/lukket) og at et kendt genoptag-run ikke strider mod
+ * dens binding. Ellers oprettes en ny, som overtager den globale plads
+ * komponenterne kvitterer gennem; en afløst koordinator røres ikke —
+ * dens egne handlere afslutter den, og dens tilbud hører til dens egen
+ * forbindelse.
+ *
+ * Uden handler, session eller token er der ingen identitet at binde til
+ * og ingen kvittering at sende, så der oprettes ingen koordinator her.
+ * Headeren følger handler + token (main-kædens kontrakt): en kalder kan
+ * kende sessionen uden at give den til strømmen (`genoptagKoerende`
+ * sender `sessionId: ''`, men handleren binder til ejer-sessionen), og
+ * så skal tilbuddet stadig kunne nå handleren. Uden token kan ingen
+ * kvittere, så da annonceres headeren ikke: en evne man ikke har, må
+ * ikke loves væk.
  */
 function nyRenderAck(
   config: ApiConfig,
   sessionId: string,
   runId = '',
+  harHandler = false,
 ): RenderAckCoordinator | null {
-  if (!sessionId) return null
+  if (!sessionId || !config.authToken || !harHandler) return null
+  const eksisterende = hentRenderAck()
+  if (eksisterende?.turnId && eksisterende.erAktiv
+    && eksisterende.sessionId === sessionId
+    && (!runId || !eksisterende.bundetRunId || eksisterende.bundetRunId === runId)) {
+    if (runId) eksisterende.bindRun(runId)
+    return eksisterende
+  }
   const koordinator = new RenderAckCoordinator(config, sessionId, undefined, runId)
   saetRenderAck(koordinator)
   return koordinator
@@ -171,8 +196,10 @@ const eventNames = [
   // samme fælde som `retry` og `round_restart_discard_partial` ovenfor, hvor
   // desk fik dem og mobilen ikke.
   'tool_round_label',
-  // Privat render-tilbud til DENNE forbindelse. Uden navnet leverer
-  // react-native-sse det aldrig, og mobilen kunne aldrig kvittere.
+  // Privat render-tilbud til DENNE forbindelse: kun leveret hvis
+  // forespørgslen bærer `X-Jarvis-Render-Ack: v1`. Uden navnet leverer
+  // react-native-sse det aldrig. Tæller ikke i offset (ikke en
+  // run-log-ramme) og går ikke gennem onEvent.
   'flade_ack_offer'
 ] as const
 
@@ -195,7 +222,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
   let silenceTimer: ReturnType<typeof setTimeout> | null = null
   // Ved genoptag kendes runnet allerede; ellers bindes det af `bindRun`
   // når strømmen melder det (eller af første tilbud).
-  const ack = nyRenderAck(request.config, request.sessionId, request.genoptag?.runId ?? '')
+  const ack = nyRenderAck(request.config, request.sessionId, request.genoptag?.runId ?? '', Boolean(handlers.onRenderOffer))
 
   const clearSilenceTimer = () => {
     if (silenceTimer) clearTimeout(silenceTimer)
@@ -204,8 +231,8 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
 
   // Én header-bygger til alle `startStream`-veje: POST-start, genoptag og
   // den indbyggede reconnects subscribe. Render-ACK annonceres kun når
-  // tilbuddet faktisk kan modtages — koordinatoren ovenfor, eller en
-  // kalder-handler — ellers ville serveren udstede private tilbud til en
+  // tilbuddet faktisk kan modtages og kvitteres — handler sat og token
+  // til stede — ellers ville serveren udstede private tilbud til en
   // forbindelse der smider dem væk, og kvitteringen udeblive uden at
   // nogen kunne se hvorfor. Uden headeren udsteder serveren slet ingen
   // tilbud (samme kontrakt som Desk).
@@ -213,7 +240,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
     const h: Record<string, string> = {
       Accept: 'text/event-stream',
       [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
-      ...renderAckHeaders(Boolean(ack || handlers.onRenderOffer)),
+      ...renderAckHeaders(Boolean(handlers.onRenderOffer && request.config.authToken)),
     }
     if (json) h['Content-Type'] = 'application/json'
     if (request.config.authToken) h.Authorization = `Bearer ${request.config.authToken}`
@@ -315,6 +342,18 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           return
         }
         armSilenceTimer(source)
+        if (name === 'flade_ack_offer' || parsed.type === 'flade_ack_offer') {
+          // Privat, forbindelsesbundet kapabilitet: aldrig i reduceren,
+          // aldrig i offset. Koordinatoren binder tilbuddet til denne
+          // forbindelse; handleren får det også (main-kædens tur-
+          // koordinator er samme instans, så offer() er idempotent her:
+          // andet kald afvises som dublet-surface i pending).
+          if ((parsed as { type?: string }).type === 'flade_ack_offer') {
+            ack?.offer(parsed)
+            try { handlers.onRenderOffer?.(parsed) } catch { /* ukendt ved forbrugerfejl */ }
+          }
+          return
+        }
         offset = naesteOffset(offset, parsed)
         attempt = 0 // fremgang → nulstil reconnect-tæller (tillader mange reconnects på lange runs)
         // 'skipped' er et sentinel, ikke et run: sæt det aldrig som aktivt run.
@@ -335,12 +374,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.
         try { noterEvent(activeRunId || undefined) } catch { /* en maaling maa ikke vaelte en stream */ }
-        if (parsed.type === 'flade_ack_offer') {
-          ack?.offer(parsed)
-          handlers.onRenderOffer?.(parsed)
-        } else {
-          handlers.onEvent(parsed)
-        }
+        handlers.onEvent(parsed)
         if (parsed.type === 'message_stop') {
           gotStop = true
           // Terminal: tilbuddet lever videre mens teksten pacés ud.
@@ -444,7 +478,7 @@ export function followSession(
   }
   let activeRunId: string | null = null
   let gotStop = false
-  const ack = nyRenderAck(config, sessionId)
+  const ack = nyRenderAck(config, sessionId, '', Boolean(handlers.onRenderOffer))
   const url = new URL(
     runId
       ? `/chat/runs/${encodeURIComponent(runId)}/subscribe?from_idx=0`
@@ -458,7 +492,7 @@ export function followSession(
   const headers: Record<string, string> = {
     Accept: 'text/event-stream',
     [UI_CATALOG_HEADER]: String(UI_CATALOG_VERSION),
-    ...renderAckHeaders(Boolean(ack || handlers.onRenderOffer)),
+    ...renderAckHeaders(Boolean(handlers.onRenderOffer && config.authToken)),
   }
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
 

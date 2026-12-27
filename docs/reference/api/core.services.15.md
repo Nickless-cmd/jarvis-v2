@@ -234,13 +234,13 @@ _ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
 | function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
 
 ## `core/services/execution_limits.py`
-_Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
+_Describe native execution waves without promising a fixed round size._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `max_calls_per_round` | `()` | The executor's per-round call limit, or None when it cannot be read (the prompt then names no number). | [src](../../../core/services/execution_limits.py#L17) |
-| function | `round_limit_sentence` | `()` | One sentence for the batching rules. States the real limit; promises nothing beyond it. | [src](../../../core/services/execution_limits.py#L28) |
-| function | `round_limit_short` | `()` | — | [src](../../../core/services/execution_limits.py#L38) |
+| function | `max_calls_per_wave` | `()` | Return the native wave capacity when the execution budget is readable. | [src](../../../core/services/execution_limits.py#L13) |
+| function | `round_limit_sentence` | `()` | Describe native scheduling without imposing a second cap on the model. | [src](../../../core/services/execution_limits.py#L28) |
+| function | `round_limit_short` | `()` | Compact scheduling guidance for chat mode. | [src](../../../core/services/execution_limits.py#L37) |
 
 ## `core/services/execution_outcome.py`
 _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._

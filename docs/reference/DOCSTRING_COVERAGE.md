@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13094/23512 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13092/23510 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 840 | 1215 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1216 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8937 | 16102 | 55% |
+| `core.services` | 8935 | 16099 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3242)
+## Undocumented public functions (3241)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -64,15 +64,15 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
 - `apps/api/jarvis_api/process_identity.py` :: `read_head_sha` (L17)
 - `apps/api/jarvis_api/routes/agent_approvals.py` :: `decide` (L82)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `acknowledge` (L166)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `agent` (L103)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `artifact` (L113)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `close` (L144)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `acknowledge` (L184)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `agent` (L121)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `artifact` (L131)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `close` (L162)
 - `apps/api/jarvis_api/routes/agent_contract_view.py` :: `dispatch` (L89)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `followup` (L131)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `message` (L125)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `read` (L157)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `stop` (L138)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `followup` (L149)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `message` (L143)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `read` (L175)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `stop` (L156)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `afbryd` (L158)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `luk` (L166)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `opfoelgning` (L174)
@@ -855,9 +855,9 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 - `core/services/agent_completion_inbox_adapter.py` :: `resolve_authority` (L39)
 - `core/services/agent_completion_inbox_adapter.py` :: `wake_gate` (L66)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
-- `core/services/agent_contract_projection.py` :: `close` (L669)
-- `core/services/agent_contract_projection.py` :: `followup` (L644)
-- `core/services/agent_contract_projection.py` :: `mark_read` (L559)
+- `core/services/agent_contract_projection.py` :: `close` (L690)
+- `core/services/agent_contract_projection.py` :: `followup` (L665)
+- `core/services/agent_contract_projection.py` :: `mark_read` (L580)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L1309)
 - `core/services/agent_integration_policy.py` :: `capability` (L105)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
@@ -1331,9 +1331,9 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.as_dict` (L87)
 - `core/services/deepseek_messages_wire.py` :: `MessagesUsage.total_input_tokens` (L80)
 - `core/services/delegation_advisor.py` :: `advise` (L46)
-- `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L94)
-- `core/services/deletion_undo.py` :: `ensure_table` (L107)
-- `core/services/deletion_undo.py` :: `pending_for` (L257)
+- `core/services/deletion_undo.py` :: `assert_deletions_allowed` (L44)
+- `core/services/deletion_undo.py` :: `ensure_table` (L57)
+- `core/services/deletion_undo.py` :: `pending_for` (L207)
 - `core/services/derived_data_erasure.py` :: `erase_daily_files` (L380)
 - `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
 - `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L346)
@@ -1440,7 +1440,6 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 - `core/services/epistemics.py` :: `list_wrongness` (L374)
 - `core/services/epistemics.py` :: `looks_like_recommendation` (L301)
 - `core/services/error_healers.py` :: `ErrorHealer.heal` (L231)
-- `core/services/execution_limits.py` :: `round_limit_short` (L38)
 - `core/services/executive_contradiction_signal_tracking.py` :: `build_runtime_executive_contradiction_signal_surface` (L70)
 - `core/services/executive_contradiction_signal_tracking.py` :: `refresh_runtime_executive_contradiction_signal_statuses` (L66)
 - `core/services/executive_contradiction_signal_tracking.py` :: `track_runtime_executive_contradiction_signals_for_visible_turn` (L40)
@@ -2772,7 +2771,7 @@ Generated from source. 13094/23512 functions/methods documented (55%). The list 
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L218)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L172)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
-- `core/services/visible_followup_results.py` :: `to_followup_results` (L53)
+- `core/services/visible_followup_results.py` :: `to_followup_results` (L54)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)

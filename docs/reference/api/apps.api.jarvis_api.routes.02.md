@@ -81,7 +81,8 @@ _Owner-checked, cached HTTP session history presentation._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}. | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L7) |
+| function | `render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}. | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L16) |
+| function | `_render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | — | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L46) |
 
 ## `apps/api/jarvis_api/routes/chat_inbox.py`
 _Bjørns egen vej ind i indbakken — den fjerde skriver._

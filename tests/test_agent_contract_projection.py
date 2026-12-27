@@ -673,3 +673,27 @@ def test_row51_agents_er_bevidst_afvist_som_live_kilde_under_scope_pilot(pj, mon
     assert with_bearer.value.status_code == 403
     assert "Verified identity" not in str(with_bearer.value.detail)  # afvist af kilde-scope, ikke manglende identitet
     assert model == []
+
+
+def test_panel_reads_only_visible_message_bodies_and_feed_reads_none(pj, monkeypatch):
+    for name in ("active", "done", "other"):
+        pj.agent(name, session=S2 if name == "other" else S1,
+                 terminal="completed" if name == "done" else None)
+        pj.msg(name, name + " message")
+    fetched = []
+    original = pj.proj_._all
+
+    def observe(sql, args=()):
+        rows = original(sql, args)
+        fetched.extend(row["agent_id"] for row in rows if "content" in row)
+        return rows
+
+    monkeypatch.setattr(pj.proj_, "_all", observe)
+    panel = pj.proj_.overview(A, session_id=S1)
+    assert pj.row(panel, "active")["last_message"]["text"] == "active message"
+    assert fetched == ["active"]
+    fetched.clear()
+    assert {c["agent_id"] for c in pj.proj_.feed(A)["cards"]} == {"active", "done", "other"}
+    assert not fetched
+    assert len(pj.proj_.overview(A, scope="all")["agents"]) == 3
+    assert sorted(fetched) == ["active", "done", "other"]

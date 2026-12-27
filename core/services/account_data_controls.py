@@ -547,6 +547,14 @@ def reset_identity(user_id: str) -> dict[str, Any]:
                 raise deletion_undo.DeletionStopped(
                     "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
     verify = bool(uid) and not final   # alm. sletning: kun den arkiverede version må fjernes
+    # Karantæne-rester fra en afbrudt tidligere sletning af PRÆCIS disse stier ryddes
+    # FØR den nye sletning. Navnet bærer stien, og opslaget rammer også når den
+    # levende fil ikke findes (den ligger så i karantænen).
+    sweep = [str(c) for p in _identity_paths(user_id)
+             for c in (p, p.with_name(p.name + ".enc"))]
+    rec = deletion_undo.recover_leftover_quarantines(
+        sweep, final=bool(final), fingerprints=fingerprints)
+    failed.extend(["karantaene"] * int(rec["failed"]))
     for path in targets:
         kept_path = False
         try:

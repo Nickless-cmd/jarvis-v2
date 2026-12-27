@@ -550,6 +550,9 @@ _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 | function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L428) |
 | function | `remove_archived_file` | `(path, expected_sha256)` | Fjern KUN den version af ``path`` der blev arkiveret. | [src](../../../core/services/deletion_undo.py#L441) |
 | function | `remove_file_now` | `(path)` | Endelig sletning uden fortrydelse: navnet frigives atomisk og filen slettes. | [src](../../../core/services/deletion_undo.py#L474) |
+| function | `_quarantine_prefix` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L500) |
+| function | `_leftover_quarantines` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L504) |
+| function | `recover_leftover_quarantines` | `(paths, *, final=…, fingerprints=…)` | Ryd rester efter en afbrudt tidligere sletning af de præcise stier. | [src](../../../core/services/deletion_undo.py#L514) |
 
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._

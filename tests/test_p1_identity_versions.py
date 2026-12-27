@@ -135,3 +135,51 @@ def test_ny_daglig_fil_efter_arkivering_bevares(owner, format_flag, monkeypatch)
     result = adc.delete_layer(uid, "identity")
     assert (workspace_crypto.read_text_for_path(daily) or "") == "ny-dag"
     assert result.get("daily_files_failed", 0) >= 1
+
+
+def _quarantines(folder: Path, name: str) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.name.startswith(f".{name}") and ".slettes-" in p.name)
+
+
+@pytest.mark.parametrize("target", ["MEMORY.md", "USER.md", "daily"])
+def test_afbrudt_sletning_efter_rename_ryddes_af_final(owner, format_flag, monkeypatch, target):
+    from core.services import account_data_controls as adc
+
+    uid, ws = owner["uid"], owner["ws"]
+    folder = ws / "memory" / "daily" if target == "daily" else ws
+    name = "2026-12-01.md" if target == "daily" else target
+    real_rename = os.rename
+
+    def rename_then_crash(src, dst, *a, **kw):
+        result = real_rename(src, dst, *a, **kw)
+        if str(dst).startswith(str(folder)) and os.path.basename(str(dst)).startswith(f".{name}"):
+            raise KeyboardInterrupt("syntetisk processtop efter rename")
+        return result
+
+    monkeypatch.setattr(os, "rename", rename_then_crash)
+    with pytest.raises(KeyboardInterrupt):
+        adc.delete_layer(uid, "identity")
+    monkeypatch.setattr(os, "rename", real_rename)
+    assert _quarantines(folder, name), "afbrudt sletning skulle efterlade en karantænefil"
+
+    adc.delete_all(uid, final=True)
+    assert not _quarantines(folder, name), "final skulle rydde karantæne-resten"
+
+
+def test_karantaene_med_nyere_ejerdata_gendannes_ved_almindelig_sletning(owner, format_flag):
+    from core.services import account_data_controls as adc, workspace_crypto
+
+    uid, ws = owner["uid"], owner["ws"]
+    memory = ws / "MEMORY.md"
+    enc = ws / "MEMORY.md.enc"
+    # Efterladt karantæne fra en afbrudt sletning: ejerens nyere indhold, intet levende navn.
+    for cand in (memory, enc):
+        if cand.exists():
+            cand.unlink()
+    leftover = ws / f".MEMORY.md.slettes-{'a' * 12}"
+    leftover.write_text("nyere-ejerdata", encoding="utf-8")
+
+    adc.delete_layer(uid, "identity")
+
+    assert not leftover.exists()
+    assert (workspace_crypto.read_text_for_path(memory) or "") == "nyere-ejerdata"

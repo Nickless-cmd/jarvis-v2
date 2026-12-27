@@ -488,3 +488,65 @@ def remove_file_now(path: str | os.PathLike) -> str:
     except OSError:  # kunne ikke fjerne karantænen: filen ligger i karantæne-stien
         return "failed"
     return "deleted"
+
+
+# ── Crash-recovery for karantæne-rester (Codex 27/12-2026) ───────────────────
+#
+# Afbrydes processen mellem rename og remove, bliver den arkiverede fil liggende
+# som ``.<basename>.slettes-<id>`` i ejerens mappe. En senere sletning af samme
+# sti skal rydde resten; navnet bærer stien, så opslaget rammer kun rester af
+# PRÆCIS den fil der slettes nu — aldrig en blind glob i mappen.
+
+def _quarantine_prefix(path: str) -> str:
+    return f".{os.path.basename(path)}.slettes-"
+
+
+def _leftover_quarantines(path: str) -> list[str]:
+    directory = os.path.dirname(path) or "."
+    prefix = _quarantine_prefix(path)
+    try:
+        names = os.listdir(directory)
+    except OSError:  # mappen findes ikke eller kan ikke læses: ingen rester at finde
+        return []
+    return sorted(os.path.join(directory, n) for n in names if n.startswith(prefix))
+
+
+def recover_leftover_quarantines(paths: list[str], *, final: bool = False,
+                                 fingerprints: dict[str, str] | None = None) -> dict[str, int]:
+    """Ryd rester efter en afbrudt tidligere sletning af de præcise stier.
+
+    Ved endelig sletning fjernes resten. Ved almindelig sletning fjernes den kun
+    hvis dens bytes matcher arkivets fingerprint; ellers lægges den tilbage på
+    den ledige sti (no-clobber), så nyere ejerdata bevares.
+    """
+    removed = restored = failed = 0
+    fps = fingerprints or {}
+    seen: set[str] = set()
+    for raw in paths:
+        p = str(raw)
+        for q in _leftover_quarantines(p):
+            if q in seen:
+                continue
+            seen.add(q)
+            if final:
+                try:
+                    os.remove(q)
+                    removed += 1
+                except OSError:  # karantænen kunne ikke fjernes: resten staar tilbage
+                    failed += 1
+                continue
+            expected = fps.get(p)
+            if expected is not None and file_fingerprint(q) == expected:
+                try:
+                    os.remove(q)
+                    removed += 1
+                except OSError:  # karantænen kunne ikke fjernes: resten staar tilbage
+                    failed += 1
+            elif not os.path.lexists(p):
+                if _restore_quarantine(q, p) == "kept":
+                    restored += 1
+                else:
+                    failed += 1
+            else:  # nyere indhold end arkivet, og den levende sti er optaget: filen bliver liggende
+                failed += 1
+    return {"removed": removed, "restored": restored, "failed": failed}

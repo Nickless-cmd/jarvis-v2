@@ -382,8 +382,15 @@ def erase_daily_files(uid: str, *, fingerprints: dict[str, str] | None = None,
     """Fjern daglige noter. Almindelig sletning rammer KUN den arkiverede version
     (fingerprint): en fil ejeren har skrevet siden, bliver liggende og tælles som
     fejlet. ``final=True`` er endelig sletning uden fortrydelse."""
-    from core.services.deletion_undo import remove_archived_file, remove_file_now
+    from core.services.deletion_undo import (
+        recover_leftover_quarantines, remove_archived_file, remove_file_now,
+    )
     deleted, failed = 0, 0
+    # Rester efter en afbrudt tidligere sletning af PRÆCIS disse daglige filer.
+    sweep = [str(c) for p in daily_memory_files(uid)
+             for c in (p, p.with_name(p.name + ".enc"))]
+    rec = recover_leftover_quarantines(sweep, final=bool(final), fingerprints=fingerprints)
+    failed += int(rec["failed"])
     for p in daily_memory_files(uid):
         for cand in (p, p.with_name(p.name + ".enc")):
             try:

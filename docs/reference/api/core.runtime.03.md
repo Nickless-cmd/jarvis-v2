@@ -77,11 +77,11 @@ _Reconcile leased routine runs with their visible execution._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_visible_run_status` | `(visible_run_id)` | Status paa det visible run et rutine-run blev bundet til — eller "". | [src](../../../core/runtime/db_routine_reconciliation.py#L8) |
-| function | `_settle_from_visible` | `(row, *, visible, now)` | Afregn et rutine-run ud fra det visible runs terminale status. | [src](../../../core/runtime/db_routine_reconciliation.py#L26) |
-| function | `bind_session` | `(run_id, *, session_id, holder=…, expected_generation=…)` | Write-once session bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L57) |
-| function | `bind_visible_run` | `(run_id, *, visible_run_id, session_id=…, holder=…, expected_generation=…)` | Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L80) |
-| function | `_writer_connection` | `()` | Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE. | [src](../../../core/runtime/db_routine_reconciliation.py#L107) |
-| function | `reconcile_expired_runs` | `(*, now)` | — | [src](../../../core/runtime/db_routine_reconciliation.py#L114) |
+| function | `_settle_from_visible` | `(row, *, visible, now)` | Afregn et rutine-run ud fra det visible runs terminale status. | [src](../../../core/runtime/db_routine_reconciliation.py#L28) |
+| function | `bind_session` | `(run_id, *, session_id, holder=…, expected_generation=…)` | Write-once session bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L61) |
+| function | `bind_visible_run` | `(run_id, *, visible_run_id, session_id=…, holder=…, expected_generation=…)` | Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L86) |
+| function | `_writer_connection` | `()` | Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE. | [src](../../../core/runtime/db_routine_reconciliation.py#L115) |
+| function | `reconcile_expired_runs` | `(*, now)` | — | [src](../../../core/runtime/db_routine_reconciliation.py#L122) |
 
 ## `core/runtime/db_routine_schema.py`
 _SQLite schema for owner-scoped routine state._

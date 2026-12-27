@@ -762,7 +762,17 @@ def create_app() -> FastAPI:
 
         logger.info("jarvis api startup complete")
         async with mcp_app.lifespan(app), nexus_app.lifespan(app):
-            yield
+            stop_writer_watch = None
+            try:
+                from core.runtime import db_core, sqlite_writer_watch
+                stop_writer_watch = sqlite_writer_watch.start(db_core.DB_PATH)
+            except Exception as exc:  # SQLite diagnostics are optional on hosts without procfs.
+                logger.warning("sqlite_writer startup unavailable: %s", type(exc).__name__)
+            try:
+                yield
+            finally:
+                if stop_writer_watch:
+                    stop_writer_watch()
         # FOERST af alt i nedlukningen: saet flaget, saa alt arbejde der naar en
         # naturlig graense kan stoppe selv i stedet for at blive tvunget.
         #

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13112/23537 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13114/23552 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 | `core.identity` | 89 | 178 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8955 | 16126 | 55% |
+| `core.runtime` | 1129 | 1966 | 57% |
+| `core.services` | 8956 | 16127 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3240)
+## Undocumented public functions (3246)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -545,10 +545,10 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `get_concept_baseline_stat` (L99)
 - `core/runtime/db_concept_baseline.py` :: `list_concept_baseline_stats` (L110)
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
-- `core/runtime/db_core.py` :: `PooledConnection.close` (L105)
-- `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L91)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L800)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L780)
+- `core/runtime/db_core.py` :: `PooledConnection.close` (L106)
+- `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L92)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L803)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L783)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L658)
 - `core/runtime/db_decisions.py` :: `create_decision` (L153)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L643)
@@ -564,9 +564,9 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/runtime/db_delegated_grants.py` :: `insert_reservation_in_tx` (L245)
 - `core/runtime/db_delegated_grants.py` :: `list_grants_for_principal` (L129)
 - `core/runtime/db_delegated_grants.py` :: `root_reserved_tokens_in_tx` (L223)
-- `core/runtime/db_devices.py` :: `browser_anmodning` (L248)
-- `core/runtime/db_devices.py` :: `kraev_aktivt` (L336)
-- `core/runtime/db_devices.py` :: `saet_kraev` (L345)
+- `core/runtime/db_devices.py` :: `browser_anmodning` (L252)
+- `core/runtime/db_devices.py` :: `kraev_aktivt` (L323)
+- `core/runtime/db_devices.py` :: `saet_kraev` (L332)
 - `core/runtime/db_embeddings.py` :: `count_embeddings` (L250)
 - `core/runtime/db_embeddings.py` :: `delete_embedding` (L96)
 - `core/runtime/db_embeddings.py` :: `get_embedding` (L81)
@@ -670,7 +670,7 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/runtime/db_routine_park.py` :: `record_unledgered_effect_unknown` (L89)
 - `core/runtime/db_routine_preferences.py` :: `get_inbox_preference` (L25)
 - `core/runtime/db_routine_preferences.py` :: `set_inbox_preference` (L6)
-- `core/runtime/db_routine_reconciliation.py` :: `reconcile_expired_runs` (L114)
+- `core/runtime/db_routine_reconciliation.py` :: `reconcile_expired_runs` (L122)
 - `core/runtime/db_routines.py` :: `append_run_event` (L1056)
 - `core/runtime/db_routines.py` :: `assert_current_run_lease` (L806)
 - `core/runtime/db_routines.py` :: `cancel_run` (L629)
@@ -812,6 +812,12 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L763)
 - `core/runtime/settings.py` :: `load_settings` (L819)
 - `core/runtime/settings.py` :: `update_visible_execution_settings` (L1306)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.close` (L72)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.commit` (L76)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.execute` (L56)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.executemany` (L62)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.executescript` (L68)
+- `core/runtime/sqlite_writer_watch.py` :: `ObservedConnection.rollback` (L80)
 - `core/runtime/work_ref.py` :: `fra_task` (L129)
 - `core/services/absence_daemon.py` :: `build_absence_surface` (L155)
 - `core/services/absence_daemon.py` :: `get_latest_absence` (L151)
@@ -858,7 +864,7 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L690)
 - `core/services/agent_contract_projection.py` :: `followup` (L665)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L580)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1309)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1320)
 - `core/services/agent_integration_policy.py` :: `capability` (L105)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L825)
@@ -1137,12 +1143,12 @@ Generated from source. 13112/23537 functions/methods documented (55%). The list 
 - `core/services/central_trace.py` :: `TraceSink.unsubscribe` (L76)
 - `core/services/central_trace.py` :: `sink` (L96)
 - `core/services/chat_crypto.py` :: `er_krypteret` (L190)
-- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L176)
-- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L152)
+- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L179)
+- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L155)
 - `core/services/chat_flow_preferences.py` :: `get_chat_flow_state` (L84)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L191)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L215)
-- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L94)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L194)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L218)
+- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L97)
 - `core/services/chat_message_write.py` :: `append_chat_message` (L144)
 - `core/services/chat_session_context.py` :: `recent_chat_session_messages` (L5)
 - `core/services/chat_session_context.py` :: `recent_chat_tool_messages` (L327)

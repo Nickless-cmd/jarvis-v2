@@ -362,6 +362,27 @@ _Read scoped ledger ciphertext without creating replacement keys._
 | function | `load_settings` | `()` | — | [src](../../../core/runtime/settings.py#L819) |
 | function | `update_visible_execution_settings` | `(*, visible_model_provider=…, visible_model_name=…, visible_auth_profile=…)` | — | [src](../../../core/runtime/settings.py#L1306) |
 
+## `core/runtime/sqlite_writer_watch.py`
+_Observe the main SQLite WAL writer without touching the database or logging SQL._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_site` | `(frame)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L27) |
+| class | `ObservedConnection` | `` | Preserve native transaction semantics and the existing SQLite authorizer. | [src](../../../core/runtime/sqlite_writer_watch.py#L35) |
+| method | `ObservedConnection._after_statement` | `(self, sql)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L41) |
+| method | `ObservedConnection.execute` | `(self, sql, parameters=…)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L56) |
+| method | `ObservedConnection.executemany` | `(self, sql, parameters)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L62) |
+| method | `ObservedConnection.executescript` | `(self, sql_script)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L68) |
+| method | `ObservedConnection.close` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L72) |
+| method | `ObservedConnection.commit` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L76) |
+| method | `ObservedConnection.rollback` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L80) |
+| method | `ObservedConnection.__exit__` | `(self, *args)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L84) |
+| function | `_owner` | `(lines, device, inode)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L91) |
+| function | `_read_owner` | `(shm)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L108) |
+| function | `_details` | `(pid, now)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L118) |
+| function | `_observe` | `(shm, stop)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L135) |
+| function | `start` | `(db_path)` | One sampler per API/runtime lifespan. Return its shutdown callback. | [src](../../../core/runtime/sqlite_writer_watch.py#L154) |
+
 ## `core/runtime/state_store.py`
 _Tiny JSON-file state store for module-globals that must survive restart._
 

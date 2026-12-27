@@ -288,6 +288,15 @@ def _sweep_stale_signals(spec: SignalTrackingSpec) -> dict[str, int] | None:
     return {"stale_marked": marked}
 
 
+def _stale_candidates(table: str, placeholders: str) -> str:
+    """Shared predicate for the read probe and the atomic bounded update."""
+    return (
+        f"SELECT rowid FROM {table} WHERE status IN ({placeholders}) "
+        "AND datetime(COALESCE(NULLIF(updated_at, ''), created_at)) < datetime(?) "
+        "ORDER BY rowid LIMIT ?"
+    )
+
+
 def _sweep_older_than(spec: SignalTrackingSpec, table: str, days: int) -> int | None:
     statuses = sorted(s for s in spec.refreshable_statuses if s)
     if not statuses:
@@ -296,14 +305,10 @@ def _sweep_older_than(spec: SignalTrackingSpec, table: str, days: int) -> int | 
     extra_cols = [k for k in spec.stale_payload_extra if _SWEEP_COL_RE.match(str(k))]
     returned = ["signal_id", "signal_type", "status", "summary", *extra_cols]
     placeholders = ", ".join("?" for _ in statuses)
+    candidates = _stale_candidates(table, placeholders)
     sql = (
         f"UPDATE {table} SET status = ?, status_reason = ?, updated_at = ? "
-        f"WHERE rowid IN ("
-        f"SELECT rowid FROM {table} "
-        f"WHERE status IN ({placeholders}) "
-        f"AND datetime(COALESCE(NULLIF(updated_at, ''), created_at)) < datetime(?) "
-        f"ORDER BY rowid LIMIT ?"
-        f") RETURNING {', '.join(returned)}"
+        f"WHERE rowid IN ({candidates}) RETURNING {', '.join(returned)}"
     )
     params: list[object] = [
         spec.stale_status_name,
@@ -317,6 +322,8 @@ def _sweep_older_than(spec: SignalTrackingSpec, table: str, days: int) -> int | 
         from core.runtime.db_core import connect
 
         with connect() as conn:
+            if conn.execute(candidates, (*params[3:-1], 1)).fetchone() is None:
+                return 0
             rows = conn.execute(sql, params).fetchall()
     except Exception:
         logger.warning(
@@ -364,14 +371,10 @@ def sweep_stale_rows(
         return 0
     now = datetime.now(UTC)
     placeholders = ", ".join("?" for _ in wanted)
+    candidates = _stale_candidates(table, placeholders)
     sql = (
         f"UPDATE {table} SET status = ?, status_reason = ?, updated_at = ? "
-        f"WHERE rowid IN ("
-        f"SELECT rowid FROM {table} "
-        f"WHERE status IN ({placeholders}) "
-        f"AND datetime(COALESCE(NULLIF(updated_at, ''), created_at)) < datetime(?) "
-        f"ORDER BY rowid LIMIT ?"
-        f")"
+        f"WHERE rowid IN ({candidates})"
     )
     params: list[object] = [
         stale_status,
@@ -385,6 +388,8 @@ def sweep_stale_rows(
         from core.runtime.db_core import connect
 
         with connect() as conn:
+            if conn.execute(candidates, (*params[3:-1], 1)).fetchone() is None:
+                return 0
             cur = conn.execute(sql, params)
             return int(cur.rowcount or 0)
     except Exception:

@@ -464,7 +464,11 @@ def start_autonomous_run(message: str, session_id: str | None = None, follow: bo
             )
         ),
         user_id=str(force_user_id or ""),
-        origin=_origin,
+        # Rå oprindelse, ikke den normaliserede: rutine-fence'en og
+        # run_identity_scope sammenligner med den rå værdi («routine»), og
+        # `normalize_origin` kollapser ukendte navne til «autonomous» — så
+        # first-pass-pumpen satte en forkert origin og blev afvist.
+        origin=str(origin or "").strip().lower(),
         tool_scope=tool_scope,
     )
     # Inbox admission is a mandatory pre-start fence, distinct from optional

@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/projected_history_attachments.py`
+_Narrow projection of user-uploaded image references in owned sessions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `project_image` | `(block, session_id)` | Return a scoped image reference or a neutral, visible fallback. | [src](../../../core/services/projected_history_attachments.py#L5) |
+
 ## `core/services/projected_sse_output.py`
 _Conservative client SSE boundary for live and previously buffered frames._
 
@@ -533,14 +540,4 @@ _Self-signal assembly, preserving producer calls and legacy rendering._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `build_self_signals` | `(*, mode)` | — | [src](../../../core/services/prompt_self_signals.py#L5) |
-
-## `core/services/prompt_sensory_state.py`
-_Chat sensory state from bounded recorded fields, never mood-to-fact inference._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_age` | `(timestamp, now)` | — | [src](../../../core/services/prompt_sensory_state.py#L13) |
-| function | `render_sensory_state` | `(*, visual, audio, now=…)` | Project known status and freshness, without claiming motion or room contents. | [src](../../../core/services/prompt_sensory_state.py#L27) |
-| function | `build_sensory_state` | `()` | Read existing observations only; never capture, infer or write runtime state. | [src](../../../core/services/prompt_sensory_state.py#L58) |
-| function | `append_sensory_context` | `(*, mode, add, on_error)` | Extracted orchestrator call, keeping producer exceptions observable. | [src](../../../core/services/prompt_sensory_state.py#L77) |
 

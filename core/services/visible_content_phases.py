@@ -266,10 +266,14 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
+        from core.services.execution_budget import effektklasse
         from core.services.tool_client_projection import project_tool_arguments
+        navn = str(function.get('name') or call.get('name') or 'tool')
+        raa_args = arguments if isinstance(arguments, dict) else None
         self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
-            'name':str(function.get('name') or call.get('name') or 'tool'),
-            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {})}))
+            'name':navn,
+            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {}),
+            'effect_class':effektklasse(navn, raa_args)}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:

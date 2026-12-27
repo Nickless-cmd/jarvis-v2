@@ -535,22 +535,22 @@ _Binding/claim transitions on inbox_items, not a second queue or scheduler._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_json` | `(value)` | — | [src](../../../core/runtime/db_inbox_admission.py#L26) |
-| function | `occurrence_key` | `(owner, kind, source_id, occurrence)` | — | [src](../../../core/runtime/db_inbox_admission.py#L30) |
-| function | `register_occurrence` | `(*, owner, kind, source_id, occurrence, payload, authority=…, reason=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L36) |
-| function | `_same_claim` | `(row, claim)` | — | [src](../../../core/runtime/db_inbox_admission.py#L99) |
-| function | `_authority_connection` | `()` | Keep the writer reservation separate from nested source/identity reads. | [src](../../../core/runtime/db_inbox_admission.py#L104) |
-| function | `_confirmed_interrupted_wake` | `(conn, row)` | An interrupted self-wake stays fenced itself, not as a live session. | [src](../../../core/runtime/db_inbox_admission.py#L116) |
-| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L131) |
-| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L176) |
-| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L181) |
-| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L188) |
-| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L200) |
-| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L206) |
-| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L228) |
-| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L253) |
-| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L270) |
-| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L314) |
+| function | `_json` | `(value)` | — | [src](../../../core/runtime/db_inbox_admission.py#L27) |
+| function | `occurrence_key` | `(owner, kind, source_id, occurrence)` | — | [src](../../../core/runtime/db_inbox_admission.py#L31) |
+| function | `register_occurrence` | `(*, owner, kind, source_id, occurrence, payload, authority=…, reason=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L37) |
+| function | `_same_claim` | `(row, claim)` | — | [src](../../../core/runtime/db_inbox_admission.py#L101) |
+| function | `_authority_connection` | `()` | Keep the writer reservation separate from nested source/identity reads. | [src](../../../core/runtime/db_inbox_admission.py#L106) |
+| function | `_confirmed_interrupted_wake` | `(conn, row)` | An interrupted self-wake stays fenced itself, not as a live session. | [src](../../../core/runtime/db_inbox_admission.py#L118) |
+| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L133) |
+| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L178) |
+| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L183) |
+| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L190) |
+| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L202) |
+| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L208) |
+| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L230) |
+| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L255) |
+| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L272) |
+| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L316) |
 
 ## `core/runtime/db_inbox_alias.py`
 _Alias-bevidste opslag (del 1, flag ``inbox_alias_laesning``) og kanonisk skrivning (del 2, flag ``inbox_kanonisk_skrivning``, kræver del 1) — begge standard SLUKKET._
@@ -582,10 +582,11 @@ _Fenced SQLite transactions for bounded inbox done/drop decisions._
 | function | `_parse_trusted_binding` | `(row, fresh)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L70) |
 | function | `_terminal_authority_matches` | `(fresh, stored_auth, scope)` | Authorize idempotent same-decision retries only for exact binding (except active). | [src](../../../core/runtime/db_inbox_decisions.py#L89) |
 | function | `reserve_or_settle_decision` | `(*, bruger_id, post_id, action, target_status, grund, plan_source_effect)` | Authorize and either settle immediately (no source effect) or reserve a durable fence. | [src](../../../core/runtime/db_inbox_decisions.py#L121) |
-| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L317) |
-| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L352) |
-| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L373) |
-| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L401) |
+| function | `acknowledge_ci_result` | `(bruger_id, post_id)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L331) |
+| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L341) |
+| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L376) |
+| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L397) |
+| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L425) |
 
 ## `core/runtime/db_inbox_source_lifecycle.py`
 _Replayable source receipts on the canonical inbox occurrence, never a queue._

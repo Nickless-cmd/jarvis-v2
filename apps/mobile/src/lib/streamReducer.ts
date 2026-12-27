@@ -282,7 +282,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           name: cb.name,
           input: cb.input,
           partialJson: '',
-          status: 'running'
+          status: 'running',
+          ...(cb.effect_class ? { effectClass: cb.effect_class } : {}),
         }
         // Den rigtige blok er her nu — den foreløbige for SAMME værktøj skal
         // væk, ellers stod det to steder. Matches på navn: `working_step` har

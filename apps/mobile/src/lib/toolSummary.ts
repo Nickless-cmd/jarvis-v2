@@ -54,7 +54,26 @@ const VERBS: Record<string, [string, string]> = {
   schedule_self_wakeup: ['Sætter en påmindelse om', 'Satte en påmindelse om'],
   phone_adb_shell: ['Styrer telefonen', 'Styrede telefonen'],
   home_assistant: ['Styrer', 'Styrede'],
-  load_more_tools: ['Henter flere værktøjer', 'Hentede flere værktøjer']
+  load_more_tools: ['Henter flere værktøjer', 'Hentede flere værktøjer'],
+  mcp: ['Kalder MCP-værktøj', 'Kaldte MCP-værktøj'],
+  nexus_post: ['Skriver i Nexus', 'Skrev i Nexus'],
+  inbox: ['Læser indbakken', 'Læste indbakken'],
+  run_code: ['Kører et program', 'Kørte et program'],
+}
+
+/**
+ * Effektklasse → verbum for værktøjer der IKKE står i VERBS.
+ * Samme tabel som desk'ens `EFFEKT_VERBS` — 1:1.
+ */
+const EFFEKT_VERBS: Record<string, [string, string]> = {
+  read_only: ['Læser', 'Læste'],
+  presentation: ['Viser', 'Viste'],
+  non_idempotent_write: ['Skriver', 'Skrev'],
+}
+
+function effektVerb(effectClass: string | undefined, running: boolean): string | undefined {
+  const pair = effectClass ? EFFEKT_VERBS[effectClass] : undefined
+  return pair ? (running ? pair[0] : pair[1]) : undefined
 }
 
 const NO_SUBJECT: Record<string, [string, string]> = {
@@ -187,18 +206,67 @@ export function egenBeskrivelse(tool: string, input: Record<string, unknown> | u
   return b
 }
 
-export function describeTool(name: string, args: string, running: boolean): string {
+export function describeTool(name: string, args: string, running: boolean, effectClass?: string): string {
   // `args` er en (evt. ufuldstændig) JSON-streng på mobilen.
   const egen = egenBeskrivelse(name, undefined, args)
   if (egen) return egen
   const tool = grundnavn(name) || 'værktøj'
-  const [now, past] = VERBS[tool] ?? ['Kører', 'Kørte']
+  if (tool === 'mcp') return describeMcp(args, running)
+  if (tool === 'nexus_post') return describeNexus(args, running)
+  if (tool === 'inbox') return describeInbox(args, running)
+  const [now, past] = VERBS[tool] ?? (effectClass ? EFFEKT_VERBS[effectClass] : undefined) ?? ['Kører', 'Kørte']
   const verb = running ? now : past
   const subject = subjectFromArgs(args)
   if (subject) return `${verb} ${subject}${running ? '…' : ''}`
   const fallback = NO_SUBJECT[tool]?.[running ? 0 : 1]
   if (fallback) return `${fallback}${running ? '…' : ''}`
+  if (!VERBS[tool] && effectClass) return `${verb} et værktøj${running ? '…' : ''}`
   return `${verb} ${tool}${running ? '…' : ''}`
+}
+
+function felt(args: string, noegle: string): string {
+  const m = new RegExp(`"${noegle}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(args || '')
+  if (!m?.[1]) return ''
+  try { return String(JSON.parse(`"${m[1]}"`)) } catch { return m[1] }
+}
+
+/** MCP-kaldet bærer server og værktøj i argumenterne — 1:1 med desk'ens `describeMcp`. */
+function describeMcp(args: string, running: boolean): string {
+  const handling = (felt(args, 'action') || 'status').toLowerCase()
+  const server = felt(args, 'server')
+  const mcpTool = felt(args, 'tool')
+  const hale = running ? '…' : ''
+  switch (handling) {
+    case 'call':
+      if (mcpTool) return `${running ? 'Kalder' : 'Kaldte'} MCP-værktøj ${mcpTool}${server ? ` på ${server}` : ''}${hale}`
+      return `${running ? 'Kalder' : 'Kaldte'} et MCP-værktøj${hale}`
+    case 'tools':
+      return `${running ? 'Lister' : 'Listede'} MCP-værktøjer${server ? ` for ${server}` : ''}${hale}`
+    case 'allow':
+      return `${running ? 'Godkender' : 'Godkendte'} MCP-server${server ? ` ${server}` : ''}${hale}`
+    case 'revoke':
+      return `${running ? 'Tilbagekalder' : 'Tilbagekaldte'} MCP-server${server ? ` ${server}` : ''}${hale}`
+    default:
+      return `${running ? 'Tjekker' : 'Tjekkede'} MCP-status${hale}`
+  }
+}
+
+function describeNexus(args: string, running: boolean): string {
+  const handling = felt(args, 'handling').toLowerCase()
+  const hale = running ? '…' : ''
+  switch (handling) {
+    case 'rum': return `${running ? 'Læser' : 'Læste'} Nexus-rum${hale}`
+    case 'laes': return `${running ? 'Læser' : 'Læste'} en Nexus-besked${hale}`
+    case 'svar': return `${running ? 'Svarer' : 'Svarede'} i Nexus${hale}`
+    default: return `${running ? 'Læser' : 'Læste'} ny Nexus-post${hale}`
+  }
+}
+
+function describeInbox(args: string, running: boolean): string {
+  const view = felt(args, 'view').toLowerCase()
+  const hale = running ? '…' : ''
+  if (view === 'detail') return `${running ? 'Læser' : 'Læste'} en indbakke-post${hale}`
+  return `${running ? 'Læser' : 'Læste'} indbakken${hale}`
 }
 
 /** Persisterede rækker: «[tool_result:…] [bash]: output». */

@@ -249,7 +249,7 @@ _CI-abonnement — «sig til når DENNE kørsel er afgjort»._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_exec_ci_vent_paa` | `(args)` | — | [src](../../../core/tools/ci_subscribe_tools.py#L30) |
-| function | `_exec_ci_venter` | `(args)` | — | [src](../../../core/tools/ci_subscribe_tools.py#L58) |
+| function | `_exec_ci_venter` | `(args)` | — | [src](../../../core/tools/ci_subscribe_tools.py#L65) |
 
 ## `core/tools/code_navigation_tools.py`
 _Symbol find / find usages._

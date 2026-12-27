@@ -28,6 +28,8 @@ export interface ToolItem {
   running: boolean
   /** Værktøjets navn — bruges til at afgøre om runden er ensartet. */
   tool: string
+  /** Effektklassen fra serverens `execution_budget.effektklasse`, når streamen bærer den. */
+  effectClass?: string
   /**
    * Kaldets id, når streamen har givet et.
    *
@@ -74,7 +76,11 @@ const PLURAL: Record<string, [string, string]> = {
   write_file: ['Skriver', 'Skrev'],
   read_file: ['Læser', 'Læste'],
   verify_file_contains: ['Verificerer', 'Verificerede'],
-  bash: ['Kører', 'Kørte']
+  bash: ['Kører', 'Kørte'],
+  mcp: ['Kalder', 'Kaldte'],
+  nexus_post: ['Skriver', 'Skrev'],
+  inbox: ['Læser', 'Læste'],
+  run_code: ['Kører', 'Kørte']
 }
 
 const UNIT: Record<string, [string, string]> = {
@@ -83,7 +89,23 @@ const UNIT: Record<string, [string, string]> = {
   write_file: ['fil', 'filer'],
   read_file: ['fil', 'filer'],
   verify_file_contains: ['tjek', 'tjek'],
-  bash: ['kommando', 'kommandoer']
+  bash: ['kommando', 'kommandoer'],
+  mcp: ['MCP-værktøj', 'MCP-værktøjer'],
+  nexus_post: ['Nexus-besked', 'Nexus-beskeder'],
+  inbox: ['indbakke-opslag', 'indbakke-opslag'],
+  run_code: ['program', 'programmer']
+}
+
+/** Effektklasse → verbum for værktøjer uden for PLURAL. 1:1 med desk'ens `EFFEKT_VERBS`. */
+const EFFEKT_VERBS: Record<string, [string, string]> = {
+  read_only: ['Læser', 'Læste'],
+  presentation: ['Viser', 'Viste'],
+  non_idempotent_write: ['Skriver', 'Skrev'],
+}
+
+function effektVerb(effectClass: string | undefined, running: boolean): string | undefined {
+  const pair = effectClass ? EFFEKT_VERBS[effectClass] : undefined
+  return pair ? (running ? pair[0] : pair[1]) : undefined
 }
 
 /**
@@ -104,7 +126,11 @@ export function summarizeRound(items: ToolItem[]): string {
 
   if (tools.size === 1) {
     const tool = grundnavn(items[0]!.tool)
-    if (!PLURAL[tool]) return brugte(items.length, running) + (running ? '…' : '')
+    if (!PLURAL[tool]) {
+      const verb = effektVerb(items[0]!.effectClass, running)
+      if (verb) return `${verb} ${antalOrd(items.length)} ${items.length === 1 ? 'værktøj' : 'værktøjer'}${running ? '…' : ''}`
+      return brugte(items.length, running) + (running ? '…' : '')
+    }
     const [now, past] = PLURAL[tool]!
     const [one, many] = UNIT[tool] ?? ['ting', 'ting']
     const n = counted > 0 ? counted : items.length
@@ -135,10 +161,14 @@ function antalOrd(n: number): string {
 function blandetRunde(items: ToolItem[], running: boolean): string {
   const orden: string[] = []
   const antal = new Map<string, number>()
-  let ukendte = 0
+  const ukendtKlasser = new Map<string, number>()
   for (const i of items) {
     const g = grundnavn(i.tool)
-    if (!PLURAL[g]) { ukendte++; continue }
+    if (!PLURAL[g]) {
+      const k = i.effectClass ?? ''
+      ukendtKlasser.set(k, (ukendtKlasser.get(k) ?? 0) + 1)
+      continue
+    }
     if (!antal.has(g)) orden.push(g)
     antal.set(g, (antal.get(g) ?? 0) + 1)
   }
@@ -149,9 +179,13 @@ function blandetRunde(items: ToolItem[], running: boolean): string {
     const [en, flere] = UNIT[tool] ?? ['ting', 'ting']
     return { tekst: `${running ? nu : da} ${antalOrd(n)} ${n === 1 ? en : flere}`, n }
   })
-  // Ukendte værktøjer samles i ÉT led, som Claude Desktop («used a tool»),
-  // frem for «kørte en ting» pr. navn.
-  if (ukendte > 0) grupper.push({ tekst: brugte(ukendte, running), n: ukendte })
+  // Ukendte værktøjer grupperes efter effektklasse når serveren kender den;
+  // ellers samles de i ÉT led, som Claude Desktop («used a tool»).
+  for (const [klasse, n] of ukendtKlasser) {
+    const verb = effektVerb(klasse, running)
+    if (verb) grupper.push({ tekst: `${verb} ${antalOrd(n)} ${n === 1 ? 'værktøj' : 'værktøjer'}`, n })
+    else grupper.push({ tekst: brugte(n, running), n })
+  }
   // Claude Desktop sorterer efter antal (stabilt) og viser højst tre led.
   grupper.sort((a, b) => b.n - a.n)
   const vis = grupper.length > 3 ? 2 : 3

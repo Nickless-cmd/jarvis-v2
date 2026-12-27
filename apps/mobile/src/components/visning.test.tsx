@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { FlatList } from 'react-native'
 import { MessageList } from './MessageList'
 import { TopBarMenu } from './TopBarMenu'
@@ -18,6 +18,13 @@ const tur = {
     { type: 'text', text: 'Fundet.' },
   ],
 } as unknown as ChatMessage
+
+// RN schedules animation frames with setTimeout and reads jest.now() from
+// each callback. Unmount while the test clock still owns those frames.
+beforeEach(() => { jest.useFakeTimers() })
+afterEach(async () => {
+  try { await cleanup() } finally { jest.useRealTimers() }
+})
 
 describe('visningerne', () => {
   it('normal: intet resumé, gruppen foldet', async () => {
@@ -42,8 +49,6 @@ describe('visningerne', () => {
   })
 
   it('APK: tidlig syntese er live i folden, som klapper ved slutsvaret', async () => {
-    jest.useFakeTimers()
-    try {
     const arbejde: ContentBlock[] = [
       { type: 'text', text: 'God idé — jeg undersøger det.', phase: 'commentary' },
       { type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'app.ts' }, status: 'done' },
@@ -67,7 +72,6 @@ describe('visningerne', () => {
 
     await fireEvent.press(s.getByTestId('turn-header'))
     expect(s.getByText('God idé — jeg undersøger det.')).toBeTruthy()
-    } finally { jest.useRealTimers() }
   })
 
   it('aabner turen UDEN at skaermen rykker sig — offset kompenseres for ny hoejde', async () => {

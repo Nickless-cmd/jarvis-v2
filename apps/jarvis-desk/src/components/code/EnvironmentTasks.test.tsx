@@ -58,3 +58,23 @@ it('persists section and subsection independently per account and mode', () => {
   expect(restored.result.current.read('sources')).toBe(true)
   expect(restored.result.current.read('files')).toBe(false)
 })
+
+it('keeps the most recent folds when a new session mounts before the previous panel cleans up', () => {
+  const scope = environmentScope('https://example.test', 'rapid-switch', 'chat')
+  function Panel() {
+    const folds = useEnvironmentFolds(scope)
+    return <button aria-expanded={folds.read('context')} onClick={() => {
+      folds.toggle('context')
+      folds.toggle('files')
+    }}>{folds.read('files') ? 'Filer åbne' : 'Filer lukket'}</button>
+  }
+  const { rerender } = render(<Panel key="A" />)
+  fireEvent.click(screen.getByText('Filer lukket'))
+  rerender(<Panel key="B" />)
+  expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('Filer åbne')).toBeVisible()
+  fireEvent.click(screen.getByText('Filer åbne'))
+  rerender(<Panel key="A" />)
+  expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByText('Filer lukket')).toBeVisible()
+})

@@ -20,7 +20,8 @@ button.context-name:focus-visible,
   background: var(--bg-3);
   color: var(--fg-1);
   overflow-wrap: anywhere;
-  scroll-margin-block: 20px;
+  /* Include the Kilder heading when returning from a source far below it. */
+  scroll-margin-block: 3.5em 20px;
 }
 .context-source > div { white-space: pre-wrap; }
 .context-source small { color: var(--fg-2); }

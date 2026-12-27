@@ -238,8 +238,15 @@ function ContextGroup({ kind, names, folds, onSelect }: {
 export function ContextSource({ item, stale }: { item: ContextItem; stale: boolean }) {
   const target = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    target.current?.focus({ preventScroll: true })
-    target.current?.scrollIntoView?.({ block: 'nearest' })
+    const row = target.current
+    if (!row) return
+    row.focus({ preventScroll: true })
+    // Chromium can leave a partly hidden heading above an already visible
+    // row with "nearest". Align explicitly only when the heading is clipped.
+    const heading = row.previousElementSibling
+    const panel = row.closest('.miljoe')
+    const clipped = heading && panel && heading.getBoundingClientRect().top < panel.getBoundingClientRect().top
+    row.scrollIntoView?.({ block: clipped ? 'start' : 'nearest' })
   }, [item])
   const label = item.kind === 'files' ? 'Kontekstfil' : 'Kontekstkilde'
   return <div role="group" className="context-source" ref={target} tabIndex={-1}

@@ -195,7 +195,15 @@ export function Access({
   initial,
   use,
   onPush,
+  refusals,
+  rememberRefusals,
+  city,
+  manualWeather,
 }: {
+  refusals?: Tilladelse[]
+  rememberRefusals?: (value: Tilladelse[]) => void
+  city?: string
+  manualWeather?: () => void
   onPush?: () => void
   close: () => void
   first?: boolean
@@ -204,7 +212,10 @@ export function Access({
 }) {
   const [selected, select] = useState<Tilladelse | undefined>(initial)
   const [granted, set] = useState<Tilladelse[]>([])
-  const [refused, remember] = useState<Tilladelse[]>([])
+  const [refused, remember] = useState<Tilladelse[]>(refusals ?? [])
+  useEffect(() => {
+    rememberRefusals?.(refused)
+  }, [rememberRefusals, refused])
   const [view, change] = useState<'detail' | 'guide' | 'denied' | 'success'>('detail')
   const denied = selected && refused.includes(selected)
   const revision = useRef(0)
@@ -336,13 +347,21 @@ export function Access({
                 </Text>
               ))}
               <Choice title="Åbn Android-indstillinger" action={settings} />
+              <Choice secondary title="Tilbage" action={() => change('detail')} />
             </>
           ) : refusedNow ? (
             <>
               <Text style={ui.body}>
                 Du kan altid få hjælp senere ved at trykke på Adgange under skrivefeltet.
               </Text>
-              <Choice title="Fortsæt uden" action={close} />
+              {selected === 'lokation' && manualWeather ? (
+                <Choice
+                  title={city ? 'Brug ' + city + ' i stedet' : 'Skriv byen i stedet'}
+                  action={manualWeather}
+                />
+              ) : (
+                <Choice title="Fortsæt uden" action={close} />
+              )}
               <Choice secondary title="Hjælp mig med at ændre det" action={() => change('guide')} />
             </>
           ) : (
@@ -352,6 +371,11 @@ export function Access({
                 <>
                   {use && selected !== 'push' && (
                     <Choice title="Prøv funktionen" action={() => use(selected)} />
+                  )}
+                  {selected === 'push' && (
+                    <Text style={ui.note}>
+                      Når en opgave er færdig, kan Jarvis give dig besked her på telefonen.
+                    </Text>
                   )}
                   <Choice secondary title="Ændr adgang på telefonen" action={settings} />
                 </>

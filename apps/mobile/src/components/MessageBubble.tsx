@@ -146,7 +146,7 @@ export function sourceDomains(text: string): string[] {
 }
 
 export const MessageBubble = memo(function MessageBubble({
-  message,
+  message, gutter,
   ack,
   sessionId,
   kildeBlokke,
@@ -165,6 +165,7 @@ export const MessageBubble = memo(function MessageBubble({
   runId,
 }: {
   message: ChatMessage
+  gutter?: number
   /** Render-ack: strømblokkene boblens tekst stammer fra (kun live-turen). */
   ack?: AckSource
   sessionId?: string | null
@@ -376,6 +377,8 @@ export const MessageBubble = memo(function MessageBubble({
       style={[
         styles.root,
         isUser ? styles.userRod : styles.assistant,
+        gutter != null && { marginLeft: gutter, marginRight: gutter },
+        gutter != null && isUser && { marginTop: 6, marginBottom: 15 },
         { opacity: enter, transform: [{ scale: enterScale }] }
       ]}
     >

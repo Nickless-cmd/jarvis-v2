@@ -10,7 +10,7 @@ import { formatTid } from '../lib/arbejdslinje'
 
 /** Turens arbejdsdør. Svaret ligger udenfor og bliver altid synligt. */
 export const TurnHeader = memo(function TurnHeader({
-  label, live, open, onToggle, tokens: tokenCount, sekunder, steps,
+  label, live, open, onToggle, tokens: tokenCount, sekunder, steps, companion, gutter,
 }: {
   label: string
   live: boolean
@@ -20,6 +20,8 @@ export const TurnHeader = memo(function TurnHeader({
   /** Turens samlede tid (desk: «Arbejdet 12s ›»). Udeladt/0 = intet ur. */
   sekunder?: number | null
   steps?: number
+  companion?: boolean
+  gutter?: number
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -38,6 +40,9 @@ export const TurnHeader = memo(function TurnHeader({
     ]).start()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const tekst = label
+  const demoTime = companion && !live && !!steps && label === 'Arbejdet'
+  const time = sekunder && sekunder > 0 ? formatTid(sekunder) : ''
+  const duration = time && demoTime ? 'i ' + time.replace(/(\d)([hms])/g, '$1 $2') : time
   useEffect(() => {
     if (!live || reduced) {
       caretLight.stopAnimation()
@@ -56,17 +61,19 @@ export const TurnHeader = memo(function TurnHeader({
     <Pressable
       testID="turn-header"
       accessibilityRole="button"
-      accessibilityLabel={`${tekst}${!live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
+      accessibilityLabel={`${tekst}${duration ? ' ' + duration : ''}${!live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
-      style={[styles.row, !live && styles.info]}
+      style={[styles.row, !live && styles.info, gutter != null && { marginHorizontal: gutter }]}
     >
       {/* Under arbejdet står det animerede logo foran teksten (desk: «◖◗ Arbejder»), og der er INTET at folde ud endnu —
           derfor ingen pil i den fase. Pilen hører til den færdige tur og til runder der kan foldes ud. */}
       {live ? <AnimeretPuls size={15} farve={tokens.color.accent} testID="hoved-puls" /> : null}
       {live ? null : (
         <Animated.View style={{ opacity: caretLight }}>
-          {open
+          {companion ? (
+            <Text style={{ color: tokens.color.fg1, fontSize: 12 }}>{open ? '▼' : '▶'}</Text>
+          ) : open
             ? <ChevronDown size={16} color={tokens.color.fg1} strokeWidth={1.8} />
             : <ChevronRight size={16} color={tokens.color.fg1} strokeWidth={1.8} />}
         </Animated.View>
@@ -77,9 +84,9 @@ export const TurnHeader = memo(function TurnHeader({
           : <Text style={[styles.label, styles.summary]} numberOfLines={1}>{tekst}</Text>}
       </View>
       {sekunder != null && sekunder > 0 ? (
-        <Text testID="turn-header-tid" style={styles.sekunder}>{formatTid(sekunder)}</Text>
+        <Text testID="turn-header-tid" style={demoTime ? styles.summary : styles.sekunder}>{duration}</Text>
       ) : null}
-      {!live && !!steps && <Text style={styles.sekunder} testID="turn-steps">· {steps} trin</Text>}
+      {!live && !!steps && <Text style={demoTime ? styles.summary : styles.sekunder} testID="turn-steps">· {steps} trin</Text>}
       {tokenCount != null && tokenCount > 0 ? (
         <View style={styles.meta}>
           <RullendeTokens tokens={tokenCount} farve={tokens.color.fg3} tegnFarve={tokens.color.fg3} />

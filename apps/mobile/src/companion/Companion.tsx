@@ -35,7 +35,8 @@ import { alleredeGivneTilladelser } from '../lib/permissionRequests'
 import { CompanionStage, ActionRow, Header, mint } from './CompanionStage'
 import { Sheet, Choice, Access, ui } from './Sheet'
 import { degrees, latestWeather } from './weather'
-import { ConversationContext, Hours, Suggestions, latestQuestion } from './Conversation'
+import { ConversationContext, Hours, Suggestions } from './Conversation'
+import { followUps } from './followUps'
 
 export type Navigation = { active: boolean; work: () => void; more: () => void; push: () => void }
 type Panel =
@@ -69,6 +70,10 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
   const [home, setHome] = useState(true)
   const [panel, show] = useState<Panel>(null)
   const [recent, setRecent] = useState(false)
+  const [refusals, rememberRefusals] = useState<Tilladelse[]>([])
+  useEffect(() => {
+    rememberRefusals([])
+  }, [config?.apiBaseUrl, config?.localUserId])
   const [city, setCity] = useState('')
   const [storage, setStorage] = useState('')
   const [failed, setFailed] = useState(false)
@@ -127,7 +132,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     begin()
     action()
   }
-  return { home, begin, back, show, panel, recent, city, save, failed, access }
+  return { home, begin, back, show, panel, recent, city, save, failed, access, refusals, rememberRefusals }
 }
 
 interface Props {
@@ -149,9 +154,9 @@ interface Props {
   children: ReactNode
 }
 
-function Weather({ p, now }: { p: Props; now: number }) {
+function Weather({ p }: { p: Props }) {
   const { city, recent, save, show, begin } = p.state
-  const forecast = latestWeather(p.messages, now)
+  const forecast = latestWeather(p.messages, Date.now())
   const [value, set] = useState(city || forecast?.city || '')
   const ask = () => {
     if (!value.trim()) return
@@ -197,9 +202,23 @@ function Weather({ p, now }: { p: Props; now: number }) {
   )
 }
 
-function Tools({ p, now }: { p: Props; now: number }) {
+function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
   const { show, panel, access, recent, save, city, failed, begin } = p.state
   const close = () => show(null)
+  const openChat = () => {
+    close()
+    begin()
+    if (p.code && !p.busy) p.mode?.(false)
+  }
+  if (!panel || !p.nav) return null
+  const accessProps = {
+    onPush: p.nav?.push,
+    refusals: p.state.refusals,
+    rememberRefusals: p.state.rememberRefusals,
+    city: city || weatherCity,
+    manualWeather: () => show('weather'),
+    use: (k: Tilladelse) => run(k === 'mikrofon' && panel === 'call' ? 'call' : k)(),
+  }
   const run = (a: Action) => () => {
     close()
     begin()
@@ -209,12 +228,11 @@ function Tools({ p, now }: { p: Props; now: number }) {
     close()
     void access(k, run(k))
   }
-  if (!panel || !p.nav) return null
   switch (panel) {
     case 'weather':
-      return <Weather p={p} now={now} />
+      return <Weather p={p} />
     case 'first':
-      return <Access first close={close} onPush={p.nav.push} />
+      return <Access first close={close} {...accessProps} />
     case 'start':
       return (
         <Sheet title="Hvordan skal jeg åbne?" close={close} back={() => show('profile')}>
@@ -238,15 +256,14 @@ function Tools({ p, now }: { p: Props; now: number }) {
             detail="Fortsæt, hvor du slap"
             action={() => {
               save(true, city)
-              close()
-              begin()
+              openChat()
             }}
           />
           <Choice
             title="Åbn som valgt"
             action={() => {
               close()
-              if (recent) begin()
+              if (recent) openChat()
               else p.state.back()
             }}
           />
@@ -324,11 +341,8 @@ function Tools({ p, now }: { p: Props; now: number }) {
             divider
             icon={MessageCircle}
             title="Seneste chat"
-            detail={p.subject || 'Fortsæt, hvor du slap'}
-            action={() => {
-              close()
-              begin()
-            }}
+            detail={p.code ? 'Åbn din seneste chat' : p.subject || 'Fortsæt, hvor du slap'}
+            action={openChat}
           />
           <ActionRow
             divider
@@ -401,8 +415,7 @@ function Tools({ p, now }: { p: Props; now: number }) {
         <Access
           initial={panel === 'access' ? undefined : panel === 'call' ? 'mikrofon' : panel}
           close={close}
-          onPush={p.nav.push}
-          use={(k) => run(k === 'mikrofon' && panel === 'call' ? 'call' : k)()}
+          {...accessProps}
         />
       )
   }
@@ -430,6 +443,8 @@ export function CompanionFrame(p: Props) {
     () => (p.nav ? latestWeather(p.messages, Date.now()) : null),
     [!!p.nav, p.messages, now],
   )
+  const draftRef = useRef(p.draft)
+  draftRef.current = p.draft
   const modeRef = useRef(p.mode)
   modeRef.current = p.mode
   const last = p.messages[p.messages.length - 1]
@@ -438,7 +453,8 @@ export function CompanionFrame(p: Props) {
       weather: forecast,
       weatherId: forecast?.messageId,
       answerId: last?.role === 'assistant' ? String(last.id) : undefined,
-      topic: last?.role === 'assistant' ? latestQuestion(p.messages) : undefined,
+      actions: followUps(p.messages, p.code),
+      draft: (text: string) => draftRef.current(text),
       code: p.code,
       busy: p.busy || !!p.pending,
       choose: show,
@@ -503,7 +519,7 @@ export function CompanionFrame(p: Props) {
           )}
         </View>
       </CompanionStage>
-      <Tools p={p} now={now} />
+      <Tools p={p} weatherCity={forecast?.city} />
     </>
   )
 }

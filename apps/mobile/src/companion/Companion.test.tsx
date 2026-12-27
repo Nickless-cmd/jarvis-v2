@@ -158,6 +158,11 @@ it('åbner første opstart fra startsiden og viser hjælp efter et nej', async (
   await fireEvent.press(v.getByText('Alle adgange'))
   expect(v.getByText('Afvist · få hjælp')).toBeTruthy()
   expect(request).toHaveBeenCalledTimes(1)
+  await fireEvent.press(v.getByLabelText('Luk'))
+  await fireEvent.press(v.getByTestId('home-setup'))
+  await fireEvent.press(v.getByText('Kamera'))
+  expect(v.getByText('Vis mig hvordan')).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(1)
 })
 
 it('bevarer flere indstillinger bag en særskilt indgang', async () => {

@@ -10,42 +10,23 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { Cloud, CloudRain, CloudSnow, Sun, ArrowUpRight } from 'lucide-react-native'
-import type { ChatMessage } from '../lib/types'
-import type { Tilladelse } from '../lib/onboarding'
+import { forecastActions, type FollowUp, type Topic } from './followUps'
 import { degrees, type Forecast } from './weather'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { WeatherCard } from './CompanionStage'
 
-type Topic = 'weather' | 'access' | Tilladelse
 type Controls = {
   weather?: Forecast | null
   answerId?: string
   weatherId?: string
-  topic?: Topic
+  actions?: FollowUp[]
+  draft?: (text: string) => void
   code: boolean
   busy: boolean
   choose: (action: Topic) => void
   chat: () => void
 }
 export const ConversationContext = createContext<Controls | null>(null)
-
-// Only the user's latest question can suggest an access shortcut. It can
-// open an explanation, never trigger the OS prompt, send or share data.
-export function latestQuestion(messages: ChatMessage[]): Topic | undefined {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i]!
-    if (m.role !== 'user') continue
-    const text = String(m.content || '').slice(0, 512)
-    if (/lokation|placering|\bgps\b|hvor er jeg/i.test(text)) return 'lokation'
-    if (/mikrofon|dikter/i.test(text)) return 'mikrofon'
-    if (/kamera/i.test(text)) return 'kamera'
-    if (/notifikation/i.test(text)) return 'push'
-    if (/tilladelse|adgange|hjælp med adgang/i.test(text)) return 'access'
-    if (/vejr|regn|temperatur|vindstyrke/i.test(text)) return 'weather'
-    return undefined
-  }
-  return undefined
-}
 
 function Appear({ delay, children, cell = false }: { delay: number; children: ReactNode; cell?: boolean }) {
   const motion = !useReducedMotion()
@@ -115,10 +96,33 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
   const [hidden, hide] = useState<string>()
   if (!ctx) return <>{children}</>
   const weather = !ctx.code && ctx.weatherId === id ? ctx.weather : null
-  const topic = ctx.topic
+  const actions = ctx.actions?.length
+    ? ctx.actions
+    : ctx.code
+      ? [{ kind: 'chat', title: 'Til Chat' } as const]
+      : weather
+        ? forecastActions
+        : []
+  const useAction = (action: FollowUp) => {
+    switch (action.kind) {
+      case 'panel':
+        ctx.choose(action.target)
+        break
+      case 'draft':
+        ctx.draft?.(action.text)
+        hide(id)
+        break
+      case 'chat':
+        ctx.chat()
+        break
+      case 'dismiss':
+        hide(id)
+        break
+    }
+  }
   const shortcuts = ctx.answerId === id && !ctx.busy && hidden !== id
   const horizontal = { marginHorizontal: Math.max(17, Math.min(26, width * 0.055)) }
-  if (!weather && !(shortcuts && (ctx.code || topic))) return <>{children}</>
+  if (!weather && !(shortcuts && actions.length)) return <>{children}</>
   // An inverted FlatList reverses siblings at the cell boundary. Keep the
   // forecast, text and actions inside one native container in reading order.
   return (
@@ -132,23 +136,13 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
         </View>
       )}
       {children}
-      {shortcuts && (ctx.code || topic || weather) && (
+      {shortcuts && actions.length > 0 && (
         <View style={horizontal}>
           <Appear delay={weather ? 350 : 0}>
             <View style={s.chips}>
-              {ctx.code ? (
-                <Chip title="Til Chat" press={ctx.chat} />
-              ) : weather || topic === 'weather' ? (
-                <>
-                  <Chip title="Brug min placering" press={() => ctx.choose('lokation')} />
-                  <Chip title="Vælg by" press={() => ctx.choose('weather')} />
-                </>
-              ) : topic ? (
-                <>
-                  <Chip title="Hjælp mig" press={() => ctx.choose(topic)} />
-                  <Chip title="Måske senere" press={() => hide(id)} />
-                </>
-              ) : null}
+              {actions.map((action) => (
+                <Chip key={action.title} title={action.title} press={() => useAction(action)} />
+              ))}
             </View>
           </Appear>
         </View>

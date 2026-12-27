@@ -127,7 +127,11 @@ export function ChatScreen({
   const { config } = useAuth()
   const [changing, setChanging] = useState(false)
   const shell = useCompanion(config, !!companion)
-  const { begin, back, home } = shell
+  const { begin, home } = shell
+  const back = () => {
+    shell.back()
+    if (kodeTilstand && !changing && !arbejder && !serverBusy && !pendingAttachments.length) onSkiftFlade?.(false)
+  }
   const sessions = useSessions()
   const stream = useStream()
   useFladeLogSender(config, stream.state.activeRunId)
@@ -963,7 +967,7 @@ export function ChatScreen({
           onClose={() => setSoegAaben(false)}
         />
         </View>
-        <CompanionFrame nav={companion} context={kontekst} state={shell} name={displayName} code={kodeTilstand}
+        <CompanionFrame nav={companion} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
           pending={changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
           bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
           subject={synligApproval ? 'Afventer din godkendelse' : pendingPauseAsk ? 'Jarvis venter på dit svar' :

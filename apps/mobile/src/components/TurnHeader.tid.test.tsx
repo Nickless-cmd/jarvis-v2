@@ -89,3 +89,10 @@ describe('indgang som i desk (22/12-2026)', () => {
     expect(timing(spy).filter((t) => t.duration === 220)).toEqual([])
   })
 })
+
+it('samler tid og trin i det afsluttede Code-kort', async () => {
+  const page = await render(<TurnHeader companion label="Arbejdet" live={false} open={false} onToggle={() => {}} sekunder={8} steps={2} />)
+  expect(page.getByTestId('turn-header-tid')).toHaveTextContent('i 8 s')
+  expect(page.getByTestId('turn-steps')).toHaveTextContent('· 2 trin')
+  expect(page.getByLabelText('Arbejdet i 8 s, 2 trin, vis arbejdet')).toBeTruthy()
+})

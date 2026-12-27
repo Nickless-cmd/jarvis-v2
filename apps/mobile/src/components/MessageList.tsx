@@ -1,6 +1,6 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { FlatList, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native'
+import { FlatList, useWindowDimensions, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useBundFoelger } from '../lib/voksGlid'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -10,7 +10,7 @@ import type { PersistedBlock } from '../lib/persistedBlocks'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { nextUserRow } from '../lib/messageNav'
-import { CompanionReply } from '../companion/Conversation'
+import { CompanionReply, ConversationContext } from '../companion/Conversation'
 import { MessageBubble } from './MessageBubble'
 import { InlineToolGroup, type TankeRaekke } from './InlineToolGroup'
 import { formatTid } from '../lib/arbejdslinje'
@@ -677,6 +677,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const { config } = useAuthOptional()
   const reaktioner = useBeskedReaktioner(config, sessionId, working)
   const tokens = useTheme()
+  const companion = useContext(ConversationContext)
+  const companionCode = companion?.code === true
+  const { width } = useWindowDimensions()
+  const gutter = companion ? Math.max(17, Math.min(26, width * 0.055)) : undefined
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
   // Under et fold styrer fold-koden selv skærmens position; så er MVCP slået fra, ellers kompenseres der to gange.
@@ -1283,7 +1287,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       renderItem={({ item }) => {
         if (item.kind === 'turn-header') {
           return <TurnHeader
-            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps}
+            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
           />
@@ -1315,7 +1319,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             ? item.items.map((i: ToolItem) => (i.id ? resumeer[i.id] : undefined)).find(Boolean)
             : undefined
           const gruppe = <InlineToolGroup
-            items={item.items} etiket={etik} aabenFraStart={visning === 'verbose'} tanker={item.tanker}
+            items={item.items} etiket={etik} aabenFraStart={visning === 'verbose' || (companionCode && item.turnId !== 'stream' && item.items.length <= 6 && !item.tanker?.length)} tanker={item.tanker}
             streaming={working} sidste={item.sidsteRunde} svarBegyndt={finalAnswerStarted}
             arbejdslinje={item.sidsteRunde ? arbejdslinje : null}
             turStart={item.sidsteRunde ? turStart : null}
@@ -1352,6 +1356,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const bubble = (
           <MessageBubble
             message={item.message}
+            gutter={gutter}
             ack={item.ack}
             sessionId={sessionId}
             reaction={egen ? reaktioner.reactions[serverId] : undefined}

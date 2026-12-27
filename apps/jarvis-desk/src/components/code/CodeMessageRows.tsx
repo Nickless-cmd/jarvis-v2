@@ -1,5 +1,4 @@
 import { Fragment, useRef, type ComponentProps } from 'react'
-import type { CompactionStats } from '../../lib/api'
 import type { LocalMessage } from '../../contexts/SessionContext'
 import type { StreamState } from '../../lib/streamReducer'
 import { liveBlokke } from '../../lib/streamReducer'
@@ -9,7 +8,6 @@ import type { ApiConfig } from '../../lib/api'
 import { forsteGodkendelse } from '../../lib/godkendelseIFolden'
 import { MessageRow } from '../rich/MessageRow'
 import { HistoriskGodkendelse } from '../rich/HistoriskGodkendelse'
-import { CompactionNotice } from '../transcript/CompactionNotice'
 import { NyeBeskederLinje } from '../transcript/NyeBeskederLinje'
 
 type RowProps = ComponentProps<typeof MessageRow>
@@ -38,12 +36,11 @@ export function liveCodeRow(stream: Pick<StreamState, 'activeRunId' | 'blocks' |
  * Work-round grouping belongs to the shared round projection. The
  * common wrapper prevents the saved-message handoff from remounting its text.
  */
-export function CodeMessageRows({ messages, live, follow, savedProps, compactions = new Map(), nyeFra }: {
+export function CodeMessageRows({ messages, live, follow, savedProps, nyeFra }: {
   messages: readonly LocalMessage[]
   live?: LiveCodeRow | null
   follow?: LiveCodeRow | null
   savedProps: (message: LocalMessage) => RowProps
-  compactions?: Map<string, CompactionStats>
   nyeFra?: string | null
 }) {
   const turnKeys = useRef(new Map<string, string>())
@@ -64,9 +61,7 @@ export function CodeMessageRows({ messages, live, follow, savedProps, compaction
   }
   return <>{rows.map((row) => {
     const m = row.message
-    if (m?.role === 'compact_marker') return <div key={row.key} data-rail-id={m.id} className="msg-block">
-      <CompactionNotice stats={compactions.get(m.id)} />
-    </div>
+    if (m?.role === 'compact_marker') return null
     if (m?.role === 'approval_request') return <div key={row.key} data-rail-id={m.id} className="msg-block">
       <HistoriskGodkendelse data={forsteGodkendelse(m.content_json)} />
     </div>

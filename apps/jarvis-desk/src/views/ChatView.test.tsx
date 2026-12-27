@@ -120,7 +120,7 @@ describe('ChatView integration', () => {
       expect(container.querySelector('.chat-flow-work-details .rv-arbejdsrunde')).toBeInTheDocument()
   })
 
-  it('viser komprimering i composeren uden at genindføre liveness-linjen', async () => {
+  it('lader komprimering køre uden at ændre skrivefeltet', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [{ id: 'u1', role: 'user', created_at: '2026-09-23T19:00:00Z', content: [{ type: 'text', text: 'Hej' }] }],
@@ -138,7 +138,9 @@ describe('ChatView integration', () => {
           </PanelProvider></PermissionProvider></StreamProvider>
         </SessionProvider></SettingsProvider>,
       )
-      expect(await screen.findByPlaceholderText(/Komprimerer kontekst/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(screen.queryByPlaceholderText(/Komprimerer kontekst/)).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Bed om hvad som helst')).toBeEnabled()
       expect(container.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getSession).mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [], etag: null })
@@ -146,7 +148,7 @@ describe('ChatView integration', () => {
     }
   })
 
-  it('viser en gemt komprimeringsmarkør og hvor meget kontekst der blev frigjort', async () => {
+  it('udelader den gemte komprimeringsmarkør fra samtalen', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [
@@ -168,7 +170,9 @@ describe('ChatView integration', () => {
           </PanelProvider></PermissionProvider></StreamProvider>
         </SessionProvider></SettingsProvider>,
       )
-      expect(await screen.findByText(/15\.000 konteksttokens frigjort/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(document.querySelector('[data-rail-id="compact-1"]')).toBeNull()
+      expect(screen.queryByText(/Samtalen blev komprimeret|konteksttokens frigjort/)).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getSession).mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [], etag: null })
       vi.mocked(api.getContextUsage).mockResolvedValue({ tokens: 0, compact_at: 130000, effective: 130000, model_window: 0, overhead_tokens: 0, compacting: false, compacted: false })

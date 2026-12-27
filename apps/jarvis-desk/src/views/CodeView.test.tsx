@@ -167,7 +167,7 @@ describe('CodeView', () => {
     }
   })
 
-  it('viser baggrundskomprimering og den gemte tokenbesparelse', async () => {
+  it('skjuler både aktiv komprimering og gemte markører', async () => {
     vi.mocked(api.getSession).mockResolvedValue({
       etag: null, session: { id: 's1', title: 'T', updated_at: 'x' },
       messages: [
@@ -183,9 +183,12 @@ describe('CodeView', () => {
     })
     try {
       wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
-      expect(await screen.findByPlaceholderText(/Komprimerer kontekst/)).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('[data-rail-id="u1"]')).toBeInTheDocument())
+      expect(screen.queryByPlaceholderText(/Komprimerer kontekst/)).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Bed om hvad som helst')).toBeEnabled()
       expect(document.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
-      expect(await screen.findByText(/15\.000 konteksttokens frigjort/)).toBeInTheDocument()
+      expect(document.querySelector('[data-rail-id="compact-1"]')).toBeNull()
+      expect(screen.queryByText(/Samtalen blev komprimeret|konteksttokens frigjort/)).not.toBeInTheDocument()
     } finally {
       vi.mocked(api.getContextUsage).mockResolvedValue({ tokens: 0, compact_at: 130000, effective: 130000, model_window: 0, overhead_tokens: 0, compacting: false, compacted: false })
     }

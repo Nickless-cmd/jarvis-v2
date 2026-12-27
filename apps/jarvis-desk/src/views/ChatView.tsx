@@ -61,7 +61,7 @@ import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { getContextInfo, getContextUsage, followRun, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
+import { getContextInfo, getContextUsage, followRun, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
 import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
@@ -89,7 +89,6 @@ import { FladeStemmerContext } from '../components/rich/NativeRichBlock'
 import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
-import { CompactionNotice } from '../components/transcript/CompactionNotice'
 import { useChatFlow } from '../hooks/useChatFlow'
 import { deriveChatFlow } from '../lib/chatFlowModel'
 import { broId, raekkeNoegler, udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
@@ -215,10 +214,9 @@ export function ChatView({
   const [modelWindow, setModelWindow] = useState(0)
   const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
-  const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
   useEffect(() => {
-    if (!settings || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
+    if (!settings || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); return }
     let alive = true
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     const poll = () => getContextUsage(cfg, sessionId)
@@ -227,17 +225,12 @@ export function ChatView({
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
         setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
         setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
-        setCompactions(r.compactions ?? [])
-          // En ny komprimerings-markoer er landet: hent beskederne, saa den
-          // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
-          // Ref'en er pr. session og overlever at effekten genstarter — det
-          // goer den netop naar `compacting` slaar om, dvs. i det oejeblik
-          // markoeren lander.
-          if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
-          if (r.last_compact_at !== undefined) {
-            if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
-            komprRef.current.v = r.last_compact_at
-          }
+        // Bevar synkroniseringen efter komprimering uden en synlig markør.
+        if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
+        if (r.last_compact_at !== undefined) {
+          if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
+          komprRef.current.v = r.last_compact_at
+        }
       })
       .catch(() => { /* behold sidste kendte ved netværksfejl */ })
     poll()
@@ -543,7 +536,7 @@ export function ChatView({
   // "/compact behold API-kontrakten vi lige lavede".
   const triggerManualCompact = async (focus: string) => {
     if (!settings || !sessionId) return
-    setCompacting(true)  // optimistisk → liveness-linjen + composer-pausen tænder straks
+    setCompacting(true)  // blokér et ekstra manuelt kald
     try {
       await compactNow({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, sessionId, focus)
     } catch { /* pollen forliger tilstanden */ }
@@ -726,7 +719,6 @@ export function ChatView({
     }
     return ud
   }, [transcriptMessages])
-  const compactionById = useMemo(() => new Map(compactions.map((c) => [c.marker_id, c])), [compactions])
   // «Nye beskeder»-skillelinjen: første besked man ikke har set (Claude Desktop §10).
   // Id-listen blev bygget forfra ved hver render — 13.000 strenge pr. tastetryk.
   const visibleIds = useMemo(() => visibleMessages.map((m) => m.id), [visibleMessages])
@@ -772,7 +764,7 @@ export function ChatView({
   const fastgjorte = useFastgjorte(sessionId)
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
+    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
   )
   const isEmpty =
     !sessionId ||
@@ -1340,10 +1332,6 @@ export function ChatView({
                 onAnswerPaced={markerSvarPacet} />
             </div>
           </Fragment>
-        ) : m.role === 'compact_marker' ? (
-          <div key={raekkeNoegle[i]} data-rail-id={m.id} className="msg-block">
-            <CompactionNotice stats={compactionById.get(m.id)} />
-          </div>
         ) : (
           <Fragment key={raekkeNoegle[i]}>
           {/* Samme boks som en besked. Stod den som en bar flex-soeskende af

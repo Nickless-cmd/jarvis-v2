@@ -211,7 +211,7 @@ export function Composer({
   /** System-overhead (stabil prefix) — til tooltip'ens ægte total-tal. */
   overheadTokens?: number
   compactAt?: number
-  /** Compaction kører i baggrunden. Bruges kun til status og til at forhindre et ekstra manuelt compact-kald. */
+  /** Compaction kører i baggrunden. Undgå forslag og dobbelte kald, mens konteksten opdateres. */
   compacting?: boolean
   /** Sat → context-ringen bliver en knap der udløser manuel compaction (Claude-Code /compact). */
   onManualCompact?: () => void
@@ -905,10 +905,8 @@ export function Composer({
           inputRef={ref}
           value={text}
           placeholder={
-            compacting ? 'Komprimerer kontekst i baggrunden — du kan stadig sende…'
-              : streaming ? 'Skriv en follow-up (sendes når J.A.R.V.I.S. er færdig)…'
-                : ghostAktiv ? ''
-                  : 'Bed om hvad som helst'
+            streaming ? 'Skriv en follow-up (sendes når J.A.R.V.I.S. er færdig)…'
+              : ghostAktiv ? '' : 'Bed om hvad som helst'
           }
           onChange={onInputChange}
           onKeyDown={onInputKeyDown}

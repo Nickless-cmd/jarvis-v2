@@ -60,7 +60,7 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
-import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
+import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
 import { useBackgroundRun } from '../hooks/useBackgroundRun'
@@ -156,7 +156,6 @@ export function CodeView({
   const [modelWindow, setModelWindow] = useState(0)
   const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
-  const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
   // Ringens tal, meldt op fra Composer. Miljoe-feltet skal vise DET SAMME —
   // ellers staar der to «Kontekst»-procenter der er uenige (Bjoern 8/9-2026).
@@ -443,7 +442,7 @@ export function CodeView({
 
   // Backend-autoritativt transcript-fyld + overhead + compacting-status (samme som ChatView).
   useEffect(() => {
-    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
+    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); return }
     let alive = true
     const poll = () => getContextUsage(config, sessionId, gauge.provider, gauge.model)
       .then((r) => {
@@ -451,17 +450,12 @@ export function CodeView({
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
         setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
         setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
-        setCompactions(r.compactions ?? [])
-          // En ny komprimerings-markoer er landet: hent beskederne, saa den
-          // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
-          // Ref'en er pr. session og overlever at effekten genstarter — det
-          // goer den netop naar `compacting` slaar om, dvs. i det oejeblik
-          // markoeren lander.
-          if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
-          if (r.last_compact_at !== undefined) {
-            if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
-            komprRef.current.v = r.last_compact_at
-          }
+        // Bevar synkroniseringen efter komprimering uden en synlig markør.
+        if (komprRef.current.sid !== sessionId) komprRef.current = { sid: sessionId, v: null }
+        if (r.last_compact_at !== undefined) {
+          if (skalGenhente(komprRef.current.v, r.last_compact_at)) void sessions.refresh()
+          komprRef.current.v = r.last_compact_at
+        }
       })
       .catch(() => { /* behold sidste kendte */ })
     poll()
@@ -476,7 +470,7 @@ export function CodeView({
   // Manuel compaction (Claude-Code /compact). Udløser samme motor NU.
   const triggerManualCompact = async (focus: string) => {
     if (!config || !sessionId) return
-    setCompacting(true)  // optimistisk → liveness-pausen tænder straks
+    setCompacting(true)  // blokér et ekstra manuelt kald
     try { await compactNow(config, sessionId, focus) } catch { /* pollen forliger */ }
   }
 
@@ -992,7 +986,7 @@ export function CodeView({
   // CodeMessageRows preserves the same row when the server message takes over.
   const visLevendeTur = pacing.visLevendeTur
 
-  const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
+  const visibleMessages = useMemo(() => synligeRaekker(sessions.messages), [sessions.messages])
   // Pending approvals live above the composer; merge their history into the owning turn.
   const flettede = fletGodkendelser(sessions.messages)
   /* 6/12-2026 — `approval_request` er FJERNET, samme grund som i `ChatView`:
@@ -1035,7 +1029,6 @@ export function CodeView({
     }
     return ud
   }, [transcriptMessages])
-  const compactionById = new Map(compactions.map((c) => [c.marker_id, c]))
   // Keep the existing new-message marker and saved-rail pin anchors.
   const nyeFra = useNyeBeskeder(sessionId ?? null, visibleMessages.map((m) => m.id), scroll.atBottom)
   const fastgjorte = useFastgjorte(sessionId)
@@ -1059,7 +1052,7 @@ export function CodeView({
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
+    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
   )
 
   // Nye beskeder: HVAD der skete meldes her — om der må flyttes på rullen afgør
@@ -1309,7 +1302,7 @@ export function CodeView({
         />
         <div className={`transcript${scroll.atBottom ? ' is-at-bottom' : ''}`} ref={scroll.containerRef} onScroll={scroll.onScroll}>
           <VisAeldre skjulte={vindue.skjulte} onVis={vindue.visFlere} containerRef={transcriptRef} />
-          <CodeMessageRows messages={vindue.synlige} compactions={compactionById} nyeFra={nyeFra}
+          <CodeMessageRows messages={vindue.synlige} nyeFra={nyeFra}
             savedProps={(m) => ({
               presentation: 'code', role: m.role === 'user' ? 'user' : 'assistant',
               blocks: m.content, density: 'compact', streaming: false,

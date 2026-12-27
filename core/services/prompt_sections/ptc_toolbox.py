@@ -174,6 +174,11 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
         linjer: list[str] = [
             "🧰 **PTC-toolbox** — værktøjer du må kalde inde i et `run_code`-program",
             "",
+            "Ét simpelt opslag → kald det direkte. Flere opslag → brug ét script, hvis alle "
+            "navne findes i PTC-listen. Send øvrige opslag som direkte kald i samme runde. "
+            "Gæt aldrig et navn fra den almindelige værktøjsliste. `load_more_tools` tilføjer "
+            "ingen PTC-bindinger. Brug kun en binding hvis den findes i `Object.keys(tools)`.",
+            "",
             "Kald værktøjer med `tools.navn({...})`. Brug `inspect(value)` med én JSON-værdi "
             "pr. kald. Saml flere felter i ét objekt, da kun første argument returneres. "
             "`console.log` bliver i sandkassen. Filtrér og aggregér i programmet.",
@@ -221,7 +226,7 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             signatur = _signatur(function)
             beskrivelse = _beskrivelse(function)
             linje = f"- `{signatur}`" + (f" — {beskrivelse}" if beskrivelse else "")
-            if sum(len(x) + 1 for x in linjer) + len(linje) > MAX_CHARS:
+            if sum(len(x) + 1 for x in linjer) + len(linje) > MAX_CHARS - 96:
                 break
             linjer.append(linje)
             vist += 1
@@ -230,7 +235,7 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
 
         if vist < len(navne):
             linjer.append(
-                f"- …og {len(navne) - vist} flere. Brug `load_more_tools` for at se dem."
+                f"- …og {len(navne) - vist} flere. Se `Object.keys(tools)` i programmet."
             )
         return "\n".join(linjer)
     except Exception as exc:  # berigelse: en fejl maa ikke vaelte assembly

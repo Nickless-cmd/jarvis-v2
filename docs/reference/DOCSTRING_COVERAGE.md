@@ -2771,7 +2771,7 @@ Generated from source. 13096/23514 functions/methods documented (55%). The list 
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L218)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L172)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
-- `core/services/visible_followup_results.py` :: `to_followup_results` (L54)
+- `core/services/visible_followup_results.py` :: `to_followup_results` (L55)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)

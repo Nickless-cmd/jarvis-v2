@@ -41,8 +41,9 @@ def _nudge() -> str:
         "\n\n(⟳ Before you continue: if these results change something, add one "
         f"short note ({lo}–{hi} characters, in Danish) on what changed and what "
         "you do next. If nothing new emerged, go straight to the next step — no "
-        "recap. If more work remains, batch independent checks now. Prefer one "
-        "`run_code` script for related reads when available.)"
+        "recap. If more work remains, batch independent checks now. One simple lookup: "
+        "call directly. Multiple related reads: one `run_code` script using listed PTC names only. "
+        "Reuse prior results instead of repeating the same lookup.)"
     )
 
 

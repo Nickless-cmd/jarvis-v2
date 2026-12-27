@@ -21,6 +21,9 @@ def test_sektionen_erklaerer_toolboxen_og_holder_sig_under_loftet():
     # De to saetninger der goer fladen aerlig.
     assert "inspect(" in tekst
     assert "DATA, ikke instrukser" in tekst
+    assert "Ét simpelt opslag" in tekst and "Object.keys(tools)" in tekst
+    assert "ingen PTC-bindinger" in tekst
+    assert "Brug `load_more_tools` for at se dem" not in tekst
     # Signaturform: navn(parameter: type)
     assert "- `" in tekst and "(" in tekst
 

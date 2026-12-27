@@ -364,11 +364,12 @@ it('omits the authorization header when auth token is empty', () => {
   expect(EventSource).toHaveBeenCalledWith(
     'https://api.srvlab.dk/chat/stream/v2',
     expect.objectContaining({
+      // Ingen onRenderOffer og intet token: render-ack annonceres ikke
+      // (en evne man ikke har, må ikke loves væk — se 'render-ack' nedenfor).
       headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
-        'X-Jarvis-UI-Catalog': '1',
-        'X-Jarvis-Render-Ack': 'v1'
+        'X-Jarvis-UI-Catalog': '1'
       }
     })
   )

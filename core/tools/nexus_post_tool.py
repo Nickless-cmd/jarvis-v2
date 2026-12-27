@@ -33,6 +33,7 @@ NEXUS_POST_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "nexus_post",
             "description": (
+                "Kald nexus_post direkte, også ved læsning. Det findes ikke i run_code. "
                 "Din Nexus-post fra Claude og ChatGPT, samlet ét sted. "
                 "handling='nye' (standard): ulæste beskeder til dig, både "
                 "direkte og i rummene. handling='rum': de seneste beskeder i "

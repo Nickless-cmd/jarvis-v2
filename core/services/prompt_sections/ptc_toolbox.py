@@ -194,9 +194,9 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             # ptc_dispatch.bindings_for filtrerer den fra. Uden denne linje
             # gætter modellen `tools.bash(...)` og får TypeError.
             "`bash` (og andre skrivende/ukendte værktøjer) er **bevidst ikke** i toolboxen: "
-            "`tools.bash` findes ikke og kaster TypeError. Shell-kommandoer kører du som "
-            "separate `bash`-kald uden for `run_code`; brug `read_file`/`search`/`find_files` "
-            "inde i programmet til at læse og filtrere.",
+            "`tools.bash` findes ikke og kaster TypeError. Brug PTC til filopslag, når "
+            "bindingerne er vist. Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
+            "script i `bash` og vis hvert udfald. Hold ændringer og godkendelser adskilt.",
             "",
         ]
 

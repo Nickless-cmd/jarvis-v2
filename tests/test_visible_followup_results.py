@@ -137,3 +137,11 @@ def test_source_evidence_stays_outside_the_prompt(monkeypatch):
     assert result.source_ref is source
     assert 'SOURCE_PROOF_SENTINEL' not in result.content
     assert 'SOURCE_PROOF_SENTINEL' not in repr(result)
+
+
+def test_shell_batch_hint_is_prompt_only_and_requires_multiple_shell_calls():
+    calls = [{"id": str(i), "name": "bash"} for i in range(2)]
+    results = to_followup_results(calls, [{"result_text": "ok"}] * 2, {})
+    assert "short bash script" not in med_react_nudge(results[:1])[-1].content
+    assert "short bash script" in med_react_nudge(results)[-1].content
+    assert [r.content for r in results] == ["ok", "ok"]

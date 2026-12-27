@@ -71,7 +71,7 @@ function errorToInfo(err: StreamError): StreamErrorInfo {
         : err.category === 'rate_limit'
           ? 'For mange forespørgsler lige nu. Prøv igen om lidt.'
           : 'Der opstod en fejl i forbindelsen til Jarvis.',
-    fixHint: net ? 'Jeg genforbinder automatisk — eller prøv igen.' : 'Prøv igen.',
+    fixHint: net ? 'Jeg genforbinder automatisk — eller prøv igen.' : err.category === 'forbidden' || err.category === 'auth' ? '' : 'Prøv igen.',
     retryable: err.retryable,
     correlationId: '',
   }

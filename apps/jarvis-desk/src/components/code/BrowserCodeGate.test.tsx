@@ -99,3 +99,26 @@ describe('BrowserCodeGate', () => {
     expect(anmod).not.toHaveBeenCalled()
   })
 })
+
+it('genkontrollerer aktuel godkendelse før en forældet anmodning og ved skift af login', async () => {
+  localStorage.setItem('jarvis-desk:browser-code-request', 'old')
+  const overview = vi.spyOn(devices, 'hentEnheder').mockResolvedValueOnce({
+    ok:true, data:{enheder:[],kraev_aktivt:true,denne:{type:'computer',tilfoejet:true,kode_tilladt:true}},
+  }).mockResolvedValueOnce({ok:false,fejl:'Kontrol afvist'})
+  const status = vi.spyOn(devices, 'hentBrowserAnmodningStatus').mockResolvedValue({ok:true,data:{state:'expired'}})
+  const context: SettingsContextValue = {
+    settings: { ...config, theme: 'dark', defaultModel: 'm', defaultThinking: 'think', trustDefault: 'ask' },
+    auth: null, isConfigured: true, authStatus: 'ready', update:vi.fn(),
+  }
+  const gate = (authToken:string) => <SettingsContext.Provider value={context}>
+    <BrowserCodeGate config={{...config,authToken}}><div>CODE READY</div></BrowserCodeGate>
+  </SettingsContext.Provider>
+  const page=render(gate('first'))
+  await screen.findByText('CODE READY')
+  expect(status).not.toHaveBeenCalled()
+  expect(localStorage.getItem('jarvis-desk:browser-code-request')).toBeNull()
+  page.rerender(gate('next'))
+  expect(screen.queryByText('CODE READY')).toBeNull()
+  await screen.findByText('Kontrol afvist')
+  expect(overview).toHaveBeenCalledTimes(2)
+})

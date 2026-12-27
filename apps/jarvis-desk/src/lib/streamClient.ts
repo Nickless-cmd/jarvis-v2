@@ -604,6 +604,16 @@ export function startStream(
     // 403 til «log ind igen» — forkert besked, og den sendte folk den forkerte vej.
     if (response.status === 403) {
       const forklaring = await laesDetail(response)
+      // The Code policy message mentions the token issued after pairing.
+      // That is not an expired login and a retry will only duplicate the turn.
+      if (/^Code mode kræver at denne enhed er tilføjet i desk/i.test(forklaring)) {
+        const guidance = typeof window !== 'undefined' && 'jarvisDesk' in window
+          ? 'Åbn Indstillinger → Konto → Enheder, og vælg Tilføj denne computer. Brug din totrinskode, også hvis computeren allerede står på listen.'
+          : 'Åbn Code igen, og godkend browseren fra en tilføjet Jarvis Desk under Indstillinger → Konto → Enheder.'
+        throw new StreamError('forbidden', 'Denne enhed mangler godkendelse til Code. ' + guidance, {
+          retryable: false, statusCode: 403,
+        })
+      }
       if (forklaring && !/token|udløbet|expired/i.test(forklaring)) {
         throw new StreamError('forbidden', forklaring, { retryable: false, statusCode: 403 })
       }

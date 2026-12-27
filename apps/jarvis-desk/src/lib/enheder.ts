@@ -40,7 +40,7 @@ async function kald<T>(config: ApiConfig, sti: string, init: { method?: 'GET' | 
  *  har den ikke — claim'en sættes kun af Google-login-flowet, og hans token er
  *  ældre. Uden det her kunne han ikke tænde reglen fra den computer han sad
  *  ved, og beskeden bad ham om netop dét. */
-async function appId(): Promise<string> {
+export async function appId(): Promise<string> {
   try {
     // `config`, ikke `settings` — navnet står i electron/preload.ts.
     // Et forkert navn ville give en tavst tom streng, og fejlen ville se ud

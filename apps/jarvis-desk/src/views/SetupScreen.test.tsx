@@ -10,7 +10,7 @@ vi.mock('../lib/api', () => ({
 }))
 
 describe('SetupScreen', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
   it('token-login bruger hardcoded API-URL', async () => {
     vi.stubGlobal('jarvisDesk', { openExternal: vi.fn() })
@@ -40,7 +40,16 @@ describe('SetupScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: /log ind med google/i }))
     expect(open).toHaveBeenCalledWith('about:blank', '_blank')
     await waitFor(() => expect(popup.location.href).toBe('https://accounts.example/authorize'))
+    expect(googleLoginStart).toHaveBeenCalledWith(new URL('/', window.location.origin).toString())
     expect(popup.opener).toBeNull()
+  })
+
+  it('sender den lokale installations identitet ved Google-login i Desk', async () => {
+    vi.stubGlobal('jarvisDesk', { config: { get: vi.fn().mockResolvedValue({ appId: 'desk-fixture' }) } })
+    vi.mocked(googleLoginStart).mockRejectedValueOnce(new Error('stop before sign-in'))
+    render(<SetupScreen onSave={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /log ind med google/i }))
+    await waitFor(() => expect(googleLoginStart).toHaveBeenCalledWith('https://api.srvlab.dk/', 'desk-fixture'))
   })
 
   it('viser Log ind med Google', () => {

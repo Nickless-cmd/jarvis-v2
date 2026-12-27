@@ -274,6 +274,14 @@ describe('5xx med forklaring → refused, ikke «Forbindelse afbrudt»', () => {
     expect((udfald as { category: string }).category).toBe('refused')
   })
 
+  it('viser Code-afvisning med enhedsvejledning selv når beskrivelsen omtaler et token', async () => {
+    const detail = 'Code mode kræver at denne enhed er tilføjet i desk. Du får et token med app_id.'
+    const { udfald, afbrudt } = await kør(fejlSvar(403, JSON.stringify({ detail })))
+    expect(afbrudt).toBe(false)
+    expect(udfald).toMatchObject({ category: 'forbidden', retryable: false, statusCode: 403 })
+    expect((udfald as Error).message).toContain('Enheder')
+  })
+
   it('403 med token-ord er stadig auth — 403-reglen blev ikke slået i stykker', async () => {
     const { udfald } = await kør(fejlSvar(403, JSON.stringify({ detail: 'token udløbet' })))
     expect((udfald as { category: string }).category).toBe('auth')

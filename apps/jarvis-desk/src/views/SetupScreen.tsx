@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { appId } from '../lib/enheder'
 import { googleLoginStart, googleLoginResult } from '../lib/api'
 
 // Produktions-backend er HARDCODED — ingen server-URL i login-skærmen (Bjørn
@@ -35,7 +36,9 @@ export function SetupScreen({ onSave }: { onSave: (cfg: { apiBaseUrl: string; au
     if (popup) popup.opener = null
     try {
       const base = apiUrl()
-      const start = await googleLoginStart(base)
+      // Only the installed client has an Electron installation. The web
+      // client still needs separate approval through BrowserCodeGate.
+      const start = isWeb ? await googleLoginStart(base) : await googleLoginStart(base, await appId())
       if (!start.authorize_url || !start.nonce) {
         popup?.close()
         setGoogleMsg('Google-login er ikke konfigureret på serveren.'); setGoogleBusy(false); return

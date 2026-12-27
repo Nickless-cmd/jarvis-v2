@@ -1,4 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { PanelContext } from '../../contexts/PanelContext'
+import type { InspectorTarget } from '../../lib/inspectorTargets'
 import { ArrowLeft, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, CirclePause, FileText, Paperclip } from 'lucide-react'
 import type { ChatMessage } from '../../lib/apiTypes'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -25,14 +27,27 @@ function StepIcon({ step }: { step: WorkStep }) {
 
 type Detail = { run: string; step: string; text: string; call?: PlanCall }
 
-function FileLines({ run, call, draft }: { run: string; call: PlanCall; draft: PlanDraft }) {
+export function FileLines({ run, call, draft }: { run: string; call: PlanCall; draft: PlanDraft }) {
   const file = call.file!
   const [line, select] = useState(file.first)
-  const ref = { path: file.path, line, run, call: call.id, message: call.message }
+  const ref = { path: file.path, line, run, call: call.id, message: call.message, revision: file.revision }
+  const panel = useContext(PanelContext)
+  const jump = useRef<HTMLButtonElement>(null)
+  const opened = useRef<InspectorTarget | null>(null)
+  useLayoutEffect(() => {
+    if (!opened.current || panel?.target === opened.current) return
+    opened.current = null
+    if (!panel?.open) jump.current?.focus({ preventScroll: true })
+  }, [panel?.target, panel?.open])
   const added = draft.items.some(r => lineLabel(r) === lineLabel(ref))
   return <>
     <p>{file.path} · L{file.first}–{file.first + file.lines.length - 1}</p>
     <small>Gemt læsning · {call.id}{file.clipped ? ' · afkortet' : ''}</small>
+    {panel && call.message && <button className="work-row" type="button" ref={jump} onClick={() => {
+      const target: InspectorTarget = { type: 'recorded-file', location: ref, excerpt: file }
+      opened.current = target
+      panel.openTarget(target)
+    }}><FileText size={14} />Vis gemt udsnit ved linje {line}</button>}
     <div className="work-lines" role="group" aria-label="Vælg en linje">
       {file.lines.map((value, i) => <button type="button" key={i} aria-pressed={file.first + i === line}
         onClick={() => select(file.first + i)}>
@@ -67,6 +82,7 @@ export function WorkPlan({ source, expanded, toggle }: {
   const step = plan?.steps.find(s => s.id === detail?.step && s.text === detail.text)
   const available = !detail?.call || step?.calls.some(c => c.id === detail.call?.id && c.file &&
     c.file.path === detail.call.file?.path && c.file.first === detail.call.file.first &&
+    c.file.revision === detail.call.file.revision &&
     c.file.lines.length === detail.call.file.lines.length && c.file.lines.every((v, i) => detail.call?.file?.lines[i] === v))
   const title = useRef<HTMLParagraphElement>(null)
   const last = useRef<HTMLButtonElement | null>(null)

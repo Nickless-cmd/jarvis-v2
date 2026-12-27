@@ -10,6 +10,11 @@ export interface ToolEvidence {
 }
 
 export interface SourceEvidence extends Kilde {
+  /** Captured with the link, never resolved against a later run's tool map. */
+  recordedTool?: ToolEvidence
+  run?: string
+  message?: string
+  at?: string
   toolUseId?: string
   toolName?: string
   input?: Record<string, unknown>
@@ -211,11 +216,14 @@ function agentReferences(tool: ToolEvidence): AgentReference[] {
 }
 
 function addSource(target: Map<string, SourceEvidence>, source: SourceEvidence): void {
-  if (!target.has(source.url)) target.set(source.url, source)
+  const key = source.message || source.run
+    ? JSON.stringify([source.message, source.run, source.url]) : source.url
+  if (!target.has(key)) target.set(key, source)
 }
 
 export function buildEnvironmentEvidence(
   blockGroups: readonly ContentBlock[][],
+  origin?: Pick<SourceEvidence, 'message' | 'run' | 'at'>,
 ): EnvironmentEvidence {
   const toolMap = new Map<string, ToolEvidence>()
   const assistantTexts: string[] = []
@@ -276,7 +284,12 @@ export function buildEnvironmentEvidence(
   for (const tool of tools) {
     for (const agent of agentReferences(tool)) agentMap.set(agent.agentId, agent)
   }
-  return { tools, sources: [...sourceMap.values()], agents: [...agentMap.values()] }
+  const sources = [...sourceMap.values()]
+  if (origin) for (const source of sources) {
+    Object.assign(source, origin)
+    if (source.toolUseId) source.recordedTool = toolMap.get(source.toolUseId)
+  }
+  return { tools, sources, agents: [...agentMap.values()] }
 }
 
 export function mergeEnvironmentEvidence(
@@ -287,9 +300,7 @@ export function mergeEnvironmentEvidence(
   const agents = new Map<string, AgentReference>()
   for (const set of sets) {
     for (const tool of set.tools) tools.set(tool.id, tool)
-    for (const source of set.sources) {
-      if (!sources.has(source.url)) sources.set(source.url, source)
-    }
+    for (const source of set.sources) addSource(sources, source)
     for (const agent of set.agents) agents.set(agent.agentId, agent)
   }
   return { tools: [...tools.values()], sources: [...sources.values()], agents: [...agents.values()] }

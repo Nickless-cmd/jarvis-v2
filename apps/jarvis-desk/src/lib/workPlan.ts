@@ -7,6 +7,7 @@ type Status = 'pending' | 'in_progress' | 'completed' | 'paused'
 type Fields = Record<string, unknown>
 export interface FileExcerpt {
   path: string
+  revision?: string
   first: number
   lines: string[]
   clipped: boolean
@@ -49,7 +50,7 @@ function result(b: Tool): Fields | undefined {
 }
 
 /** Only an actual read result can supply a historical line. Never open HEAD. */
-function excerpt(b: Tool): FileExcerpt | undefined {
+export function recordedExcerpt(b: Tool): FileExcerpt | undefined {
   const data = result(b)
   const requested = b.input?.path
   if (!data || typeof data.path !== 'string' || typeof data.text !== 'string' || !data.text ||
@@ -59,18 +60,24 @@ function excerpt(b: Tool): FileExcerpt | undefined {
   if (ranged && data.start_line == null) return
   const first = data.start_line ?? 1
   if (typeof first !== 'number' || !Number.isSafeInteger(first) || first < 1) return
+  if (b.input.start_line != null && Math.max(1, Number(b.input.start_line)) !== first) return
   const lines = data.text.split('\n')
   const last = first + lines.length - 1
   if (!Number.isSafeInteger(last) || (data.end_line != null && data.end_line !== last)) return
   // The last line of a clipped read may itself be partial.
   if (data.truncated || lines.at(-1) === '') lines.pop()
   if (!lines.length) return
-  return { path: data.path, first, lines, clipped: !!data.truncated }
+  if (b.input.end_line != null && first + lines.length - 1 > Number(b.input.end_line)) return
+  // Only accept a full revision explicitly supplied with the recorded result.
+  // A checkout's current HEAD says nothing about a historical read.
+  const revision = typeof data.git_sha === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(data.git_sha)
+    ? data.git_sha : undefined
+  return { path: data.path, first, lines, clipped: !!data.truncated, ...(revision ? { revision } : {}) }
 }
 
 function call({ block: b, message }: Source): PlanCall {
   return { id: b.id, name: b.name, round: b.roundKey, message, status: b.status,
-    file: b.name === 'read_file' ? excerpt(b) : undefined }
+    file: b.name === 'read_file' ? recordedExcerpt(b) : undefined }
 }
 
 function step(row: unknown, event: PlanCall, previous?: WorkStep): WorkStep | undefined {

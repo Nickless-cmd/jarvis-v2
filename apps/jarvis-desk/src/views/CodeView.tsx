@@ -78,7 +78,7 @@ import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import type { SideOpgaveHandlinger } from '../components/chat/SideOpgaveKort'
 import { startSideOpgave, worktreeTilOpgave } from '../lib/sideOpgaveStart'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
-import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
+import { useConversationEvidence } from '../hooks/useConversationEvidence'
 import { varighedFraTider } from '../lib/turTid'
 import { svarPacingGate } from '../lib/svarPacing'
 
@@ -323,21 +323,6 @@ export function CodeView({
   // Live (igangværende run) lægges oven i session-totalerne så tallene er "live".
   // Både vores eget lokale run OG et fulgt cross-device run (mobil).
   const bgWorking = bgActive && stream.status !== 'working'
-  const historicalEvidence = useMemo(() => buildEnvironmentEvidence(
-    sessions.messages.filter((message) => message.role === 'assistant').map((message) => message.content),
-  ), [sessions.messages])
-  const localEvidence = useMemo(
-    () => buildEnvironmentEvidence(stream.status === 'working' ? [stream.blocks] : []),
-    [stream.blocks, stream.status],
-  )
-  const followedEvidence = useMemo(
-    () => buildEnvironmentEvidence(bgActive && followState.status === 'working' ? [followState.blocks] : []),
-    [bgActive, followState.blocks, followState.status],
-  )
-  const environmentEvidence = useMemo(
-    () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
-    [historicalEvidence, localEvidence, followedEvidence],
-  )
   // MessageRow er memoiseret, men et nyt config-objekt ved hver elapsed-tick
   // tvang ALLE gemte beskeder i lange code-samtaler til at rendere igen.
   const config = useMemo(
@@ -988,12 +973,12 @@ export function CodeView({
 
   const visibleMessages = useMemo(() => synligeRaekker(sessions.messages), [sessions.messages])
   // Pending approvals live above the composer; merge their history into the owning turn.
-  const flettede = fletGodkendelser(sessions.messages)
+  const flettede = useMemo(() => fletGodkendelser(sessions.messages), [sessions.messages])
   /* 6/12-2026 — `approval_request` er FJERNET, samme grund som i `ChatView`:
    * mens turen kører findes der ingen assistent-række at flette godkendelsen
    * ind i, så den stod uden for hovedets fold og hoppede ind i den da turen
    * blev skrevet. Se kommentaren i `ChatView` for den målte rækkefølge. */
-  const transcriptMessages = synligeRaekker(flettede)
+  const transcriptMessages = useMemo(() => synligeRaekker(flettede), [flettede])
   // Suppress the saved copy while the local or cross-device live row owns the run.
   // A background subscription is not itself a visible row. In particular,
   // its six-second liveness grace period can outlast the local stream while
@@ -1162,6 +1147,11 @@ export function CodeView({
   const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
+  const environmentEvidence = useConversationEvidence(
+    transcriptMessages, renderedTranscriptMessages, settings?.apiBaseUrl ?? '',
+    !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
+    stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
+  )
   const envNode = config && envMounted && !ingenSynligSession && !ikkeDeltSession ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
@@ -1190,12 +1180,8 @@ export function CodeView({
       evidence={environmentEvidence}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}
-      onOpenSource={(source) => {
-        const tool = source.toolUseId
-          ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
-          : undefined
-        panel.openTarget({ type: 'source', source, tool })
-      }}
+      onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
+      onOpenRecord={panel.openTarget}
       gitMissing={gitMissing}
       installingTool={installingTool}
       onInstallTool={onInstallTool}

@@ -1,11 +1,14 @@
 import type { Artifact } from './artifacts'
+import type { FileExcerpt } from './workPlan'
+import type { LineReference } from '../hooks/usePlanDraft'
 import type { AgentReference, SourceEvidence, ToolEvidence } from './environmentEvidence'
 
 export type InspectorTarget =
+  | { type: 'recorded-file'; excerpt: FileExcerpt; location: LineReference }
   | { type: 'artifact'; artifact: Artifact }
   | { type: 'agent'; agent: AgentReference; canMessage: boolean }
   | { type: 'source'; source: SourceEvidence; tool?: ToolEvidence }
-  | { type: 'tool'; tool: ToolEvidence }
+  | { type: 'tool'; tool: ToolEvidence; origin?: Pick<SourceEvidence, 'message' | 'run' | 'at'> }
   | { type: 'file'; file: FilReference }
   | { type: 'dok'; dok: DokReference }
   | { type: 'canvas'; canvas: CanvasReference }

@@ -1,6 +1,9 @@
 import { WorkPlan, type PlanSource } from './WorkPlan'
 import { useEnvironmentFolds } from './useEnvironmentFolds'
 import { EnvironmentSources } from './EnvironmentSources'
+import { RecordedSources } from './RecordedSources'
+import type { RecordedSource } from '../../lib/recordedSources'
+import type { InspectorTarget } from '../../lib/inspectorTargets'
 import { EnvironmentTasks } from './EnvironmentTasks'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -276,7 +279,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  planSource, evidence, onOpenSource, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
+  planSource, evidence, onOpenSource, onOpenRecord, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -288,7 +291,8 @@ export function EnvironmentPanel({
   working: boolean
   totalTokens?: number
   planSource?: PlanSource
-  evidence?: EnvironmentEvidence
+  evidence?: EnvironmentEvidence & { records?: RecordedSource[] }
+  onOpenRecord?: (target: InspectorTarget) => void
   onOpenSideopgaver?: () => void
   /** Kortets start-handlinger (worktree/baggrund/løs her) — flyttet med
    *  visningen 4/12-2026, så de ikke forsvandt sammen med kortet. */
@@ -495,6 +499,8 @@ export function EnvironmentPanel({
 
   // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
   const kilder = evidence?.sources ?? []
+  const records = evidence?.records ?? []
+  const sourceCount = filer.length + kilder.length + records.length
 
   // Beregn kontekst-tal fra faktiske data.
   const denom = komprimerVed > 0 ? komprimerVed : (modelWindow > 0 ? modelWindow : 0)
@@ -853,7 +859,7 @@ export function EnvironmentPanel({
         )}
       </section>
     ),
-    sources: (filer.length + kilder.length > 0) && (
+    sources: sourceCount > 0 && (
       <section className="miljoe-sec">
         <button
           type="button"
@@ -865,8 +871,8 @@ export function EnvironmentPanel({
           {outputsOpen
             ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
             : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!outputsOpen && filer.length + kilder.length > 0 && (
-            <span className="miljoe-vaerdi">{filer.length + kilder.length}</span>
+          {!outputsOpen && (
+            <span className="miljoe-vaerdi">{sourceCount}</span>
           )}
         </button>
 
@@ -892,6 +898,7 @@ export function EnvironmentPanel({
           )
         )}
 
+        {outputsOpen && records.length > 0 && <RecordedSources records={records} draft={planSource?.draft} open={onOpenRecord} />}
         {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource} />}
       </section>
     ),

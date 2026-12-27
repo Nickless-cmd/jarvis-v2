@@ -1,0 +1,12 @@
+.recorded-file { display: flex; flex-direction: column; flex: 1; overflow-wrap: anywhere; }
+.recorded-file strong { font-size: 13px; font-family: var(--font-mono); }
+.recorded-file p { margin: 6px 0; }
+.recorded-file small { color: var(--fg-3); font-size: 11px; }
+.recorded-lines { position: relative; overflow: auto; overscroll-behavior: contain; margin-top: 12px; }
+.recorded-lines > div { display: flex; gap: 12px; padding: 3px 6px; font: 12px/1.5 var(--font-mono); }
+.recorded-lines span { flex: none; min-width: 4ch; text-align: right; color: var(--fg-3); user-select: none; }
+.recorded-lines code { white-space: pre-wrap; tab-size: 4; }
+.recorded-lines [aria-current] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 2px 0 var(--accent); color: var(--fg-1); outline-offset: -2px;
+}

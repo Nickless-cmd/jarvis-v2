@@ -1,7 +1,7 @@
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
-import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
+import { useConversationEvidence } from '../hooks/useConversationEvidence'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
@@ -1012,20 +1012,10 @@ export function ChatView({
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const historicalEvidence = useMemo(() => buildEnvironmentEvidence(
-    sessions.messages.filter((message) => message.role === 'assistant').map((message) => message.content),
-  ), [sessions.messages])
-  const localEvidence = useMemo(
-    () => buildEnvironmentEvidence(stream.status === 'working' ? [stream.blocks] : []),
-    [stream.blocks, stream.status],
-  )
-  const followedEvidence = useMemo(
-    () => buildEnvironmentEvidence(bgActive && followState.status === 'working' ? [followState.blocks] : []),
-    [bgActive, followState.blocks, followState.status],
-  )
-  const environmentEvidence = useMemo(
-    () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
-    [historicalEvidence, localEvidence, followedEvidence],
+  const environmentEvidence = useConversationEvidence(
+    transcriptMessages, renderedTranscriptMessages, settings?.apiBaseUrl ?? '',
+    !!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt,
+    stream, followState, bgActive && !!bgRunId && followState.activeRunId === bgRunId,
   )
   const envNode = cfgSkinne && envMounted ? (
     <EnvironmentPanel
@@ -1038,10 +1028,8 @@ export function ChatView({
           : bgRunId ? { id: bgRunId, blocks: followState.activeRunId === bgRunId ? followState.blocks : [] } : undefined,
       } : undefined}
       evidence={environmentEvidence}
-      onOpenSource={(source) => {
-        const tool = environmentEvidence.tools.find(item => item.id === source.toolUseId)
-        panel.openTarget({ type: 'source', source, tool })
-      }}
+      onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
+      onOpenRecord={panel.openTarget}
       kind="container"
       root="repo"
       working={stream.status === 'working'}

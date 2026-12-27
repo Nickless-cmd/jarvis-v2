@@ -6,11 +6,13 @@ export interface LineReference {
   run: string
   call: string
   message?: string
+  revision?: string
 }
 
 export function lineLabel(item: LineReference) {
   return item.path + ':' + item.line + ' · tur ' + item.run + ' · kald ' + item.call +
-    (item.message ? ' · besked ' + item.message : '')
+    (item.message ? ' · besked ' + item.message : '') +
+    (item.revision ? ' · revision ' + item.revision : '')
 }
 
 /** Explicit, removable references only. Never transfer file contents,

@@ -8,6 +8,7 @@ import { AgentInspector } from './AgentInspector'
 import { CanvasPanel } from '../CanvasPanel'
 import { DokPreview } from './DokPreview'
 import { FilPreview } from './FilPreview'
+import { RecordedFileInspector } from './RecordedFileInspector'
 import { SourceInspector } from './SourceInspector'
 import { ToolInspector } from './ToolInspector'
 
@@ -24,6 +25,7 @@ export interface InspectorPanelProps {
 
 function meta(target: InspectorTarget | null) {
   if (!target) return { title: 'Panel', Icon: File }
+  if (target.type === 'recorded-file') return { title: target.location.path.split('/').pop() + ' · L' + target.location.line, Icon: FileText }
   if (target.type === 'artifact') return { title: target.artifact.title, Icon: target.artifact.kind === 'markdown' ? FileText : File }
   if (target.type === 'agent') return { title: target.agent.role || target.agent.goal || target.agent.agentId, Icon: Bot }
   if (target.type === 'source') return { title: target.source.domaene, Icon: Globe }
@@ -55,9 +57,13 @@ const EvidencePage = memo(function EvidencePage({ item, active, onOpenTarget }: 
       onFocusCapture={event => { last.current = event.target }}>
       {item.type === 'source'
         ? <SourceInspector source={item.source} tool={item.tool}
-            onOpenTool={item.tool ? tool => onOpenTarget({ type: 'tool', tool }, true) : undefined} />
+            onOpenTool={item.tool ? tool => onOpenTarget({ type: 'tool', tool, origin: {
+              message: item.source.message, run: item.source.run, at: item.source.at,
+            } }, true) : undefined} />
         : <ToolInspector tool={item.tool}
-            onOpenSource={source => onOpenTarget({ type: 'source', source, tool: item.tool }, true)} />}
+            onOpenSource={source => onOpenTarget({ type: 'source', source: {
+              ...source, ...item.origin,
+            }, tool: item.tool }, true)} />}
     </div>
   )
 })
@@ -94,6 +100,7 @@ export function InspectorPanel({
         ? <AgentInspector config={config} agent={target.agent} canMessage={target.canMessage} />
         : <div className="artifact-body artifact-empty">Agentdetaljen kræver forbindelse til serveren.</div>)}
       {target?.type === 'file' && <FilPreview fil={target.file} config={config} />}
+      {target?.type === 'recorded-file' && <RecordedFileInspector key={page} target={target} onBack={onBack} />}
       {target?.type === 'dok' && <DokPreview dok={target.dok} />}
       {target?.type === 'canvas' && <CanvasPanel key={target.canvas.titel} canvas={target.canvas} config={config} />}
       {!target && <div className="artifact-body artifact-empty">Intet at vise endnu.</div>}

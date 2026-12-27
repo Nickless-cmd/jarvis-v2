@@ -414,6 +414,9 @@ function Shell({
         <AppActionHost setSurface={setSurface} />
         <TakeoverHost surface={surface} setSurface={setSurface} />
         <ArtifactNavigation.Provider key={JSON.stringify([apiBaseUrl, currentUserId, role])} value={{
+          goToMessage: activeId && (surface === 'chat' || surface === 'code')
+            ? id => history.openHit({ session_id: activeId, kind: surface, message_id: id, title: '', snippet: '' })
+            : undefined,
           openOrigin: id => {
             const origin = sessions.find(s => s.id === id)
             if (!origin) return false

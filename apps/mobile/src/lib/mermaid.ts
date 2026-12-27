@@ -153,6 +153,11 @@ export function hentMermaid(
   const controller = new AbortController()
   const flightEpoch = epoch
   const timer = setTimeout(() => controller.abort(), ABORT_MS)
+  const flight: Flight = {
+    promise: Promise.resolve(null),
+    controller,
+    epoch: flightEpoch,
+  }
   const promise = (async (): Promise<MermaidBillede | null> => {
     try {
       const url = new URL('/api/mermaid/render', config.apiBaseUrl).toString()
@@ -198,9 +203,10 @@ export function hentMermaid(
     } finally {
       clearTimeout(timer)
       const current = undervejs.get(key)
-      if (current?.promise === promise) undervejs.delete(key)
+      if (current === flight) undervejs.delete(key)
     }
   })()
-  undervejs.set(key, { promise, controller, epoch: flightEpoch })
+  flight.promise = promise
+  undervejs.set(key, flight)
   return promise
 }

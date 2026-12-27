@@ -114,8 +114,8 @@ android {
         if (protectedBridgeFixture) applicationIdSuffix '.bridgefixture'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 330
-        versionName "0.2.229"
+        versionCode 331
+        versionName "0.2.230"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
 

@@ -417,7 +417,7 @@ export function Composer({
         ))}
         {pastes.busy ? <Text style={styles.attachName}>Gemmer eller synkroniserer indsat tekst…</Text> : null}
         {pastes.rows.length > 0 && !pasteSendReady ? <Text style={styles.attachName}>Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.</Text> : null}
-        {pastes.error ? <Text accessibilityRole="alert" style={styles.attachName}>{pastes.error}</Text> : null}
+        {pastes.error ? <Text accessibilityRole="alert" numberOfLines={3} style={styles.attachName}>{pastes.error}</Text> : null}
         {pastes.error && largePaste(text) && !pastes.busy ? <Pressable accessibilityRole="button" accessibilityLabel="Gem indsat tekst igen" onPress={() => { const original = text; void pastes.capture(original, { prefix: '', suffix: '' }) }}><Text style={styles.attachName}>Gem indsat tekst igen</Text></Pressable> : null}
         {pastes.uncertain && !pastes.busy ? <View>
           <Text style={styles.attachName}>Afsendelsen er uafklaret. Kontrollér samtalen før et nyt forsøg.</Text>

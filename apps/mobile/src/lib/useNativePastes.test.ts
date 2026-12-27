@@ -30,6 +30,19 @@ async function mount(key = 'session-a') {
 
 beforeEach(() => { texts.clear() })
 
+it('holder interne fejl og kladdedata ude af skrivefeltet', async () => {
+  const { nativePasteStore } = jest.requireMock('./nativePasteDisk')
+  const failure = new Error('[fromCombined] private-test-value\n at native')
+  nativePasteStore.mockRejectedValueOnce(failure)
+  const h = await mount()
+  expect(h.result.current.error).toBe('Kladden kunne ikke åbnes. Prøv at åbne samtalen igen.')
+  expect(h.result.current.document).toBeNull()
+  nativePasteStore.mockRejectedValueOnce(failure)
+  await act(async () => { await h.result.current.capture('x'.repeat(2200)) })
+  expect(h.result.current.error).toContain('skrivefeltet')
+  expect(h.result.current.error).not.toContain('private-test-value')
+})
+
 it('afvist afsendelse inden 400 ms + session-skift taber ikke kladden', async () => {
   const h = await mount()
   const tekst = 'halvskrevet besked der ikke maa forsvinde'

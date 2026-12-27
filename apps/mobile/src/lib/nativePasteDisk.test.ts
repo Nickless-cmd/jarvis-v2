@@ -19,7 +19,11 @@ jest.mock('expo-crypto', () => {
       generate: async () => { const bytes = crypto.randomBytes(32); return { bytes, encoded: async () => bytes.toString('base64') } },
       import: async (value: string) => ({ bytes: Buffer.from(value, 'base64') }),
     },
-    AESSealedData: { fromCombined: (value: string) => Buffer.from(value, 'base64') },
+    // Android's Expo module only accepts ByteArray for fromCombined.
+    AESSealedData: { fromCombined: (value: Uint8Array) => {
+      if (!(value instanceof Uint8Array)) throw new TypeError('Expected native ByteArray')
+      return Buffer.from(value)
+    } },
     aesEncryptAsync: async (value: Uint8Array, key: { bytes: Buffer }, options: { additionalData: Uint8Array }) => {
       const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', key.bytes, iv)
       cipher.setAAD(options.additionalData)
@@ -60,6 +64,13 @@ it('uses the production adapter with real AES/files and survives mutable File.mo
   expect(mockKeys.size).toBe(1)
   expect(readdirSync(scopeFolder)).toEqual(['store.gcm'])
   expect(await store.draft('draft')).toHaveLength(2)
+  // A warm store never executes the Android read path. Reopen without its in-memory snapshot.
+  await jest.isolateModulesAsync(async () => {
+    const fresh = require('./nativePasteDisk') as typeof import('./nativePasteDisk')
+    const reopened = await fresh.nativePasteStore(config)
+    expect((await reopened.draft('draft')).map(row => row.text)).toEqual(['Sensitive æøå 🚀', 'Second'])
+    expect(readFileSync(join(scopeFolder, 'store.gcm'), 'utf8')).toBe(cipher)
+  })
   await purgeNativePastes(config)
   expect(mockKeys.size).toBe(0)
   expect(readdirSync(join(mockDirectory, 'paste-v1'))).toEqual([])

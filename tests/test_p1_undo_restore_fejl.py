@@ -66,18 +66,19 @@ def test_fejlet_filskrivning_bevarer_arkivraekken_og_genforsog_gendanner(isolate
         os.chmod(ws, 0o700)
 
     assert first.get("status") == "partial", first
-    assert first.get("failed_files") == [str(user)], first
-    assert memory.read_text(encoding="utf-8") == "v1-hemmeligt"
+    # Begge filer fejler: atomisk skrivning laver temp-fil i den låste mappe, så også MEMORY.md rammes.
+    assert set(first.get("failed_files")) == {str(memory), str(user)}, first
     assert not user.exists()
     rows = _archive_rows(uid)
     assert [r[0] for r in rows] == [archive_id], "arkivrækken må ikke slettes når en fil fejlede"
     assert rows[0][2:] == before[0][2:], "oprindeligt created_at/expires_at skal stå uændret"
     assert rows[0][1].startswith("enc:v1:"), "den bevarede række skal fortsat være krypteret"
     payload = json.loads(_decrypt_payload(rows[0][1], key))
-    assert set(payload["files"]) == {str(user)}, "kun den resterende fil skal stå i kopien"
+    assert set(payload["files"]) == {str(memory), str(user)}, "begge filer skal stå i kopien"
 
     again = deletion_undo.restore_user(uid)
     assert again.get("status") != "error", again
+    assert memory.read_text(encoding="utf-8") == "v1-hemmeligt"
     assert user.read_text(encoding="utf-8") == "v1-bruger"
     assert _archive_rows(uid) == []
 

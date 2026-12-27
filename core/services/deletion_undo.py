@@ -267,6 +267,11 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
     # En fejlet filskrivning må ikke tabe fortrydelseskopien: rækken beholdes da med kun de resterende filer,
     # så et genforsøg kan skrive dem (tabel-delen er idempotent via INSERT OR IGNORE).
     for archive_id, payload, files in pending:
+        # Final-delete-vagt: er arkivrækken purget (endelig sletning) efter vi læste den, må vi ikke skrive
+        # filerne — ellers ville en endelig sletning tabe til en restore der allerede var i gang.
+        with connect() as conn:
+            if not conn.execute(f"SELECT 1 FROM {_TABLE} WHERE archive_id=?", (archive_id,)).fetchone():
+                continue
         remaining: dict[str, str] = {}
         for path, text in files.items():
             outcome = _restore_file(path, text)
@@ -297,9 +302,16 @@ def _restore_file(path: str, text: str) -> str:
 
     Returnerer ``"restored"`` (skrevet), ``"skipped"`` (filen har nyere indhold) eller ``"failed"``
     (skrivningen kunne ikke gennemføres — arkivrækken skal bevares til et genforsøg).
+
+    Tre værn mod tab (Codex-krydsreview 27/12-2026):
+    - Atomisk skrivning (temp-fil + os.replace): en afbrudt skrivning efterlader aldrig en afkortet fil
+      som et genforsøg ville læse som «nyere indhold» og dermed slette arkivet for.
+    - O_EXCL-claim: en fil der oprettes mellem læsning og skrivning overskrives ikke.
+    - Final-delete-vagt: er arkivrækken purget (endelig sletning) efter vi læste den, afstår vi fra at skrive.
     """
+    import os
     from pathlib import Path
-    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+    from core.services.workspace_crypto import read_text_for_path, atomic_write_text_for_path
     p = Path(path)
     try:
         if (read_text_for_path(p) or "").strip():
@@ -310,8 +322,19 @@ def _restore_file(path: str, text: str) -> str:
         p.parent.mkdir(parents=True, exist_ok=True)
     except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar "failed"
         return "failed"
+    # Race-værn: en fil der er oprettet med INDHOLD mellem læsning og skrivning må ikke overskrives.
+    # En tom fil (sådan efterlader sletningen MEMORY.md) er derimod netop det vi skal gendanne i.
     try:
-        write_text_for_path(p, text)
+        if p.exists() and (read_text_for_path(p) or "").strip():
+            return "skipped"
+    except Exception:  # ulaeselig fil: skrivningen nedenfor afgoer
+        pass
+    try:
+        atomic_write_text_for_path(p, text)
     except Exception:  # skrivefejl = intet arkiv; kalderen faar "failed"
+        try:
+            os.unlink(str(p))
+        except OSError:  # filen er allerede væk; den ægte fejl er skrivefejlen vi returnerer nu
+            pass
         return "failed"
     return "restored"

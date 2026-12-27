@@ -606,7 +606,7 @@ export function startStream(
       const forklaring = await laesDetail(response)
       // The Code policy message mentions the token issued after pairing.
       // That is not an expired login and a retry will only duplicate the turn.
-      if (/^Code mode kræver at denne enhed er tilføjet i desk/i.test(forklaring)) {
+      if (/^Code mode kræver at denne enhed er tilføjet i desk/i.test(forklaring) && /\btoken\b/i.test(forklaring)) {
         const guidance = typeof window !== 'undefined' && 'jarvisDesk' in window
           ? 'Åbn Indstillinger → Konto → Enheder, og vælg Tilføj denne computer. Brug din totrinskode, også hvis computeren allerede står på listen.'
           : 'Åbn Code igen, og godkend browseren fra en tilføjet Jarvis Desk under Indstillinger → Konto → Enheder.'

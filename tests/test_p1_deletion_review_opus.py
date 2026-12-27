@@ -150,7 +150,7 @@ def test_review_write_permission_error_keeps_encrypted_undo_copy_for_retry(two_o
             (victim.uid,),
         ).fetchall()
     assert before and all(row[1].startswith("enc:v1:") for row in before)
-    real_write = workspace_crypto.atomic_write_text_for_path
+    real_write = workspace_crypto.write_restored_text_for_path
 
     def deny_target(path, text):
         if Path(path) == target:
@@ -158,7 +158,7 @@ def test_review_write_permission_error_keeps_encrypted_undo_copy_for_retry(two_o
         return real_write(path, text)
 
     with monkeypatch.context() as patch:
-        patch.setattr(workspace_crypto, "atomic_write_text_for_path", deny_target)
+        patch.setattr(workspace_crypto, "write_restored_text_for_path", deny_target)
         du.restore_user(victim.uid)
     assert not target.exists() or not target.read_text().strip()
     with connect() as conn:
@@ -183,17 +183,17 @@ def test_review_interrupted_write_cannot_consume_truncated_file_as_newer(two_own
     adc.delete_all(victim.uid)
     assert _archive_rows(victim.uid) > 0
     import os
-    real_replace = os.replace
+    real_link = os.link
 
-    def interrupted(src, dst):
+    def interrupted(src, dst, *args, **kwargs):
         if Path(dst) == target:
             assert Path(src).parent == target.parent
             Path(src).write_bytes(Path(src).read_bytes()[:4])
-            raise SystemExit("synthetic process stop before atomic publish")
-        return real_replace(src, dst)
+            raise SystemExit("synthetic process stop before publish link")
+        return real_link(src, dst, *args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", interrupted)
+        patch.setattr(os, "link", interrupted)
         with pytest.raises(SystemExit):
             du.restore_user(victim.uid)
     assert not target.exists() or not target.read_text().strip()
@@ -202,7 +202,14 @@ def test_review_interrupted_write_cannot_consume_truncated_file_as_newer(two_own
     assert target.read_text(encoding="utf-8") == original
 
 
-def test_review_final_delete_wins_when_it_occurs_during_restore(two_owners, monkeypatch):
+@pytest.mark.parametrize("restore_first", [True, False])
+def test_review_final_delete_wins_in_both_orders(two_owners, restore_first):
+    """Endelig sletning vinder i begge rækkefølger — serialiseret af ejer-låsen.
+
+    restore→final: final purger arkivet og sletter filen bagefter.
+    final→restore: restore finder intet arkiv og skriver intet.
+    (Erstatter den synkrone genindtræden fra _restore_file, som låsen gør umulig.)
+    """
     from core.runtime.workspace_paths import workspace_dir
     from core.services import account_data_controls as adc, deletion_undo as du
 
@@ -210,20 +217,12 @@ def test_review_final_delete_wins_when_it_occurs_during_restore(two_owners, monk
     target = Path(workspace_dir(victim.uid)) / "USER.md"
     adc.delete_all(victim.uid)
     assert _archive_rows(victim.uid) > 0
-    real_restore = du._restore_file
-    triggered = False
-
-    def final_before_file_write(path, text):
-        nonlocal triggered
-        if Path(path) == target and not triggered:
-            triggered = True
-            adc.delete_all(victim.uid, final=True)
-        return real_restore(path, text)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(du, "_restore_file", final_before_file_write)
+    if restore_first:
         du.restore_user(victim.uid)
-    assert triggered
+        adc.delete_all(victim.uid, final=True)
+    else:
+        adc.delete_all(victim.uid, final=True)
+        du.restore_user(victim.uid)
     assert _archive_rows(victim.uid) == 0
     assert not target.exists() or not target.read_text(encoding="utf-8").strip()
 
@@ -843,8 +842,10 @@ def test_invariant_growth_row_with_work_id_x_is_negative_control_neither_shown_n
     assert left == ["xneg"]
 
 
-@pytest.mark.parametrize("fail_replace", [False, True])
-def test_review_late_owner_write_survives_publish(two_owners, monkeypatch, fail_replace):
+def test_review_late_owner_write_survives_publish(two_owners, monkeypatch):
+    """Ejerens fil skrevet samtidig med publish overlever: no-clobber-linket fejler (EEXIST) og
+    ejerens indhold står. (Den gamle os.replace-variant kunne give falsk grøn — den skrev gennem
+    samme inode efter link.)"""
     import os
     from core.runtime.workspace_paths import workspace_dir
     from core.services import account_data_controls as adc, deletion_undo as du
@@ -852,20 +853,18 @@ def test_review_late_owner_write_survives_publish(two_owners, monkeypatch, fail_
     victim, *_ = two_owners
     target = Path(workspace_dir(victim.uid)) / "USER.md"
     adc.delete_all(victim.uid)
-    real_replace = os.replace
+    real_link = os.link
     newer = "owner wrote during temporary file creation"
     touched = []
 
-    def race(src, dst):
+    def race(src, dst, *args, **kwargs):
         if Path(dst) == target:
             touched.append(True)
             target.write_text(newer, encoding="utf-8")
-            if fail_replace:
-                raise PermissionError("publish denied")
-        return real_replace(src, dst)
+        return real_link(src, dst, *args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", race)
+        patch.setattr(os, "link", race)
         du.restore_user(victim.uid)
     assert touched
     assert target.exists() and target.read_text(encoding="utf-8") == newer

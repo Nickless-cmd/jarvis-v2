@@ -24,9 +24,11 @@ Dekryptering sker KUN i memory (§16.5), aldrig skrevet i klartekst tilbage til 
 """
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import tempfile
+import uuid
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -311,3 +313,108 @@ def atomic_write_text_for_path(path: str | os.PathLike, content: str | bytes) ->
                 p, exc_info=True,
             )
     return target
+
+
+def write_restored_text_for_path(path: str | os.PathLike, content: str | bytes) -> str:
+    """Gendan en fortrydelseskopi: atomisk skrivning der ALDRIG overskriver nyere indhold.
+
+    Til ``deletion_undo._restore_file``. Adskilt fra ``atomic_write_text_for_path``, som andre
+    kaldere bruger, fordi en fil ejeren har skrevet samtidig ikke må clobbes:
+
+    - Findes target ikke: navnet claim'es atomisk via ``os.link`` (EEXIST = taget).
+    - Findes target som TOM fil (sådan efterlader sletningen MEMORY.md): navnet overtages
+      atomisk — den tomme inode fanges med et hardlink, navnet frigøres og claim'es igen.
+      Har ejeren skrevet indhold i mellemtiden, vinder ejerens fil.
+    - Findes target med indhold: ``FileExistsError`` (ejerens fil står urørt).
+
+    Samme sti-nøgle-regel som ``atomic_write_text_for_path``: member → .enc, ellers plaintext.
+    Returnerer skrevet sti.
+    """
+    p = str(path)
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    member = member_user_id_for_path(p)
+    _advarsel_hvis_plaintext_for_member(p, member)
+    if member and encrypt_on_write():
+        from core.services.encryption import encrypt
+        from core.services.keyring_store import get_user_key
+        target = p + _ENC
+        data = encrypt(data, get_user_key(member))
+    else:
+        target = p
+    parent = os.path.dirname(target) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(target) + ".", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        _publish_no_clobber(tmp, target)
+    except BaseException:  # temp-filen skal ryddes foer fejlen gaar videre
+        try:
+            os.unlink(tmp)
+        except OSError:  # temp-filen er allerede væk; den ægte fejl er den vi rejser nu
+            logger.debug("workspace_crypto: temp-filen %s var allerede væk under oprydning", tmp)
+        raise
+    try:
+        os.unlink(tmp)
+    except OSError:  # target-linket er skrevet; temp-navnet er bare en ekstra reference til samme inode
+        logger.debug("workspace_crypto: temp-filen %s var allerede væk efter publish", tmp)
+    if target.endswith(_ENC) and os.path.exists(p):
+        try:
+            os.remove(p)
+        except OSError:  # .enc er skrevet og er sandheden; klartekst-resten logges
+            logger.warning(
+                "workspace_crypto: kunne ikke fjerne plaintext-rest %s efter "
+                "atomisk krypteret skrivning — data ligger i klartekst",
+                p, exc_info=True,
+            )
+    return target
+
+
+def _publish_no_clobber(tmp: str, target: str) -> None:
+    """Gør den færdigskrevne temp-fil til ``target`` uden nogensinde at overskrive indhold.
+
+    Kaster ``FileExistsError`` når target findes med indhold (eller blev taget i mellemtiden).
+    """
+    try:
+        os.link(tmp, target)
+        return
+    except FileExistsError:  # navnet er taget — falder videre til tom-fil-overtagelse
+        pass
+    except OSError as exc:  # kun EEXIST betyder «navnet er taget»
+        if exc.errno != errno.EEXIST:
+            raise
+    # Navnet er taget. Kun en TOM fil (sletningens efterladte MEMORY.md) må overtages.
+    guard = f"{target}.restore-{uuid.uuid4().hex}.guard"
+    try:
+        os.link(target, guard)      # fanger den eksisterende inode (atomisk)
+    except OSError:  # target kan ikke linkes: findes med indhold eller kan ikke overtages
+        raise FileExistsError(f"restore: {target} findes og kan ikke overtages") from None
+    try:
+        if os.stat(guard).st_size != 0:
+            raise FileExistsError(f"restore: {target} har indhold — ejerens fil vinder")
+        os.unlink(target)           # frigør navnet; inoden lever i guard-linket
+        try:
+            os.link(tmp, target)    # claim navnet med vores indhold
+        except FileExistsError:  # ejeren oprettede en ny fil i mellemtiden — den vinder
+            raise
+        except OSError as exc:  # Python kan rejse OSError(EEXIST) uden FileExistsError-typen
+            if exc.errno == errno.EEXIST:
+                raise FileExistsError(f"restore: {target} blev taget i mellemtiden") from None
+            raise
+        if os.stat(guard).st_size != 0:
+            # Ejeren skrev til den gamle inode (åben fd) mellem tjek og unlink: deres indhold
+            # skal vinde. Fjern vores egen fil (vi linkede den lige) og gendan ejerens inode.
+            try:
+                os.unlink(target)
+            except OSError:  # vores egen fil var allerede væk; fortsæt med gendannelsen
+                logger.debug("workspace_crypto: kunne ikke fjerne egen gendannelsesfil %s", target)
+            try:
+                os.link(guard, target)
+            except OSError:  # kunne ikke gendanne ejerens inode; filen lades som den er
+                logger.debug("workspace_crypto: kunne ikke gendanne ejerens inode %s", target)
+            raise FileExistsError(f"restore: ejeren skrev indhold i {target} under gendannelsen")
+    finally:
+        try:
+            os.unlink(guard)
+        except OSError:  # guard-linket er væk (fx allerede ryddet); target og inoden er ikke påvirket
+            logger.debug("workspace_crypto: guard-linket %s var allerede væk", guard)

@@ -156,26 +156,28 @@ def test_review_failed_remainder_persist_keeps_original_encrypted_copy(isolated_
     assert _archive_rows(uid) == []
 
 
-def test_review_two_simultaneous_restores_leave_one_complete_file(isolated_runtime, tmp_path, monkeypatch):
+def test_review_two_simultaneous_restores_leave_one_complete_file(isolated_runtime, tmp_path):
+    """To samtidige restores serialiseres af ejer-låsen: én komplet fil, nul arkivrækker.
+
+    Barrièren ligger i de to workers FØR det offentlige kald — en barrière inde i
+    ``_restore_file`` ville tvinge et overlap som låsen netop forhindrer.
+    """
     from core.services import deletion_undo as du
 
     uid = "undo-two-restores-ejer"
     target = tmp_path / "USER.md"
     _arkiver(uid, {str(target): "complete-content"})
     barrier = threading.Barrier(2)
-    real_restore = du._restore_file
 
-    def meet_at_write(path, text):
+    def worker():
         barrier.wait(timeout=10)
-        return real_restore(path, text)
+        return du.restore_user(uid)
 
-    with monkeypatch.context() as patch:
-        patch.setattr(du, "_restore_file", meet_at_write)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            a = pool.submit(du.restore_user, uid)
-            b = pool.submit(du.restore_user, uid)
-            a.result(timeout=15)
-            b.result(timeout=15)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(worker)
+        b = pool.submit(worker)
+        a.result(timeout=15)
+        b.result(timeout=15)
     assert target.read_text(encoding="utf-8") == "complete-content"
     assert _archive_rows(uid) == []
 
@@ -195,4 +197,62 @@ def test_review_partial_retry_does_not_extend_original_seven_day_window(isolated
     assert _archive_rows(uid)[0][3] == original[3]
     du.restore_user(uid, now=expires + timedelta(seconds=1))
     assert not target.exists()
+    assert _archive_rows(uid) == []
+
+
+def test_review_owner_creates_target_before_link(isolated_runtime, tmp_path, monkeypatch):
+    """Ejerens fil oprettet lige før publish-linket: no-clobber fejler (EEXIST), ejerens indhold står."""
+    import os
+    from core.services import deletion_undo as du
+
+    uid = "undo-owner-before-link"
+    target = tmp_path / "USER.md"
+    _arkiver(uid, {str(target): "archive"})
+    real_link = os.link
+    seen = []
+
+    def competing_create(src, dst, *args, **kwargs):
+        if Path(dst) == target:
+            with target.open("x", encoding="utf-8") as f:
+                f.write("new owner version")
+            seen.append(True)
+        return real_link(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "link", competing_create)
+    du.restore_user(uid)
+    assert seen
+    assert target.read_text(encoding="utf-8") == "new owner version"
+
+
+def test_review_completed_restore_before_second_entry(isolated_runtime, tmp_path, monkeypatch):
+    """Den anden restore starter mens den første har skrevet filen: låsen holder den ude til den
+    første er færdig, og den anden finder intet arkiv. Slut: komplet fil, tomt arkiv."""
+    from core.services import deletion_undo as du
+
+    uid = "undo-completed-entry"
+    target = tmp_path / "USER.md"
+    _arkiver(uid, {str(target): "complete-content"})
+    written = threading.Event()
+    release = threading.Event()
+    real_restore_file = du._restore_file
+
+    def pause_after_write(path, text):
+        result = real_restore_file(path, text)
+        if result == "restored":
+            written.set()
+            assert release.wait(15)
+        return result
+
+    monkeypatch.setattr(du, "_restore_file", pause_after_write)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(du.restore_user, uid)
+        second = None
+        try:
+            assert written.wait(10)
+            second = pool.submit(du.restore_user, uid)
+        finally:
+            release.set()
+        first.result(timeout=10)
+        second.result(timeout=10)
+    assert target.read_text(encoding="utf-8") == "complete-content"
     assert _archive_rows(uid) == []

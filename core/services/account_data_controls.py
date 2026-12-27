@@ -591,17 +591,18 @@ def delete_layer(user_id: str, layer: str) -> dict[str, Any]:
     from core.services import deletion_undo
     deletion_undo.assert_deletions_allowed()     # flaget kan stoppe sletning; det genskaber aldrig noget
     require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER mutation
-    try:
-        out = fn(user_id)
-    except deletion_undo.DeletionPaused:
-        raise                                    # intet skridt taget: ingen cache at invaldiere
-    except deletion_undo.DeletionStopped:
-        raise                                    # stoppet FØR datatab: intet er ændret, cachen er stadig gyldig
-    except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
-        invalidate_owner_caches(user_id)
-        raise
-    if isinstance(out, dict):
-        out.update(invalidate_owner_caches(user_id))
+    with deletion_undo.owner_restore_lock(user_id):
+        try:
+            out = fn(user_id)
+        except deletion_undo.DeletionPaused:
+            raise                                # intet skridt taget: ingen cache at invaldiere
+        except deletion_undo.DeletionStopped:
+            raise                                # stoppet FØR datatab: intet er ændret, cachen er stadig gyldig
+        except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
+            invalidate_owner_caches(user_id)
+            raise
+        if isinstance(out, dict):
+            out.update(invalidate_owner_caches(user_id))
     return out
 
 
@@ -733,36 +734,39 @@ def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
     deletion_undo.assert_deletions_allowed()
     require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER foerste lag
     uid = (user_id or "").strip()
-    pre: dict[str, dict[str, Any]] | None = None
-    if not final and uid:
-        pre = _archive_all_undo(uid, _collect_all_undo(uid))
-    results = []
-    token = _FINAL.set(bool(final))
-    token_pre = _PREARCHIVED.set(pre)
-    try:
-        for key in ("sessions", "senses", "brain", "identity"):
-            try:
-                results.append(_DELETERS[key](user_id))
-            except Exception as exc:
-                results.append({"layer": key, "deleted": 0, "failed": 1,
-                                "error": f"{type(exc).__name__}: {exc}"})
-    finally:
-        _FINAL.reset(token)
-        _PREARCHIVED.reset(token_pre)
-    out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
-                           "unattributed_residue": unattributed_residue()}
-    if final and uid:
-        # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.
+    # Ejer-låsen omslutter HELE sletningen — inkl. endelig og arkiv-purgen — så en samtidig
+    # restore (eller en anden sletning) først kommer ind bagefter og ser den færdige tilstand.
+    with deletion_undo.owner_restore_lock(uid):
+        pre: dict[str, dict[str, Any]] | None = None
+        if not final and uid:
+            pre = _archive_all_undo(uid, _collect_all_undo(uid))
+        results = []
+        token = _FINAL.set(bool(final))
+        token_pre = _PREARCHIVED.set(pre)
         try:
-            from core.runtime.db import connect
-            with connect() as conn:
-                out["undo_archive_purged"] = deletion_undo.purge_user(conn, uid)
-                conn.commit()
-        except Exception as exc:
-            out["undo_archive_purged"] = 0
-            results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
-                            "error": f"{type(exc).__name__}: {exc}"})
-    out.update(invalidate_owner_caches(uid))     # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
+            for key in ("sessions", "senses", "brain", "identity"):
+                try:
+                    results.append(_DELETERS[key](user_id))
+                except Exception as exc:
+                    results.append({"layer": key, "deleted": 0, "failed": 1,
+                                    "error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            _FINAL.reset(token)
+            _PREARCHIVED.reset(token_pre)
+        out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
+                               "unattributed_residue": unattributed_residue()}
+        if final and uid:
+            # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.
+            try:
+                from core.runtime.db import connect
+                with connect() as conn:
+                    out["undo_archive_purged"] = deletion_undo.purge_user(conn, uid)
+                    conn.commit()
+            except Exception as exc:
+                out["undo_archive_purged"] = 0
+                results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
+                                "error": f"{type(exc).__name__}: {exc}"})
+        out.update(invalidate_owner_caches(uid))  # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
     return out
 
 

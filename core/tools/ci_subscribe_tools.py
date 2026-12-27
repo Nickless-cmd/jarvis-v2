@@ -37,6 +37,10 @@ def _exec_ci_vent_paa(args: dict[str, Any]) -> dict[str, Any]:
                 "En forkortet SHA på mindst 7 tegn accepteres."
             ),
         }
+    from core.services import inbox_binding
+
+    if inbox_binding.capture_authenticated_scope() is None:
+        return {"status": "error", "error": "CI-abonnement kræver en verificeret session"}
     try:
         svar = ci_status_watch.abonner(
             sha,
@@ -44,6 +48,9 @@ def _exec_ci_vent_paa(args: dict[str, Any]) -> dict[str, Any]:
             workflow=str(args.get("workflow") or ""),
         )
     except ValueError as exc:  # ugyldig SHA — fejlen ER svaret
+        return {"status": "error", "error": str(exc)}
+    except Exception as exc:
+        ci_status_watch.logger.warning("Kunne ikke gemme CI-abonnement: %s", exc)
         return {"status": "error", "error": str(exc)}
     return {
         **svar,
@@ -56,21 +63,36 @@ def _exec_ci_vent_paa(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _exec_ci_venter(args: dict[str, Any]) -> dict[str, Any]:
-    aktive = ci_status_watch._abonnementer()
-    if not aktive:
-        return {"status": "ok", "antal": 0, "venter": []}
+    from dataclasses import asdict
+
+    from core.services import ci_inbox_adapter, inbox_binding
+
+    scope = inbox_binding.capture_authenticated_scope()
+    if scope is None:
+        return {"status": "error", "error": "CI-abonnement kræver en verificeret session"}
+    scope_data = asdict(scope)
+    aktive = [
+        meta for meta in ci_status_watch._abonnementer().values()
+        if meta.get("scope") == scope_data
+    ]
+    fejl = [
+        {"id": source_id, "error": result["error"]}
+        for source_id, result in ci_inbox_adapter.results().items()
+        if result.get("scope") == scope_data and result.get("error")
+    ]
     return {
-        "status": "ok",
+        "status": "delvist" if fejl else "ok",
         "antal": len(aktive),
         "venter": [
             {
-                "sha": sha[:9],
+                "sha": meta["sha"][:9],
                 "oprettet": meta.get("oprettet"),
                 "note": meta.get("note") or "",
                 "workflow": meta.get("workflow") or "",
             }
-            for sha, meta in aktive.items()
+            for meta in aktive
         ],
+        **({"fejl": fejl} if fejl else {}),
     }
 
 
@@ -119,8 +141,7 @@ CI_SUBSCRIBE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "ci_venter",
             "description": (
-                "Vis hvilke CI-abonnementer der venter lige nu. Brug den når du "
-                "vil vide om et svar allerede er på vej, før du sætter et nyt."
+                "Vis ventende CI-abonnementer og leveringsfejl i den aktuelle session."
             ),
             "parameters": {"type": "object", "properties": {}},
         },

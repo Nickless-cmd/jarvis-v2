@@ -43,6 +43,7 @@ def isoleret_state(monkeypatch):
     gemt: dict = {}
     monkeypatch.setattr(state_store, "load_json", lambda n, d: gemt.get(n, d))
     monkeypatch.setattr(state_store, "save_json", lambda n, d: gemt.__setitem__(n, d))
+    monkeypatch.setattr(state_store, "save_json_strict", state_store.save_json)
 
     @contextmanager
     def _laas(_navn):
@@ -52,19 +53,17 @@ def isoleret_state(monkeypatch):
     return gemt
 
 
+from tests.inbox_admission_support import record_admitted_starts, world
+
+
 @pytest.fixture
-def inbox(monkeypatch):
-    """Stub for indbakken — vi maaler HVAD der leveres, ikke hvordan."""
-    lagt: list = []
-    from core.services import inbox_state
+def ci_session(world):
+    from core.identity.workspace_context import reset_context, set_context
 
-    def _registrer(*, bruger_id, kildetype, kilde_id, beskrivelse="", **_kw):
-        lagt.append({"kildetype": kildetype, "kilde_id": kilde_id, "tekst": beskrivelse})
-        return {"status": "ok", "post": {"post_id": "ci-svar-test"}}
-
-    monkeypatch.setattr(inbox_state, "registrer_kilde", _registrer)
-    monkeypatch.setattr(inbox_state, "laese_bruger", lambda: "bjorn")
-    return lagt
+    session = world[3]
+    token = set_context(workspace_name="owner", user_id="owner", role="owner", session_id=session)
+    yield session
+    reset_context(token)
 
 
 @pytest.fixture
@@ -208,25 +207,74 @@ def test_udloeb_koster_ikke_et_api_kald(isoleret_state, sha_api):
 # ── tik: svaret skal faktisk leveres ────────────────────────────────────
 
 
-def test_groent_svar_leveres_i_indbakken(isoleret_state, sha_api, inbox, monkeypatch):
+@pytest.mark.parametrize("conclusion, outcome", [("success", "groen"), ("failure", "roed")])
+def test_ci_svar_leveres_gater_og_vaekker(
+    conclusion, outcome, isoleret_state, sha_api, ci_session, monkeypatch,
+):
+    from core.services import inbox_binding, inbox_gate, inbox_idle_waker
+    from core.tools import inbox_tools
+
     monkeypatch.setattr(w, "scan_roede", lambda: [])
+    monkeypatch.setattr(inbox_gate, "_agent_kvittering_gate", lambda *_: None)
+    monkeypatch.setattr(inbox_gate, "_foer_blok", lambda: 1)
+    monkeypatch.setattr(inbox_idle_waker, "_reconcile_sources", lambda _: None)
+    starts = record_admitted_starts(monkeypatch)
     w.abonner("abcdef1", note="venter paa ci")
-    sha_api["runs"] = [_run(konklusion="success", titel="ci")]
-    ud = w.tik()
-    assert ud["abonnement"]["antal"] == 1
-    assert len(inbox) == 1
-    assert inbox[0]["kildetype"] == "ci_svar", "en groen koersel er ikke en alarm"
-    assert "groen" in inbox[0]["tekst"]
-    assert "venter paa ci" in inbox[0]["tekst"]
+    sha_api["runs"] = [_run(konklusion=conclusion)]
+    assert w.tik()["abonnement"] == {"status": "ok", "antal": 1, "fejl": []}
+
+    snapshot = inbox_binding.scoped_items(inbox_binding.current_inbox_scope())
+    result, = [post for post in snapshot["items"] if post["kildetype"] == "ci_svar"]
+    post_id = result["id"]
+    assert outcome in result["beskrivelse"]
+    assert "venter paa ci" in result["beskrivelse"]
+    assert result["session_id"] == ci_session
+    assert inbox_tools._exec_inbox({"view": "detail", "id": post_id})["status"] == "ok"
+
+    report = inbox_idle_waker.vaek_paa_aabne_poster(bruger_id="owner", _nexus_checked=True)
+    assert report["vaekket"] == 1
+    assert starts[0]["session_id"] == ci_session
+    assert post_id in starts[0]["text"]
+
+    def mutation(turn):
+        return inbox_gate.evaluer_inbox_mutation("owner", "edit_file", {"path": "/test"}, tur=turn)
+
+    reminder = mutation("first")
+    assert post_id in reminder["varsel"]
+    assert not reminder["blokeret"]
+    assert mutation("second")["blokeret"]
+    assert inbox_tools._exec_inbox_done({"id": post_id})["code"] == "use_inbox_ack"
+    assert inbox_tools._exec_inbox_drop({"id": post_id, "reason": "test"})["status"] == "error"
+    assert inbox_tools._exec_inbox_ack({"id": post_id})["acknowledged"]
+    assert mutation("third")["blokeret"]
+    assert inbox_tools._exec_inbox_done({"id": post_id})["status"] == "ok"
+    assert not mutation("fourth")["blokeret"]
 
 
-def test_roedt_svar_leveres_som_svar_ikke_som_alarm(isoleret_state, sha_api, inbox, monkeypatch):
+@pytest.mark.parametrize("occurrence", ["result", "wake"])
+def test_ci_leveringsfejl_vises_og_proeves_igen(
+    occurrence, isoleret_state, sha_api, ci_session, monkeypatch, caplog,
+):
+    from core.services import wake_gateway
+    from core.tools.ci_subscribe_tools import _exec_ci_venter
+
     monkeypatch.setattr(w, "scan_roede", lambda: [])
+    register = wake_gateway.anmod_om_vaekning
+
+    def reject(**kwargs):
+        if kwargs["occurrence_id"] == occurrence:
+            return {"status": "rejected", "reason": "test_failure"}
+        return register(**kwargs)
+
+    monkeypatch.setattr(wake_gateway, "anmod_om_vaekning", reject)
     w.abonner("abcdef1")
-    sha_api["runs"] = [_run(konklusion="failure")]
-    w.tik()
-    assert len(inbox) == 1
-    assert inbox[0]["kildetype"] == "ci_svar"
+    sha_api["runs"] = [_run()]
+    assert w.tik()["abonnement"]["status"] == "delvist"
+    assert f"{occurrence}: test_failure" in caplog.text
+    assert _exec_ci_venter({})["fejl"][0]["error"] == f"{occurrence}: test_failure"
+    monkeypatch.setattr(wake_gateway, "anmod_om_vaekning", register)
+    assert w.tik()["abonnement"]["antal"] == 1
+    assert _exec_ci_venter({})["status"] == "ok"
 
 
 def test_intet_abonnement_betyder_ingen_abonnements_kald(isoleret_state, sha_api, monkeypatch):
@@ -304,17 +352,17 @@ def test_vaerktoejet_er_registreret_og_annonceret():
     assert tool_definition_v2.inconsistencies() == []
 
 
-def test_ci_vent_paa_gennem_handlertabellen(isoleret_state):
+def test_ci_vent_paa_gennem_handlertabellen(isoleret_state, ci_session):
     """End-to-end: kaldet gaar gennem den dict modellen faktisk rammer."""
     from core.tools import simple_tools
 
     ud = simple_tools._TOOL_HANDLERS["ci_vent_paa"]({"sha": "abcdef1", "note": "e2e"})
     assert ud["status"] == "ok"
     assert "abcdef1" in ud["besked"]
-    assert w._abonnementer()["abcdef1"]["note"] == "e2e"
+    assert next(iter(w._abonnementer().values()))["note"] == "e2e"
 
 
-def test_ci_vent_paa_ugyldig_sha_giver_error_ikke_kast(isoleret_state):
+def test_ci_vent_paa_ugyldig_sha_giver_error_ikke_kast(isoleret_state, ci_session):
     from core.tools import simple_tools
 
     ud = simple_tools._TOOL_HANDLERS["ci_vent_paa"]({"sha": "zzz"})
@@ -322,7 +370,7 @@ def test_ci_vent_paa_ugyldig_sha_giver_error_ikke_kast(isoleret_state):
     assert "sha" in ud["error"].lower()
 
 
-def test_ci_venter_viser_hvad_der_venter(isoleret_state):
+def test_ci_venter_viser_hvad_der_venter(isoleret_state, ci_session):
     from core.tools import simple_tools
 
     w.abonner("abcdef1", note="mit aerinde")
@@ -331,7 +379,7 @@ def test_ci_venter_viser_hvad_der_venter(isoleret_state):
     assert ud["venter"][0]["note"] == "mit aerinde"
 
 
-def test_ci_venter_er_tom_uden_abonnementer(isoleret_state):
+def test_ci_venter_er_tom_uden_abonnementer(isoleret_state, ci_session):
     from core.tools import simple_tools
 
     ud = simple_tools._TOOL_HANDLERS["ci_venter"]({})

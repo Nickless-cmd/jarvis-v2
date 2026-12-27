@@ -444,6 +444,7 @@ export function spandForRun(status: string): KoeSpand {
 
 /** Kontekst-drawer (6/9-2026): hvad gik der ind i sidste tur? */
 export interface KontekstResume {
+  session_id?: string
   har_data: boolean
   filer: string[]
   udeladt: string[]
@@ -453,14 +454,22 @@ export interface KontekstResume {
 }
 
 export async function getKontekst(
-  config: ApiConfig, sessionId?: string,
+  config: ApiConfig, sessionId: string,
 ): Promise<KontekstResume> {
-  const q = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''
-  const d = await apiFetch<Partial<KontekstResume>>(config, `/workbench/context${q}`)
+  // An empty session selects the server's default conversation. Never ask
+  // for it or accept a response without an exact session binding.
+  if (!sessionId?.trim()) throw new Error('Vælg en samtale først.')
+  const d = await apiFetch<Partial<KontekstResume>>(config, `/workbench/context?session_id=${encodeURIComponent(sessionId)}`)
+  if (d?.session_id !== sessionId || typeof d.har_data !== 'boolean') {
+    throw Object.assign(new Error('Kontekstsvaret passer ikke til samtalen.'), { retryable: false })
+  }
+  const names = (values: unknown) => d.har_data && Array.isArray(values)
+    ? values.filter((name): name is string => typeof name === 'string' && !!name.trim()) : []
   return {
-    har_data: Boolean(d.har_data),
-    filer: d.filer ?? [], udeladt: d.udeladt ?? [], kilder: d.kilder ?? [],
-    tegn: d.tegn ?? 0, dele: d.dele ?? 0,
+    session_id: sessionId, har_data: d.har_data,
+    filer: names(d.filer), udeladt: names(d.udeladt), kilder: names(d.kilder),
+    tegn: typeof d.tegn === 'number' ? d.tegn : 0,
+    dele: typeof d.dele === 'number' ? d.dele : 0,
   }
 }
 

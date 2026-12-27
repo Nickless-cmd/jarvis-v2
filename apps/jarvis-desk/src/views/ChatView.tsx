@@ -1001,6 +1001,7 @@ export function ChatView({
   const envNode = cfgSkinne && envMounted ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="chat"
+      contextAvailable={!!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt}
       config={cfgSkinne}
       planSource={planDraft.key && sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt ? {
         session: sessionId, messages: sessions.messages, draft: planDraft,

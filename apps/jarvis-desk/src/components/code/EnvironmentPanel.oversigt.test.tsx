@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { getKontekst } from '../../lib/coworkApi'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EnvironmentPanel } from './EnvironmentPanel'
@@ -107,8 +108,8 @@ vi.mock('./WorkspaceVaelger', () => ({
 
 const cfg = { apiBaseUrl: 'http://x', authToken: 't' }
 
-function vis(props: Record<string, unknown> = {}) {
-  return render(
+function panel(props: Record<string, unknown>) {
+  return (
     <EnvironmentPanel
       config={cfg}
       kind="container"
@@ -120,8 +121,12 @@ function vis(props: Record<string, unknown> = {}) {
       overheadTokens={4000}
       komprimerVed={80000}
       {...props}
-    />,
+    />
   )
+}
+
+function vis(props: Record<string, unknown> = {}) {
+  return render(panel(props))
 }
 
 beforeEach(() => {
@@ -230,6 +235,98 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /2 finished/i }))
     expect(onOpenBg).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['chat', 'code'])('%s åbner den præcise kontekstfil i Kilder, også efter den første side', async presentation => {
+    vi.mocked(getKontekst).mockResolvedValueOnce({
+      har_data: true, tegn: 120, dele: 3, kilder: ['memory'],
+      filer: ['a/A.md', ...Array.from({ length: 11 }, (_, i) => String(i)), 'b/A.md'],
+      udeladt: ['c/A.md'],
+    })
+    vis({ presentation })
+    await userEvent.click(await screen.findByRole('button', { name: /^Kilder/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Context/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Filer 13/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vis alle 13 filer' }))
+    const file = screen.getByRole('button', { name: 'Vis b/A.md i Kilder' })
+    file.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: /^Kilder/ })).toHaveAttribute('aria-expanded', 'true')
+    const row = await screen.findByRole('group', { name: 'Kontekstfil · b/A.md' })
+    await waitFor(() => expect(row).toHaveFocus())
+    expect(row).toHaveTextContent('sidste målte tur')
+    expect(row).toHaveTextContent('b/A.md')
+    expect(row).not.toHaveTextContent('a/A.md')
+    await userEvent.click(screen.getByRole('button', { name: /^Udeladt/ }))
+    expect(screen.getByText('c/A.md')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Vis c/A.md i Kilder' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^Kontekstkilder/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vis memory i Kilder' }))
+    await waitFor(() => expect(screen.getByRole('group', { name:'Kontekstkilde · memory' })).toHaveFocus())
+    expect(row).not.toBeInTheDocument()
+  })
+
+  it('henter aldrig standardkontekst uden en valgt session', async () => {
+    const { rerender } = vis({ sessionId: null })
+    await userEvent.click(screen.getByRole('button', { name: /^Context/ }))
+    rerender(panel({ sessionId: '  ' }))
+    rerender(panel({ contextAvailable: false }))
+    expect(getKontekst).not.toHaveBeenCalled()
+  })
+
+  it('bevarer en måling ved netfejl, men rydder den ved tab af adgang', async () => {
+    const { rerender } = vis({ refreshKey: 0 })
+    await userEvent.click(screen.getByRole('button', { name: /^Context/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Filer 2/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vis AGENTS.md i Kilder' }))
+    vi.mocked(getKontekst).mockRejectedValueOnce(new Error('offline'))
+    rerender(panel({ refreshKey: 1 }))
+    const retry = await screen.findByRole('button', { name: 'Prøv igen' })
+    expect(screen.getByRole('group', { name: 'Kontekstfil · AGENTS.md' })).toHaveTextContent('senest kendte måling')
+    vi.mocked(getKontekst).mockRejectedValueOnce({ statusCode: 403 })
+    await userEvent.click(retry)
+    await waitFor(() => expect(screen.queryAllByText('AGENTS.md')).toHaveLength(0))
+    await userEvent.click(await screen.findByRole('button', { name: 'Prøv igen' }))
+    expect(await screen.findByRole('button', { name: 'Vis DEVLOG.md i Kilder' })).toBeVisible()
+    expect(screen.queryByText(/Kunne ikke hente kontekst/)).toBeNull()
+  })
+
+  it('mærker den viste kilde ved en ny tur uden at hente eller flytte fokus fra et lukket Context', async () => {
+    const { rerender } = vis({ refreshKey: 0 })
+    const toggle = screen.getByRole('button', { name: /^Context/ })
+    await userEvent.click(toggle)
+    await userEvent.click(await screen.findByRole('button', { name: /^Filer 2/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vis DEVLOG.md i Kilder' }))
+    await userEvent.click(toggle)
+    rerender(panel({ refreshKey: 1 }))
+    expect(screen.getByRole('group', { name: 'Kontekstfil · DEVLOG.md' })).toHaveTextContent('senest kendte måling')
+    expect(toggle).toHaveFocus()
+    expect(getKontekst).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignorerer forsinkede svar og skjuler målingen straks ved konto- eller sessionskift', async () => {
+    const { rerender } = vis()
+    await userEvent.click(screen.getByRole('button', { name: /^Context/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Filer 2/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vis DEVLOG.md i Kilder' }))
+    const mock = vi.mocked(getKontekst)
+    let finish!: (data: Awaited<ReturnType<typeof getKontekst>>) => void
+    mock.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const config = { ...cfg, authToken: cfg.authToken + '-other' }
+    rerender(panel({ config }))
+    expect(screen.queryAllByText('DEVLOG.md')).toHaveLength(0)
+    const response = { har_data: true, filer: ['ny.md'], udeladt: [], kilder: [], tegn: 45, dele: 3 }
+    mock.mockResolvedValueOnce({ ...response, session_id: 's2' })
+    rerender(panel({ config, sessionId: 's2' }))
+    expect(await screen.findByText('ny.md')).toBeVisible()
+    await act(async () => finish({ ...response, session_id: 's1', filer: ['forsinket.md'] }))
+    expect(screen.queryByText('forsinket.md')).toBeNull()
+    expect(screen.getByText('ny.md')).toBeVisible()
+    mock.mockResolvedValueOnce({ ...response, session_id: 's1', filer: ['forkert.md'] })
+    rerender(panel({ config, sessionId: 's2', refreshKey: 3 }))
+    expect(await screen.findByRole('button', { name: 'Prøv igen' })).toBeVisible()
+    expect(screen.queryByText('forkert.md')).toBeNull()
+    expect(screen.queryByText('ny.md')).toBeNull()
   })
 
   it('viser kilder og lader dem åbne inspectoren', async () => {

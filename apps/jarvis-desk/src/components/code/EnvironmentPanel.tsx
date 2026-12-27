@@ -18,7 +18,9 @@ import { hentKlientVaert, PWA_ETIKET } from '../../lib/vaert'
 import { laesArbejdsmapper, mappeNavn } from '../../lib/arbejdsmapper'
 import { hentRemoteVisible, saetRemoteVisible } from '../../lib/sessionVisibility'
 import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
-import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
+import { getReviewAendringer, type ReviewFil } from '../../lib/coworkApi'
+import { useContextSummary } from '../../hooks/useContextSummary'
+import { ContextSource, EnvironmentContext, type ContextItem } from './EnvironmentContext'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
 import { startJobsStream } from '../../lib/jobsStream'
@@ -51,49 +53,11 @@ const I_GANG: string[] = [
   'waiting_for_client', 'waiting_for_approval', 'waiting_for_budget',
 ]
 
-function kontekstProcent(brugt: number, loft: number): number | null {
-  if (!loft || loft <= 0) return null
-  if (brugt <= 0) return 0
-  return Math.min(100, Math.round((brugt / loft) * 100))
-}
-
-function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '0'
-  if (n >= 1_000_000) {
-    const m = n / 1_000_000
-    return m >= 10 || Math.abs(m - Math.round(m)) < 0.05 ? `${Math.round(m)}M` : `${m.toFixed(1)}M`
-  }
-  if (n >= 1000) {
-    const k = n / 1000
-    return k >= 100 || Math.abs(k - Math.round(k)) < 0.05 ? `${Math.round(k)}K` : `${k.toFixed(1)}K`
-  }
-  return String(Math.round(n))
-}
-
-function fmtPct(part: number, total: number): string {
-  if (!total || total <= 0 || part <= 0) return '0%'
-  const p = (part / total) * 100
-  return p >= 10 ? `${p.toFixed(1)}%` : `${p.toFixed(1)}%`
-}
-
 /** Vis kun læsbart filnavn (basename) med pæn midter-forkortelse hvis meget langt. */
 function readableFileName(fullPath: string): string {
   const base = fullPath.split('/').pop() || fullPath
   if (base.length <= 34) return base
   return `${base.slice(0, 23)}…${base.slice(-9)}`
-}
-
-function relativeTimeAgo(iso?: string): string {
-  if (!iso) return ''
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  const diffMin = Math.max(0, Math.round((Date.now() - t) / 60_000))
-  if (diffMin < 1) return 'just now'
-  if (diffMin < 60) return `${diffMin}m ago`
-  const h = Math.round(diffMin / 60)
-  if (h < 24) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
-  const d = Math.round(h / 24)
-  return `${d} ${d === 1 ? 'day' : 'days'} ago`
 }
 
 function nextInText(iso?: string | null): string {
@@ -274,7 +238,7 @@ function TaskHandlingsMenu({ t, handlinger, onTildel }: {
 
 export function EnvironmentPanel({
   config, kind, root, refreshKey = 0, preferenceScope, presentation,
-  working,
+  working, contextAvailable = true,
   sessionId,
   onVaelgWorkspace, onVaelgMappe,
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
@@ -290,6 +254,7 @@ export function EnvironmentPanel({
   root: string
   refreshKey?: number
   working: boolean
+  contextAvailable?: boolean
   totalTokens?: number
   planSource?: PlanSource
   evidence?: EnvironmentEvidence & { records?: RecordedSource[] }
@@ -363,7 +328,6 @@ export function EnvironmentPanel({
    *  8. sekund, så de to flader kunne vise hver sit øjebliksbillede. */
   const [liveJobs, setLiveJobs] = useState<LiveJobsState>(() => emptyLiveJobs())
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
-  const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
 
   const { opgaver: sideTasks, fejl: taskError } = useSideTasks(config)
   const aabneSideTasks = useMemo(
@@ -371,8 +335,14 @@ export function EnvironmentPanel({
     [sideTasks],
   )
 
-  const { read, toggle } = useEnvironmentFolds(preferenceScope)
-  const contextOpen = read('context')
+  const folds = useEnvironmentFolds(preferenceScope)
+  const { read, toggle } = folds
+  const summary = useContextSummary(config, contextAvailable ? sessionId : null, refreshKey, read('context'), preferenceScope)
+  const [selection, select] = useState<{
+    item: ContextItem; measurement: typeof summary.data; library?: SourceRequest
+  }>()
+  const contextItem = selection && summary.data?.har_data && selection.measurement === summary.data
+    && selection.library === sourceRequest ? selection.item : undefined
   /** Subagenter er sammenfoldet som standard — de fylder kun naar nogen
    *  faktisk arbejder, og den foldede linje viser antallet. */
   const subAgenterOpen = read('agents')
@@ -383,7 +353,7 @@ export function EnvironmentPanel({
    *  kaldet kører, så et dobbeltklik ikke sender to stop. */
   const [busyId, setBusyId] = useState('')
   const [dismissed, dismiss] = useState<SourceRequest>()
-  const outputsOpen = read('outputs') || (!!sourceRequest && sourceRequest !== dismissed)
+  const outputsOpen = read('outputs') || !!contextItem || (!!sourceRequest && sourceRequest !== dismissed)
   /** Background tasks foldet sammen som standard? Samme form som de fire
    * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
    * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
@@ -392,7 +362,6 @@ export function EnvironmentPanel({
    *  egen fold sektion». De lå før blandet ind i Background tasks sammen med
    *  wakeups og jobs, så en rutine og et job stod som samme slags række. */
   const rutinerOpen = read('routines')
-  const ctxSubOpen = { files: read('files'), sources: read('sources') }
   /** Klientens eget maskinnavn. PWA kan ikke læse værtsnavnet og viser derfor
    *  «Denne enhed» (Bjørn 5/12-2026). */
   const [vaert, setVaert] = useState(PWA_ETIKET)
@@ -439,18 +408,6 @@ export function EnvironmentPanel({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.apiBaseUrl, config?.authToken, kind, root, refreshKey])
-
-  // Hent detaljeret kontekst-fordeling når Context foldes ud.
-  useEffect(() => {
-    if (!config || !contextOpen) return
-    let cancelled = false
-    Promise.resolve()
-      .then(() => getKontekst(config, sessionId ?? undefined))
-      .then((d) => { if (!cancelled) setKontekstDetalje(d) })
-      .catch(() => { if (!cancelled) setKontekstDetalje(null) })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.apiBaseUrl, config?.authToken, sessionId, contextOpen, refreshKey])
 
   // Samme autoritative baggrundsdata som JobsPanel (jobs + agenter + rutiner + wakeups).
   const hentBaggrund = useCallback(() => {
@@ -503,17 +460,7 @@ export function EnvironmentPanel({
   // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
   const kilder = evidence?.sources ?? []
   const records = evidence?.records ?? []
-  const sourceCount = filer.length + kilder.length + records.length
-
-  // Beregn kontekst-tal fra faktiske data.
-  const denom = komprimerVed > 0 ? komprimerVed : (modelWindow > 0 ? modelWindow : 0)
-  const totalUsed = Math.max(0, kontekstTokens) + Math.max(0, overheadTokens)
-  const pct = kontekstProcent(kontekstTokens, denom)
-  const pctClass = pct === null ? '' : pct >= 85 ? ' is-high' : pct >= 70 ? ' is-mid' : ''
-  const freeTokens = denom > 0 ? Math.max(0, denom - totalUsed) : 0
-  const untilCompact = komprimerVed > 0 ? Math.max(0, komprimerVed - kontekstTokens) : 0
-  const msgPct = denom > 0 ? Math.min(100, (Math.max(0, kontekstTokens) / denom) * 100) : 0
-  const overheadPct = denom > 0 ? Math.min(100 - msgPct, (Math.max(0, overheadTokens) / denom) * 100) : 0
+  const sourceCount = filer.length + kilder.length + records.length + (contextItem ? 1 : 0)
 
   // Job-rækkerne kommer fra strømmen — samme reduktion som JobsPanel bruger.
   const jobs = useMemo(
@@ -593,161 +540,14 @@ export function EnvironmentPanel({
 
   const sections = {
     context: (
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={contextOpen}
-          onClick={() => toggle('context')}
-        >
-          <span className="miljoe-navn">Context</span>
-          {contextOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!contextOpen && (
-            <span className="miljoe-ctx-compact">
-              <span className="miljoe-vaerdi">{pct === null ? '—' : `${pct}%`}</span>
-              <span className="miljoe-ctx-pill" role="presentation">
-                <span
-                  className={`miljoe-ctx-pill-fill${pctClass}`}
-                  style={{ width: `${pct ?? 0}%` }}
-                />
-              </span>
-            </span>
-          )}
-        </button>
-
-        {contextOpen && (
-          <div className="miljoe-ctx-body">
-            <div className="miljoe-ctx-summary">
-              <span className="miljoe-ctx-used">{pct === null ? '—' : `${pct}% used`}</span>
-              <span className="miljoe-ctx-ratio">
-                {denom > 0 ? `${fmtTokens(totalUsed)} / ${fmtTokens(denom)}` : fmtTokens(totalUsed)}
-              </span>
-            </div>
-
-            <div className="miljoe-ctx-segbar" role="presentation">
-              {msgPct > 0 && (
-                <span className="miljoe-seg is-msg" style={{ width: `${msgPct}%` }} />
-              )}
-              {overheadPct > 0 && (
-                <span className="miljoe-seg is-sys" style={{ width: `${overheadPct}%` }} />
-              )}
-            </div>
-
-            <div className="miljoe-ctx-autoline">
-              <span className="miljoe-ctx-autolabel">Auto-compact at</span>
-              <span className="miljoe-ctx-autoval">{komprimerVed > 0 ? `Auto (${fmtTokens(komprimerVed)})` : 'Auto'}</span>
-            </div>
-            <p className="miljoe-ctx-desc">
-              Lower uses less of your limit. Jarvis summarizes older messages at the threshold.
-            </p>
-
-            <ul className="miljoe-ctx-list">
-              <li className="miljoe-ctx-row">
-                <span className="miljoe-swatch is-msg" aria-hidden="true" />
-                <span className="miljoe-ctx-cat">Messages</span>
-                <span className="miljoe-ctx-tok">{fmtTokens(kontekstTokens)}</span>
-                <span className="miljoe-ctx-pct">{fmtPct(kontekstTokens, denom)}</span>
-              </li>
-              {overheadTokens > 0 && (
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-sys" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">System &amp; tools</span>
-                  <span className="miljoe-ctx-tok">{fmtTokens(overheadTokens)}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(overheadTokens, denom)}</span>
-                </li>
-              )}
-              {kontekstDetalje?.har_data && kontekstDetalje.tegn > 0 && (
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-mcp" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">Last turn prompt</span>
-                  <span className="miljoe-ctx-tok">~{fmtTokens(Math.round(kontekstDetalje.tegn / 4))}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(Math.round(kontekstDetalje.tegn / 4), denom)}</span>
-                </li>
-              )}
-            </ul>
-
-            {denom > 0 && (
-              <ul className="miljoe-ctx-list miljoe-ctx-list-gap">
-                <li className="miljoe-ctx-row">
-                  <span className="miljoe-swatch is-free" aria-hidden="true" />
-                  <span className="miljoe-ctx-cat">Free space</span>
-                  <span className="miljoe-ctx-tok">{fmtTokens(freeTokens)}</span>
-                  <span className="miljoe-ctx-pct">{fmtPct(freeTokens, denom)}</span>
-                </li>
-              </ul>
-            )}
-
-            {kontekstDetalje?.har_data && (
-              <div className="miljoe-ctx-subs">
-                {kontekstDetalje.filer.length > 0 && (
-                  <div className="miljoe-ctx-sub">
-                    <button
-                      type="button"
-                      className="miljoe-ctx-subbtn"
-                      aria-expanded={Boolean(ctxSubOpen.files)}
-                      onClick={() => toggle('files')}
-                    >
-                      {ctxSubOpen.files ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      <span>Files</span>
-                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.filer.length}</span>
-                    </button>
-                    {ctxSubOpen.files && (
-                      <div className="miljoe-ctx-chips">
-                        {kontekstDetalje.filer.slice(0, 12).map((f) => (
-                          <span key={f} className="miljoe-ctx-chip" title={f}>{readableFileName(f)}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {kontekstDetalje.kilder.length > 0 && (
-                  <div className="miljoe-ctx-sub">
-                    <button
-                      type="button"
-                      className="miljoe-ctx-subbtn"
-                      aria-expanded={Boolean(ctxSubOpen.sources)}
-                      onClick={() => toggle('sources')}
-                    >
-                      {ctxSubOpen.sources ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      <span>Context sources</span>
-                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.kilder.length}</span>
-                    </button>
-                    {ctxSubOpen.sources && (
-                      <div className="miljoe-ctx-chips">
-                        {kontekstDetalje.kilder.slice(0, 14).map((k) => (
-                          <span key={k} className="miljoe-ctx-chip" title={k}>{k}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="miljoe-ctx-footer">
-              <span className="miljoe-ctx-until">
-                {komprimerVed > 0 ? `${fmtTokens(untilCompact)} until auto-compact` : 'Auto-compact ready'}
-              </span>
-              {onManualCompact && (
-                <button
-                  type="button"
-                  className="miljoe-compact-btn"
-                  disabled={compacting || !sessionId}
-                  onClick={onManualCompact}
-                >
-                  {compacting ? 'Compacting…' : 'Compact session'}
-                </button>
-              )}
-            </div>
-
-            {lastCompactAt && (
-              <div className="miljoe-ctx-compacted">Compacted {relativeTimeAgo(lastCompactAt)}</div>
-            )}
-          </div>
-        )}
-      </section>
+      <EnvironmentContext summary={summary} folds={folds}
+        onSelect={item => {
+          dismiss(sourceRequest)
+          select({ item, measurement: summary.data, library: sourceRequest })
+        }}
+        komprimerVed={komprimerVed} kontekstTokens={kontekstTokens} overheadTokens={overheadTokens}
+        modelWindow={modelWindow} compacting={compacting} onManualCompact={onManualCompact}
+        lastCompactAt={lastCompactAt} />
     ),
     agents: (subAgenter.length > 0) && (
       <section className="miljoe-sec">
@@ -870,6 +670,7 @@ export function EnvironmentPanel({
           aria-expanded={outputsOpen}
           onClick={() => {
             dismiss(sourceRequest)
+            select(undefined)
             if (read('outputs') === outputsOpen) toggle('outputs')
           }}
         >
@@ -882,6 +683,8 @@ export function EnvironmentPanel({
           )}
         </button>
 
+        {contextItem && <ContextSource key={JSON.stringify([contextItem.kind, contextItem.name])}
+          item={contextItem} stale={summary.stale || summary.loading} />}
         {outputsOpen && (
           visteFiler.length > 0 ? (
             <ul className="miljoe-filer">

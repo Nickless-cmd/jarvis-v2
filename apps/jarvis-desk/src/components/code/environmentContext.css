@@ -1,0 +1,30 @@
+.miljoe-ctx-chip.context-name {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: left;
+  border: 0;
+  line-height: 1.45;
+}
+button.miljoe-ctx-chip.context-name { cursor: pointer; }
+button.miljoe-ctx-chip.context-name:hover { color: var(--fg-1); background: var(--bg-4, var(--bg-3)); }
+.miljoe-ctx-subbtn:focus-visible,
+button.context-name:focus-visible,
+.context-source:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.context-source {
+  margin: 6px 3px;
+  padding: 8px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-3);
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 20px;
+}
+.context-source > div { white-space: pre-wrap; }
+.context-source small { color: var(--fg-2); }
+@media (pointer: coarse) {
+  button.context-name,
+  .miljoe-ctx-subbtn { min-height: 44px; }
+}

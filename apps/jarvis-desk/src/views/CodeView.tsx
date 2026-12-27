@@ -1145,6 +1145,7 @@ export function CodeView({
   const envNode = config && envMounted && !ingenSynligSession && !ikkeDeltSession ? (
     <EnvironmentPanel
       key={JSON.stringify([preferenceScope, sessionId])} preferenceScope={preferenceScope} presentation="code"
+      contextAvailable={!!sessionId && sessionId === sessions.activeId && !sessions.ikkeDelt}
       config={config}
       kind={kind}
       root={effRoot}

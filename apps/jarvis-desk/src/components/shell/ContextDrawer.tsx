@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import type { ApiConfig } from '../../lib/api'
-import { getKontekst, type KontekstResume } from '../../lib/coworkApi'
+import { useContextSummary } from '../../hooks/useContextSummary'
 
 /**
  * «Hvad Jarvis brugte i sidste tur» — filer, kilder, størrelse.
@@ -19,23 +18,20 @@ import { getKontekst, type KontekstResume } from '../../lib/coworkApi'
 export function KontekstDetaljer({
   config, sessionId, refreshKey = 0,
 }: { config: ApiConfig | undefined; sessionId?: string | null; refreshKey?: string | number }) {
-  const [data, setData] = useState<KontekstResume | null | undefined>(undefined)
-
-  useEffect(() => {
-    if (!config) return
-    let levende = true
-    getKontekst(config, sessionId ?? undefined)
-      .then((d) => { if (levende) setData(d) })
-      .catch(() => { if (levende) setData(null) })
-    return () => { levende = false }
-  }, [config?.apiBaseUrl, config?.authToken, sessionId, refreshKey])
-
-  if (data === undefined) return <p className="ctx-note">Henter…</p>
+  const { data, unavailable, failed, retry, loading } = useContextSummary(config, sessionId, refreshKey)
+  if (unavailable) return <p className="ctx-note">{unavailable}</p>
+  if (loading) return <p className="ctx-note">Henter…</p>
+  const error = failed && <p className="ctx-note" role="status">
+    Kunne ikke hente kontekst. {data?.har_data && 'Viser senest kendte måling. '}
+    <button type="button" onClick={retry}>Prøv igen</button>
+  </p>
+  if (error && !data?.har_data) return error
   if (!data?.har_data) return <p className="ctx-note">Ingen målt tur i denne samtale endnu.</p>
 
   const kTokens = Math.round(data.tegn / 4 / 100) / 10
   return (
     <div className="ctx-krop">
+      {error}
       <p className="ctx-note">
         {data.filer.length} filer · {data.kilder.length} kilder · ~{kTokens}k tokens — målt på sidste tur.
       </p>

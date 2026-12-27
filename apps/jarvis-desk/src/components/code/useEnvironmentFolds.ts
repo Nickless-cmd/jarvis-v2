@@ -2,7 +2,7 @@ import { usePersistedState } from '../../hooks/usePersistedState'
 
 const defaults = {
   plan: true, context: false, files: false, sources: false, agents: false, tasks: true,
-  outputs: true, jobs: true, routines: false,
+  outputs: true, omitted: false, jobs: true, routines: false,
 }
 
 // The host keys the panel by account and mode. Never persist URLs, task IDs,

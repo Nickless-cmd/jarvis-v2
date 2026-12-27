@@ -149,7 +149,9 @@ def _resolve_wait_proof(contract_id: str) -> tuple[SourceAuthority | None, str, 
                     ob = conn.execute(
                         "SELECT sender_agent_id FROM agent_result_outbox "
                         "WHERE assignment_id=? AND result_type=? AND owner_user_id=? AND origin_session_id=?",
-                        (aid, RESULT_TYPE, scope.owner_id, scope.session_id),
+                        # Outbox, assignment and wait all persist the same original owner.
+                        # The persisted scope uses its canonical identity (verified below).
+                        (aid, RESULT_TYPE, c_owner, scope.session_id),
                     ).fetchone()
                     if ob is not None and str(ob["sender_agent_id"] or "") == str(row["agent_id"] or ""):
                         terminal_with_outbox += 1
@@ -161,7 +163,12 @@ def _resolve_wait_proof(contract_id: str) -> tuple[SourceAuthority | None, str, 
 
     if bound_scope is None or bound_scope.domain not in SOURCE_DOMAINS[WAIT_SOURCE_KIND]:
         return (None, "", "source_policy", False)
-    if bound_scope.owner_id != c_owner or bound_scope.session_id != c_sid:
+    if bound_scope.owner_id != c_owner:
+        from core.services.routine_migration import canonical_identity_aliases
+        if (canonical_owner(c_owner) != bound_scope.owner_id
+                or c_owner not in canonical_identity_aliases(bound_scope.owner_id)):
+            return (None, "", "binding_mismatch", False)
+    if bound_scope.session_id != c_sid:
         return (None, "", "binding_mismatch", False)
     durable = durable_user_role(bound_scope.owner_id)
     role_ok = durable is not None and durable[0] == bound_role and durable[1] == bound_scope.workspace

@@ -163,6 +163,31 @@ def test_uafklaret_aktiv_fejl_skrives_som_samme_evidens_uden_at_dublere_en_sen_f
     assert mark_active_failure(RunScope('anden', workspace, sid, scope.run), [('surface-0', {})]) == 0   # andet scope rammer intet
 
 
+@pytest.mark.parametrize('late', [False, True])
+def test_feedback_hoerer_til_en_brugertur_efter_fejlen(isolated_runtime, monkeypatch, late):
+    from core.runtime import db_core
+    from core.services import chat_sessions
+    from core.services.flade_late_tickets import mark_active_failure
+    from core.services.flade_late_followup import deliver
+
+    uid, workspace, sid, [(scope, connection, ticket)], auth, _ = _opsaet(monkeypatch)
+    if late:
+        # En forsinket kvittering til en ældre besked er stadig ny evidens.
+        for i in range(2):
+            chat_sessions.append_chat_message(session_id=sid, role='user', content=f'Tidligere {i}')
+        assert deliver(auth, scope, connection, ticket) == 'accepted'
+    else:
+        with sqlite3.connect(str(db_core.DB_PATH)) as conn:
+            conn.execute("UPDATE flade_late_tickets SET observation='render_failed'")
+        assert mark_active_failure(scope, [('surface-0', {'type': 'stats'})]) == 1
+
+    chat_sessions.append_chat_message(session_id=sid, role='user', content='Næste')
+    first = _sektion(uid, workspace, sid)
+    assert first and first == _sektion(uid, workspace, sid)
+    chat_sessions.append_chat_message(session_id=sid, role='user', content='Senere')
+    assert _sektion(uid, workspace, sid) is None
+
+
 def test_active_render_notice_markerer_kun_naar_fejlen_er_uafklaret(monkeypatch):
     from types import SimpleNamespace
     from core.services import flade_active_recovery as rec

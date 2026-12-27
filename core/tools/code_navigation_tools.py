@@ -66,8 +66,16 @@ _LSP_FRIST_S = 8.0
 # TTL + fil-eksistens er værn mod et flyttet symbol: er filen væk, eller
 # er posten gammel, laver vi det fulde opslag igen i stedet for at svare
 # ud fra en forældet sti.
-_LSP_DEF_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_LSP_DEF_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 _LSP_DEF_TTL_S = 900.0
+
+
+def _cache_noegle(scope: Path, name: str) -> tuple[str, str]:
+    """Scope-bevidst cache-nøgle: samme symbol i to projekter deler ikke post."""
+    try:
+        return (str(scope.resolve()), name)
+    except OSError:  # uløselig sti (slettet/utækkelig) — brug den rå streng
+        return (str(scope), name)
 
 # Language → regex for definition lines. Each pattern uses a
 # placeholder %S% replaced with the symbol (rg's -e supports per-call
@@ -158,10 +166,58 @@ def _ripgrep_available() -> bool:
     return shutil.which("rg") is not None
 
 
+def _scope_er_autoriseret() -> bool:
+    """Er scope et aktivt JarvisX-anker, eller blot repo-roden som fallback?"""
+    return bool(current_project_root().strip())
+
+
+def _git_tracked(scope: Path) -> set[str] | None:
+    """Relative stier for filer git kender i scope — eller None uden for et repo.
+
+    Uankrede kald (fallback til repo-roden) må ikke kunne læse untracked
+    filer: de kan være en andens ufærdige arbejde eller en .env der ikke er
+    gitignored. Kun det commit'ede træ er sikkert at søge i.
+    """
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(scope), "ls-files", "-z"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        logger.debug("find_symbol: git ls-files fejlede i %s (%s)", scope, exc)
+        return None
+    if res.returncode != 0:
+        return None
+    return {p for p in res.stdout.split("\0") if p}
+
+
+def _fil_er_tilladt(scope: Path, fil: str, tracked: set[str] | None) -> bool:
+    """Er filen en git-tracked fil inden for scope?"""
+    if tracked is None:
+        return False
+    try:
+        relativ = str(Path(fil).resolve().relative_to(scope.resolve()))
+    except (ValueError, OSError):  # uden for scope eller ulæselig sti — afvist
+        return False
+    return relativ in tracked
+
+
+def _inden_for_scope(scope: Path, relativ: str) -> bool:
+    """Afvis LSP-stier der escape'r scope (absolut, .. eller symlink ud)."""
+    if not relativ or Path(relativ).is_absolute():
+        return False
+    try:
+        return (scope / relativ).resolve().is_relative_to(scope.resolve())
+    except OSError:  # stien kunne ikke løses — behandl som uden for scope
+        return False
+
+
 def _run_rg(patterns: list[str], symbol: str, scope: Path, extra_args: list[str]) -> list[dict[str, Any]]:
     if not _ripgrep_available():
         return []
     sym_escaped = re.escape(symbol)
+    uankret = not _scope_er_autoriseret()
+    tracked = _git_tracked(scope) if uankret else None
     hits: list[dict[str, Any]] = []
     for raw in patterns:
         pat = raw.replace("%S%", sym_escaped)
@@ -186,6 +242,8 @@ def _run_rg(patterns: list[str], symbol: str, scope: Path, extra_args: list[str]
             # Format: path:line:content
             m = re.match(r"^([^:]+):(\d+):(.*)$", line)
             if not m:
+                continue
+            if uankret and not _fil_er_tilladt(scope, m.group(1), tracked):
                 continue
             hits.append({
                 "file": m.group(1),
@@ -311,16 +369,17 @@ def _cached_def(name: str, scope: Path) -> dict[str, Any] | None:
     En post kasseres hvis den er ældre end TTL, eller hvis filen den
     peger på ikke længere findes.
     """
-    post = _LSP_DEF_CACHE.get(name)
+    noegle = _cache_noegle(scope, name)
+    post = _LSP_DEF_CACHE.get(noegle)
     if post is None:
         return None
     tid, def_ = post
     if time.monotonic() - tid > _LSP_DEF_TTL_S:
-        _LSP_DEF_CACHE.pop(name, None)
+        _LSP_DEF_CACHE.pop(noegle, None)
         return None
     fil = str(def_.get("file") or "")
-    if not fil or not (scope / fil).is_file():
-        _LSP_DEF_CACHE.pop(name, None)
+    if not fil or not _inden_for_scope(scope, fil) or not (scope / fil).is_file():
+        _LSP_DEF_CACHE.pop(noegle, None)
         return None
     return def_
 
@@ -413,7 +472,7 @@ def _lsp_usages(
             # Den cachede sti virkede ikke længere — filen er flyttet eller
             # symbolet er omdøbt. Kassér posten, så næste kald laver det
             # fulde opslag i stedet for at fejle på den samme sti igen.
-            _LSP_DEF_CACHE.pop(name, None)
+            _LSP_DEF_CACHE.pop(_cache_noegle(scope, name), None)
         detalje = data.get("error") if isinstance(data, dict) else None
         return _nej("lsp_error", f"LSP-fejl: {detalje or 'ukendt svarform'}")
     if not data.get("defs"):
@@ -428,7 +487,9 @@ def _lsp_usages(
     if kendt is None:
         # Første vellykkede opslag for dette symbol: husk hvor det bor, så
         # næste kald kan springe de ~1,4 s over som `find_symbol` koster.
-        _LSP_DEF_CACHE[name] = (time.monotonic(), dict(data["defs"][0]))
+        _LSP_DEF_CACHE[_cache_noegle(scope, name)] = (
+            time.monotonic(), dict(data["defs"][0])
+        )
     return data
 
 
@@ -444,6 +505,10 @@ def _lsp_hits(data: dict[str, Any], scope: Path) -> list[dict[str, Any]]:
 
     def _linje(relativ: str, nummer: int) -> str:
         if relativ not in _cache:
+            if not _inden_for_scope(scope, relativ):
+                logger.debug("find_usages: LSP-sti uden for scope afvist: %s", relativ)
+                _cache[relativ] = []
+                return ""
             try:
                 tekst = (scope / relativ).read_text(encoding="utf-8", errors="replace")
             except OSError as exc:
@@ -459,6 +524,8 @@ def _lsp_hits(data: dict[str, Any], scope: Path) -> list[dict[str, Any]]:
     hits: list[dict[str, Any]] = []
     for d in data.get("defs") or []:
         fil = str(d.get("file") or "")
+        if not _inden_for_scope(scope, fil):
+            continue
         linje = int(d.get("line") or 0)
         hits.append({
             "file": fil,
@@ -470,6 +537,8 @@ def _lsp_hits(data: dict[str, Any], scope: Path) -> list[dict[str, Any]]:
         })
     for r in data.get("refs") or []:
         fil = str(r.get("file") or "")
+        if not _inden_for_scope(scope, fil):
+            continue
         linje = int(r.get("line") or 0)
         hits.append({
             "file": fil,
@@ -526,6 +595,8 @@ def _exec_find_usages(args: dict[str, Any]) -> dict[str, Any]:
             ),
         }
     sym_escaped = re.escape(name)
+    uankret = not _scope_er_autoriseret()
+    tracked = _git_tracked(scope) if uankret else None
     # Word-boundary match — skip declarations with a follow-up filter
     pattern = rf"\b{sym_escaped}\b"
     try:
@@ -548,6 +619,8 @@ def _exec_find_usages(args: dict[str, Any]) -> dict[str, Any]:
     for line in res.stdout.splitlines():
         m = re.match(r"^([^:]+):(\d+):(.*)$", line)
         if not m:
+            continue
+        if uankret and not _fil_er_tilladt(scope, m.group(1), tracked):
             continue
         snippet = m.group(3).strip()
         kind = _classify(snippet)

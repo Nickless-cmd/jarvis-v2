@@ -4,17 +4,30 @@ Reference: `jarvis-companion-v1.html`, 27.281 bytes,
 SHA256 `e901cc1266ec19a8426d174c747134c656b740103a5fe5078b0b17611723ca86`
 (Bjørns upload 27/12-2026). Base: main `ab943e5b0`.
 
-**Ordlyd (Jarvis' bekymring 27/12-2026, Bjørns ja: «det er hans app»):**
-paritet hvor det er relevant — ikke 1:1. Mobil og Desk er ikke samme
-skærm; hver flade beholder det, den er bedst til (mobil: push, sanser,
-lokation; Desk: delt browser, draft pr. flade). "1:1" bruges ikke som
-krav eller løfte i denne PR.
-Ingen merge/deploy/flag i denne PR.
+## Android 0.2.228 (329)
+
+Bjørn har præciseret, at hele Companion skal følge HTML-demoen 1:1.
+Denne iteration bygger på mobilgrenens `8e6fea0aa` og er en delvis implementering.
+Eksempelsamtaler og simulerede tilladelser må aldrig være produktionsdata.
+Androids systemdialoger, login, godkendelser og faktiske værktøjsresultater
+bevarer deres egne kontrakter.
+
+| Område | Implementering og standard | Bevis og åben forskel |
+|---|---|---|
+| Start | `CompanionStage`, `CompanionWave.kt`, `landscape.ts`. Levende start som standard. Lokal hilsen fra profil og tidspunkt | Testscene med originalens data ved 320, 360 og 390 dp. Kontekstuel intro fra kalender mangler |
+| Startvalg | Profil → Sammenlign start. SecureStore pr. server og lokal bruger. Varm genoptagelse bevarer tilstanden | Navigation testet. Fysisk telefon og genstart med kontoskift mangler |
+| Samtale | Samme `Composer` ved første tegn og tilbage. Målte indryk. Plus åbner filer, kamera, placering og tale. Profil giver adgang til valg og sessioner | Lokal test af inputidentitet, kladde og ingen automatisk afsendelse. Levende tråd og IME på fysisk enhed mangler |
+| Chat og Code | `useChatLifecycle` bruger separat sessionsspor. Kontekst og godkendelser i Code-profilen. Eksisterende rundelinje og stream bevares | Tjek PTC-foldning, lang aktiv tur, skift, tekst og flader i rækkefølge med reelle events |
+| Vejr | Højst en time gammelt `get_weather` i den aktive samtale. Vejrkort → by og redigerbart spørgsmål. Ingen automatisk GPS eller ekstra modelkald | Parser testet. Mangler selvstændig tilladt startprojektion og sammenligning af live-svar |
+| Aktivitet | `hentNotifikationer` viser antal og åbner Aktivitet. Ingen automatisk kvittering på hjem | Mailprioritering og direkte opfølgning på en bestemt mail mangler |
+| Adgange | Profil, footer og første åbning. Individuelt tilvalg i Android. Push-registrering udløser ikke prompt | Kamera afvist i emulator, hjælp vist. Test fysisk mikrofon, GPS, genkaldelse og dubletpush |
+| Klient og server | APK med produktionsindgang `index.js`. Separat `-Pjarvis.companionScene=true` giver kun en offline testscene med eget app-id | Appstart til login prøvet i emulator. Ingen realkonto på emulator. Server- og Desk-udrulning er separate |
+
+## Øvrige spor fra PR 58
 
 | Funktion | Mobil APK | Desk | PWA | Status |
 |---|---|---|---|---|
 | Composer-overlap (aktiv runde-linje synlig ved udfoldning) | Rettet: målt composer-højde → `bottomInset` (`composerClearance.ts` + test) | Ikke relevant (fast composer) | Ikke relevant | ✅ denne PR |
-| Companion-hilsen (venstrestillet, mint #84ecd0, presence) | `GreetingHero` restylet efter demo | Venstrestillet mint-streg, chips | Deler Desk-view | ✅ spor A; CI/visuel verifikation udestår |
 | Chat/Code adskilt, kladder | Draft pr. session: ren tekst gemmes (debounced) i det krypterede lager, gendannes ved session-skift, ryddes ved send | Draft pr. flade | Som Desk | ✅ spor B; live på telefon umålt |
 | Render-ACK | `RenderAckCoordinator`: tilbud via stream, span-attribution kun ved entydigt bevis (én tekstblok + entydig fence), ellers ingen kvittering | `RenderAckCoordinator` | Uverificeret | ✅ spor B; live ACK umålt |
 | Mermaid | `MermaidBlock`: server-PNG via `POST /api/mermaid/render`, CodeBlock-fallback | `MermaidBlock` (klient-SVG) | Som Desk | ✅ spor C; gantt-kolonner renses begge steder |
@@ -24,29 +37,10 @@ Ingen merge/deploy/flag i denne PR.
 | Sansernes Arkiv / hukommelse | Findes, auth-gated husstand | — | — | ✅ mobil foran |
 | Push med handlinger | FCM + Notifee, Direct Reply, godkend/afvis | — | Web-push | ✅ mobil foran |
 
-Åbne forskelle meldes her, ikke skjules. Næste trin efter Bjørns review:
-Spor B bygget lokalt efter Bjørns ja 27/12 18:20. Push/merge/deploy kræver nyt ja. Live-verifikation på telefon + CI udestår.
+## Resterende kontrol med rigtig konto
 
-## Jarvis' bekymringer anvendt (27/12-2026)
-
-1. **Ordet 1:1** — fjernet som krav; se ordlyd ovenfor.
-2. **Intet målt live** — sandt. Kode + unit-tests + CI 8/8 er ikke
-   live-bevis. Live-testplan nedenfor; intet kaldes færdigt før den.
-3. **Delt browser er største nye flade** — telefon styrer browseren på
-   CheifOne. Owner-only håndhæves server-side (`/ws/browser`), men vejen
-   er ny og ikke live-prøvet. Testes sidst i planen, med stop-kriterium.
-4. **Hilsen-random** — afklaret: deterministisk seed pr. dag +
-   tidsbucket i begge GreetingHero. Samme hilsen ved genåbning samme
-   aften; variation fra dag til dag. Ikke ny ved hvert mount.
-
-## Live-testplan (før merge/deploy-beslutning tages som live)
-
-Forudsætning: Bjørns ja til merge + deploy + ny APK. Hvert trin meldes
-som målt/ikke-målt; fejl stopper næste trin, ikke hele planen.
-
-1. **APK på Bjørns telefon** — installér, åbn tom chat: hilsen
-   venstrestillet, mint, presence ærlig (unknown lyver ikke grønt).
-   Luk/åbn igen samme aften: samme hilsen-linje.
+1. **APK på telefon** — kontrollér baggrund, sikkerhedsafstand, tastatur,
+   bølge, levende start, seneste chat og reduceret bevægelse.
 2. **Composer** — fold ud mens aktiv runde kører: runde-linjen synlig,
    ikke bag composer. Tastatur op/ned.
 3. **Draft** — skriv kladde, skift session, tilbage: kladde gendannet.

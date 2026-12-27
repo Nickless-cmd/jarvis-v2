@@ -90,13 +90,31 @@ async def dispatch(body: DispatchBody) -> dict[str, Any]:
     return await asyncio.to_thread(dispatch_for_authenticated_session, body)
 
 
+# Only share work while a read is running. Each event loop owns its tasks.
+_overview_reads: dict[tuple[asyncio.AbstractEventLoop, str, str, str], asyncio.Task] = {}
+
+
 @router.get("/overview")
 async def overview(scope: str = "panel", session: str = "") -> dict:
     """Liste + taellere (aktive og opmaerksomhed er adskilte tal). ``scope=all`` giver hele agenttraeet."""
     from core.services import agent_contract_projection as proj
     uid = _bruger()
-    return _ok(await asyncio.to_thread(proj.overview, uid, scope="all" if scope == "all" else "panel",
-                                       session_id=session))
+    scope = "all" if scope == "all" else "panel"
+    loop = asyncio.get_running_loop()
+    key = (loop, uid, scope, session)
+    task = _overview_reads.get(key)
+    if task is None or task.done():
+        task = loop.create_task(asyncio.to_thread(proj.overview, uid, scope=scope, session_id=session))
+        _overview_reads[key] = task
+
+        def finished(done):
+            if _overview_reads.get(key) is done:
+                del _overview_reads[key]
+            if not done.cancelled():
+                done.exception()  # All clients may have disconnected.
+
+        task.add_done_callback(finished)
+    return _ok(await asyncio.shield(task))
 
 
 @router.get("/agents/{agent_id}")

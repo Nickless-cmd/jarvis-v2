@@ -267,3 +267,49 @@ def test_the_committed_desk_fixture_pins_the_same_field_names_as_the_real_routes
     stored = json.loads(FIXTURE.read_text())
     for path in _PATHS:
         assert sorted(_at(stored, path)) == sorted(_at(live, path)), path
+
+
+def test_overlapping_overviews_share_only_matching_live_reads(monkeypatch):
+    from contextvars import ContextVar
+    from threading import Event
+    from core.services import agent_contract_projection as projection
+
+    identity = ContextVar("identity", default=A)
+    monkeypatch.setattr(wc, "current_user_id", identity.get)
+    calls = []
+    release = Event()
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+
+        def read(uid, *, scope, session_id):
+            key = (uid, scope, session_id)
+            calls.append(key)
+            if key == (A, "panel", S1):
+                loop.call_soon_threadsafe(started.set)
+                assert release.wait(5)
+            return {"status": "ok", "key": key}
+
+        monkeypatch.setattr(projection, "overview", read)
+        first = asyncio.create_task(R.overview(session=S1))
+        try:
+            await asyncio.wait_for(started.wait(), 3)
+            others = [asyncio.create_task(R.overview(session=S1)) for _ in range(11)]
+            await asyncio.sleep(0)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            assert (await R.overview("all", S1))["key"] == (A, "all", S1)
+            assert (await R.overview(session="s2"))["key"] == (A, "panel", "s2")
+            token = identity.set(B)
+            assert (await R.overview(session=S1))["key"] == (B, "panel", S1)
+            identity.reset(token)
+        finally:
+            release.set()
+        assert all(r["key"] == (A, "panel", S1) for r in await asyncio.gather(*others))
+        assert calls.count((A, "panel", S1)) == 1
+        await R.overview(session=S1)
+        assert calls.count((A, "panel", S1)) == 2
+
+    asyncio.run(run())

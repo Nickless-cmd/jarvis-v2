@@ -13,6 +13,7 @@ import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
 import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
+import { MermaidBlock } from './MermaidBlock'
 import { FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
 import { MessageAttachments } from './MessageAttachments'
 import type { ChatMessage } from '../lib/types'
@@ -58,6 +59,12 @@ const MARKDOWN_REGLER = {
     const lang = String(node.sourceInfo ?? '').trim().toLowerCase()
     if (lang === 'jarvis-ui') {
       return <FladeFence key={node.key} code={node.content} language={node.sourceInfo} />
+    }
+    if (lang === 'mermaid') {
+      // Som desk: et diagram, ikke rå kilde. Mobilen får serverens PNG
+      // (lib/mermaid.ts); kan det ikke tegnes, falder blokken selv
+      // tilbage til CodeBlock.
+      return <MermaidBlock key={node.key} code={node.content} />
     }
     return <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
   },

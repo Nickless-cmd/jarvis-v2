@@ -108,3 +108,40 @@ def test_ugyldig_kilde_giver_laesbar_fejl():
     """
     with pytest.raises(MermaidFejl):
         render("flowchart TD\n  A[Start --> B")
+
+
+# ── Gantt-kolonner (companion-paritet 27/12-2026) ─────────────────────
+# Samme eksempler som desk-testen for rensGanttKolonner: reglen findes to
+# steder (desk rendrer klient-side, mobilen server-side), så eksemplerne
+# skal være de samme, ellers driver de to regler fra hinanden tavst.
+
+from core.services.mermaid_render import rens_gantt_kolonner
+
+
+def test_gantt_titel_med_kolon_renses():
+    kilde = "gantt\n  title Plan: Q1\n  Opgave :a1, 2026-01-01, 3d"
+    assert "title Plan： Q1" in rens_gantt_kolonner(kilde)
+
+
+def test_gantt_sektion_og_opgavenavn_med_kolon_renses_metadata_staar():
+    kilde = (
+        "gantt\n  section Fase: 1\n"
+        "  Review: kode :a1, 2026-01-01, 3d\n"
+        "  Anden :after a1, 2d"
+    )
+    renset = rens_gantt_kolonner(kilde)
+    assert "section Fase： 1" in renset
+    assert "Review： kode :a1, 2026-01-01, 3d" in renset
+    assert "Anden :after a1, 2d" in renset
+
+
+def test_gantt_uden_tekstkolonner_er_uroert():
+    kilde = "gantt\n  dateFormat YYYY-MM-DD\n  Opgave :done, a1, 2026-01-01, 3d"
+    assert rens_gantt_kolonner(kilde) == kilde
+
+
+def test_ikke_gantt_er_uroert():
+    kilde = "flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]"
+    assert rens_gantt_kolonner(kilde) == kilde
+    sekvens = "sequenceDiagram\n  A->>B: Hej: der"
+    assert rens_gantt_kolonner(sekvens) == sekvens

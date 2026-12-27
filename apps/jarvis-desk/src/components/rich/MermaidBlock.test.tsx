@@ -225,3 +225,31 @@ describe('diagrammets visningsramme', () => {
     expect(container.querySelector('.mermaid-zoom-bar')).toBeNull()
   })
 })
+
+// Gantt-kolonner (companion-paritet 27/12-2026). Samme eksempler som
+// Python-testen for rens_gantt_kolonner: reglen findes to steder, fordi
+// desk rendrer klient-side og mobilen server-side.
+import { rensGanttKolonner } from './MermaidBlock'
+
+describe('rensGanttKolonner', () => {
+  it('renser kolon i gantt-titel', () => {
+    const kilde = 'gantt\n  title Plan: Q1\n  Opgave :a1, 2026-01-01, 3d'
+    expect(rensGanttKolonner(kilde)).toContain('title Plan： Q1')
+  })
+
+  it('renser sektion og opgavenavn, metadata-kolonnet står', () => {
+    const kilde =
+      'gantt\n  section Fase: 1\n  Review: kode :a1, 2026-01-01, 3d\n  Anden :after a1, 2d'
+    const renset = rensGanttKolonner(kilde)
+    expect(renset).toContain('section Fase： 1')
+    expect(renset).toContain('Review： kode :a1, 2026-01-01, 3d')
+    expect(renset).toContain('Anden :after a1, 2d')
+  })
+
+  it('lader gantt uden tekstkolonner og andre diagrammer urørt', () => {
+    const gantt = 'gantt\n  dateFormat YYYY-MM-DD\n  Opgave :done, a1, 2026-01-01, 3d'
+    expect(rensGanttKolonner(gantt)).toBe(gantt)
+    const flow = 'flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]'
+    expect(rensGanttKolonner(flow)).toBe(flow)
+  })
+})

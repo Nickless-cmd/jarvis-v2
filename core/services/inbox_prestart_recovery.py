@@ -1,6 +1,6 @@
-"""Recover a self-wake rejected *before* thread start after its receipt was saved.
+"""Recover definite failures before admission and rejected self-wake receipts.
 
-Only park_prestart_claim writes this reason. An expired lease, missing visible
+Only park_prestart_claim writes prestart_source_rejected. An expired lease, missing visible
 run or session idleness alone must never re-arm a wake. Leave all ambiguous
 and terminal admissions fenced for explicit review.
 """
@@ -80,14 +80,94 @@ def _recover(owner, row_id):
 
 
 def recover(owner):
-    """Retry a confirmed SQLite acknowledgement loss once via normal admission."""
+    """Recover a rejected source acknowledgement or a provably unused start."""
     with db_inbox.connect() as conn:
         db_inbox._ensure_skema(conn)
         ids = conn.execute(f"SELECT id FROM inbox_items WHERE bruger_id=? AND {_CANDIDATE} LIMIT 8",
                            (owner,)).fetchall()
+        starting = conn.execute(f"SELECT * FROM inbox_items WHERE bruger_id=? AND {_STARTING} "
+                                "AND claim_expires_at<=? ORDER BY id LIMIT 8",
+                                (owner, datetime.now(UTC).isoformat())).fetchall()
+    for row in starting:
+        try:
+            if _release_unstarted(dict(row)):
+                logger.info("inbox released unused start row=%d", row["id"])
+        except Exception as exc:
+            logger.warning("inbox start held row=%d error=%s", row["id"], type(exc).__name__)
     for row in ids:
         try:
             if _recover(owner, row[0]):
                 logger.info("inbox wake recovered rejected prestart row=%d", row[0])
         except Exception as exc:
             logger.warning("inbox prestart recovery deferred row=%d error=%s", row[0], type(exc).__name__)
+
+
+_STARTING = """status='aaben' AND kildetype='vaekning' AND origin IN ('self_wakeup','routine')
+    AND admission_state='starting' AND admission_reason='' AND claim_expires_at<>''
+    AND source_accepted_ack=0 AND source_terminal_ack=0 AND source_callback_error=''
+    AND binding_version>0 AND claim_epoch>0 AND claim_token<>'' AND claim_token=sidste_vaekning_tur
+    AND admitted_run_id='' AND leveret_til_run_id='' AND leveret_at='' AND afgjort_at=''"""
+
+
+def _unused_source(conn, row, records):
+    from core.services import inbox_binding
+
+    post = db_inbox._post_fra_raekke(row)
+    binding = post["binding"]
+    if (binding.get("source_kind") != row["origin"]
+            or not inbox_binding.decision_for_item(post).allowed):
+        return False
+    if row["kilde_id"] != admission.occurrence_key(
+            row["bruger_id"], binding["source_kind"], binding["source_id"], binding["occurrence_id"]):
+        return False
+    if row["origin"] == "routine":
+        return bool(conn.execute("""SELECT 1 FROM routine_runs WHERE run_id=? AND routine_id=?
+            AND owner_user_id=? AND status='queued' AND lease_generation=0
+            AND COALESCE(lease_holder,'')='' AND COALESCE(lease_expires_at,'')=''
+            AND COALESCE(visible_run_id,'')='' AND COALESCE(started_at,'')=''
+            AND COALESCE(finished_at,'')='' AND COALESCE(session_id,'') IN ('',?)""",
+            (binding["occurrence_id"], binding["source_id"], row["bruger_id"], row["session_id"])
+        ).fetchone() and row["task_id"] == binding["occurrence_id"])
+    matches = [r for r in records if r.get("wakeup_id") == binding["source_id"]]
+    return (len(matches) == 1 and matches[0].get("status") == "fired"
+            and not any(matches[0].get(k) for k in ("m1_accepted", "m1_decision", "dispatched",
+                                                      "consumed_at", "m1_rejected_prestart")))
+
+
+def _release_unstarted(old):
+    """The starter holds this same reservation until mandatory admission.
+
+    No source effects precede the starting -> accepting CAS. Recheck under
+    SQLite's write lock, then invalidate only this exact, expired attempt.
+    A late starter cannot admit with its former token, even after re-claim.
+    """
+    from contextlib import nullcontext
+    from core.services.background_start_reservation import reserve_background_start
+
+    start = datetime.fromisoformat(old["sidste_vaekning_at"])
+    expiry = datetime.fromisoformat(old["claim_expires_at"])
+    if not start < expiry <= datetime.now(UTC) or not old["session_id"]:
+        return False
+    with reserve_background_start(old["session_id"]) as slot:
+        if not slot.acquired:
+            return False
+        self_wake = old["origin"] == "self_wakeup"
+        with state_store.med_laas(wake._STATE_KEY) if self_wake else nullcontext():
+            records = state_store.load_json(wake._STATE_KEY, None) if self_wake else []
+            with admission._authority_connection() as conn:
+                conn.execute("PRAGMA busy_timeout=100")
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(f"SELECT * FROM inbox_items WHERE id=? AND {_STARTING}",
+                                   (old["id"],)).fetchone()
+                if not row or dict(row) != old:
+                    return False
+                if conn.execute("""SELECT 1 FROM visible_runs WHERE run_id=? OR
+                    (session_id=? AND (status='running' OR started_at>=? OR finished_at>=?)) LIMIT 1""",
+                    (row["task_id"], row["session_id"], row["sidste_vaekning_at"],
+                     row["sidste_vaekning_at"])).fetchone() or not _unused_source(conn, row, records):
+                    return False
+                return conn.execute(f"""UPDATE inbox_items SET admission_state='bound',
+                    admission_reason='expired_before_admission', claim_token='', claim_expires_at='',
+                    sidste_vaekning_tur='', sidste_vaekning_at=''
+                    WHERE id=? AND claim_token=? AND claim_epoch=? AND {_STARTING}""",
+                    (old["id"], old["claim_token"], old["claim_epoch"])).rowcount == 1

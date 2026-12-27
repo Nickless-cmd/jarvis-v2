@@ -95,7 +95,8 @@ def _quiet(conn):
     return not conn.execute("""SELECT 1 FROM visible_runs WHERE status='running'
         OR started_at >= ? OR finished_at >= ? LIMIT 1""", (cutoff, cutoff)).fetchone() and not conn.execute(
         """SELECT 1 FROM inbox_items WHERE status='aaben'
-           AND admission_state IN ('starting','accepting','accepted','claimed') LIMIT 1"""
+           AND admission_state IN ('starting','accepting','accepted','claimed')
+           AND (claim_expires_at='' OR claim_expires_at>?) LIMIT 1""", (datetime.now(UTC).isoformat(),)
     ).fetchone()
 
 
@@ -232,7 +233,9 @@ def _run():
     except Exception as exc:
         logger.warning("inbox review skipped (%s)", type(exc).__name__)
     finally:
+        from core.runtime.db_core import close_pooled_connection
         _worker.release()
+        close_pooled_connection()
 
 
 def schedule():

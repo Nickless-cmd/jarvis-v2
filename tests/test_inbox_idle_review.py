@@ -211,3 +211,14 @@ def test_local_model_is_bounded_and_exact(monkeypatch, kind):
                                "done_reason": "length" if kind == "truncated" else "stop"})
     monkeypatch.setattr(httpx, "Client", lambda **kw: old(transport=httpx.MockTransport(handler), **kw))
     assert bool(job._review({2: "Rapport\n\n"+TEXT})) == (kind == "good")
+
+
+def test_stale_reservation_cannot_freeze_unrelated_reports(batch):
+    db, add, _ = batch
+    add()
+    add(2)
+    with db.connect() as c:
+        c.execute("""UPDATE inbox_items SET admission_state='starting', claim_token='old',
+                     claim_expires_at='2025-01-01T10:00:00+00:00' WHERE oprettende_run_id='autonomous-1'""")
+    assert job.run_once() == {"protected": 1, "reviewed_now": 1}
+    assert [r["status"] for r in items(db)] == ["aaben", "done"]

@@ -5,6 +5,7 @@ import sqlite3
 import pytest
 
 from tests.inbox_admission_support import world
+from tests.test_routine_inbox_atomic import atomic_world
 from tests.test_self_wakeup_m2_decisions_and_prompt import sw_world, _inbox_row, _set_wakeup_times
 from core.runtime import db_inbox_admission as adm, db_inbox_source_lifecycle as life
 from core.services import inbox_prestart_recovery as recovery, self_wakeup as wake
@@ -107,3 +108,86 @@ def test_confirmed_interruption_fences_only_that_wake(sw_world):
         assert adm.claim_item(old)["status"] == "denied"
     finally:
         reset_context(ctx)
+
+
+def _age_claim(claim):
+    now = datetime.now(UTC)
+    with adm._authority_connection() as c:
+        c.execute("""UPDATE inbox_items SET sidste_vaekning_at=?, claim_expires_at=?
+                    WHERE claim_token=?""", ((now-timedelta(seconds=150)).isoformat(),
+                                               (now-timedelta(seconds=30)).isoformat(), claim["claim_token"]))
+
+
+@pytest.mark.parametrize("case", ["recover", "fresh", "visible", "reserved", "ack", "accepted", "consumed"])
+def test_expired_unadmitted_self_wake(sw_world, case):
+    from core.identity.workspace_context import reset_context, set_context
+    from core.services.background_start_reservation import reserve_background_start
+    from contextlib import nullcontext
+
+    _, db, _, sid, *_ = sw_world
+    ctx = set_context(workspace_name="owner", user_id="owner", role="owner", session_id=sid)
+    try:
+        wid = wake.schedule_self_wakeup(delay_seconds=60, prompt="sample wake")["wakeup"]["wakeup_id"]
+        _set_wakeup_times(db, "owner", wid, fire_at=datetime.now(UTC) - timedelta(minutes=5))
+        claim = adm.claim_item(_inbox_row(db, "owner", wid))["claim"]
+        assert adm.start_claim(claim)
+        records = wake._load()
+        next(r for r in records if r["wakeup_id"] == wid)["status"] = "fired"
+        wake._save(records)
+        if case == "accepted":
+            assert adm.prepare_accept_claim(claim, run_id="autonomous-known", session_id=sid)
+        if case != "fresh":
+            _age_claim(claim)
+        if case == "visible":
+            with db.connect() as c:
+                c.execute("""INSERT INTO visible_runs(run_id,session_id,lane,provider,model,status,finished_at)
+                             VALUES ('unrelated',?,'visible','test','test','completed',?)""",
+                          (sid, datetime.now(UTC).isoformat()))
+        if case == "ack":
+            with db.connect() as c:
+                c.execute("UPDATE inbox_items SET source_accepted_ack=1")
+        if case == "consumed":
+            records = wake._load()
+            next(r for r in records if r["wakeup_id"] == wid)["consumed_at"] = datetime.now(UTC).isoformat()
+            wake._save(records)
+        with reserve_background_start(sid) if case == "reserved" else nullcontext():
+            recovery.recover("owner")
+        row = _inbox_row(db, "owner", wid)
+        assert row["status"] == "aaben"
+        if case == "recover":
+            assert row["admission_state"] == "bound" and not row["claim_token"]
+            fresh = adm.claim_item(row)["claim"]
+            assert fresh["claim_epoch"] > claim["claim_epoch"]
+            assert not adm.prepare_accept_claim(claim, run_id="late", session_id=sid)
+        else:
+            assert row["claim_token"] == claim["claim_token"]
+    finally:
+        reset_context(ctx)
+
+
+@pytest.mark.parametrize("case", ["recover", "leased", "visible", "finished"])
+def test_only_unused_routine_released(atomic_world, case):
+    from core.runtime import db_routines
+    from core.services import routine_dispatch, routine_runner
+
+    owner, _, _, _, _, book, new_run = atomic_world
+    uid = owner["user_id"]
+    routine = book()
+    run = new_run(routine.id)["run_id"]
+    out = routine_dispatch.route_next(routine_runner.RoutineRunner())
+    assert out.path == "session" and out.run_id == run
+    kid = adm.occurrence_key(uid, "routine", routine.id, run)
+    claim = adm.claim_item(db_routines.find_inbox_post_readonly(uid, kid))["claim"]
+    assert adm.start_claim(claim)
+    _age_claim(claim)
+    with adm._authority_connection() as c:
+        if case == "leased":
+            c.execute("UPDATE routine_runs SET lease_generation=1,lease_holder='other'")
+        elif case == "visible":
+            c.execute("UPDATE routine_runs SET visible_run_id='known'")
+        elif case == "finished":
+            c.execute("UPDATE routine_runs SET status='succeeded'")
+    recovery.recover(uid)
+    post = db_routines.find_inbox_post_readonly(uid, kid)
+    assert post["admission_state"] == ("bound" if case == "recover" else "starting")
+    assert post["status"] == "aaben"

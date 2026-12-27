@@ -339,14 +339,14 @@ _Recurring, tool-free owner inbox review. The ledger schedules retries only._
 | function | `_review` | `(reports)` | — | [src](../../../core/services/inbox_idle_review.py#L61) |
 | function | `_idle` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L84) |
 | function | `_quiet` | `(conn)` | — | [src](../../../core/services/inbox_idle_review.py#L93) |
-| function | `_read_state` | `(conn, key)` | — | [src](../../../core/services/inbox_idle_review.py#L102) |
-| function | `_select` | `(conn, aliases, state, now)` | — | [src](../../../core/services/inbox_idle_review.py#L107) |
-| function | `_rows` | `(conn, ids)` | — | [src](../../../core/services/inbox_idle_review.py#L139) |
-| function | `_apply` | `(conn, rows, facts, decisions, key, state, seen, lane)` | — | [src](../../../core/services/inbox_idle_review.py#L145) |
-| function | `_batch` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L176) |
-| function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L220) |
-| function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L229) |
-| function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L238) |
+| function | `_read_state` | `(conn, key)` | — | [src](../../../core/services/inbox_idle_review.py#L103) |
+| function | `_select` | `(conn, aliases, state, now)` | — | [src](../../../core/services/inbox_idle_review.py#L108) |
+| function | `_rows` | `(conn, ids)` | — | [src](../../../core/services/inbox_idle_review.py#L140) |
+| function | `_apply` | `(conn, rows, facts, decisions, key, state, seen, lane)` | — | [src](../../../core/services/inbox_idle_review.py#L146) |
+| function | `_batch` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L177) |
+| function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L221) |
+| function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L230) |
+| function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L241) |
 
 ## `core/services/inbox_idle_waker.py`
 _One automatic user-turn boundary: verified exact-home inbox admissions._
@@ -429,12 +429,14 @@ _Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det
 | function | `slet_log_for` | `(owner)` | Slet en ejers logposter (kaldes af erasure-vejen). Kræver et kanonisk id; returnerer antal slettede. | [src](../../../core/services/inbox_owner_migration.py#L430) |
 
 ## `core/services/inbox_prestart_recovery.py`
-_Recover a self-wake rejected *before* thread start after its receipt was saved._
+_Recover definite failures before admission and rejected self-wake receipts._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_recover` | `(owner, row_id)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L22) |
-| function | `recover` | `(owner)` | Retry a confirmed SQLite acknowledgement loss once via normal admission. | [src](../../../core/services/inbox_prestart_recovery.py#L82) |
+| function | `recover` | `(owner)` | Recover a rejected source acknowledgement or a provably unused start. | [src](../../../core/services/inbox_prestart_recovery.py#L82) |
+| function | `_unused_source` | `(conn, row, records)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L112) |
+| function | `_release_unstarted` | `(old)` | The starter holds this same reservation until mandatory admission. | [src](../../../core/services/inbox_prestart_recovery.py#L137) |
 
 ## `core/services/inbox_prompt_assembly.py`
 _One read-only operational inbox projection at the dynamic prompt boundary._

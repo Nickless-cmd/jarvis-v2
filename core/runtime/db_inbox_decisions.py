@@ -166,6 +166,10 @@ def reserve_or_settle_decision(
             return _denied(post_id)
 
         source_kind = stored_auth.source_kind
+        if source_kind == 'nexus' and row['status'] == db.STATUS_AABEN:
+            return {'status': 'denied', 'type': source_kind, 'id': post_id,
+                    'reason': 'source_evidence_required',
+                    'error': 'Nexus kræver kildebevis. En kvittering afgør ikke posten.'}
         if source_kind == 'agent_result':
             return {
                 'status': 'denied',

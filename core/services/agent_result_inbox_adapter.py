@@ -7,6 +7,7 @@ happen strictly BEFORE critical write transactions; resolvers are pure SELECTs.
 """
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import json
 import logging
@@ -325,7 +326,7 @@ def build_execution_prompt(post: dict[str, Any]) -> str:
     return ""
 
 
-def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict[str, Any]:
+def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with_followups=False) -> dict[str, Any]:
     """Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session."""
     from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, RESULT_TYPE
 
@@ -349,16 +350,23 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
             return _husk[nøgle]
 
         read_conn.create_function("canon_owner", 1, _canon_i_kaldet, deterministic=True)
+        # One worktree per assignment. Keep the extra read out of the mutation gate.
+        fields = join = ""
+        if with_followups and read_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_worktrees'").fetchone():
+            fields = ", t.status AS tree_status, t.decision, t.decided_at "
+            join = ("LEFT JOIN agent_worktrees t ON t.assignment_id=a.assignment_id "
+                    "AND t.agent_id=a.agent_id AND t.owner_user_id=a.owner_user_id ")
         rows = read_conn.execute(
             "SELECT a.assignment_id, a.status, a.agent_id, a.goal, a.terminal_at, "
-            "a.source_binding_json, o.message_id, o.delivery_status "
+            f"a.source_binding_json, o.message_id, o.delivery_status {fields}"
             "FROM agent_assignments a "
             "JOIN agent_result_outbox o "
             "  ON o.assignment_id = a.assignment_id "
             " AND o.result_type = ? "
             " AND o.owner_user_id = a.owner_user_id "
             " AND o.origin_session_id = a.origin_session_id "
-            f"WHERE canon_owner(a.owner_user_id) = ? AND a.origin_session_id = ? AND a.status IN ({marks}) "
+            f"{join}WHERE canon_owner(a.owner_user_id) = ? AND a.origin_session_id = ? AND a.status IN ({marks}) "
             "ORDER BY a.created_at, a.rowid",
             (RESULT_TYPE, target_scope.owner_id, target_scope.session_id, *sorted(ASSIGNMENT_TERMINAL)),
         ).fetchall()
@@ -367,6 +375,7 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
             return {"status": "ok", "items": [], "parked": 0}
         raise
     items: list[dict[str, Any]] = []
+    followups = []
     parked = 0
     for r in rows:
         if not str(r["source_binding_json"] or "").strip():
@@ -376,9 +385,13 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
         if auth is None:
             parked += 1
             continue
-        if auth.scope != target_scope or not auth.active:
+        if auth.scope != target_scope:
             continue
-        items.append({
+        if not auth.active:
+            if not with_followups or _integrated(r):
+                continue
+        target = items if auth.active else followups
+        target.append({
             "assignment_id": auth.source_id,
             "message_id": auth.occurrence_id,
             "status": str(r["status"]),
@@ -389,7 +402,22 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None) -> dict
             "authority": auth,
             "revision": auth.revision,
         })
-    return {"status": "ok", "items": items, "parked": parked}
+    result = {"status": "ok", "items": items, "parked": parked}
+    if with_followups:
+        result["followups"] = followups
+    return result
+
+
+def _integrated(row):
+    """Only independent, affirmative worktree decisions settle this projection."""
+    if (row["status"] != "completed" or "tree_status" not in row.keys()
+            or row["tree_status"] not in {"decided", "removed"} or row["decision"] != "integrated"):
+        return False
+    try:
+        decided, terminal = (datetime.fromisoformat(row[k]) for k in ("decided_at", "terminal_at"))
+        return bool(decided.tzinfo and terminal.tzinfo and decided >= terminal)
+    except (ValueError, TypeError):  # Missing or malformed timestamps are not proof.
+        return False
 
 
 def acknowledge_agent_result(

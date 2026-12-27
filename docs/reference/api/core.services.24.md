@@ -2,6 +2,11 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_ops_agent_pool.py`
+_External Agent Pool fase 1 as Nexus operations — a door, not a second engine._
+
+_(no top-level classes or functions)_
+
 ## `core/services/nexus_ops_artifacts.py`
 _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
 
@@ -787,14 +792,4 @@ _Nudge-broend — daemons drop nudges, Jarvis inspects and decides._
 | function | `mark_sent` | `(nudge_id, *, trin=…)` | Mark a nudge as sent. | [src](../../../core/services/nudge_broend.py#L383) |
 | function | `mark_dismissed` | `(nudge_id, reason=…)` | Mark a single nudge as dismissed. | [src](../../../core/services/nudge_broend.py#L402) |
 | function | `dismiss_all` | `(reason=…)` | Dismiss all pending nudges. Returns count. | [src](../../../core/services/nudge_broend.py#L416) |
-
-## `core/services/oauth_expiry_watch.py`
-_Vagt for OAuth-refresh-tokens der udloeber — den advarsel der aldrig fandtes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_probe_refresh_token` | `(provider, refresh_token)` | Afproev et refresh-token uden at gemme providerens svar. | [src](../../../core/services/oauth_expiry_watch.py#L42) |
-| function | `_levetid_resterende` | `(tok, *, now=…)` | Sekunder tilbage af refresh-tokenet, eller None hvis provideren ikke oplyser det. | [src](../../../core/services/oauth_expiry_watch.py#L99) |
-| function | `check_oauth_expiry` | `(*, now=…, live_probe=…)` | Rapportér sunde, snart udloebne og tilbagekaldte OAuth-forbindelser. | [src](../../../core/services/oauth_expiry_watch.py#L129) |
-| function | `varsle_om_udloeb` | `(*, now=…)` | Kør checken og send advarslen til den durable indbakke. | [src](../../../core/services/oauth_expiry_watch.py#L267) |
 

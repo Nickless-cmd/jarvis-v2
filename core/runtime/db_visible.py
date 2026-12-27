@@ -89,6 +89,11 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_visible_failed_session "
+                 "ON visible_runs(session_id,tool_scope,finished_at) WHERE status='failed'")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_visible_verified_recovery "
+                 "ON visible_runs(recovery_task_id,session_id,recovery_attempt) "
+                 "WHERE status='completed' AND verified_delivery=1 AND recovery_task_id<>''")
     conn.execute(
         # Tidsvinduet. `hollow_promise_census` slaar modellen op med
         # `? BETWEEN r.started_at AND r.finished_at ORDER BY r.started_at DESC

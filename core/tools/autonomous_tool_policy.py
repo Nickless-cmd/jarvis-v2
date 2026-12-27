@@ -66,7 +66,7 @@ AUTONOMOUS_TOOLS: frozenset[str] = frozenset({
     # `done` kraever et terminalt udfald, `drop` kraever en begrundelse, og
     # begge spores. En AUTONOM afvisning af en post principalen har sat
     # `bloker` paa er naegtet i vaerktoejet selv — se `inbox_tools`.
-    "inbox_done", "inbox_drop",
+    "inbox_ack", "inbox_done", "inbox_drop",
     # Internal plans. Scheduling external jobs and sending messages are excluded.
     "goal_create", "goal_decompose", "goal_get", "goal_list", "goal_update",
     "goal_update_status", "todo_add", "todo_list", "todo_remove", "todo_set",

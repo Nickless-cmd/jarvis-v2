@@ -468,6 +468,28 @@ def evaluer_inbox_mutation(
     # post i MIN indbakke lamme kanalen til Michelle og Mikkel (målt 8,5 timer).
     if _gaar_til_en_anden(navn, args):
         return {**tomt, "grund": "udgaaende til en anden bruger"}
+    from core.services import inbox_attention
+    receipt = inbox_attention.check(bruger_id, tur, _foer_blok())
+    if receipt and receipt["blokeret"]:
+        _spor("inbox_gate.blocked", {"bruger_id": bruger_id, "tool_name": navn,
+              "poster": receipt["poster"], "aarsag": receipt["grund"]})
+        return receipt
+    normal = _ordinary_gate(bruger_id, navn, tur, tomt)
+    if not receipt:
+        return normal
+    if normal["blokeret"]:
+        normal["varsel"] += "\n" + receipt["varsel"]
+        normal["poster"].extend(receipt["poster"])
+        return normal
+    if normal.get("varsel"):
+        receipt["varsel"] += "\n" + normal["varsel"]
+        receipt["poster"].extend(normal["poster"])
+    _spor("inbox_gate.reminded", {"bruger_id": bruger_id, "tool_name": navn,
+          "poster": receipt["poster"], "aarsag": receipt["grund"]})
+    return receipt
+
+
+def _ordinary_gate(bruger_id, navn, tur, tomt):
     poster = _gatende_poster(bruger_id)
     if poster is None:
         _spor("inbox_gate.fail_open", {"bruger_id": bruger_id, "tool_name": navn,

@@ -150,18 +150,21 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "inbox_ack",
             "description": (
-                "Kvittér et afsluttet agent-resultat i dit aktuelle autentificerede "
-                "code-scope. Kraever terminalt assignment med verificerbar "
-                "kildebinding og outbox-resultat, og kvitterer feed + outbox "
-                "atomisk. Tager aldrig bruger-, session- eller workspace-parametre. "
-                "Laesning (`inbox`) og model-claim kvitterer ikke."
+                "Kvittér modtagelse i den aktuelle session. For agentresultater bruges "
+                "assignment-id alene. For ack-id ved fejl eller Nexus med svarpligt skal "
+                "du også vælge action. Kvittering lukker aldrig posten, foretager ingen "
+                "genkørsel og sender intet svar. Læsning kvitterer ikke."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "id": {
                         "type": "string",
-                        "description": "Assignment-id, praecis som `inbox` eller gaten viste det (f.eks. asg-...).",
+                        "description": "Det nøjagtige id fra inbox eller værnet (asg-… eller ack-…).",
+                    },
+                    "action": {
+                        "type": "string", "enum": ["investigate", "retry", "answer", "needs_owner"],
+                        "description": "Kun for ack-id. Undersøg, planlæg nyt forsøg, besvar Nexus eller afvent ejer.",
                     },
                 },
                 "required": ["id"],
@@ -358,13 +361,20 @@ def _exec_inbox_drop(arguments: dict[str, Any] | None = None, **_kw) -> dict[str
 
 def _exec_inbox_ack(arguments: dict[str, Any] | None = None, **_kw) -> dict[str, Any]:
     a = _strip_runtime(arguments) or {}
-    extra = [k for k in a.keys() if k != "id"]
+    if not isinstance(a, dict) or not isinstance(a.get("id"), str):
+        return {"status": "error", "code": "INVALID_ARGUMENT", "error": "id kræves"}
+    follow_up = a["id"].strip().startswith("ack-")
+    valid = {"id", "action"} if follow_up else {"id"}
+    extra = [k for k in a if k not in valid]
     if extra:
         return {"status": "error", "code": "INVALID_ARGUMENT",
                 "error": f"ukendte parametre: {', '.join(sorted(extra))}"}
     asg_id = str(a.get("id") or "").strip()
     if not asg_id:
         return {"status": "error", "code": "INVALID_ARGUMENT", "error": "id kraeves"}
+    if follow_up:
+        from core.services.inbox_attention import acknowledge
+        return acknowledge(asg_id, a.get("action"))
     from core.services.agent_result_inbox_adapter import acknowledge_agent_result
     r = acknowledge_agent_result(asg_id)
     if r.get("status") != "ok":
@@ -377,7 +387,7 @@ def _exec_inbox_ack(arguments: dict[str, Any] | None = None, **_kw) -> dict[str,
     return {
         "status": "ok",
         "id": asg_id,
-        "acknowledged": True,
+        "acknowledged": True, "settled": False,
         "replayed": bool(r.get("replayed", False)),
         "message_id": str(r.get("message_id") or ""),
     }

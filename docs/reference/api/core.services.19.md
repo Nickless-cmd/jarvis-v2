@@ -240,6 +240,28 @@ _Read-only projection of scoped agent results into the canonical inbox collector
 |---|---|---|---|---|
 | function | `read_agent_results` | `(scope)` | — | [src](../../../core/services/inbox_agent_results_view.py#L5) |
 
+## `core/services/inbox_attention.py`
+_Session-local receipt obligations. A receipt can never settle the underlying work._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hash` | `(value)` | — | [src](../../../core/services/inbox_attention.py#L25) |
+| class | `Obligation` | `` | — | [src](../../../core/services/inbox_attention.py#L30) |
+| method | `Obligation.key` | `(self)` | — | [src](../../../core/services/inbox_attention.py#L37) |
+| function | `_failures` | `(conn, scope)` | — | [src](../../../core/services/inbox_attention.py#L41) |
+| function | `_messages` | `(conn, scope)` | — | [src](../../../core/services/inbox_attention.py#L64) |
+| function | `_answered` | `(msg, data, gate)` | — | [src](../../../core/services/inbox_attention.py#L115) |
+| function | `_current` | `(conn, scope)` | — | [src](../../../core/services/inbox_attention.py#L142) |
+| function | `_state` | `(conn, key)` | — | [src](../../../core/services/inbox_attention.py#L146) |
+| function | `_save` | `(conn, key, state)` | — | [src](../../../core/services/inbox_attention.py#L151) |
+| function | `_retry_snapshot` | `(func)` | Retry the entire read/validate/write on a competing SQLite writer. | [src](../../../core/services/inbox_attention.py#L157) |
+| function | `acknowledge` | `(key, action)` | — | [src](../../../core/services/inbox_attention.py#L171) |
+| function | `_acknowledge` | `(key, action)` | Read before writing. A concurrent SQLite change aborts the snapshot upgrade. | [src](../../../core/services/inbox_attention.py#L180) |
+| function | `_pending` | `(conn, scope, turn, limit)` | — | [src](../../../core/services/inbox_attention.py#L203) |
+| function | `check` | `(user, turn, limit)` | Warn once per run. Never count an undisplayed item or serialize clean mutations. | [src](../../../core/services/inbox_attention.py#L216) |
+| function | `_check_scope` | `(scope, role, turn, limit)` | — | [src](../../../core/services/inbox_attention.py#L233) |
+| function | `project` | `(scope, result)` | Extend the scoped poster projection without mutating sources or creating duplicate wakes. | [src](../../../core/services/inbox_attention.py#L265) |
+
 ## `core/services/inbox_batch_sources.py`
 _Read source facts for one owner batch. Never execute a wake or change its source._
 
@@ -311,6 +333,7 @@ _Indbakkens to-trins forudsætning i mutationspunktet._
 | function | `_agent_kvittering_gate` | `(bruger_id, navn)` | Bloker alle tilsvarende mutationer (via `applicable_mutation`) ved ukvitterede | [src](../../../core/services/inbox_gate.py#L324) |
 | function | `haandter_inbox_gate_fejl` | `(vaerktoejsnavn, argumenter, exc, *, tur=…)` | Smal fejlhaandtering for executor's inbox_gate-except: obligatoriske | [src](../../../core/services/inbox_gate.py#L386) |
 | function | `evaluer_inbox_mutation` | `(bruger_id, vaerktoejsnavn, argumenter=…, *, tur=…)` | Skal `vaerktoejsnavn` nægtes, eller skal der bare påmindes? | [src](../../../core/services/inbox_gate.py#L430) |
+| function | `_ordinary_gate` | `(bruger_id, navn, tur, tomt)` | — | [src](../../../core/services/inbox_gate.py#L492) |
 
 ## `core/services/inbox_gate_effect.py`
 _Use existing effect classification equally across inbox mutation transports._
@@ -397,7 +420,7 @@ _One stable, role-aware inbox instruction shared by live and warmer prompts._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `operational_rules` | `(*, role, scope)` | — | [src](../../../core/services/inbox_operational_rules.py#L5) |
-| function | `visible_rules_instruction` | `(*, workspace_dir, template_dir, read_section)` | Existing visible rules plus one operational owner, with no inbox/store reads. | [src](../../../core/services/inbox_operational_rules.py#L42) |
+| function | `visible_rules_instruction` | `(*, workspace_dir, template_dir, read_section)` | Existing visible rules plus one operational owner, with no inbox/store reads. | [src](../../../core/services/inbox_operational_rules.py#L44) |
 
 ## `core/services/inbox_owner_migration.py`
 _Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id (rev. 2)._
@@ -649,8 +672,8 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L809) |
 | function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L836) |
 | function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
-| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1082) |
-| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1145) |
+| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1085) |
+| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1148) |
 
 ## `core/services/inbox_vist.py`
 _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._
@@ -662,16 +685,4 @@ _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken
 | function | `registrer_sektion` | `(tekst, *, bruger_id, ids)` | Kaldes af prompt-sektionen med den tekst den lige har renderet. Skriver intet i databasen. | [src](../../../core/services/inbox_vist.py#L53) |
 | function | `stempl_afsendt` | `(message, *, session_id=…)` | Stempl de poster hvis sektion står ordret i den afsendte prompt. Returnerer antal NYE stempler. Kaster aldrig. | [src](../../../core/services/inbox_vist.py#L67) |
 | function | `ryd_til_test` | `()` | — | [src](../../../core/services/inbox_vist.py#L106) |
-
-## `core/services/inbox_wake_common.py`
-_Fælles byggeklodser til de fire «system»-vækningskilders inbox-adaptere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `digest` | `(*parts)` | Stabilt, kort fingeraftryk til occurrence_id (samme input → samme id). | [src](../../../core/services/inbox_wake_common.py#L23) |
-| function | `operator_owner` | `()` | Kanonisk ejer-id for systemkilder, eller "" hvis ejeren ikke kan udledes. | [src](../../../core/services/inbox_wake_common.py#L29) |
-| function | `silo_scope` | `(owner)` | Ejerens system-silo; kun hvis brugeren findes, ikke er slettet og har workspace. | [src](../../../core/services/inbox_wake_common.py#L39) |
-| function | `scope_for` | `(owner, session=…)` | Verificeret session-scope hvis sessionen er ejerens, ellers silo'en. | [src](../../../core/services/inbox_wake_common.py#L52) |
-| function | `authority` | `(kind, source_id, occurrence_id, scope, *, lineage, active=…)` | — | [src](../../../core/services/inbox_wake_common.py#L61) |
-| function | `wake_gate` | `(kind, auth)` | — | [src](../../../core/services/inbox_wake_common.py#L72) |
 

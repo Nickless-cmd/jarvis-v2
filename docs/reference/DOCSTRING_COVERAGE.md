@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13124/23591 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13129/23608 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13124/23591 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1969 | 57% |
-| `core.services` | 8965 | 16163 | 55% |
+| `core.services` | 8970 | 16180 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13124/23591 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3250)
+## Undocumented public functions (3252)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -758,10 +758,10 @@ Generated from source. 13124/23591 functions/methods documented (55%). The list 
 - `core/runtime/db_view_requests.py` :: `opret` (L48)
 - `core/runtime/db_view_requests.py` :: `vent_paa_svar` (L94)
 - `core/runtime/db_visible.py` :: `ensure_visible_tables` (L16)
-- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L260)
-- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L308)
-- `core/runtime/db_visible.py` :: `record_visible_work_note` (L350)
-- `core/runtime/db_visible.py` :: `visible_session_continuity` (L464)
+- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L265)
+- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L313)
+- `core/runtime/db_visible.py` :: `record_visible_work_note` (L355)
+- `core/runtime/db_visible.py` :: `visible_session_continuity` (L469)
 - `core/runtime/db_world_self_truth.py` :: `insert_world_fact` (L126)
 - `core/runtime/db_world_self_truth.py` :: `select_conversation_topics` (L109)
 - `core/runtime/db_world_self_truth.py` :: `select_world_facts` (L185)
@@ -873,8 +873,8 @@ Generated from source. 13124/23591 functions/methods documented (55%). The list 
 - `core/services/agent_observation_compressor.py` :: `get_agent_observation` (L179)
 - `core/services/agent_observation_compressor.py` :: `list_agent_observations` (L137)
 - `core/services/agent_prompt_layers.py` :: `ensure_prompt_tables` (L37)
-- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L320)
-- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L304)
+- `core/services/agent_result_inbox_adapter.py` :: `build_execution_prompt` (L321)
+- `core/services/agent_result_inbox_adapter.py` :: `wake_gate` (L305)
 - `core/services/agent_retention.py` :: `sweep_artifacts` (L137)
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
@@ -1582,6 +1582,8 @@ Generated from source. 13124/23591 functions/methods documented (55%). The list 
 - `core/services/idle_thinking.py` :: `build_idle_thinking_surface` (L83)
 - `core/services/in_flight_runs.py` :: `renew_recovery_lease` (L1150)
 - `core/services/inbox_agent_results_view.py` :: `read_agent_results` (L5)
+- `core/services/inbox_attention.py` :: `Obligation.key` (L37)
+- `core/services/inbox_attention.py` :: `acknowledge` (L171)
 - `core/services/inbox_batch_sources.py` :: `family` (L16)
 - `core/services/inbox_batch_sources.py` :: `fingerprint` (L12)
 - `core/services/inbox_binding.py` :: `authority_dict` (L172)

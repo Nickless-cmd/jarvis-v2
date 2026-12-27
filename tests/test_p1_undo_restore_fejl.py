@@ -11,8 +11,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 
 from pathlib import Path
+import pytest
 
 
 def _archive_rows(uid: str) -> list[tuple[str, str, str, str]]:
@@ -121,3 +125,74 @@ def test_account_restore_api_returnerer_partial_og_failed_files(isolated_runtime
         os.chmod(ws, 0o700)
     assert out["status"] == "partial", out
     assert out["failed_files"] == [str(user)]
+
+
+def test_review_failed_remainder_persist_keeps_original_encrypted_copy(isolated_runtime, tmp_path, monkeypatch):
+    from core.services import deletion_undo as du
+
+    uid = "undo-restpersist-ejer"
+    target = tmp_path / "USER.md"
+    archive_id = _arkiver(uid, {str(target): "original-content"})
+    before = _archive_rows(uid)
+
+    def failed_restore(path, text):
+        assert str(path) == str(target)
+        return "failed"
+
+    def failed_encrypt(payload, key):
+        raise OSError("synthetic remainder persist failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(du, "_restore_file", failed_restore)
+        patch.setattr(du, "_encrypt_payload", failed_encrypt)
+        with pytest.raises(OSError, match="remainder persist failure"):
+            du.restore_user(uid)
+    after = _archive_rows(uid)
+    assert after == before
+    assert after[0][0] == archive_id and after[0][1].startswith("enc:v1:")
+    assert not target.exists()
+    du.restore_user(uid)
+    assert target.read_text(encoding="utf-8") == "original-content"
+    assert _archive_rows(uid) == []
+
+
+def test_review_two_simultaneous_restores_leave_one_complete_file(isolated_runtime, tmp_path, monkeypatch):
+    from core.services import deletion_undo as du
+
+    uid = "undo-two-restores-ejer"
+    target = tmp_path / "USER.md"
+    _arkiver(uid, {str(target): "complete-content"})
+    barrier = threading.Barrier(2)
+    real_restore = du._restore_file
+
+    def meet_at_write(path, text):
+        barrier.wait(timeout=10)
+        return real_restore(path, text)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(du, "_restore_file", meet_at_write)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(du.restore_user, uid)
+            b = pool.submit(du.restore_user, uid)
+            a.result(timeout=15)
+            b.result(timeout=15)
+    assert target.read_text(encoding="utf-8") == "complete-content"
+    assert _archive_rows(uid) == []
+
+
+def test_review_partial_retry_does_not_extend_original_seven_day_window(isolated_runtime, tmp_path, monkeypatch):
+    from core.services import deletion_undo as du
+
+    uid = "undo-window-ejer"
+    target = tmp_path / "USER.md"
+    _arkiver(uid, {str(target): "original-content"})
+    original = _archive_rows(uid)[0]
+    expires = datetime.fromisoformat(original[3])
+    with monkeypatch.context() as patch:
+        patch.setattr(du, "_restore_file", lambda path, text: "failed")
+        out = du.restore_user(uid, now=expires - timedelta(days=1))
+    assert out["status"] == "partial"
+    assert _archive_rows(uid)[0][3] == original[3]
+    du.restore_user(uid, now=expires + timedelta(seconds=1))
+    assert not target.exists()
+    assert _archive_rows(uid) == []

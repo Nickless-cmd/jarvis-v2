@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -273,14 +274,25 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
             if not conn.execute(f"SELECT 1 FROM {_TABLE} WHERE archive_id=?", (archive_id,)).fetchone():
                 continue
         remaining: dict[str, str] = {}
+        restored_this: list[str] = []
         for path, text in files.items():
             outcome = _restore_file(path, text)
             if outcome == "restored":
                 files_restored.append(path)
+                restored_this.append(path)
             elif outcome == "failed":
                 remaining[path] = text
                 failed_files.append(path)
         with connect() as conn:
+            if not conn.execute(f"SELECT 1 FROM {_TABLE} WHERE archive_id=?", (archive_id,)).fetchone():
+                # Endelig sletning har overhalet os under filskrivningen: fjern de filer vi
+                # lige genskabte, saa sletningen vinder.
+                for path in restored_this:
+                    try:
+                        os.unlink(path)
+                    except OSError:  # filen er allerede væk; intet at rulle tilbage
+                        pass
+                continue
             if not remaining:
                 conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
             else:
@@ -329,12 +341,24 @@ def _restore_file(path: str, text: str) -> str:
             return "skipped"
     except Exception:  # ulaeselig fil: skrivningen nedenfor afgoer
         pass
+    # Sletningen efterlader MEMORY.md som en TOM fil. Fjern den, saa publish kan claim'e navnet
+    # atomisk (os.link) i stedet for at overskrive en fil ejeren kan have skrevet samtidig.
+    if p.exists():
+        try:
+            os.unlink(str(p))
+        except OSError:  # kan ikke fjernes (fx laast mappe) — publish nedenfor afgoer
+            pass
     try:
         atomic_write_text_for_path(p, text)
     except Exception:  # skrivefejl = intet arkiv; kalderen faar "failed"
+        # Ejeren kan have skrevet filen samtidig: den maa ikke slettes som oprydning.
+        return "failed"
+    except BaseException:
+        # Processtop midt i publish: fjern vores eget delvise filnavn, saa et genforsoeg
+        # ikke laeser en afkortet fil som «nyere indhold».
         try:
             os.unlink(str(p))
-        except OSError:  # filen er allerede væk; den ægte fejl er skrivefejlen vi returnerer nu
+        except OSError:  # filen er allerede væk; den ægte aarsag er stoppet vi rejser nu
             pass
-        return "failed"
+        raise
     return "restored"

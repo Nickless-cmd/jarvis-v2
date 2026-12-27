@@ -136,6 +136,125 @@ def test_ordinary_deletion_archives_for_7_days_and_restore_returns_base_layers_o
         assert c.execute("SELECT COUNT(*) FROM deletion_undo_archive WHERE user_id=?", (control.uid,)).fetchone()[0] == 4    # kontrol-ejerens kopi uberørt af victims fortryd
 
 
+def test_review_write_permission_error_keeps_encrypted_undo_copy_for_retry(two_owners, monkeypatch):
+    from core.runtime.db_core import connect
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, deletion_undo as du, workspace_crypto
+
+    victim, control, *_ = two_owners
+    target = Path(workspace_dir(victim.uid)) / "USER.md"
+    adc.delete_all(victim.uid)
+    with connect() as conn:
+        before = conn.execute(
+            "SELECT archive_id, payload_json, expires_at FROM deletion_undo_archive WHERE user_id=?",
+            (victim.uid,),
+        ).fetchall()
+    assert before and all(row[1].startswith("enc:v1:") for row in before)
+    real_write = workspace_crypto.atomic_write_text_for_path
+
+    def deny_target(path, text):
+        if Path(path) == target:
+            raise PermissionError("synthetic archive restore write denied")
+        return real_write(path, text)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_crypto, "atomic_write_text_for_path", deny_target)
+        du.restore_user(victim.uid)
+    assert not target.exists() or not target.read_text().strip()
+    with connect() as conn:
+        remaining = conn.execute(
+            "SELECT archive_id, payload_json, expires_at FROM deletion_undo_archive WHERE user_id=?",
+            (victim.uid,),
+        ).fetchall()
+    assert remaining, "a failed file write consumed the only encrypted undo copy"
+    assert all(row[1].startswith("enc:v1:") for row in remaining)
+    assert {row[2] for row in remaining}.issubset({row[2] for row in before})
+    assert du.restore_user(victim.uid)["files"]
+    assert target.exists() and target.read_text().strip()
+
+
+def test_review_interrupted_write_cannot_consume_truncated_file_as_newer(two_owners, monkeypatch):
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, deletion_undo as du, workspace_crypto
+
+    victim, *_ = two_owners
+    target = Path(workspace_dir(victim.uid)) / "USER.md"
+    original = target.read_text(encoding="utf-8")
+    adc.delete_all(victim.uid)
+    assert _archive_rows(victim.uid) > 0
+    import os
+    real_replace = os.replace
+
+    def interrupted(src, dst):
+        if Path(dst) == target:
+            assert Path(src).parent == target.parent
+            Path(src).write_bytes(Path(src).read_bytes()[:4])
+            raise SystemExit("synthetic process stop before atomic publish")
+        return real_replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", interrupted)
+        with pytest.raises(SystemExit):
+            du.restore_user(victim.uid)
+    assert not target.exists() or not target.read_text().strip()
+    assert _archive_rows(victim.uid) > 0
+    du.restore_user(victim.uid)  # a fresh process would retry from the same durable DB and file
+    assert target.read_text(encoding="utf-8") == original
+
+
+def test_review_final_delete_wins_when_it_occurs_during_restore(two_owners, monkeypatch):
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, deletion_undo as du
+
+    victim, *_ = two_owners
+    target = Path(workspace_dir(victim.uid)) / "USER.md"
+    adc.delete_all(victim.uid)
+    assert _archive_rows(victim.uid) > 0
+    real_restore = du._restore_file
+    triggered = False
+
+    def final_before_file_write(path, text):
+        nonlocal triggered
+        if Path(path) == target and not triggered:
+            triggered = True
+            adc.delete_all(victim.uid, final=True)
+        return real_restore(path, text)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(du, "_restore_file", final_before_file_write)
+        du.restore_user(victim.uid)
+    assert triggered
+    assert _archive_rows(victim.uid) == 0
+    assert not target.exists() or not target.read_text(encoding="utf-8").strip()
+
+
+def test_review_newer_owner_file_wins_race_after_restore_read(two_owners, monkeypatch):
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, deletion_undo as du, workspace_crypto
+
+    victim, *_ = two_owners
+    target = Path(workspace_dir(victim.uid)) / "USER.md"
+    adc.delete_all(victim.uid)
+    newer = "owner's newer content"
+    real_read = workspace_crypto.read_text_for_path
+    triggered = False
+
+    def stale_read(path):
+        nonlocal triggered
+        if Path(path) == target and not triggered:
+            triggered = True
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(newer, encoding="utf-8")
+            return ""  # the restore observed absence just before the owner wrote
+        return real_read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_crypto, "read_text_for_path", stale_read)
+        du.restore_user(victim.uid)
+    assert triggered
+    assert target.read_text(encoding="utf-8") == newer
+
+
 def test_expired_copy_is_not_restored_and_expiry_runs_only_on_archive_or_restore(two_owners):
     """Udløb måles fra sletningstidspunktet: sæt `expires_at` i fortiden → fortryd gendanner intet og fjerner kopien. MEN: ingen planlægger kalder
     `purge_expired` (se separat test) — kopier uden en senere arkiv-/fortryd-handling bliver liggende efter de 7 dage."""
@@ -722,3 +841,31 @@ def test_invariant_growth_row_with_work_id_x_is_negative_control_neither_shown_n
     with connect() as c:
         left = sorted(r[0].rsplit("-", 1)[-1] for r in c.execute("SELECT lesson FROM private_growth_notes WHERE lesson LIKE ?", (f"%{victim.marker}-x%",)).fetchall())
     assert left == ["xneg"]
+
+
+@pytest.mark.parametrize("fail_replace", [False, True])
+def test_review_late_owner_write_survives_publish(two_owners, monkeypatch, fail_replace):
+    import os
+    from core.runtime.workspace_paths import workspace_dir
+    from core.services import account_data_controls as adc, deletion_undo as du
+
+    victim, *_ = two_owners
+    target = Path(workspace_dir(victim.uid)) / "USER.md"
+    adc.delete_all(victim.uid)
+    real_replace = os.replace
+    newer = "owner wrote during temporary file creation"
+    touched = []
+
+    def race(src, dst):
+        if Path(dst) == target:
+            touched.append(True)
+            target.write_text(newer, encoding="utf-8")
+            if fail_replace:
+                raise PermissionError("publish denied")
+        return real_replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", race)
+        du.restore_user(victim.uid)
+    assert touched
+    assert target.exists() and target.read_text(encoding="utf-8") == newer

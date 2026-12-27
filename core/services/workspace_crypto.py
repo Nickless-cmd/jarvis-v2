@@ -278,7 +278,15 @@ def atomic_write_text_for_path(path: str | os.PathLike, content: str | bytes) ->
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.replace(tmp, target)
+        # Publish uden at overskrive en fil nogen har oprettet samtidig: os.link lykkes kun når
+        # target ikke findes (atomisk). Findes target, er den almindelige replace vejen.
+        try:
+            os.link(tmp, target)
+        except OSError:
+            os.replace(tmp, target)
+        else:
+            os.replace(tmp, target)
+            os.unlink(tmp)
     except Exception:
         try:
             os.unlink(tmp)

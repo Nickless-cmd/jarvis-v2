@@ -1,3 +1,4 @@
+import { useDeskHistory } from './hooks/useDeskHistory'
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
 import { UpdateHost } from './components/shell/UpdateHost'
@@ -294,7 +295,11 @@ function Shell({
     el.style.setProperty('--inspektor-bredde', panel.open ? `${panel.width}px` : '0px')
     return () => { el.style.removeProperty('--inspektor-bredde') }
   }, [panel.open, panel.width])
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState<{ page: 'sessions' | 'library'; config: typeof cfg; owner: string }>()
+  const openSearch = (page: 'sessions' | 'library') => {
+    if (__WEB_BUILD__ && window.matchMedia?.('(max-width: 600px)').matches) setSidebarFoldet(true)
+    setSearch({ page, config: cfg, owner: currentUserId })
+  }
   // Sidepanelet foldet sammen til en skinne (Bjørn 4/12-2026). Desk manglede
   // den knap PWA'en har haft siden 18/10; tilstanden huskes pr. maskine.
   // PWA'en starter foldet ind (18/10-2026) indtil brugeren selv vaelger; desk
@@ -331,6 +336,13 @@ function Shell({
     setSurface(next)
   }
 
+  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate)
+  const openSession = (id: string, defaultMode: 'chat' | 'code' = 'chat') => {
+    const known = sessions.find(s => s.id === id)
+    select(id)
+    navigate(known ? (known.kind === 'code' ? 'code' : 'chat') : defaultMode)
+  }
+
   // Mode-vælgeren. ADSKILT fra `navigate`, fordi et modeskift også skal skifte
   // samtale — og fordi `navigate` kaldes af sessionsklik, hvor klikket netop
   // HAR valgt en samtale. Blandede man dem, ville modeskiftet overskrive det
@@ -346,21 +358,29 @@ function Shell({
   }
   return (
     <WebSidebarFrame web={__WEB_BUILD__} foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)} sidebar={
-      <Sidebar surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => setSearchOpen(true)}
+      <Sidebar history={history} onLibrary={() => openSearch('library')} surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => openSearch('sessions')}
                foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
                onOpenBug={() => setBugOpen(true)}
                onOpenRoutine={(id) => { setValgtRutineId(id); navigate('routines') }}
                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />
     }>
       <main className="main">
-        <ShortcutsHost setSurface={setSurface} onSearch={() => setSearchOpen(true)} />
+        <ShortcutsHost setSurface={setSurface} onSearch={() => openSearch('sessions')} />
         <PresenceHost />
 
         <SessionSearch
-          open={searchOpen}
+          open={!!search && search.config === cfg && search.owner === currentUserId}
+          initial={search?.page}
+          onHit={hit => history.openHit({ ...hit, kind: hit.kind ?? (sessions.find(s => s.id === hit.session_id)?.kind === 'code' ? 'code' : 'chat') })}
+          indexes={{
+            sessionIds: new Set(sessions.map(s => s.id)),
+            session: id => { openSession(id); setSearch(undefined) },
+            artifact: target => { history.openArtifact(target); setSearch(undefined) },
+            gallery: () => { navigate('gallery'); setSearch(undefined) },
+          }}
           config={cfg}
-          onSelect={(id) => { select(id); setSurface('chat') }}
-          onClose={() => setSearchOpen(false)}
+          onSelect={openSession}
+          onClose={() => setSearch(undefined)}
           erEjer={role === 'owner'}
           // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «settings:x» aabner den
           // selvstaendige indstillingsmodal oven paa den aktuelle flade; «zone:x»
@@ -392,7 +412,7 @@ function Shell({
               control gaelder code mode. Chat mode skal virke som den altid har
               gjort, ogsaa i en browser der ikke er godkendt. */}
           {surface === 'chat' && (
-            <ChatView
+            <ChatView destination={history.entry}
               sessionId={activeId}
               userName={userName}
               onOpenPrivacy={() => setPrivacyOpen(true)}
@@ -407,7 +427,7 @@ function Shell({
           {surface === 'code' && (
             __WEB_BUILD__ ? (
               <BrowserCodeGate config={cfg!}>
-                <CodeView
+                <CodeView destination={history.entry}
                   sessionId={activeId}
                   userName={userName}
                   role={role}
@@ -415,7 +435,7 @@ function Shell({
                 />
               </BrowserCodeGate>
             ) : (
-              <CodeView
+              <CodeView destination={history.entry}
                 sessionId={activeId}
                 userName={userName}
                 role={role}
@@ -425,8 +445,9 @@ function Shell({
           )}
           {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} currentUserId={currentUserId} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
-          {surface === 'gallery' && <ImageGalleryView onOpenChat={() => setSurface('chat')} />}
-          {surface === 'artifacts' && <ArtifactsView onOpenCode={() => setSurface('code')} />}
+          {surface === 'gallery' && <ImageGalleryView onOpenSession={openSession} onOpenChat={() => setSurface('chat')} />}
+          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact}
+            onOpenSession={id => openSession(id, 'code')} onOpenCode={() => setSurface('code')} />}
           {surface === 'scheduling' && <SchedulingView role={role} />}
           {surface === 'routines' && <RoutinesView
             config={cfg!}

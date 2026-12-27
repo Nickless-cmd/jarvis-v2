@@ -21,7 +21,11 @@ import { MarkdownRenderer } from '../components/rich/MarkdownRenderer'
  * Filen vises i visningen selv og ikke i inspektør-panelet. Panelet henter kun
  * fra server-roden `repo`; artefakter kan ligge i en mappe på din maskine.
  */
-export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
+export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
+  onOpenCode: () => void
+  onOpenSession?: (id: string) => void
+  target?: { root: string; path: string }
+}) {
   const { settings } = useSettings()
   const { select } = useSessions()
   const base = settings?.apiBaseUrl
@@ -32,6 +36,7 @@ export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
   const [fejl, setFejl] = useState('')
   const [søg, setSøg] = useState('')
   const [valgt, setValgt] = useState<Artefakt | null>(null)
+  const [missing, setMissing] = useState(false)
   const [fil, setFil] = useState<{ content: string; language: string } | null>(null)
   const [filFejl, setFilFejl] = useState('')
 
@@ -48,6 +53,16 @@ export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
       .catch((e) => { if (levende) setFejl(e instanceof Error && e.message ? e.message : 'Kunne ikke hente artefakter') })
     return () => { levende = false }
   }, [base, token, mappe.root])
+
+  // Only open a file from the current workspace index, never a path from
+  // navigation alone. A stale hit must not open another folder's namesake.
+  useEffect(() => {
+    if (!target || !liste?.ok) return
+    const match = target.root === mappe.root && liste.artifacts.find(a => a.path === target.path)
+    setValgt(match || null)
+    setMissing(!match)
+    setSøg('')
+  }, [target, liste, mappe.root])
 
   // Filen hentes som den står NU — ikke som Jarvis efterlod den. Står der
   // noget andet end hans sidste ændring, er det den sandhed man skal se.
@@ -67,7 +82,7 @@ export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
     return q ? alle.filter((a) => a.rel.toLowerCase().includes(q)) : alle
   }, [liste, søg])
 
-  const åbnSamtale = (sid: string) => { if (sid) { select(sid); onOpenCode() } }
+  const åbnSamtale = (sid: string) => { if (sid && onOpenSession) onOpenSession(sid); else if (sid) { select(sid); onOpenCode() } }
 
   return (
     <div className="artefakter">
@@ -91,6 +106,7 @@ export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
         </div>
         <div className="artefakter-raekker" role="list">
           {!liste && !fejl && <div className="artefakter-tom"><Loader2 size={13} className="spin" /> Henter…</div>}
+          {missing && <div role="status" className="artefakter-fejl">Filen findes ikke længere i dette arbejdsområde.</div>}
           {fejl && <div className="artefakter-fejl">{fejl}</div>}
           {liste?.ok && synlige.length === 0 && (
             <div className="artefakter-tom">
@@ -107,7 +123,7 @@ export function ArtifactsView({ onOpenCode }: { onOpenCode: () => void }) {
                 type="button"
                 role="listitem"
                 className={`artefakt-raekke${valgt?.path === a.path ? ' er-valgt' : ''}`}
-                onClick={() => setValgt(a)}
+                onClick={() => { setMissing(false); setValgt(a) }}
                 title={a.path}
               >
                 <FileCode2 size={14} className="artefakt-ikon" />

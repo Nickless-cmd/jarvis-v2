@@ -1,3 +1,5 @@
+import { useMessageDestination } from '../hooks/useMessageDestination'
+import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
 import { ContextualFollowups } from '../components/rich/ContextualFollowups'
@@ -116,8 +118,8 @@ const mayPollRuns = (fuldFart: boolean) => maaPolle('kode-aktive-runs', 1500, {
  *  en mappe på din egen computer (via operator-bridgen). Stream i midten; foldbare
  *  fil-træ- og preview-paneler i højre. Layout spejler chat (centreret velkomst). */
 export function CodeView({
-  sessionId, userName, role = 'owner', onOpenPrivacy,
-}: { sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
+  destination, sessionId, userName, role = 'owner', onOpenPrivacy,
+}: { destination?: Destination; sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
   const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
   const { settings, auth } = useSettings()
@@ -1020,6 +1022,7 @@ export function CodeView({
 
   // Kun de seneste beskeder monteres; ældre hentes ind ved rulning (se `lib/vindueretHistorik.ts`).
   const vindue = useVindueretHistorik(renderedTranscriptMessages, sessionId ?? null, transcriptRef)
+  useMessageDestination(destination, sessionId, sessions.loading, transcriptRef, vindue.sikrId, melder, vindue.synlige)
 
   const varighedForBesked = useMemo(() => {
     const ud = new Map<string, number>()

@@ -59,7 +59,7 @@ def search_member_sessions(query: str, user_id: str, limit: int) -> list[dict[st
 
     with connect() as conn:
         sessions = conn.execute(
-            "SELECT s.session_id, s.title, s.updated_at FROM chat_sessions s "
+            "SELECT s.session_id, s.title, s.updated_at, s.kind FROM chat_sessions s "
             "WHERE EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id=s.session_id "
             "AND m.user_id=?) ORDER BY s.updated_at DESC LIMIT 500",
             (user_id,),
@@ -73,19 +73,22 @@ def search_member_sessions(query: str, user_id: str, limit: int) -> list[dict[st
                 return chat_crypto.dekrypter(value, key) if key and chat_crypto.er_krypteret(value) else value
             title = readable(str(session[1]))
             snippet = title if query.casefold() in title.casefold() else ""
+            message_id = None
             if not snippet:
                 rows = conn.execute(
-                    "SELECT content FROM chat_messages WHERE session_id=? "
+                    "SELECT content, message_id FROM chat_messages WHERE session_id=? AND user_id=? "
                     "AND role IN ('user','assistant') ORDER BY id DESC LIMIT 10000",
-                    (sid,),
+                    (sid, user_id),
                 )
                 for row in rows:
                     content = readable(str(row[0]))
                     if query.casefold() in content.casefold():
+                        message_id = row[1]
                         snippet = content
                         break
             if snippet:
                 found.append({"session_id": sid, "title": title,
+                              "kind": session[3] or "chat", "message_id": message_id,
                               "snippet": _make_snippet(snippet, query),
                               "updated_at": session[2]})
                 if len(found) >= limit:

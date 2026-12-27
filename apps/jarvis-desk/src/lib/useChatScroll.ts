@@ -69,6 +69,7 @@ const BEVAEGELSE_EPS = 0.5
  * `til-bund` er eksplicitte ønsker om bunden og rydder den afventende afregning.
  */
 export type ScrollIntent =
+  | 'soegeresultat'
   | 'pin-start'   // dit eget svar begynder
   | 'ny-session'  // sessionen blev skiftet
   | 'ny-besked'   // besked-antallet ændrede sig
@@ -333,6 +334,12 @@ export function useChatScroll(
         // pending reader sample.» Med `glid` glider vi derhen; ellers som før.
         if (glid) glidTilBund(); else foelgNu()
         break
+      case 'soegeresultat':
+        stopPinGlid()
+        afbrydAfventende()
+        foelgerRef.current = false
+        setAtBottom(false)
+        break
       case 'ny-session':
         // En ny samtale springer — der er intet at glide FRA.
         stopPinGlid()
@@ -362,7 +369,7 @@ export function useChatScroll(
         if (foelgerRef.current) skrivTilBund()
         break
     }
-  }, [foelgNu, skrivTilBund, glid, glidTilBund, stopPinGlid])
+  }, [foelgNu, skrivTilBund, glid, glidTilBund, stopPinGlid, afbrydAfventende])
 
   // ── Læseren ───────────────────────────────────────────────────────────────
   // Den ENESTE der flytter follow-ejerskabet — og den flytter det ikke straks.

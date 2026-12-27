@@ -36,6 +36,18 @@ describe('artefakt-fladen', () => {
     select.mockReset()
   })
 
+  it('åbner bibliotekets præcise fil fra det aktuelle indeks', async () => {
+    render(<ArtifactsView onOpenCode={vi.fn()} target={{ root: ROD, path: ROD + '/README.md' }} />)
+    await waitFor(() => expect(getFile).toHaveBeenCalledWith(
+      expect.anything(), ROD, 'README.md', 'workstation'))
+  })
+
+  it('åbner ikke en fil fra et andet arbejdsområde selv med samme sti', async () => {
+    render(<ArtifactsView onOpenCode={vi.fn()} target={{ root: 'repo', path: ROD + '/README.md' }} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('ikke længere')
+    expect(getFile).not.toHaveBeenCalled()
+  })
+
   it('henter for den mappe code står i', async () => {
     render(<ArtifactsView onOpenCode={() => {}} />)
     await waitFor(() => expect(hent).toHaveBeenCalled())

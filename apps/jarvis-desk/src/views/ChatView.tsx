@@ -1,3 +1,5 @@
+import { useMessageDestination } from '../hooks/useMessageDestination'
+import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
 import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
 import { environmentScope } from '../components/code/useEnvironmentFolds'
@@ -116,9 +118,9 @@ const mayPollRuns = (fuldFart: boolean) => maaPolle('chat-aktive-runs', 1500, {
  *  første besked oprettes session (hvis nødvendigt) og layoutet skifter — composer
  *  hopper ned i bunden, transcript fylder. */
 export function ChatView({
-  sessionId, userName = 'du', onOpenPrivacy,
+  destination, sessionId, userName = 'du', onOpenPrivacy,
 }: {
-  sessionId: string | null
+  destination?: Destination; sessionId: string | null
   userName?: string
   onOpenPrivacy?: () => void
 }) {
@@ -704,6 +706,7 @@ export function ChatView({
     ? [...renderedTranscriptMessages, levendeRaekke]
     : renderedTranscriptMessages
   const vindue = useVindueretHistorik(raekkerTilVisning, sessionId ?? null, transcriptRef, { basis: CHAT_VINDUE_BASIS, trin: CHAT_VINDUE_TRIN })
+  useMessageDestination(destination, sessionId, sessions.loading, transcriptRef, vindue.sikrId, melder, vindue.synlige)
   const visteTranscriptMessages = vindue.synlige
   const raekkeNoegle = raekkeNoegler(visteTranscriptMessages)
 

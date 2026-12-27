@@ -216,7 +216,7 @@ def search_chat_sessions(
 ) -> list[dict[str, object]]:
     """Søg sessioner på titel ELLER besked-indhold (user/assistant).
 
-    Returnerer [{session_id, title, snippet, updated_at}], nyeste først.
+    Returnerer [{session_id, kind, message_id, title, snippet, updated_at}], nyeste først.
     Scoping pr. bruger som list_chat_sessions: user_id sat → kun sessioner
     med mindst én besked stemplet med det user_id. user_id=None → alt.
     """
@@ -255,7 +255,7 @@ def search_chat_sessions(
         _install_abort_budget(conn)
         # (1) besked-indholds-match — ÉT scan, nyeste-først, tidlig LIMIT.
         content_sql = (
-            "SELECT m.session_id, s.title, s.updated_at, m.content AS snippet "
+            "SELECT m.session_id, s.title, s.updated_at, s.kind, m.message_id, m.content AS snippet "
             "FROM chat_messages m JOIN chat_sessions s ON s.session_id = m.session_id "
             "WHERE m.content LIKE ? AND m.role IN ('user','assistant')"
         )
@@ -266,7 +266,7 @@ def search_chat_sessions(
         content_sql += " ORDER BY m.id DESC LIMIT ?"
         params.append(lim * 4)   # lidt hovedrum til dedup pr. session
         # (2) titel-match — lille tabel; ved uid kræv mindst én besked fra brugeren.
-        title_sql = "SELECT s.session_id, s.title, s.updated_at, NULL AS snippet FROM chat_sessions s WHERE s.title LIKE ?"
+        title_sql = "SELECT s.session_id, s.title, s.updated_at, s.kind, NULL AS message_id, NULL AS snippet FROM chat_sessions s WHERE s.title LIKE ?"
         title_params: list[object] = [like]
         if uid:
             title_sql += " AND EXISTS (SELECT 1 FROM chat_messages mu WHERE mu.session_id = s.session_id AND mu.user_id = ?)"
@@ -293,6 +293,8 @@ def search_chat_sessions(
         by_session[sid] = {
             "session_id": sid,
             "title": d.get("title") or "Samtale",
+            "kind": d.get("kind") or "chat",
+            "message_id": d.get("message_id"),
             "snippet": _facade._make_snippet(snippet_src, q),
             "updated_at": d.get("updated_at"),
         }

@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/contextual_resolution.py`
+_Contextual Resolution — relevansbaseret kontekst-resolver (P2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_utc` | `()` | Nu i UTC fra det fælles ur — simuleret kun i det hermetiske evalueringsmiljø. | [src](../../../core/services/contextual_resolution.py#L22) |
+| function | `_dansk_terms` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L40) |
+| function | `_coverage` | `(query, text)` | — | [src](../../../core/services/contextual_resolution.py#L50) |
+| class | `PriorResolution` | `` | Forrige turs resolution som EKSPLICIT input til ``resolve_context``. | [src](../../../core/services/contextual_resolution.py#L94) |
+| method | `PriorResolution.run_binding_verified` | `(self)` | Kun en verificeret run-binding er autoritativ relationel evidens. | [src](../../../core/services/contextual_resolution.py#L117) |
+| function | `_continuity_score` | `(axes, strength)` | Betinget kontinuitetsstøtte: 0 uden semantik, ellers sem/(sem+FLOOR). | [src](../../../core/services/contextual_resolution.py#L122) |
+| class | `Candidate` | `` | — | [src](../../../core/services/contextual_resolution.py#L132) |
+| method | `Candidate.as_dict` | `(self)` | — | [src](../../../core/services/contextual_resolution.py#L143) |
+| class | `Resolution` | `` | — | [src](../../../core/services/contextual_resolution.py#L157) |
+| method | `Resolution.as_dict` | `(self)` | — | [src](../../../core/services/contextual_resolution.py#L169) |
+| function | `contextual_resolution_enabled` | `()` | — | [src](../../../core/services/contextual_resolution.py#L181) |
+| function | `set_contextual_resolution_enabled` | `(enabled)` | — | [src](../../../core/services/contextual_resolution.py#L185) |
+| function | `_weighted` | `(axes)` | — | [src](../../../core/services/contextual_resolution.py#L191) |
+| function | `_recency_from_ts` | `(ts, now)` | — | [src](../../../core/services/contextual_resolution.py#L208) |
+| function | `_provenance` | `(ref)` | Strukturelt anker (server-skrevet id) — rå tekstmønstre tæller ikke. | [src](../../../core/services/contextual_resolution.py#L222) |
+| function | `_milestone_candidates` | `(query, session_id)` | — | [src](../../../core/services/contextual_resolution.py#L227) |
+| function | `_open_loop_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L268) |
+| function | `_thread_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L308) |
+| function | `_recall_candidates` | `(query, session_id, now)` | — | [src](../../../core/services/contextual_resolution.py#L350) |
+| function | `_timing_result` | `(res, timings, started)` | — | [src](../../../core/services/contextual_resolution.py#L389) |
+| function | `_er_aktuelt_besked` | `(c, aktuel_id, aktuel_tekst=…, *, tillad_tekst_fallback=…)` | Er kandidaten den AKTUELLE besked — af identitet, ikke af tekst? | [src](../../../core/services/contextual_resolution.py#L395) |
+| function | `resolve_context` | `(user_message, *, session_id=…, token_budget=…, now=…, current_message_id=…, prior=…)` | Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention. | [src](../../../core/services/contextual_resolution.py#L425) |
+| function | `select_candidates` | `(candidates, *, user_message=…, session_id=…, current_message_id=…, prior=…, budget=…, consulted=…, timings=…, prior_entydig=…)` | Valglogikken — ÉN implementering, delt af runtime og evaluering. | [src](../../../core/services/contextual_resolution.py#L493) |
+| function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L656) |
+| function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L671) |
+| function | `_aktuelt_besked_id` | `(session_id)` | Den aktuelle brugerbeskeds autoritative identitet (message_id). | [src](../../../core/services/contextual_resolution.py#L675) |
+| function | `filtrer_dubletter` | `(res, *, user_message, session_id=…, current_message_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L700) |
+| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L752) |
+
 ## `core/services/contextual_resolution_chat.py`
 _Contextual Resolution — Chat Mode-kontrakten (P3, L2)._
 
@@ -647,26 +681,4 @@ _Active curiosity with hypothesis debt._
 | function | `build_curiosity_debt_prompt_section` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L113) |
 | function | `_load` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L124) |
 | function | `_save` | `(state)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L129) |
-
-## `core/services/current_pull.py`
-_Current pull — Jarvis' weekly self-set desire field._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_current_pull_daemon` | `()` | Weekly daemon tick. Generates a new pull if none active, expired, or stale. | [src](../../../core/services/current_pull.py#L44) |
-| function | `_collect_appetite_texts` | `(*, days_back)` | Pull active appetite labels for landscape embedding. | [src](../../../core/services/current_pull.py#L142) |
-| function | `_collect_chronicle_texts` | `(*, days_back)` | Pull chronicle narratives from the last `days_back` days. | [src](../../../core/services/current_pull.py#L163) |
-| function | `_collect_journal_texts` | `(*, days_back)` | Pull journal entry bodies from the last `days_back` days. | [src](../../../core/services/current_pull.py#L191) |
-| function | `_compute_landscape_embedding` | `()` | Build a mean-pooled embedding from the last 3 days of desire signals. | [src](../../../core/services/current_pull.py#L236) |
-| function | `_pull_is_stale` | `(pull_text)` | Return (is_stale, cos_score). | [src](../../../core/services/current_pull.py#L264) |
-| function | `_staleness_check_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L291) |
-| function | `_should_run_staleness_check` | `(state, *, interval_hours)` | Throttle: only run the embedding check every `interval_hours`. | [src](../../../core/services/current_pull.py#L298) |
-| function | `_archive_refresh_event` | `(*, state, refreshed_at, reason, stale_score, previous_pull)` | Append a refresh event to state['refresh_history'], capped at 5 (FIFO). | [src](../../../core/services/current_pull.py#L312) |
-| function | `get_current_pull_for_prompt` | `()` | Return prompt fragment for visible chat injection — or empty string. | [src](../../../core/services/current_pull.py#L333) |
-| function | `build_current_pull_surface` | `()` | — | [src](../../../core/services/current_pull.py#L360) |
-| function | `_generate_pull` | `()` | Ask Jarvis what pulls at him right now. Returns one Danish sentence. | [src](../../../core/services/current_pull.py#L386) |
-| function | `_sanitize` | `(raw)` | — | [src](../../../core/services/current_pull.py#L431) |
-| function | `_expire_if_stale` | `()` | — | [src](../../../core/services/current_pull.py#L438) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/current_pull.py#L459) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L464) |
 

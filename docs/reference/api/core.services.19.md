@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/hollow_promise_round.py`
+_Hollow-promise follow-through (redesign 2026-09-04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `supports_forced_tool_choice` | `(provider)` | — | [src](../../../core/services/hollow_promise_round.py#L35) |
+| function | `next_round_tool_choice` | `(*, force_summary, hollow_force, provider)` | Sampling param for the next follow-up round. | [src](../../../core/services/hollow_promise_round.py#L39) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/hollow_promise_round.py#L52) |
+| function | `note_detected` | `(*, run_id, provider, model, round_index, session_id, forced)` | — | [src](../../../core/services/hollow_promise_round.py#L60) |
+| function | `note_outcome` | `(*, run_id, provider, model, round_index, session_id, forced, tool_calls, tool_names=…)` | Persist the outcome of the round after a hollow promise. Returns resolved. | [src](../../../core/services/hollow_promise_round.py#L68) |
+| function | `hollow_promise_note` | `(model=…)` | Sætningen der siges højt når BEGGE tvungne forsøg gav nul værktøjskald. | [src](../../../core/services/hollow_promise_round.py#L96) |
+
 ## `core/services/identity_canon.py`
 _Kanonisk identitets-narrativ-store — den strukturelle kur mod sonnet-spøgelset._
 
@@ -279,23 +291,23 @@ _Exact inbox homes and closed source policy, backed by existing identity/state._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `InboxScope` | `` | — | [src](../../../core/services/inbox_binding.py#L33) |
-| class | `SourceAuthority` | `` | — | [src](../../../core/services/inbox_binding.py#L43) |
-| class | `AdmissionDecision` | `` | — | [src](../../../core/services/inbox_binding.py#L58) |
-| function | `register_source_authority` | `(kind, resolver)` | Install a reviewed source adapter; this cannot expand the source policy. | [src](../../../core/services/inbox_binding.py#L67) |
-| function | `canonical_owner` | `(value)` | — | [src](../../../core/services/inbox_binding.py#L76) |
-| function | `_session_scope` | `(owner, session)` | Only a durable session creation owner is binding evidence. | [src](../../../core/services/inbox_binding.py#L81) |
-| function | `_validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L110) |
-| function | `validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L121) |
-| function | `capture_authenticated_scope` | `()` | — | [src](../../../core/services/inbox_binding.py#L128) |
-| function | `capture_booking_scope` | `(origin_session_id=…)` | Validate an explicit authenticated booking address; never change read scope. | [src](../../../core/services/inbox_binding.py#L144) |
-| function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L166) |
-| function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L172) |
-| function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L176) |
-| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L231) |
-| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L244) |
-| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L256) |
-| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L261) |
+| class | `InboxScope` | `` | — | [src](../../../core/services/inbox_binding.py#L34) |
+| class | `SourceAuthority` | `` | — | [src](../../../core/services/inbox_binding.py#L44) |
+| class | `AdmissionDecision` | `` | — | [src](../../../core/services/inbox_binding.py#L59) |
+| function | `register_source_authority` | `(kind, resolver)` | Install a reviewed source adapter; this cannot expand the source policy. | [src](../../../core/services/inbox_binding.py#L68) |
+| function | `canonical_owner` | `(value)` | — | [src](../../../core/services/inbox_binding.py#L77) |
+| function | `_session_scope` | `(owner, session)` | Only a durable session creation owner is binding evidence. | [src](../../../core/services/inbox_binding.py#L82) |
+| function | `_validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L111) |
+| function | `validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L122) |
+| function | `capture_authenticated_scope` | `()` | — | [src](../../../core/services/inbox_binding.py#L129) |
+| function | `capture_booking_scope` | `(origin_session_id=…)` | Validate an explicit authenticated booking address; never change read scope. | [src](../../../core/services/inbox_binding.py#L145) |
+| function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L167) |
+| function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L173) |
+| function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L177) |
+| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L232) |
+| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L245) |
+| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L257) |
+| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L262) |
 
 ## `core/services/inbox_decisions.py`
 _Bounded source decisions (done/drop) for the unified inbox._
@@ -307,11 +319,11 @@ _Bounded source decisions (done/drop) for the unified inbox._
 | function | `_spor_afgjort` | `(owner_id, post_id, action, source_kind, grund=…)` | — | [src](../../../core/services/inbox_decisions.py#L34) |
 | function | `_adapter_decision_hook` | `(source_kind)` | — | [src](../../../core/services/inbox_decisions.py#L50) |
 | function | `_plan_source_effect` | `(fresh, authority, action, *, bevis, reason)` | Closed lock-free source-decision policy; no blanket trust of arbitrary kinds. | [src](../../../core/services/inbox_decisions.py#L59) |
-| function | `_interpret_source_response` | `(res, *, allow_bool_true=…)` | — | [src](../../../core/services/inbox_decisions.py#L103) |
-| function | `_execute_source_effect` | `(reserved, authority, action, *, reason, bevis)` | Run source effect outside SQLite TX under the reserved durable fence. | [src](../../../core/services/inbox_decisions.py#L131) |
-| function | `decide` | `(bruger_id, post_id, *, action, reason=…, bevis=…)` | Execute a bounded manual `done` or `drop` decision. | [src](../../../core/services/inbox_decisions.py#L186) |
-| function | `done` | `(bruger_id, post_id, bevis=…)` | Kvittér en bunden indbakke-opgave i den aktuelle autentificerede session. | [src](../../../core/services/inbox_decisions.py#L341) |
-| function | `drop` | `(bruger_id, post_id, reason)` | Afvis en bunden indbakke-opgave med begrundelse i den aktuelle autentificerede session. | [src](../../../core/services/inbox_decisions.py#L346) |
+| function | `_interpret_source_response` | `(res, *, allow_bool_true=…)` | — | [src](../../../core/services/inbox_decisions.py#L106) |
+| function | `_execute_source_effect` | `(reserved, authority, action, *, reason, bevis)` | Run source effect outside SQLite TX under the reserved durable fence. | [src](../../../core/services/inbox_decisions.py#L134) |
+| function | `decide` | `(bruger_id, post_id, *, action, reason=…, bevis=…)` | Execute a bounded manual `done` or `drop` decision. | [src](../../../core/services/inbox_decisions.py#L189) |
+| function | `done` | `(bruger_id, post_id, bevis=…)` | Kvittér en bunden indbakke-opgave i den aktuelle autentificerede session. | [src](../../../core/services/inbox_decisions.py#L344) |
+| function | `drop` | `(bruger_id, post_id, reason)` | Afvis en bunden indbakke-opgave med begrundelse i den aktuelle autentificerede session. | [src](../../../core/services/inbox_decisions.py#L349) |
 
 ## `core/services/inbox_gate.py`
 _Indbakkens to-trins forudsætning i mutationspunktet._
@@ -327,13 +339,13 @@ _Indbakkens to-trins forudsætning i mutationspunktet._
 | function | `_spor` | `(kind, payload)` | Publicér til eventbussen. Kaster aldrig. | [src](../../../core/services/inbox_gate.py#L229) |
 | function | `_varsel` | `(poster)` | — | [src](../../../core/services/inbox_gate.py#L247) |
 | function | `_naegtelse` | `(poster, navn)` | — | [src](../../../core/services/inbox_gate.py#L255) |
-| function | `_ukvitterede_fejlede_agenter` | `(bruger_id)` | Pending same-scope terminale agent-resultater. `None` ved ukendt scope (blokerer aldrig globalt). | [src](../../../core/services/inbox_gate.py#L264) |
-| function | `_agent_kvittering_naegtelse` | `(ider, navn, *, missing_recovery_tool=…)` | — | [src](../../../core/services/inbox_gate.py#L280) |
-| function | `_flugtvej_findes` | `()` | Er det native kvitteringsvaerktoej (`inbox_ack`) tilgaengeligt i aktuelt scope? | [src](../../../core/services/inbox_gate.py#L303) |
-| function | `_agent_kvittering_gate` | `(bruger_id, navn)` | Bloker alle tilsvarende mutationer (via `applicable_mutation`) ved ukvitterede | [src](../../../core/services/inbox_gate.py#L324) |
-| function | `haandter_inbox_gate_fejl` | `(vaerktoejsnavn, argumenter, exc, *, tur=…)` | Smal fejlhaandtering for executor's inbox_gate-except: obligatoriske | [src](../../../core/services/inbox_gate.py#L386) |
-| function | `evaluer_inbox_mutation` | `(bruger_id, vaerktoejsnavn, argumenter=…, *, tur=…)` | Skal `vaerktoejsnavn` nægtes, eller skal der bare påmindes? | [src](../../../core/services/inbox_gate.py#L430) |
-| function | `_ordinary_gate` | `(bruger_id, navn, tur, tomt)` | — | [src](../../../core/services/inbox_gate.py#L492) |
+| function | `_ukvitterede_fejlede_agenter` | `(bruger_id)` | Pending same-scope terminale agent-resultater. `None` ved ukendt scope (blokerer aldrig globalt). | [src](../../../core/services/inbox_gate.py#L269) |
+| function | `_agent_kvittering_naegtelse` | `(ider, navn, *, missing_recovery_tool=…)` | — | [src](../../../core/services/inbox_gate.py#L285) |
+| function | `_flugtvej_findes` | `()` | Er det native kvitteringsvaerktoej (`inbox_ack`) tilgaengeligt i aktuelt scope? | [src](../../../core/services/inbox_gate.py#L308) |
+| function | `_agent_kvittering_gate` | `(bruger_id, navn)` | Bloker alle tilsvarende mutationer (via `applicable_mutation`) ved ukvitterede | [src](../../../core/services/inbox_gate.py#L329) |
+| function | `haandter_inbox_gate_fejl` | `(vaerktoejsnavn, argumenter, exc, *, tur=…)` | Smal fejlhaandtering for executor's inbox_gate-except: obligatoriske | [src](../../../core/services/inbox_gate.py#L391) |
+| function | `evaluer_inbox_mutation` | `(bruger_id, vaerktoejsnavn, argumenter=…, *, tur=…)` | Skal `vaerktoejsnavn` nægtes, eller skal der bare påmindes? | [src](../../../core/services/inbox_gate.py#L435) |
+| function | `_ordinary_gate` | `(bruger_id, navn, tur, tomt)` | — | [src](../../../core/services/inbox_gate.py#L497) |
 
 ## `core/services/inbox_gate_effect.py`
 _Use existing effect classification equally across inbox mutation transports._
@@ -539,9 +551,9 @@ _Fixed server-owned source integrations; no caller-injected lifecycle code._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L20) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L25) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L30) |
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L21) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L26) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L31) |
 
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
@@ -674,15 +686,4 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
 | function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1085) |
 | function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1148) |
-
-## `core/services/inbox_vist.py`
-_«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `aktiv` | `()` | — | [src](../../../core/services/inbox_vist.py#L39) |
-| function | `_kanonisk` | `(bruger)` | — | [src](../../../core/services/inbox_vist.py#L48) |
-| function | `registrer_sektion` | `(tekst, *, bruger_id, ids)` | Kaldes af prompt-sektionen med den tekst den lige har renderet. Skriver intet i databasen. | [src](../../../core/services/inbox_vist.py#L53) |
-| function | `stempl_afsendt` | `(message, *, session_id=…)` | Stempl de poster hvis sektion står ordret i den afsendte prompt. Returnerer antal NYE stempler. Kaster aldrig. | [src](../../../core/services/inbox_vist.py#L67) |
-| function | `ryd_til_test` | `()` | — | [src](../../../core/services/inbox_vist.py#L106) |
 

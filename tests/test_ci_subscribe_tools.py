@@ -453,3 +453,93 @@ def test_forkortet_sha_indfrier_ikke_som_intet_run(isoleret_state, monkeypatch):
     assert afgjort[0]["udfald"] == "groen", (
         f"en kort SHA må ikke give et falsk udfald, fik {afgjort[0]['udfald']!r}"
     )
+
+
+def test_ci_legacy_uden_scope_afvises_en_gang_uden_at_tabe_svaret(
+    isoleret_state, ci_session, sha_api, monkeypatch, caplog,
+):
+    from core.services import ci_inbox_adapter as adapter, inbox_binding
+    from core.tools.ci_subscribe_tools import _exec_ci_venter
+
+    monkeypatch.setattr(w, "scan_roede", lambda: [])
+    # En gammel ventende post fra før migration og et svar der allerede har fejlet.
+    w._gem_abonnementer({"abcdef1": {"oprettet": w._nu().isoformat(), "note": "old-ci-note"}})
+    adapter.remember("unbound", {"scope": {}, "text": "old-ci-answer", "error": "missing owner"})
+    w.abonner("123abcd", note="scoped-ci-answer")
+    sha_api["runs"] = [_run()]
+    first = w.tik()["abonnement"]
+    assert first["antal"] == 1
+    assert first["status"] == "delvist" and len(first["fejl"]) == 2
+    rejected = [record for record in adapter.results().values() if record.get("rejected") == "missing_scope"]
+    assert len(rejected) == 2
+    assert all(not record.get("delivered") and not record["scope"] for record in rejected)
+    assert any("old-ci-note" in r["text"] for r in rejected)
+    assert any("old-ci-answer" in r["text"] for r in rejected)
+    assert w._abonnementer() == {}
+    assert _exec_ci_venter({}) == {"status": "ok", "antal": 0, "venter": []}
+    items = inbox_binding.scoped_items(inbox_binding.current_inbox_scope())["items"]
+    assert "scoped-ci-answer" in str(items) and "old-ci-" not in str(items)
+    caplog.clear()
+    for _ in range(2):
+        assert w.tik()["abonnement"] == {"status": "ok", "antal": 0, "fejl": []}
+    assert not [r for r in caplog.records if r.name == adapter.__name__]
+
+
+@pytest.mark.parametrize("foreign", ["other-session", "other-owner"])
+def test_ci_svar_er_kun_tilgaengeligt_i_bestillerens_session(
+    foreign, isoleret_state, ci_session, sha_api, monkeypatch,
+):
+    from core.identity.workspace_context import reset_context, set_context
+    from core.runtime import db
+    from core.services import chat_sessions, inbox_binding
+    from core.tools import inbox_tools
+
+    monkeypatch.setattr(w, "scan_roede", lambda: [])
+    w.abonner("abcdef1", note="ci-private-note")
+    sha_api["runs"] = [_run()]
+    assert w.tik()["abonnement"]["antal"] == 1
+    result, = [r for r in inbox_binding.scoped_items(inbox_binding.current_inbox_scope())["items"]
+               if r["kildetype"] == "ci_svar"]
+    key = {"id": result["id"]}
+    detail = {**key, "view": "detail"}
+    assert "ci-private-note" in str(inbox_tools._exec_inbox(detail))
+
+    user = "owner" if foreign == "other-session" else "second-owner"
+    if user != "owner":
+        db.insert_user_row(user_id=user, email_hash=user, email_enc=b"", name=user, role="owner",
+                           workspace=user, created_at="2026-01-01", updated_at="2026-01-01",
+                           password_hash="", discord_id_enc=b"", totp_seed_enc=b"")
+    ctx = set_context(workspace_name=user, user_id=user, role="owner")
+    try:
+        sid = chat_sessions.create_chat_session(kind="code", workspace_kind="server",
+                                                workspace_root="/fixture/code")["id"]
+    finally:
+        reset_context(ctx)
+    assert sid != ci_session
+
+    def snapshot():
+        with db.connect() as conn:
+            return dict(conn.execute("SELECT * FROM inbox_items WHERE kilde_id=?", (key["id"],)).fetchone())
+
+    def denied():
+        before = snapshot()
+        ctx = set_context(workspace_name=user, user_id=user, role="owner", session_id=sid)
+        try:
+            scope = inbox_binding.capture_authenticated_scope()
+            assert scope.owner_id == user and scope.session_id == sid and scope.domain == "code"
+            answer = inbox_tools._exec_inbox(detail)
+            assert answer["error_code"] == "not_found"
+            assert "ci-private-note" not in str(answer)
+            assert "ci-private-note" not in str(inbox_tools._exec_inbox({"view": "items"}))
+            assert inbox_tools._exec_inbox_ack(key)["status"] == "denied"
+            assert inbox_tools._exec_inbox_done(key)["status"] == "error"
+        finally:
+            reset_context(ctx)
+        assert snapshot() == before
+
+    denied()
+    assert inbox_tools._exec_inbox_ack(key)["replayed"] is False
+    assert snapshot()["result_ack_at"] and snapshot()["status"] == "aaben"
+    denied()  # Efter kvittering må en anden stadig ikke afslutte eller genafspille den.
+    assert inbox_tools._exec_inbox_done(key)["status"] == "ok"
+    assert snapshot()["status"] == "done"

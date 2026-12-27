@@ -25,7 +25,7 @@ def remember(source_id, outcome):
 
 def resolve_authority(source_id, occurrence_id):
     result = results().get(source_id)
-    if not result or not result.get("scope") or occurrence_id not in {"result", "wake"}:
+    if not result or result.get("rejected") or not result.get("scope") or occurrence_id not in {"result", "wake"}:
         return None
     scope = inbox_binding.InboxScope(**result["scope"])
     return inbox_binding.SourceAuthority(
@@ -74,7 +74,23 @@ def deliver_pending():
     delivered = 0
     errors = []
     for source_id, result in results().items():
-        if result.get("delivered"):
+        if result.get("delivered") or result.get("rejected"):
+            continue
+        # A legacy answer cannot acquire an owner or session through retries.
+        # Keep the original result, without attributing it to the current user.
+        scope = result.get("scope")
+        if not isinstance(scope, dict) or not all(
+            isinstance(scope.get(key), str) and scope[key].strip() for key in ("owner_id", "session_id")
+        ):
+            with state_store.med_laas(_RESULTS):
+                saved = results()
+                record = saved.get(source_id)
+                if record != result or record.get("delivered") or record.get("rejected"):
+                    continue
+                record["rejected"] = "missing_scope"
+                state_store.save_json_strict(_RESULTS, saved)
+            logger.warning("CI-svar afvist: abonnementet mangler verificeret ejer eller session")
+            errors.append({"id": source_id, "error": "missing_scope"})
             continue
         error = ""
         try:

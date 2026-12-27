@@ -1,6 +1,11 @@
 {
   "_forklaring": "Varige formater under state_store. Et nyt format skal stå her med ejer, beskrivelse og dato. Registret fanger nye NØGLER, ikke ændrede felter.",
   "formater": {
+    "ci-inbox-results": {
+      "ejer": "core/services/ci_inbox_adapter.py",
+      "beskrivelse": "CI-abonnementets svar pr. kilde-id med tekst, ejer- og sessionsbinding, leveringsstatus og eventuel fejl. Ældre svar uden brugbar binding bevares med rejected=missing_scope uden levering eller nye forsøg. Ingen automatisk tildeling til en anden session.",
+      "registreret": "2026-12-27"
+    },
     "flade_late_tickets": {
       "ejer": "core/services/flade_late_tickets.py",
       "beskrivelse": "Ikke aktiveret pilot: SQLite-tickets med scoped bruger-, workspace-, sessions-, run-, connection- og surface-id, revision, nonce-hash, nøgleafledt indholdstag, udløb, sessiongeneration/autoritetsepoke, eventuelt followup-id og fast observationskategori. Ingen bearer, rå nonce eller fladetekst lagres. Tickets udløber efter højst 600 sekunder, terminale tickets højst 120 sekunder; oprydning er lazy, og en followup-markør uden tilhørende chatrække bevares til reconciliation. Sessionssletning, brugersletning og tombstone udløser scoped sletning via SQLite-triggere. Dette er ikke bevis for fuld personsletning, gammel worker-kompatibilitet, komplet retention eller fuld ACK-dækning. Kun beholdte tickets indgår i intern partiel kohortemåling; den samlede nævner er ukendt.",

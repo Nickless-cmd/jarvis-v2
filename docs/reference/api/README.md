@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23613 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23621 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -43,38 +43,39 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23613 functions/
 - [`core.services.06`](core.services.06.md) — `central_consequence` … `central_layer_contract`
 - [`core.services.07`](core.services.07.md) — `central_learning` … `central_self_observe`
 - [`core.services.08`](core.services.08.md) — `central_self_state` … `chat_session_listing`
-- [`core.services.09`](core.services.09.md) — `chat_session_owner_migration` … `cluster_daemon`
-- [`core.services.10`](core.services.10.md) — `cluster_daemon_families` … `contextual_resolution`
-- [`core.services.11`](core.services.11.md) — `contextual_resolution_chat` … `current_pull`
-- [`core.services.12`](core.services.12.md) — `curriculum_prompt` … `delta_trace`
-- [`core.services.13`](core.services.13.md) — `derived_data_erasure` … `dream_bias_engine`
-- [`core.services.14`](core.services.14.md) — `dream_carry_over` … `encryption`
-- [`core.services.15`](core.services.15.md) — `end_of_run_memory_consolidation` … `finitude_runtime`
-- [`core.services.16`](core.services.16.md) — `first_pass_recovery` … `flade_surface_release_binding`
-- [`core.services.17`](core.services.17.md) — `flade_surface_remap` … `goal_signal_tracking`
-- [`core.services.18`](core.services.18.md) — `good_enough_gate` … `hollow_promise_round`
-- [`core.services.19`](core.services.19.md) — `identity_canon` … `inbox_vist`
-- [`core.services.20`](core.services.20.md) — `inbox_wake_common` … `jarvisx_bridge`
-- [`core.services.21`](core.services.21.md) — `jobs_engine` … `mcp_app_legacy_redaction`
-- [`core.services.22`](core.services.22.md) — `mcp_apps` … `metabolism_state_signal_tracking`
-- [`core.services.23`](core.services.23.md) — `metacognition_signal_tracker` … `nexus_operations`
-- [`core.services.24`](core.services.24.md) — `nexus_ops_agent_pool` … `nudge_broend`
-- [`core.services.25`](core.services.25.md) — `oauth_expiry_watch` … `personality_drift`
-- [`core.services.26`](core.services.26.md) — `personality_vector` … `projected_history_attachments`
-- [`core.services.27`](core.services.27.md) — `projected_sse_output` … `prompt_sensory_state`
-- [`core.services.28`](core.services.28.md) — `prompt_support_signals` … `reasoning_prefilter`
-- [`core.services.29`](core.services.29.md) — `reasoning_store` … `research_prompt_context`
-- [`core.services.30`](core.services.30.md) — `research_quality` … `routine_pause_reconciliation`
-- [`core.services.31`](core.services.31.md) — `routine_pause_run_scope` … `runtime_self_knowledge`
-- [`core.services.32`](core.services.32.md) — `runtime_self_model` … `self_mutation_lineage`
-- [`core.services.33`](core.services.33.md) — `self_narrative_continuity_signal_tracking` … `session_spawn`
-- [`core.services.34`](core.services.34.md) — `session_titling` … `skill_contract_registry`
-- [`core.services.35`](core.services.35.md) — `skill_engine` … `task_worker`
-- [`core.services.36`](core.services.36.md) — `taste_profile` … `tool_intent_runtime`
-- [`core.services.37`](core.services.37.md) — `tool_lexical_match` … `user_temperature_runtime`
-- [`core.services.38`](core.services.38.md) — `user_theory_of_mind` … `visible_model_ollama`
-- [`core.services.39`](core.services.39.md) — `visible_model_prompt` … `visible_self_state_summary`
-- [`core.services.40`](core.services.40.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.09`](core.services.09.md) — `chat_session_owner_migration` … `close_derive`
+- [`core.services.10`](core.services.10.md) — `cluster_daemon` … `contextual_followups`
+- [`core.services.11`](core.services.11.md) — `contextual_resolution` … `curiosity_hypothesis_debt`
+- [`core.services.12`](core.services.12.md) — `current_pull` … `delivery_verdict`
+- [`core.services.13`](core.services.13.md) — `delta_trace` … `dream_articulation`
+- [`core.services.14`](core.services.14.md) — `dream_bias_engine` … `emotional_memory_engine`
+- [`core.services.15`](core.services.15.md) — `encryption` … `finalize_tool_policy`
+- [`core.services.16`](core.services.16.md) — `finitude_runtime` … `flade_surface_provenance`
+- [`core.services.17`](core.services.17.md) — `flade_surface_release_binding` … `goal_signal_synthesizer`
+- [`core.services.18`](core.services.18.md) — `goal_signal_tracking` … `hollow_promise_guard`
+- [`core.services.19`](core.services.19.md) — `hollow_promise_round` … `inbox_view_scope`
+- [`core.services.20`](core.services.20.md) — `inbox_vist` … `jarvis_ui_scene`
+- [`core.services.21`](core.services.21.md) — `jarvisx_bridge` … `matrix_karakterer`
+- [`core.services.22`](core.services.22.md) — `mcp_app_legacy_redaction` … `meta_reflection_daemon`
+- [`core.services.23`](core.services.23.md) — `metabolism_state_signal_tracking` … `nexus_operation_contract`
+- [`core.services.24`](core.services.24.md) — `nexus_operations` … `ntfy_gateway`
+- [`core.services.25`](core.services.25.md) — `nudge_broend` … `personal_project`
+- [`core.services.26`](core.services.26.md) — `personality_drift` … `projected_frame_provenance`
+- [`core.services.27`](core.services.27.md) — `projected_history_attachments` … `prompt_self_signals`
+- [`core.services.28`](core.services.28.md) — `prompt_sensory_state` … `reasoning_interceptor`
+- [`core.services.29`](core.services.29.md) — `reasoning_prefilter` … `research_orchestrator`
+- [`core.services.30`](core.services.30.md) — `research_prompt_context` … `routine_pause_authority_epoch`
+- [`core.services.31`](core.services.31.md) — `routine_pause_reconciliation` … `runtime_resource_signal`
+- [`core.services.32`](core.services.32.md) — `runtime_self_knowledge` … `self_monitor`
+- [`core.services.33`](core.services.33.md) — `self_mutation_lineage` … `session_projection_scope`
+- [`core.services.34`](core.services.34.md) — `session_spawn` … `skill_autosurface`
+- [`core.services.35`](core.services.35.md) — `skill_contract_registry` … `task_tool_mapping`
+- [`core.services.36`](core.services.36.md) — `task_worker` … `tool_intent_approval_runtime`
+- [`core.services.37`](core.services.37.md) — `tool_intent_runtime` … `user_temperature_engine`
+- [`core.services.38`](core.services.38.md) — `user_temperature_runtime` … `visible_model_observe`
+- [`core.services.39`](core.services.39.md) — `visible_model_ollama` … `visible_runs_watchdog`
+- [`core.services.40`](core.services.40.md) — `visible_self_state_summary` … `world_model_auto_extraction`
+- [`core.services.41`](core.services.41.md) — `world_model_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

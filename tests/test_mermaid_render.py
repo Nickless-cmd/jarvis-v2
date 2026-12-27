@@ -36,7 +36,7 @@ from core.services.mermaid_render import (
 #: deploy-tjek — ikke i en unittest der koerer alle mulige steder. Her maales i
 #: stedet det der KAN maales overalt: at `tilgaengelig()` fortaeller sandheden.
 KRAEVER_CHROMIUM = pytest.mark.skipif(
-    find_chrome() is None,
+    not tilgaengelig()[0],
     reason="Playwrights chromium findes ikke paa denne vaert "
            "(se CHROME_STIER) — rendering kan ikke proeves her",
 )
@@ -61,8 +61,11 @@ def test_tilgaengelig_fortaeller_sandheden_om_binaeren():
         # chromium.
         if find_mermaid() is None:
             assert klar is False and "mermaid" in grund.lower(), grund
+        elif klar:
+            assert grund == "klar"
         else:
-            assert klar is True, grund
+            # Fil-eksistens er ikke readiness: sandbox/cgroup kan mangle.
+            assert "sandbox" in grund.lower() or "cgroup" in grund.lower(), grund
 
 
 def test_mermaid_js_findes():
@@ -183,3 +186,263 @@ def test_ikke_gantt_er_uroert():
     assert rens_gantt_kolonner(kilde) == kilde
     sekvens = "sequenceDiagram\n  A->>B: Hej: der"
     assert rens_gantt_kolonner(sekvens) == sekvens
+
+
+# ── P1-grænse (27/12-2026) ───────────────────────────────────────────
+import html as _html
+import json as _json
+import struct as _struct
+import threading as _threading
+import time as _time
+import zlib as _zlib
+
+from core.services import mermaid_render as _mr
+
+
+def test_s01_s02_scriptgraense_forbliver_data():
+    for kilde in (
+        'flowchart TD\n A["</script><p>markoer</p>"]',
+        'flowchart TD\n A["</ScRiPt ><!-- <script>"]',
+    ):
+        side = _mr._side(kilde)
+        assert "</script><p>" not in side
+        assert "<p>markoer</p>" not in side
+        assert side.count("<script") == 2 and side.count("</script>") == 2
+
+
+def test_s03_unicode_round_trip_i_scriptdata():
+    kilde = 'flowchart TD\n A["Æble & < > \\"citat\\" / \u2028\u2029"]'
+    encoded = _mr._json_for_html_script(kilde)
+    assert _json.loads(encoded) == kilde
+    assert "<" not in encoded and ">" not in encoded and "&" not in encoded
+
+
+def test_s04_titel_afkodes_praecis_en_gang():
+    svg = '<svg viewBox="0 0 10 10"><text>&lt;rect /&gt; &amp; &quot;x&quot;</text></svg>'
+    dom = "<title>" + _html.escape(_json.dumps({"ok": True, "svg": svg})) + "</title>"
+    assert _mr._parse_result_dom(dom.encode()) == svg
+
+
+def test_s05_direktiv_og_frontmatter_afvises():
+    for kilde in (
+        "%%{init: {'securityLevel':'loose'}}%%\nflowchart TD\n A-->B",
+        "---\nconfig:\n  securityLevel: loose\n---\nflowchart TD\n A-->B",
+    ):
+        with pytest.raises(_mr.MermaidUgyldig):
+            _mr.valider_kilde(kilde)
+
+
+def test_s06_resultatskema_er_strengt():
+    bad = [
+        '{"ok":true,"ok":true,"svg":"<svg viewBox=\\"0 0 1 1\\"/>"}',
+        '{"ok":"true","svg":"<svg viewBox=\\"0 0 1 1\\"/>"}',
+        '{"ok":true,"svg":42}',
+        '{"ok":false,"fejl":42}',
+        '[]',
+    ]
+    for payload in bad:
+        dom = "<title>" + _html.escape(payload) + "</title>"
+        with pytest.raises(_mr.MermaidUgyldig):
+            _mr._parse_result_dom(dom.encode())
+
+
+def test_s07_svg_aktivt_markup_afvises_foreignobject_bevares():
+    ok = (
+        '<svg viewBox="0 0 200 60"><foreignObject width="180" height="40">'
+        '<div xmlns="http://www.w3.org/1999/xhtml">TEKST Æ</div>'
+        "</foreignObject></svg>"
+    )
+    assert _mr.valider_svg(ok) == ok
+    for svg in (
+        '<svg viewBox="0 0 1 1"><script>x</script></svg>',
+        '<svg viewBox="0 0 1 1"><rect onclick="x()"/></svg>',
+        '<svg viewBox="0 0 1 1"><a href="https://example.invalid"><text>x</text></a></svg>',
+        '<svg viewBox="0 0 1 1"><foreignObject><iframe src="x"/></foreignObject></svg>',
+    ):
+        with pytest.raises(_mr.MermaidUgyldig):
+            _mr.valider_svg(svg)
+
+
+def test_r02_r03_raa_og_normaliserede_bytes_foer_browser():
+    with pytest.raises(_mr.MermaidUgyldig):
+        _mr.valider_kilde("æ" * 10_001)  # 20.002 UTF-8 bytes
+    # Gantt-normalisering udvider ':' (1 byte) til fuldbredde (3 bytes).
+    kilde = "gantt\n" + "\n".join("title " + ":" * 100 for _ in range(90))
+    assert len(kilde.encode()) < _mr.MAX_KILDE_BYTES
+    with pytest.raises(_mr.MermaidUgyldig):
+        _mr.valider_kilde(kilde)
+
+
+def _test_png(width=2, height=2):
+    def chunk(kind, payload):
+        return (_struct.pack(">I", len(payload)) + kind + payload
+                + _struct.pack(">I", _zlib.crc32(kind + payload) & 0xFFFFFFFF))
+    ihdr = _struct.pack(">II", width, height) + b"\x08\x06\x00\x00\x00"
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
+
+
+def test_r07_png_valideres_strengt():
+    assert _mr.valider_png(_test_png())[1:] == (2, 2)
+    for png in (b"not png", _test_png(0, 2), _test_png(1401, 2),
+                _test_png()[:-1], _test_png() + b"trailing"):
+        with pytest.raises(_mr.MermaidUgyldig):
+            _mr.valider_png(png)
+
+
+def test_f2_browser_argv_har_sandbox_uden_no_sandbox(tmp_path, monkeypatch):
+    chrome = tmp_path / "chrome"
+    mermaid = tmp_path / "mermaid.min.js"
+    chrome.write_text("x")
+    mermaid.write_text("x")
+    argv = _mr._browser_argv(
+        chrome=chrome, mermaid=mermaid, job_dir=tmp_path,
+        unit="jarvis-mermaid-test.scope",
+        deadline=_time.monotonic() + 20,
+        stage_args=["--dump-dom", "file:///job/diagram.html"],
+    )
+    joined = "\0".join(argv)
+    assert "--no-sandbox" not in argv
+    assert "--unshare-all" in argv and "--clearenv" in argv
+    assert "TasksMax=128" in joined and "MemoryMax=768M" in joined
+    assert "CPUQuota=200%" in joined and "MemorySwapMax=0" in joined
+    assert "/opt/mermaid/chromium" in argv
+    assert "/opt/mermaid/mermaid.min.js" in argv
+    assert "--user-data-dir=/tmp/profile" in argv
+
+
+def test_f3_admission_er_global_og_pr_principal(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    first = _mr._acquire_permit("user:a")
+    try:
+        with pytest.raises(_mr.MermaidOptaget):
+            _mr._acquire_permit("user:a")
+        second = _mr._acquire_permit("user:b")
+        try:
+            with pytest.raises(_mr.MermaidOptaget):
+                _mr._acquire_permit("user:c")
+        finally:
+            second.release()
+    finally:
+        first.release()
+
+
+def _fake_stages(monkeypatch, *, delay=0.0, fail=False):
+    calls = {"svg": 0, "png": 0}
+    lock = _threading.Lock()
+
+    def fake_svg(normalized, *, deadline, cancel_event):
+        with lock:
+            calls["svg"] += 1
+        if delay:
+            _time.sleep(delay)
+        if fail:
+            raise _mr.MermaidUgyldig("mermaid afviste diagrammet")
+        return '<svg viewBox="0 0 10 10"></svg>'
+
+    def fake_png(svg, *, bredde, maks_hoejde, deadline, cancel_event):
+        with lock:
+            calls["png"] += 1
+        return _test_png(), 2, 2
+
+    monkeypatch.setattr(_mr, "_render_svg_locked", fake_svg)
+    monkeypatch.setattr(_mr, "_rasterise_locked", fake_png)
+    return calls
+
+
+def test_c03_c04_singleflight_deler_succes_og_fejl(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    _mr._clear_cache_for_tests()
+    calls = _fake_stages(monkeypatch, delay=0.05)
+    results, errors = [], []
+
+    def call():
+        try:
+            results.append(_mr.render_png(
+                "flowchart TD\n A-->B", principal="user:a", caller="api"))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [_threading.Thread(target=call) for _ in range(6)]
+    for t in threads: t.start()
+    for t in threads: t.join(5)
+    assert errors == [] and len(results) == 6 and calls["svg"] == 1
+
+    _mr._clear_cache_for_tests()
+    calls = _fake_stages(monkeypatch, delay=0.05, fail=True)
+    results, errors = [], []
+    threads = [_threading.Thread(target=call) for _ in range(6)]
+    for t in threads: t.start()
+    for t in threads: t.join(5)
+    assert results == [] and len(errors) == 6 and calls["svg"] == 1
+
+
+def test_c07_cache_er_principal_scopet_og_bundet(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    _mr._clear_cache_for_tests()
+    calls = _fake_stages(monkeypatch)
+    _mr.render_png("flowchart TD\n A-->B", principal="user:a", caller="api")
+    _mr.render_png("flowchart TD\n A-->B", principal="user:a", caller="api")
+    _mr.render_png("flowchart TD\n A-->B", principal="user:b", caller="api")
+    assert calls["svg"] == 2
+    assert _mr._cache_bytes <= _mr.CACHE_MAX_BYTES
+    assert len(_mr._cache) <= _mr.CACHE_MAX_ENTRIES
+
+
+def test_r05_output_caps_under_produktion(tmp_path):
+    import sys as _sys
+    with pytest.raises(_mr.MermaidUgyldig):
+        _mr._run_bounded(
+            [_sys.executable, "-c", "print('x' * 100000)"],
+            unit="jarvis-mermaid-test.scope",
+            deadline=_time.monotonic() + 5,
+            cancel_event=None, job_dir=tmp_path, stdout_cap=1024,
+        )
+
+
+def test_t01_t02_timeout_og_cancel_reaper_barn(tmp_path):
+    import sys as _sys
+    with pytest.raises(_mr.MermaidTimeout):
+        _mr._run_bounded(
+            [_sys.executable, "-c", "import time; time.sleep(5)"],
+            unit="jarvis-mermaid-test.scope",
+            deadline=_time.monotonic() + 0.1,
+            cancel_event=None, job_dir=tmp_path,
+        )
+    cancel = _threading.Event()
+    cancel.set()
+    with pytest.raises(_mr.MermaidAnnulleret):
+        _mr._run_bounded(
+            [_sys.executable, "-c", "import time; time.sleep(5)"],
+            unit="jarvis-mermaid-test.scope",
+            deadline=_time.monotonic() + 5,
+            cancel_event=cancel, job_dir=tmp_path,
+        )
+
+
+def test_c07_cache_byte_og_entry_caps(monkeypatch):
+    _mr._clear_cache_for_tests()
+    monkeypatch.setattr(_mr, "CACHE_MAX_BYTES", 300)
+    monkeypatch.setattr(_mr, "CACHE_MAX_ENTRIES", 2)
+    for i in range(5):
+        _mr._cache_put(f"k{i}", _mr._CacheEntry(
+            expires=_time.monotonic() + 60, size=200,
+            result=(b"x" * 200, 1, 1)))
+    assert len(_mr._cache) <= 2
+    assert _mr._cache_bytes <= 300
+
+
+def test_m07_events_er_metadata_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    _mr._clear_cache_for_tests()
+    _fake_stages(monkeypatch)
+    events = []
+    monkeypatch.setattr(_mr, "_emit", lambda kind, payload: events.append((kind, payload)))
+    kilde = "flowchart TD\n A[HemmeligLabel]-->B"
+    _mr.render_png(kilde, principal="user:hemmelig", caller="api")
+    text = repr(events)
+    assert "HemmeligLabel" not in text
+    assert "user:hemmelig" not in text
+    assert [k for k, _ in events] == [
+        "mermaid.requested", "mermaid.admitted",
+        "mermaid.succeeded", "mermaid.cleaned",
+    ]

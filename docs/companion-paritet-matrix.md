@@ -61,3 +61,25 @@ som målt/ikke-målt; fejl stopper næste trin, ikke hele planen.
    Stop-kriterium: enhver adgang uden owner-token = stop + rapport.
 8. **Regression** — push med handlinger, Sansernes Arkiv-gate og
    lokation uændret efter APK-opdatering.
+
+## Mermaid P1-grænse (27/12-2026, Bjørns ja)
+
+Server-Mermaid holdes bag én facade for API + tool:
+
+- HTML-scriptdata escapes (`<`, `>`, `&`), CSP med hash for data-script,
+  titel afkodes præcis én gang, resultat/SVG/PNG valideres strengt.
+- Begge Chromium-stadier kræver bwrap uden netværk, clearenv, frisk
+  profil/tmpfs, read-only assets, Chromium-sandbox og systemd-scope
+  (TasksMax=128, MemoryMax=768M, CPUQuota=200%, swap=0).
+  Kan grænsen ikke etableres: `503 renderer_unavailable`, ingen
+  `--no-sandbox`-fallback.
+- Host-global admission: 2 jobs, 1 pr. principal, kø=0, `429` +
+  `Retry-After`. Principal-scopet cache/singleflight deler også fejl.
+- Én 20 s deadline + 2 s cleanup; body/kilde/SVG/stdout/stderr/PNG er
+  bundne før/under produktion.
+- Mobilcache er backend/konto/epoch-scopet, byte-bundet, aborterer ved
+  reset og negative-cacher kun deterministisk 422 kort.
+
+**Ikke live-bevis endnu:** ægte pinned Chromium+Mermaid i bwrap/cgroup,
+egress/canary, foreignObject-labels og cleanup skal måles i isoleret
+staging før merge/deploy/aktivering. Unit/CI-grønt er ikke den måling.

@@ -1,180 +1,197 @@
-"""`POST /api/mermaid/render` — mobilens mermaid-gren.
-
-Ruten testes direkte (minimal app) med renderingen erstattet: chromium
-findes kun på værten der serverer mermaid, og det der skal holdes fast
-her er kontrakten — auth, fejlform og cache — ikke rasteriseringen.
-"""
+"""``POST /api/mermaid/render`` — HTTP-grænsen mod den fælles facade."""
 from __future__ import annotations
 
 import base64
 import struct
 import threading
 import time
+import zlib
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from apps.api.jarvis_api.routes import mermaid_diagram
+from core.services import mermaid_render as mr
 
 
-def _png(bredde: int = 1400, hoejde: int = 700) -> bytes:
+def _png(bredde: int = 2, hoejde: int = 2) -> bytes:
+    def chunk(kind, payload):
+        return (struct.pack(">I", len(payload)) + kind + payload
+                + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+
     ihdr = struct.pack(">II", bredde, hoejde) + b"\x08\x06\x00\x00\x00"
-    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(ihdr)) + b"IHDR" + ihdr
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    mermaid_diagram._cache.clear()
-    mermaid_diagram._undervejs.clear()
+def client(monkeypatch, tmp_path):
+    monkeypatch.setenv("JARVIS_MERMAID_LOCK_DIR", str(tmp_path / "locks"))
+    mr._clear_cache_for_tests()
     kald: list[str] = []
 
-    def falsk_render(kilde: str):
-        kald.append(kilde)
-        return _png(), 1400, 700
+    def fake_svg(normalized, *, deadline, cancel_event):
+        kald.append(normalized)
+        return '<svg viewBox="0 0 10 10"></svg>'
 
-    # _render_png er det cachede led; her erstattes kun chromium-delen
-    # under den, så cachen stadig er den ægte.
-    import core.services.mermaid_render as mr
+    monkeypatch.setattr(mr, "_render_svg_locked", fake_svg)
+    monkeypatch.setattr(
+        mr, "_rasterise_locked",
+        lambda svg, *, bredde, maks_hoejde, deadline, cancel_event: (_png(), 2, 2),
+    )
 
-    monkeypatch.setattr(mr, "render", lambda kilde: "<svg/>")
-    monkeypatch.setattr(
-        mr, "rasteriser", lambda svg, bredde, maks_hoejde: (kald.append(svg), _png())[1]
-    )
-    monkeypatch.setattr(
-        "core.runtime.jarvisx_auth.verify_token",
-        lambda auth: {"role": "member"} if auth == "Bearer god" else (_ for _ in ()).throw(ValueError("nej")),
-    )
+    def verify(auth):
+        if auth == "Bearer god":
+            return {"sub": "user-a", "role": "member", "canonical_generation": 7}
+        if auth == "Bearer service":
+            return {"sub": "svc", "role": "member", "service_principal": "svc"}
+        raise ValueError("hemmelig intern detalje")
+
+    monkeypatch.setattr("core.runtime.jarvisx_auth.verify_token", verify)
     app = FastAPI()
     app.include_router(mermaid_diagram.router)
     return TestClient(app), kald
 
 
-def test_uden_token_afvises(client):
-    c, _ = client
-    r = c.post("/api/mermaid/render", json={"kilde": "flowchart TD\n A-->B"})
-    assert r.status_code == 401
+def test_uden_og_med_ugyldigt_token_afvises_generisk(client):
+    c, kald = client
+    for headers in ({}, {"Authorization": "Bearer daarlig"}):
+        r = c.post("/api/mermaid/render", json={"kilde": "flowchart TD\n A-->B"},
+                   headers=headers)
+        assert r.status_code == 401
+        assert "hemmelig" not in r.text
+    assert kald == []
 
 
-def test_ugyldigt_token_afvises(client):
+def test_service_principal_afvises(client):
+    c, kald = client
+    r = c.post("/api/mermaid/render", json={"kilde": "flowchart TD\n A-->B"},
+               headers={"Authorization": "Bearer service"})
+    assert r.status_code == 403
+    assert kald == []
+
+
+def test_tom_og_ekstra_felter_er_422(client):
     c, _ = client
-    r = c.post(
+    h = {"Authorization": "Bearer god"}
+    assert c.post("/api/mermaid/render", json={"kilde": "  "}, headers=h).status_code == 422
+    assert c.post(
         "/api/mermaid/render",
-        json={"kilde": "flowchart TD\n A-->B"},
-        headers={"Authorization": "Bearer daarlig"},
-    )
-    assert r.status_code == 401
+        json={"kilde": "flowchart TD\n A-->B", "session": "x"},
+        headers=h,
+    ).status_code == 422
 
 
-def test_tom_kilde_er_422(client):
-    c, _ = client
-    r = c.post(
-        "/api/mermaid/render",
-        json={"kilde": "  "},
-        headers={"Authorization": "Bearer god"},
-    )
-    assert r.status_code == 422
+def test_body_loft_og_duplicate_json(client):
+    c, kald = client
+    h = {"Authorization": "Bearer god", "Content-Type": "application/json"}
+    big = b'{"kilde":"' + b"x" * (mr.MAX_BODY_BYTES + 1) + b'"}'
+    assert c.post("/api/mermaid/render", content=big, headers=h).status_code == 413
+    dup = b'{"kilde":"flowchart TD A-->B","kilde":"flowchart TD C-->D"}'
+    assert c.post("/api/mermaid/render", content=dup, headers=h).status_code == 422
+    assert kald == []
 
 
-def test_render_giver_png_og_maal_og_caches(client):
+def test_render_giver_png_no_store_og_caches(client):
     c, kald = client
     h = {"Authorization": "Bearer god"}
     body = {"kilde": "flowchart TD\n A-->B"}
     r = c.post("/api/mermaid/render", json=body, headers=h)
     assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-store"
     data = r.json()
     assert base64.b64decode(data["png_base64"])[:8] == b"\x89PNG\r\n\x1a\n"
-    assert (data["bredde"], data["hoejde"]) == (1400, 700)
-    # Samme kilde igen: cache, ikke endnu en chromium.
-    r2 = c.post("/api/mermaid/render", json=body, headers=h)
-    assert r2.status_code == 200
+    assert (data["bredde"], data["hoejde"]) == (2, 2)
+    assert c.post("/api/mermaid/render", json=body, headers=h).status_code == 200
     assert len(kald) == 1
 
 
-def _samtidige_kald(kilder: list[str]) -> list:
-    """Kald _render_png fra én tråd pr. kilde, alle sluppet samtidig."""
-    start = threading.Barrier(len(kilder))
-    resultater: list = [None] * len(kilder)
-    fejl: list = []
+def test_busy_er_429_med_retry_after(client, monkeypatch):
+    c, _ = client
 
-    def kald(i: int, kilde: str) -> None:
+    def busy(*args, **kwargs):
+        raise mr.MermaidOptaget("renderer er optaget", retry_after=2)
+
+    monkeypatch.setattr(mr, "render_png", busy)
+    r = c.post("/api/mermaid/render", json={"kilde": "flowchart TD\n A-->B"},
+               headers={"Authorization": "Bearer god"})
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == "2"
+    assert r.json()["code"] == "renderer_busy"
+
+
+def _samtidige_kald(kilder, principal="route:test"):
+    start = threading.Barrier(len(kilder))
+    resultater = [None] * len(kilder)
+    fejl = []
+
+    def kald(i, kilde):
         try:
             start.wait(timeout=10)
-            resultater[i] = mermaid_diagram._render_png(kilde)
-        except BaseException as exc:  # noqa: BLE001 - rapporteres i assert
+            resultater[i] = mermaid_diagram._render_png(kilde, principal=principal)
+        except BaseException as exc:
             fejl.append(exc)
 
-    traade = [
-        threading.Thread(target=kald, args=(i, kilde))
-        for i, kilde in enumerate(kilder)
-    ]
-    for t in traade:
+    threads = [threading.Thread(target=kald, args=(i, k)) for i, k in enumerate(kilder)]
+    for t in threads:
         t.start()
-    for t in traade:
+    for t in threads:
         t.join(timeout=30)
-    assert not any(t.is_alive() for t in traade), "render-traade hang"
+    assert not any(t.is_alive() for t in threads)
+    return resultater, fejl
+
+
+def test_samme_kilde_samtidig_deler_et_render(client, monkeypatch):
+    _c, kald = client
+
+    def slow(normalized, *, deadline, cancel_event):
+        kald.append(normalized)
+        time.sleep(0.05)
+        return '<svg viewBox="0 0 10 10"></svg>'
+
+    monkeypatch.setattr(mr, "_render_svg_locked", slow)
+    resultater, fejl = _samtidige_kald(["flowchart TD\n A-->B"] * 6)
     assert fejl == []
-    return resultater
-
-
-def test_cache_miss_begraenser_samtidige_renders(monkeypatch):
-    """Mange forskellige diagrammer på én gang må ikke starte en chromium
-    hver: højst _MAKS_SAMTIDIGE_RENDER ad gangen, resten venter i kø."""
-    mermaid_diagram._cache.clear()
-    mermaid_diagram._undervejs.clear()
-    laas = threading.Lock()
-    aktive = 0
-    maks_aktive = 0
-    kald = 0
-
-    def langsom_render(kilde: str) -> str:
-        nonlocal aktive, maks_aktive, kald
-        with laas:
-            aktive += 1
-            kald += 1
-            maks_aktive = max(maks_aktive, aktive)
-        time.sleep(0.05)
-        with laas:
-            aktive -= 1
-        return "<svg/>"
-
-    import core.services.mermaid_render as mr
-
-    monkeypatch.setattr(mr, "render", langsom_render)
-    monkeypatch.setattr(mr, "rasteriser", lambda svg, bredde, maks_hoejde: _png())
-
-    kilder = [f"flowchart TD\n A{i}-->B{i}" for i in range(8)]
-    resultater = _samtidige_kald(kilder)
-
-    assert all(r[0][:8] == b"\x89PNG\r\n\x1a\n" for r in resultater)
-    assert kald == len(kilder)  # alle rendret — ingen afvist, ingen dublet
-    assert maks_aktive <= mermaid_diagram._MAKS_SAMTIDIGE_RENDER
-    # Loftet er en begrænsning, ikke en serialisering: der rendres parallelt.
-    assert maks_aktive == mermaid_diagram._MAKS_SAMTIDIGE_RENDER
-
-
-def test_samme_kilde_samtidig_deler_et_render(monkeypatch):
-    """Cache-miss-stampede: samtidige kald med samme kilde starter ikke
-    hver sin chromium for det samme diagram."""
-    mermaid_diagram._cache.clear()
-    mermaid_diagram._undervejs.clear()
-    kald = 0
-    laas = threading.Lock()
-
-    def langsom_render(kilde: str) -> str:
-        nonlocal kald
-        with laas:
-            kald += 1
-        time.sleep(0.05)
-        return "<svg/>"
-
-    import core.services.mermaid_render as mr
-
-    monkeypatch.setattr(mr, "render", langsom_render)
-    monkeypatch.setattr(mr, "rasteriser", lambda svg, bredde, maks_hoejde: _png())
-
-    resultater = _samtidige_kald(["flowchart TD\n A-->B"] * 6)
-
-    assert kald == 1
+    assert len(kald) == 1
     assert len({r[0] for r in resultater}) == 1
-    assert mermaid_diagram._undervejs == {}
+
+
+def test_forskellige_kilder_samme_principal_er_fail_fast(client, monkeypatch):
+    _c, _kald = client
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow(normalized, *, deadline, cancel_event):
+        started.set()
+        release.wait(timeout=5)
+        return '<svg viewBox="0 0 10 10"></svg>'
+
+    monkeypatch.setattr(mr, "_render_svg_locked", slow)
+    result = []
+    thread = threading.Thread(
+        target=lambda: result.append(
+            mermaid_diagram._render_png("flowchart TD\n A-->B")))
+    thread.start()
+    assert started.wait(timeout=5)
+    try:
+        with pytest.raises(mr.MermaidOptaget):
+            mermaid_diagram._render_png("flowchart TD\n C-->D")
+    finally:
+        release.set()
+        thread.join(timeout=5)
+    assert len(result) == 1
+
+
+def test_auth_backend_utilgaengelig_er_503(client, monkeypatch):
+    from core.runtime.jarvisx_auth import AuthBackendUnavailable
+
+    def unavailable(auth):
+        raise AuthBackendUnavailable("intern detalje")
+
+    monkeypatch.setattr("core.runtime.jarvisx_auth.verify_token", unavailable)
+    c, kald = client
+    r = c.post("/api/mermaid/render", json={"kilde": "flowchart TD\n A-->B"},
+               headers={"Authorization": "Bearer god"})
+    assert r.status_code == 503
+    assert "intern detalje" not in r.text
+    assert kald == []

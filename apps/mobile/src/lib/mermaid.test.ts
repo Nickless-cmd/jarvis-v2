@@ -1,9 +1,14 @@
 import { _nulstilMermaidCache, hentMermaid } from './mermaid'
 
-const config = { apiBaseUrl: 'https://api.example.dk/', authToken: 'tok' }
+const config = {
+  apiBaseUrl: 'https://api.example.dk/',
+  authToken: 'tok',
+  localUserId: 'user-a',
+}
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII='
 
-function svar(ok: boolean, body: unknown): Response {
-  return { ok, json: async () => body } as Response
+function svar(ok: boolean, body: unknown, status = ok ? 200 : 422): Response {
+  return { ok, status, json: async () => body } as Response
 }
 
 describe('hentMermaid', () => {
@@ -11,34 +16,83 @@ describe('hentMermaid', () => {
 
   it('henter PNG fra serveren og giver data-URI + mål', async () => {
     const fetchFn = jest.fn(async () =>
-      svar(true, { png_base64: 'aGVsbG8=', bredde: 1400, hoejde: 700 }),
+      svar(true, { png_base64: PNG, bredde: 1400, hoejde: 700 }),
     )
     const b = await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
     expect(b).toEqual({
-      uri: 'data:image/png;base64,aGVsbG8=',
+      uri: `data:image/png;base64,${PNG}`,
       bredde: 1400,
       hoejde: 700,
     })
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://api.example.dk/api/mermaid/render')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok')
+    expect(init.signal).toBeDefined()
   })
 
-  it('cacher pr. kilde — samme diagram rendres én gang', async () => {
+  it('cacher pr. kilde inden for samme konto/backend', async () => {
     const fetchFn = jest.fn(async () =>
-      svar(true, { png_base64: 'aGVsbG8=', bredde: 10, hoejde: 10 }),
+      svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }),
     )
     await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
     await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
     expect(fetchFn).toHaveBeenCalledTimes(1)
   })
 
-  it('fejl giver null (kodeblok-fallback), aldrig et kast', async () => {
-    const afvist = jest.fn(async () => svar(false, { detail: 'nej' }))
-    expect(await hentMermaid(config, 'gantt\n title X', afvist as never)).toBeNull()
-    const netvaerk = jest.fn(async () => {
-      throw new Error('offline')
-    })
-    expect(await hentMermaid(config, 'flowchart TD\n C-->D', netvaerk as never)).toBeNull()
+  it('cache krydser ikke konto eller backend', async () => {
+    const fetchFn = jest.fn(async () =>
+      svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }),
+    )
+    await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
+    await hentMermaid(
+      { ...config, localUserId: 'user-b' },
+      'flowchart TD\n A-->B',
+      fetchFn as never,
+    )
+    await hentMermaid(
+      { ...config, apiBaseUrl: 'https://other.example.dk/' },
+      'flowchart TD\n A-->B',
+      fetchFn as never,
+    )
+    expect(fetchFn).toHaveBeenCalledTimes(3)
+  })
+
+  it('transient fejl caches ikke permanent', async () => {
+    const fetchFn = jest.fn()
+      .mockResolvedValueOnce(svar(false, { detail: 'busy' }, 429))
+      .mockResolvedValueOnce(svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }))
+    expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).toBeNull()
+    expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).not.toBeNull()
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('deterministisk 422 negative-caches kort', async () => {
+    const fetchFn = jest.fn(async () => svar(false, { detail: 'invalid' }, 422))
+    expect(await hentMermaid(config, 'gantt\n title X', fetchFn as never)).toBeNull()
+    expect(await hentMermaid(config, 'gantt\n title X', fetchFn as never)).toBeNull()
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('afviser ikke-PNG og ugyldige mål', async () => {
+    const fetchFn = jest.fn(async () =>
+      svar(true, { png_base64: 'aGVsbG8=', bredde: 10, hoejde: 10 }),
+    )
+    expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).toBeNull()
+  })
+
+  it('gammel completion efter reset genbefolker ikke cache', async () => {
+    let resolveFetch: ((value: Response) => void) | undefined
+    const fetchFn = jest.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve
+    }))
+    const pending = hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
+    _nulstilMermaidCache()
+    resolveFetch?.(svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }))
+    await pending
+    const second = jest.fn(async () =>
+      svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }),
+    )
+    await hentMermaid(config, 'flowchart TD\n A-->B', second as never)
+    expect(second).toHaveBeenCalledTimes(1)
   })
 })

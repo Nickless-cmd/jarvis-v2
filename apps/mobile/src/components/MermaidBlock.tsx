@@ -23,13 +23,13 @@ export function MermaidBlock({ code }: { code: string }) {
   const { config } = useAuthOptional()
   const styles = useStyles(makestyles)
   const [billede, setBillede] = useState<MermaidBillede | null>(
-    () => cachetMermaid(code) ?? null,
+    () => cachetMermaid(config, code) ?? null,
   )
-  const [fejlet, setFejlet] = useState(() => cachetMermaid(code) === null)
+  const [fejlet, setFejlet] = useState(() => cachetMermaid(config, code) === null)
 
   useEffect(() => {
     if (streaming) return
-    const cachet = cachetMermaid(code)
+    const cachet = cachetMermaid(config, code)
     if (cachet !== undefined) {
       setBillede(cachet)
       setFejlet(cachet === null)

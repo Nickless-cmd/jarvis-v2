@@ -7,16 +7,19 @@
  * i hovedprocessen, og bruger man forskellige takter, pulser de to udgaver af
  * det samme mærke i utakt på samme skærm.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Tray } from 'electron'
+import { TrayActivity } from '../../electron/trayActivity'
+
+vi.mock('electron', () => ({
+  nativeImage: { createFromPath: (path: string) => ({ path, resize() { return this } }) },
+}))
 
 const css = readFileSync(join(__dirname, '..', 'components', 'shell', 'JarvisPulse.css'), 'utf8')
-const main = readFileSync(join(__dirname, '..', '..', 'electron', 'main.ts'), 'utf8')
 
 const sekunder = (s: string) => Number(/jarvis-puls\s+([\d.]+)s/.exec(s)?.[1])
-const bakkeMs = () => Number(/traySpinFrame \+ 1\) % TRAY_ROT_FRAMES; applyTrayImage\(\) }, (\d+)\)/.exec(main)?.[1])
-const billeder = () => Number(/TRAY_ROT_FRAMES = (\d+)/.exec(main)?.[1])
 
 describe('Puls-takten', () => {
   it('skærmen pulser hurtigere end de oprindelige fire sekunder', () => {
@@ -25,8 +28,25 @@ describe('Puls-takten', () => {
   })
 
   it('bakken og skærmen har SAMME omløbstid', () => {
-    const bakke = bakkeMs() * billeder() / 1000
-    expect(bakke).toBeCloseTo(sekunder(css), 1)
+    // Mål det faktiske billedskift i TrayActivity, også når timeren flyttes.
+    vi.useFakeTimers()
+    const setImage = vi.fn()
+    const tray = { setImage, setToolTip: vi.fn() } as unknown as Tray
+    const activity = new TrayActivity(() => tray)
+    try {
+      activity.setActivity({ runs: 1, autonomous: 0, agents: 0, uncertain: false })
+      const first = setImage.mock.calls[0]?.[0].path
+      expect(first).toMatch(/tray-rot-00\.png$/)
+      vi.advanceTimersByTime(sekunder(css) * 1000 - 1)
+      expect(setImage.mock.calls.length).toBeGreaterThan(1)
+      expect(setImage.mock.calls.slice(1).some(([image]) => image.path === first)).toBe(false)
+      setImage.mockClear()
+      vi.advanceTimersByTime(1)
+      expect(setImage.mock.calls[0]?.[0].path).toBe(first)
+    } finally {
+      activity.reset()
+      vi.useRealTimers()
+    }
   })
 
   it('de tre bjælker er stadig forskudt — ellers er det et blink, ikke en bølge', () => {

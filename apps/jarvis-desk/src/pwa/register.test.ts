@@ -6,8 +6,8 @@
  * den skjulte derfor knappen, og klienten kørte videre på det gamle build i det uendelige
  * (railen blev ved med at vise den gamle CSS selvom serveren sendte den nye).
  *
- * `registration.waiting` er den rigtige betingelse: den er KUN sat ved en ægte opdatering —
- * ved første installation går workeren direkte til `activated` uden at vente.
+ * En første installation kan kort stå i waiting. En reel opdatering har
+ * samtidig en anden aktiv worker i registreringen, også uden controller.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -26,6 +26,7 @@ describe('registerPwa', () => {
     ;(globalThis as Record<string, unknown>).__WEB_BUILD__ = true
     const ventende = { state: 'installed' }
     const reg = {
+      active: { state: 'activated' },
       waiting: ventende,
       installing: null,
       addEventListener: () => {},
@@ -36,6 +37,39 @@ describe('registerPwa', () => {
     const stop = registerPwa(set)
     await new Promise((r) => setTimeout(r, 0))
     expect(set).toHaveBeenCalledWith(ventende)
+    stop()
+  })
+
+  it('springer første workers korte ventetid over og melder først dens afløser', async () => {
+    ;(globalThis as Record<string, unknown>).__WEB_BUILD__ = true
+    const first = new EventTarget()
+    const next = new EventTarget()
+    const reg = Object.assign(new EventTarget(), {
+      active: null as EventTarget | null,
+      waiting: null as EventTarget | null,
+      installing: null as EventTarget | null,
+    })
+    _stub({ register: () => Promise.resolve(reg), controller: null })
+    const notify = vi.fn()
+    const stop = registerPwa(notify)
+    await Promise.resolve()
+    reg.installing = first
+    reg.dispatchEvent(new Event('updatefound'))
+    reg.installing = null
+    reg.waiting = first
+    first.dispatchEvent(new Event('statechange'))
+    reg.active = first
+    reg.waiting = null
+    first.dispatchEvent(new Event('statechange'))
+    expect(notify).not.toHaveBeenCalled()
+
+    reg.installing = next
+    reg.dispatchEvent(new Event('updatefound'))
+    reg.installing = null
+    reg.waiting = next
+    next.dispatchEvent(new Event('statechange'))
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith(next)
     stop()
   })
 

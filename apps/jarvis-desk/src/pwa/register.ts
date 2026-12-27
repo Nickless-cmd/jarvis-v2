@@ -3,15 +3,13 @@ export function registerPwa(onWaiting: (worker: ServiceWorker) => void): () => v
   if (!__WEB_BUILD__ || !('serviceWorker' in navigator)) return () => {}
   let live = true
   let registration: ServiceWorkerRegistration | undefined
-  // `registration.waiting` er KUN sat ved en ÆGTE opdatering: ved første
-  // installation går workeren direkte til `activated` uden at vente. Det
-  // tidligere krav om `navigator.serviceWorker.controller` betød derfor at
-  // knappen ALDRIG blev vist på en frisk load — `controller` er null indtil en
-  // worker har taget over — og klienten kørte videre på det gamle build i det
-  // uendelige. Målt 9/10-2026: railen blev ved med at vise den gamle CSS selvom
-  // serveren sendte den nye (side-885a39ab9e / side-1038357920).
+  // Ved første installation kan den nye worker kort stå i waiting før
+  // automatisk aktivering. Kun en afløser for en anden aktiv worker skal
+  // tilbydes. Sidens controller kan stadig være null ved en reel opdatering.
   const waiting = () => {
-    if (live && registration?.waiting) onWaiting(registration.waiting)
+    if (!live || !registration) return
+    const { active, waiting: next } = registration
+    if (active && next && active !== next) onWaiting(next)
   }
   const onVisibility = () => { if (document.visibilityState === 'visible') void registration?.update().catch(() => {}) }
   void navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {

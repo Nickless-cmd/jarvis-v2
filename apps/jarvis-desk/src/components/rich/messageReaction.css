@@ -37,6 +37,9 @@
     animation: user-reaction-in 240ms ease-out;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .msg-user-content .msg-reaction-cloud { animation: none; }
+}
 @keyframes user-reaction-in {
   from { opacity: 0; transform: translateY(-3px) scale(.65); }
   68% { opacity: 1; transform: scale(1.06); }

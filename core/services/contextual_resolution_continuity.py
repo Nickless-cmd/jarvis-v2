@@ -89,6 +89,7 @@ class PurgeResult:
     ok: bool = True
     error: str = ""
     tombstones: int = 0
+    superseded: bool = False
 
 
 def _now_iso() -> str:
@@ -944,27 +945,33 @@ def _escalate_registration_failure(session_id: str, error: str) -> None:
         )
 
 
-def _record_pending(session_id: str, error: str) -> None:
+_PENDING_VERSION = "session_id=? AND owner_user_id=? AND requested_at=? AND attempts=?"
+
+
+def _record_pending(session_id: str, error: str, *, retry: tuple | None = None) -> None:
     """Notér en fejlet sessionsrydning saa den kan genforsøges."""
     conn = _conn(ensure=False)
     if conn is None:
         _escalate_registration_failure(session_id, "ingen db-forbindelse")
         return
     try:
-        conn.execute(
-            "INSERT INTO contextual_resolution_pending_purges "
-            "(session_id, owner_user_id, requested_at, attempts, last_error) "
-            "VALUES (?, ?, ?, 1, ?) "
-            "ON CONFLICT(session_id) DO UPDATE SET "
-            " attempts=contextual_resolution_pending_purges.attempts + 1, "
-            " last_error=excluded.last_error",
-            (
-                session_id,
-                _session_owner(conn, session_id),
-                _now_iso(),
-                str(error or "")[:200],
-            ),
-        )
+        if retry is not None:
+            # Et andet sweep eller en ejer-sletning kan have indfriet kravet
+            # efter rollback. Undgå at genoprette det eller tælle en nyere fejl.
+            cur = conn.execute(
+                "UPDATE contextual_resolution_pending_purges SET attempts=attempts+1, "
+                f"last_error=? WHERE {_PENDING_VERSION}", (str(error or "")[:200], *retry))
+            if not cur.rowcount:
+                return
+        else:
+            conn.execute(
+                "INSERT INTO contextual_resolution_pending_purges "
+                "(session_id, owner_user_id, requested_at, attempts, last_error) "
+                "VALUES (?, ?, ?, 1, ?) ON CONFLICT(session_id) DO UPDATE SET "
+                " attempts=contextual_resolution_pending_purges.attempts + 1, "
+                " last_error=excluded.last_error",
+                (session_id, _session_owner(conn, session_id), _now_iso(), str(error or "")[:200]),
+            )
         row = conn.execute(
             "SELECT attempts FROM contextual_resolution_pending_purges "
             "WHERE session_id = ?",
@@ -978,45 +985,32 @@ def _record_pending(session_id: str, error: str) -> None:
         _escalate_registration_failure(session_id, str(exc))
 
 
-def _clear_pending(session_id: str) -> None:
-    conn = _conn(ensure=False)
-    if conn is None:
-        return
-    try:
-        conn.execute(
-            "DELETE FROM contextual_resolution_pending_purges WHERE session_id = ?",
-            (session_id,),
-        )
-    except Exception:
-        logger.warning("continuity: kunne ikke rydde pending-purge", exc_info=True)
-
-
 def _tabel_findes(conn: sqlite3.Connection, navn: str) -> bool:
-    """Findes tabellen? Rydning maa ikke oprette skema — kun rydde det der er."""
-    try:
-        return bool(
-            conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
-                (navn,),
-            ).fetchone()
-        )
-    except Exception:  # kan skemaet ikke laeses, er svaret nej (fail-closed)
-        return False
+    """En læsefejl skal nå kalderen, som skal skelne den fra en tom database."""
+    return bool(conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (navn,),
+    ).fetchone())
 
 
-def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
+def _purge(where: str, params: tuple[Any, ...], navn: str, *, retry: tuple | None = None) -> PurgeResult:
     conn = _conn(ensure=False)
     if conn is None:
         return PurgeResult(0, ok=False, error="ingen db-forbindelse")
-    if not _tabel_findes(conn, "contextual_resolution_turns"):
-        # Tom DB: intet at rydde, og rydning maa ikke oprette skemaet.
-        return PurgeResult(0, ok=True)
     try:
-        # Sletning og tombstone i ÉN transaktion: enten sker begge eller ingen.
-        # `_upsert` tager samme skrive-laas, saa den kan ikke naa ind imellem.
+        if not _tabel_findes(conn, "contextual_resolution_turns"):
+            if retry is not None:
+                return PurgeResult(0, ok=False, error="manglende kontinuitetstabel")
+            return PurgeResult(0, ok=True)
+        # Rækker, tombstone og kvittering står eller falder sammen.
         conn.execute("BEGIN IMMEDIATE")
         try:
             if navn == "purge_session" and params:
+                if retry is not None and not conn.execute(
+                    f"SELECT 1 FROM contextual_resolution_pending_purges WHERE {_PENDING_VERSION}",
+                    retry,
+                ).fetchone():
+                    conn.execute("ROLLBACK")
+                    return PurgeResult(superseded=True)
                 owner = _session_owner(conn, str(params[0]))
             else:
                 owner = ""
@@ -1031,7 +1025,7 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
             if navn == "purge_session" and params and _tabel_findes(
                 conn, "contextual_resolution_tombstones"
             ):
-                conn.execute(
+                written = conn.execute(
                     "INSERT INTO contextual_resolution_tombstones "
                     "(session_id, owner_user_id, deleted_at) VALUES (?, ?, ?) "
                     "ON CONFLICT(session_id) DO UPDATE SET "
@@ -1039,6 +1033,8 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
                     " deleted_at=excluded.deleted_at",
                     (str(params[0]), owner, _now_iso()),
                 )
+                if written.rowcount != 1:
+                    raise sqlite3.IntegrityError("manglende tombstone ved rydning")
             elif navn == "purge_owner" and params:
                 if _tabel_findes(conn, "contextual_resolution_tombstones"):
                     tcur = conn.execute(
@@ -1066,6 +1062,17 @@ def _purge(where: str, params: tuple[Any, ...], navn: str) -> PurgeResult:
                 # sletning efterlader data for evigt (maalt 25/12-2026).
                 # Forpligtelsen er kompakt (session + ejer + forsoeg), bliver
                 # til den lykkes, og eskaleres ved vedvarende fejl.
+            if navn == "purge_session" and params:
+                if conn.execute(
+                    "SELECT 1 FROM contextual_resolution_turns WHERE session_id=? LIMIT 1", params
+                ).fetchone():
+                    raise sqlite3.IntegrityError("kontekstrækker tilbage efter rydning")
+                if _tabel_findes(conn, "contextual_resolution_pending_purges"):
+                    conn.execute("DELETE FROM contextual_resolution_pending_purges WHERE session_id=?", params)
+                    if conn.execute(
+                        "SELECT 1 FROM contextual_resolution_pending_purges WHERE session_id=?", params
+                    ).fetchone():
+                        raise sqlite3.IntegrityError("genforsøgspost tilbage efter rydning")
             conn.execute("COMMIT")
             return PurgeResult(deleted, ok=True, tombstones=tombstone_deleted)
         except Exception:
@@ -1091,9 +1098,7 @@ def purge_session(session_id: str) -> PurgeResult:
     if not sid:
         return PurgeResult(0, ok=False, error="tom session_id")
     res = _purge("session_id = ?", (sid,), "purge_session")
-    if res.ok:
-        _clear_pending(sid)
-    else:
+    if not res.ok:
         _record_pending(sid, res.error)
     return res
 
@@ -1138,22 +1143,31 @@ def retry_pending_purges() -> dict[str, Any]:
     if conn is None:
         return {"ok": False, "error": "ingen db-forbindelse", "retried": 0, "succeeded": 0}
     try:
+        if not _tabel_findes(conn, "contextual_resolution_pending_purges"):
+            # En installation uden kontinuitet har ingen kø og skal ikke oprette en.
+            if not _tabel_findes(conn, "contextual_resolution_turns"):
+                return {"ok": True, "retried": 0, "succeeded": 0}
+            raise sqlite3.OperationalError("manglende genforsøgskø")
         rows = conn.execute(
-            "SELECT session_id FROM contextual_resolution_pending_purges"
+            "SELECT session_id,owner_user_id,requested_at,attempts FROM contextual_resolution_pending_purges"
         ).fetchall()
-    except Exception as exc:  # laesefejl paa koeen → aerlig fejl til kalderen, ikke nul rækker
+    except Exception as exc:  # En ulæselig kø kan ikke rapporteres som tom.
         return {"ok": False, "error": str(exc), "retried": 0, "succeeded": 0}
-    retried = 0
-    succeeded = 0
-    for (sid,) in rows:
-        sid = str(sid or "").strip()
-        if not sid:
+    succeeded = failed = 0
+    for row in rows:
+        sid = row[0]
+        if not sid or not sid.strip():
+            failed += 1
             continue
-        retried += 1
-        res = _purge("session_id = ?", (sid,), "purge_session")
+        res = _purge("session_id = ?", (sid,), "purge_session", retry=tuple(row))
+        if res.superseded:
+            continue
         if res.ok:
-            _clear_pending(sid)
             succeeded += 1
         else:
-            _record_pending(sid, res.error)
-    return {"ok": True, "retried": retried, "succeeded": succeeded}
+            failed += 1
+            _record_pending(sid, res.error, retry=tuple(row))
+    result = {"ok": not failed, "retried": succeeded + failed, "succeeded": succeeded}
+    if failed:
+        result.update(failed=failed, error="ufuldstændig sessionsrydning")
+    return result

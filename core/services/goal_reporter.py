@@ -165,15 +165,17 @@ def measure_dedup_heed_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any
     Et mål tælles højst én gang pr. døgn i nævner og tæller (målt 23/12-2026:
     rå 8/25 = 32 % mod 2/11 = 18 %, fordi gentagne læsninger af samme fil blev
     talt som selvstændige beslutninger). Et heed tæller kun når det kom fra et
-    ANDET run end det der producerede anbefalingen. Mangler run_id på fladen
-    eller på heedet, er heedet ikke-verificerbart og tæller ikke som heed.
+    ANDET run end det der producerede anbefalingen. Forvarmning og flader
+    uden et producent-run udelades. Mangler kun heedets id, er det uverificerbart.
     """
     from core.services import verification_gate_telemetry as vgt
+    from core.services.verification_surface_attribution import surface_producer
 
     cutoff = datetime.now(UTC) - timedelta(hours=days * 24)
     # (dag, mål) -> "heeded" | "unverifiable" | "same_run" | "open"
     rank = {"open": 0, "same_run": 1, "unverifiable": 2, "heeded": 3}
     cells: dict[tuple[str, str], str] = {}
+    excluded_surfaces = 0
     for s in vgt._load().get("surfaces", []):
         try:
             s_at = datetime.fromisoformat(str(s.get("at", "")))
@@ -185,11 +187,14 @@ def measure_dedup_heed_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any
         targets = vgt._measurable_targets(s.get("targets"))
         if not targets:
             continue
+        produced = surface_producer(s)
+        if not produced:
+            excluded_surfaces += 1
+            continue
         state = "open"
         if s.get("heeded_by"):
-            produced = str(s.get("run_id") or "").strip()
             heeder = str(s.get("heeded_run_id") or "").strip()
-            if not produced or not heeder:
+            if not heeder:
                 state = "unverifiable"
             elif produced == heeder:
                 state = "same_run"
@@ -204,6 +209,7 @@ def measure_dedup_heed_axis(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any
     heeded = sum(v == "heeded" for v in cells.values())
     return {
         "measurable": measurable,
+        "excluded_surfaces": excluded_surfaces,
         "heeded": heeded,
         "same_run": sum(v == "same_run" for v in cells.values()),
         "unverifiable": sum(v == "unverifiable" for v in cells.values()),
@@ -291,10 +297,9 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
         logger.warning("goal_reporter: dedup-dækning kunne ikke måles: %s", exc)
     if measurable_total:
         # Dedup-raten bærer scoren; den rå rate beholdes som eget felt.
-        # Er dedup-aksen tom (ingen flader med run_id), falder vi tilbage på
-        # den rå heed-rate fra summary — den er det eneste mål der findes.
+        # Rå diagnostik må ikke give kredit, når alle flader blev udeladt.
         coverage_rate: float | None = (
-            dedup["rate"] if dedup.get("measurable") else raw_rate
+            dedup["rate"] if dedup.get("measurable") or dedup.get("excluded_surfaces") else raw_rate
         )
         coverage_axis: str | None = "heed"
     elif readback.get("rate_window", readback.get("rate")) is not None:
@@ -316,6 +321,7 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
         "coverage_rate": coverage_rate,
         "coverage_rate_raw": raw_rate,
         "coverage_dedup_measurable": dedup.get("measurable"),
+        "coverage_excluded_surfaces": dedup.get("excluded_surfaces"),
         "coverage_dedup_heeded": dedup.get("heeded"),
         "coverage_dedup_same_run": dedup.get("same_run"),
         "coverage_dedup_unverifiable": dedup.get("unverifiable"),

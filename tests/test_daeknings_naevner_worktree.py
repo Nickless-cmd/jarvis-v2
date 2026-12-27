@@ -71,7 +71,7 @@ def test_dedup_axis_ignores_worktree_and_missing_targets(tmp_path, monkeypatch) 
     wt = _worktree(tmp_path, monkeypatch)
     vgt.record_surface(
         failed_verify_count=0, unverified_count=1, mutation_count=1,
-        verify_count=0, targets=[str(wt / "a.py"), _EXISTING],
+        verify_count=0, targets=[str(wt / "a.py"), _EXISTING], run_id="visible-1",
     )
     # Worktree-stien er registreret på fladen (registreringen kender ikke
     # worktrees) — den skal filtreres i nævneren, ikke kun ved skrivning.
@@ -98,3 +98,68 @@ def test_record_verify_event_stores_heeded_run_id() -> None:
 
     out = measure_dedup_heed_axis(days=7)
     assert out["heeded"] == 1
+
+
+def _advarsel(**attribution):
+    vgt.record_surface(failed_verify_count=0, unverified_count=1, mutation_count=1,
+                       verify_count=0, targets=[_EXISTING], **attribution)
+
+
+@pytest.mark.parametrize("attribution", [
+    {"run_id": " "},
+    {"origin": "prewarm", "run_id": "visible-inherited"},
+    {"session_id": "__prewarm__", "origin": "visible", "run_id": "visible-inherited"},
+    {"actor": "prewarm", "run_id": "visible-inherited"},
+])
+def test_uden_producent_er_raa_diagnostik_uden_kredit(attribution):
+    from core.services.goal_reporter import measure_dedup_heed_axis
+    from core.services.run_autonomy_context import run_identity_scope
+
+    with run_identity_scope(""):
+        _advarsel(**attribution)
+    vgt.record_verify_event(tool="read_file", status="ok", target=_EXISTING, run_id="visible-B")
+    before = dict(vgt._load()["surfaces"][0])
+    assert before["heeded_by"] == "read_file"
+    out = measure_dedup_heed_axis(days=7)
+    assert out["measurable"] == out["heeded"] == out["unverifiable"] == 0
+    assert out["rate"] is None
+    assert vgt._load()["surfaces"] == [before]
+
+
+@pytest.mark.parametrize("session", ["__prewarm__", "chat-unbound"])
+def test_flade_uden_run_id_maa_ikke_fortraenge_rigtig_advarsel(session):
+    from core.services.goal_reporter import measure_dedup_heed_axis
+    from core.services.run_autonomy_context import run_identity_scope
+
+    with run_identity_scope(""):
+        _advarsel(session_id=session)
+    with run_identity_scope("visible-A"):
+        _advarsel()
+        _advarsel()  # Ægte dubletter dæmpes stadig i 30 sekunder.
+    assert [s["run_id"] for s in vgt._load()["surfaces"]] == ["", "visible-A"]
+    vgt.record_verify_event(tool="read_file", status="ok", target=_EXISTING, run_id="visible-B")
+    out = measure_dedup_heed_axis(days=7)
+    assert (out["measurable"], out["heeded"], out["rate"]) == (1, 1, 1.0)
+
+
+def test_forvarmning_af_rigtig_session_maa_ikke_bruge_nedarvet_run(monkeypatch):
+    from core.services import assembly_prewarm, gate_proactivity, verification_gate
+    from core.services.run_autonomy_context import run_identity_scope
+    from core.tools.tool_call_telemetry import byg_completed_payload
+
+    monkeypatch.setattr("core.services.r2_5_blocking_gate.r2_5_block_section", lambda tier: None)
+    monkeypatch.setattr(verification_gate, "_observe_verification_decision", lambda **kw: None)
+    mutation = byg_completed_payload("write_file", "ok", {"path": _EXISTING}, {})
+    monkeypatch.setattr(verification_gate, "_recent_events", lambda minutes=10: [{
+        "kind": "tool.completed", "payload": mutation, "created_at": datetime.now(UTC).isoformat(),
+    }])
+    ctx = {"record_surface": True, "session_id": "chat-real"}
+    with run_identity_scope("visible-inherited", "interactive"):
+        with monkeypatch.context() as warming:
+            warming.setattr(assembly_prewarm._local, "prewarm_active", True, raising=False)
+            warmed = gate_proactivity.proactivity_gate(ctx)
+            assert warmed.action == "warn"
+            assert vgt._load()["surfaces"] == []
+        shown = gate_proactivity.proactivity_gate(ctx)
+    assert shown.evidence == warmed.evidence
+    assert [s["run_id"] for s in vgt._load()["surfaces"]] == ["visible-inherited"]

@@ -11,10 +11,12 @@ _Tung A/B for Contextual Resolution (L4 §4) — rigtig model, isoleret runtime.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L37) |
-| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L41) |
-| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L56) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L133) |
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L41) |
+| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L45) |
+| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L60) |
+| function | `_session` | `(client, db, token, requested)` | — | [src](../../../scripts/ab_contextual_resolution.py#L157) |
+| function | `_evidence` | `(db, rec, session_id, model, previous_chars, before)` | Match the current request, never the latest prompt from a previous turn. | [src](../../../scripts/ab_contextual_resolution.py#L171) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L202) |
 
 ## `scripts/api_docs_gen.py`
 _Generate per-package codebase reference under docs/reference/api/ from AST (static, stdlib only)._

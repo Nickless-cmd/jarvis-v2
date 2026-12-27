@@ -88,6 +88,7 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
         return {"ran": False, "reason": "cadence"}
 
     removed: dict[str, int] = {}
+    failed: dict[str, int] = {}
 
     # (a) Læring — genbrug den konservative compact_stale (30d + conf<0.1).
     try:
@@ -132,13 +133,12 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
         # en post i køen, og aldersbaseret retention rammer først efter
         # RETENTION_DAYS — køen er den dokumenterede vej tilbage.
         _retry = _kk.retry_pending_purges()
-        if _retry.get("ok"):
-            removed["contextual_resolution_pending_purges"] = int(
-                _retry.get("succeeded") or 0
-            )
-        else:
+        queue = "contextual_resolution_pending_purges"
+        removed[queue] = int(_retry.get("succeeded") or 0)
+        if not _retry.get("ok"):
+            failed[queue] = int(_retry.get("failed") or 1)
             logger.warning(
-                "retention: kontinuitet-genforsøg fejlede: %s", _retry.get("error")
+                "retention: kontinuitet-genforsøg fejlede (%d): %s", failed[queue], _retry.get("error")
             )
     except Exception:  # én tabel der fejler må ikke stoppe de øvrige rydninger
         logger.warning("retention: kontinuitet-rydning fejlede", exc_info=True)
@@ -180,4 +180,4 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
 
     total = sum(removed.values())
     logger.info("retention-sweep: fjernede %d rækker %s", total, removed)
-    return {"ran": True, "removed": removed, "total": total}
+    return {"ran": True, "removed": removed, "total": total, "failed": failed}

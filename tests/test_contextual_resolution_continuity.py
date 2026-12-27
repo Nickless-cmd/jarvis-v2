@@ -1693,9 +1693,8 @@ def test_flag_fra_db_fejl_er_ikke_succes(tmp_path, monkeypatch):
     monkeypatch.setattr(k, "_flag_er_til", lambda: False)
     monkeypatch.setattr(k, "_conn", lambda **kw: _Laast())
     res = k.purge_session("s1")
-    # En laast DB kan ikke afgoere om tabellen findes — svaret er «nej»,
-    # og rydningen maa ikke rapportere «0 raekker slettet» som succes.
-    assert res.ok is True and res.deleted == 0
+    # Et fejlet skemaopslag må ikke rapporteres som en tom database.
+    assert res.ok is False and res.deleted == 0 and "locked" in res.error
 
 
 def test_flag_fra_observerbar_fejlet_retry_registrering(tmp_path, monkeypatch):

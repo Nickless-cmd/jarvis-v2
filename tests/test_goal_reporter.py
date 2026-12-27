@@ -174,6 +174,7 @@ def test_goal_is_judged_on_coverage_not_reaction_time(
                 "at": warned_at.isoformat(),
                 "kind": "unverified",
                 "targets": ["core/services/goal_reporter.py"],
+                "run_id": "visible-producer",
             }
         ],
         "reactions": [],
@@ -823,14 +824,15 @@ def test_heed_i_samme_run_taeller_ikke(monkeypatch):
     assert res["rate"] == 0.0
 
 
-def test_manglende_run_id_er_ikke_verificerbart_ikke_heed(monkeypatch):
+def test_udelad_manglende_producent_men_bevar_uverificerbar_kvittering(monkeypatch):
     at = datetime.now(UTC) - timedelta(hours=1)
     _dedup_state(monkeypatch, [
         _surface(at, "", "read_file", "visible-2", target="a/one.py"),
         _surface(at, "visible-1", "read_file", None, target="a/two.py"),
     ])
     res = gr.measure_dedup_heed_axis(days=7)
-    assert (res["measurable"], res["heeded"], res["unverifiable"]) == (2, 0, 2)
+    assert (res["measurable"], res["heeded"], res["unverifiable"]) == (1, 0, 1)
+    assert res["rate"] == 0.0
 
 
 def test_collect_metrics_rapporterer_raa_og_dedup_side_om_side(monkeypatch):
@@ -849,3 +851,15 @@ def test_collect_metrics_rapporterer_raa_og_dedup_side_om_side(monkeypatch):
     assert m["coverage_dedup_measurable"] == 2
     assert m["coverage_dedup_heeded"] == 1
     assert m["coverage_rate"] == 0.5
+
+
+def test_udeladte_flader_giver_ikke_kredit_via_raa_rate(monkeypatch):
+    at = datetime.now(UTC) - timedelta(minutes=5)
+    _dedup_state(monkeypatch, [_surface(at, "", "read_file", "visible-B")])
+    _metrics_patches(monkeypatch, heed=1.0, measurable=1,
+                     readback={"rate": None, "read_back": 0, "with_path": 0})
+    m = gr.collect_metrics(days=7)
+    assert m["coverage_rate_raw"] == 1.0
+    assert m["coverage_excluded_surfaces"] == 1
+    assert m["coverage_dedup_measurable"] == 0
+    assert m["coverage_rate"] is None

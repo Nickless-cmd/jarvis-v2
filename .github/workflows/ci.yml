@@ -16,14 +16,20 @@ jobs:
           python-version: "3.11"
       - name: Validate outgoing commit attribution
         env:
-          PRE_COMMIT_FROM_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PRE_COMMIT_TO_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          PRE_COMMIT_FROM_REF: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
+          PRE_COMMIT_TO_REF: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
           PRE_COMMIT_REF_TYPE: ${{ github.ref_type }}
         run: |
-          # Et tag-push har altid nul-SHA i event.before. Tom from-ref betyder
-          # ellers "hele historikken siden baseline" og genvaliderer gamle,
-          # allerede accepterede commits. Validér selve tag-målet i stedet.
-          if [[ "$PRE_COMMIT_REF_TYPE" == "tag" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # base..head udelukker alle commits på basen, også når den er
+            # rykket videre. Tom base ville genvalidere hele historikken.
+            if [[ ! "$PRE_COMMIT_FROM_REF" =~ ^[0-9a-f]{40}$ || ! "$PRE_COMMIT_TO_REF" =~ ^[0-9a-f]{40}$ ]] ||
+               ! git merge-base "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" >/dev/null; then
+              echo "::error::Pull request attribution needs valid base and head commits with shared history."
+              exit 1
+            fi
+          elif [[ "$PRE_COMMIT_REF_TYPE" == "tag" ]]; then
+            # Et tag-push har nul-SHA i event.before. Validér kun tag-målet.
             export PRE_COMMIT_FROM_REF="${PRE_COMMIT_TO_REF}^"
           elif [[ "$PRE_COMMIT_FROM_REF" =~ ^0+$ ]]; then
             export PRE_COMMIT_FROM_REF=""

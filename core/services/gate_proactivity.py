@@ -41,6 +41,7 @@ def proactivity_gate(ctx: dict[str, Any]) -> Verdict:
 
     # YELLOW — R2 blød surface.
     try:
+        from core.services.assembly_prewarm import is_prewarm_active
         from core.services.verification_gate import verification_gate_section
         # record_surface er opt-in (se verification_gate_section): kun det
         # kaldested der injicerer teksten i prompten maa skrive heed-telemetri.
@@ -49,9 +50,9 @@ def proactivity_gate(ctx: dict[str, Any]) -> Verdict:
             k: ctx[k] for k in ("actor", "session_id", "origin", "run_id")
             if ctx.get(k)
         }
-        surface = verification_gate_section(
-            record=bool(ctx.get("record_surface", False)), **_attribution
-        )
+        # A session prewarm can inherit a real session and run, but shows no warning.
+        record = bool(ctx.get("record_surface")) and not is_prewarm_active()
+        surface = verification_gate_section(record=record, **_attribution)
     except Exception:
         surface = None
     if surface:

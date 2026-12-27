@@ -1048,16 +1048,32 @@
 .rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
   opacity: 0;
 }
-/* Timer and chevron reserve their space and appear together. */
+/* Hold pladsen til hele rundens hale, mens titlen skrives. */
+.raekkevisning .rv-arbejdsindhold > .rv-rundeur,
+.raekkevisning .rv-arbejdsindhold > .rv-diffstat,
+.raekkevisning .rv-arbejdsindhold > .rv-arbejdsmeta,
 .raekkevisning .rv-arbejdsknap[data-koerer] > .rv-turC {
   transition: opacity var(--fold-varighed) var(--fold-kurve);
 }
-.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-rundeur,
+/* Tal kan ankomme efter titlen, og fejl monteres først efter overdragelsen. */
+@starting-style {
+  .raekkevisning .rv-arbejdsknap[data-koerer] .rv-diffstat,
+  .raekkevisning [data-startet-live] .rv-arbejdsindhold > .rv-diffstat,
+  .raekkevisning [data-startet-live] .rv-arbejdsindhold > .rv-arbejdsmeta {
+    opacity: 0;
+  }
+}
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) > .rv-rundeur,
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) > .rv-diffstat,
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) > .rv-arbejdsmeta,
 .raekkevisning .rv-arbejdsknap[data-koerer]:has(.rv-titelCrossfadeTekst[data-titel-pacing]) > .rv-turC {
   opacity: 0;
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  .raekkevisning .rv-arbejdsindhold > .rv-rundeur,
+  .raekkevisning .rv-arbejdsindhold > .rv-diffstat,
+  .raekkevisning .rv-arbejdsindhold > .rv-arbejdsmeta,
   .raekkevisning .rv-rundeur,
   .raekkevisning .rv-arbejdsknap[data-koerer] > .rv-turC,
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,

@@ -488,6 +488,10 @@ def _start_run(
             if not str(kilde_id or "").strip():
                 return
             outcome = _exact_terminal_outcome(visible_run_id, outcome)
+            if outcome == "running":
+                # Outcome persistence runs on a separate thread. Keep this
+                # claim fenced for afregn_terminale_claims on the next poll.
+                return
             if admissions.settle_claim(admission_claim, run_id=visible_run_id, outcome=outcome):
                 from core.runtime.db_inbox_source_lifecycle import deliver
                 deliver(admission_claim, run_id=visible_run_id, event='terminal')

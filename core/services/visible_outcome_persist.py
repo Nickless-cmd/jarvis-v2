@@ -4,6 +4,15 @@ from __future__ import annotations
 from core.services import visible_runs_outcomes as _o
 
 
+def _lifecycle_only(run, member) -> bool:
+    """A disabled member preview must not erase the autonomous run's lifecycle."""
+    from core.services import chat_crypto
+
+    return bool(getattr(run, "autonomous", False) and member
+                and member.startswith(chat_crypto._CANONICAL_KEY)
+                and not chat_crypto.canonical_v2_writes_enabled())
+
+
 def persist_visible_run_start(run: "_o._vr.VisibleRun") -> None:
     """Skriv en ``running``-række i ``visible_runs`` i det øjeblik runnet starter.
 
@@ -28,6 +37,8 @@ def persist_visible_run_start(run: "_o._vr.VisibleRun") -> None:
     member = member_for_run(run)
     profil_navn, profil_hash, profil_version = _o._profil_for_raekken(run)
     try:
+        preview = "" if _lifecycle_only(run, member) else protect_preview(
+            _o._preview_text(getattr(run, "user_message", "") or ""), member)
         with _o.connect() as conn:
             _o._sikr_profil_kolonner(conn)
             conn.execute(
@@ -47,12 +58,12 @@ def persist_visible_run_start(run: "_o._vr.VisibleRun") -> None:
                     str(getattr(run, "provider", "") or ""),
                     str(getattr(run, "model", "") or ""),
                     _o.datetime.now(_o.UTC).isoformat(),
-                    protect_preview(_o._preview_text(getattr(run, "user_message", "") or ""), member),
+                    preview,
                     profil_navn, profil_hash, profil_version,
                     str(getattr(run, "user_id", "") or ""),
                     str(getattr(run, "tool_scope", "") or ""),
                     str(getattr(run, "session_id", "") or ""),
-                    protect_preview(_o._preview_text(getattr(run, "user_message", "") or ""), member),
+                    preview,
                 ),
             )
     except Exception:
@@ -81,10 +92,17 @@ def _persist_visible_run_outcome(
     text_preview = preview_til_skrivning(text_preview, lambda t: t)
     work_preview = text_preview or bounded_error
     member = member_for_run(run)
-    stored_user_preview = protect_preview(user_message_preview, member) or ""
-    stored_work_preview = protect_preview(work_preview, member)
-    stored_text_preview = protect_preview(text_preview, member)
-    stored_error = protect_preview(bounded_error, member)
+    lifecycle_only = _lifecycle_only(run, member)
+    if lifecycle_only:
+        # Keep the existing member write gate. No fallback plaintext, private
+        # projections or cognitive dispatch for a run without storable content.
+        stored_user_preview = ""
+        stored_work_preview = stored_text_preview = stored_error = None
+    else:
+        stored_user_preview = protect_preview(user_message_preview, member) or ""
+        stored_work_preview = protect_preview(work_preview, member)
+        stored_text_preview = protect_preview(text_preview, member)
+        stored_error = protect_preview(bounded_error, member)
     work_id = f"visible-work:{run.run_id}"
     note_id = f"visible-work-note:{run.run_id}"
     with _o.connect() as conn:
@@ -203,7 +221,7 @@ def _persist_visible_run_outcome(
     # De FAKTUELLE rækker (visible_runs, visible_work_units/notes ovenfor) er
     # skrevet. Resten er narrativ — indre noter, vækst-noter, self-review — og
     # har intet input når kørslen aldrig nåede modellen (14/11-2026).
-    if no_model_call:
+    if no_model_call or lifecycle_only:
         return
     # ── PER-STAGE LEASE MED FENCING (H1–H5, 7/12-2026) ─────────────────────
     # Det binære claim er erstattet. Det kunne ikke skelne «startet» fra

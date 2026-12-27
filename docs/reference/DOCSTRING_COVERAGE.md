@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13089/23507 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13090/23509 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 840 | 1215 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1216 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1128 | 1952 | 57% |
-| `core.services` | 8932 | 16097 | 55% |
+| `core.services` | 8933 | 16098 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -64,15 +64,15 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
 - `apps/api/jarvis_api/process_identity.py` :: `read_head_sha` (L17)
 - `apps/api/jarvis_api/routes/agent_approvals.py` :: `decide` (L82)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `acknowledge` (L166)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `agent` (L103)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `artifact` (L113)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `close` (L144)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `acknowledge` (L184)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `agent` (L121)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `artifact` (L131)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `close` (L162)
 - `apps/api/jarvis_api/routes/agent_contract_view.py` :: `dispatch` (L89)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `followup` (L131)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `message` (L125)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `read` (L157)
-- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `stop` (L138)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `followup` (L149)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `message` (L143)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `read` (L175)
+- `apps/api/jarvis_api/routes/agent_contract_view.py` :: `stop` (L156)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `afbryd` (L158)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `luk` (L166)
 - `apps/api/jarvis_api/routes/agent_pool_control.py` :: `opfoelgning` (L174)
@@ -855,9 +855,9 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 - `core/services/agent_completion_inbox_adapter.py` :: `resolve_authority` (L39)
 - `core/services/agent_completion_inbox_adapter.py` :: `wake_gate` (L66)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
-- `core/services/agent_contract_projection.py` :: `close` (L669)
-- `core/services/agent_contract_projection.py` :: `followup` (L644)
-- `core/services/agent_contract_projection.py` :: `mark_read` (L559)
+- `core/services/agent_contract_projection.py` :: `close` (L690)
+- `core/services/agent_contract_projection.py` :: `followup` (L665)
+- `core/services/agent_contract_projection.py` :: `mark_read` (L580)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L1309)
 - `core/services/agent_integration_policy.py` :: `capability` (L105)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
@@ -2511,8 +2511,8 @@ Generated from source. 13089/23507 functions/methods documented (55%). The list 
 - `core/services/session_inbox.py` :: `pending_count` (L402)
 - `core/services/session_inbox.py` :: `stop_session_inbox` (L534)
 - `core/services/session_permission.py` :: `saet_permission` (L82)
-- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L285)
-- `core/services/session_tool_pin.py` :: `clear` (L120)
+- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L331)
+- `core/services/session_tool_pin.py` :: `clear` (L157)
 - `core/services/session_view.py` :: `saet_visning` (L58)
 - `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
 - `core/services/session_wakeup.py` :: `mark_seen` (L92)

@@ -94,3 +94,52 @@ def test_projected_session_carries_contract_and_cache_scope(monkeypatch):
     assert resp.status_code == 200
     assert seen["etag"].startswith('W/"5:') and seen["etag"].endswith('-projected:scope1"')
     assert seen["indhold"]()["presentation_contract"] == "registered_cards_v1"
+
+
+def test_parallel_polls_share_work_but_recheck_access_and_version(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from apps.api.jarvis_api.routes.chat_history_response import render_session_history
+    from core.services import central_projection_cache as cache
+
+    monkeypatch.setattr("core.services.agentic_checkpoints._unclassified_checkpoint_restricted", lambda: False)
+    monkeypatch.setattr("core.identity.workspace_context.effective_role", lambda: "")
+    monkeypatch.setattr("core.identity.workspace_context.current_role", lambda: "")
+    started, release, waiting = Event(), Event(), Event()
+    reads, checks, versions, redactions = [], [], [], []
+    monkeypatch.setattr("core.services.legacy_html_egress.redact_tree",
+                        lambda v: redactions.append(v["id"]) or v)
+
+    def read(sid):
+        reads.append(sid)
+        if sid == "parallel-a":
+            started.set()
+            assert release.wait(5)
+        return {"id": sid}
+
+    def poll(sid, waiter=False):
+        if waiter:
+            waiting.set()
+        return render_session_history(
+            sid, _Request(), Response(), access_check=checks.append,
+            remote_check=lambda s, r: None, get_version=lambda s: versions.append(s) or "v1",
+            get_session=read,
+        ).body
+
+    cache.invalidate("chat:session:parallel-")
+    try:
+        with ThreadPoolExecutor(3) as pool:
+            first = pool.submit(poll, "parallel-a")
+            try:
+                assert started.wait(5)
+                second = pool.submit(poll, "parallel-a", True)
+                assert waiting.wait(5)
+                assert b"parallel-b" in pool.submit(poll, "parallel-b").result(timeout=3)
+            finally:
+                release.set()
+            assert first.result() == second.result()
+        assert reads.count("parallel-a") == redactions.count("parallel-a") == 1
+        assert checks.count("parallel-a") == versions.count("parallel-a") == 2
+    finally:
+        cache.invalidate("chat:session:parallel-")

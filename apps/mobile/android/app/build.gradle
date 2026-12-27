@@ -1,7 +1,8 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
-apply plugin: "com.google.gms.google-services"
+def companionScene = findProperty('jarvis.companionScene') == 'true'
+if (!companionScene) apply plugin: "com.google.gms.google-services"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 // Explicit test-only app and JS entry; never part of a normal build.
@@ -13,6 +14,7 @@ def protectedBridgeFixture = (findProperty('jarvis.protectedBridgeFixture') ?: '
  */
 react {
     entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
+    if (companionScene) entryFile = file('../../test-fixtures/CompanionScene.tsx')
     if (protectedBridgeFixture) entryFile = file('../../test-fixtures/ProtectedMediaBridgeApp.tsx')
     reactNativeDir = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
     hermesCommand = new File(["node", "--print", "require.resolve('hermes-compiler/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"
@@ -105,11 +107,12 @@ android {
     namespace 'dk.srvlab.jarvis.mobile'
     defaultConfig {
         applicationId 'dk.srvlab.jarvis.mobile'
+        if (companionScene) applicationIdSuffix '.companionfixture'
         if (protectedBridgeFixture) applicationIdSuffix '.bridgefixture'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 328
-        versionName "0.2.227"
+        versionCode 329
+        versionName "0.2.228"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
 

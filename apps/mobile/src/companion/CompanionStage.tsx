@@ -1,0 +1,486 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  Easing,
+  Pressable,
+  requireNativeComponent,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewProps,
+} from 'react-native'
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
+  Mail,
+  MapPin,
+  MessageCircle,
+  type LucideIcon,
+} from 'lucide-react-native'
+import { landscape } from './landscape'
+import { degrees, type Forecast } from './weather'
+
+const Wave = requireNativeComponent<ViewProps & { moving: boolean }>('JarvisCompanionWave')
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+export const mint = '#84ecd0'
+const white = '#f2f6f5'
+
+export function useMotion() {
+  const [reduce, set] = useState(true)
+  useEffect(() => {
+    let alive = true
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => {
+        if (alive) set(v)
+      })
+      .catch(() => {})
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', set)
+    return () => {
+      alive = false
+      sub?.remove()
+    }
+  }, [])
+  return !reduce
+}
+
+function useProgress(home: boolean, ms: number, motion: boolean) {
+  const value = useRef(new Animated.Value(home ? 0 : 1)).current
+  useEffect(() => {
+    const target = home ? 0 : 1
+    if (!motion) {
+      value.setValue(target)
+      return
+    }
+    const a = Animated.timing(value, {
+      toValue: target,
+      duration: ms,
+      useNativeDriver: true,
+      easing: ms === 630 ? Easing.bezier(0.2, 0.72, 0.24, 1) : Easing.bezier(0.22, 0.7, 0.2, 1),
+    })
+    a.start()
+    return () => a.stop()
+  }, [home, ms, motion, value])
+  return value
+}
+
+export function Header({
+  home,
+  code,
+  initial,
+  menu,
+  back,
+  mode,
+  profile,
+  busy,
+}: {
+  home: boolean
+  code: boolean
+  initial: string
+  menu: () => void
+  back: () => void
+  mode: (code: boolean) => void
+  profile: () => void
+  busy?: boolean
+}) {
+  const { width } = useWindowDimensions()
+  return (
+    <View style={[s.head, { paddingHorizontal: clamp(width * 0.055, 17, 26) }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={home ? 'Menu' : 'Til start'}
+        onPress={home ? menu : back}
+        onLongPress={home ? undefined : menu}
+        style={s.circle}
+        hitSlop={5}
+        testID="topbar-venstre"
+      >
+        {home ? (
+          <Svg width={21} height={21} viewBox="0 0 24 24">
+            <Path d="M3 6h18M3 12h13M3 18h8" stroke={white} strokeWidth={1.8} strokeLinecap="round" />
+          </Svg>
+        ) : (
+          <ArrowLeft size={21} color={white} />
+        )}
+      </Pressable>
+      <View style={s.pill} testID="topbar-segment">
+        {['Chat', 'Code'].map((label, i) => {
+          const selected = (i === 1) === code
+          return (
+            <Pressable
+              key={label}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              style={[s.tab, selected && s.active, { paddingHorizontal: width < 340 ? 16 : 22 }]}
+              onPress={() => mode(i === 1)}
+            >
+              <Text
+                maxFontSizeMultiplier={1.35}
+                style={[s.tabText, { color: selected ? 'white' : '#99a7a5' }]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={busy ? 'Profil og indstillinger · arbejder' : 'Profil og indstillinger'}
+        onPress={profile}
+        style={[s.circle, s.avatar]}
+        hitSlop={5}
+        testID="topbar-mere"
+      >
+        <Text style={{ color: mint, fontWeight: '600', fontSize: 15 }}>{initial}</Text>
+        {busy && <View style={s.busy} />}
+      </Pressable>
+    </View>
+  )
+}
+
+export function ActionRow({
+  icon: Icon,
+  title,
+  detail,
+  action,
+  small = false,
+}: {
+  icon: LucideIcon
+  title: string
+  detail: string
+  action: () => void
+  small?: boolean
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={action}
+      style={({ pressed }) => [s.line, { paddingVertical: small ? 10 : 13, opacity: pressed ? 0.67 : 1 }]}
+    >
+      <View style={s.icon}>
+        <Icon size={21} strokeWidth={1.8} color="#8ce5cd" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={2} style={s.label}>
+          {title}
+        </Text>
+        {!!detail && (
+          <Text numberOfLines={2} style={s.detail}>
+            {detail}
+          </Text>
+        )}
+      </View>
+      <ChevronRight color="#8f9b9b" size={17} />
+    </Pressable>
+  )
+}
+
+export function WeatherCard({
+  city,
+  weather,
+  open,
+  small,
+  age,
+}: {
+  city?: string
+  weather?: Forecast | null
+  open: () => void
+  small: boolean
+  age?: number
+}) {
+  const desc = weather?.description
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={open}
+      testID="companion-weather"
+      style={[s.sky, small && { minHeight: 114, paddingHorizontal: 16, paddingVertical: 13 }]}
+    >
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <SvgXml width="100%" height="100%" xml={landscape} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', paddingRight: 28 }}>
+        <MapPin color={white} size={15} />
+        <Text numberOfLines={1} style={{ color: white, fontSize: 13, fontWeight: '500', flexShrink: 1 }}>
+          {weather?.city || city || 'Vejret'}
+          {age != null && weather ? ' · ' + age + ' min.' : ''}
+        </Text>
+      </View>
+      <Text
+        style={[
+          s.temp,
+          small && { fontSize: 35, lineHeight: 44 },
+          !weather && { fontSize: 28, letterSpacing: -0.9 },
+        ]}
+      >
+        {weather ? degrees(weather.now) : city ? 'Se vejret' : 'Vælg by'}
+      </Text>
+      <Text style={{ color: '#dfede9', fontSize: 13, lineHeight: 19 }}>
+        {weather
+          ? [
+              desc && desc[0]!.toUpperCase() + desc.slice(1),
+              weather.feels != null ? 'føles som ' + degrees(weather.feels) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : 'Spørg Jarvis om vejret'}
+      </Text>
+      <View style={s.open}>
+        <ArrowUpRight size={16} color={white} />
+      </View>
+    </Pressable>
+  )
+}
+
+interface StageProps {
+  home: boolean
+  active: boolean
+  bottom: number
+  children: ReactNode
+  header: ReactNode
+  greeting: string
+  intro: string
+  city?: string
+  weather: Forecast | null
+  age?: number
+  onWeather: () => void
+  news: string
+  description: string
+  inbox: () => void
+  subject: string
+  resume: () => void
+}
+export function CompanionStage(p: StageProps) {
+  const { height: h, width: w } = useWindowDimensions()
+  const small = h <= 745,
+    medium = h <= 855
+  const waveH = small ? h * 0.17 : medium ? h * 0.19 : Math.min(232, h * 0.23)
+  const font = clamp(w * 0.077, 28, 37)
+  const motion = useMotion()
+  const [foreground, front] = useState(AppState.currentState === 'active')
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (a) => front(a === 'active'))
+    return () => sub.remove()
+  }, [])
+  const fade = useProgress(p.home, 320, motion),
+    slide = useProgress(p.home, 480, motion),
+    ribbon = useProgress(p.home, 630, motion)
+  const scroll = useRef(new Animated.Value(0)).current
+  const homeRef = useRef<import('react-native').ScrollView>(null)
+  useEffect(() => {
+    if (p.home) {
+      scroll.setValue(0)
+      homeRef.current?.scrollTo({ y: 0, animated: false })
+    }
+  }, [p.home, scroll])
+  const shift = (v: Animated.Value, a: number, b: number) =>
+    v.interpolate({ inputRange: [0, 1], outputRange: [a, b] })
+  const onScroll = useMemo(
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scroll } } }], { useNativeDriver: true }),
+    [scroll],
+  )
+  return (
+    <View style={s.stage}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <RadialGradient id="halo" cx="50%" cy="20%" rx="85%" ry="43%" fx="50%" fy="20%">
+              <Stop offset="0" stopColor="#112325" />
+              <Stop offset="1" stopColor="#0b1011" />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#halo)" />
+        </Svg>
+      </View>
+      {p.header}
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Animated.View
+          pointerEvents={p.home ? 'none' : 'auto'}
+          accessibilityElementsHidden={p.home}
+          importantForAccessibility={p.home ? 'no-hide-descendants' : 'auto'}
+          style={[
+            StyleSheet.absoluteFill,
+            { opacity: fade, transform: [{ translateY: shift(slide, 22, 0) }] },
+          ]}
+        >
+          {p.children}
+        </Animated.View>
+        <Animated.ScrollView
+          ref={homeRef}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          pointerEvents={p.home ? 'auto' : 'none'}
+          importantForAccessibility={p.home ? 'auto' : 'no-hide-descendants'}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              bottom: p.bottom,
+              opacity: shift(fade, 1, 0),
+              transform: [{ translateY: shift(slide, 0, -28) }, { scale: shift(slide, 1, 0.97) }],
+            },
+          ]}
+          contentContainerStyle={{ paddingHorizontal: clamp(w * 0.055, 17, 26), paddingBottom: 14 }}
+        >
+          <View
+            testID={p.home ? 'greeting-hero' : undefined}
+            style={{
+              alignItems: 'center',
+              marginTop: Math.min(213, h * (small ? 0.15 : medium ? 0.18 : 0.21)),
+              marginBottom: small ? 16 : medium ? 20 : Math.min(h * 0.038, 36),
+            }}
+          >
+            <Text accessibilityRole="header" style={[s.greeting, { fontSize: font, lineHeight: font * 1.2 }]}>
+              {p.greeting}
+            </Text>
+            <Text
+              textBreakStrategy="balanced"
+              android_hyphenationFrequency="none"
+              style={[s.intro, small && { fontSize: 15, lineHeight: 23 }]}
+            >
+              {p.intro}
+            </Text>
+          </View>
+          <WeatherCard city={p.city} small={small} weather={p.weather} open={p.onWeather} age={p.age} />
+          <ActionRow icon={Mail} title={p.news} detail={p.description} action={p.inbox} small={small} />
+          <View style={s.rule} />
+          <ActionRow
+            icon={MessageCircle}
+            title="Fortsæt samtalen"
+            detail={p.subject}
+            action={p.resume}
+            small={small}
+          />
+        </Animated.ScrollView>
+        <Animated.View pointerEvents="none" style={[s.mask, { opacity: fade }]}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="edge" x1="0%" x2="0%" y1="0%" y2="100%">
+                <Stop offset=".58" stopColor="#102122" />
+                <Stop offset="1" stopColor="#102122" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#edge)" />
+          </Svg>
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            width: '100%',
+            height: waveH,
+            opacity: p.home
+              ? scroll.interpolate({ inputRange: [0, 75], outputRange: [1, 0], extrapolate: 'clamp' })
+              : 1,
+            transform: [
+              { translateY: shift(ribbon, 0, 17 - waveH / 2) },
+              { scaleX: shift(ribbon, 1, 0.24) },
+              { scaleY: shift(ribbon, 1, 0.21) },
+            ],
+          }}
+        >
+          <Wave style={{ flex: 1 }} moving={foreground && motion && p.active} />
+        </Animated.View>
+      </View>
+    </View>
+  )
+}
+
+const s = StyleSheet.create({
+  stage: { flex: 1, backgroundColor: '#0b1011' },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  circle: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#ffffff15',
+    backgroundColor: '#ffffff08',
+  },
+  avatar: { backgroundColor: '#1a322f', borderColor: '#31514b' },
+  busy: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    backgroundColor: mint,
+    borderRadius: 4,
+    height: 8,
+    width: 8,
+  },
+  pill: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 28,
+    backgroundColor: '#ffffff09',
+    borderWidth: 1,
+    borderColor: '#ffffff10',
+  },
+  tab: { paddingHorizontal: 22, paddingVertical: 8, borderRadius: 24 },
+  active: { backgroundColor: '#2b3738', elevation: 2 },
+  tabText: { fontSize: 14, fontWeight: '600', lineHeight: 20, includeFontPadding: false },
+  greeting: {
+    color: white,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -1.35,
+    marginBottom: 11,
+    includeFontPadding: false,
+  },
+  intro: { color: '#b1bfbe', fontSize: 16, lineHeight: 24.32, textAlign: 'center', maxWidth: 250 },
+  sky: {
+    backgroundColor: '#1a363c',
+    borderRadius: 23,
+    minHeight: 135,
+    paddingVertical: 17,
+    paddingHorizontal: 18,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  temp: {
+    color: white,
+    fontWeight: '600',
+    fontSize: 41,
+    lineHeight: 53,
+    letterSpacing: -1.8,
+    includeFontPadding: false,
+  },
+  open: {
+    position: 'absolute',
+    right: 13,
+    top: 13,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#10232b55',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 66, paddingHorizontal: 3 },
+  rule: { height: 1, backgroundColor: '#ffffff12' },
+  label: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: white },
+  detail: { fontSize: 13, lineHeight: 19, color: '#a5b2b1', marginTop: 3 },
+  icon: {
+    height: 40,
+    width: 40,
+    borderRadius: 20,
+    backgroundColor: '#1b2c2b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mask: { height: 44, position: 'absolute', top: 0, width: '100%' },
+})

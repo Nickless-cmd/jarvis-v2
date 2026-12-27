@@ -60,7 +60,8 @@ import { AttachMenu } from '../components/AttachMenu'
 import { pickDocuments, pickImagesFromGallery } from '../lib/imagePicker'
 import { describeUploadError } from '../lib/uploadError'
 import { cardSpacerStyle } from '../lib/floatingClearance'
-import { fetchPresence, type Presence } from '../lib/companionClient'
+import { useActivityFeed } from './useActivityFeed'
+import { CompanionFrame, useCompanion, type Navigation } from '../companion/Companion'
 import { SensesScreen } from './SensesScreen'
 import { ArtifactsScreen } from './ArtifactsScreen'
 import { BillederScreen } from './BillederScreen'
@@ -68,7 +69,7 @@ import { WorkspacePicker } from '../components/WorkspacePicker'
 import { JobsPanel } from '../components/JobsPanel'
 import { saetSessionWorkspace } from '../lib/workspaceApi'
 import { ActivityCenterScreen } from './ActivityCenterScreen'
-import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, hentNotifikationer, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
+import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
 import { computeUnread } from '../lib/sessionStatus'
 import { loadLastSeen, markSeen } from '../lib/lastSeen'
 import { bubble } from '../lib/bubbleModule'
@@ -88,6 +89,8 @@ import { useFladeLogSender } from '../lib/fladeLog'
 import { composerBottomInset } from '../lib/composerClearance'
 
 interface ChatScreenProps {
+  kontekst?: ContextUsage | null
+  companion?: Navigation
   /** Stiger når TopBars menu-knap trykkes — åbner sidepanelet. */
   openPanelSignal?: number
   /** Stiger når sync-knappen trykkes. */
@@ -116,12 +119,15 @@ interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  openPanelSignal = 0, syncSignal = 0, onSyncDone, onKontekst, compactSignal = 0,
+  companion, kontekst, openPanelSignal = 0, syncSignal = 0, onSyncDone, onKontekst, compactSignal = 0,
   kodeTilstand = false, onSkiftFlade, onKodeKontekst, workspaceSignal = 0, jobsSignal = 0, onVisning, visningOenske, topInset = 0,
 }: ChatScreenProps) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const { config } = useAuth()
+  const [changing, setChanging] = useState(false)
+  const shell = useCompanion(config, !!companion)
+  const { begin, back, home } = shell
   const sessions = useSessions()
   const stream = useStream()
   useFladeLogSender(config, stream.state.activeRunId)
@@ -394,12 +400,7 @@ export function ChatScreen({
   const [inHousehold, setInHousehold] = useState(false)
   const [activityRuns, setActivityRuns] = useState<import('../lib/apiClient').ActiveRunSnapshot[]>([])
   const [outboxCount, setOutboxCount] = useState(0)
-  // Notifikations-feeden i Aktivitet-skærmen. `null` = endnu ikke hentet —
-  // adskilt fra `[]` (hentet og tom, en god nyhed) og fra `notifFejl` (hentet
-  // MISLYKKEDES — må aldrig ligne en tom liste). Samme tre tilstande som
-  // desk's NotifikationsFeed.
-  const [notifikationer, setNotifikationer] = useState<Notifikation[] | null>(null)
-  const [notifFejl, setNotifFejl] = useState(false)
+  const { presence, notifikationer, notifFejl, hentNotifikationerNu } = useActivityFeed(config)
   const openRoute = useCallback((name: MobileRouteName) => {
     setModalStack((stack) => pushRoute(stack, { name }))
   }, [])
@@ -410,43 +411,16 @@ export function ChatScreen({
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!modalStack.length) return false
+      if (!modalStack.length) {
+        if (!companion?.active || home || panelOpen) return false
+        back()
+        return true
+      }
       closeTopRoute()
       return true
     })
     return () => sub.remove()
-  }, [closeTopRoute, modalStack.length])
-  // Livstegn. Hentes ved opstart og hvert minut — hjerteslaget slår ~hvert
-  // 15. minut, så tættere polling ville kun koste strøm uden at vise mere.
-  const [presence, setPresence] = useState<Presence>({ state: 'unknown' })
-  useEffect(() => {
-    if (!config) return
-    let cancelled = false
-    const tick = () => {
-      void fetchPresence(config).then((p) => { if (!cancelled) setPresence(p) })
-    }
-    tick()
-    const id = setInterval(tick, 60_000)
-    return () => { cancelled = true; clearInterval(id) }
-  }, [config])
-
-  // Notifikations-feeden — POLL, ikke en levende WS-forbindelse (den fik desk
-  // i forrige opgave; mobilen får sit eget signal i en senere opgave, se
-  // releaseLytter.ts for mønsteret). Samme 8-sekunders kadence som desk's
-  // klokke, så de to flader ikke driver fra hinanden.
-  const hentNotifikationerNu = useCallback(() => {
-    if (!config) return
-    void hentNotifikationer(config)
-      .then((f) => { setNotifikationer(f.poster); setNotifFejl(false) })
-      .catch(() => setNotifFejl(true))
-  }, [config])
-  useEffect(() => {
-    if (!config) return
-    hentNotifikationerNu()
-    const id = setInterval(hentNotifikationerNu, 8000)
-    return () => clearInterval(id)
-  }, [config, hentNotifikationerNu])
-
+  }, [closeTopRoute, modalStack.length, companion?.active, home, panelOpen, back])
   // `svar.ok` — ikke kun catch. Serveren KASTER ikke ved en almindelig fejl
   // (kortet allerede besvaret); den svarer {ok: false, fejl: "..."}, og
   // posten skal blive stående så brugeren kan se hvorfor.
@@ -463,14 +437,18 @@ export function ChatScreen({
   // serveren.
   const aabnNotif = useCallback((p: Notifikation) => {
     if (p.session_id && config) {
+      begin()
       sessions.select(config, p.session_id).catch(() => undefined)
       closeTopRoute()
     }
     if (config && !p.foraeldet) void setNotifikation(config, p.id).then(hentNotifikationerNu).catch(() => undefined)
   }, [config, sessions, closeTopRoute, hentNotifikationerNu])
 
+  const routed = useRef(false)
   const routeIntent = useCallback((intent: MobileIntent | null) => {
     if (!intent || !config) return
+    routed.current = true
+    begin()
     if ('sessionId' in intent && intent.sessionId) {
       sessions.select(config, intent.sessionId).catch(() => undefined)
     }
@@ -483,14 +461,22 @@ export function ChatScreen({
     } else if (intent.kind === 'settings') {
       openRoute('settings')
     }
-  }, [config, openRoute, sessions])
+  }, [config, openRoute, sessions.select, begin])
 
   useEffect(() => {
     const openUrl = ({ url }: { url: string }) => routeIntent(intentFromUrl(url))
     const sub = Linking.addEventListener('url', openUrl)
-    void Linking.getInitialURL().then((url) => { if (url) routeIntent(intentFromUrl(url)) }).catch(() => undefined)
     return () => sub.remove()
   }, [routeIntent])
+  const latestRoute = useRef(routeIntent)
+  latestRoute.current = routeIntent
+  useEffect(() => {
+    let live = true
+    void Linking.getInitialURL().then(url => {
+      if (live && url && !routed.current) latestRoute.current(intentFromUrl(url))
+    }).catch(() => undefined)
+    return () => { live = false }
+  }, [])
   const [cameraOpen, setCameraOpen] = useState(false)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   // FEATURE2/BUG3: valgt/taget billede lægger sig som ventende vedhæftning i
@@ -567,14 +553,14 @@ export function ChatScreen({
   }, [sessions.activeId, sessionFade])
 
   useChatLifecycle({
-    config, sessions, stream, routeIntent, connectivity, art, kodeTilstand, onSkiftFlade,
+    config, sessions, stream, routeIntent, routed, setChanging, connectivity, art, kodeTilstand, onSkiftFlade,
     setOutboxCount, setDisplayName, setIsOwner, setInHousehold, setModelChoices, setWs,
     setAppState, setBatterySaver, setServerBusy, setActiveRunId, serverBusy, activeRunId,
     serverBusyRef, pollSidRef, policy,
   })
 
   // Greeting vises når chatten er tom (opstart / ny samtale) — som på desktop.
-  const showGreeting = sessions.messages.length === 0 && !sessions.loading
+  const showGreeting = companion ? home : sessions.messages.length === 0 && !sessions.loading
 
   useEffect(() => {
     let levende = true
@@ -608,6 +594,7 @@ export function ChatScreen({
   }, [sessions.activeId, config?.apiBaseUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const ensureSessionAndSend = async (text: string, requireReceipt = false) => {
+    begin()
     if (!config) throw new Error('Log ind igen')
     if (requireReceipt && (connectivity === 'offline' || stream.state.status === 'working' || serverBusy)) throw new Error('Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.')
     setTilbagespolet(null) // fortryd lukker ved næste besked (Claude Desktop §8)
@@ -859,6 +846,7 @@ export function ChatScreen({
       }
       const h = tolkDeling(intent)
       if (h.slags === 'ingenting') return
+      begin()
       if (h.slags === 'filer') {
         void stageAttachments(
           h.uris.map((uri, i) => ({ uri, name: `delt-${i + 1}`, mime: intent.mimeType || 'application/octet-stream' }))
@@ -893,13 +881,15 @@ export function ChatScreen({
     }
     // Lokation: hentes FØRST når man beder om den, og med den præcision
     // Bjørn har valgt i indstillinger — ikke den bedste enheden kan give.
-    const pos = await getDeviceLocation(ctxPraecision).catch(() => null)
+    const precision = await loadPrecision().catch(() => 'off' as const)
+    const pos = await getDeviceLocation(precision).catch(() => null)
     setAttachMenuOpen(false)
-    if (!pos) { Alert.alert('Ingen lokation', `Kunne ikke hente en position (${precisionLabel(ctxPraecision)}).`); return }
+    if (!pos) { Alert.alert('Ingen lokation', `Kunne ikke hente en position (${precisionLabel(precision)}).`); return }
     setIndsaet((p) => ({ tekst: `Jeg er her: ${pos.label}`, n: p.n + 1 }))
   }
 
   const handleSelectSession = (sessionId: string) => {
+    begin()
     setPanelOpen(false)
     const s = (sessions.sessions ?? []).find((x) => x.id === sessionId)
     const count = s?.message_count ?? 0
@@ -909,6 +899,7 @@ export function ChatScreen({
   }
 
   const handleNewSession = () => {
+    begin()
     setPanelOpen(false)
     // I code-fladen faar den desk's eget navn. Der findes INGEN markoer paa en
     // code-session - hverken kolonne eller felt; maalt 12/9-2026 er «Kode-session»
@@ -953,7 +944,7 @@ export function ChatScreen({
   const hasCard = canRetry || Boolean(synligApproval) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root,companion && {backgroundColor:"#0b1011"}]}>
       <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />
       {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
       <View style={styles.flex}>
@@ -969,8 +960,30 @@ export function ChatScreen({
           onClose={() => setSoegAaben(false)}
         />
         </View>
+        <CompanionFrame nav={companion} context={kontekst} state={shell} name={displayName} code={kodeTilstand}
+          bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
+          subject={sessions.sessions?.find(s => s.id === sessions.activeId)?.title}
+          messages={sessions.messages} posts={notifikationer} error={notifFejl}
+          mode={toCode=>{
+            if (pendingAttachments.length) {
+              Alert.alert('Vedhæftninger i kladden', 'Send eller fjern dem, før du skifter mellem Chat og Code.')
+              return
+            }
+            if (!changing) onSkiftFlade?.(toCode)
+          }} draft={tekst=>setIndsaet(p=>({tekst,n:p.n+1}))}
+          action={key=>({
+            menu:()=>setPanelOpen(true), settings:()=>openRoute('settings'), search:()=>setSoegAaben(true),
+            conversation:()=>setChatCfgOpen(true), model:()=>setModelPickerOpen(true),
+            permissions:()=>setPermissionPickerOpen(true), workspace:()=>setWsAaben(true),
+            gallery:()=>void handlePickGallery(), files:()=>void handlePickDocuments(),
+            extras:()=>{opdaterKontekst();setAttachMenuOpen(true)},
+            call:()=>{void dictation.cancel();voice.exit();setLiveSamtale(true)},
+            activity:()=>{if(notifFejl)hentNotifikationerNu();openRoute('activity')},
+            kamera:()=>setCameraOpen(true), lokation:()=>void handleKontekst('lokation'),
+            mikrofon:()=>{voice.exit();void dictation.start()}, push:()=>companion?.push(),
+          })[key]()}>
         <Animated.View style={{ flex: 1, opacity: sessionFade }}>
-          {showGreeting ? (
+          {!companion && showGreeting ? (
             <GreetingHero userName={displayName} presence={presence} />
           ) : (
             <WidgetPrompt.Provider value={widgetPrompt}>
@@ -980,7 +993,7 @@ export function ChatScreen({
               presentation={art}
               runId={stream.state.activeRunId}
               outputTokens={stream.state.usage.output}
-              topInset={topInset}
+              topInset={companion ? 44 : topInset}
               messages={sessions.messages}
               blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(annoteredeBlokke) ?? [])}
               // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):
@@ -1026,6 +1039,7 @@ export function ChatScreen({
             </WidgetPrompt.Provider>
           )}
         </Animated.View>
+        </CompanionFrame>
         {!showGreeting ? (
           <ScrollToBottom
             visible={scrolledUp && !composerFocused && sessions.messages.length >= 2}
@@ -1118,32 +1132,9 @@ export function ChatScreen({
             setComposerHeight((prev) => (Math.abs(prev - h) > 1 ? h : prev))
           }}
         >
-        {/* Tråden toner UD ned mod komponisten i stedet for at blive klippet af
-            en flad kant. Bjørn 28/9-2026: «fade både ved composer og header».
-            Fladen var scrim som en FLAD baggrund; den er nu gradienten her —
-            transparent foroven, fuld forneden, så bunden stadig dækker. */}
-        <KantFade
-          retning="op"
-          navn="komponist"
-          // UDFOLDET: faden begynder ved komponistens OVERKANT, ikke over den.
-          // Strakt 20 dp op laa den hen over kortets øverste linje, og med en
-          // massiv `bg0`-flade under blev hele området bag komponisten sort.
-          // Bjørn 28/9-2026: «fade skal ikke vises over composer i udfoldet
-          // tilstand.. den skal starte under composers øverste linje og så er
-          // den helt sort lige nu.. det skal være lige som i toppen».
-          //
-          // SAMMENFOLDET står den stadig 56 dp op: dér ER der tråd over
-          // kortet at tone ud imod, og det var hele pointen med faden.
-          over={composerFocused ? 0 : 56}
-          // Dækningen af gestus-zonen kommer nu fra `under`, som forlænger
-          // gradientens FULDE ende nedad — i stedet for en flade.
-          under={composerFocused ? 32 : 0}
-        />
-        {/* Polstringen bor HER, ikke paa `floatBottom`. Faden fylder sin
-            foraelders boks, og laa `paddingBottom: 16` der, stoppede faden
-            16 dp over skaermens bund — traaden under den var umalet. Bjørn
-            28/9-2026: «Fade går ikk helt ned til bunden af skærmen». */}
-        <View style={styles.komponistIndhold} pointerEvents="box-none">
+        {!companion && <KantFade retning="op" navn="komponist"
+          over={composerFocused ? 0 : 56} under={composerFocused ? 32 : 0} />}
+        <View style={[styles.komponistIndhold,companion && {paddingBottom:0,backgroundColor:'#0b1011'}]} pointerEvents="box-none">
         <ResearchStatus research={stream.state.research} />
         <KodeLaastBanner vis={kodeLaast} />
         <TilbagespolBanner
@@ -1163,12 +1154,15 @@ export function ChatScreen({
           onSendNow={(id) => { void followups.sendNow(id) }}
         />
         <Composer
+          companion={companion ? {code:kodeTilstand,begin,access:()=>shell.show('access'),
+            status:({awake:'vågen',working:'arbejder',quiet:'stille',unknown:'ukendt'})[presence.state],
+            online:presence.state!=='unknown'} : undefined}
         config={config}
           sessionId={sessions.activeId}
           pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}
           pasteSendReady={connectivity !== 'offline' && !arbejder && !serverBusy}
           indsaet={indsaet}
-          disabled={!config || kodeLaast || pendingAttachments.some((a) => a.status === 'uploading')}
+          disabled={!config || changing || kodeLaast || pendingAttachments.some((a) => a.status === 'uploading')}
           working={stream.state.status === 'working' || serverBusy}
           modelLabel={chatCfg.model?.label ?? modelChoices[0]?.label}
           onSend={ensureSessionAndSend}
@@ -1183,8 +1177,8 @@ export function ChatScreen({
             }
           }}
           onPressModel={() => setModelPickerOpen(true)}
-          onAttach={() => { opdaterKontekst(); setAttachMenuOpen(true) }}
-          onDictate={() => {
+          onAttach={companion ? ()=>shell.show('plus') : () => { opdaterKontekst(); setAttachMenuOpen(true) }}
+          onDictate={companion ? ()=>void shell.access('mikrofon',()=>{voice.exit();void dictation.start()}) : () => {
             voice.exit()
             void dictation.start()
           }}
@@ -1351,7 +1345,7 @@ export function ChatScreen({
 
       <ChatSettingsSheet
         visible={chatCfgOpen}
-        onSearch={() => setSoegAaben(true)}
+        onSearch={() => { begin();setSoegAaben(true) }}
         cfg={chatCfg}
         kodeFlade={kodeTilstand}
         modeller={modelChoices.filter((c) => c.model)}

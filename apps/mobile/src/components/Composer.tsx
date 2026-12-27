@@ -39,6 +39,7 @@ import { UploadRing, samletUploadAndel } from './UploadRing'
  * ChatGPT skifter ikke farve for at kunne stoppe.
  */
 export function Composer({
+  companion,
   config,
   sessionId,
   pasteWorkspace = 'chat',
@@ -68,6 +69,8 @@ export function Composer({
   onStopDictation,
   onCancelDictation,
 }: {
+  companion?: { code: boolean; begin: () => void; access: () => void; status: string; online: boolean }
+
   /** API-adgang til forslag. Udeladt = ingen forslag, alt andet virker. */
   config?: ApiConfig | null
   /** Sessionen forslaget bygges på. Udeladt = ingen forslag. */
@@ -322,7 +325,7 @@ export function Composer({
   //
   // Feltet er en attrap her. Den ægte TextInput lever kun i arbejdsformen, så
   // de to former ikke skal dele én komponent med modstridende krav.
-  if (resting) {
+  if (resting && !companion) {
     return (
       <View style={[styles.outer, styles.outerResting]}>
         <Pressable
@@ -364,8 +367,8 @@ export function Composer({
 
   // ── ARBEJDSFORM ──────────────────────────────────────────────────────
   return (
-    <View style={styles.outer}>
-      <View style={styles.card}>
+    <View style={companion ? companionStyles.outer : styles.outer}>
+      <View style={companion ? [companionStyles.card, focused && {borderColor:"#4c877c"}] : styles.card}>
         {att.length ? (
           <ScrollView
             horizontal
@@ -448,6 +451,35 @@ export function Composer({
             </Text>
           </Pressable>
         ) : null}
+        {companion ? <View style={companionStyles.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tilføj" onPress={onAttach}
+            style={companionStyles.add} testID="companion-add">
+            <Plus size={21} color="#c3cecc" strokeWidth={1.8}/>
+          </Pressable>
+          <TextInput ref={inputRef} testID="composer-input" value={text}
+            onChangeText={value => { if (value) companion.begin(); skriv(value) }}
+            onFocus={()=>setFocused(true)} onBlur={()=>{setFocused(false);setWantFocus(false)}}
+            multiline editable={!disabled && !submitting && !pastes.busy && !pastes.uncertain}
+            placeholder={companion.code?'Skriv en kodeopgave':'Skriv til Jarvis'}
+            placeholderTextColor="#9aa3a3" selectionColor="#7ee9cc" style={companionStyles.input}/>
+          {showJumpToBottom && <Pressable accessibilityRole="button" accessibilityLabel="Rul til nyeste" onPress={onJumpToBottom} style={styles.iconBtn}>
+            <ChevronDown size={20} color="#84ecd0"/>
+          </Pressable>}
+          <Pressable accessibilityRole="button" testID="composer-button"
+            disabled={(disabled&&!stopper)||submitting||pastes.busy||pastes.uncertain||(pastes.rows.length>0&&!pasteSendReady)}
+            accessibilityLabel={stopper?'Stop svar':koeer?'Læg i kø':text.trim()||att.length||pastes.rows.length?'Send':'Dikter'}
+            onPress={()=>{
+              if (stopper) {void haptik('stop');onStop();return}
+              if (text.trim()||att.length||pastes.rows.length) {companion.begin();void submit();return}
+              onDictate?.()
+            }}
+            style={({pressed})=>[companionStyles.send, pressed && styles.pressed]}>
+            {uploadAndel!==null ? <UploadRing andel={uploadAndel} size={38}/> :
+              stopper ? <Square size={15} color="#102521" fill="#102521"/> :
+              text.trim()||att.length||pastes.rows.length ? <ArrowUp size={21} color="#102521"/> :
+              <Mic size={21} color="#102521" strokeWidth={1.8}/>}
+          </Pressable>
+        </View> : <>
         <TextInput
           ref={inputRef}
           testID="composer-input"
@@ -519,7 +551,15 @@ export function Composer({
             </Pressable>
           </View>
         </View>
+        </>}
       </View>
+      {companion && <View style={companionStyles.footer}>
+        <View style={[companionStyles.dot,!companion.online && {backgroundColor:'#90a29f'}]}/>
+        <Text style={{fontSize:12,color:'#90a29f'}}>Jarvis · {companion.status}  ·</Text>
+        <Pressable hitSlop={7} accessibilityRole="button" onPress={companion.access} style={{paddingHorizontal:5}}>
+          <Text style={{fontSize:12,color:'#bed3ce',lineHeight:19}}>Adgange</Text>
+        </Pressable>
+      </View>}
     </View>
   )
 }
@@ -717,3 +757,14 @@ function ModelPille({ navn, tanke, onPress }: { navn: string; tanke?: string; on
     </Pressable>
   )
 }
+
+const companionStyles=StyleSheet.create({
+ outer:{paddingHorizontal:14,paddingTop:10,paddingBottom:11,backgroundColor:'#0b1011'},
+ card:{backgroundColor:'#1b2122',borderColor:'#343c3d',borderWidth:1,borderRadius:29,padding:7},
+ row:{flexDirection:'row',alignItems:'flex-end',gap:5},
+ add:{width:40,height:42,alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minHeight:42,maxHeight:120,paddingHorizontal:2,paddingVertical:10,color:'#f2f6f5',fontSize:16,lineHeight:22,includeFontPadding:false},
+ send:{width:42,height:42,borderRadius:21,backgroundColor:'#81e7c7',alignItems:'center',justifyContent:'center'},
+ footer:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:8},
+ dot:{width:6,height:6,borderRadius:3,backgroundColor:'#73dec0'}
+})

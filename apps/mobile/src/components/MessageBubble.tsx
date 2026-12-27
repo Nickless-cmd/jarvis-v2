@@ -799,16 +799,17 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   // Yderste beholder til brugerens besked: ingen flade, så handlingsrækken kan ligge UDEN FOR boblen.
   userRod: {
     alignSelf: 'flex-end',
-    maxWidth: '82%'
+    maxWidth: '88%'
   },
   user: {
     alignSelf: 'flex-end',
-    backgroundColor: tokens.color.userBubble,
-    paddingHorizontal: tokens.spacing.lg,
-    paddingVertical: tokens.spacing.md,
-    borderRadius: 26
+    backgroundColor: '#14483e',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 21,
+    borderBottomRightRadius: 5
   },
-  userText: { color: tokens.color.fg1, fontSize: 16.5, lineHeight: 24 },
+  userText: { color: '#f2f6f5', fontSize: 16, lineHeight: 24 },
   actions: {
     flexDirection: 'row',
     gap: 26,

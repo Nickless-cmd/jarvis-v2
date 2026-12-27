@@ -25,6 +25,8 @@ interface ChatLifecycleArgs {
   config: ApiConfig | null
   sessions: ReturnType<typeof useSessions>
   stream: ReturnType<typeof useStream>
+  setChanging?: Setter<boolean>
+  routed?: MutableRefObject<boolean>
   routeIntent: (intent: MobileIntent | null) => void
   connectivity: Connectivity
   art: 'chat' | 'code'
@@ -48,7 +50,7 @@ interface ChatLifecycleArgs {
 }
 
 export function useChatLifecycle({
-  config, sessions, stream, routeIntent, connectivity, art, kodeTilstand, onSkiftFlade,
+  config, sessions, stream, routeIntent, routed, setChanging, connectivity, art, kodeTilstand, onSkiftFlade,
   setOutboxCount, setDisplayName, setIsOwner, setInHousehold, setModelChoices, setWs,
   setAppState, setBatterySaver, setServerBusy, setActiveRunId, serverBusy, activeRunId,
   serverBusyRef, pollSidRef, policy,
@@ -56,37 +58,33 @@ export function useChatLifecycle({
   const didRestore = useRef(false)
   // Notifikations-tap → åbn den relevante samtale (dyb-link). Dækker både tap
   // mens appen er åben (onForegroundEvent) og koldstart fra en notifikation
+  const intentHandler = useRef(routeIntent)
+  intentHandler.current = routeIntent
   // (getInitialNotification). session_id kommer fra den data-only FCM-besked.
   useEffect(() => {
     if (!config) return
     let cancelled = false
-    const open = (sid: unknown) => {
-      const id = typeof sid === 'string' ? sid : ''
-      if (id) sessions.select(config, id).catch(() => undefined)
-    }
     const unsub = notifee.onForegroundEvent(({ type, detail }) => {
       if (type === EventType.PRESS) {
-        routeIntent(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
-        open(detail.notification?.data?.session_id)
+        intentHandler.current(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
       }
       // Direct Reply mens appen er i forgrunden (bruger trækker shade ned).
       if (type === EventType.ACTION_PRESS && config) {
         void handleNotificationAction(config, detail).then((result) => {
-          if (result === 'open') routeIntent(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
+          if (result === 'open') intentHandler.current(intentFromPushData(detail.notification?.data as Record<string, unknown> | undefined))
         })
       }
     })
     void notifee.getInitialNotification().then((n) => {
       if (!cancelled) {
-        routeIntent(intentFromPushData(n?.notification?.data as Record<string, unknown> | undefined))
-        open(n?.notification?.data?.session_id)
+        intentHandler.current(intentFromPushData(n?.notification?.data as Record<string, unknown> | undefined))
       }
     })
     return () => {
       cancelled = true
       unsub()
     }
-  }, [config, routeIntent])
+  }, [config])
 
   useEffect(() => {
     let cancelled = false
@@ -168,10 +166,11 @@ export function useChatLifecycle({
     if (!didRestore.current) {
       didRestore.current = true
       loadLastSession(kodeTilstand).then((plads) => {
-        if (!plads) return
+        if (!plads || routed?.current) return
         if (plads.kode !== null && plads.kode !== kodeTilstand) onSkiftFlade?.(plads.kode)
         sessions.select(config, plads.id)
           .then((s) => {
+            if (routed?.current) return
             // Sessionen baerer det workspace desk sidst brugte. Uden det ville
             // headeren vise «repo» for en samtale der i virkeligheden koerer
             // paa Bjoerns egen computer.
@@ -206,40 +205,37 @@ export function useChatLifecycle({
   //
   // Foerste gang springes over - effekten ovenfor har lige hentet.
   const forrigeArt = useRef(art)
+  const changing = useRef(false)
   useEffect(() => {
-    if (forrigeArt.current === art) return
+    if (forrigeArt.current === art || !config) return
     const forrige = forrigeArt.current
     forrigeArt.current = art
-    if (!config) return
-
-    // Den forladte flades plads skal skrives FØR opslaget, ellers pegede den
-    // stadig på den samtale vi er ved at forlade.
     const forladt = sessions.activeId
     if (forladt) void saveLastSession(forladt, forrige === 'code')
-
+    // Unbind the old session before async selection. Never write its ID
+    // into the other mode's slot while that slot is being loaded.
+    changing.current = true
+    let cancelled = false
+    sessions.newChat()
+    setChanging?.(true)
     void (async () => {
-      // Listen kommer fra refresh' RETURVÆRDI, ikke fra `sessions.sessions`:
-      // den closure-værdi er den FORRIGE flades liste, så opslaget nedenfor
-      // ville aldrig finde den huskede samtale og altid lande på ny chat.
       const liste = await sessions.refresh(config, art).catch(() => null)
       const plads = await loadLastSession(art === 'code')
-      // Kun en samtale der findes i DENNE flades liste må åbnes: ellers ville
-      // et skift vise en code-samtale i chat-fladen, som er fejlen selv.
+      if (cancelled) return
       if (plads && (liste ?? []).some((s) => s.id === plads.id)) {
         await sessions.select(config, plads.id).catch(() => undefined)
-        return
       }
-      sessions.newChat()
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    })().catch(() => undefined).finally(() => {
+      if (!cancelled) {
+        changing.current = false
+        setChanging?.(false)
+      }
+    })
+    return () => { cancelled = true }
   }, [art, config])
 
-  // Husk aktiv session OG flade på tværs af app-luk. Begge, altid, i samme
-  // skrivning — to nøgler kan blive uenige, én kan ikke. `kodeTilstand` står
-  // derfor også i afhængighederne: skifter man flade uden at skifte samtale,
-  // skal det også huskes.
   useEffect(() => {
-    if (sessions.activeId) void saveLastSession(sessions.activeId, kodeTilstand)
+    if (!changing.current && sessions.activeId) void saveLastSession(sessions.activeId, kodeTilstand)
   }, [sessions.activeId, kodeTilstand])
 
   // Stream dør når appen baggrunder (Android dræber SSE), men kørslen fortsætter

@@ -14,15 +14,14 @@ import { onRefAabn } from './lib/refAabn'
 import { TopBarMenu } from './components/TopBarMenu'
 import { BrowserPanel } from './components/BrowserPanel'
 import type { ContextUsage, GitStatus } from './lib/apiClient'
-import { OnboardingGuide } from './components/OnboardingGuide'
-import { erGennemfoert, type Tilladelse } from './lib/onboarding'
-import { alleredeGivneTilladelser } from './lib/permissionRequests'
+import { Access } from './companion/Sheet'
+import { erGennemfoert, markerGennemfoert } from './lib/onboarding'
 import { LoginScreen } from './screens/LoginScreen'
 import {
   attachApprovalTapHandler,
   attachForegroundHandler,
   openedFromApprovalPush,
-  registerForPush
+  watchPushRegistration
 } from './lib/push'
 import { startPresenceReporting } from './lib/presence'
 import { loadBatterySaver } from './lib/batteryPrefs'
@@ -53,7 +52,7 @@ function AppBody() {
   const [updProgress, setUpdProgress] = useState(0)
   const [updDismissed, setUpdDismissed] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [givneTilladelser, setGivneTilladelser] = useState<Tilladelse[]>([])
+  const push = useRef<ReturnType<typeof watchPushRegistration> | null>(null)
   // Arbejde-rummet (V2). Tilstanden bor her — ikke i en navigation-lib;
   // to bevidste tilstande af samme forhold til Jarvis, ikke to apps.
   const [mode, setMode] = useState<AppMode>('snak')
@@ -136,7 +135,10 @@ function AppBody() {
   // Uden for tidlig return (hooks må ikke være betingede); guardet på authToken.
   useEffect(() => {
     if (!config?.authToken) return
-    void registerForPush(config)
+    push.current = watchPushRegistration(config)
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void push.current?.refresh()
+    })
     const unsub = attachForegroundHandler(config)
     const stopPresence = startPresenceReporting(config, { getBatterySaver: () => batterySaverRef.current })
     // Broen: gør telefonen til en enhed Jarvis kan udføre ting på, ikke bare
@@ -144,6 +146,9 @@ function AppBody() {
     // hører til token'et, ikke til en skærm.
     const stopBro = startBro(config)
     return () => {
+      sub.remove()
+      push.current?.stop()
+      push.current = null
       unsub()
       stopPresence()
       stopBro()
@@ -171,17 +176,9 @@ function AppBody() {
   // beder om alt uden at have gjort sig fortjent til noget.
   useEffect(() => {
     if (!config?.authToken) return
-    // Tilstanden læses FØR guiden vises, ellers spørger den om ting man
-    // allerede har givet — og en guide der spørger om det åbenlyse mister
-    // tilliden på sit første trin.
-    void (async () => {
-      const [faerdig, givet] = await Promise.all([
-        erGennemfoert().catch(() => true),
-        alleredeGivneTilladelser().catch(() => [] as Tilladelse[])
-      ])
-      setGivneTilladelser(givet)
-      setGuideOpen(!faerdig)
-    })()
+    let live = true
+    void erGennemfoert().then(done => { if (live) setGuideOpen(!done) }).catch(() => {})
+    return () => { live = false }
   }, [config?.authToken])
 
   // Auto-updater: check ved opstart, når app vender tilbage til forgrunden —
@@ -234,7 +231,10 @@ function AppBody() {
   return (
     <SessionProvider key={JSON.stringify([config.apiBaseUrl, config.authToken])}>
       <StreamProvider>
-        <OnboardingGuide visible={guideOpen} alleredeGivet={givneTilladelser} onDone={() => setGuideOpen(false)} />
+        {guideOpen && <Access first onPush={() => void push.current?.refresh()} close={() => {
+          setGuideOpen(false)
+          void markerGennemfoert().catch(() => {})
+        }} />}
         {update && !updDismissed ? (
           <View style={{ marginTop: headerHeight + insets.top }}>
           <UpdateBanner
@@ -246,12 +246,7 @@ function AppBody() {
           />
           </View>
         ) : null}
-        {/* TopBar SVÆVER over indholdet: tråden ruller BAG den, som i
-            ChatGPT-appen. En bjælke der skubber indholdet ned stjæler en
-            skærmhøjde man hellere vil læse i — og overgangen mellem «under»
-            og «bag» er dét der får fladen til at føles rolig frem for
-            opdelt. */}
-        <View
+        {mode === 'arbejde' && <View
           style={[styles.floatTop, { top: insets.top }]}
           pointerEvents="box-none"
           onLayout={(e) => {
@@ -280,10 +275,10 @@ function AppBody() {
             // KUN i code-fladen. Ringen advarer om at samtalen naermer sig en
             // komprimering — en oplysning man handler paa naar man arbejder, og
             // stoej naar man bare snakker.
-            kontekst={mode === 'snak' && kodeTilstand ? kontekst : null}
+            kontekst={null}
             onMereMenu={() => setMereAaben(true)}
           />
-        </View>
+        </View>}
         <TopBarMenu
           aaben={mereAaben}
           onClose={() => setMereAaben(false)}
@@ -303,6 +298,8 @@ function AppBody() {
         <View style={mode === 'snak' ? styles.visible : styles.hidden}>
           <ErrorBoundary label="chat">
             <ChatScreen
+              kontekst={mode === 'snak' && kodeTilstand ? kontekst : null}
+              companion={{active:mode==='snak',work:()=>setMode('arbejde'),more:()=>setMereAaben(true),push:()=>void push.current?.refresh()}}
               topInset={headerHeight + insets.top}
               openPanelSignal={menuSignal}
               syncSignal={mode === 'snak' ? syncSignal : 0}
@@ -345,11 +342,10 @@ function AppBody() {
  * ville uret og batteriet forsvinde i lyst tema.
  */
 function Shell() {
-  const t = useTheme()
   const styles = useStyles(makestyles)
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: t.color.bg0 }]}>
-      <StatusBar barStyle={t.scheme === 'light' ? 'dark-content' : 'light-content'} />
+    <SafeAreaView style={[styles.root, { backgroundColor: "#0b1011" }]}>
+      <StatusBar barStyle="light-content" />
       <AppBody />
     </SafeAreaView>
   )
@@ -384,7 +380,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     justifyContent: 'center'
   },
   visible: {
-    flex: 1
+    width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1
   },
   hidden: {
     display: 'none'

@@ -1048,14 +1048,18 @@
 .rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
   opacity: 0;
 }
-/* Uret tæller videre på sin faste plads, mens titlen skrives ind. Ved næste
-   frame uden pace-flag får det den normale opacity-transition ind igen. */
-.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-rundeur {
+/* Timer and chevron reserve their space and appear together. */
+.raekkevisning .rv-arbejdsknap[data-koerer] > .rv-turC {
+  transition: opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning .rv-arbejdsindhold:has(.rv-titelCrossfadeTekst[data-titel-pacing]) .rv-rundeur,
+.raekkevisning .rv-arbejdsknap[data-koerer]:has(.rv-titelCrossfadeTekst[data-titel-pacing]) > .rv-turC {
   opacity: 0;
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .raekkevisning .rv-rundeur,
+  .raekkevisning .rv-arbejdsknap[data-koerer] > .rv-turC,
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,
   .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
   .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
@@ -1107,11 +1111,9 @@
   will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
 }
 .raekkevisning .shimmer-i::before { content: attr(data-t); }
-/* Lyskopien er altid samme præfiks som titlen. Sweepet står stille mens
-   præfikset vokser og fortsætter først, når titlens pace er færdig. */
-.raekkevisning .rv-arbejdsindhold.shimmer:has(.rv-titelCrossfadeTekst[data-titel-pacing]),
-.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-v,
-.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-i { animation-play-state: paused; }
+/* While typing, the title paints its own leading edge. Remove both GPU
+   animations from the timeline instead of freezing a moving mask mid-word. */
+.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-v { display: none; }
 @keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
 @keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
 

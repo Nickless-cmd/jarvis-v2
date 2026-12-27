@@ -201,10 +201,12 @@ describe('nutid → datid følger den visuelle overdragelse', () => {
 
 describe('produktionsstandard for working-step-crossfaden (ingen localStorage-tilvalg)', () => {
   const titel = (c: HTMLElement) => c.querySelector('.rv-arbejdsrunde .rv-titelCrossfadeTekst') as HTMLElement
-  it('den aktive rundelinje i Code Mode bruger det sidelæns glid som standard', () => {
+  it('den aktive rundelinje i Code Mode bruger det sidelæns glid som standard', async () => {
     localStorage.removeItem('jarvis-desk:titel-crossfade')
     const b = [kald('c0', R(0), { status: 'running' })]
     const { container, rerender } = render(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Læser kildefilerne" workingStepRunde={R(0)} />)
+    // Only characters actually shown may become the outgoing label.
+    await waitFor(() => expect(titel(container)).toHaveTextContent('Læser kildefilerne'), { timeout: 2500 })
     rerender(<FoldScenarie blocks={b} runtimeBlokke={b} streaming workingStep="Kører testsuiten" workingStepRunde={R(0)} />)
     expect(titel(container)).toHaveAttribute('data-titel-skift', 'stor')
     expect(titel(container)).not.toHaveAttribute('data-crossfade')

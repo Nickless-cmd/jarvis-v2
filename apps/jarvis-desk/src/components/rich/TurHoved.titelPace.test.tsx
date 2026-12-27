@@ -51,6 +51,19 @@ describe('aktiv rundelinjes tekstpace', () => {
     expect(view.container.querySelector('.shimmer-i')).toHaveAttribute('data-t', 'Læser relevante filer')
   })
 
+  it('lader kun det viste præfiks glide ud ved et nyt trin midt i pacen', () => {
+    const view = render(<TitelCrossfade tekst="Læser konfigurationen" aktiv pace variant="glid" shimmer />)
+    advanceFrames(6)
+    const shown = view.container.textContent
+    expect(shown?.length).toBeGreaterThan(0)
+    expect(shown?.length).toBeLessThan('Læser konfigurationen'.length)
+    view.rerender(<TitelCrossfade tekst="Sammenligner ændringerne" aktiv pace variant="glid" shimmer />)
+    expect(view.container.querySelector('.rv-titelGlid')).toHaveAttribute('data-forrige', shown)
+    expect(view.container.textContent).toBe('')
+    advanceFrames(6)
+    expect(view.container.querySelector('.shimmer-i')).toHaveAttribute('data-t', view.container.textContent)
+  })
+
   it('pacer også Chat-linjen uden at genstarte dens titelanimation for hvert tegn', () => {
     const view = render(<TitelCrossfade tekst="Arbejder videre" aktiv pace />)
     const title = view.container.querySelector('.rv-titelCrossfadeTekst') as HTMLElement

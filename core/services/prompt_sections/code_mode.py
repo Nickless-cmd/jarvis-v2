@@ -225,11 +225,14 @@ def base_section(*, compact: bool = False) -> str | None:
             "filtering. Prefer listed tools.search and tools.read_file with absolute paths and line "
             "ranges to repeated cd/grep/sed. Grep instructions mean verify in source, not a required shell. "
             "Keep dependent reads inside the program when possible. "
-            "If only the shell can do the work, combine related read-only checks in one short, labelled "
-            "script with per-check status. Independent simple file reads starting with the same "
-            "`cd /absolute/path &&` may overlap on the server. Stateful shell calls stay serial. "
+            "Count the checks inside a shell command. For multiple shell or SSH checks use "
+            "one `run_code` script with tools.bash when listed, one await per command. "
+            "Use native Bash for a single simple command or if the binding is absent. "
+            "Independent simple file reads starting with the same `cd /absolute/path &&` may overlap "
+            "on the server. Stateful shell calls stay serial. "
             "Never batch a mutation with the check deciding it or two writes to the same file. "
-            "`run_code` cannot write. Verify changes afterwards and read ALL results including failures. "
+            "Shell calls can change state and require the same approval as native Bash. "
+            "Verify changes afterwards and read ALL results including failures. "
             + _limit_sentence()
         ),
         # Samme dag: «Og mere suggest next task i code.» Værktøjet kom i

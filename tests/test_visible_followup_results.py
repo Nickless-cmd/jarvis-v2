@@ -146,10 +146,10 @@ def test_shell_batch_hint_once_on_last_prompt_result_only_in_code():
     with tool_scope("code"):
         model = med_react_nudge(results)
         assert model[0].content == "ok"
-        assert model[1].content.count("one Python script") == 1
+        assert model[1].content.count("await tools.bash") == 1
         assert "Promise.allSettled" in model[1].content
     with tool_scope("chat"):
-        assert "one Python script" not in med_react_nudge(results)[-1].content
+        assert "await tools.bash" not in med_react_nudge(results)[-1].content
     assert [r.content for r in results] == ["ok", "ok"]
 
 
@@ -164,8 +164,10 @@ def test_one_successful_bash_per_code_round_still_gets_script_guidance():
         with tool_scope(scope):
             raw = to_followup_results(_kald(name), [{"status": status, "result_text": "ok"}], {})
             model = med_react_nudge(raw)[0]
-            assert ("one Python script" in model.content) is expected
+            assert ("await tools.bash" in model.content) is expected
             if expected:
+                assert "one Python script via bash" not in model.content
+                assert "one at a time" in model.content and "if listed" in model.content
                 assert "bash_read" in model.content and "when listed" in model.content
                 assert "Keep writes and approvals separate" in model.content
             assert raw[0].content == "ok" and model.status == status

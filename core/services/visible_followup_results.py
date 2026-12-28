@@ -210,10 +210,11 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
 
         if current_tool_scope() == "code":
             batch_hint = (
-                "\nFor independent file reads use Promise.allSettled in run_code with "
-                "search, read_file or bash_read when listed. For shell-only data checks, "
-                "read once in one Python script via bash, loop over related checks and "
-                "report each outcome. Wait for dependent results. Keep writes and approvals separate."
+                "\nMultiple checks left, even inside one shell command? Use one run_code script. "
+                "For independent file reads use Promise.allSettled with search, read_file or "
+                "bash_read when listed. For shell or SSH checks, if listed, await tools.bash "
+                "one at a time and inspect each outcome. Otherwise use available native tools. "
+                "Keep writes and approvals separate. Never retry a denied or uncertain command."
             )
     ud[-1] = _vf.ToolResult(
         tool_call_id=last.tool_call_id,

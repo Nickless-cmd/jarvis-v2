@@ -131,7 +131,7 @@ def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatc
         "type": "function",
         "function": {"name": "run_code", "arguments": json.dumps(args)},
     }
-    prompts, results = [], {}
+    prompts, results, provider_tools = [], {}, []
 
     def frame(delta, reason=None):
         d = {"choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
@@ -141,7 +141,10 @@ def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatc
         system = "\n".join(
             m["content"] for m in payload["messages"] if m["role"] == "system"
         )
+        provider_tools.append({t["function"]["name"] for t in payload.get("tools", [])})
         prompts.append(("tools.bash({" if native else "tools.bash_read({") in system)
+        # Both variants are verified owner sessions, only the requested program differs.
+        prompts[-1] &= "SSH-tjek" in system and "`run_code` cannot write" not in system
         for msg in payload["messages"]:
             if msg["role"] == "tool" and msg.get("tool_call_id") in {"call_batch", "call_next"}:
                 results[msg["tool_call_id"]] = json.JSONDecoder().raw_decode(msg["content"])[0]
@@ -237,6 +240,7 @@ def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatc
         assert not sent
         if native:
             assert sorted(dispatched) == ["printf  425", "printf  871", "printf 425", "printf 871"]
+        assert "run_code" in provider_tools[0], provider_tools
         assert prompts == [True, True, True], (prompts, results)
         expected = [sample.stat().st_size, sample.read_bytes().count(b"\n")]
         if native:

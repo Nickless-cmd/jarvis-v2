@@ -101,7 +101,9 @@ def test_batching_staar_i_kontrakten_og_code_og_chat_henviser_til_den():
     assert "`run_code`" in kontrakt
     code14 = _code_section()
     assert "**14. One round = ALL the calls you can already write.**" in code14
-    assert "WORKFLOW batching rules" in code14 and "`run_code` cannot write" in code14
+    assert "WORKFLOW batching rules" in code14
+    assert "`run_code` cannot write" not in code14
+    assert "tools.bash" in code14 and "when listed" in code14
     chat = _chat_flere_kald()
     assert "WORKFLOW batching rules" in chat and "`run_code`" in chat
 

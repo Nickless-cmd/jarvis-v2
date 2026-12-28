@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { CompanionReply, ConversationContext } from './Conversation'
 import { Composer } from '../components/Composer'
@@ -298,4 +298,45 @@ it('beskriver den rigtige by og tid på døgnet i profilens startvalg', () => {
   expect(profileIntro('Svendborg', 7)).toBe('Din morgen i Svendborg')
   expect(profileIntro('Aarhus', 20)).toBe('Din aften i Aarhus')
   expect(profileIntro(undefined, 20)).toBe('Et overblik, før du skriver')
+})
+
+it('viser forbindelsen under skrivefeltet med detaljer, kø og adgangsknap', async () => {
+  const handlers = { onSend: jest.fn(), onStop: jest.fn() }
+  const base = { code: false, begin: jest.fn(), access: jest.fn(), status: 'vågen', online: true }
+  const view = (connectivity: 'offline' | 'connected', outboxCount: number, reconnecting = false) =>
+    <Composer {...handlers} companion={{ ...base, network: { connectivity, outboxCount, reconnecting } }} />
+  const screen = await render(view('offline', 2))
+  expect(screen.queryByText(/vågen/)).toBeNull()
+  await fireEvent.press(screen.getByText('Jarvis · Offline · 2 i kø'))
+  expect(screen.getByText('2 beskeder venter og sendes automatisk.')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Luk'))
+  await screen.rerender(view('connected', 1))
+  expect(screen.getByText('Jarvis · 1 i kø')).toBeTruthy()
+  expect(screen.queryByText(/genforbinder stream/i)).toBeNull()
+  await screen.rerender(view('connected', 0, true))
+  await fireEvent.press(screen.getByText('Jarvis · Genforbinder'))
+  expect(screen.getByText('Genforbinder stream')).toBeTruthy()
+  await screen.rerender(view('connected', 0))
+  expect(screen.queryByText('Genforbinder stream')).toBeNull()
+  expect(screen.getByText('Jarvis · vågen')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Adgange'))
+  expect(base.access).toHaveBeenCalledTimes(1)
+  expect(handlers.onSend).not.toHaveBeenCalled()
+})
+
+it('bevarer en ny Code-kladde når Chat kvitterer efter et skift', async () => {
+  let finish!: () => void
+  const send = jest.fn(() => new Promise<void>(resolve => { finish = resolve }))
+  const view = (code: boolean) => <Composer sessionId={code ? 'code' : 'chat'} onSend={send}
+    companion={{ code, begin: jest.fn(), access: jest.fn(), status: 'vågen', online: true }}
+    onStop={jest.fn()} />
+  const screen = await render(view(false))
+  await fireEvent.changeText(screen.getByTestId('composer-input'), 'Hej')
+  await fireEvent.press(screen.getByTestId('composer-button'))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  await screen.rerender(view(true))
+  expect(screen.getByTestId('composer-input').props.value).toBe('')
+  await fireEvent.changeText(screen.getByTestId('composer-input'), 'Kør lokalt')
+  await act(async () => { finish() })
+  expect(screen.getByTestId('composer-input').props.value).toBe('Kør lokalt')
 })

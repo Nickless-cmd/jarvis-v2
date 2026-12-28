@@ -12,6 +12,7 @@ import {
   View,
   type ViewProps,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg'
 import {
   ArrowLeft,
@@ -121,7 +122,7 @@ export function Header({
               key={label}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              style={[s.tab, selected && s.active, { paddingHorizontal: width < 340 ? 16 : 22 }]}
+              style={[s.tab, selected && s.active, { paddingHorizontal: width < 340 ? 14 : 22, minWidth: width >= 360 ? 78 : 0 }]}
               onPress={() => mode(i === 1)}
             >
               <Text
@@ -255,6 +256,7 @@ interface StageProps {
   home: boolean
   active: boolean
   shaded?: boolean
+  launch: number
   bottom: number
   children: ReactNode
   header: ReactNode
@@ -273,12 +275,30 @@ interface StageProps {
   compare?: () => void
 }
 export function CompanionStage(p: StageProps) {
-  const { height: h, width: w } = useWindowDimensions()
+  const { height, width: w } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const h = Math.max(0, height - insets.top - insets.bottom)
   const small = h <= 745,
     medium = h <= 855
   const waveH = h <= 540 ? 86 : small ? h * 0.17 : medium ? h * 0.19 : Math.min(232, h * 0.23)
   const font = clamp(w * 0.077, 28, 37)
   const motion = useMotion()
+  const appear = useRef(new Animated.Value(1)).current
+  const lastLaunch = useRef(p.launch)
+  useEffect(() => {
+    const changed = lastLaunch.current !== p.launch
+    lastLaunch.current = p.launch
+    if (!motion || !changed) {
+      appear.setValue(1)
+      return
+    }
+    appear.setValue(0)
+    const anim = Animated.timing(appear, {
+      toValue: 1, duration: 450, useNativeDriver: true, easing: Easing.linear,
+    })
+    anim.start()
+    return () => anim.stop()
+  }, [appear, motion, p.launch])
   const [foreground, front] = useState(AppState.currentState === 'active')
   useEffect(() => {
     const sub = AppState.addEventListener('change', (a) => front(a === 'active'))
@@ -315,7 +335,10 @@ export function CompanionStage(p: StageProps) {
     [scroll],
   )
   return (
-    <View style={[s.stage, p.shaded && { filter: [{ blur: 5 }] }]}>
+    <Animated.View style={[s.stage, p.shaded && { filter: [{ blur: 5 }] }, {
+      opacity: shift(appear, 0.15, 1),
+      transform: [{ scale: shift(appear, 0.97, 1) }],
+    }]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs>
@@ -467,7 +490,7 @@ export function CompanionStage(p: StageProps) {
           <Wave style={{ flex: 1 }} moving={foreground && motion && p.active} />
         </Animated.View>
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -508,14 +531,14 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ffffff10',
   },
-  tab: { paddingHorizontal: 22, paddingVertical: 8, borderRadius: 24 },
+  tab: { alignItems: 'center', paddingHorizontal: 22, paddingVertical: 8, borderRadius: 24 },
   active: { backgroundColor: '#2b3738', elevation: 2 },
   tabText: { fontSize: 14, fontWeight: '600', lineHeight: 20, includeFontPadding: false },
   greeting: {
     color: white,
-    fontWeight: '600',
+    fontWeight: '700',
     textAlign: 'center',
-    letterSpacing: -1.35,
+    letterSpacing: -0.85,
     marginBottom: 11,
     includeFontPadding: false,
   },

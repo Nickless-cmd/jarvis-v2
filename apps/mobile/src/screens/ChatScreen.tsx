@@ -952,7 +952,7 @@ export function ChatScreen({
   return (
     <View style={[styles.root,companion && {backgroundColor:"#0b1011"}]}>
       {!startside && <>
-      <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />
+      {!companion && <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />}
       {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
       </>}
       <View style={styles.flex}>
@@ -1168,7 +1168,7 @@ export function ChatScreen({
         <Composer
           companion={companion ? {home,code:kodeTilstand,begin,access:()=>shell.show('access'),
             status:({awake:'vågen',working:'arbejder',quiet:'stille',unknown:'ukendt'})[presence.state],
-            online:presence.state!=='unknown'} : undefined}
+            online:presence.state!=='unknown', network:{connectivity,reconnecting:!!stream.reconnecting,outboxCount}} : undefined}
         config={config}
           sessionId={sessions.activeId}
           pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}

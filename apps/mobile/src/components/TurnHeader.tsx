@@ -62,7 +62,7 @@ export const TurnHeader = memo(function TurnHeader({
   return (
     <Animated.View
       style={[{ opacity: entre, transform: [{ translateY: entreGlid }] },
-        commands && styles.info, commands && { marginHorizontal: gutter ?? tokens.spacing.lg, paddingTop: 0 }]}
+        commands && styles.info, commands && { marginHorizontal: gutter ?? tokens.spacing.lg, marginTop: 0, marginBottom: 9, paddingTop: 0 }]}
       testID="turn-header-entre"
     >
     <Pressable
@@ -72,6 +72,7 @@ export const TurnHeader = memo(function TurnHeader({
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
       style={[styles.row, !live && styles.info, gutter != null && { marginHorizontal: gutter },
+        companion && !live && { marginTop: 0, marginBottom: 9 },
         commands && { paddingHorizontal: 0, borderWidth: 0, marginHorizontal: 0, marginVertical: 0 }]}
     >
       {/* Under arbejdet står det animerede logo foran teksten (desk: «◖◗ Arbejder»), og der er INTET at folde ud endnu —

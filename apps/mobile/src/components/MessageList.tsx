@@ -1244,14 +1244,15 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   useEffect(() => () => saetStickyPrompt(null), [])
 
   const start = messages.find(m => m.role === 'user' || m.role === 'assistant')?.created_at
-  const label = start ? conversationTime(start) : ''
+  const time = start ? conversationTime(start) : ''
+  const label = companionCode && time ? 'Jarvis · Code · ' + time : time
   return (
     <View style={styles.listeWrap}>
     <FlatList
       ref={flatRef}
       testID="traad"
       ListFooterComponent={label ? (
-        <Text testID="conversation-time" style={{ textAlign:'center', fontSize:12, color:tokens.color.fg3, marginTop:10, marginBottom:14 }}>
+        <Text testID="conversation-time" style={{ textAlign:'center', fontSize:12, color:companion ? '#a5b2b1' : tokens.color.fg3, marginTop:10, marginBottom:companion ? 3 : 14 }}>
           {label}
         </Text>
       ) : null}

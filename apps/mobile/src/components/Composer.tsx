@@ -1,3 +1,4 @@
+import { CompanionFooter, type Connection } from '../companion/CompanionFooter'
 import { useNativePastes } from '../lib/useNativePastes'
 import { nativePasteInsertion } from '../lib/nativePasteInsertion'
 import { largePaste } from '../lib/nativePasteStore'
@@ -69,7 +70,7 @@ export function Composer({
   onStopDictation,
   onCancelDictation,
 }: {
-  companion?: { home?: boolean; code: boolean; begin: () => void; access: () => void; status: string; online: boolean }
+  companion?: { home?: boolean; code: boolean; begin: () => void; access: () => void; status: string; online: boolean; network?: Connection }
 
   /** API-adgang til forslag. Udeladt = ingen forslag, alt andet virker. */
   config?: ApiConfig | null
@@ -120,7 +121,7 @@ export function Composer({
   useEffect(() => { if (pastes.document !== null) setText(pastes.document) }, [pastes.document])
   const captureLock = useRef(false)
   const pasteGeneration = useRef(0)
-  useEffect(() => { pasteGeneration.current++; setText(''); return () => { pasteGeneration.current++ } }, [config?.authToken, config?.apiBaseUrl, sessionId, pasteWorkspace])
+  useEffect(() => { pasteGeneration.current++; setText(''); setSubmitting(false); return () => { pasteGeneration.current++ } }, [config?.authToken, config?.apiBaseUrl, config?.localUserId, sessionId, pasteWorkspace])
   const sidsteIndsaet = useRef(0)
 
   // ── Forslag i komponisten ────────────────────────────────────────────────
@@ -303,17 +304,18 @@ export function Composer({
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig med.
     meldEget.current()
+    const generation = pasteGeneration.current
     setSubmitting(true)
     // Kvitteringen kommer FØR kaldet: den skal mærkes i det øjeblik man
     // trykker, ikke når serveren svarer.
     void haptik('send')
     try {
       await pastes.send(value, message => pastes.rows.length > 0 ? onSend(message, true) : onSend(message))
-      setText('')
+      if (generation === pasteGeneration.current) setText('')
     } catch {
       // Behold kladden hvis send fejler.
     } finally {
-      setSubmitting(false)
+      if (generation === pasteGeneration.current) setSubmitting(false)
     }
   }
 
@@ -554,13 +556,7 @@ export function Composer({
         </View>
         </>}
       </View>
-      {companion && viewportHeight > 540 && <View style={companionStyles.footer}>
-        <View style={[companionStyles.dot,!companion.online && {backgroundColor:'#90a29f'}]}/>
-        <Text style={{fontSize:12,color:'#90a29f'}}>Jarvis · {companion.status}  ·</Text>
-        <Pressable hitSlop={7} accessibilityRole="button" onPress={companion.access} style={{paddingHorizontal:5}}>
-          <Text style={{fontSize:12,color:'#bed3ce',lineHeight:19}}>Adgange</Text>
-        </Pressable>
-      </View>}
+      {companion && <CompanionFooter {...companion} compact={viewportHeight <= 540} />}
     </View>
   )
 }
@@ -768,6 +764,5 @@ const companionStyles=StyleSheet.create({
  add:{width:40,height:42,alignItems:'center',justifyContent:'center'},
  input:{flex:1,minHeight:42,maxHeight:120,paddingHorizontal:2,paddingVertical:10,color:'#f2f6f5',fontSize:16,lineHeight:22,includeFontPadding:false},
  send:{width:42,height:42,borderRadius:21,backgroundColor:'#81e7c7',alignItems:'center',justifyContent:'center'},
- footer:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:8},
- dot:{width:6,height:6,borderRadius:3,backgroundColor:'#73dec0'}
+
 })

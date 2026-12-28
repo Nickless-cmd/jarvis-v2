@@ -849,6 +849,7 @@ it('viser korte Companion-kommandoer direkte i kortet og bevarer hvert svar', as
   </ConversationContext.Provider>)
   await fireEvent.press(v.getByTestId('turn-header'))
   expect(v.queryByText('Kørte 2 kommandoer')).toBeNull()
+  expect(v.getByText(/^Jarvis · Code · /)).toBeTruthy()
   const card = within(v.getByTestId('turn-header-entre'))
   expect(card.getByText('✓ npm run lint')).toBeTruthy()
   await fireEvent.press(card.getByText('✓ npm test'))

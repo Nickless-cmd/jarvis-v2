@@ -74,6 +74,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
   const [newsId, setNewsId] = useState<string>()
   const [stepsFor, setStepsFor] = useState<string>()
   const [recent, setRecent] = useState(false)
+  const [launch, replay] = useState(0)
   const [refusals, rememberRefusals] = useState<Tilladelse[]>([])
   useEffect(() => {
     rememberRefusals([])
@@ -145,6 +146,8 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     show,
     panel,
     recent,
+    launch,
+    animateLaunch: () => replay((n) => n + 1),
     city,
     save,
     failed,
@@ -294,6 +297,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
             title="Levende start"
             detail="Et overblik, før du skriver"
             action={() => {
+              p.state.animateLaunch()
               save(false, city)
               close()
               p.state.back()
@@ -305,6 +309,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
             title="Direkte i chatten"
             detail="Fortsæt, hvor du slap"
             action={() => {
+              p.state.animateLaunch()
               save(true, city)
               openChat()
             }}
@@ -313,6 +318,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
             title="Åbn som valgt"
             action={() => {
               close()
+              p.state.animateLaunch()
               if (recent) openChat()
               else p.state.back()
             }}
@@ -526,6 +532,7 @@ export function CompanionFrame(p: Props) {
     <>
       <CompanionStage
         home={home}
+        launch={p.state.launch}
         active={p.nav.active && !p.state.panel}
         shaded={!!p.state.panel}
         bottom={p.bottom}

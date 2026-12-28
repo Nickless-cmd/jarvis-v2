@@ -171,7 +171,7 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
       {shortcuts && actions.length > 0 && (
         <View style={horizontal}>
           <Appear delay={weather ? 720 : 0}>
-            <View style={s.chips}>
+            <View style={[s.chips, ctx.code && { marginTop: 5 }]}>
               {actions.map((action) => (
                 <Chip key={action.title} title={action.title} press={() => useAction(action)} />
               ))}
@@ -279,7 +279,7 @@ const s = StyleSheet.create({
     borderColor: '#2a4842',
   },
   pressed: { transform: [{ scale: 0.97 }] },
-  chipText: { color: '#b2e8d9', fontSize: 14, lineHeight: 21 },
+  chipText: { color: '#b2e8d9', fontSize: 14, letterSpacing: 0.25, lineHeight: 21 },
   suggestion: {
     borderRadius: 17,
     backgroundColor: '#192222',

@@ -20,8 +20,19 @@ jest.mock('@notifee/react-native', () => ({
   EventType: { PRESS: 1 },
 }))
 
+jest.mock('./apiClient', () => ({
+  approveTool: jest.fn(),
+  denyTool: jest.fn(),
+  cancelRun: jest.fn(),
+}))
+jest.mock('./replyToSession', () => ({ replyToSession: jest.fn() }))
+jest.mock('./presence', () => ({ ackNotification: jest.fn() }))
+
 import notifee from '@notifee/react-native'
-import { buildNotification, isApprovalPush, openedFromApprovalPush } from './push'
+import { buildNotification, handleNotificationAction, isApprovalPush, openedFromApprovalPush, REPLY_ACTION_ID } from './push'
+import { approveTool, cancelRun, denyTool } from './apiClient'
+import { replyToSession } from './replyToSession'
+import { APPROVE_ACTION_ID, DENY_ACTION_ID, OPEN_RUN_ACTION_ID } from './notificationActions'
 
 describe('buildNotification', () => {
   it('answer_ready -> titel + body fra hentet besked', () => {
@@ -158,5 +169,57 @@ describe('approval_requested (fase 1s leverance-kriterie)', () => {
     const n = buildNotification({ kind: 'answer_ready', preview: 'hej' }, null)
     expect(n.title).toBe('Jarvis svarede')
     expect(n.body).toBe('hej')
+  })
+})
+
+describe('handleNotificationAction: godkendelse kan ikke ske fra notifikationen', () => {
+  const config = { apiBaseUrl: 'https://example.invalid', authToken: 't' }
+  const approvalDetail = (action: string, input?: string) => ({
+    notification: { id: 'n1', data: { kind: 'approval_requested', request_id: 'cap-1', session_id: 's1' } },
+    pressAction: { id: action },
+    input,
+  })
+
+  beforeEach(() => jest.clearAllMocks())
+
+  it('gammel Godkend-action ignoreres og kalder aldrig API', async () => {
+    await expect(handleNotificationAction(config, approvalDetail(APPROVE_ACTION_ID))).resolves.toBe('ignored')
+    expect(approveTool).not.toHaveBeenCalled()
+    expect(denyTool).not.toHaveBeenCalled()
+    expect(cancelRun).not.toHaveBeenCalled()
+    expect(replyToSession).not.toHaveBeenCalled()
+  })
+
+  it('gammel Afvis-action ignoreres og kalder aldrig API', async () => {
+    await expect(handleNotificationAction(config, approvalDetail(DENY_ACTION_ID))).resolves.toBe('ignored')
+    expect(approveTool).not.toHaveBeenCalled()
+    expect(denyTool).not.toHaveBeenCalled()
+  })
+
+  it('«Åbn» på godkendelses-notifikation åbner bare appen', async () => {
+    await expect(handleNotificationAction(config, approvalDetail(OPEN_RUN_ACTION_ID))).resolves.toBe('open')
+    expect(approveTool).not.toHaveBeenCalled()
+    expect(denyTool).not.toHaveBeenCalled()
+  })
+
+  it('Direct Reply på en godkendelse kan ikke godkende (og svarer heller ikke)', async () => {
+    await expect(handleNotificationAction(config, approvalDetail(REPLY_ACTION_ID, 'ja'))).resolves.toBe('ignored')
+    expect(replyToSession).not.toHaveBeenCalled()
+    expect(approveTool).not.toHaveBeenCalled()
+    expect(denyTool).not.toHaveBeenCalled()
+  })
+
+  it('Direct Reply på en almindelig besked svarer stadig — uden at godkende', async () => {
+    ;(replyToSession as jest.Mock).mockResolvedValueOnce(true)
+    ;(notifee.createChannel as jest.Mock).mockResolvedValueOnce('jarvis')
+    const detail = {
+      notification: { id: 'n2', data: { kind: 'answer_ready', session_id: 's1' } },
+      pressAction: { id: REPLY_ACTION_ID },
+      input: 'hej',
+    }
+    await expect(handleNotificationAction(config, detail)).resolves.toBe('handled')
+    expect(replyToSession).toHaveBeenCalledWith(config, 's1', 'hej')
+    expect(approveTool).not.toHaveBeenCalled()
+    expect(denyTool).not.toHaveBeenCalled()
   })
 })

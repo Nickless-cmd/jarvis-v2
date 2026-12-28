@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23737 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23745 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,24 +58,24 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23737 functions/
 - [`core.services.21`](core.services.21.md) — `jarvis_ui_guard` … `malware_scan`
 - [`core.services.22`](core.services.22.md) — `markdown_structure` … `meta_learning_hypotheses`
 - [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_inspect_transport`
-- [`core.services.24`](core.services.24.md) — `nexus_inspect_worker` … `notification_bridge`
-- [`core.services.25`](core.services.25.md) — `notification_router` … `peak_hours`
-- [`core.services.26`](core.services.26.md) — `peak_varsel_daemon` … `procedure_bank_pipeline`
-- [`core.services.27`](core.services.27.md) — `process_identity` … `prompt_quick_facts`
-- [`core.services.28`](core.services.28.md) — `prompt_relevance_backend` … `r2_5_haandhaevelse`
-- [`core.services.29`](core.services.29.md) — `radar_catalog_verify` … `reminder_inbox_adapter`
-- [`core.services.30`](core.services.30.md) — `repeated_requests` … `routine_crypto`
-- [`core.services.31`](core.services.31.md) — `routine_delivery` … `runtime_awareness_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `runtime_browser_body` … `self_critique_runtime`
-- [`core.services.33`](core.services.33.md) — `self_deception_guard` … `session_distillation`
-- [`core.services.34`](core.services.34.md) — `session_header` … `signal_noise_guard`
-- [`core.services.35`](core.services.35.md) — `signal_pressure_accumulator` … `suggest_standing_guard`
-- [`core.services.36`](core.services.36.md) — `surprise_daemon` … `tool_catalog`
-- [`core.services.37`](core.services.37.md) — `tool_chip_payload` … `upload_sandbox`
-- [`core.services.38`](core.services.38.md) — `user_activity` … `visible_followup_lean`
-- [`core.services.39`](core.services.39.md) — `visible_followup_recovery` … `visible_run_trust`
-- [`core.services.40`](core.services.40.md) — `visible_run_types` … `wakeup_ticker`
-- [`core.services.41`](core.services.41.md) — `wall_guard` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `nexus_inspect_worker` … `notes_connector`
+- [`core.services.25`](core.services.25.md) — `notification_bridge` … `pdf_connector`
+- [`core.services.26`](core.services.26.md) — `peak_hours` … `procedure_bank`
+- [`core.services.27`](core.services.27.md) — `procedure_bank_pipeline` … `prompt_protected_sections`
+- [`core.services.28`](core.services.28.md) — `prompt_quick_facts` … `r2_5_blocking_gate`
+- [`core.services.29`](core.services.29.md) — `r2_5_haandhaevelse` … `remembered_fact_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `reminder_inbox_adapter` … `routine_classified_response`
+- [`core.services.31`](core.services.31.md) — `routine_crypto` … `runtime_action_registry`
+- [`core.services.32`](core.services.32.md) — `runtime_awareness_signal_tracking` … `self_compassion`
+- [`core.services.33`](core.services.33.md) — `self_critique_runtime` … `session_continuity`
+- [`core.services.34`](core.services.34.md) — `session_distillation` … `signal_network_visualizer`
+- [`core.services.35`](core.services.35.md) — `signal_noise_guard` … `subjective_time`
+- [`core.services.36`](core.services.36.md) — `suggest_standing_guard` … `tool_calling_evidence`
+- [`core.services.37`](core.services.37.md) — `tool_catalog` … `untrusted_fencing`
+- [`core.services.38`](core.services.38.md) — `upload_sandbox` … `visible_followup_events`
+- [`core.services.39`](core.services.39.md) — `visible_followup_lean` … `visible_run_trace`
+- [`core.services.40`](core.services.40.md) — `visible_run_trust` … `wakeup_staleness`
+- [`core.services.41`](core.services.41.md) — `wakeup_ticker` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

@@ -125,7 +125,7 @@ _CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
     "tool-infrastructure", "memory", "infrastructure", "inner", "relations",
     "self-dream", "daemons", "central-cognition", "profiles", "healers",
     "autonomy", "connections", "docs-drift", "proactivity", "agent-smith",
-    "moltbook", "excess", "decentralization", "keys",
+    "moltbook", "excess", "decentralization", "keys", "budget-awareness",
 )
 
 OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
@@ -223,6 +223,11 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Direct principal-to-principal communication & shared rooms (Phase 1).
     # Read, send, explicit read-receipt and room-creation are separate grants,
     # and none of them is held by any household role.
+    # Nexus inspect-worker (fase 1): read-only inspect mod snapshot på nexus.
+    "inspect.status": ("nexus.inspect.read", False),
+    "inspect.read": ("nexus.inspect.read", False),
+    "inspect.log": ("nexus.inspect.read", False),
+    "inspect.diff": ("nexus.inspect.read", False),
     "peer.discover": ("nexus.peer.read", False),
     "peer.send": ("nexus.peer.send", True),
     "peer.status": ("nexus.peer.read", False),

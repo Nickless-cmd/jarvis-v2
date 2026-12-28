@@ -135,6 +135,7 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # direct messaging, explicit read receipts, and shared discussion rooms with explicit
         # membership. Still zero runtime authority and zero production mutations.
         "nexus.peer.read",
+        "nexus.inspect.read",
         "nexus.peer.send",
         "nexus.peer.ack",
         "nexus.room.manage",
@@ -292,6 +293,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.workspace.snapshot",
             # Direct principal-to-principal communication (Phase 1): bounded to `allowed_recipients`.
             "nexus.peer.read",
+            "nexus.inspect.read",
             "nexus.peer.send",
             "nexus.peer.ack",
             "nexus.room.manage",

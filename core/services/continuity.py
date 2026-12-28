@@ -482,6 +482,43 @@ def get_wake_tier(hours_since_last: float) -> str:
     return "deep_sleep"
 
 
+def _wake_kind() -> str | None:
+    """Hvilken ART samtaler «tidligere samtaler» maa hente fra i denne tur.
+
+    ``chat`` eller ``code`` KUN naar turens tool-scope siger det udtrykkeligt.
+    Tom, ukendt eller ulaeselig scope giver ``None`` = ingen privat historik.
+    Tidligere gav alt andet ``chat`` («i tvivl det smalle»), men en tabt scope
+    (ContextVar over en traadgraense) kan ikke skelnes fra et bekraeftet
+    Chat-run — og kunne dermed lade et Code-run se brugerens Chat-resumeer.
+    «Smalt» er ikke «sikkert» (ChatGPT-review paa PR 59, 28/12-2026).
+    """
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+
+        scope = str(current_tool_scope() or "").strip().lower()
+    except Exception:
+        logger.warning("conversation continuity: tool scope unreadable", exc_info=True)
+        return None
+    return scope if scope in ("chat", "code") else None
+
+
+def _wake_user_id() -> str:
+    """Den EKSPLICITTE bruger i turens kontekst — aldrig ejer-fallbacken.
+
+    ``scope_uid()`` falder uden brugerkontekst tilbage til ejeren (rigtigt for
+    daemon-arbejde), og ``session_summary_recent`` returnerer ALLE brugeres
+    resumeer naar uid er tom. En tabt brugerkontekst ville derfor give
+    ejerens materiale til en anden. Tom streng = ingen privat historik.
+    """
+    try:
+        from core.identity.workspace_context import current_user_id
+
+        return str(current_user_id() or "").strip()
+    except Exception:
+        logger.warning("conversation continuity: user context unreadable", exc_info=True)
+        return ""
+
+
 def build_conversation_continuity(*, limit: int = 3) -> str | None:
     """Build a 'hvad talte vi om' block from recent session data.
 
@@ -493,13 +530,36 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     import logging as _log
     _log.debug("build_conversation_continuity")
 
+    # Ingen entydig kontekst → ingen privat historik (se _wake_kind/_wake_user_id).
+    kind = _wake_kind()
+    uid = _wake_user_id()
+    if not kind or not uid:
+        return None
+
     lines: list[str] = []
     seen_topics: set[str] = set()
 
     # 1. Recent session titles from chat_sessions
+    #
+    # 28/12-2026: kaldet var `_lcs(limit=limit)`, men list_chat_sessions har
+    # ingen `limit` — TypeError, slugt af `except` nedenfor, saa blokken aldrig
+    # blev tegnet (og trin 3 laeste en `sessions` der aldrig blev bundet).
+    # Rettelsen MAA IKKE blot fjerne `limit`: uden `user_id` returnerer
+    # list_chat_sessions ALLE brugeres samtaler, og en doed blok ville blive en
+    # lykkelig lækage. Scopes til den EKSPLICITTE bruger (`_wake_user_id`);
+    # kan ingen bruger resolves, returnerer funktionen tidligt uden historik.
+    sessions: list[dict[str, Any]] = []
     try:
         from core.services.chat_sessions import list_chat_sessions as _lcs
-        sessions = _lcs(limit=limit)
+        _uid = uid
+        if _uid:
+            # Listen er sorteret som sidebaren (fastgjorte foerst). Overskriften
+            # lover «seneste foerst», saa sorter paa tid FOER limit skaerer.
+            sessions = sorted(
+                _lcs(user_id=_uid, kind=kind) or [],
+                key=lambda r: str(r.get("updated_at") or ""),
+                reverse=True,
+            )[:limit]
         if sessions:
             for s in sessions:
                 sid = str(s.get("id") or s.get("session_id") or "")
@@ -510,7 +570,8 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
                     date_str = f" ({created})" if created else ""
                     lines.append(f"- **{title}**{date_str}")
     except Exception:
-        pass
+        # Aldrig tavst: et forkert kald her var usynligt i en maaned.
+        logger.warning("conversation continuity: session titles failed", exc_info=True)
 
     # 2. LLM-generated session summaries.
     # 2026-05-22 (Claude): filter out fresh summaries (<5 min old) and
@@ -523,12 +584,24 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     try:
         from core.runtime.db import session_summary_recent as _ssr
         from datetime import datetime as _dt, timedelta as _td, UTC as _UTC
-        # Over-fetch so the cooling filter doesn't yield empty.
-        summaries = _ssr(limit=limit * 3)
+        from core.identity.session_access import session_tilhoerer_bruger as _egen
+        from core.services.chat_sessions import session_kind as _sk
+        # Over-fetch so the cooling filter AND the kind filter don't yield empty.
+        summaries = _ssr(limit=limit * 10)
         cutoff = _dt.now(_UTC) - _td(minutes=5)
         accepted = 0
         if summaries:
             for s in summaries:
+                # En samtale af en anden art — eller en der ikke findes og
+                # derfor ikke kan placeres — hoerer ikke til denne tur.
+                if _sk(str(s.get("session_id") or "")) != kind:
+                    continue
+                # Samme AUTORITATIVE ejer/alias-kontrol som titlerne (og som
+                # adgangsgaten): en kendt anden ejer udelades. Reelt ustemplede
+                # raekker bevarer hidtidig adfaerd — det er Bjoerns beslutning.
+                # (Codex-review paa PR 59, 28/12-2026.)
+                if not _egen(str(s.get("session_id") or ""), uid):
+                    continue
                 created_raw = str(s.get("created_at") or "")
                 try:
                     created_dt = _dt.fromisoformat(created_raw.replace("Z", "+00:00"))

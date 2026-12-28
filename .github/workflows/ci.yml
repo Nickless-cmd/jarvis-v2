@@ -28,15 +28,21 @@ jobs:
           elif [[ "$PRE_COMMIT_FROM_REF" =~ ^0+$ ]]; then
             export PRE_COMMIT_FROM_REF=""
           elif ! git merge-base --is-ancestor "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" 2>/dev/null; then
-            # Force-push: event.before peger paa en tip der ikke laengere er
-            # ancestor — eller som slet ikke findes i den hentede historik.
-            # Rang-udtrykket "<before>..<head>" bliver da ugyldigt, og jobbet
-            # doer paa "fatal: Invalid revision range" i stedet for at maale.
-            # Maalt 10/12-2026: praecis det skete for run 48577281069, mens
-            # samme commit var 8/8 groen i pull_request-koerslen.
-            # Tom from-ref validerer hele raekken siden baseline — praecis det
-            # force-pushet faktisk sendte.
-            export PRE_COMMIT_FROM_REF=""
+            # From-ref er ikke ancestor til head. Det sker ved force-push
+            # (event.before peger paa en forladt tip) — og ved enhver
+            # pull_request hvor base-branch er flyttet siden PR-branch
+            # blev skabt, fordi base.sha er base-tippen, ikke merge-basen.
+            # Maalt 28/12-2026 paa PR #58: base a262de2d mod head baseret
+            # paa 38a07e2 gav tom from-ref, som validerer hele historikken
+            # siden baseline og fejler paa 51 historiske placeholder
+            # Run-ID'er i allerede accepterede commits — mens PR'ens egne
+            # 12 commits validerer rent mod 38a07e2.
+            # Merge-basen er det sande udgangspunkt i begge tilfaelde:
+            # rangen merge-base..head er praecis de commits pushet/PR'en
+            # bringer. Findes from-ref slet ikke i den hentede historik
+            # (force-push til en tip checkout aldrig saa), kan merge-basen
+            # ikke regnes, og tom from-ref staar som sidste udvej.
+            export PRE_COMMIT_FROM_REF="$(git merge-base "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" 2>/dev/null || true)"
           fi
           python scripts/validate_commit_attribution.py --pre-push
 

@@ -183,7 +183,7 @@ export function Composer({
     // Touch har ingen Tab: mellemrum i det tomme felt tager imod forslaget (som et tryk på chippen).
     if (forslag.tekst && erAcceptMellemrum(text, ny)) {
       meld('accepteret')
-      setText(forslag.tekst)
+      setText(forslag.tekst); void pastes.edit(forslag.tekst)
       setForslag(INTET_FORSLAG)
       return
     }
@@ -436,7 +436,7 @@ export function Composer({
             accessibilityLabel={`Forslag: ${forslag.tekst}. Tryk eller tast mellemrum for at bruge det.`}
             onPress={() => {
               meld('accepteret')
-              setText(forslag.tekst)
+              setText(forslag.tekst); void pastes.edit(forslag.tekst)
               setForslag(INTET_FORSLAG)
               inputRef.current?.focus()
             }}

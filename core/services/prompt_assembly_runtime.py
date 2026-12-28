@@ -72,13 +72,16 @@ def build_with_turn_cache(
     # genbygning efter et rums-skift kunne servere den anden modes assembly —
     # inkl. den forkerte vaerktoejsoverblik og den forkerte orientering.
     from core.tools.tool_scoping import current_tool_scope
+    from core.services import ptc_bash_read
     from core.identity.workspace_context import (
-        current_role, current_user_id, current_workspace_name,
+        current_role, current_session_id, current_user_id, current_workspace_name,
     )
 
     user_id = str(current_user_id() or "").strip()
     workspace = str(current_workspace_name() or "").strip()
     owner_epoch = owner_prompt_cache_epoch(user_id)
+    scope = current_tool_scope()
+    role = current_role()
 
     key = (
         (
@@ -87,11 +90,14 @@ def build_with_turn_cache(
             provider,
             model,
             name,
-            current_tool_scope(),
+            scope,
             user_id,
             workspace,
-            current_role(),
+            role,
             owner_epoch,
+            # Trust, presence or operator routing can change within one Code turn.
+            # Reuse the dispatch gate so cached instructions track the available binding.
+            scope == "code" and ptc_bash_read.project(role, scope, current_session_id()) is not None,
         )
         if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )

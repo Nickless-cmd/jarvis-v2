@@ -313,3 +313,72 @@ def test_run_code_records_real_bash_concurrency(visible, monkeypatch, mode, peak
         "bash_inflight_peak": peak, "bash_live_oneshot_peak": peak,
     }
     assert path not in str(sent) and "private" not in str(sent)
+
+
+def test_bash_reads_reach_initial_and_lean_code_rounds(visible, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from core.identity import users
+    from core.services import chat_sessions, visible_runs
+    from core.services.ollama_visible_prompt import serialize_ollama_chat_messages
+    from core.services.visible_agentic_toolbox import build_agentic_toolbox
+    from core.services.visible_followup_lean import build_lean_base_messages
+    from core.tools.simple_tools import get_tool_definitions
+
+    # Keep unrelated compaction and embedding providers offline.
+    monkeypatch.setattr("core.context.compact_llm._call_cheap_no_groq", lambda *a, **kw: None)
+    monkeypatch.setattr("core.services.memory_search._embed_ollama", lambda texts: None)
+    monkeypatch.setattr(users, "_users_file", lambda: tmp_path / "users.json")
+    users.add_user(discord_id=wc.current_user_id(), name="Tester", role="owner")
+    sid = chat_sessions.create_chat_session(kind="code")["id"]
+    wc.set_session_id(sid)
+    chat_sessions.set_session_workspace(sid, kind="container", root="repo")
+    message = "Tæl linjer og vis de sidste linjer i to filer"
+
+    def assemble(phase):
+        prompt = visible_runs._build_visible_input_with_scope(
+            "code", message, session_id=sid, caller_phase=phase,
+            provider="deepseek", model="deepseek-v4-flash",
+        )
+        return serialize_ollama_chat_messages(prompt)
+
+    first = assemble("initial")
+    following = assemble("post_tool")
+    lean, metrics = build_lean_base_messages(following)
+    for messages in (first, following, lean):
+        system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        assert "tools.bash_read({" in system
+        assert "Promise.allSettled(paths.map" in system
+        assert "wc -l brug op='lines'" in system
+        assert "wc -c brug op='bytes'" in system
+    assert metrics["changed"]
+
+    tools = build_agentic_toolbox(
+        SimpleNamespace(user_message=message, session_id=sid, run_id="visible-ptc"),
+        tool_scope="code", get_definitions=get_tool_definitions,
+    )
+    functions = {t["function"]["name"]: t["function"] for t in tools}
+    assert "strukturerede Bash-læsninger" in functions["run_code"]["description"]
+    assert "bash_read" not in functions
+
+
+def test_turn_cache_tracks_bash_read_eligibility(visible):
+    from core.services import prompt_assembly_runtime as runtime
+
+    ctx, _ = visible
+
+    def assemble():
+        return runtime.build_with_turn_cache(
+            builder=lambda **kw: ptc_toolbox_section(kw["user_message"], kw["session_id"]),
+            latest_message_id=7, provider="deepseek", model="deepseek-v4-flash",
+            user_message="Tæl linjer", session_id=ctx.session_id, name="default",
+            runtime_self_report_context=None, caller_phase="post_tool",
+        )
+
+    first = assemble()
+    assert "tools.bash_read({" in first
+    assert assemble() is first
+    workspace_trust.set_trust_context(kind="container", root="repo", trusted=False)
+    assert "tools.bash_read({" not in assemble()
+    workspace_trust.set_trust_context(kind="container", root="repo", trusted=True)
+    assert "tools.bash_read({" in assemble()

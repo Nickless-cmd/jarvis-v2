@@ -193,14 +193,6 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             "Brug `await` og fang afviste kald med `try/catch`. Start uafhængige kald samtidigt "
             "med `Promise.all`. Brug `Promise.allSettled` for at bevare resultater ved delvise fejl.",
             "",
-            # Bevidst udeladelse (ikke en forglemmelse): bash har effektklasse
-            # `unknown` og kan ikke bevises læsende, så mutationsbarrieren i
-            # ptc_dispatch.bindings_for filtrerer den fra. Uden denne linje
-            # gætter modellen `tools.bash(...)` og får TypeError.
-            "`bash` (og andre skrivende/ukendte værktøjer) er **bevidst ikke** i toolboxen: "
-            "`tools.bash` findes ikke og kaster TypeError. Brug PTC til filopslag, når "
-            "bindingerne er vist. Hold ændringer og godkendelser adskilt.",
-            "",
         ]
 
         # Dispatch bindings are the upper bound. Never infer a signature from a
@@ -211,17 +203,22 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
                     "før brug. Gæt ikke navne eller argumenter ud fra historik.")
         if "bash_read" in listed:
             linjer.extend([
-                "Saml uafhængige Bash-læsninger i ét run_code med absolutte filstier i paths "
-                "i det betroede serverprojekt. Vælg head/tail (lines 1–500) eller lines/bytes "
-                "(tæl). Brug enkle stier uden mellemrum, symlinks eller shelltekst.",
+                "Ved flere Bash-læsninger af projektfiler, brug `tools.bash_read` i ét `run_code` "
+                "frem for separate shellkald. Start uafhængige læsninger parallelt. "
+                "Brug op='head' eller 'tail' med lines 1–500. For wc -l brug op='lines', "
+                "for wc -c brug op='bytes', begge uden lines. `tools.bash` findes ikke. "
+                "Angiv absolutte filstier i paths i det betroede serverprojekt, uden "
+                "mellemrum, symlinks eller shelltekst.",
                 "`const checks = await Promise.allSettled(paths.map(path => "
                 "tools.bash_read({op:'tail', path, lines:20}))); "
                 "checks.forEach((r, i) => inspect({path: paths[i], "
                 "result: r.status === 'fulfilled' ? r.value.text : String(r.reason)}))`",
             ])
         else:
-            linjer.append("Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
+            linjer.append("`bash` er **bevidst ikke** i toolboxen. `tools.bash` findes ikke. "
+                          "Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
                           "script i `bash` og vis hvert udfald.")
+        linjer.append("Hold ændringer og godkendelser adskilt.")
         if "search" in listed and "read_file" in listed:
             linjer.append("Ved kodearbejde svarer grep til tools.search({pattern, path, glob}) "
                           "og sed -n til tools.read_file med linjeinterval. Saml dem i samme program.")

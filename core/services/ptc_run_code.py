@@ -173,6 +173,7 @@ RUN_CODE_DEFINITION: dict[str, Any] = {
             "de værdier du sender til inspect(). Brug direkte kald til ét opslag. "
             "Saml flere læsninger med Promise.allSettled, eller filtrér store resultater "
             "i programmet. Brug kun navne fra PTC-toolboxen som tools.<navn>(argumenter). "
+            "Tjek PTC-toolboxen for strukturerede Bash-læsninger af projektfiler. "
             "Et værktøj i den almindelige liste er ikke automatisk en PTC-binding. "
             "console.log når IKKE tilbage til dig — kun dets størrelse."
         ),

@@ -581,13 +581,12 @@ _Fenced SQLite transactions for bounded inbox done/drop decisions._
 | function | `capture_verified_decision_scope` | `(conn=…)` | Verify authenticated scope AND fresh durable user role == authenticated role. | [src](../../../core/runtime/db_inbox_decisions.py#L35) |
 | function | `_parse_trusted_binding` | `(row, fresh)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L70) |
 | function | `_terminal_authority_matches` | `(fresh, stored_auth, scope)` | Authorize idempotent same-decision retries only for exact binding (except active). | [src](../../../core/runtime/db_inbox_decisions.py#L89) |
-| function | `_settle_projected_agent_result` | `(conn, scope, post_id, *, action)` | Close a projected agent_result by marking its outbox row handled. | [src](../../../core/runtime/db_inbox_decisions.py#L121) |
-| function | `reserve_or_settle_decision` | `(*, bruger_id, post_id, action, target_status, grund, plan_source_effect)` | Authorize and either settle immediately (no source effect) or reserve a durable fence. | [src](../../../core/runtime/db_inbox_decisions.py#L161) |
-| function | `acknowledge_ci_result` | `(bruger_id, post_id)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L374) |
-| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L384) |
-| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L419) |
-| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L440) |
-| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L468) |
+| function | `reserve_or_settle_decision` | `(*, bruger_id, post_id, action, target_status, grund, plan_source_effect)` | Authorize and either settle immediately (no source effect) or reserve a durable fence. | [src](../../../core/runtime/db_inbox_decisions.py#L121) |
+| function | `acknowledge_ci_result` | `(bruger_id, post_id)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L331) |
+| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L341) |
+| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L376) |
+| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L397) |
+| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L425) |
 
 ## `core/runtime/db_inbox_source_lifecycle.py`
 _Replayable source receipts on the canonical inbox occurrence, never a queue._

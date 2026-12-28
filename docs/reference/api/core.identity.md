@@ -285,7 +285,7 @@ _Workspace Context — thread-local/async-safe current-user binding._
 | function | `set_session_id` | `(session_id)` | Opdatér KUN session_id på den nuværende kontekst (bevar role/user/workspace). | [src](../../../core/identity/workspace_context.py#L128) |
 | function | `effective_role` | `()` | Rollen efter TOTP-override-elevering (§6.0). | [src](../../../core/identity/workspace_context.py#L149) |
 | function | `is_override_active` | `()` | True hvis sessionen er TOTP-override-elevet (IKKE en native owner-session). | [src](../../../core/identity/workspace_context.py#L171) |
-| function | `override_epoch` | `()` | Override-epoken for sessionen (None hvis ikke override-elevet). | [src](../../../core/identity/workspace_context.py#L190) |
+| function | `override_generation` | `()` | Override-GENERATIONEN for sessionen (None hvis native owner eller uden session). | [src](../../../core/identity/workspace_context.py#L190) |
 | function | `privacy_scoped_user_id` | `()` | user_id til PRIVATLIVS-scopede data-læsninger (session-søgning, chat-historik). | [src](../../../core/identity/workspace_context.py#L213) |
 | function | `reset_context` | `(token)` | — | [src](../../../core/identity/workspace_context.py#L225) |
 | function | `user_context` | `(*, discord_id=…, workspace_override=…, user_display_name_override=…)` | Set workspace context for the duration of a block. | [src](../../../core/identity/workspace_context.py#L230) |

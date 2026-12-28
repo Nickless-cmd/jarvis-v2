@@ -107,15 +107,17 @@ def _privacy_state() -> tuple:
     try:
         from core.identity.workspace_context import (
             current_role, current_user_id, current_workspace_name,
-            override_epoch,
+            is_override_active, override_generation,
         )
         workspace = str(current_workspace_name() or "")
         user_id = str(current_user_id() or "")
         role = str(current_role() or "")
-        override = override_epoch()   # EPOKE, ikke boolean: grant→revoke→grant skal ses
+        # (aktiv, generation): generationen taeller grants/revokes, saa ogsaa
+        # inaktiv → aktiv → inaktiv (start == slut) opdages ved publicering.
+        override = (bool(is_override_active()), override_generation())
     except Exception:
         workspace = user_id = role = ""
-        override = None
+        override = (False, None)
     try:
         from core.tools.tool_scoping import current_tool_scope
         scope = str(current_tool_scope() or "")

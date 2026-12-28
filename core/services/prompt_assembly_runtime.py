@@ -75,7 +75,7 @@ def build_with_turn_cache(
     from core.services import ptc_bash_read, ptc_native_bash
     from core.identity.workspace_context import (
         current_role, current_session_id, current_user_id, current_workspace_name,
-        override_epoch,
+        is_override_active, override_generation,
     )
 
     user_id = str(current_user_id() or "").strip()
@@ -98,7 +98,9 @@ def build_with_turn_cache(
             owner_epoch,
             # TOTP-override giver kontrol, ikke privat data (§6.5): en samling bygget
             # uden override maa aldrig serveres under override, og omvendt.
-            override_epoch(),
+            # Kun aktiv/ikke aktiv i NOEGLEN (det er det der aendrer indholdet); generationen
+            # hoerer til BINDINGEN ved publicering (_autoritet nedenfor).
+            is_override_active(),
             # Trust, presence or operator routing can change within one Code turn.
             # Reuse the dispatch gate so cached instructions track the available binding.
             scope == "code" and ptc_bash_read.project(
@@ -110,6 +112,18 @@ def build_with_turn_cache(
         )
         if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )
+    # Autoriteten samlingen bygges under. Publicering kraever at den STADIG gaelder naar
+    # buildet er faerdigt (samme binding som prompt_section_stale_cache): en samling tager
+    # sekunder, og aendres override/identitet imens — ogsaa inaktiv → aktiv → inaktiv, hvor
+    # start == slut — ville den ellers blive gemt under en noegle der siger noget andet.
+    def _autoritet() -> tuple:
+        return (
+            str(current_user_id() or "").strip(), str(current_workspace_name() or "").strip(),
+            current_role(), current_tool_scope(),
+            is_override_active(), override_generation(),
+        )
+
+    bundet = _autoritet()
     now = time.monotonic()
     lookup_started = time.monotonic()
     lookup = turn_cache.lookup(key, now=now)
@@ -148,7 +162,7 @@ def build_with_turn_cache(
             build_ms=(time.monotonic() - build_started) * 1000,
             caller_phase=caller_phase,
         )
-    if key is not None:
+    if key is not None and _autoritet() == bundet:
         turn_cache.store(key, result, now=now)
     audit.persist(result, cache_hit=False, provider=provider, model=model, session_id=session_id)
     return result

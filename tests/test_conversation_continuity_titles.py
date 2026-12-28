@@ -49,6 +49,15 @@ def _som_michelle(scope: str = "chat", **kw):
         reset_context(token)
 
 
+def _uden_bruger(scope: str = "chat", **kw):
+    """Bygger blokken med tool-scope men UDEN brugerkontekst (tabt ContextVar)."""
+    scope_token = set_tool_scope(scope)
+    try:
+        return build_conversation_continuity(**kw)
+    finally:
+        reset_tool_scope(scope_token)
+
+
 def test_egne_titler_tegnes_og_andres_goer_ikke(isolated_runtime) -> None:
     _samtale("Michelles rejse", MICHELLE)
     _samtale("Bjoerns deploy", BJORN)
@@ -105,15 +114,43 @@ def test_chat_tur_ser_ikke_code_titler_og_omvendt(isolated_runtime) -> None:
     assert "Code om deploy" in code and "Chat om vejret" not in code
 
 
-def test_ukendt_scope_faar_kun_chat_ikke_code(isolated_runtime) -> None:
-    """Tom scope er «ser alt» andetsteds; her skal tvivl give det smalle."""
+def test_tom_eller_ukendt_scope_giver_ingen_privat_historik(isolated_runtime) -> None:
+    """Tom scope kan vaere et tabt scope. Det kan ikke skelnes fra et
+    bekraeftet Chat-run, saa i tvivl udelades privat historik (review 28/12)."""
     _samtale("Chat om vejret", MICHELLE, kind="chat")
     _samtale("Code om deploy", MICHELLE, kind="code")
+    _resume(_samtale("a", MICHELLE, kind="chat"), "Vi talte om vejret")
 
-    blok = _som_michelle("", limit=3)
+    for scope in ("", "cowork", "CHAT-ish"):
+        assert _som_michelle(scope, limit=3) is None, scope
 
-    assert blok is not None
-    assert "Chat om vejret" in blok and "Code om deploy" not in blok
+
+def test_scope_der_ikke_kan_laeses_giver_ingen_privat_historik(
+    isolated_runtime, monkeypatch, caplog
+) -> None:
+    import core.tools.tool_scoping as tool_scoping
+
+    def _boom():
+        raise RuntimeError("scope ulaeselig")
+
+    monkeypatch.setattr(tool_scoping, "current_tool_scope", _boom)
+    _samtale("Chat om vejret", MICHELLE, kind="chat")
+
+    with caplog.at_level("WARNING", logger="core.services.continuity"):
+        assert _som_michelle("chat", limit=3) is None
+
+    assert any("tool scope unreadable" in r.getMessage() for r in caplog.records)
+
+
+def test_uden_brugerkontekst_er_blokken_tom_ogsaa_med_resumeer(isolated_runtime) -> None:
+    """Tabt brugerkontekst: scope_uid() falder tilbage til ejeren, og
+    session_summary_recent returnerer ALLE brugeres resumeer naar uid er tom.
+    Blokken skal derfor kraeve en eksplicit bruger og ellers vaere tom."""
+    _samtale("Bjoerns deploy", BJORN, kind="chat")
+    _resume(_samtale("c", BJORN, kind="chat"), "Bjoerns private resume")
+    _resume(_samtale("d", MICHELLE, kind="chat"), "Michelles private resume")
+
+    assert _uden_bruger("chat", limit=3) is None
 
 
 def test_resumeer_filtreres_paa_kind(isolated_runtime) -> None:

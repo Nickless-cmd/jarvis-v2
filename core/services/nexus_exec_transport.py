@@ -29,16 +29,20 @@ from core.services.nexus_inspect_transport import (
 EXEC_WORKER = "/srv/nexus-inspect/worker/nexus_exec_worker.py"
 EXEC_SSH_TIMEOUT_S = 330
 
-#: Den delte worker for agent-principaler (muse, finch).
-MUSE_WORKER = "/srv/nexus-work/muse/nexus_exec_worker.py"
-MUSE_USER = "muse"
+#: Principal → (SSH-bruger, worker-script). Hver agent-principal kører som sin
+#: egen Unix-bruger i sit eget worktree under /srv/nexus-work/<navn>/, så
+#: uid'en på kaldet er principalens egen — ikke en andens.
+_PRINCIPAL_WORKERS: dict[str, tuple[str, str]] = {
+    "external:muse": ("muse", "/srv/nexus-work/muse/nexus_exec_worker.py"),
+    "external:muse2": ("muse", "/srv/nexus-work/muse/nexus_exec_worker.py"),
+    "external:finch": ("muse", "/srv/nexus-work/muse/nexus_exec_worker.py"),
+    "external:chatgpt": ("gpt", "/srv/nexus-work/gpt/nexus_exec_worker.py"),
+}
 
-#: Principaler der bruger den delte muse-worker. Alt andet falder tilbage på bs-workeren.
-_SHARED_PRINCIPALS = frozenset({"external:muse", "external:muse2", "external:finch", "external:chatgpt"})
 
-
-def _uses_shared_worker(principal: str) -> bool:
-    return str(principal or "").strip() in _SHARED_PRINCIPALS
+def principal_target(principal: str) -> tuple[str, str] | None:
+    """Returnér (SSH-bruger, worker-script) for en agent-principal, ellers None."""
+    return _PRINCIPAL_WORKERS.get(str(principal or "").strip())
 
 
 def make_exec_worker(
@@ -65,24 +69,26 @@ def make_principal_worker(
     python: str = REMOTE_PYTHON,
     timeout_s: int = EXEC_SSH_TIMEOUT_S,
 ):
-    """Returnér en worker der vælger bs- eller muse-workeren ud fra sessionens principal.
+    """Returnér en worker der vælger SSH-bruger og worker ud fra sessionens principal.
 
     Sessionen bærer principalen (sat af gatewayen ved ``open_session``), så
-    valget kan ikke styres af klienten. Ukendte principaler falder tilbage på
-    bs-workeren — den oprindelige adfærd.
+    valget kan ikke styres af klienten. En principal uden egen worker afvises —
+    der faldes ikke tilbage på bs-workeren, for et kald må ikke ende i en andens
+    stol.
     """
-    bs_worker = make_exec_worker(
-        host=host, user=NEXUS_USER, remote_script=EXEC_WORKER, python=python, timeout_s=timeout_s,
-    )
-    muse_worker = make_exec_worker(
-        host=host, user=MUSE_USER, remote_script=MUSE_WORKER, python=python, timeout_s=timeout_s,
-    )
+    workers: dict[tuple[str, str], object] = {}
 
     def worker(session: dict, operation: str, params: dict):
         principal = str(session.get("principal") or "").strip()
-        if _uses_shared_worker(principal):
-            return muse_worker(session, operation, params)
-        return bs_worker(session, operation, params)
+        target = principal_target(principal)
+        if target is None:
+            raise TransportError(f"UNKNOWN_PRINCIPAL: {principal or '(tom)'} har ingen worker")
+        user, script = target
+        if target not in workers:
+            workers[target] = make_exec_worker(
+                host=host, user=user, remote_script=script, python=python, timeout_s=timeout_s,
+            )
+        return workers[target](session, operation, params)
 
     return worker
 
@@ -90,10 +96,9 @@ def make_principal_worker(
 __all__ = [
     "EXEC_WORKER",
     "EXEC_SSH_TIMEOUT_S",
-    "MUSE_WORKER",
-    "MUSE_USER",
     "SSH_TIMEOUT_S",
     "TransportError",
     "make_exec_worker",
     "make_principal_worker",
+    "principal_target",
 ]

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { linkKey, type SourceRequest } from '../../contexts/SourceLibrary'
 import { ChevronRight, Copy } from 'lucide-react'
 import type { SourceEvidence } from '../../lib/environmentEvidence'
 import { SourceOrigin } from './RecordedSources'
+import { useDomainFolds } from './useDomainFolds'
 
-export function EnvironmentSources({ sources, open, request }: {
+export function EnvironmentSources({ sources, open, request, preferenceScope }: {
+  preferenceScope?: string
   request?: SourceRequest
   sources: SourceEvidence[]
   open?: (source: SourceEvidence) => void
@@ -19,17 +21,16 @@ export function EnvironmentSources({ sources, open, request }: {
     return [...byHost]
   }, [sources])
   const [notice, setNotice] = useState('')
+  const folds = useDomainFolds(preferenceScope)
+  const [dismissed, dismiss] = useState<SourceRequest>()
+  const reveal = request && request !== dismissed && groups.some(([, items]) => items.has(request.key))
+    ? request : undefined
   const target = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!request) return
-    const frame = requestAnimationFrame(() => {
-      const domain = target.current?.closest('details')
-      if (domain) domain.open = true
-      target.current?.focus({ preventScroll: true })
-      target.current?.scrollIntoView?.({ block: 'nearest' })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [request])
+  useLayoutEffect(() => {
+    if (!reveal) return
+    target.current?.focus({ preventScroll: true })
+    target.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [reveal])
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url)
@@ -49,8 +50,14 @@ export function EnvironmentSources({ sources, open, request }: {
         </div>
         <SourceOrigin message={item.message} at={item.at} run={item.run} />
       </div>)
-      return items.size === 1 ? links[0] : <details key={host} className="env-domain">
-        <summary><ChevronRight size={13} aria-hidden />{host} · {items.size}</summary>
+      const selected = !!reveal && items.has(reveal.key)
+      const expanded = selected || folds.isOpen(host)
+      return items.size === 1 ? links[0] : <details key={host} className="env-domain" open={expanded}>
+        <summary onClick={event => {
+          event.preventDefault()
+          if (selected) dismiss(reveal)
+          folds.change(host, !expanded)
+        }}><ChevronRight size={13} aria-hidden />{host} · {items.size}</summary>
         {links}
       </details>
     })}

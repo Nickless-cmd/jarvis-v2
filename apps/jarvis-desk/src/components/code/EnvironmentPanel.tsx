@@ -709,7 +709,7 @@ export function EnvironmentPanel({
 
         {outputsOpen && records.length > 0 && <RecordedSources records={records} draft={planSource?.draft} open={onOpenRecord}
           request={sourceRequest?.kind === 'record' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
-        {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource}
+        {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource} preferenceScope={preferenceScope}
           request={sourceRequest?.kind === 'web' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
       </section>
     ),

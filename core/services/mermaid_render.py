@@ -222,31 +222,49 @@ def _sandbox_probe(*, force: bool = False) -> tuple[bool, str]:
     global _probe_cache
     now = time.monotonic()
     with _probe_lock:
-        if not force and _probe_cache and now - _probe_cache[0] < 30.0:
-            return _probe_cache[1]
+        if not force and _probe_cache:
+            ttl = 300.0 if _probe_cache[1][0] else 30.0
+            if now - _probe_cache[0] < ttl:
+                return _probe_cache[1]
     with _probe_run_lock:
         return _sandbox_probe_locked(force=force)
 
 
 def _sandbox_probe_locked(*, force: bool = False) -> tuple[bool, str]:
+    """Faktisk isoleret renderprøve — ikke kun /usr/bin/true i bwrap.
+
+    Codex målte 28/12 falsk grøn: bwrap+true bestod, mens Chromium døde
+    med exit 134 (No usable sandbox). Readiness må derfor kun sige klar,
+    når begge stadier (mermaid→SVG og SVG→PNG) er kørt gennem den
+    samme isolerede pipeline som et rigtigt job, med valideret PNG.
+    Succes caches 300 s, fejl 30 s, så readiness ikke hamrer renderer
+    men heller ikke hænger fast i en forældet fejl.
+    """
     global _probe_cache
     now = time.monotonic()
     with _probe_lock:
-        if not force and _probe_cache and now - _probe_cache[0] < 30.0:
-            return _probe_cache[1]
-    unit = f"jarvis-mermaid-probe-{uuid.uuid4().hex}.scope"
+        if not force and _probe_cache:
+            ttl = 300.0 if _probe_cache[1][0] else 30.0
+            if now - _probe_cache[0] < ttl:
+                return _probe_cache[1]
     try:
-        argv = (_prlimit_argv(5) + _scope_argv(unit) + _bwrap_base_argv()
-                + ["--chdir", "/tmp", "--", "/usr/bin/true"])
-        proc = subprocess.run(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, env=_minimal_env(), timeout=10,
-            close_fds=True,
-        )
-        result = (True, "klar") if proc.returncode == 0 else (
-            False, "rendererens sandbox/cgroup-grænse kunne ikke etableres")
+        if find_chrome() is None or find_mermaid() is None:
+            result = (False, "renderer-assets mangler")
+        else:
+            deadline = time.monotonic() + JOB_DEADLINE_S
+            svg = _render_svg_locked(
+                "flowchart LR\n  A[Probe] --> B[OK]",
+                deadline=deadline, cancel_event=None, _skip_probe=True,
+            )
+            png, _w, _h = _rasterise_locked(
+                svg, bredde=320, maks_hoejde=320,
+                deadline=deadline, cancel_event=None, _skip_probe=True,
+            )
+            result = (True, "klar") if png else (
+                False, "rendererens isolerede renderprøve gav intet output")
     except Exception:
-        result = (False, "rendererens sandbox/cgroup-grænse kunne ikke etableres")
+        result = (False, "rendererens isolerede renderprøve fejlede "
+                         "(sandbox/cgroup/Chromium)")
     with _probe_lock:
         _probe_cache = (time.monotonic(), result)
     return result
@@ -981,11 +999,12 @@ def _run_stage(
     deadline: float,
     cancel_event: threading.Event | None,
     output_name: str | None = None,
+    _skip_probe: bool = False,
 ) -> tuple[_StageResult, bytes | None]:
     chrome, mermaid = find_chrome(), find_mermaid()
     if chrome is None or mermaid is None:
         raise MermaidUtilgaengelig("renderer-assets er ikke tilgængelige")
-    ok, _grund = _sandbox_probe()
+    ok, _grund = (True, "probe") if _skip_probe else _sandbox_probe()
     if not ok:
         raise MermaidUtilgaengelig("rendererens sandbox/cgroup-grænse er ikke tilgængelig")
     with tempfile.TemporaryDirectory(prefix="jarvis-mermaid-job-") as tmp:
@@ -1019,12 +1038,14 @@ def _render_svg_locked(
     *,
     deadline: float,
     cancel_event: threading.Event | None,
+    _skip_probe: bool = False,
 ) -> str:
     result, _ = _run_stage(
         html_text=_side(normalized),
         stage_args=["--virtual-time-budget=8000", "--dump-dom",
                     "file:///job/diagram.html"],
         deadline=deadline, cancel_event=cancel_event,
+        _skip_probe=_skip_probe,
     )
     return _parse_result_dom(result.stdout)
 
@@ -1036,6 +1057,7 @@ def _rasterise_locked(
     maks_hoejde: int,
     deadline: float,
     cancel_event: threading.Event | None,
+    _skip_probe: bool = False,
 ) -> tuple[bytes, int, int]:
     valid_svg = valider_svg(svg)
     if not (1 <= int(bredde) <= MAX_BREDDE and 1 <= int(maks_hoejde) <= MAX_HOEJDE):
@@ -1056,7 +1078,7 @@ def _rasterise_locked(
             "--screenshot=/job/diagram.png", "file:///job/diagram.html",
         ],
         deadline=deadline, cancel_event=cancel_event,
-        output_name="diagram.png",
+        output_name="diagram.png", _skip_probe=_skip_probe,
     )
     return valider_png(output)
 

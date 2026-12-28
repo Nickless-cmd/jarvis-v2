@@ -478,3 +478,35 @@ def test_watch_cancel_afsluttes_ved_succes_og_to_ventende(tmp_path, monkeypatch)
         _time.sleep(0.02)
     assert not [t for t in _threading.enumerate()
                 if t.name == "mermaid-cancel-watch" and t.is_alive()]
+
+
+def test_readiness_kraever_faktisk_renderproeve(monkeypatch):
+    """Falsk grøn 28/12: bwrap+true bestod, Chromium døde (exit 134).
+
+    Readiness må kun sige klar når begge stadier faktisk rendrer.
+    """
+    from core.services import mermaid_render as mr
+
+    monkeypatch.setattr(mr, "_probe_cache", None)
+    monkeypatch.setattr(mr, "find_chrome", lambda: mr.Path("/x/chrome"))
+    monkeypatch.setattr(mr, "find_mermaid", lambda: mr.Path("/x/mermaid.js"))
+    monkeypatch.setattr(mr, "_asset_hash", lambda p: "0" * 64)
+
+    def boom(*a, **k):
+        raise mr.MermaidUtilgaengelig("No usable sandbox")
+    monkeypatch.setattr(mr, "_render_svg_locked", boom)
+    assert mr.readiness()["ready"] is False
+
+    monkeypatch.setattr(mr, "_probe_cache", None)
+    seen = {}
+    def fake_svg(kilde, *, deadline, cancel_event, _skip_probe=False):
+        seen["svg_skip"] = _skip_probe
+        return "<svg viewBox='0 0 10 10'></svg>"
+    def fake_png(svg, *, bredde, maks_hoejde, deadline, cancel_event,
+                 _skip_probe=False):
+        seen["png_skip"] = _skip_probe
+        return b"\x89PNG", 10, 10
+    monkeypatch.setattr(mr, "_render_svg_locked", fake_svg)
+    monkeypatch.setattr(mr, "_rasterise_locked", fake_png)
+    assert mr.readiness()["ready"] is True
+    assert seen == {"svg_skip": True, "png_skip": True}

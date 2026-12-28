@@ -36,6 +36,7 @@ from apps.api.jarvis_api.sse_v2_events import (
     SystemEvent,
     _sse_format,
 )
+from core.services.execution_budget import effektklasse
 from core.services.structured_content_flag import structured_content_v2_enabled
 
 logger = logging.getLogger(__name__)
@@ -631,6 +632,7 @@ async def translate_to_v2(
         await queue.put(ContentBlockStart(
             index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
             round_key=_state["round_key"],
+            effect_class=effektklasse(name, tool_input if isinstance(tool_input, dict) else None),
         ).to_sse_line())
         if isinstance(tool_input, dict) and tool_input:
             await queue.put(ContentBlockDelta(
@@ -685,6 +687,7 @@ async def translate_to_v2(
             await queue.put(ContentBlockStart(
                 index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
             round_key=_state["round_key"],
+            effect_class=effektklasse(name, tool_input if isinstance(tool_input, dict) else None),
             ).to_sse_line())
             if tool_input:
                 await queue.put(ContentBlockDelta(

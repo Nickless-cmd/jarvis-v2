@@ -2,13 +2,14 @@
 
 Declarations classify partial answers, never terminal runtime intent. Work defaults
 are explicit commentary; the runtime's separate delivery call owns terminal text.
-Only line-start declarations outside fenced code are protocol. No prose is buffered.
+Only line-start declarations outside fenced code are protocol. Only ambiguous declaration openings are held.
 """
 from __future__ import annotations
 
 import re
 import secrets
 
+from core.services.answer_declaration import declaration_intent
 from core.services.code_answer_boundary import LineQuoting
 from core.services.flade_stream_gate import _DEGRADERET
 
@@ -28,6 +29,23 @@ class ContentPhaseStream:
         self.line_start = True
         self.fence = ''
         self.quoting = LineQuoting()
+        self.candidate: str | None = None
+
+    def _emit(self, text: str, *, final: bool = False) -> list[tuple[str, str, str]]:
+        """Apply the same opening veto as the wire before locking the saved answer."""
+        events = []
+        if self.candidate is not None:
+            text = self.candidate + text
+            intent = declaration_intent(text, final=final)
+            if intent == "pending":
+                self.candidate = text
+                return []
+            self.candidate = None
+            self.phase = "final_answer" if intent == "answer" and text.strip() else "commentary"
+            events.append(("marker", self.phase, ""))
+        if text:
+            events.append(("text", self.phase, text))
+        return events
 
     def feed(self, text: str) -> list[tuple[str, str]]:
         return [(phase, body) for kind, phase, body in self.feed_events(text) if kind == 'text']
@@ -40,9 +58,9 @@ class ContentPhaseStream:
         """
         out: list[tuple[str, str, str]] = []
         literal: list[str] = []
-        def emit():
-            if literal:
-                out.append(('text', self.phase, ''.join(literal)))
+        def emit(*, final=False):
+            if literal or final:
+                out.extend(self._emit("".join(literal), final=final))
                 literal.clear()
         for char in text:
             if self.pending or (not self.fence and char == '['
@@ -50,9 +68,12 @@ class ContentPhaseStream:
                 self.pending += char
                 if any(marker.startswith(self.pending) for marker in _MARKERS):
                     if self.pending in _MARKERS:
-                        emit()
-                        self.phase = _MARKERS[self.pending]
-                        out.append(('marker', self.phase, ''))
+                        emit(final=True)
+                        if _MARKERS[self.pending] == "final_answer":
+                            self.candidate = ""
+                        else:
+                            self.phase = "commentary"
+                            out.append(("marker", self.phase, ""))
                         self.pending = ''
                         self.line_start = False
                     continue
@@ -82,11 +103,11 @@ class ContentPhaseStream:
         return out
 
     def flush_events(self) -> list[tuple[str, str, str]]:
-        return [('text', phase, text) for phase, text in self.flush()]
+        pending, self.pending = self.pending, ""
+        return self._emit("" if pending.startswith("[[jarvis:") else pending, final=True)
 
     def flush(self) -> list[tuple[str, str]]:
-        pending, self.pending = self.pending, ''
-        return [(self.phase, pending)] if pending and not pending.startswith('[[jarvis:') else []
+        return [(phase, text) for kind, phase, text in self.flush_events() if kind == "text"]
 
 
 def project_work_blocks(blocks: list[dict]) -> list[dict]:
@@ -266,10 +287,14 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
+        from core.services.execution_budget import effektklasse
         from core.services.tool_client_projection import project_tool_arguments
+        navn = str(function.get('name') or call.get('name') or 'tool')
+        raa_args = arguments if isinstance(arguments, dict) else None
         self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
-            'name':str(function.get('name') or call.get('name') or 'tool'),
-            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {})}))
+            'name':navn,
+            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {}),
+            'effect_class':effektklasse(navn, raa_args)}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:

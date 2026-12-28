@@ -2,6 +2,94 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/report_claim_guard.py`
+_Efterproev det et barn PAASTAAR — Fase 6._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_opsloegere` | `(context)` | Vaelg den maskine paastanden skal efterproeves PAA. | [src](../../../core/services/report_claim_guard.py#L40) |
+| function | `tjek_rapport` | `(text, *, agent_id=…, role=…, run_id=…, context=…)` | Efterproev en barne-rapports filstier og linjenumre. Kaster ALDRIG. | [src](../../../core/services/report_claim_guard.py#L83) |
+
+## `core/services/research_contract.py`
+_Typed contracts and source normalization for explicit research runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ResearchPolicy` | `` | — | [src](../../../core/services/research_contract.py#L30) |
+| class | `ResearchDecision` | `` | — | [src](../../../core/services/research_contract.py#L44) |
+| class | `ResearchTask` | `` | — | [src](../../../core/services/research_contract.py#L57) |
+| class | `ResearchPlan` | `` | — | [src](../../../core/services/research_contract.py#L64) |
+| class | `ResearchSource` | `` | — | [src](../../../core/services/research_contract.py#L70) |
+| class | `ResearchFinding` | `` | — | [src](../../../core/services/research_contract.py#L83) |
+| class | `ResearchContract` | `` | — | [src](../../../core/services/research_contract.py#L92) |
+| function | `_clean` | `(value)` | — | [src](../../../core/services/research_contract.py#L99) |
+| function | `canonicalize_url` | `(raw)` | — | [src](../../../core/services/research_contract.py#L103) |
+| function | `normalize_source` | `(value)` | — | [src](../../../core/services/research_contract.py#L120) |
+| function | `load_research_contract` | `(query=…)` | Load the canonical skill deterministically; fall back without hiding it. | [src](../../../core/services/research_contract.py#L137) |
+
+## `core/services/research_evidence_collector.py`
+_Capture structured web-tool evidence for the active research run._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `collecting_for` | `(run_id, *, task_id=…)` | — | [src](../../../core/services/research_evidence_collector.py#L14) |
+| function | `_structured_sources` | `(tool_name, result)` | — | [src](../../../core/services/research_evidence_collector.py#L22) |
+| function | `observe_web_result` | `(tool_name, result)` | — | [src](../../../core/services/research_evidence_collector.py#L38) |
+
+## `core/services/research_ledger.py`
+_Research-runnet synligt i session-ledgeren (spec Fase A4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `taellere` | `()` | — | [src](../../../core/services/research_ledger.py#L42) |
+| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/research_ledger.py#L46) |
+| function | `record_research_event` | `(session_id, *, event_id, event, payload=…)` | Skriv én research-hændelse i session-ledgeren. Kaster aldrig. | [src](../../../core/services/research_ledger.py#L51) |
+| function | `record_run_started` | `(session_id, *, run_id, tier, query)` | Runnet er startet: tier og den oprindelige forespørgsel. | [src](../../../core/services/research_ledger.py#L96) |
+| function | `record_run_completed` | `(session_id, *, run_id, sources, quality, timed_out, tool_calls=…)` | Runnet er slut: hvad det blev — kilder, kvalitetsdom, timeout, forbrug. | [src](../../../core/services/research_ledger.py#L106) |
+
+## `core/services/research_orchestrator.py`
+_Adaptive research coordinator around the existing visible and agent runtimes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_event` | `(kind, payload)` | — | [src](../../../core/services/research_orchestrator.py#L30) |
+| function | `_setting` | `(name, default)` | — | [src](../../../core/services/research_orchestrator.py#L34) |
+| function | `_facets` | `(message)` | De emneord planlægningen deler beskeden i — og som gaten måler dækning imod. | [src](../../../core/services/research_orchestrator.py#L48) |
+| function | `_delta_text` | `(frame)` | Træk syntese-teksten ud af en `delta`-frame. Andre frames giver ''. | [src](../../../core/services/research_orchestrator.py#L56) |
+| function | `_plan` | `(message, max_tasks)` | — | [src](../../../core/services/research_orchestrator.py#L78) |
+| function | `_parse_plan` | `(text, max_tasks)` | Læs plannerens JSON til en ResearchTask-liste. Defensiv: [] ved mindste tvivl. | [src](../../../core/services/research_orchestrator.py#L109) |
+| function | `_llm_plan` | `(message, max_tasks, facets)` | Fase C1: bed en billig model om delopgaver. None = kunne ikke → regex. | [src](../../../core/services/research_orchestrator.py#L152) |
+| function | `_plan_tasks` | `(message, max_tasks, *, planner_enabled)` | Fase C1: LLM-planlægger med regex-fallback. | [src](../../../core/services/research_orchestrator.py#L177) |
+| function | `_tool_calls_used` | `(run_id)` | Observerede værktøjskald i runnet. Defensiv: 0 hvis tællingen ikke kan læses. | [src](../../../core/services/research_orchestrator.py#L193) |
+| function | `_clean_text` | `(value)` | — | [src](../../../core/services/research_orchestrator.py#L204) |
+| function | `_confidence` | `(value)` | — | [src](../../../core/services/research_orchestrator.py#L208) |
+| function | `_finding_from_text` | `(text, task_ordinal)` | Sidste udkast: hele teksten bliver ét fund med de URLs den bærer. | [src](../../../core/services/research_orchestrator.py#L213) |
+| function | `_parse_findings` | `(text, task_ordinal)` | Fase B2: worker-svaret → `ResearchFinding`. | [src](../../../core/services/research_orchestrator.py#L230) |
+| function | `_gap_objective` | `(query, findings)` | Fase B3: critic-opgaven — hvad MANGLER der, givet de fundne påstande. | [src](../../../core/services/research_orchestrator.py#L304) |
+| function | `_parse_gaps` | `(text)` | Fase B3: critic-svaret → korte gap-linjer. Defensiv hele vejen. | [src](../../../core/services/research_orchestrator.py#L321) |
+| function | `_evidence_block` | `(texts, sources, findings, gaps=…)` | Evidens til syntesen — med en KANONISK nummereret kilde-liste. | [src](../../../core/services/research_orchestrator.py#L355) |
+| function | `_topup_plan` | `(run_id, tasks, policy)` | Fase B1: hvilke tracks skal styrkes — og med hvad? | [src](../../../core/services/research_orchestrator.py#L393) |
+| function | `_evaluate_quality` | `(run_id, query, report, policy)` | Fase A1: kobl kvalitetsgaten på den faktiske rapport. | [src](../../../core/services/research_orchestrator.py#L439) |
+| function | `_judge_prompt` | `(query, report, sources, findings, gaps)` | Binær rubric — kort nok til en billig model, konkret nok til at være falsificerbar. | [src](../../../core/services/research_orchestrator.py#L490) |
+| function | `_parse_verdict` | `(text)` | Dommerens svar → {"verdict", "criteria", "reason"}. None hvis uafgørbart. | [src](../../../core/services/research_orchestrator.py#L514) |
+| function | `_judge_quality` | `(run_id, query, report, gaps=…)` | Kør dommeren i en tråd, så event-loopet ikke blokeres. Fejler altid blødt. | [src](../../../core/services/research_orchestrator.py#L552) |
+| function | `_default_worker_sync` | `(*, task, run_id, skill_instructions, max_turns=…, budget_tokens=…)` | — | [src](../../../core/services/research_orchestrator.py#L584) |
+| function | `_run_worker` | `(worker_factory, *, task, run_id, skill_instructions, max_turns=…, budget_tokens=…)` | Kør én worker gennem factory'en. | [src](../../../core/services/research_orchestrator.py#L625) |
+| function | `stream_research_run` | `(*, message, original_query=…, session_id, visible_run_id=…, decision=…, visible_factory=…, worker_factory=…, orchestrator_enabled=…, **visible_kwargs)` | — | [src](../../../core/services/research_orchestrator.py#L651) |
+| class | `ResearchRecoverableError` | `` | Der er intet at syntetisere på — forælderen må tage sig af det. | [src](../../../core/services/research_orchestrator.py#L971) |
+| method | `ResearchRecoverableError.__init__` | `(self, run_id, reason, evidence_count=…)` | — | [src](../../../core/services/research_orchestrator.py#L979) |
+| function | `resume_research_run` | `(run_id, *, visible_run_id, worker_factory=…)` | Tag et afbrudt research-run op igen — kun de UAFSLUTTEDE spor. | [src](../../../core/services/research_orchestrator.py#L986) |
+| function | `research_enabled` | `()` | — | [src](../../../core/services/research_orchestrator.py#L1061) |
+
+## `core/services/research_prompt_context.py`
+_Request-scoped research instructions consumed by prompt assembly surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_PromptResearch` | `` | — | [src](../../../core/services/research_prompt_context.py#L13) |
+| function | `research_context` | `(policy, *, skill_instructions=…, evidence=…, clarification=…)` | — | [src](../../../core/services/research_prompt_context.py#L24) |
+| function | `research_prompt_section` | `()` | — | [src](../../../core/services/research_prompt_context.py#L43) |
+
 ## `core/services/research_quality.py`
 _Deterministic, inspectable quality gates for research synthesis._
 
@@ -402,87 +490,4 @@ _Explicit users.json -> canonical account cutover for Routine ownership._
 | function | `_expected_target_matches` | `(external_id, row)` | Verify our deterministic target without treating its ID as proof. | [src](../../../core/services/routine_identity_migration.py#L106) |
 | function | `plan_legacy_identity_cutover` | `()` | — | [src](../../../core/services/routine_identity_migration.py#L124) |
 | function | `apply_legacy_identity_cutover` | `(*, expected_watermark)` | — | [src](../../../core/services/routine_identity_migration.py#L165) |
-
-## `core/services/routine_identity_readonly.py`
-_Read an already canonical routine owner without external-ID lookup or key creation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `resolve_canonical_principal_readonly` | `(owner_user_id)` | — | [src](../../../core/services/routine_identity_readonly.py#L7) |
-
-## `core/services/routine_inbox.py`
-_User-controlled projections of Routine lifecycle events into durable inbox._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RoutineInboxService` | `` | — | [src](../../../core/services/routine_inbox.py#L19) |
-| method | `RoutineInboxService.set_user_defaults` | `(self, principal, policy)` | — | [src](../../../core/services/routine_inbox.py#L20) |
-| method | `RoutineInboxService.set_override` | `(self, principal, routine_id, override)` | — | [src](../../../core/services/routine_inbox.py#L27) |
-| method | `RoutineInboxService.effective_policy` | `(self, principal, routine_id)` | — | [src](../../../core/services/routine_inbox.py#L41) |
-| method | `RoutineInboxService.project_event_to_inbox` | `(self, event)` | — | [src](../../../core/services/routine_inbox.py#L55) |
-| function | `project_event_to_inbox` | `(event)` | — | [src](../../../core/services/routine_inbox.py#L124) |
-
-## `core/services/routine_inbox_adapter.py`
-_Fixed server-owned routine source resolver and lifecycle adapter for inbox._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `definition_occurrence_id` | `(version)` | — | [src](../../../core/services/routine_inbox_adapter.py#L24) |
-| function | `parse_definition_occurrence` | `(occurrence_id)` | — | [src](../../../core/services/routine_inbox_adapter.py#L30) |
-| function | `_extract_workspace` | `(record)` | — | [src](../../../core/services/routine_inbox_adapter.py#L37) |
-| function | `_routine_version` | `(record)` | — | [src](../../../core/services/routine_inbox_adapter.py#L57) |
-| function | `_extract_booking` | `(record, *, routine_id, owner)` | — | [src](../../../core/services/routine_inbox_adapter.py#L70) |
-| function | `_time_ready` | `(auth)` | — | [src](../../../core/services/routine_inbox_adapter.py#L123) |
-| function | `_check_live_principal` | `(owner, booked_role, routine_meta, run_meta)` | — | [src](../../../core/services/routine_inbox_adapter.py#L139) |
-| function | `_authority_from_records` | `(routine, run, *, routine_id, run_id)` | — | [src](../../../core/services/routine_inbox_adapter.py#L159) |
-| function | `_durable_notify_evidence` | `(routine_meta, *, routine_id, owner, occurrence_id)` | Verify occurrence_id against actual persisted routine/run lifecycle columns. | [src](../../../core/services/routine_inbox_adapter.py#L227) |
-| function | `_resolve_notify_authority` | `(routine_id, occurrence_id)` | Read-only notify authority backed by actual persisted lifecycle records (never wakes). | [src](../../../core/services/routine_inbox_adapter.py#L274) |
-| function | `_resolve_definition_authority` | `(routine_id, occurrence_id)` | Read-only authority for a live routine definition view occurrence (never wakes). | [src](../../../core/services/routine_inbox_adapter.py#L325) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure read-only authority check over current routine + durable occurrence. | [src](../../../core/services/routine_inbox_adapter.py#L388) |
-| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/routine_inbox_adapter.py#L413) |
-| function | `_claim_fields` | `(post)` | — | [src](../../../core/services/routine_inbox_adapter.py#L428) |
-| function | `_lease_holder` | `(token, epoch, ver, admitted)` | — | [src](../../../core/services/routine_inbox_adapter.py#L441) |
-| function | `_receipt_digest` | `(token, epoch, ver, admitted, event)` | — | [src](../../../core/services/routine_inbox_adapter.py#L445) |
-| function | `_parse_lease_holder` | `(holder)` | — | [src](../../../core/services/routine_inbox_adapter.py#L450) |
-| function | `_project_event` | `(owner_id, routine_id, run_id, event_type, *, event_id=…)` | — | [src](../../../core/services/routine_inbox_adapter.py#L459) |
-| function | `_handle_accepted` | `(expected, fields)` | — | [src](../../../core/services/routine_inbox_adapter.py#L478) |
-| function | `_handle_terminal` | `(post, expected, fields)` | — | [src](../../../core/services/routine_inbox_adapter.py#L534) |
-| function | `prepare_execution` | `(post)` | Decrypt & build execution prompt at effect time after live authority recheck. | [src](../../../core/services/routine_inbox_adapter.py#L585) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/routine_inbox_adapter.py#L625) |
-| function | `reconcile_visible_terminal` | `(run_row, *, visible_status)` | Reconcile a definite terminal visible run via canonical settlement + lifecycle APIs. | [src](../../../core/services/routine_inbox_adapter.py#L630) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/routine_inbox_adapter.py#L689) |
-
-## `core/services/routine_mutation_generation.py`
-_SQLite generation evidence for future approval-bound Routine mutations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normal` | `(sql)` | — | [src](../../../core/services/routine_mutation_generation.py#L31) |
-| function | `verify` | `(conn)` | — | [src](../../../core/services/routine_mutation_generation.py#L35) |
-| function | `install` | `()` | Install exactly once; a damaged existing barrier must never be repaired silently. | [src](../../../core/services/routine_mutation_generation.py#L42) |
-| function | `current` | `(conn, routine_id)` | Read inside the caller's write transaction; validate barrier every time. | [src](../../../core/services/routine_mutation_generation.py#L61) |
-
-## `core/services/routine_pause_authority_epoch.py`
-_Durable session authority epoch for the opt-in pause/source pilots._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `migrate_late_triggers` | `(conn)` | Atomically replace known duplicate epoch triggers, preserving ticket cleanup. | [src](../../../core/services/routine_pause_authority_epoch.py#L37) |
-| function | `_install_triggers` | `(conn, marker, triggers)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L56) |
-| function | `_verify_triggers` | `(conn, marker, triggers)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L70) |
-| function | `install_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L80) |
-| function | `install` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L97) |
-| function | `verify_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L102) |
-| function | `verify` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L110) |
-| function | `current` | `(conn, session_id)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L117) |
-
-## `core/services/routine_pause_reconciliation.py`
-_Transactional, owner-scoped reconciliation of a pause outbox entry._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reconcile` | `(approval_id, *, require_source=…)` | Project one committed event and its receipt in the same transaction. | [src](../../../core/services/routine_pause_reconciliation.py#L17) |
-| function | `_project_locked` | `(conn, intent, claims, routine, key, authority_valid)` | — | [src](../../../core/services/routine_pause_reconciliation.py#L35) |
-| function | `reconcile_committed` | `(approval_id)` | Recover a committed source-bound event using current database authority. | [src](../../../core/services/routine_pause_reconciliation.py#L90) |
-| function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L126) |
 

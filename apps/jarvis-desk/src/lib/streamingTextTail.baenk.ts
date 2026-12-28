@@ -5,7 +5,7 @@
  * åbner dem i rigtig Chromium. Ingen test-dobbelt: halen, nøglerne og CSS'en er
  * produktionskoden. Ikke en testfil — vitest samler kun `*.test.*`.
  */
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, constants, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -62,24 +62,51 @@ export async function aabnBaenk(
   })
   const js = res.outputFiles.find((f) => f.path.endsWith('.js'))
   if (!js) throw new Error('esbuild gav ingen JS')
-  const mappe = await mkdtemp(join(tmpdir(), 'ord-baenk-'))
-  await writeFile(join(mappe, 'bundle.js'), js.contents)
-  await writeFile(join(mappe, 'index.html'),
+  const html =
     `<!doctype html><html data-theme="${opts.theme}"><head><meta charset="utf-8"><style>${css}</style></head>`
-    + `<body style="margin:0;background:var(--page-bg,#fff)"><div id="root"></div><script src="bundle.js"></script></body></html>`)
-  // Samme executable-valg som layout-målingen: headless-shell mangler nogle API'er.
-  const executablePath = chromium.executablePath().replace(
+    + `<body style="margin:0;background:var(--page-bg,#fff)"><div id="root"></div><script src="bundle.js"></script></body></html>`
+  return aabnOrdSide(html, js.contents, { reducedMotion: opts.reducedMotion })
+}
+
+// En separat fil undgår at sende renderer-bundlen gennem Playwrights protokol.
+// Fjern mappen straks efter indlæsning, også ved skrive- eller navigationsfejl.
+async function indlaesOrdSide(page: Page, html: string, js: Uint8Array): Promise<void> {
+  const mappe = await mkdtemp(join(tmpdir(), 'ord-baenk-'))
+  try {
+    await writeFile(join(mappe, 'bundle.js'), js)
+    const index = join(mappe, 'index.html')
+    await writeFile(index, html)
+    await page.goto(pathToFileURL(index).href)
+  } finally {
+    await rm(mappe, { recursive: true, force: true })
+  }
+}
+
+export async function aabnOrdSide(
+  html: string,
+  js: Uint8Array,
+  opts: { reducedMotion?: boolean; executablePath?: string },
+): Promise<Baenk> {
+  const executablePath = opts.executablePath || chromium.executablePath().replace(
     /chromium_headless_shell-([^/]+)\/chrome-headless-shell-linux64\/chrome-headless-shell$/,
     'chromium-$1/chrome-linux64/chrome',
   )
+  // Playwright opretter ellers selv profilmappen før tjekket af browserstien.
+  await access(executablePath, constants.X_OK)
   const browser = await chromium.launch({ headless: true, executablePath })
-  const page = await browser.newPage({ viewport: { width: 640, height: 480 } })
-  if (opts.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
-  const fejl: string[] = []
-  page.on('pageerror', (e) => fejl.push(e.message))
-  await page.goto(pathToFileURL(join(mappe, 'index.html')).href)
-  await page.waitForFunction(() => typeof (window as any).__saetTekst === 'function', null, { timeout: 5000 })
-  return { page, browser, fejl, luk: async () => { await browser.close(); await rm(mappe, { recursive: true, force: true }) } }
+  try {
+    const page = await browser.newPage({ viewport: { width: 640, height: 480 } })
+    if (opts.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
+    const fejl: string[] = []
+    page.on('pageerror', (e) => fejl.push(e.message))
+    await indlaesOrdSide(page, html, js)
+    await page.waitForFunction(() => typeof (window as any).__saetTekst === 'function', null, { timeout: 5000 })
+      .catch((cause) => { throw new Error(`baenk ikke monteret: ${fejl.join(' | ')}`, { cause }) })
+    return { page, browser, fejl, luk: () => browser.close() }
+  } catch (error) {
+    await browser.close()
+    throw error
+  }
 }
 
 export interface OrdHaendelse {

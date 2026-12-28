@@ -7,13 +7,11 @@
  * CSS-animation forfra. Målt før rettelsen: 81 ord gav 6 starter af opacity.
  * jsdom har ingen animationsmotor, så tallet kan kun måles her.
  */
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { chromium } from 'playwright'
 import { describe, expect, it } from 'vitest'
+import { aabnOrdSide } from './streamingTextTail.baenk'
 
 const APP_DIR = fileURLToPath(new URL('../..', import.meta.url))
 const ORD = 81
@@ -44,25 +42,9 @@ describe.skipIf(process.env.RUN_BROWSER_LAYOUT_MEASUREMENT !== '1')(
       })
       const js = res.outputFiles.find((f) => f.path.endsWith('.js'))
       if (!js) throw new Error('esbuild gav ingen JS')
-      const mappe = await mkdtemp(join(tmpdir(), 'ord-maal-'))
-      await writeFile(join(mappe, 'bundle.js'), js.contents)
-      await writeFile(join(mappe, 'index.html'),
-        `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div id="root"></div><script src="bundle.js"></script></body></html>`)
-      // Samme executable-valg som den fælles bænk: den hårdkodede
-      // `/usr/bin/google-chrome` findes ikke på alle værter, og så fejler
-      // målingen på miljøet i stedet for på det den måler.
-      const executablePath = process.env.CHROME_PATH || chromium.executablePath().replace(
-        /chromium_headless_shell-([^/]+)\/chrome-headless-shell-linux64\/chrome-headless-shell$/,
-        'chromium-$1/chrome-linux64/chrome',
-      )
-      const browser = await chromium.launch({ headless: true, executablePath })
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div id="root"></div><script src="bundle.js"></script></body></html>`
+      const { page, fejl, luk } = await aabnOrdSide(html, js.contents, { executablePath: process.env.CHROME_PATH })
       try {
-        const page = await browser.newPage({ viewport: { width: 640, height: 480 } })
-        const fejl: string[] = []
-        page.on('pageerror', (e) => fejl.push(e.message))
-        await page.goto(pathToFileURL(join(mappe, 'index.html')).href)
-        await page.waitForFunction(() => typeof (window as any).__saetTekst === 'function', null, { timeout: 5000 })
-          .catch(() => { throw new Error(`baenk ikke monteret: ${fejl.join(' | ')}`) })
         await page.evaluate(() => {
           ;(window as any).__start = [] as string[]
           ;(window as any).__add = 0
@@ -87,8 +69,7 @@ describe.skipIf(process.env.RUN_BROWSER_LAYOUT_MEASUREMENT !== '1')(
         // Ord 1..ORD bliver alle til hale-ord på et tidspunkt.
         expect(opacity).toBeGreaterThanOrEqual(ORD)
       } finally {
-        await browser.close()
-        await rm(mappe, { recursive: true, force: true })
+        await luk()
       }
     }, 90_000)
   },

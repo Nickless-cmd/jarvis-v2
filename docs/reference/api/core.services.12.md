@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/curiosity_hypothesis_debt.py`
+_Active curiosity with hypothesis debt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_hypothesis_debt` | `(*, hypothesis, why_it_matters, resolving_observation, source=…, priority=…)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L16) |
+| function | `maybe_register_from_text` | `(*, text, source=…)` | Registrér en aaben hypotese hvis teksten rummer en. | [src](../../../core/services/curiosity_hypothesis_debt.py#L64) |
+| function | `build_curiosity_debt_surface` | `(*, limit=…)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L100) |
+| function | `build_curiosity_debt_prompt_section` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L113) |
+| function | `_load` | `()` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L124) |
+| function | `_save` | `(state)` | — | [src](../../../core/services/curiosity_hypothesis_debt.py#L129) |
+
+## `core/services/current_pull.py`
+_Current pull — Jarvis' weekly self-set desire field._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_current_pull_daemon` | `()` | Weekly daemon tick. Generates a new pull if none active, expired, or stale. | [src](../../../core/services/current_pull.py#L44) |
+| function | `_collect_appetite_texts` | `(*, days_back)` | Pull active appetite labels for landscape embedding. | [src](../../../core/services/current_pull.py#L142) |
+| function | `_collect_chronicle_texts` | `(*, days_back)` | Pull chronicle narratives from the last `days_back` days. | [src](../../../core/services/current_pull.py#L163) |
+| function | `_collect_journal_texts` | `(*, days_back)` | Pull journal entry bodies from the last `days_back` days. | [src](../../../core/services/current_pull.py#L191) |
+| function | `_compute_landscape_embedding` | `()` | Build a mean-pooled embedding from the last 3 days of desire signals. | [src](../../../core/services/current_pull.py#L236) |
+| function | `_pull_is_stale` | `(pull_text)` | Return (is_stale, cos_score). | [src](../../../core/services/current_pull.py#L264) |
+| function | `_staleness_check_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L291) |
+| function | `_should_run_staleness_check` | `(state, *, interval_hours)` | Throttle: only run the embedding check every `interval_hours`. | [src](../../../core/services/current_pull.py#L298) |
+| function | `_archive_refresh_event` | `(*, state, refreshed_at, reason, stale_score, previous_pull)` | Append a refresh event to state['refresh_history'], capped at 5 (FIFO). | [src](../../../core/services/current_pull.py#L312) |
+| function | `get_current_pull_for_prompt` | `()` | Return prompt fragment for visible chat injection — or empty string. | [src](../../../core/services/current_pull.py#L333) |
+| function | `build_current_pull_surface` | `()` | — | [src](../../../core/services/current_pull.py#L360) |
+| function | `_generate_pull` | `()` | Ask Jarvis what pulls at him right now. Returns one Danish sentence. | [src](../../../core/services/current_pull.py#L386) |
+| function | `_sanitize` | `(raw)` | — | [src](../../../core/services/current_pull.py#L431) |
+| function | `_expire_if_stale` | `()` | — | [src](../../../core/services/current_pull.py#L438) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/current_pull.py#L459) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/current_pull.py#L464) |
+
 ## `core/services/curriculum_prompt.py`
 _Bounded prompt projection of the generated learning curriculum._
 
@@ -54,21 +88,23 @@ _Daemon Manager — registry, lifecycle control, and state persistence for all d
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_state_file` | `()` | — | [src](../../../core/services/daemon_manager.py#L20) |
-| function | `get_daemon_names` | `()` | — | [src](../../../core/services/daemon_manager.py#L818) |
-| function | `_load_state` | `()` | — | [src](../../../core/services/daemon_manager.py#L822) |
-| function | `_save_state` | `(state)` | — | [src](../../../core/services/daemon_manager.py#L832) |
-| function | `_get_daemon_state` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L838) |
-| function | `_set_daemon_state` | `(name, updates)` | — | [src](../../../core/services/daemon_manager.py#L842) |
-| function | `_require_known` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L850) |
-| function | `is_enabled` | `(name)` | Return True if the named daemon should run. Unknown daemons return True (safe default). | [src](../../../core/services/daemon_manager.py#L856) |
-| function | `set_daemon_enabled` | `(name, enabled)` | — | [src](../../../core/services/daemon_manager.py#L865) |
-| function | `get_effective_cadence` | `(name)` | Return interval in minutes: override if set, else default. | [src](../../../core/services/daemon_manager.py#L870) |
-| function | `_tick_resume` | `(result)` | Et resumé der kan svare på om et medlem kørte. | [src](../../../core/services/daemon_manager.py#L890) |
-| function | `record_daemon_tick` | `(name, result)` | Record last_run_at and a summary of the tick result. Called by heartbeat_runtime. | [src](../../../core/services/daemon_manager.py#L932) |
-| function | `_hours_since` | `(iso)` | — | [src](../../../core/services/daemon_manager.py#L941) |
-| function | `get_all_daemon_states` | `()` | Return status for all registered daemons. | [src](../../../core/services/daemon_manager.py#L953) |
-| function | `control_daemon` | `(name, action, *, interval_minutes=…)` | Control a daemon. Actions: enable, disable, restart, set_interval. | [src](../../../core/services/daemon_manager.py#L976) |
-| function | `_restart_daemon` | `(name)` | Clear the module-level state variable so the daemon fires on next heartbeat tick. | [src](../../../core/services/daemon_manager.py#L1007) |
+| function | `get_daemon_names` | `()` | — | [src](../../../core/services/daemon_manager.py#L856) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/daemon_manager.py#L860) |
+| function | `_save_state` | `(state)` | — | [src](../../../core/services/daemon_manager.py#L870) |
+| function | `_get_daemon_state` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L876) |
+| function | `_set_daemon_state` | `(name, updates)` | — | [src](../../../core/services/daemon_manager.py#L880) |
+| function | `_require_known` | `(name)` | — | [src](../../../core/services/daemon_manager.py#L888) |
+| function | `is_enabled` | `(name)` | Return True if the named daemon should run. Unknown daemons return True (safe default). | [src](../../../core/services/daemon_manager.py#L894) |
+| function | `set_daemon_enabled` | `(name, enabled)` | — | [src](../../../core/services/daemon_manager.py#L903) |
+| function | `get_effective_cadence` | `(name)` | Return interval in minutes: override if set, else default. | [src](../../../core/services/daemon_manager.py#L908) |
+| function | `_tick_resume` | `(result)` | Et resumé der kan svare på om et medlem kørte. | [src](../../../core/services/daemon_manager.py#L928) |
+| function | `_tick_fejl` | `(result)` | Udled om et tick-resultat bærer en fejl — og hvad den siger. | [src](../../../core/services/daemon_manager.py#L970) |
+| function | `_rapportér_tick_fejl` | `(name, fejl)` | Send tick-fejlen til Centralen gennem daemon_health. | [src](../../../core/services/daemon_manager.py#L993) |
+| function | `record_daemon_tick` | `(name, result)` | Record last_run_at and a summary of the tick result. Called by heartbeat_runtime. | [src](../../../core/services/daemon_manager.py#L999) |
+| function | `_hours_since` | `(iso)` | — | [src](../../../core/services/daemon_manager.py#L1014) |
+| function | `get_all_daemon_states` | `()` | Return status for all registered daemons. | [src](../../../core/services/daemon_manager.py#L1026) |
+| function | `control_daemon` | `(name, action, *, interval_minutes=…)` | Control a daemon. Actions: enable, disable, restart, set_interval. | [src](../../../core/services/daemon_manager.py#L1051) |
+| function | `_restart_daemon` | `(name)` | Clear the module-level state variable so the daemon fires on next heartbeat tick. | [src](../../../core/services/daemon_manager.py#L1082) |
 
 ## `core/services/daemon_memory_safeguard.py`
 _Daemon memory safeguard — post-hoc check that Jarvis saved what mattered._
@@ -559,43 +595,4 @@ _7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
 | function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L407) |
 | function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L415) |
 | function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L426) |
-
-## `core/services/delivery_verdict.py`
-_Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_er_testfil` | `(sti)` | — | [src](../../../core/services/delivery_verdict.py#L138) |
-| function | `_test_uddrag` | `(root, changed_files)` | Læs et uddrag af de ændrede TESTFILER. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L143) |
-| function | `_anden_kodetilstand` | `(a, b)` | Om to målinger er taget på forskellige kodetilstande. | [src](../../../core/services/delivery_verdict.py#L174) |
-| function | `assess_test_state` | `(tests)` | Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet. | [src](../../../core/services/delivery_verdict.py#L193) |
-| function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L290) |
-| function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L341) |
-| function | `_som_data` | `(tekst)` | Pak tekst fra agenten eller et værktøj ind som DATA. | [src](../../../core/services/delivery_verdict.py#L442) |
-| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L457) |
-| function | `_judge_cap_usd` | `()` | Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses. | [src](../../../core/services/delivery_verdict.py#L536) |
-| function | `_judge_spend_today` | `()` | Dommerens EGET bogførte forbrug i dag — målt på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L545) |
-| function | `judge_budget_state` | `()` | Har dommeren et godkendt budget at betale af? Fail-closed. | [src](../../../core/services/delivery_verdict.py#L563) |
-| function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L593) |
-| function | `_ollama_model_is_local` | `(model)` | Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy? | [src](../../../core/services/delivery_verdict.py#L607) |
-| function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L637) |
-| function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L665) |
-| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L725) |
-| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L765) |
-| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L840) |
-| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L856) |
-| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L897) |
-| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L960) |
-
-## `core/services/delta_trace.py`
-_Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `taendt` | `()` | Er sporet slået til? Enhver tvivl → nej, så det aldrig koster noget. | [src](../../../core/services/delta_trace.py#L79) |
-| function | `noter` | `(punkt, run_id, tegn)` | Registrér én delta. No-op når sporet er slukket. | [src](../../../core/services/delta_trace.py#L88) |
-| function | `_fordeling` | `(huller)` | (median, p95, max, indeks-for-max) i millisekunder. | [src](../../../core/services/delta_trace.py#L118) |
-| function | `afslut` | `(noegle, *, run_id=…)` | Skriv opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L129) |
-| function | `noter_laesning` | `(noegle, *, blokeret_s, behandlet_s)` | Registrér ÉN læsning fra udbyderens stream — og hvor tiden gik. | [src](../../../core/services/delta_trace.py#L180) |
-| function | `afslut_laesning` | `(noegle, *, run_id=…)` | Skriv læse-opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L232) |
 

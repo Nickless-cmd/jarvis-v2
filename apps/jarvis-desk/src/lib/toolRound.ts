@@ -62,6 +62,10 @@ const VERBS: Record<string, [string, string]> = {
   phone_adb_shell: ['Styrer telefonen', 'Styrede telefonen'],
   home_assistant: ['Styrer', 'Styrede'],
   load_more_tools: ['Henter flere værktøjer', 'Hentede flere værktøjer'],
+  mcp: ['Kalder MCP-værktøj', 'Kaldte MCP-værktøj'],
+  nexus_post: ['Skriver i Nexus', 'Skrev i Nexus'],
+  inbox: ['Læser indbakken', 'Læste indbakken'],
+  run_code: ['Kører et program', 'Kørte et program'],
 }
 
 /**
@@ -272,19 +276,64 @@ const NO_SUBJECT: Record<string, [string, string]> = {
   close_agent: ['Lukker agent', 'Lukkede agent'],
 }
 
-export function describeTool(name: string, input: Record<string, unknown> | undefined, running: boolean, partialJson?: string, result?: string, status?: ToolUse['status']): string {
+/** MCP-kaldet bærer server og værktøj i argumenterne — navnet alene siger intet. */
+function describeMcp(input: Record<string, unknown> | undefined, partialJson: string | undefined, running: boolean): string {
+  const raw = String(input?.['action'] ?? '').trim().toLowerCase()
+  const handling = raw || (/"action"\s*:\s*"([a-z]+)"/.exec(partialJson ?? '')?.[1] ?? 'status')
+  const server = typeof input?.['server'] === 'string' ? shorten(input['server'] as string) : ''
+  const mcpTool = typeof input?.['tool'] === 'string' ? shorten(input['tool'] as string) : ''
+  const hale = running ? '…' : ''
+  switch (handling) {
+    case 'call':
+      if (mcpTool) return `${running ? 'Kalder' : 'Kaldte'} MCP-værktøj ${mcpTool}${server ? ` på ${server}` : ''}${hale}`
+      return `${running ? 'Kalder' : 'Kaldte'} et MCP-værktøj${hale}`
+    case 'tools':
+      return `${running ? 'Lister' : 'Listede'} MCP-værktøjer${server ? ` for ${server}` : ''}${hale}`
+    case 'allow':
+      return `${running ? 'Godkender' : 'Godkendte'} MCP-server${server ? ` ${server}` : ''}${hale}`
+    case 'revoke':
+      return `${running ? 'Tilbagekalder' : 'Tilbagekaldte'} MCP-server${server ? ` ${server}` : ''}${hale}`
+    default:
+      return `${running ? 'Tjekker' : 'Tjekkede'} MCP-status${hale}`
+  }
+}
+
+function describeNexus(input: Record<string, unknown> | undefined, running: boolean): string {
+  const handling = String(input?.['handling'] ?? '').trim().toLowerCase()
+  const hale = running ? '…' : ''
+  switch (handling) {
+    case 'rum': return `${running ? 'Læser' : 'Læste'} Nexus-rum${hale}`
+    case 'laes': return `${running ? 'Læser' : 'Læste'} en Nexus-besked${hale}`
+    case 'svar': return `${running ? 'Svarer' : 'Svarede'} i Nexus${hale}`
+    default: return `${running ? 'Læser' : 'Læste'} ny Nexus-post${hale}`
+  }
+}
+
+function describeInbox(input: Record<string, unknown> | undefined, running: boolean): string {
+  const view = String(input?.['view'] ?? '').trim().toLowerCase()
+  const hale = running ? '…' : ''
+  if (view === 'detail') return `${running ? 'Læser' : 'Læste'} en indbakke-post${hale}`
+  return `${running ? 'Læser' : 'Læste'} indbakken${hale}`
+}
+
+export function describeTool(name: string, input: Record<string, unknown> | undefined, running: boolean, partialJson?: string, result?: string, status?: ToolUse['status'], effectClass?: string): string {
   const egen = running || grundnavn(name) !== 'run_code' ? egenBeskrivelse(name, input, partialJson) : ''
   if (egen && !erInterntVaerktoejsnavn(egen, name)) return egen
   const tool = grundnavn(name) || 'værktøj'
   if (tool === 'remember_this') return describeMemory(input, partialJson, status ?? (running ? 'running' : 'done'), result)
-  const verbs = VERBS[tool]
+  if (tool === 'mcp') return describeMcp(input, partialJson, running)
+  if (tool === 'nexus_post') return describeNexus(input, running)
+  if (tool === 'inbox') return describeInbox(input, running)
+  const verbs = VERBS[tool] ?? (effectClass ? EFFEKT_VERBS[effectClass] : undefined)
   if (!verbs) return running ? 'Bruger et værktøj…' : 'Brugte et værktøj'
   const [now, past] = verbs
   const verb = running ? now : past
   const subject = subjectFromInput(input, partialJson)
   if (subject) return `${verb} ${subject}${running ? '…' : ''}`
   const fallback = NO_SUBJECT[tool]?.[running ? 0 : 1]
-  return fallback ? `${fallback}${running ? '…' : ''}` : running ? 'Bruger et værktøj…' : 'Brugte et værktøj'
+  if (fallback) return `${fallback}${running ? '…' : ''}`
+  if (!VERBS[tool] && effectClass) return `${verb} et værktøj${running ? '…' : ''}`
+  return running ? 'Bruger et værktøj…' : 'Brugte et værktøj'
 }
 
 /** An internal identifier remains internal even if underscores became spaces. */
@@ -302,6 +351,10 @@ const PLURAL: Record<string, [string, string]> = {
   read_file: ['Læser', 'Læste'],
   verify_file_contains: ['Verificerer', 'Verificerede'],
   bash: ['Kører', 'Kørte'],
+  mcp: ['Kalder', 'Kaldte'],
+  nexus_post: ['Skriver', 'Skrev'],
+  inbox: ['Læser', 'Læste'],
+  run_code: ['Kører', 'Kørte'],
 }
 
 const UNIT: Record<string, [string, string]> = {
@@ -311,6 +364,30 @@ const UNIT: Record<string, [string, string]> = {
   read_file: ['fil', 'filer'],
   verify_file_contains: ['tjek', 'tjek'],
   bash: ['kommando', 'kommandoer'],
+  mcp: ['MCP-værktøj', 'MCP-værktøjer'],
+  nexus_post: ['Nexus-besked', 'Nexus-beskeder'],
+  inbox: ['indbakke-opslag', 'indbakke-opslag'],
+  run_code: ['program', 'programmer'],
+}
+
+/**
+ * Effektklasse → verbum for værktøjer der IKKE står i VERBS.
+ *
+ * Klassen kommer fra serverens `execution_budget.effektklasse` og følger
+ * kaldet i `tool_use`-blokken. Den erstatter ikke listerne ovenfor — de giver
+ * det præcise danske verbum — men en runde af værktøjer uden for listerne
+ * (fx MCP-værktøjer og nyere indgange) falder ikke længere i «brugte et
+ * værktøj» når serveren beviseligt har klassificeret kaldet som læsende.
+ */
+const EFFEKT_VERBS: Record<string, [string, string]> = {
+  read_only: ['Læser', 'Læste'],
+  presentation: ['Viser', 'Viste'],
+  non_idempotent_write: ['Skriver', 'Skrev'],
+}
+
+function effektVerb(effectClass: string | undefined, running: boolean): string | undefined {
+  const pair = effectClass ? EFFEKT_VERBS[effectClass] : undefined
+  return pair ? (running ? pair[0] : pair[1]) : undefined
 }
 
 /**
@@ -348,13 +425,17 @@ export function summarizeRound(tools: ToolUse[]): string {
   const running = tools.some((t) => (t.status ?? 'running') === 'running')
   if (tools.length === 1) {
     const t = tools[0]!
-    return describeTool(t.name, t.input, (t.status ?? 'running') === 'running', t.partialJson, t.result, t.status)
+    return describeTool(t.name, t.input, (t.status ?? 'running') === 'running', t.partialJson, t.result, t.status, t.effectClass)
   }
 
   const navne = new Set(tools.map((t) => grundnavn(t.name)))
   if (navne.size === 1) {
     const tool = grundnavn(tools[0]!.name)
-    if (!PLURAL[tool]) return brugte(tools.length, running) + (running ? '…' : '')
+    if (!PLURAL[tool]) {
+      const verb = effektVerb(tools[0]!.effectClass, running)
+      if (verb) return `${verb} ${antalOrd(tools.length)} ${tools.length === 1 ? 'værktøj' : 'værktøjer'}${running ? '…' : ''}`
+      return brugte(tools.length, running) + (running ? '…' : '')
+    }
     const [now, past] = PLURAL[tool]!
     const [one, many] = UNIT[tool] ?? ['ting', 'ting']
     const counted = (tool === 'edit_file' || tool === 'write_file')
@@ -388,10 +469,14 @@ function antalOrd(n: number): string {
 function blandetRunde(tools: ToolUse[], running: boolean): string {
   const orden: string[] = []
   const antal = new Map<string, number>()
-  let ukendte = 0
+  const ukendtKlasser = new Map<string, number>()
   for (const i of tools) {
     const g = grundnavn(i.name)
-    if (!PLURAL[g]) { ukendte++; continue }
+    if (!PLURAL[g]) {
+      const k = i.effectClass ?? ''
+      ukendtKlasser.set(k, (ukendtKlasser.get(k) ?? 0) + 1)
+      continue
+    }
     if (!antal.has(g)) orden.push(g)
     antal.set(g, (antal.get(g) ?? 0) + 1)
   }
@@ -402,9 +487,13 @@ function blandetRunde(tools: ToolUse[], running: boolean): string {
     const [en, flere] = UNIT[tool] ?? ['ting', 'ting']
     return { tekst: `${running ? nu : da} ${antalOrd(n)} ${n === 1 ? en : flere}`, n }
   })
-  // Ukendte værktøjer samles i ÉT led, som Claude Desktop («used a tool»),
-  // frem for «kørte en ting» pr. navn.
-  if (ukendte > 0) grupper.push({ tekst: brugte(ukendte, running), n: ukendte })
+  // Ukendte værktøjer grupperes efter effektklasse når serveren kender den;
+  // ellers samles de i ÉT led, som Claude Desktop («used a tool»).
+  for (const [klasse, n] of ukendtKlasser) {
+    const verb = effektVerb(klasse, running)
+    if (verb) grupper.push({ tekst: `${verb} ${antalOrd(n)} ${n === 1 ? 'værktøj' : 'værktøjer'}`, n })
+    else grupper.push({ tekst: brugte(n, running), n })
+  }
   // Claude Desktop sorterer efter antal (stabilt) og viser højst tre led.
   grupper.sort((a, b) => b.n - a.n)
   const vis = grupper.length > 3 ? 2 : 3

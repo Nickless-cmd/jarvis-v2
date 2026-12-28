@@ -54,6 +54,48 @@ def test_daemon_tick_with_deadline_orphans_on_timeout(monkeypatch) -> None:
     assert deadline_events[0][1]["daemon"] == "test-slow"
 
 
+def test_daemon_tick_timeout_naar_daemon_health_nerven(monkeypatch) -> None:
+    """Timeout skal rapporteres til Centralen — ikke kun til eventbus'en.
+
+    Uden dette returnerer wrapperen None, kalderen sender {} til
+    record_daemon_tick, og _tick_fejl({}) er tom: et hængende dæmon-tick
+    stod uden spor i daemon_health-nerven.
+    """
+    def _slow_daemon() -> dict[str, str]:
+        time.sleep(5.0)
+        return {"status": "should-not-reach"}
+
+    noted: list[tuple[str, str]] = []
+    from core.services import daemon_health
+
+    monkeypatch.setattr(hb.event_bus, "publish", lambda name, payload: None)
+    monkeypatch.setattr(
+        daemon_health, "note_error",
+        lambda daemon, error, **kw: noted.append((daemon, error)),
+    )
+
+    assert hb._daemon_tick_with_deadline(
+        "test-deadline-health", _slow_daemon, deadline_seconds=0.5,
+    ) is None
+    assert noted == [("test-deadline-health", "deadline_exceeded (0.5s)")]
+
+
+def test_daemon_tick_uden_timeout_rapporterer_ikke_fejl(monkeypatch) -> None:
+    """Et tick der bliver færdig inden deadline må ikke sende en fejl til nerven."""
+    noted: list[tuple[str, str]] = []
+    from core.services import daemon_health
+
+    monkeypatch.setattr(
+        daemon_health, "note_error",
+        lambda daemon, error, **kw: noted.append((daemon, error)),
+    )
+
+    assert hb._daemon_tick_with_deadline(
+        "test-fast-health", lambda: {"status": "ok"}, deadline_seconds=2.0,
+    ) == {"status": "ok"}
+    assert noted == []
+
+
 def test_daemon_tick_with_deadline_swallows_exception() -> None:
     """Exception i daemon må ikke bryde heartbeat-tick — returnerer None."""
     def _crashing_daemon() -> dict:
@@ -119,3 +161,85 @@ def test_daemon_pool_traade_er_daemon_og_blokerer_ikke() -> None:
     pool_threads = [t for t in _th.enumerate() if t.name == "daemon-tick-pool"]
     assert pool_threads, "forventede mindst én traad i puljen"
     assert all(t.daemon for t in pool_threads), "puljens traade SKAL vaere daemon-traade"
+
+
+def test_crash_reaches_central_once_without_exception_text(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from core.services import central_core
+
+    observations = []
+    monkeypatch.setattr(central_core, "central", lambda: SimpleNamespace(observe=observations.append))
+
+    def crash():
+        raise RuntimeError("private diagnostic")
+
+    assert hb._daemon_tick_with_deadline("broken", crash, deadline_seconds=2.0) is None
+    assert hb._daemon_tick_with_deadline("quiet", lambda: None, deadline_seconds=2.0) is None
+    assert observations == [{
+        "cluster": "system", "nerve": "daemon_health",
+        "daemon": "broken", "ok": False, "error": "str: tick_crashed (RuntimeError)",
+    }]
+
+
+def test_crash_reporter_failure_keeps_none_and_next_tick(monkeypatch) -> None:
+    from core.services import daemon_health
+
+    calls = []
+
+    def unavailable(name, error):
+        calls.append((name, error))
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(daemon_health, "note_error", unavailable)
+    assert hb._daemon_tick_with_deadline("arithmetic", lambda: 1 / 0, deadline_seconds=2.0) is None
+    assert hb._daemon_tick_with_deadline("next", lambda: 42, deadline_seconds=2.0) == 42
+    assert calls == [("arithmetic", "tick_crashed (ZeroDivisionError)")]
+
+
+def test_crash_after_deadline_does_not_double_count(monkeypatch) -> None:
+    from threading import Event
+
+    from core.services import daemon_health
+
+    release, finished = Event(), Event()
+    dispatch = hb._daemon_pool_dispatch
+
+    def track(runner, box):
+        def run(box):
+            try:
+                runner(box)
+            finally:
+                finished.set()
+        return dispatch(run, box)
+
+    def late_crash():
+        release.wait()
+        raise RuntimeError("late")
+
+    calls = []
+    monkeypatch.setattr(hb, "_daemon_pool_dispatch", track)
+    monkeypatch.setattr(hb.event_bus, "publish", lambda name, payload: None)
+    monkeypatch.setattr(daemon_health, "note_error", lambda name, error: calls.append((name, error)))
+    try:
+        assert hb._daemon_tick_with_deadline("late", late_crash, deadline_seconds=0.05) is None
+    finally:
+        release.set()
+    assert finished.wait(2.0)
+    assert calls == [("late", "deadline_exceeded (0.05s)")]
+
+
+def test_private_exception_name_and_message_stay_out_of_central(monkeypatch) -> None:
+    from core.services import daemon_health
+
+    class PrivateDiagnostic(Exception):
+        def __str__(self):
+            raise AssertionError("exception formatting is unsafe")
+
+    def fail():
+        raise PrivateDiagnostic("private details")
+
+    calls = []
+    monkeypatch.setattr(daemon_health, "note_error", lambda name, error: calls.append((name, error)))
+    assert hb._daemon_tick_with_deadline("custom", fail, deadline_seconds=2.0) is None
+    assert calls == [("custom", "tick_crashed (Exception)")]

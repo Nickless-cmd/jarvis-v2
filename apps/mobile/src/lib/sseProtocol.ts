@@ -16,7 +16,7 @@ export interface ContentBlockStartEvent {
   content_block:
     | { type: 'text'; text: string; phase?: AssistantTextPhase }
     | { type: 'thinking'; thinking: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; effect_class?: string }
     // Billede UNDER kørslen (27/9-2026). Samme konvolut som tool_result —
     // ingen ny event-type. Bærer `src` når den kan, ellers `attachment_id`.
     | {
@@ -225,6 +225,8 @@ export type ContentBlock =
       input: Record<string, unknown>
       partialJson?: string
       status?: 'running' | 'done' | 'error'
+      /** Effektklassen fra serverens `execution_budget.effektklasse`. */
+      effectClass?: string
       result?: string
       /** Server-projiceret kort: kun den signerede kort-event sætter denne. */
       registeredPresentation?: true

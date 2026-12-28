@@ -117,7 +117,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
     assert gpt_peers["status"] == "ok"
     assert gpt_peers["caller_principal"] == CHATGPT
     assert {p["principal_id"] for p in gpt_peers["peers"]} == {
-        "jarvis", CLAUDE, "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", CLAUDE, "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
     assert all(p["addressable"] is True for p in gpt_peers["peers"])
     # Never exposes another principal's capabilities or credentials
@@ -127,7 +127,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
 
     claude_peers = peer.discover_peers(_m(CLAUDE))
     assert {p["principal_id"] for p in claude_peers["peers"]} == {
-        "jarvis", CHATGPT, "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", CHATGPT, "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
 
     # Narrow mandate: only jarvis, NOT claude
@@ -139,7 +139,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
     nx.revoke_principal(CLAUDE, reason="test")
     after_revoke = peer.discover_peers(_m(CHATGPT))
     assert {p["principal_id"] for p in after_revoke["peers"]} == {
-        "jarvis", "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
 
 

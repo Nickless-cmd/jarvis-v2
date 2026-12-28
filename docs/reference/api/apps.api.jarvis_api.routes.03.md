@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/jarvisx_authtokens.py`
+_JarvisX bearer-token issuance + verification route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_IssueTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L27) |
+| class | `_RefreshTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L33) |
+| function | `refresh_auth_token` | `(payload)` | Veksl en refresh-token til et nyt access+refresh-par (§22.6). PUBLIC — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L39) |
+| function | `renew_auth_token` | `(authorization=…)` | Veksl DET MEDSENDTE bearer-token til et friskt et. PUBLIC. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L51) |
+| function | `issue_auth_token` | `(payload, request=…)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
+| function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L110) |
+
 ## `apps/api/jarvis_api/routes/jarvisx_bridge.py`
 _WebSocket endpoint for JarvisX tool-bridge._
 
@@ -738,15 +750,4 @@ _Hvilket arbejdstræ kigger vi i — serverens eller Bjørns egen maskine?_
 | function | `numstat_til_filer` | `(numstat)` | — | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L82) |
 | function | `ny_fil_post` | `(sti, indhold)` | En utracket fil som en fil-post. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L99) |
 | function | `ny_fil_diff` | `(sti, indhold)` | En diff-blok for en ny fil, i samme form som git selv skriver den. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L114) |
-
-## `apps/api/jarvis_api/routes/routine_pause_approval.py`
-_Narrow HTTP boundary for server-issued Routine pause approvals._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PrivatePauseRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L11) |
-| class | `Decision` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L20) |
-| function | `_require_projection` | `()` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L27) |
-| function | `read_approval` | `(approval_id, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L34) |
-| function | `decide_approval` | `(approval_id, decision, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L46) |
 

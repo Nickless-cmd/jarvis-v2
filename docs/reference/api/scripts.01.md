@@ -11,10 +11,14 @@ _Tung A/B for Contextual Resolution (L4 §4) — rigtig model, isoleret runtime.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L37) |
-| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L41) |
-| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L56) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L133) |
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L46) |
+| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L50) |
+| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L65) |
+| function | `_session` | `(client, db, token, requested)` | — | [src](../../../scripts/ab_contextual_resolution.py#L162) |
+| function | `_check_eval_identity` | `(db, session_id, registry)` | Check the existing SQL-only eval identity before requesting a model. | [src](../../../scripts/ab_contextual_resolution.py#L176) |
+| function | `_arm_enabled` | `(db)` | Read the isolated database, not the driver's HOME or a cached value. | [src](../../../scripts/ab_contextual_resolution.py#L205) |
+| function | `_evidence` | `(db, rec, session_id, model, previous_chars, before, owner, cost_before)` | Match the current request, never the latest prompt from a previous turn. | [src](../../../scripts/ab_contextual_resolution.py#L221) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L256) |
 
 ## `scripts/api_docs_gen.py`
 _Generate per-package codebase reference under docs/reference/api/ from AST (static, stdlib only)._

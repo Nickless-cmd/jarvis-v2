@@ -782,9 +782,36 @@ def _member_context_user_id() -> str:
         return ""
     from core.identity.users import find_user_by_discord_id
     user = find_user_by_discord_id(uid)
-    if user is None and _is_canonical_owner_id(uid):
+    if user is None:
+        # Kanonisk id (users.user_id) — rutine- og indbakkelaget binder med det.
+        # Rollen afgoer grenen: en kanonisk PARTNER er et medlem, ikke en ukendt.
+        rolle = _canonical_user_role(uid)
+        if rolle == "owner":
+            return ""
+        return uid
+    return uid if user.role != "owner" else ""
+
+
+def _canonical_user_role(uid: str) -> str:
+    """Rollen for et kanonisk ``users.user_id`` — "" naar den ikke kan bevises.
+
+    MAALT 28/12-2026: morgenbrief-rutinen (ejet af en partner) bar partnerens
+    kanoniske id. ``_member_context_user_id`` slog kun op paa Discord-id og
+    behandlede derfor partneren som et ukendt medlem; ``build_member_prompt``
+    slog op paa Discord-id, fandt ingen, og rejste
+    ``PermissionError: Member prompt requires a known non-owner`` — run'et
+    endte i TERMINAL_FALLBACK/EMPTY_RESPONSE uden svar.
+    """
+    try:
+        from core.runtime import db
+
+        row = db.get_user_row(uid)
+    except Exception:  # kan rollen ikke bevises, er den ukendt (fail-closed)
+        logger.warning("kanonisk rolle-opslag fejlede for %s", uid[:8], exc_info=True)
         return ""
-    return uid if user is None or user.role != "owner" else ""
+    if not row or row.get("deleted_at"):
+        return ""
+    return str(row.get("role") or "")
 
 
 def _is_canonical_owner_id(uid: str) -> bool:

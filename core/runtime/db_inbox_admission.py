@@ -18,6 +18,7 @@ COLUMNS = (
     ('claim_expires_at', "TEXT NOT NULL DEFAULT ''"),
     ('admitted_run_id', "TEXT NOT NULL DEFAULT ''"),
     ('source_accepted_ack', 'INTEGER NOT NULL DEFAULT 0'),
+    ('result_ack_at', "TEXT NOT NULL DEFAULT ''"),
     ('source_terminal_ack', 'INTEGER NOT NULL DEFAULT 0'),
     ('source_callback_error', "TEXT NOT NULL DEFAULT ''"),
 )
@@ -74,15 +75,17 @@ def register_occurrence(*, owner: str, kind: str, source_id: str, occurrence: st
                     'post': db._post_fra_raekke(previous)}
         owner = eff_owner
         kid = occurrence_key(owner, kind, source_id, occurrence)
+        ci_result = authority is not None and kind == 'ci_svar' and occurrence == 'result'
+        central_post = authority is not None and kind == 'central' and occurrence == 'post'
         conn.execute(
             'INSERT INTO inbox_items (bruger_id,kildetype,kilde_id,created_at,beskrivelse,'
-            'session_id,verificeret_ejer,origin,task_id,permission_session,tool_scope,'
+            'session_id,verificeret_ejer,kraever_handling,origin,task_id,permission_session,tool_scope,'
             'max_tool_calls,max_seconds,importance,binding_json,binding_version,'
             'payload_hash,admission_state,admission_reason,expires_at) '
-            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (owner, 'vaekning', kid, db._nu(), payload['tekst'],
+            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (owner, 'ci_svar' if ci_result else ('central' if central_post else 'vaekning'), kid, db._nu(), payload['tekst'],
              authority.scope.session_id if authority else '', db.EJER_JARVIS,
-             payload.get('origin') or kind, payload.get('task_id', ''),
+             int(ci_result), payload.get('origin') or kind, payload.get('task_id', ''),
              authority.scope.session_id if authority else '',
              authority.scope.domain if authority else '',
              payload.get('max_tool_calls', 0), payload.get('max_seconds', 0),

@@ -171,7 +171,7 @@ type Row = (
   /** Billeder/filer sendt MED en brugerbesked, tegnet over boblen. */
   | { kind: 'attachments'; key: string; items: PersistedBlock[]; side: 'left' | 'right' }
   | { kind: 'tool'; key: string; content: string }
-  | { kind: 'live-tool'; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string }
+  | { kind: 'live-tool'; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string; effectClass?: string }
   | { kind: 'image-generation'; key: string }
   | { kind: 'video-generation'; key: string }
   | { kind: 'image-analysis'; key: string; kilde: string; sti: string }
@@ -288,7 +288,7 @@ function groupToolRounds(rows: Row[]): Row[] {
     if (kald.length === 0) { out.push(...tankeRækker); return }
     const items: ToolItem[] = kald.map((r) =>
       r.kind === 'live-tool'
-        ? { label: r.etiket || describeTool(r.name, r.body, r.running), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
+        ? { label: r.etiket || describeTool(r.name, r.body, r.running, r.effectClass), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
         : {
             label: describeToolResult((r as { content: string }).content),
             running: false,
@@ -608,6 +608,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
         id: b.id,
         name: b.name,
         body: toolBody(b),
+        effectClass: b.effectClass,
         // Kaldets svar. `result` sættes på blokken når tool_result-rammen
         // lander (se reducerens foldning), og bæres med her — ellers kunne
         // folden vise HVAD der blev kaldt, men ikke hvad det svarede.
@@ -875,6 +876,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                 kind: 'live-tool',
                 key: `${m.id}-t${bi}`,
                 turnId: String(m.id), work: true,
+                effectClass: b.effectClass,
                 // `id` og `diff` skal MED, ellers doer baade linjetallene og
                 // runde-etiketten i det oejeblik turen er faerdig: uden id'et
                 // kan etiketten ikke slaas op, og uden diff'en er der intet at

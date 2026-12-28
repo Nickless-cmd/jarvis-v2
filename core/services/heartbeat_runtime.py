@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import builtins
 import json
 import logging
 import os
-import queue
 import re
 import threading
 import time
@@ -225,6 +225,15 @@ logger = logging.getLogger("uvicorn.error")
 # ...)`) keep working unchanged. Callers inside this module reference these by
 # bare name (resolved here); provider bodies resolve their helper siblings back
 # through this facade module at call time so patches remain visible.
+from core.services.heartbeat_daemon_pool import (  # noqa: E402
+    _DAEMON_POOL_IDLE as _DAEMON_POOL_IDLE,
+    _DAEMON_POOL_LOCK as _DAEMON_POOL_LOCK,
+    _DAEMON_POOL_STATS as _DAEMON_POOL_STATS,
+    _DAEMON_POOL_TTL_SECONDS as _DAEMON_POOL_TTL_SECONDS,
+    _daemon_pool_dispatch,
+    _daemon_pool_release,
+    _daemon_pool_worker as _daemon_pool_worker,
+)
 from core.services.heartbeat_runtime_helpers import (  # noqa: E402
     _classify_heartbeat_execution_exception,
     _detect_visible_language,
@@ -1277,99 +1286,6 @@ _HEARTBEAT_TICK_COUNTER = 0
 _META_REFLECTION_INFLIGHT = False
 
 
-# ── Delt traad-pulje for deadline-bundne daemon-tik (13/10-2026) ──────────────
-# FOER: _daemon_tick_with_deadline spawnede en raa threading.Thread per kald og
-# lod den do bagefter. Der er 61 kaldesteder, og hvert kald betalte foe+doed:
-# maalt 52 us CPU mod 14 us for at genbruge en traad der allerede findes.
-#
-# Hvorfor ikke ThreadPoolExecutor: dens workers er NON-daemon (maalt 13/10), og
-# dens atexit-handler joiner dem ved interpreter-exit. En daemon der haenger
-# forbi sin deadline ville derfor kunne BLOKERE en genstart. De raa traade i dag
-# er daemon=True og goer det ikke — den egenskab bevares her.
-#
-# Designet: en pulje af daemon-traade med genbrug.
-#   - Er en traad ledig i _DAEMON_POOL_IDLE, faar den opgaven (genbrug).
-#   - Er ingen ledig, foes en frisk traad — praecis som foer.
-#   - En traad der ikke bliver faerdig inden sin deadline gives ALDRIG tilbage
-#     til puljen; den doer efter TTL. Den blokerer derfor ikke andre, og puljen
-#     kan ikke udtoemmes.
-#   - Ledige traade udloeber efter _DAEMON_POOL_TTL_SECONDS, saa antallet falder
-#     tilbage til nul i stille perioder.
-_DAEMON_POOL_TTL_SECONDS = 30.0
-_DAEMON_POOL_LOCK = threading.Lock()
-_DAEMON_POOL_IDLE: list[tuple[threading.Thread, "queue.Queue"]] = []
-_DAEMON_POOL_STATS: dict[str, int] = {"spawned": 0, "reused": 0}
-
-
-def _daemon_pool_worker(task_q: "queue.Queue") -> None:
-    """Koer opgaver fra egen koe indtil TTL udloeber uden nyt arbejde.
-
-    Traaden parkerer IKKE sig selv — den laegges tilbage i puljen af den kalder
-    der fik sit svar (se _daemon_pool_release). En opgave der ikke bliver
-    faerdig inden sin deadline bliver derfor aldrig givet tilbage, og traaden
-    doer efter TTL i stedet for at blive genbrugt.
-    """
-    while True:
-        try:
-            item = task_q.get(timeout=_DAEMON_POOL_TTL_SECONDS)
-        except queue.Empty:
-            # Dobbelt-tjek under laasen: submitteren kan have lagt en opgave i
-            # vinduet mellem at vi fik Empty og nu. Fjern os selv fra _IDLE og
-            # afslut KUN hvis koen stadig er tom — ellers loeser vi opgaven.
-            with _DAEMON_POOL_LOCK:
-                try:
-                    item = task_q.get_nowait()
-                except queue.Empty:
-                    for i, (_t, q) in enumerate(_DAEMON_POOL_IDLE):
-                        if q is task_q:
-                            _DAEMON_POOL_IDLE.pop(i)
-                            break
-                    return
-        if item is None:
-            return
-        runner, box = item
-        try:
-            runner(box)
-        except Exception:
-            pass  # runner fanger selv; sidste vaern mod at draebe workeren
-
-
-def _daemon_pool_dispatch(
-    runner: "Callable[[list[Any]], None]", box: list[Any]
-) -> tuple[threading.Thread, "queue.Queue"]:
-    """Giv opgaven til en ledig daemon-traad — eller foes en frisk.
-
-    Opgaven laegges i koen MENS laasen holdes. Ellers kan en traad der er ved at
-    udloeve sin TTL naa at fjerne sig selv og do i vinduet mellem at vi tog den
-    fra _IDLE og til vi lagde opgaven — og saa ville opgaven aldrig blive loest.
-    """
-    with _DAEMON_POOL_LOCK:
-        while _DAEMON_POOL_IDLE:
-            t, q = _DAEMON_POOL_IDLE.pop()
-            if not t.is_alive():
-                continue  # doed eller doende — smid vaek, proev naeste
-            q.put_nowait((runner, box))
-            _DAEMON_POOL_STATS["reused"] += 1
-            return t, q
-        q = queue.Queue(maxsize=1)
-        t = threading.Thread(
-            target=_daemon_pool_worker,
-            args=(q,),
-            name="daemon-tick-pool",
-            daemon=True,
-        )
-        t.start()
-        q.put_nowait((runner, box))
-        _DAEMON_POOL_STATS["spawned"] += 1
-        return t, q
-
-
-def _daemon_pool_release(t: threading.Thread, q: "queue.Queue") -> None:
-    """Laeg traaden tilbage i puljen, saa naeste kald kan genbruge den."""
-    with _DAEMON_POOL_LOCK:
-        _DAEMON_POOL_IDLE.append((t, q))
-
-
 def _daemon_tick_with_deadline(
     name: str,
     fn: "Callable[..., Any]",
@@ -1412,12 +1328,17 @@ def _daemon_tick_with_deadline(
     """
     result_box: list[Any] = [None]
     done = threading.Event()
+    crash: str | None = None
 
     def _runner(box: list[Any]) -> None:
+        nonlocal crash
         try:
             box[0] = fn(*args, **kwargs)
         except Exception as exc:
-            logger.debug("daemon %s tick crashed: %s", name, exc)
+            # Raw messages, tracebacks and user-defined exception names can contain private data.
+            kind = type(exc)
+            crash = kind.__name__ if getattr(builtins, kind.__name__, None) is kind else "Exception"
+            logger.debug("daemon %s tick crashed: %s", name, crash)
         finally:
             done.set()
 
@@ -1429,6 +1350,13 @@ def _daemon_tick_with_deadline(
         # Opgaven blev faerdig inden deadline: laeg traaden tilbage i puljen, saa
         # naeste kald genbruger den. Ved timeout goer vi det IKKE — den er i gang.
         _daemon_pool_release(worker, task_q)
+        # Only the waiter knows which outcome won. A late crash belongs to the
+        # timeout below and must never emit a second observation.
+        if crash is not None:
+            try:
+                _dm._rapportér_tick_fejl(name, f"tick_crashed ({crash})")
+            except Exception:  # a failed observation must not break the heartbeat
+                pass
         return result_box[0]
 
     logger.warning(
@@ -1441,6 +1369,10 @@ def _daemon_tick_with_deadline(
             "deadline_seconds": deadline_seconds,
         })
     except Exception:
+        pass
+    try:
+        _dm._rapportér_tick_fejl(name, f"deadline_exceeded ({deadline_seconds}s)")
+    except Exception:  # helbreds-rapporten må aldrig vælte deadline-stien
         pass
     return None
 

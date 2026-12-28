@@ -21,6 +21,8 @@ def _state_file() -> Path:
     return shared_dir() / "runtime" / "DAEMON_STATE.json"
 
 # Registry: daemon name → module path, state var to reset on restart, default cadence.
+# "owner": heartbeat-komponenten der kalder dæmonen (målt: record_daemon_tick-kalderen).
+# "destination": hvor dæmonens output/bevis lander (målt fra dens beskrivelse).
 _REGISTRY: dict[str, dict[str, Any]] = {
     "somatic": {
         "module": "core.services.somatic_daemon",
@@ -266,6 +268,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "[PENSIONERET → cluster_relation] Theory of mind — models user preferences and patterns",
     },
     "user_hensyn": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "prompt:user_hensyn",
         "module": "core.services.user_hensyn",
         "reset_var": "_last_tick_at",
         "reset_value": None,
@@ -405,6 +409,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "[PENSIONERET → cluster_cognition] Aktiv sansetrang: Sansernes Arkiv vælger selv at sanse (visual/audio/atmosphere/mixed) på eget initiativ",
     },
     "ambient_sound": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "sansernes_arkiv:record_audio",
         "module": "core.services.ambient_sound_daemon",
         "reset_var": "_unused_reset_marker",
         "reset_value": None,
@@ -494,6 +500,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "[PENSIONERET → cluster_infra] Somatisk fil-awareness: mærk når nogen piller i mine filer live",
     },
     "decision_review": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "behavioral_decisions:decision_evidence",
         "module": "core.services.decision_review_daemon",
         "reset_var": None,
         "reset_value": None,
@@ -520,6 +528,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "6t adherence-loop: review af behavioral decisions mod eksternt regnskab (eventbus + git-log). Positive domme kræver ydre spor — ellers unknown. Se decision_evidence.py.",
     },
     "event_trigger_shadow": {
+        "owner": "heartbeat_runtime",
+        "destination": "theta_kalibrering",
         "module": "core.services.event_trigger_shadow",
         "reset_var": "_last_tick_at",
         "reset_value": None,
@@ -531,6 +541,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "event-trigger SHADOW-meter (observe-only): registrerer hvad den event-drevne trigger VILLE dispatche, til θ-kalibrering. Fyrer aldrig LLM/råd.",
     },
     "provider_autodiscovery": {
+        "owner": "heartbeat_runtime",
+        "destination": "pending_models",
         "module": "core.services.provider_autodiscovery",
         "reset_var": "_last_discovery_at",
         "reset_value": None,
@@ -541,6 +553,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "[→ cluster_infra] Fase C: dagligt /models-scan af alle providers → nye modeller til pending_models-staging (ALDRIG auto-routbar; promotion manuel/gated)",
     },
     "provider_self_heal": {
+        "owner": "heartbeat_runtime",
+        "destination": "discord:bjorn",
         "module": "core.services.provider_self_heal",
         "reset_var": "_last_heal_at",
         "reset_value": None,
@@ -551,6 +565,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "Fase C: 60min self-heal — 3+ providers nede samtidig → eskalér til Bjørn (Discord); model-drift (404) fjernes reaktivt",
     },
     "peak_varsel": {
+        "owner": "heartbeat_runtime",
+        "destination": "notifications_feed, mobil_push",
         "module": "core.services.peak_varsel_daemon",
         "reset_var": "_unused_reset_marker",
         "reset_value": None,
@@ -561,6 +577,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "Varsel 15 min før DeepSeeks myldretid åbner (man-fre, dagvinduet) → notifikations-feed + mobil push",
     },
     "agentring_wake": {
+        "owner": "heartbeat_runtime",
+        "destination": "self_wakeup:session",
         "module": "core.services.agentring_wake",
         "reset_var": "_unused_reset_marker",
         "reset_value": None,
@@ -573,6 +591,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "DEAKTIVERET (review 24/12-2026): agentring SMS-svar fra telefonen → self-wakeup i sessionen der sendte beskeden",
     },
     "cluster_somatic": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "somatic_phrase, felt_tid, absence_surface",
         "module": "core.services.cluster_daemon",
         "reset_var": "_SOMATIC_FAMILY",
         "reset_value": None,
@@ -594,6 +614,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #1 (somatic/embodiment) LIVE: somatic+experienced_time+absence (non-LLM, ubetinget hver tick, self-throttler); erstatter de 3 pensionerede daemons; bevarer alle outputs (somatic-phrase/energy, felt-tid, absence-surface).",
     },
     "cluster_innervoice": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "thought_fragments, latest_wonder",
         "module": "core.services.cluster_daemon",
         "reset_var": "_INNERVOICE_FAMILY",
         "reset_value": None,
@@ -611,6 +633,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #2 (inner-voice) LIVE: thought_stream+reflection_cycle+meta_reflection+irony+existential_wonder+creative_drift under ÉN event-gate; erstatter de 6 pensionerede daemons; bevarer alle outputs (incl. latest_wonder).",
     },
     "cluster_affect": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "surprise_conflict_cache, longing_pressure",
         "module": "core.services.cluster_daemon",
         "reset_var": "_AFFECT_FAMILY",
         "reset_value": None,
@@ -629,6 +653,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #3 (affect) LIVE: surprise+conflict+desire (gated LLM) + longing_signal+emotion_repair_bridge (non-LLM, ubetinget) under ÉN event-gate; erstatter de 5 pensionerede daemons; bevarer alle outputs (surprise/conflict-cache, longing-pressure).",
     },
     "cluster_narrative": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "development_narrative, identity_drift",
         "module": "core.services.cluster_daemon",
         "reset_var": "_NARRATIVE_FAMILY",
         "reset_value": None,
@@ -649,6 +675,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #4 (narrative/self-history) LIVE, TIME-BASED (ingen event-gate): development_narrative+narrative_summary+identity_drift+identity_sketch+consolidation_judge; hvert medlem self-throttler på egen cadence; erstatter de 5 pensionerede daemons; bevarer alle outputs (development-narrative log, identity_drift snapshot).",
     },
     "cluster_cognition": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "causal_edges, dream_insight, active_sensing_surface",
         "module": "core.services.cluster_daemon",
         "reset_var": "_COGNITION_FAMILY",
         "reset_value": None,
@@ -670,6 +698,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #5 (cognition/inference) LIVE: pattern_counterfactual (gated LLM, ÉN event-gate) + causal_inference+dream_insight+active_sensing (non-LLM, ubetinget) foldet i ÉN familie; erstatter de 4 pensionerede daemons; bevarer alle outputs (causal_edges, dream-insight, active_sensing-surface).",
     },
     "cluster_memory": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "write_queue_drain, rediscovery, recall_persistens",
         "module": "core.services.cluster_daemon_families",
         "reset_var": "_MEMORY_FAMILY",
         "reset_value": None,
@@ -699,6 +729,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #6 (memory/maintenance) LIVE: memory_write_queue+memory_decay+memory_pruning+memory_maintenance+memory_safeguard+selective_consolidation+associative_recall (non-LLM, ubetinget) foldet i ÉN familie; erstatter de 8 pensionerede daemons; bevarer write-queue-drain, rediscovery og recall-persistens. Raads-injektionen (council_memory, familiens eneste LLM-medlem) er fjernet 7/10-2026 — familien har nu nul LLM-medlemmer.",
     },
     "cluster_aesthetic": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "taste_insight_surface, curiosity_surface, open_questions",
         "module": "core.services.cluster_daemon_families",
         "reset_var": "_AESTHETIC_FAMILY",
         "reset_value": None,
@@ -726,6 +758,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #7 (aesthetic/curiosity) LIVE: aesthetic_taste (gated LLM, ÉN event-gate) + curiosity (non-LLM, ubetinget, egen 5-min cadence) foldet i ÉN familie; erstatter de 2 pensionerede daemons; bevarer alle outputs (taste-insight-surface, curiosity-surface, curiosity.detected, open-questions-state).",
     },
     "cluster_relation": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "user_model_surface, relation_map",
         "module": "core.services.cluster_daemon_families",
         "reset_var": "_RELATION_FAMILY",
         "reset_value": None,
@@ -752,6 +786,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #8 (relation) LIVE: user_model (gated LLM, ÉN event-gate, LLM-theory-of-mind bevaret jf. spec-korrektion #3) + communication_guard + relation_map_refresh (non-LLM, ubetinget) foldet i ÉN familie; erstatter de 3 pensionerede daemons; bevarer alle outputs (user-model-surface, user_model.updated, comm-guard TTL-cleanup, relation-map-state/refresh_tick).",
     },
     "cluster_projects": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "task_drain, watchdog, reassessment_due, thought_action_proposal",
         "module": "core.services.cluster_daemon_families",
         "reset_var": "_PROJECTS_FAMILY",
         "reset_value": None,
@@ -783,6 +819,8 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "description": "cluster-daemon FAMILIE #9 (projects) LIVE: task_worker (LOAD-BEARING, non-LLM, FØRST i ubetinget tier, budget=3, drænes hver tick uden throttle) + my_projects_watchdog (240min) + life_projects_reassessment (1440min/24t) + thought_action_proposal (fragment-dedup) foldet i ÉN familie; INGEN LLM-medlem (fail-open gate); erstatter de 4 pensionerede daemons; bevarer alle outputs (task-dræn, watchdog-genstarter, reassessment_due, thought_action_proposal.created/proposal-surface).",
     },
     "cluster_infra": {
+        "owner": "heartbeat_runtime_influence",
+        "destination": "cache_signal_cleanup, cost_events, ground_truth, mail_events, visual_records",
         "module": "core.services.cluster_daemon_families",
         "reset_var": "_INFRA_FAMILY",
         "reset_value": None,
@@ -929,6 +967,35 @@ def _tick_resume(result: dict[str, Any]) -> str:
     return ", ".join(dele)
 
 
+def _tick_fejl(result: Any) -> str:
+    """Udled om et tick-resultat bærer en fejl — og hvad den siger.
+
+    Dæmoner melder fejl som et ``error``-felt, ``status == "error"`` eller
+    ``ok is False``; cluster-familier melder desuden fejl pr. medlem i
+    ``member_errors``. Uden denne udledning stod fejlen kun som tekst i
+    ``last_result_summary`` og nåede aldrig Centralen.
+    """
+    if not isinstance(result, dict):
+        return ""
+    fejl = result.get("error")
+    if fejl:
+        return str(fejl)[:160]
+    if result.get("status") == "error":
+        return "status=error"
+    if result.get("ok") is False:
+        return "ok=False"
+    medlem = result.get("member_errors")
+    if isinstance(medlem, dict) and medlem:
+        return f"member_errors: {medlem}"[:160]
+    return ""
+
+
+def _rapportér_tick_fejl(name: str, fejl: str) -> None:
+    """Send tick-fejlen til Centralen gennem daemon_health."""
+    from core.services import daemon_health
+    daemon_health.note_error(name, fejl)
+
+
 def record_daemon_tick(name: str, result: dict[str, Any]) -> None:
     """Record last_run_at and a summary of the tick result. Called by heartbeat_runtime."""
     if name not in _REGISTRY:
@@ -936,6 +1003,12 @@ def record_daemon_tick(name: str, result: dict[str, Any]) -> None:
     now = datetime.now(UTC).isoformat()
     _set_daemon_state(
         name, {"last_run_at": now, "last_result_summary": _tick_resume(result or {})})
+    fejl = _tick_fejl(result)
+    if fejl:
+        try:
+            _rapportér_tick_fejl(name, fejl)
+        except Exception:  # helbreds-rapporten må aldrig vælte tick-bogføringen
+            pass
 
 
 def _hours_since(iso: str | None) -> float | None:
@@ -963,6 +1036,8 @@ def get_all_daemon_states() -> list[dict[str, Any]]:
             "name": name,
             "enabled": bool(entry.get("enabled", _default_enabled)),
             "description": reg["description"],
+            "owner": reg.get("owner", ""),
+            "destination": reg.get("destination", ""),
             "default_cadence_minutes": reg["default_cadence_minutes"],
             "interval_minutes_override": override,
             "effective_cadence_minutes": int(override) if override is not None else reg["default_cadence_minutes"],

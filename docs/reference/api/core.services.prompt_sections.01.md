@@ -126,7 +126,7 @@ _Code-mode-only working contract for the visible engineering lane._
 |---|---|---|---|---|
 | function | `_limit_sentence` | `()` | — | [src](../../../core/services/prompt_sections/code_mode.py#L47) |
 | function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L52) |
-| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L323) |
+| function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L326) |
 
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
@@ -375,10 +375,10 @@ _PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
 | function | `_kort_type` | `(schema)` | Én kort typebetegnelse. Ukendt bliver ``any`` — aldrig en gaettet type. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L64) |
 | function | `_signatur` | `(function)` | ``navn(paakraevet: type, valgfri?: type)`` — kun de foerste parametre. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L74) |
 | function | `_beskrivelse` | `(function)` | — | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L120) |
-| function | `_toolbox` | `()` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
-| function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L152) |
-| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L257) |
-| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L275) |
+| function | `_toolbox` | `(session_id=…)` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
+| function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L156) |
+| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L280) |
+| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L298) |
 
 ## `core/services/prompt_sections/rule_conclusions.py`
 _Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
@@ -420,8 +420,8 @@ _Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `shared_workflow_contract_enabled` | `()` | Return whether the shared chat+code workflow contract is active. | [src](../../../core/services/prompt_sections/shared_workflow.py#L43) |
-| function | `shared_workflow_section` | `()` | Return the contract text, or an empty string when the flag is off. | [src](../../../core/services/prompt_sections/shared_workflow.py#L60) |
+| function | `shared_workflow_contract_enabled` | `()` | Return whether the shared chat+code workflow contract is active. | [src](../../../core/services/prompt_sections/shared_workflow.py#L66) |
+| function | `shared_workflow_section` | `()` | Return the contract text, or an empty string when the flag is off. | [src](../../../core/services/prompt_sections/shared_workflow.py#L83) |
 
 ## `core/services/prompt_sections/support_signals_section.py`
 _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._

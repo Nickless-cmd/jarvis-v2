@@ -1020,24 +1020,25 @@ def _exec_bash_session_run(args: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         timeout = _DEFAULT_TIMEOUT
     from core.runtime.settings import load_settings
-    from core.services.tool_execution_trace import emit_current_output, note_executor_timing
+    from core.services.tool_execution_trace import emit_current_output, note_executor_timing, observe_bash_execution
 
     live_output = bool(load_settings().live_tool_output_enabled)
 
     def _on_output(*, stream: str, seq: int, chunk: str) -> None:
         emit_current_output(stream, chunk, seq=seq)
 
-    svar = _client_call(
-        {
-            "op": "run",
-            "session_id": sid,
-            "command": cmd,
-            "timeout": timeout,
-            "stream": live_output,
-        },
-        timeout=timeout + 10.0,
-        on_output=_on_output if live_output else None,
-    )
+    with observe_bash_execution():
+        svar = _client_call(
+            {
+                "op": "run",
+                "session_id": sid,
+                "command": cmd,
+                "timeout": timeout,
+                "stream": live_output,
+            },
+            timeout=timeout + 10.0,
+            on_output=_on_output if live_output else None,
+        )
     timing = svar.pop("_timing", None)
     note_executor_timing(str(args.get("_runtime_tool_use_id") or ""), timing)
     # K10: sig det ogsaa naar modellen kalder sessionen DIREKTE. `bash`

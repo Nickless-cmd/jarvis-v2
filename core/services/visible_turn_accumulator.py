@@ -319,6 +319,7 @@ class TurnAccumulator:
             # stod «done»/False hardkodet: 4.885 af 4.885 gemte resultater paa
             # CT105 var succeser (maalt 18/9-2026).
             from core.services.visible_followup_events import er_fejlstatus
+            from core.services.visible_ptc_progress import ObservedResults
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
                 _rid = str(getattr(r, "tool_call_id", "") or "")
@@ -349,6 +350,11 @@ class TurnAccumulator:
                             res_entry['registered_card'] = card
                     except Exception:
                         pass  # unprovable cards never change the model/tool result
+                if (isinstance(results, ObservedResults) and _navne.get(_rid) == "run_code"
+                        and getattr(r, "tool_name", "") == "run_code"):
+                    children = results.for_history(self.round_key, _rid)
+                    if children:
+                        res_entry["ptc_children"] = children
                 self.tool_results.append(res_entry)
                 new_results.append(res_entry)
                 # Kilden registreres hvor resultatet passerer, saa begge
@@ -610,9 +616,15 @@ class TurnAccumulator:
         # Målt 26/10-2026: formen «svar skrevet, så tvunget kald» gav
         # ``phase=commentary`` på det der var turens eneste svar.
         krop = _mark_text_phases(krop)
+        ptc = {(r.get("round_key"), r["tool_use_id"]): r["ptc_children"]
+               for r in self.tool_results if r.get("ptc_children")}
         cards = {r['tool_use_id']: r['registered_card'] for r in self.tool_results
                  if r.get('registered_card') and r.get('tool_use_id')}
         for block in krop:
+            if block.get("type") == "tool_result" and ptc:
+                children = ptc.get((block.get("round_key"), block.get("tool_use_id")))
+                if children:
+                    block["ptc_children"] = children
             if block.get('type') == 'tool_result' and block.get('tool_use_id') in cards:
                 block['registered_card'] = cards[block['tool_use_id']]
         if self.skill_surface:

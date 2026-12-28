@@ -6,9 +6,6 @@ produktionens database, og (c) ikke kalder en model.
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
 from scripts import eval_contextual_resolution as ev
@@ -52,17 +49,74 @@ def test_evaluate_taeller_abstain_og_retrieval(monkeypatch):
     assert out["retrieval_recall"] == 0.0
 
 
-def test_evaluate_kalder_ikke_en_model(monkeypatch):
-    """Ingen modelrunde: resolve_context må ikke kalde en LLM."""
-    from core.services import contextual_resolution as cr
+def test_eval_scopes_time_sender_and_all_thread_links(isolated_runtime, monkeypatch):
+    from unittest.mock import Mock
 
-    def _boom(*a, **k):
-        raise AssertionError("eval-harnessen må ikke kalde en model")
+    from core.context import compact_llm
+    from core.identity import users, workspace_context as wc
+    from core.services import session_milestones as sm
 
-    monkeypatch.setattr(cr, "resolve_context", _boom)
-    corpus = ev._load_corpus()
-    with pytest.raises(AssertionError):
-        ev.evaluate(corpus)
+    users.add_user(discord_id=ev.EVAL_OWNER, name="p5-eval", role="owner", workspace="bjorn")
+    token = wc.set_context(
+        workspace_name="bjorn", user_id=ev.EVAL_OWNER, role="owner", session_id=ev.EVAL_SESSION,
+    )
+    spy = Mock(side_effect=AssertionError("P5 must not call the chapter model"))
+    monkeypatch.setattr(compact_llm, "call_compact_llm", spy)
+    actual_turns = sm._user_turns
+    seen = []
+
+    def observe(session_id):
+        turns = actual_turns(session_id)
+        seen.append([row["id"] for row in turns])
+        return turns
+
+    monkeypatch.setattr(sm, "_user_turns", observe)
+
+    def msg(key, minute, text, *, sender="bjorn", labels=(), targets=()):
+        return {
+            "id": key, "sender": sender, "content": text,
+            "ts": f"2026-03-01T10:{minute:02d}:00+01:00",
+            "thread_refs": list(labels), "expected": {"relevant_threads": list(targets)},
+        }
+
+    corpus = {
+        "threads": [{"thread_id": "unopened", "navn": "kystmåling", "start": "x"}],
+        "messages": [
+            msg("a", 1, "kystmåling", labels=("shore", "weather"), targets=("shore",)),
+            msg("x", 5, "vindretning"),
+            msg("r", 2, "kvitteret", sender="jarvis"),
+            msg("b", 3, "kystmålingen", targets=("shore", "weather")),
+            msg("c", 3, "vindretning"),
+            *[msg(f"p{minute}", minute, "belysning") for minute in range(6, 14)],
+        ],
+    }
+    try:
+        result = ev.evaluate(corpus)
+    finally:
+        wc.reset_context(token)
+    spy.assert_not_called()
+    assert seen[:5] == [[], ["a"], ["a"], ["a"], ["a"]]
+    assert len(seen[-1]) > sm._PER_TURN_MAX
+    rows = {r["id"]: r for r in result["per_message"]}
+    assert rows["a"]["refs"] == []
+    assert rows["c"]["refs"] == []
+    assert rows["b"]["refs"] == ["a"]
+    assert rows["b"]["retrieved_threads"] == ["shore", "weather"]
+    assert rows["r"]["sender"] == "jarvis"
+    assert result["retrieval_hits"] == 1
+    assert result["retrieval_total"] == 2
+    assert result["owner_with_prior_target"] == 1
+    assert result["owner_prior_hits"] == 1
+
+
+def test_rejects_external_recall_and_other_sessions_before_seeding(isolated_runtime):
+    from core.services.scoped_recall_policy import set_recall_enabled
+
+    with pytest.raises(ValueError, match="eval-session"):
+        ev.evaluate({}, session_id="unrelated")
+    set_recall_enabled(True)
+    with pytest.raises(RuntimeError, match="hukommelsessøgning"):
+        ev.evaluate({})
 
 
 def test_expected_felter_er_laesbare():
@@ -97,7 +151,10 @@ def _isolér_setup(monkeypatch):
         if hasattr(cfg, navn):
             monkeypatch.setattr(cfg, navn, getattr(cfg, navn))
     import scripts.eval_resolver_calibration as ec
+    from core.services import scoped_recall_policy as policy
 
+    # Calibreringens _setup erstatter også scope-funktionen på modulet.
+    monkeypatch.setattr(policy, "require_private_scope", policy.require_private_scope)
     ec._setup()
     return ec
 

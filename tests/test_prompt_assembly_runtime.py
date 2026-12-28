@@ -12,7 +12,9 @@ def test_db_fejl_deaktiverer_cachen_i_stedet_for_at_servere_stale(monkeypatch):
     assert runtime.latest_user_msg_id("s1") == 0
 
 
-def test_samme_besked_id_genbruger_assembly_til_post_tool(monkeypatch):
+def test_samme_besked_id_genbruger_assembly_til_post_tool(monkeypatch, isolated_runtime):
+    # Anonymous turns deliberately skip the cache.
+    monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: "tester")
     cache.clear()
     builds: list[str] = []
     events: list[dict] = []

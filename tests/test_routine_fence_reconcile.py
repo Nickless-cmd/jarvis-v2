@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from uuid import uuid4
 import pytest
 
@@ -224,6 +223,7 @@ def test_system_native_open_effect_reconciliation_parks_unknown_without_rerun(pa
     out1 = {o["run_id"]: o for o in db_routines.reconcile_expired_runs(now=future)}
     assert out1[r_open["run_id"]] == {"run_id": r_open["run_id"], "status": "running", "diagnostic_code": "tool_outcome_unknown"}
     assert out1[r_clean["run_id"]] == {"run_id": r_clean["run_id"], "status": "queued", "diagnostic_code": "lease_expired"}
+    first_parked = db_routines.get_run(r_open["run_id"])
     # Second reconciliation tick MUST still keep r_open parked (never requeue after status became outcome_unknown).
     out2 = {o["run_id"]: o for o in db_routines.reconcile_expired_runs(now=future + timedelta(hours=1))}
     assert out2[r_open["run_id"]] == {"run_id": r_open["run_id"], "status": "running", "diagnostic_code": "tool_outcome_unknown"}
@@ -235,3 +235,87 @@ def test_system_native_open_effect_reconciliation_parks_unknown_without_rerun(pa
                             (r_open["run_id"],)).fetchone()[0] == "outcome_unknown"
         assert conn.execute("SELECT count(*) FROM routine_run_events WHERE run_id=? AND terminal=1",
                             (r_open["run_id"],)).fetchone()[0] == 0
+    assert cur_open["updated_at"] == first_parked["updated_at"]
+    from core.runtime.db_routine_park import park_uncertain_effects
+    with db_core.connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        before = conn.total_changes
+        assert park_uncertain_effects(conn, r_open["run_id"], now=(future + timedelta(hours=2)).isoformat())
+        assert conn.total_changes == before
+    old = db_routines.create_run(routine_id=sys_rid, idempotency_key="sys-open", trigger_source="system")
+    assert old["run_id"] == r_open["run_id"] and old["status"] == "running"
+    assert old["finished_at"] is None
+    other = db_routines.create_run(routine_id=sys_rid, idempotency_key="sys-next", trigger_source="system")
+    assert other["run_id"] != old["run_id"] and other["status"] == "queued"
+    claim = db_routines.claim_run(other["run_id"], holder="sys-w-3", lease_seconds=60)
+    assert claim["status"] == "running"
+    assert db_routines.get_run(old["run_id"])["status"] == "running"
+
+    # A new open effect still counts as a change with an existing diagnostic.
+    db_routines.record_tool_effect_started(
+        run_id=other["run_id"], call_id="sys-call-2", tool_name="read_file",
+        expected_generation=claim["lease_generation"], holder="sys-w-3",
+    )
+    with db_core.connect() as conn:
+        conn.execute("UPDATE routine_runs SET diagnostic_code='tool_outcome_unknown' WHERE run_id=?",
+                     (other["run_id"],))
+        stamp = (future + timedelta(hours=3)).isoformat()
+        assert park_uncertain_effects(conn, other["run_id"], now=stamp)
+        assert conn.execute("SELECT updated_at FROM routine_runs WHERE run_id=?",
+                            (other["run_id"],)).fetchone()[0] == stamp
+        assert conn.execute("SELECT status FROM routine_tool_effects WHERE run_id=?",
+                            (other["run_id"],)).fetchone()[0] == "outcome_unknown"
+
+
+@pytest.mark.parametrize("case", ["success", "uncertain", "denied"])
+def test_force_dispatch_crosses_routine_boundary_once(park_world, monkeypatch, case):
+    from core.runtime import db_core, db_inbox_admission as adm, db_inbox_source_lifecycle as lc, db_routines
+    from core.services import routine_visible_fence as rvf
+    from core.services.tool_execution_trace import bind_execution
+    from core.tools import simple_tools as registry, tool_execution_gateway as gw
+
+    owner, _, _, admit = park_world
+    _, run_id, home_sid, vrun, post = admit()
+    fence = rvf.build_visible_routine_fence(
+        routine_run_id=run_id, visible_run_id=vrun, session_id=home_sid, owner_user_id=owner["user_id"],
+    )
+    name = "write_file" if case == "denied" else "read_file"
+    observed = []
+
+    def effects():
+        with db_core.connect() as conn:
+            return [tuple(row) for row in conn.execute(
+                "SELECT call_id,status FROM routine_tool_effects WHERE run_id=?", (run_id,),
+            )]
+
+    def handler(arguments):
+        observed.append(effects())
+        if case == "uncertain":
+            raise TimeoutError("synthetic")
+        return {"status": "ok"}
+
+    monkeypatch.setitem(registry._FORCE_HANDLERS, name, handler)
+    with rvf.activate_visible_routine_fence(fence), bind_execution(
+        "tu-force", None, run_id=vrun, session_id=home_sid, tool_name=name,
+    ), gw.track_dispatch() as started:
+        result = registry.execute_tool_force(name, {})
+
+    if case == "denied":
+        assert result["routine_fence_denied"] is True
+        assert started == observed == effects() == []
+        return
+    ok = case == "success"
+    assert result["status"] == ("ok" if ok else "error")
+    assert effects() == [("tu-force", "succeeded" if ok else "dispatching")]
+    assert started == [name]
+    assert observed == [[("tu-force", "dispatching")]]
+    assert adm.settle_claim(post, run_id=vrun, outcome="completed") is ok
+    assert lc.deliver(post, run_id=vrun, event="terminal") is ok
+    assert effects() == [("tu-force", "succeeded" if ok else "outcome_unknown")]
+    run = db_routines.get_run(run_id)
+    assert run["status"] == ("succeeded" if ok else "running")
+    assert (run["diagnostic_code"] == "tool_outcome_unknown") is (not ok)
+    inbox = db_routines.find_inbox_post_readonly(owner["user_id"], post["kilde_id"])
+    assert int(inbox["source_terminal_ack"]) == int(ok)
+    if not ok:
+        assert inbox["admission_state"] == "needs_reconcile"

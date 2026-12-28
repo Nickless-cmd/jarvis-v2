@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_routine_delivery.py`
+_Durable routine delivery and lease transitions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `create_delivery` | `(*, run_id, channel, payload=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L7) |
+| function | `claim_delivery_for_run` | `(run_id, *, holder)` | — | [src](../../../core/runtime/db_routine_delivery.py#L34) |
+| function | `claim_next_delivery` | `(*, holder)` | Claim the oldest due outbox item across all Routine runs. | [src](../../../core/runtime/db_routine_delivery.py#L77) |
+| function | `settle_delivery` | `(delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L102) |
+
 ## `core/runtime/db_routine_health.py`
 _Routine execution health counters._
 
@@ -58,10 +68,10 @@ _Park routine occurrences with uncertain tool effects; never settle them._
 | function | `_writer` | `()` | — | [src](../../../core/runtime/db_routine_park.py#L8) |
 | function | `has_uncertain_effects` | `(conn, run_id)` | — | [src](../../../core/runtime/db_routine_park.py#L14) |
 | function | `park_uncertain_effects` | `(conn, run_id, *, now=…)` | Caller owns the writer TX. True when uncertain effects exist (run diagnosed, not settled). | [src](../../../core/runtime/db_routine_park.py#L27) |
-| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L43) |
-| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L51) |
-| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L64) |
-| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L89) |
+| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L47) |
+| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L55) |
+| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L68) |
+| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L93) |
 
 ## `core/runtime/db_routine_preferences.py`
 _Owner-scoped routine inbox preferences._
@@ -979,18 +989,4 @@ _Persistence for conversation topics and evidence-bounded world facts._
 | function | `_conversation_topic_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L447) |
 | function | `_world_fact_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L470) |
 | function | `_legacy_world_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L477) |
-
-## `core/runtime/heartbeat_triggers.py`
-_Heartbeat trigger queue._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_triggers_path` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L20) |
-| function | `_read` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L24) |
-| function | `_write` | `(workspace_dir, triggers)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L35) |
-| function | `set_trigger` | `(workspace_dir, *, reason, source, text=…)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L44) |
-| function | `peek_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L63) |
-| function | `consume_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L68) |
-| function | `clear_triggers` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L77) |
-| function | `set_trigger_for_default_workspace` | `(*, reason, source, text=…)` | Resolve the default workspace and queue a trigger. | [src](../../../core/runtime/heartbeat_triggers.py#L83) |
 

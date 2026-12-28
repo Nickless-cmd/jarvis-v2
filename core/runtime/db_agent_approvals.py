@@ -31,6 +31,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _require, _row
+from core.runtime.db_agent_integration_alias import IntegrationAlias, registered_owner
 
 logger = logging.getLogger(__name__)
 
@@ -214,7 +215,7 @@ def get_for_owner(*, owner_user_id: str, approval_id: str) -> dict[str, Any] | N
 def request(*, owner_user_id: str, origin_session_id: str, assignment_id: str, tool_name: str,
             arguments: dict[str, Any] | None, run_id: str = "", risk_class: str = "write",
             requested_by: str = "agent", kind: str = "tool_call", ttl: timedelta = APPROVAL_TTL,
-            now: datetime | None = None) -> dict[str, Any]:
+            now: datetime | None = None, _integration_alias: IntegrationAlias | None = None) -> dict[str, Any]:
     """Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver
     samme post. Et tidligere AFSLAG for samme digest afviser anmodningen (``POLICY_DENIED``)."""
     owner = _require(owner_user_id, "owner_user_id")
@@ -223,6 +224,10 @@ def request(*, owner_user_id: str, origin_session_id: str, assignment_id: str, t
     conn = _conn()
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if _integration_alias is not None:
+            if (kind, tool_name, requested_by, risk_class) != ("integration", "integrate_worktree", "jarvis", "integration"):
+                raise ContractError("INVALID_SCOPE", "ejeralias gaelder kun en integrationsanmodning")
+            owner = registered_owner(conn, _integration_alias, owner, session, assignment_id)
         a = conn.execute("SELECT agent_id, parent_agent_id, parent_run_id, target, owner_user_id, "
                          "origin_session_id, status FROM agent_assignments WHERE assignment_id=?",
                          (assignment_id,)).fetchone()

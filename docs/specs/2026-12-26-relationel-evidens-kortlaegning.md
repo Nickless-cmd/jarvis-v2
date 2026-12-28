@@ -129,6 +129,34 @@ tilgængelig evidens. Ingen oprydning i produktion er udført. Rettelsen (config
 gendannes via `monkeypatch`) er verificeret i omvendt, varieret og OS-isoleret rækkefølge
 (85 passed hver gang). Hændelsen hører til testisolationssporet.
 
+### 8.1 Efterkontrol af historiske spor på Jarvis den 28. december
+
+Spørgsmålet i `side-36949025ec` er, om de tilgængelige spor kan afgøre,
+hvad der skete under testkørslerne. Svaret er fortsat uafklaret for natten
+som helhed. Der er nu konkret evidens om isoleringen af de registrerede job.
+
+- I systemjournalen fra 25/12 kl. 18 til 26/12 kl. 13 dansk tid var der
+  749.285 poster. 127 nævnte både pytest og Jarvis' databasesti, heraf
+  30 med `p5_eval`. Alle 127 var systemd-startbeskeder. Alle indeholdt
+  bwrap med `--ro-bind / /`, et særskilt `--tmpfs` oven på produktionsbrugerens state-mappe og `--remount-ro` af samme mappe. Stien i
+  startbeskeden er derfor ikke i sig selv bevis for databaseadgang.
+  Med de angivne mounts ser disse processer en anden mappe.
+- Den 28/12 havde den aktive WAL-fil oprettelsestid 28/12 kl. 09.42.15.
+  WAL-filen ved døgnkopien fra 26/12 kl. 03.17 var tom. Metadataene
+  viser hverken procesidentitet eller historiske læsninger. Ingen poster
+  i det undersøgte journalvindue var mærket med audit-transport.
+- I revisionen før rettelsen (`030f60dbc`) var der også en separat
+  stivagt i `db_core.py`. En forkert sti i testopsætningen er ikke bevis
+  for en vellykket forespørgsel. Testopsætningen kunne tillade skemalæsning
+  uden læsning af brugerrækker.
+
+Startbeskederne giver ingen garanti for, at alle testprocesser gik igennem
+disse job. Der er ikke fundet et samtidigt spor, der forbinder en testproces
+med åbning af den faktiske databasefil, læsning af brugerrækker eller en
+gennemført skrivetransaktion. Derfor kan vi hverken påvise eller udelukke
+sådan adgang. Efterkontrollen var skrivebeskyttet. Der er ingen oprydning
+eller ændring i produktionsdata som led i undersøgelsen.
+
 **Regel:** corpora må IKKE læses eller bruges til tuning/modelvalg før den endelige model er
 valgt — kun til den endelige acceptmåling. Ingen facit-lækage.
 

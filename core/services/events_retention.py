@@ -62,6 +62,8 @@ def prune_table_by_age(
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table) or \
        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ts_column):
         return {"deleted": 0, "error": "invalid identifier", "table": table}
+    if batch_size <= 0:
+        return {"deleted": 0, "error": "invalid batch size", "table": table}
     cutoff = (datetime.now(UTC) - timedelta(days=max(1, int(max_age_days)))).isoformat()
     total = 0
     try:
@@ -69,13 +71,31 @@ def prune_table_by_age(
         while total < max_delete:
             take = min(batch_size, max_delete - total)
             with connect() as conn:
-                cur = conn.execute(
-                    f"DELETE FROM {table} WHERE rowid IN "
-                    f"(SELECT rowid FROM {table} WHERE {ts_column} < ? "
-                    f"ORDER BY rowid ASC LIMIT ?)",
+                # A DELETE takes SQLite's only writer even for a scan with no
+                # matches. Let the timestamp index end the common empty case.
+                if conn.execute(
+                    f"SELECT 1 FROM {table} WHERE {ts_column} < ? LIMIT 1", (cutoff,)
+                ).fetchone() is None:
+                    break
+
+                # Materialize in rowid order BEFORE DML. A single old row at
+                # the end would otherwise hold the writer for the entire scan.
+                rows = conn.execute(
+                    f"SELECT rowid FROM {table} WHERE {ts_column} < ? ORDER BY rowid LIMIT ?",
                     (cutoff, take),
-                )
-                n = cur.rowcount or 0
+                ).fetchall()
+                n = 0
+                # Stay below SQLite's historical 999-variable limit. Recheck
+                # expiry under the writer in case another client refreshed a
+                # candidate, and keep the original single commit per batch.
+                for start in range(0, len(rows), 500):
+                    ids = [row[0] for row in rows[start:start + 500]]
+                    placeholders = ",".join("?" for _ in ids)
+                    cur = conn.execute(
+                        f"DELETE FROM {table} WHERE rowid IN ({placeholders}) AND {ts_column} < ?",
+                        (*ids, cutoff),
+                    )
+                    n += cur.rowcount
                 conn.commit()
             if n <= 0:
                 break

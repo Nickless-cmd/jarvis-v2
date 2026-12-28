@@ -422,7 +422,7 @@ const aktivRunde = aktivSidste && !codeClosing
   const batchDescription = koerer && seneste && ['run_code', 'operator_run_code'].includes(seneste.name)
     ? toolDescription(seneste.name, seneste.input, seneste.partialJson) : ''
   const kandidat = batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
-    : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
+    : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status, seneste.effectClass) : '')
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
   // præsenterer: kaldets egen beskrivelse i nutid — ikke «Tænker». Et tidligere step står fast og vinder over denne reserve.

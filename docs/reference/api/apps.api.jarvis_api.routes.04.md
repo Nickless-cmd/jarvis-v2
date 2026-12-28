@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/routine_pause_approval.py`
+_Narrow HTTP boundary for server-issued Routine pause approvals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PrivatePauseRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L11) |
+| class | `Decision` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L20) |
+| function | `_require_projection` | `()` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L27) |
+| function | `read_approval` | `(approval_id, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L34) |
+| function | `decide_approval` | `(approval_id, decision, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L46) |
+
 ## `apps/api/jarvis_api/routes/sensory.py`
 _Sansernes Arkiv HTTP endpoints._
 

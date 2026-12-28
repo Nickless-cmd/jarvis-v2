@@ -1,0 +1,11 @@
+[Unit]
+Description=Clean abandoned Jarvis Desk benchmark bundles older than 24 hours
+
+[Service]
+Type=oneshot
+User=bs
+ExecStart=/usr/bin/python3 -I /usr/local/bin/jarvis_tmp_prune.py --apply
+NoNewPrivileges=yes
+PrivateTmp=no
+Nice=15
+TimeoutStartSec=90s

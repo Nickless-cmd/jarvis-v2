@@ -152,6 +152,11 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     (pilot: node-binding ligger oven paa UI-grenen 4133c67ae, ikke paa main).
     """
     wt = _retained_worktree(owner_user_id, assignment_id)
+    registered = str(wt.get("owner_user_id") or owner_user_id)
+    alias = None
+    if registered != owner_user_id:
+        from core.runtime.db_agent_integration_alias import capture
+        alias = capture(_conn(), owner_user_id, wt, origin_session_id, assignment_id)
     ref = str(target_ref or "").strip() or _configured_target_ref()
     try:
         snap = _snapshot(wt)
@@ -172,7 +177,7 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
         raise ContractError("INVALID_TRANSITION", "agenten har ikke aendret noget at integrere")
     return appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                         assignment_id=assignment_id, tool_name=TOOL_NAME, arguments=snap, kind="integration",
-                        requested_by="jarvis", risk_class="integration")
+                        requested_by="jarvis", risk_class="integration", _integration_alias=alias)
 
 
 def _result_message(approval: dict[str, Any], payload: dict[str, Any]) -> None:

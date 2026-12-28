@@ -179,6 +179,13 @@ _`GET/PUT /chat/sessions/{id}/view` — samtalens visningstilstand._
 | function | `chat_session_view` | `(session_id)` | Samtalens visningstilstand: normal, thinking eller verbose. | [src](../../../apps/api/jarvis_api/routes/chat_session_view.py#L33) |
 | function | `chat_set_session_view` | `(session_id, request)` | Skift samtalens visningstilstand. Gælder fra næste runde, også midt i et svar. | [src](../../../apps/api/jarvis_api/routes/chat_session_view.py#L41) |
 
+## `apps/api/jarvis_api/routes/chat_steer.py`
+_Authenticated, optionally idempotent delivery to a visible turn._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enqueue_steer` | `(run_id, body, access_check)` | — | [src](../../../apps/api/jarvis_api/routes/chat_steer.py#L7) |
+
 ## `apps/api/jarvis_api/routes/chat_stream_v2.py`
 _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 
@@ -574,16 +581,4 @@ _Internal runtime-surface endpoint — proxy-mål for Centralens self/mind-flade
 _JarvisX-specific routes — small endpoints used by the desktop app._
 
 _(no top-level classes or functions)_
-
-## `apps/api/jarvis_api/routes/jarvisx_authtokens.py`
-_JarvisX bearer-token issuance + verification route group._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_IssueTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L27) |
-| class | `_RefreshTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L33) |
-| function | `refresh_auth_token` | `(payload)` | Veksl en refresh-token til et nyt access+refresh-par (§22.6). PUBLIC — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L39) |
-| function | `renew_auth_token` | `(authorization=…)` | Veksl DET MEDSENDTE bearer-token til et friskt et. PUBLIC. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L51) |
-| function | `issue_auth_token` | `(payload, request=…)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
-| function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L110) |
 

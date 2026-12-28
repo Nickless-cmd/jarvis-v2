@@ -71,7 +71,7 @@ export function arbejdsTrin(elementer: readonly ArbejdsElement[], aktiv: boolean
     // datid som de andre — dets tilstand står i `status` og i `note`, ikke i
     // en verbalform der lover at det stadig arbejder.
     const tekst = describeTool(
-      b.name, b.input, status === 'active', b.partialJson, b.result, b.status,
+      b.name, b.input, status === 'active', b.partialJson, b.result, b.status, b.effectClass,
     )
     ud.push({
       id: b.id,

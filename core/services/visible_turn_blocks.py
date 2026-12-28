@@ -39,6 +39,13 @@ def _tool_label(tool_name: str, arguments: dict | None = None) -> str:
     return _impl(tool_name, arguments)
 
 
+def _effektklasse(tool_name: str, arguments: dict | None = None) -> str:
+    """Effektklassen for et værktøjskald, så klienten kan beskrive ukendte værktøjer."""
+    from core.services.execution_budget import effektklasse
+
+    return effektklasse(tool_name, arguments)
+
+
 def _tool_hint(tool_name: str, arguments: dict | None = None) -> str:
     """Emnet alene — «git status», «raekkeModel.ts», uden label foran.
 
@@ -279,6 +286,7 @@ def _build_turn_blocks(
                         "id": tid,
                         "name": str(tc.get("name") or ""),
                         "input": tc.get("input") or {},
+                        "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                         **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
                     })
                     r = results_by_id.get(tid)
@@ -300,6 +308,7 @@ def _build_turn_blocks(
             tid = str(tc.get("id") or "")
             blocks.append({"type": "tool_use", "id": tid,
                            "name": str(tc.get("name") or ""), "input": tc.get("input") or {},
+                           "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                            **({"round_key": tc["round_key"]} if tc.get("round_key") else {})})
             r = results_by_id.get(tid)
             if r is not None:
@@ -344,6 +353,7 @@ def _build_turn_blocks(
                 "id": tid,
                 "name": str(tc.get("name") or ""),
                 "input": tc.get("input") or {},
+                "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                 **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
             })
             r = results_by_id.get(tid)

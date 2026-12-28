@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 import logging
+import os
 import threading
 import time
 from typing import Any, Iterator
@@ -73,6 +74,7 @@ class _ExecutionBinding:
     run_id: str = ""
     session_id: str = ""
     tool_name: str = ""
+    trace: _CallTrace | None = field(default=None, repr=False)
     next_seq: int = 1
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -90,6 +92,8 @@ class _CallTrace:
     execution_completed_at: float | None = None
     approval_wait_started_at: float | None = None
     approved_dispatched_at: float | None = None
+    native_ptc: bool = False
+    bash_counts: dict[str, int | bool] = field(default_factory=dict)
     executor_timing: dict[str, Any] = field(default_factory=dict)
 
 
@@ -138,7 +142,9 @@ def start_call(
 ) -> None:
     if not tool_use_id:
         return
+    from core.services.visible_ptc_progress import is_native_child
     item = _CallTrace(
+        native_ptc=tool == "bash" and is_native_child(str(tool_use_id)),
         tool_use_id=str(tool_use_id),
         tool=str(tool),
         run_id=str(run_id),
@@ -226,6 +232,74 @@ def note_executor_timing(tool_use_id: str, timing: dict[str, Any] | None) -> Non
             item.executor_timing.update({key: timing[key] for key in allowed if key in timing})
 
 
+# Direct Bash requests can overlap within a run. PTC workers instead share
+# one parent trace. Keep these pools separate and discard each on last exit.
+_SHELLS: dict[tuple[str, str, int], dict[object, tuple[_CallTrace, Any]]] = {}
+
+
+def _live_child(process: Any) -> bool:
+    # Non-reaping checks only. Popen.poll() can return None while another
+    # thread holds its wait lock, even after the child has exited.
+    try:
+        return (os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
+                and process.returncode is None)
+    except (AttributeError, OSError, TypeError, ValueError, OverflowError):  # Unsupported or reaped children cannot prove overlap.
+        return False
+
+
+@contextmanager
+def observe_bash_execution(process: Any = None) -> Iterator[None]:
+    """Record concurrent server requests separately from proven live children.
+
+    The persistent PTY is remote to this process. Its RPC can include lock
+    wait and never counts as a live subprocess. At every new registration all
+    children sampled live must have coexisted at the start of that sample.
+    This is a lower bound. An unsampled short-lived process is not evidence
+    of serial execution.
+    """
+    binding = _CURRENT_EXECUTION.get()
+    item = binding.trace if binding else None
+    # The visible announcement can be the transport. Use the already
+    # resolved executor binding and never parse names from caller arguments.
+    resolved = binding.tool_name if binding else ""
+    if not (item and item.run_id and item.session_id and resolved in ("bash", "run_code")
+            and item.tool in (resolved, "call_loaded_tool")
+            and current_execution_scope() == (item.run_id, item.session_id, item.tool_use_id, resolved)):
+        yield
+        return
+    ptc = resolved == "run_code"
+    if ptc:
+        from core.services.ptc_bash_read import active
+        if not active.get():
+            yield
+            return
+    else:
+        ptc = item.native_ptc
+    key = (item.run_id, item.session_id, id(item) if ptc else 0)
+    ticket = object()
+    with _TRACES_LOCK:
+        group = _SHELLS.setdefault(key, {})
+        group[ticket] = (item, process)
+        if not item.bash_counts:
+            item.bash_counts.update(bash_via_ptc=ptc, bash_oneshots=0, bash_pty_requests=0,
+                                    bash_inflight_peak=0, bash_live_oneshot_peak=0)
+        item.bash_counts["bash_oneshots" if process is not None else "bash_pty_requests"] += 1
+        live = [trace for trace, proc in group.values() if proc is not None and _live_child(proc)]
+        for trace, _ in group.values():
+            counts = trace.bash_counts
+            counts["bash_inflight_peak"] = max(counts["bash_inflight_peak"], len(group))
+        for trace in live:
+            counts = trace.bash_counts
+            counts["bash_live_oneshot_peak"] = max(counts["bash_live_oneshot_peak"], len(live))
+    try:
+        yield
+    finally:
+        with _TRACES_LOCK:
+            del group[ticket]
+            if not group:
+                del _SHELLS[key]
+
+
 def _finish(
     tool_use_id: str,
     *,
@@ -239,6 +313,7 @@ def _finish(
     ended_at = time.monotonic() if now is None else now
     with _TRACES_LOCK:
         item = _TRACES.pop(str(tool_use_id), None)
+        bash_counts = dict(item.bash_counts) if item else {}
     if item is None:
         return
     measured = item.executor_timing
@@ -247,6 +322,7 @@ def _finish(
         "run_id": item.run_id,
         "tool_use_id": item.tool_use_id,
         "route": measured.get("route"),
+        **bash_counts,
         "status": str(status),
         "exit_code": exit_code,
         # Maalt 4/11-2026: paa cancel-stien skrives eventet mens processen
@@ -338,6 +414,7 @@ def bind_execution(
         str(run_id or (traced.run_id if traced else "")),
         str(session_id or (traced.session_id if traced else "")),
         str(tool_name or (traced.tool if traced else "")),
+        trace=traced,
     ))
     try:
         yield
@@ -354,6 +431,10 @@ def emit_current_output(
     binding = _CURRENT_EXECUTION.get()
     if binding is None or not chunk:
         return
+    if binding.tool_name == "run_code":
+        from core.services.ptc_bash_read import active as ptc_read
+        if ptc_read.get():
+            return  # Only inspect() may surface the result of a PTC read.
     with binding.lock:
         actual_seq = binding.next_seq if seq is None else int(seq)
         if seq is None:

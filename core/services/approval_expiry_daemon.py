@@ -54,6 +54,48 @@ def _nulstil_for_tests() -> None:
     _last_result = {}
 
 
+def _udloebne_sessioner(nu: datetime) -> dict[str, int]:
+    """Sessionerne bag de godkendelser der udløber nu — læst FØR `expire_stale`.
+
+    `expire_stale` svarer kun med et antal. Sessionen er det der afgør om posten
+    kan ses: indbakken læser session-scope, og en post uden session lander i
+    silo-scope som visningen ikke rører (målt 28/12-2026).
+    """
+    from core.runtime.db_approval_bridge import APPROVED, PENDING, PREPARED, connect
+
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT session_id, COUNT(*) FROM approval_claims "
+            "WHERE state IN (?, ?, ?) AND expires_at <= ? GROUP BY session_id",
+            (PENDING, APPROVED, PREPARED, nu.isoformat()),
+        ).fetchall()
+    return {str(r[0] or ""): int(r[1]) for r in rows}
+
+
+def _central_pilot(nu: datetime, antal: int,
+                   sessioner: dict[str, int] | None = None) -> None:
+    """Melder udløbne godkendelser til den fælles indbakke — én post pr. dag pr. session.
+
+    Posten bindes til den session godkendelsen hørte til. Uden session ville den
+    ligge i silo-scope og være usynlig i den session-bundne indbakke.
+    """
+    from core.services import central_inbox_adapter
+    dato = nu.date().isoformat()
+    grupper = {s: n for s, n in (sessioner or {}).items() if s}
+    if not grupper:
+        central_inbox_adapter.publish(
+            source_id=f"approval_expiry:{dato}",
+            text=f"{antal} godkendelse(r) udløb uden at blive behandlet ({dato}).",
+        )
+        return
+    for session_id, n in grupper.items():
+        central_inbox_adapter.publish(
+            source_id=f"approval_expiry:{dato}:{session_id}",
+            text=f"{n} godkendelse(r) udløb uden at blive behandlet ({dato}).",
+            session_id=session_id,
+        )
+
+
 def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object]:
     """Fej udløbne godkendelser hvis kadencen er gået. Selv-sikker.
 
@@ -71,10 +113,25 @@ def tick_approval_expiry_daemon(now: datetime | None = None) -> dict[str, object
         from core.runtime.db_approval_bridge import (
             abandon_orphaned_dispatching, expire_stale,
         )
+        try:
+            sessioner = _udloebne_sessioner(nu)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("approval_expiry: kunne ikke laese udloebne sessioner: %s", exc)
+            sessioner = {}
         antal = int(expire_stale(now=nu))
         # Forældreløse afsendelser (15/9-2026) — se broen. Samme fejning, en
         # anden tilstand: `expire_stale` roerer stadig aldrig `dispatching`.
         foraeldreloese = int(abandon_orphaned_dispatching(now=nu))
+        # ── Centralens pilot (28/12-2026) ──────────────────────────────────
+        #
+        # Første post gennem den nye `central`-kildetype: en dæmon der melder
+        # noget et menneske bør se. Egen try/except — en fejl i posten må ikke
+        # slukke fejningen af godkendelserne.
+        if antal > 0:
+            try:
+                _central_pilot(nu, antal, sessioner)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("approval_expiry: central-post kunne ikke oprettes: %s", exc)
         # ── Indbakkens fejer (5/10-2026) ────────────────────────────────────
         #
         # `db_inbox.fej_udloebne()` er den SAMME fejlform som `expire_stale`

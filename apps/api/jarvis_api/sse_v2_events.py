@@ -79,6 +79,10 @@ class ContentBlockStart:
     round_key: str | None = None
     #: Kun text: blokkens stabile identitet. En rettelse adresserer blokken med den, ikke med ``index``.
     blok_id: str | None = None
+    #: Kun tool_use: effektklassen fra ``execution_budget.effektklasse`` — ``read_only``,
+    #: ``presentation``, ``unknown`` eller en skrivende klasse. Klienten bruger den til
+    #: rundelinjen når værktøjsnavnet ikke findes i dens egen liste.
+    effect_class: str | None = None
 
     def to_sse_line(self) -> str:
         """Returnér content_block_start SSE-blokken; content_block afhænger af block_type."""
@@ -90,6 +94,8 @@ class ContentBlockStart:
                 "name": self.tool_name or "",
                 "input": {},
             }
+            if self.effect_class:
+                content_block["effect_class"] = self.effect_class
         elif self.block_type == "thinking":
             content_block = {"type": "thinking", "thinking": ""}
         else:

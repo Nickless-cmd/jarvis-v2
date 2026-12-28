@@ -105,7 +105,7 @@ def _force_write_file(args: dict[str, Any]) -> dict[str, Any]:
     # kun `blocked` og `guard_blocked` stopper skrivningen.
     from core.services.gate_execution import check_file as _check_file
     _sid = str(args.get("_runtime_session_id") or args.get("_session_id") or "default")
-    _ec = _check_file(str(target), session_id=_sid, kind="write")
+    _ec = _check_file(str(target), session_id=_sid, kind="write", require_read_on_approval=True)
     if _ec.classification == "blocked":
         return {"error": f"Write blocked for safety: {path}", "status": "blocked"}
     if _ec.classification == "guard_blocked":
@@ -144,7 +144,7 @@ def _force_edit_file(args: dict[str, Any]) -> dict[str, Any]:
     # det er praecis her hullet var dyrest.
     from core.services.gate_execution import check_file as _check_file
     _sid = str(args.get("_runtime_session_id") or args.get("_session_id") or "default")
-    _ec = _check_file(str(target), session_id=_sid, kind="edit")
+    _ec = _check_file(str(target), session_id=_sid, kind="edit", require_read_on_approval=True)
     if _ec.classification == "blocked":
         return {"error": f"Edit blocked for safety: {path}", "status": "blocked"}
     if _ec.classification == "guard_blocked":

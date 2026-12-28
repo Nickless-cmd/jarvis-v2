@@ -310,3 +310,16 @@ class TestGateObservation:
         with _patch("core.runtime.db_central_incidents.record_central_incident"):
             out = gate_observation(_check(reason=""), gate="g", subject="x")
         assert "ikke oplyst" in out["error"]
+
+
+@pytest.mark.parametrize("kind", ["write", "edit"])
+def test_approval_does_not_replace_read_check(patch_classify, patch_rbw, kind):
+    patch_classify["file"] = "approval"
+    patch_rbw["file_ok"] = False
+    assert ge.check_file("/x", kind=kind).decision is Decision.YELLOW
+    check = ge.check_file("/x", kind=kind, require_read_on_approval=True)
+    assert check.decision is Decision.RED and check.classification == "guard_blocked"
+    patch_rbw["file_ok"] = True
+    assert ge.check_file("/x", kind=kind, require_read_on_approval=True).decision is Decision.YELLOW
+    patch_classify["file"] = "blocked"
+    assert ge.check_file("/x", kind=kind, require_read_on_approval=True).classification == "blocked"

@@ -12,6 +12,7 @@ from typing import Callable, Literal
 
 Domain = Literal['chat', 'code', 'system']
 SOURCE_DOMAINS = {
+    'ci_svar': frozenset({'chat', 'code'}),
     'routine': frozenset({'chat', 'code'}),
     'self_wakeup': frozenset({'chat', 'code'}),
     'reminder': frozenset({'chat', 'code'}),
@@ -26,6 +27,7 @@ SOURCE_DOMAINS = {
     'message_feedback': frozenset({'system'}),
     'baggrundsjob_vagt': frozenset({'system'}),
     'system_job': frozenset({'system'}),
+    'central': frozenset({'chat', 'code', 'system'}),
 }
 
 

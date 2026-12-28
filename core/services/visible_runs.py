@@ -2472,6 +2472,7 @@ async def _stream_visible_run(
                     run.run_id, run.provider, _provider_supports_followup, len(_followup_exchanges),
                 )
 
+                _empty_reply_retried = False
                 _consecutive_empty_text_rounds = 0
                 # Bumped from 4 → 8 → 12 (2026-04-28) because Jarvis routinely
                 # needs to read 8–12 files in a row when investigating his own
@@ -2664,6 +2665,9 @@ async def _stream_visible_run(
                         _svar_erklæret = True
                 except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
                     pass
+                from core.services import visible_run_steers as _steering
+                _pending_ask = _steering.pending_question(run, simple_results)
+                _expired_ask = ""
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
                     # HVER RUNDE ER SIT EGET FORSØG (7/12-2026): turens
@@ -2698,6 +2702,27 @@ async def _stream_visible_run(
                             run.run_id, _agentic_round + 1)
                         _agentic_loop_exit_reason = "shutdown"
                         break
+                    if _pending_ask:
+                        async for _wait_state, _wait_frame in _steering.wait_for_answer(
+                            run, controller, _followup_exchanges, _agentic_round,
+                        ):
+                            if _wait_frame:
+                                yield _wait_frame
+                        if _wait_state in ("expired", "inactive"):
+                            _expired_ask = _pending_ask
+                            _a_parts = [_expired_ask]
+                            _a_finish_reason = "stop"
+                            _a_truncated = _a_pending_tool_intent = False
+                            break
+                        if _wait_state in ("shutdown", "cancelled", "stop"):
+                            _agentic_loop_exit_reason = {
+                                "shutdown": "shutdown", "cancelled": "user-cancelled", "stop": "user-steer-stop",
+                            }[_wait_state]
+                            if _wait_state in ("cancelled", "stop"):
+                                _outcome_state.mark(_CANCELLED_STATUS, finalized=False)
+                                _outcome_state.set_error("user-cancelled-during-agentic-loop")
+                            break
+                        _pending_ask = ""
                     if not _provider_supports_followup:
                         logger.warning(
                             "agentic-loop-skip run_id=%s reason=provider-not-supported provider=%s",
@@ -4209,6 +4234,23 @@ async def _stream_visible_run(
                             _consecutive_tool_only_rounds = 0
                             _consecutive_empty_text_rounds = 0
                             continue
+                        # Inspect THIS reply before settlement. An earlier progress
+                        # sentence is not an answer to a later tool result. Retain the
+                        # original exchanges, never insert an empty assistant message.
+                        _empty_note = _recovery.empty_reply_nudge(
+                            text="".join(_a_parts),
+                            after_tools=any(getattr(ex, "results", None) for ex in _followup_exchanges),
+                            already_tried=_empty_reply_retried,
+                            last_round=_is_last_round or _agentic_round + 1 >= _AGENTIC_MAX_ROUNDS,
+                            pending=_a_pending_tool_intent or _a_truncated,
+                            finish_reason=_a_finish_reason,
+                        )
+                        if _empty_note:
+                            _empty_reply_retried = True
+                            _tur_hale.tilfoej_naeste(_empty_note)
+                            logger.info("empty-reply-retry run_id=%s round=%d",
+                                        run.run_id, _agentic_round + 1)
+                            continue
                         # ── HOLLOW-PROMISE-VAGT (4. jul, flag-gated, fail-open) ──
                         # Modellen lovede imminent handling ("jeg kører nu") men kaldte
                         # INTET værktøj i DENNE runde → giv ÉN nudge-runde ("gør det nu
@@ -5379,28 +5421,18 @@ async def _stream_visible_run(
                     # modellen svarede samme besked i hver eneste runde.
                     # "stop"/"cancel" afbryder løkken rent.
                     try:
-                        steers = consume_visible_run_steers(run.run_id)
+                        _pending_ask = _steering.pending_question(run, _a_results)
+                        steers = [] if _pending_ask else consume_visible_run_steers(run.run_id)
                     except Exception:
                         steers = []
                     if steers:
-                        from core.services.visible_run_steers import append_real_user_steers
-                        _accepted_steers, _steer_stop = append_real_user_steers(
-                            _followup_exchanges, steers)
-                        for s in _accepted_steers:
-                            content = s["content"]
-                            yield _sse("steer_received", {
-                                "type": "steer_received",
-                                "run_id": run.run_id,
-                                "content": content,
-                                "at": s.get("at"),
-                            })
-                            logger.info(
-                                "agentic-steer run_id=%s round=%d injected=%d_chars",
-                                run.run_id, _agentic_round + 1, len(content),
-                            )
+                        from core.services.visible_run_steers import deliver_steers
+                        _frames, _steer_stop = deliver_steers(
+                            _followup_exchanges, steers, run.run_id, _agentic_round + 1)
+                        for _frame in _frames:
+                            yield _frame
                         if _steer_stop:
                             _agentic_loop_exit_reason = "user-steer-stop"
-                        if _agentic_loop_exit_reason == "user-steer-stop":
                             break
 
                     # ── Tool-result aging (harness Part B, Mechanism B) ──────────
@@ -5521,12 +5553,24 @@ async def _stream_visible_run(
                 # persisted message is a clean summary, not all intermediate
                 # tool-call reasoning concatenated together.
                 # Interactive runs: stream everything (already yielded live).
-                if run.autonomous:
+                # After two blank replies the pre-tool announcement is stale.
+                # Let the existing tool-free synthesis see the results, not a
+                # recycled promise that would trigger pending-intent recovery.
+                _empty_after_retry = (
+                    _empty_reply_retried and _agentic_loop_exit_reason == "completed"
+                    and not _a_pending_tool_intent and not _a_truncated
+                    and not _a_tool_calls and not _recovery.real_answer("".join(_a_parts))
+                )
+                if _expired_ask:
+                    followup_text = _expired_ask
+                elif _empty_after_retry:
+                    followup_text = ""
+                elif run.autonomous:
                     followup_text = "".join(_a_parts).strip()
                 else:
                     followup_text = "".join(_all_followup_parts).strip()
 
-                if not followup_text:
+                if not followup_text and not _empty_after_retry:
                     # No follow-up text from the provider-specific agentic loop.
                     # Fall back to the
                     # first-pass text — already streamed live to the user via
@@ -5564,7 +5608,7 @@ async def _stream_visible_run(
                         except Exception:
                             followup_text = "" if _a_truncated else _reasoning_join
 
-                if not followup_text:
+                if not followup_text and not _pending_ask:
                     # #1453-RESCUE (2026-06-30 — verificeret DeepSeek-bug): thinking-
                     # modellerne (v4-flash/v4-pro/reasoner) returnerer INTERMITTENT helt
                     # tomt efter tool-kald (content+reasoning tomme, HTTP 200) og bliver
@@ -5619,7 +5663,7 @@ async def _stream_visible_run(
                             _observe_streamed_text_recovered(
                                 run, chars=len(_rescued), source="finalize_synthesis")
 
-                if not followup_text:
+                if not followup_text and not _empty_after_retry:
                     # DAG-ÉT DIVERGENS-FIX (sidste udvej, agentisk gren): hvis
                     # first-pass streamede ægte prosa (brugeren SÅ den) men den
                     # senere followup-runde endte tom OG result.text/reasoning også
@@ -5647,16 +5691,18 @@ async def _stream_visible_run(
                 # Transient (samme tur lykkes nogle gange). Nu: behandl placeholder
                 # SOM tom + fyr uanset tools → ALDRIG tavst; bruger får ÉT svar +
                 # Centralen ser klassen. (Den ægte kur = retry; foreslået separat.)
-                _real_answer = str(followup_text or "").strip()
-                if _real_answer in ("[tool calls only]", "[Completed]", "[tool calls only]."):
-                    _real_answer = ""
+                _real_answer = _recovery.real_answer(followup_text)
                 try:
                     from core.services.post_tool_answer_guard import (
                         is_hollow_post_tool_answer,
                         should_replace_with_synthesis,
                     )
                     _fu_ex_guard = locals().get("_followup_exchanges") or []
-                    if is_hollow_post_tool_answer(_real_answer, _fu_ex_guard):
+                    # A failed tool-free synthesis after our retry should
+                    # proceed to fallback, not request the same synthesis twice.
+                    if not _pending_ask and (_real_answer or not _empty_after_retry) and is_hollow_post_tool_answer(
+                        _real_answer, _fu_ex_guard
+                    ):
                         from core.services import visible_post_tool_synthesis as _vps
                         _synth_guard = ""
                         from core.services import visible_synthesis_stream as _vss
@@ -5681,39 +5727,11 @@ async def _stream_visible_run(
                             _real_answer = _synth_guard
                 except Exception:
                     pass
-                if not _real_answer and _outcome_state.status == "completed":
-                    _fu_ex = locals().get("_followup_exchanges") or []
-                    _tools_ct = sum(len(getattr(_ex, "tool_calls", []) or [])
-                                    for _ex in _fu_ex)
-                    try:
-                        from core.services import followup_observer as _fu_obs
-                        _fu_obs.note_empty_completion(
-                            run.run_id, provider=run.provider, model=run.model,
-                            rounds=locals().get("_agentic_round", -1) + 1,
-                            tools_executed=_tools_ct,
-                            session_id=run.session_id or "", path="agentic_block")
-                    except Exception:
-                        pass
-                    # KORRELATION: loop-lag ved cutoff (samme spørgsmål — sultning?).
-                    try:
-                        from core.services.central_loop_lag import recent_peak_ms as _lag_ag
-                        from core.services.central_core import central as _c_ag
-                        _c_ag().observe({
-                            "cluster": "stream", "nerve": "cutoff_at_loop_lag",
-                            "run_id": str(run.run_id or ""), "provider": str(run.provider or ""),
-                            "model": str(run.model or ""), "path": "agentic_block",
-                            "loop_lag_peak_ms": round(_lag_ag(10.0), 1),
-                        })
-                    except Exception:
-                        pass
-                    if _tools_ct:
-                        _empty_cutoff_note = (
-                            "Jeg kørte værktøjerne, men nåede ikke at formulere et "
-                            "færdigt svar. Sig til, så fortsætter jeg derfra.")
-                    else:
-                        _empty_cutoff_note = (
-                            "Jeg fik ikke formuleret et svar den gang — spørg mig "
-                            "gerne igen.")
+                if not _pending_ask and not _real_answer and _outcome_state.status == "completed":
+                    _empty_cutoff_note = _recovery.record_empty_completion(
+                        run, locals().get("_followup_exchanges") or [],
+                        locals().get("_agentic_round", -1) + 1,
+                    )
                     # Kun interaktive runs får en synlig fallback (autonome må gerne
                     # ende tomt uden at persistere støj); nerven fyrer i begge.
                     if not run.autonomous:
@@ -5775,7 +5793,7 @@ async def _stream_visible_run(
                     outcome_state=_outcome_state,
                     controller=controller,
                     work_text=followup_text,
-                    reason="agentic-work-closed",
+                    reason="pause-timeout" if _expired_ask else "agentic-work-closed",
                     base_messages=locals().get("base_messages"),
                     exchanges=locals().get("_followup_exchanges"),
                     tool_scope=tool_scope,
@@ -7355,6 +7373,7 @@ from core.services.simple_tool_executor import _execute_simple_tool_calls  # noq
 from core.services.simple_tool_executor import _execute_local_tool_calls  # noqa: E402,F401
 # Shared announce→execute→heartbeat pump (Boy-Scout extraction 2026-07-19). Imported
 # at module level; visible_tool_exec imports THIS module lazily → no cycle.
+from core.services import visible_followup_recovery as _recovery  # noqa: E402
 from core.services.visible_tool_exec import run_tool_batch  # noqa: E402,F401
 from core.services.visible_first_pass_results import (  # noqa: E402,F401
     publish_first_pass_results,

@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_self_observe.py`
+_core/services/central_self_observe.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_percentile` | `(sorted_vals, pct)` | — | [src](../../../core/services/central_self_observe.py#L38) |
+| function | `_get_baseline` | `()` | — | [src](../../../core/services/central_self_observe.py#L50) |
+| function | `_set_baseline` | `(p95)` | — | [src](../../../core/services/central_self_observe.py#L62) |
+| function | `_open_breaker_count` | `()` | — | [src](../../../core/services/central_self_observe.py#L69) |
+| function | `sample_self_metrics` | `()` | Læs Centralens egen trace + breaker-state og beregn helbreds-metrikker. | [src](../../../core/services/central_self_observe.py#L76) |
+| function | `run_self_observe_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: mål Centralens egne helbreds-metrikker og OBSERVE dem. | [src](../../../core/services/central_self_observe.py#L140) |
+| function | `register_self_observe_producer` | `()` | Registrér selv-observationen som cadence-producer. Observe-only → ingen visible-grace. | [src](../../../core/services/central_self_observe.py#L172) |
+
 ## `core/services/central_self_state.py`
 _core/services/central_self_state.py_
 
@@ -583,14 +596,4 @@ _Chat-session deletion and scoped attachment cleanup._
 |---|---|---|---|---|
 | function | `_ryd_kontinuitet` | `(session_id)` | Ryd kontinuitetstabellen for den slettede session. | [src](../../../core/services/chat_session_deletion.py#L9) |
 | function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L25) |
-
-## `core/services/chat_session_listing.py`
-_Scoped chat-session listing and search._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `list_chat_sessions` | `(*, user_id=…, inkluder_arkiverede=…, kind=…, kun_delte=…)` | List chat sessions, optionally filtered to one user. | [src](../../../core/services/chat_session_listing.py#L5) |
-| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L183) |
-| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
-| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
 

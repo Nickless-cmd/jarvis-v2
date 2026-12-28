@@ -75,6 +75,7 @@ async def publish_first_pass_results(
     run,
     step_counter: int,
     out: dict,
+    ptc_register=None,
 ) -> AsyncIterator[str]:
     """Resolve approvals and publish terminal UI facts; do not persist transcript."""
     from core.services import approval_runtime as _ar
@@ -118,8 +119,11 @@ async def publish_first_pass_results(
                 run=run,
                 created_at=created_at,
             )
-            _vr.saet_godkendelse(approval_id, request)
             sr["approval_id"] = approval_id
+            if ptc_register is not None:
+                request["ptc_native_bash"] = True
+                ptc_register(approval_id)
+            _vr.saet_godkendelse(approval_id, request)
             try:
                 from core.services.approval_bridge_shadow import note_requested
 

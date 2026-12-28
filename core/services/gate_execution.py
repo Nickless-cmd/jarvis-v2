@@ -150,9 +150,10 @@ def execution_gate(ctx: dict[str, Any]) -> Verdict:
             return _red("exec_file", f"{kind} blocked for safety", "blocked")
         if blocked_only:
             return _green("exec_file", cls)
-        if cls == "approval":
+        if cls == "approval" and not ctx.get("require_read_on_approval"):
             return _yellow("exec_file", "approval")
-        # auto-stien → read-before-write.
+        # A force handler can already have approval. It still needs the same
+        # read check, without turning a yellow classification into green.
         #
         # GJALDT kun `write` indtil 29/10-2026 — kommentaren sagde endda selv
         # «edit har historisk ingen rbw». Men `edit_file` er fem gange saa
@@ -169,6 +170,8 @@ def execution_gate(ctx: dict[str, Any]) -> Verdict:
             # Kommentaren her lovede «men traced». Det var den ikke: der var
             # hverken logning eller incident. Nu er der.
             _rapporter_fail_open("exec_file", "read-before-write-værnet", exc)
+        if cls == "approval":
+            return _yellow("exec_file", "approval")
         return _green("exec_file", "auto")
 
     # ── workspace-trust (skrive/exec i ikke-betroet code-workspace) ──
@@ -300,10 +303,12 @@ def check_command(command: str, session_id: str = "default", *,
 
 
 def check_file(path: str, session_id: str = "default", *,
-               kind: str = "write", blocked_only: bool = False) -> ExecCheck:
+               kind: str = "write", blocked_only: bool = False,
+               require_read_on_approval: bool = False) -> ExecCheck:
     return _to_check(_decide("exec_file", {
         "action": "file", "path": path, "session_id": session_id,
-        "kind": kind, "blocked_only": blocked_only}))
+        "kind": kind, "blocked_only": blocked_only,
+        "require_read_on_approval": require_read_on_approval}))
 
 
 def check_workspace_trust(tool_name: str) -> ExecCheck:

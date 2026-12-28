@@ -136,6 +136,7 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # membership. Still zero runtime authority and zero production mutations.
         "nexus.peer.read",
         "nexus.inspect.read",
+        "nexus.exec.run",
         "nexus.peer.send",
         "nexus.peer.ack",
         "nexus.room.manage",
@@ -294,6 +295,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             # Direct principal-to-principal communication (Phase 1): bounded to `allowed_recipients`.
             "nexus.peer.read",
             "nexus.inspect.read",
+            "nexus.exec.run",
             "nexus.peer.send",
             "nexus.peer.ack",
             "nexus.room.manage",

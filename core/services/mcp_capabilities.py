@@ -225,6 +225,7 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # and none of them is held by any household role.
     # Nexus inspect-worker (fase 1): read-only inspect mod snapshot på nexus.
     "inspect.status": ("nexus.inspect.read", False),
+    "exec.run": ("nexus.exec.run", True),
     "inspect.read": ("nexus.inspect.read", False),
     "inspect.log": ("nexus.inspect.read", False),
     "inspect.diff": ("nexus.inspect.read", False),

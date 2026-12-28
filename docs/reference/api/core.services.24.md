@@ -2,6 +2,35 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_inbox_routine.py`
+_Register verified Nexus source occurrences; only the canonical inbox waker starts turns._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_config` | `()` | Configuration; unreadable/odd values fall back to the defaults. | [src](../../../core/services/nexus_inbox_routine.py#L26) |
+| function | `_state` | `()` | — | [src](../../../core/services/nexus_inbox_routine.py#L51) |
+| function | `_save_state` | `(state)` | — | [src](../../../core/services/nexus_inbox_routine.py#L62) |
+| function | `_dag` | `(nu)` | — | [src](../../../core/services/nexus_inbox_routine.py#L68) |
+| function | `_trace` | `(kind, payload)` | Full traceability in Mission Control (eventbus family `nexus`). Self-safe. | [src](../../../core/services/nexus_inbox_routine.py#L72) |
+| function | `_ejer_bruger` | `()` | The owner's inbox user. Empty = unknown ownership (fails closed). | [src](../../../core/services/nexus_inbox_routine.py#L85) |
+| function | `_ejer_session` | `()` | Retired compatibility read: no latest/pinned session can confer authority. | [src](../../../core/services/nexus_inbox_routine.py#L97) |
+| function | `_inaktiv_i` | `(minutter)` | Has the owner been silent for at least `minutter`? Unknown -> False. | [src](../../../core/services/nexus_inbox_routine.py#L102) |
+| function | `registrer_ventende` | `(bruger_id, *, alle)` | Waiting nexus messages. Pure reads — activates nothing. | [src](../../../core/services/nexus_inbox_routine.py#L117) |
+| function | `_ventende` | `(bruger_id, alle, lager)` | — | [src](../../../core/services/nexus_inbox_routine.py#L130) |
+| function | `_direktiv` | `(poster)` | ONE combined directive. Descriptions only (already labelled DATA). | [src](../../../core/services/nexus_inbox_routine.py#L172) |
+| function | `behandl_ventende` | `(*, bruger_id, kilde=…, alle=…, start=…)` | Process waiting nexus messages in ONE run — or leave them queued. | [src](../../../core/services/nexus_inbox_routine.py#L195) |
+| function | `_behandl` | `(*, bruger_id, kilde, alle, start)` | — | [src](../../../core/services/nexus_inbox_routine.py#L210) |
+| function | `_aktuel_slot` | `(nu)` | The most recent slot that has passed today ("YYYY-MM-DD@HH:MM"), or "". | [src](../../../core/services/nexus_inbox_routine.py#L251) |
+| function | `periodisk_kontrol` | `(*, nu=…, bruger_id=…, start=…)` | Four-a-day fallback. Registers waiting messages (no model), then — only if | [src](../../../core/services/nexus_inbox_routine.py#L260) |
+
+## `core/services/nexus_inspect_transport.py`
+_SSH-transport mellem gatewayen (CT105) og inspect-workeren på Nexus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `TransportError` | `` | SSH-kaldet eller workerens svar fejlede. | [src](../../../core/services/nexus_inspect_transport.py#L24) |
+| function | `make_ssh_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder inspect-workeren på Nexus over SSH. | [src](../../../core/services/nexus_inspect_transport.py#L28) |
+
 ## `core/services/nexus_inspect_worker.py`
 _Inspect-worker til Nexus — læser et renset, skrivebeskyttet snapshot._
 
@@ -107,22 +136,23 @@ _The authoritative Nexus operation registry._
 | function | `_inbox_change_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L385) |
 | function | `_event_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L390) |
 | function | `_grant_operations` | `()` | Versioned delegated authority grant operations (2026-12-08 spec). | [src](../../../core/services/nexus_operations.py#L395) |
-| function | `_inspect_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L402) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L408) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L431) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L441) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L446) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L452) |
-| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L464) |
-| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L473) |
-| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L488) |
-| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L503) |
-| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L512) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L521) |
-| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L546) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L571) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L596) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L624) |
+| function | `_exec_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L402) |
+| function | `_inspect_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L408) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L414) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L437) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L447) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L452) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L458) |
+| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L470) |
+| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L479) |
+| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L494) |
+| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L509) |
+| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L518) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L527) |
+| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L552) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L577) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L602) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L630) |
 
 ## `core/services/nexus_ops_agent_pool.py`
 _External Agent Pool fase 1 as Nexus operations — a door, not a second engine._
@@ -194,6 +224,16 @@ _Evidence and proposal handlers for Nexus — §7 evidence/proposal domains._
 | function | `_evidence_submit` | `(mandate, params)` | Submit evidence as external data via the inbox (which re-checks its own gate). | [src](../../../core/services/nexus_ops_evidence_review.py#L90) |
 | function | `_proposal_submit` | `(mandate, params)` | File a proposal. No operational effect; hand-over needs owner approval. | [src](../../../core/services/nexus_ops_evidence_review.py#L103) |
 | function | `_build_operations` | `()` | Contracts copied verbatim from `nexus_operations._declared_operations`. | [src](../../../core/services/nexus_ops_evidence_review.py#L112) |
+
+## `core/services/nexus_ops_exec.py`
+_Exec-operationer (fase 2) — sandkassede kommandoer på Nexus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_worker` | `()` | — | [src](../../../core/services/nexus_ops_exec.py#L29) |
+| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_exec.py#L36) |
+| function | `_run` | `(mandate, operation, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L42) |
+| function | `_op_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L66) |
 
 ## `core/services/nexus_ops_grants.py`
 _Nexus delegated authority grant operations in the closed operation registry._
@@ -726,17 +766,18 @@ _Gateway for Nexus worker-adgang (fase 1: inspect)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L35) |
-| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L38) |
-| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L44) |
-| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L48) |
-| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L52) |
-| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L77) |
-| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L83) |
-| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L96) |
-| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L179) |
-| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L309) |
-| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L332) |
+| function | `_side_effect_for` | `(operation)` | — | [src](../../../core/services/nexus_worker_gateway.py#L40) |
+| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L47) |
+| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L50) |
+| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L56) |
+| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L60) |
+| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L64) |
+| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L89) |
+| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L95) |
+| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L108) |
+| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L191) |
+| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L321) |
+| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L344) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
@@ -748,66 +789,4 @@ _Non-visible (autonomous) LLM fallback chain._
 | function | `_rate_cap_enabled` | `()` | Læs rate-cap feature-flag; default False. Monkeypatchbar i tests. | [src](../../../core/services/non_visible_fallback.py#L43) |
 | function | `_observe_central` | `(payload)` | Task 15: let observabilitet på ON-stien → Centralens system/cheap_pool. | [src](../../../core/services/non_visible_fallback.py#L48) |
 | function | `run_non_visible_with_fallback` | `(*, message, primary_call, run_is_autonomous, task_kind=…)` | Prøv primary_call() (ollama). Ved fejl: fald til den gratis cheap-lane | [src](../../../core/services/non_visible_fallback.py#L58) |
-
-## `core/services/non_visible_lane_execution.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `cheap_lane_execution_truth` | `()` | — | [src](../../../core/services/non_visible_lane_execution.py#L39) |
-| function | `execute_cheap_lane` | `(*, message, task_kind=…)` | Run a message through the cheap lane. | [src](../../../core/services/non_visible_lane_execution.py#L59) |
-| function | `_prompt_fra_messages` | `(messages)` | Fald tilbage til samtalen når kalderen kun gav `messages`. | [src](../../../core/services/non_visible_lane_execution.py#L78) |
-| function | `_observeret_navn` | `(svar, bedt_om_provider)` | Hvem svarede — med udbyder foran hvis det ikke var den vi spurgte. | [src](../../../core/services/non_visible_lane_execution.py#L105) |
-| function | `execute_with_role_or_fallback` | `(*, message=…, provider=…, model=…, requires_tools=…, messages=…, tools=…, lane=…, owner_user_id=…)` | Run the message on the role's preferred provider/model first, fall | [src](../../../core/services/non_visible_lane_execution.py#L115) |
-| function | `local_lane_execution_truth` | `()` | — | [src](../../../core/services/non_visible_lane_execution.py#L422) |
-| function | `coding_lane_execution_truth` | `()` | — | [src](../../../core/services/non_visible_lane_execution.py#L443) |
-| function | `execute_coding_lane` | `(*, message)` | — | [src](../../../core/services/non_visible_lane_execution.py#L474) |
-| function | `_lane_status` | `(target)` | — | [src](../../../core/services/non_visible_lane_execution.py#L478) |
-| function | `_coding_lane_readiness` | `(target)` | — | [src](../../../core/services/non_visible_lane_execution.py#L492) |
-| function | `_local_lane_readiness` | `(target)` | — | [src](../../../core/services/non_visible_lane_execution.py#L700) |
-| function | `_coding_auth_path` | `(*, provider, auth_mode)` | — | [src](../../../core/services/non_visible_lane_execution.py#L761) |
-| function | `_local_auth_path` | `(*, provider, auth_mode)` | — | [src](../../../core/services/non_visible_lane_execution.py#L777) |
-| function | `_github_copilot_auth_state` | `(*, oauth_state)` | — | [src](../../../core/services/non_visible_lane_execution.py#L785) |
-| function | `_github_copilot_status` | `(*, auth_state)` | — | [src](../../../core/services/non_visible_lane_execution.py#L809) |
-| function | `_github_copilot_auth_status` | `(*, auth_state, exchange_readiness)` | — | [src](../../../core/services/non_visible_lane_execution.py#L833) |
-| function | `_github_copilot_provider_status` | `(*, auth_state)` | — | [src](../../../core/services/non_visible_lane_execution.py#L865) |
-| function | `_coding_lane_probe` | `(*, provider, model, auth_profile, credentials_ready, base_url)` | — | [src](../../../core/services/non_visible_lane_execution.py#L889) |
-| function | `_probe_codex_cli_target` | `(*, model)` | — | [src](../../../core/services/non_visible_lane_execution.py#L931) |
-| function | `_probe_ollama_local_target` | `(*, model, base_url)` | — | [src](../../../core/services/non_visible_lane_execution.py#L971) |
-| function | `_probe_openai_coding_target` | `(*, provider, model, auth_profile, base_url)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1012) |
-| function | `_execute_lane` | `(*, message, truth)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1055) |
-| function | `_execute_codex_cli` | `(*, message, model)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1180) |
-| function | `_resolve_codex_cli_executable` | `()` | — | [src](../../../core/services/non_visible_lane_execution.py#L1223) |
-| function | `_load_provider_api_key` | `(*, provider, profile)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1238) |
-| function | `_post_openai_responses` | `(*, base_url, payload, api_key)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1257) |
-| function | `_post_openrouter_chat_completion` | `(*, base_url, payload, api_key)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1272) |
-| function | `_extract_output_text` | `(data)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1289) |
-| function | `_extract_openrouter_text` | `(data)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1309) |
-| function | `_load_github_copilot_token` | `(*, profile)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1321) |
-| function | `_github_copilot_request_headers` | `(session_token, *, accept=…)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1338) |
-| function | `_post_github_copilot_chat_completion` | `(*, payload, profile)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1353) |
-| function | `_extract_github_copilot_text` | `(data)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1374) |
-| function | `fetch_github_copilot_models` | `(*, profile)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1386) |
-| function | `_estimate_tokens` | `(text)` | — | [src](../../../core/services/non_visible_lane_execution.py#L1413) |
-
-## `core/services/non_visible_rate_cap.py`
-_Global leaky-bucket rate cap FORAN den non-visible cheap-lane pool._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | Wall-clock i sekunder. Monkeypatchbar i tests. | [src](../../../core/services/non_visible_rate_cap.py#L34) |
-| function | `reset` | `()` | Nulstil alle buckets (til tests + boot). | [src](../../../core/services/non_visible_rate_cap.py#L39) |
-| function | `allow` | `(tokens=…)` | Forbrug 1 request + `tokens` tokens hvis begge buckets har plads; ellers | [src](../../../core/services/non_visible_rate_cap.py#L49) |
-
-## `core/services/notes_connector.py`
-_Huskesedler-connector (lokal) — simple per-bruger notater._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_store` | `()` | — | [src](../../../core/services/notes_connector.py#L68) |
-| function | `_bucket` | `(user_id)` | — | [src](../../../core/services/notes_connector.py#L73) |
-| function | `_save` | `(user_id, notes)` | — | [src](../../../core/services/notes_connector.py#L78) |
-| function | `add_note` | `(user_id, text, *, now=…)` | — | [src](../../../core/services/notes_connector.py#L84) |
-| function | `list_notes` | `(user_id, *, limit=…)` | — | [src](../../../core/services/notes_connector.py#L96) |
-| function | `search_notes` | `(user_id, query)` | — | [src](../../../core/services/notes_connector.py#L105) |
-| function | `delete_note` | `(user_id, note_id)` | — | [src](../../../core/services/notes_connector.py#L114) |
 

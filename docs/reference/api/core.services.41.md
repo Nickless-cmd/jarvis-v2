@@ -2,6 +2,46 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/wake_gateway.py`
+_Canonical inbox registration: verified source occurrence, exact home, no starts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `maa_vaekke_chat` | `(kilde)` | Closed policy; actual admission also requires verified exact binding. | [src](../../../core/services/wake_gateway.py#L20) |
+| function | `_kvittering` | `(status, grund, **ekstra)` | — | [src](../../../core/services/wake_gateway.py#L35) |
+| function | `vaekning_kilde_id` | `(sag)` | Stabil post-nøgle for en sag. Tom streng hvis sagen er tom. | [src](../../../core/services/wake_gateway.py#L39) |
+| function | `wakeup_id_fra_vaekning` | `(kilde_id)` | Wakeup-id'et bag en `vaekning`-post, eller tom streng. | [src](../../../core/services/wake_gateway.py#L50) |
+| function | `_bruger` | `()` | — | [src](../../../core/services/wake_gateway.py#L69) |
+| function | `anmod_om_vaekning` | `(*, kilde, sag, tekst, bruger_id=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…, source_kind=…, source_id=…, occurrence_id=…)` | Register a source occurrence. Missing verified authority parks, never guesses. | [src](../../../core/services/wake_gateway.py#L76) |
+
+## `core/services/wakeup_dispatcher.py`
+_Wakeup dispatcher — autonomous fire of self-wakeups._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bruger_skrev_for_nylig` | `(session_id)` | Skrev brugeren inden for karantænen? Self-safe → False ved enhver fejl. | [src](../../../core/services/wakeup_dispatcher.py#L64) |
+| function | `_jarvis_skrev_for_nylig` | `(session_id)` | Skrev JEG inden for karantænen? Self-safe → False ved enhver fejl. | [src](../../../core/services/wakeup_dispatcher.py#L71) |
+| function | `_nylig_rolle_i_session` | `(session_id, *, rolle, vindue_s)` | Findes der en besked fra `rolle` yngre end `vindue_s`? Self-safe. | [src](../../../core/services/wakeup_dispatcher.py#L84) |
+| function | `_active_turn_blocks` | `(session_id, *, karantaene=…)` | Returnér en skip-årsag hvis en FERSK visible-tur kører i sessionen. | [src](../../../core/services/wakeup_dispatcher.py#L118) |
+| function | `pick_wakeup_run_target` | `(*, channel, record_session, app_resolver, owner_resolver, is_external, allow_guess=…)` | Resolve exact bound Chat/Code home only; never guess or wake externally. | [src](../../../core/services/wakeup_dispatcher.py#L241) |
+| function | `_udloes_heartbeat_tick` | `()` | Kør heartbeat-tick'et UDEN for dispatchens kritiske sti (12/11-2026). | [src](../../../core/services/wakeup_dispatcher.py#L291) |
+| function | `_resolve_bound_discord_recipient` | `(owner_id)` | Resolve a Discord recipient strictly for `owner_id`; never global owner. | [src](../../../core/services/wakeup_dispatcher.py#L316) |
+| function | `_deliver_due_notification` | `(*, wid, prompt, reason, wakeup_channel, delivery_only, scope, booking_role)` | Deliver due notification strictly to the bound principal/home or verified external target. | [src](../../../core/services/wakeup_dispatcher.py#L336) |
+| function | `dispatch_due_wakeups` | `()` | Gateway-only handoff of due wakeups; never marks accepted/dispatched/consumed. | [src](../../../core/services/wakeup_dispatcher.py#L453) |
+| function | `_exec_dispatch_due_wakeups` | `(args)` | — | [src](../../../core/services/wakeup_dispatcher.py#L648) |
+
+## `core/services/wakeup_staleness.py`
+_Mærk en fyret vækning: hvad er der sket siden den blev booket?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_dansk` | `(vaerdi)` | ISO-streng → «15/11 17:44» i dansk tid. Tom streng hvis ulæselig. | [src](../../../core/services/wakeup_staleness.py#L51) |
+| function | `_alder_tekst` | `(minutter)` | — | [src](../../../core/services/wakeup_staleness.py#L66) |
+| function | `_side_opgave_fakta` | `(record)` | Er den side-opgave posten peger på blevet lukket siden? Ellers ``None``. | [src](../../../core/services/wakeup_staleness.py#L75) |
+| function | `_senere_post_fakta` | `(record)` | Findes der en SENERE post om samme sag der allerede er afviklet? | [src](../../../core/services/wakeup_staleness.py#L98) |
+| function | `_samtale_fakta` | `(record)` | Hvor mange ture er der afsluttet i samtalen siden posten blev booket? | [src](../../../core/services/wakeup_staleness.py#L137) |
+| function | `maerk` | `(record, *, nu=…)` | Fakta om hvad der er sket siden posten blev booket — eller ``None``. | [src](../../../core/services/wakeup_staleness.py#L169) |
+
 ## `core/services/wakeup_ticker.py`
 _Dedikeret vækker-tråd: fyr forfaldne vækninger inden for sekunder (12/11-2026)._
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23745 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23759 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -57,25 +57,25 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23745 functions/
 - [`core.services.20`](core.services.20.md) — `inbox_view_format` … `jarvis_ui_format`
 - [`core.services.21`](core.services.21.md) — `jarvis_ui_guard` … `malware_scan`
 - [`core.services.22`](core.services.22.md) — `markdown_structure` … `meta_learning_hypotheses`
-- [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_inspect_transport`
-- [`core.services.24`](core.services.24.md) — `nexus_inspect_worker` … `notes_connector`
-- [`core.services.25`](core.services.25.md) — `notification_bridge` … `pdf_connector`
-- [`core.services.26`](core.services.26.md) — `peak_hours` … `procedure_bank`
-- [`core.services.27`](core.services.27.md) — `procedure_bank_pipeline` … `prompt_protected_sections`
-- [`core.services.28`](core.services.28.md) — `prompt_quick_facts` … `r2_5_blocking_gate`
-- [`core.services.29`](core.services.29.md) — `r2_5_haandhaevelse` … `remembered_fact_signal_tracking`
-- [`core.services.30`](core.services.30.md) — `reminder_inbox_adapter` … `routine_classified_response`
-- [`core.services.31`](core.services.31.md) — `routine_crypto` … `runtime_action_registry`
-- [`core.services.32`](core.services.32.md) — `runtime_awareness_signal_tracking` … `self_compassion`
-- [`core.services.33`](core.services.33.md) — `self_critique_runtime` … `session_continuity`
-- [`core.services.34`](core.services.34.md) — `session_distillation` … `signal_network_visualizer`
-- [`core.services.35`](core.services.35.md) — `signal_noise_guard` … `subjective_time`
-- [`core.services.36`](core.services.36.md) — `suggest_standing_guard` … `tool_calling_evidence`
-- [`core.services.37`](core.services.37.md) — `tool_catalog` … `untrusted_fencing`
-- [`core.services.38`](core.services.38.md) — `upload_sandbox` … `visible_followup_events`
-- [`core.services.39`](core.services.39.md) — `visible_followup_lean` … `visible_run_trace`
-- [`core.services.40`](core.services.40.md) — `visible_run_trust` … `wakeup_staleness`
-- [`core.services.41`](core.services.41.md) — `wakeup_ticker` … `world_model_signal_tracking`
+- [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_inbox_changes`
+- [`core.services.24`](core.services.24.md) — `nexus_inbox_routine` … `non_visible_fallback`
+- [`core.services.25`](core.services.25.md) — `non_visible_lane_execution` … `paste_provenance`
+- [`core.services.26`](core.services.26.md) — `paste_store` … `proactive_presence`
+- [`core.services.27`](core.services.27.md) — `proactive_question_gate_tracking` … `prompt_observer`
+- [`core.services.28`](core.services.28.md) — `prompt_overhead` … `pushback`
+- [`core.services.29`](core.services.29.md) — `query_language_bridge` … `relational_warmth`
+- [`core.services.30`](core.services.30.md) — `relationship_texture` … `routine_classified_model`
+- [`core.services.31`](core.services.31.md) — `routine_classified_producer` … `run_trailing`
+- [`core.services.32`](core.services.32.md) — `runtime_action_executor` … `selective_consolidation_daemon`
+- [`core.services.33`](core.services.33.md) — `selective_forgetting_candidate_tracking` … `session_binding`
+- [`core.services.34`](core.services.34.md) — `session_boot_reconciler` … `signal_baseline`
+- [`core.services.35`](core.services.35.md) — `signal_decay_daemon` … `structured_content_flag`
+- [`core.services.36`](core.services.36.md) — `subagent_digest` … `tick_cache`
+- [`core.services.37`](core.services.37.md) — `tiny_webchat_execution_pilot` … `unconscious_modulation`
+- [`core.services.38`](core.services.38.md) — `unconscious_temperature_field` … `visible_followup_adapter_utils`
+- [`core.services.39`](core.services.39.md) — `visible_followup_adapters` … `visible_run_segment_settlement`
+- [`core.services.40`](core.services.40.md) — `visible_run_steers` … `voice_daemon`
+- [`core.services.41`](core.services.41.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

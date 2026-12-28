@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13185/23745 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13187/23759 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13185/23745 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9012 | 16287 | 55% |
+| `core.services` | 9014 | 16301 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13185/23745 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3286)
+## Undocumented public functions (3287)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1839,6 +1839,7 @@ Generated from source. 13185/23745 functions/methods documented (55%). The list 
 - `core/services/nexus_events/subscriptions.py` :: `lifecycle` (L136)
 - `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L69)
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
+- `core/services/nexus_exec_worker.py` :: `main` (L168)
 - `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L92)
 - `core/services/nexus_inbox_adapter.py` :: `capture_outbound_origin` (L41)
 - `core/services/nexus_inbox_adapter.py` :: `resolve_authority` (L97)

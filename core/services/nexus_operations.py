@@ -399,6 +399,12 @@ def _grant_operations() -> dict[str, Operation]:
     return dict(nexus_ops_grants.OPERATIONS)
 
 
+def _exec_operations() -> dict[str, Operation]:
+    from core.services import nexus_ops_exec
+
+    return dict(nexus_ops_exec.OPERATIONS)
+
+
 def _inspect_operations() -> dict[str, Operation]:
     from core.services import nexus_ops_inspect
 
@@ -412,7 +418,7 @@ def _build() -> dict[str, Operation]:
                    _read_operations(), _workspace_operations(),
                    _context_operations(), _evidence_review_operations(),
                    _review_operations(), _task_shared_operations(),
-                   _peer_operations(), _inspect_operations(), _agent_pool_operations(),
+                   _peer_operations(), _inspect_operations(), _exec_operations(), _agent_pool_operations(),
                    _shared_workspace_operations(),
                    _brain_operations(),
                    _grant_operations(),

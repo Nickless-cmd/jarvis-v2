@@ -27,6 +27,18 @@ INSPECT_OPERATIONS: frozenset[str] = frozenset({
     "inspect.log",
     "inspect.diff",
 })
+#: Sandkassede kommandoer på nexus (bwrap, ingen netværk, kun /work skrivbar).
+EXEC_OPERATIONS: frozenset[str] = frozenset({"exec.run"})
+WORKER_OPERATIONS: frozenset[str] = INSPECT_OPERATIONS | EXEC_OPERATIONS
+
+#: Side-effekt-klassen hvert operation kræver af grant-kæden. Ukendte falder
+#: tilbage på "read", så en ny operation aldrig får mere end læse-adgang ved et
+#: uheld — den skal erklæres her for at få noget højere.
+_OPERATION_SIDE_EFFECT: dict[str, str] = {"exec.run": "worktree-write"}
+
+
+def _side_effect_for(operation: str) -> str:
+    return _OPERATION_SIDE_EFFECT.get(operation, "read")
 
 _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
@@ -219,9 +231,9 @@ def execute(
             "worker.operation.denied", "SESSION_IDLE", "sessionen har været inaktiv for længe",
             principal=subj, grant_id=grant_id, operation=op, session_id=session_id, host=host,
         )
-    if op not in INSPECT_OPERATIONS:
+    if op not in WORKER_OPERATIONS:
         raise _deny(
-            "worker.operation.denied", "OPERATION_NOT_ALLOWED", "operationen er ikke en inspect-operation",
+            "worker.operation.denied", "OPERATION_NOT_ALLOWED", "operationen er ikke en worker-operation",
             principal=subj, grant_id=grant_id, operation=op, session_id=session_id, host=host,
         )
     if op not in session["allowed_operations"]:
@@ -243,7 +255,7 @@ def execute(
             grant_id=grant_id,
             subject_principal=subj,
             operation=op,
-            side_effect="read",
+            side_effect=_side_effect_for(op),
             workspace_path=workspace_path,
             now=when,
         )

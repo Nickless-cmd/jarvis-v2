@@ -184,12 +184,18 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
                 tool_name=result.tool_name, content=content, status=result.status, source_ref=result.source_ref)
     last = ud[-1]
     batch_hint = ""
-    if sum(result.tool_name == "bash" for result in ud) >= 2:
-        batch_hint = (
-            "\nNext file checks: prefer one run_code with Promise.allSettled over separate grep/sed "
-            "calls when search/read_file are listed. For shell-only checks use one short bash script "
-            "reporting each result. Keep writes and approvals separate."
-        )
+    # This list covers one round. Waiting for two bash calls in it misses
+    # every turn that makes one call per round, however long the sequence.
+    if any(r.tool_name == "bash" and r.status in {"ok", "done", "success"} for r in ud):
+        from core.tools.tool_scoping import current_tool_scope
+
+        if current_tool_scope() == "code":
+            batch_hint = (
+                "\nFor independent file reads use Promise.allSettled in run_code with "
+                "search, read_file or bash_read when listed. For shell-only data checks, "
+                "read once in one Python script via bash, loop over related checks and "
+                "report each outcome. Wait for dependent results. Keep writes and approvals separate."
+            )
     ud[-1] = _vf.ToolResult(
         tool_call_id=last.tool_call_id,
         tool_name=last.tool_name,

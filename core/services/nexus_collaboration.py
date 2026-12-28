@@ -137,6 +137,13 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.peer.read",
         "nexus.inspect.read",
         "nexus.exec.run",
+        # 28/12-2026 (owner approval): async jobs i exec-sandkassen. Samme sandkasse som
+        # `nexus.exec.run` — bwrap --unshare-all, repo skrivebeskyttet, kun /work skrivbart.
+        # De tre er separate fordi de har hver sin myndighed: start sætter et job i gang,
+        # read læser status/output, cancel stopper procesgruppen.
+        "nexus.exec.start",
+        "nexus.exec.read",
+        "nexus.exec.cancel",
         "nexus.peer.send",
         "nexus.peer.ack",
         "nexus.room.manage",
@@ -296,6 +303,10 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.peer.read",
             "nexus.inspect.read",
             "nexus.exec.run",
+            # 28/12-2026 (owner approval): async jobs i exec-sandkassen — start, read, cancel.
+            "nexus.exec.start",
+            "nexus.exec.read",
+            "nexus.exec.cancel",
             "nexus.peer.send",
             "nexus.peer.ack",
             "nexus.room.manage",

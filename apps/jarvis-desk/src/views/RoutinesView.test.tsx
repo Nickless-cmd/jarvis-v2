@@ -1,9 +1,13 @@
+import { useState } from 'react'
+import { useDeskHistory, type RoutineLocation } from '../hooks/useDeskHistory'
+import type { Surface } from '../components/shell/Sidebar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PermissionProvider } from '../contexts/PermissionContext'
 
 const listRoutines = vi.fn()
 const listRoutineRuns = vi.fn()
+const getRoutineRun = vi.fn()
 const listRoutineEvents = vi.fn()
 const routineAction = vi.fn()
 const deleteRoutine = vi.fn()
@@ -17,6 +21,8 @@ vi.mock('../lib/routinesApi', async (original) => ({
   ...(await original<typeof import('../lib/routinesApi')>()),
   listRoutines: (...args: unknown[]) => listRoutines(...args),
   listRoutineRuns: (...args: unknown[]) => listRoutineRuns(...args),
+  listOriginSessions: async () => [],
+  getRoutineRun: (...args: unknown[]) => getRoutineRun(...args),
   listRoutineEvents: (...args: unknown[]) => listRoutineEvents(...args),
   routineAction: (...args: unknown[]) => routineAction(...args),
   deleteRoutine: (...args: unknown[]) => deleteRoutine(...args),
@@ -36,6 +42,27 @@ const routine = (over: Partial<Routine> = {}): Routine => ({
   created_at: '2026-10-12T08:00:00Z', updated_at: '2026-10-12T08:00:00Z', ...over,
 })
 
+function Journey() {
+  const [surface, change] = useState<Surface>('code')
+  const [session, select] = useState('source')
+  const [location, go] = useState<RoutineLocation>()
+  const navigate = (next: Surface, routine?: RoutineLocation) => {
+    if (next === 'routines') go(routine)
+    change(next)
+  }
+  const history = useDeskHistory(config, 'bjorn', surface, session, select, navigate, undefined, location)
+  return <>
+    <button disabled={!history.back} onClick={history.back}>Tilbage</button>
+    <button disabled={!history.forward} onClick={history.forward}>Frem</button>
+    <button onClick={() => navigate('routines')}>Bibliotek</button>
+    {surface === 'routines'
+      ? <RoutinesView config={config} currentUserId="bjorn" role="owner" onEdit={vi.fn()} onClose={vi.fn()}
+          initialRoutineId={location?.id} initialTab={location?.tab} runId={location?.runId} onNavigate={go}
+          onOpenSession={(id, mode) => { select(id); change(mode) }} />
+      : <output>{surface}/{session}</output>}
+  </>
+}
+
 describe('RoutinesView', () => {
   beforeEach(() => {
     listRoutines.mockReset().mockResolvedValue([
@@ -51,6 +78,64 @@ describe('RoutinesView', () => {
       session_id: 'routine-r-own', title: 'Rutine · Min rutine', kind: 'routine', mode: 'chat',
     })
     getSession.mockReset().mockResolvedValue({ session: {}, messages: [], etag: null })
+  })
+
+  it('går fra anden rutines kørsel til samtalen og tilbage til samme kørsel uden handlinger', async () => {
+    const run = { run_id: 'friday', routine_id: 'r-system', status: 'succeeded', created_at: '2026-12-25T10:00:00Z' }
+    listRoutineRuns.mockResolvedValue([run])
+    getRoutineRun.mockReset().mockResolvedValue({ ...run, result: 'Fredagens rapport' })
+    getRoutineChatSession.mockImplementation(async (_, id) => ({ session_id: 'session-' + id, mode: 'chat' }))
+    render(<Journey />)
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('Bibliotek')
+    fireEvent.click(await screen.findByRole('listitem', { name: /Systemrutine/ }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Kørsler' }))
+    fireEvent.click(await screen.findByRole('button', { name: /succeeded/ }))
+    await screen.findByText('Fredagens rapport')
+    click('Åbn samtalen')
+    expect(screen.getByText('chat/session-r-system')).toBeVisible()
+    click('Tilbage')
+    await screen.findByText('Fredagens rapport')
+    expect(screen.getByRole('button', { name: /succeeded/ })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Systemrutine' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Kørsler' })).toHaveAttribute('aria-selected', 'true')
+    click('Frem')
+    expect(screen.getByText('chat/session-r-system')).toBeVisible()
+    click('Tilbage')
+    await screen.findByText('Fredagens rapport')
+    click('Tilbage')
+    expect(screen.queryByText('Fredagens rapport')).toBeNull()
+    click('Tilbage')
+    expect(screen.getByRole('tab', { name: 'Overblik' })).toHaveAttribute('aria-selected', 'true')
+    click('Tilbage')
+    expect(document.querySelector('.routines-view')).toHaveClass('vis-liste')
+    click('Tilbage')
+    expect(screen.getByText('code/source')).toBeVisible()
+    expect(deleteRoutine).not.toHaveBeenCalled()
+    expect(routineAction).not.toHaveBeenCalled()
+  })
+
+  it('viser en manglende kørsel uden at hente detaljer fra en anden rutine', async () => {
+    listRoutineRuns.mockResolvedValue([{ run_id: 'old', routine_id: 'r-other', status: 'succeeded' }])
+    getRoutineRun.mockReset()
+    render(<RoutinesView config={config} currentUserId="bjorn" role="owner" initialRoutineId="r-own"
+      initialTab="runs" runId="old" onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(await screen.findByText('Kørslen er ikke længere tilgængelig.')).toBeVisible()
+    expect(getRoutineRun).not.toHaveBeenCalled()
+    expect(listRoutineEvents).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /succeeded/ })).toBeNull()
+  })
+
+  it('nulstiller en slettebekræftelse når et andet rutinemål åbnes', async () => {
+    const renderRoutine = (id: string) => <RoutinesView config={config} currentUserId="bjorn"
+      role="owner" initialRoutineId={id} onClose={vi.fn()} onEdit={vi.fn()} />
+    const view = render(renderRoutine('r-own'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Slet rutine' }))
+    expect(screen.getByRole('button', { name: 'Bekræft sletning' })).toBeVisible()
+    view.rerender(renderRoutine('r-system'))
+    await screen.findByRole('heading', { name: 'Systemrutine' })
+    expect(screen.queryByRole('button', { name: 'Bekræft sletning' })).toBeNull()
+    expect(deleteRoutine).not.toHaveBeenCalled()
   })
 
   it.each(['r-other', 'slettet'])('åbner ikke første rutine i stedet for %s', async id => {
@@ -172,6 +257,7 @@ describe('RoutinesView', () => {
 
 describe('RoutineRuns', () => {
   it('renders observable output but never private reasoning fields', async () => {
+    getRoutineRun.mockResolvedValue({ run_id: 'run-1', routine_id: 'r-own', status: 'succeeded' })
     listRoutineRuns.mockResolvedValue([{ run_id: 'run-1', routine_id: 'r-own', status: 'succeeded', created_at: '2026-10-12T08:00:00Z' }])
     listRoutineEvents.mockResolvedValue([
       { event_id: 'e-1', kind: 'tool_result', created_at: '2026-10-12T08:01:00Z', payload: { visible: 'ok' }, reasoning: 'secret', chain_of_thought: 'hidden' },

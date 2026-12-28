@@ -1,4 +1,4 @@
-import { useDeskHistory } from './hooks/useDeskHistory'
+import { useDeskHistory, type RoutineLocation } from './hooks/useDeskHistory'
 import { ArtifactNavigation } from './contexts/ArtifactNavigation'
 import { SourceLibraryProvider } from './contexts/SourceLibrary'
 import { SteerReceipts } from './contexts/SteerReceipts'
@@ -274,6 +274,14 @@ function Shell({
     if (!settings?.apiBaseUrl) return
     void genopretWebPush({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken })
   }, [settings?.apiBaseUrl, settings?.authToken])
+  // The navigation stack stores only IDs. Never reuse a previous login's selection.
+  const [picked, setPicked] = useState<{ config: typeof cfg; owner: string; location: RoutineLocation }>()
+  const routine = picked && picked.config === cfg && picked.owner === currentUserId ? picked.location : undefined
+  const valgtRutineId = routine?.id
+  const chooseRoutine = useCallback((location?: RoutineLocation) =>
+    setPicked(location ? { config: cfg, owner: currentUserId, location } : undefined), [cfg, currentUserId])
+  const setValgtRutineId = useCallback((id: string) => chooseRoutine({ id, tab: 'overview' }), [chooseRoutine])
+
   // Deep-link fra en web-push (6/11-2026). Service workeren bygger
   // `/?session=<id>` naar brugeren trykker paa en notifikation, men INGEN i
   // appen laeste parameteren: klikket fokuserede vinduet, navigerede til en URL
@@ -296,7 +304,7 @@ function Shell({
       '',
       urlUdenSession(window.location.search, window.location.pathname, window.location.hash),
     )
-  }, [select])
+  }, [select, setSurface, setValgtRutineId])
   // Inspektoren er en delt rude i højre side; sessionspanelet fra et notifikationskort er flydende og lå oven på
   // den, så et agentkort (session + inspector) skjulte inspectoren. Bredden gives videre som CSS-variabel.
   useEffect(() => {
@@ -334,20 +342,16 @@ function Shell({
   const [bugOpen, setBugOpen] = useState(false)
   const [routineReturnMode, setRoutineReturnMode] = useState<'chat' | 'code'>('chat')
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null)
-  // «Kører nu» i sidebaren peger på en bestemt rutine. `RoutinesView` ejer
-  // sit eget valg, så valget gives ind som et startpunkt (15/11-2026).
-  const [valgtRutineId, setValgtRutineId] = useState<string | null>(null)
-
-  const navigate = (next: Surface, routineId?: string) => {
-    if (next === 'routines') setValgtRutineId(routineId ?? null)
+  const navigate = (next: Surface, location?: RoutineLocation) => {
+    if (next === 'routines') chooseRoutine(location)
     if (next === 'routines' && surface !== 'routines' && surface !== 'routine-editor') {
       setRoutineReturnMode(modeFor(surface) === 'code' ? 'code' : 'chat')
     }
     setSurface(next)
   }
 
-  const openRoutine = (id: string) => navigate('routines', id)
-  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate, newChat)
+  const openRoutine = (id: string) => navigate('routines', { id, tab: 'overview' })
+  const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate, newChat, routine)
   const closeInspector = panel.close
   useLayoutEffect(() => { closeInspector() }, [activeId, currentUserId, cfg, closeInspector])
   const openSession = (id: string, defaultMode: 'chat' | 'code' = 'chat') => {
@@ -484,6 +488,7 @@ function Shell({
             currentUserId={currentUserId}
             role={role}
             initialRoutineId={valgtRutineId}
+            initialTab={routine?.tab} runId={routine?.runId} onNavigate={chooseRoutine}
             onOpenSession={(id, mode) => { select(id); setSurface(mode) }}
             onClose={() => setSurface(routineReturnMode)}
             onEdit={(routine) => { setEditingRoutine(routine); setSurface('routine-editor') }}

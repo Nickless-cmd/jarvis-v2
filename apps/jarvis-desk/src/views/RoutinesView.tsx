@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Clock3, ExternalLink, Loader2, Pencil, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import type { ApiConfig } from '../lib/api'
 import {
@@ -7,7 +7,9 @@ import {
 } from '../lib/routinesApi'
 import { RoutineRuns } from '../components/routines/RoutineRuns'
 
-type DetailTab = 'overview' | 'runs' | 'access'
+import type { RoutineLocation } from '../hooks/useDeskHistory'
+
+type DetailTab = RoutineLocation['tab']
 
 const statusName: Record<string, string> = {
   active: 'Aktiv', paused: 'Pauset', stopped: 'Stoppet', archived: 'Arkiveret', draft: 'Forslag',
@@ -30,7 +32,7 @@ const statusName: Record<string, string> = {
  * bruger. Så «Åbn samtalen» ER genbruget — panelet peger på den, og
  * alt hvad ChatView kan, gælder også her.
  */
-export function RoutinesView({ config, currentUserId, role, onClose, onEdit, initialRoutineId, onOpenSession }: {
+export function RoutinesView({ config, currentUserId, role, onClose, onEdit, initialRoutineId, initialTab = 'overview', runId, onNavigate, onOpenSession }: {
   config: ApiConfig
   currentUserId: string
   role: 'owner' | 'partner' | 'member' | 'guest'
@@ -38,12 +40,15 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   onEdit: (routine: Routine | null) => void
   /** Rutine der skal være valgt når fladen åbnes — fx fra «Kører nu». */
   initialRoutineId?: string | null
+  initialTab?: DetailTab
+  runId?: string
+  onNavigate?: (location?: RoutineLocation) => void
   /** Åbner rutinens session i den RIGTIGE chatvisning. */
   onOpenSession?: (sessionId: string, mode: 'chat' | 'code') => void
 }) {
   const [routines, setRoutines] = useState<Routine[] | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(initialRoutineId ?? null)
-  const [tab, setTab] = useState<DetailTab>('overview')
+  const [tab, setTab] = useState<DetailTab>(initialTab)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -69,14 +74,25 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
 
   useEffect(() => { void load() }, [load])
 
-  // Et klik i «Kører nu» peger på én bestemt rutine, så fladen skal åbne DEN
-  // frem for bare listen. `selectedId` er intern, så valget kommer ind som et
-  // startpunkt og rører ikke brugerens senere klik (15/11-2026).
-  useEffect(() => {
-    if (!initialRoutineId) return
-    setSelectedId(initialRoutineId)
-    setMobilListe(false)
-  }, [initialRoutineId])
+  // Back/forward only restores presentation. A confirmation never follows a target.
+  const navigationVersion = useRef(0)
+  const invalidate = useCallback(() => { navigationVersion.current++ }, [])
+  useLayoutEffect(() => {
+    setSelectedId(initialRoutineId ?? null)
+    setMobilListe(!initialRoutineId)
+    setTab(initialTab)
+    setConfirmDelete(false)
+    return invalidate
+  }, [initialRoutineId, initialTab, runId, invalidate])
+
+  const show = (id?: string, next: DetailTab = 'overview', run?: string) => {
+    invalidate()
+    setConfirmDelete(false)
+    setSelectedId(id ?? null)
+    setMobilListe(!id)
+    setTab(next)
+    onNavigate?.(id ? { id, tab: next, runId: run } : undefined)
+  }
 
   // Rutiner kan ændre status i baggrunden (migration, auto-pause og runner).
   // En allerede åben flade må derfor ikke fastholde et gammelt "Pauset"-snapshot.
@@ -136,19 +152,24 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
 
   const remove = async () => {
     if (!selected || busy) return
+    const version = navigationVersion.current
     setBusy('delete'); setError('')
     try {
       await deleteRoutine(config, selected.routine_id)
       setRoutines((items) => items?.filter((item) => item.routine_id !== selected.routine_id) ?? [])
-      setSelectedId(null); setConfirmDelete(false)
+      if (version === navigationVersion.current) show()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Rutinen kunne ikke slettes') }
     finally { setBusy('') }
   }
 
   const runNow = async () => {
     if (!selected || busy) return
+    const version = navigationVersion.current
     setBusy('run'); setError('')
-    try { await runRoutine(config, selected.routine_id); setTab('runs') }
+    try {
+      await runRoutine(config, selected.routine_id)
+      if (version === navigationVersion.current) show(selected.routine_id, 'runs')
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Rutinen kunne ikke startes') }
     finally { setBusy('') }
   }
@@ -157,7 +178,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
     <button key={routine.routine_id} type="button" role="listitem"
       aria-label={`${routine.name} · ${statusName[routine.status] ?? routine.status}`}
       className={`routine-list-row${selected?.routine_id === routine.routine_id ? ' active' : ''}`}
-      onClick={() => { setSelectedId(routine.routine_id); setTab('overview'); setConfirmDelete(false); setMobilListe(false) }}>
+      onClick={() => show(routine.routine_id)}>
       <span className="routine-list-name">{routine.name}</span>
       <span className="routine-list-meta">
         <span className={`routine-dot is-${routine.status}`} />{statusName[routine.status] ?? routine.status}
@@ -193,7 +214,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
           <div className="routine-detail-empty">
             <h2 role="status">{routines || error ? 'Rutinen er ikke tilgængelig' : 'Henter rutine…'}</h2>
             <button type="button" className="routine-button secondary" aria-label="Til rutinelisten"
-              onClick={() => { setMobilListe(true); setSelectedId(null); setConfirmDelete(false); setTab('overview') }}>
+              onClick={() => show()}>
               <ChevronLeft size={14} /> Alle rutiner
             </button>
             <button type="button" className="routine-button secondary" onClick={() => void load()}>Prøv igen</button>
@@ -204,7 +225,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
           <>
             <header className="routine-detail-head">
               <div>
-                <button type="button" className="routine-tilbage" aria-label="Til rutinelisten" onClick={() => setMobilListe(true)}>
+                <button type="button" className="routine-tilbage" aria-label="Til rutinelisten" onClick={() => show()}>
                   <ChevronLeft size={14} /> Alle rutiner
                 </button>
                 <div className="routine-kicker">{selected.access_scope === 'system_owner' ? 'System · owner' : 'Privat rutine'}</div>
@@ -229,12 +250,14 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
             </div>
             <nav className="routine-tabs" role="tablist" aria-label="Rutineindhold">
               {([['overview', 'Overblik'], ['runs', 'Kørsler'], ['access', 'Adgang']] as const).map(([key, label]) => (
-                <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>
+                <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => show(selected.routine_id, key)}>{label}</button>
               ))}
             </nav>
             <div className="routine-detail-body">
               {tab === 'overview' && <RoutineOverview routine={selected} />}
-              {tab === 'runs' && <RoutineRuns config={config} routineId={selected.routine_id} instruction={selected.instruction} onOpenSession={onOpenSession} />}
+              {tab === 'runs' && <RoutineRuns key={selected.routine_id} config={config} routineId={selected.routine_id}
+                runId={runId} onSelectRun={onNavigate ? id => show(selected.routine_id, 'runs', id) : undefined}
+                instruction={selected.instruction} onOpenSession={onOpenSession} />}
               {tab === 'access' && <RoutineAccess routine={selected} />}
               <div className="routine-danger-zone">
                 <div><strong>Slet rutine</strong><span>Fjerner definition, kørsler og privat indhold permanent.</span></div>

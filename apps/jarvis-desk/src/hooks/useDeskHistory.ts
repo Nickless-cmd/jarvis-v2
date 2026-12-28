@@ -5,7 +5,18 @@ import type { SessionHit } from '../lib/sessionSearchApi'
 import type { ArtifactLocation } from '../lib/artefakter'
 import type { CodeFile } from '../contexts/ArtifactNavigation'
 
+export interface RoutineLocation {
+  id: string
+  tab: 'overview' | 'runs' | 'access'
+  runId?: string
+}
+
+function sameRoutine(a?: RoutineLocation, b?: RoutineLocation) {
+  return a?.id === b?.id && a?.tab === b?.tab && a?.runId === b?.runId
+}
+
 export interface Destination {
+  routine?: RoutineLocation
   surface: Surface
   session: string | null
   message?: string
@@ -19,7 +30,7 @@ const tracked = new Set<Surface>(['chat', 'code', 'gallery', 'artifacts', 'routi
 function append(history: History, next: Destination): History {
   const here = history.entries[history.at]
   if (here?.surface === next.surface && here.session === next.session &&
-      here.message === next.message && here.artifact?.path === next.artifact?.path &&
+      sameRoutine(here.routine, next.routine) && here.message === next.message && here.artifact?.path === next.artifact?.path &&
       here.artifact?.root === next.artifact?.root && here.artifact?.kind === next.artifact?.kind &&
       here.file?.path === next.file?.path && here.file?.kind === next.file?.kind &&
       here.file?.root === next.file?.root && here.file?.origin === next.file?.origin) {
@@ -45,12 +56,13 @@ function append(history: History, next: Destination): History {
 // Keep IDs in memory for this login. The regular providers still own selection,
 // permission checks and fetching, including when traversing the stack.
 export function useDeskHistory(scope: ApiConfig | undefined, owner: string, surface: Surface,
-  session: string | null, select: (id: string) => void, navigate: (surface: Surface) => void,
-  newChat?: () => void) {
+  session: string | null, select: (id: string) => void, navigate: (surface: Surface, routine?: RoutineLocation) => void,
+  newChat?: () => void, selection?: RoutineLocation) {
+  const routine = surface === 'routines' ? selection : undefined
   const [history, setHistory] = useState<History>({ scope, owner, entries: [], at: -1 })
   const current = history.scope === scope && history.owner === owner
   const here = current ? history.entries[history.at] : undefined
-  const matches = here?.surface === surface && here.session === session
+  const matches = here?.surface === surface && here.session === session && sameRoutine(here.routine, routine)
 
   useLayoutEffect(() => {
     if (matches) return
@@ -59,15 +71,15 @@ export function useDeskHistory(scope: ApiConfig | undefined, owner: string, surf
       if (!current) setHistory(base)
       return
     }
-    setHistory(append(base, { surface, session }))
-  }, [scope, owner, session, surface, current, matches, history])
+    setHistory(append(base, { surface, session, routine }))
+  }, [scope, owner, session, surface, current, matches, history, routine])
 
   const visit = (target: Destination, at?: number) => {
     if (!current) return
     setHistory(at === undefined ? append(history, target) : { ...history, at })
     if (target.session && target.session !== session) select(target.session)
     if (!target.session && session) newChat?.()
-    navigate(target.surface)
+    navigate(target.surface, target.routine)
   }
   const step = (index: number) => {
     const entry = history.entries[index]

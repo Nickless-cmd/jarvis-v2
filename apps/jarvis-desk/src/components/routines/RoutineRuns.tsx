@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { getSession, type ApiConfig } from '../../lib/api'
 import { MarkdownRenderer } from '../rich/MarkdownRenderer'
@@ -23,9 +23,11 @@ const visiblePayload = (payload: Record<string, unknown> | undefined): string[] 
   })
 }
 
-export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
+export function RoutineRuns({ config, routineId, instruction, onOpenSession, runId, onSelectRun }: {
   config: ApiConfig
   routineId: string
+  runId?: string
+  onSelectRun?: (id: string) => void
   /** Rutinens opgave. Bjørn 27/10-2026: en kørsel skal vise opgave + svar —
    *  opgaven er det mennesket bad om, svaret er det de fik. Alt andet er log. */
   instruction?: string
@@ -35,17 +37,18 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
 }) {
   const [runs, setRuns] = useState<RoutineRun[] | null>(null)
   const [originSessioner, setOriginSessioner] = useState<{ session_id: string; title: string; updated_at: string }[] | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [localRun, setLocalRun] = useState<string>()
+  const wanted = onSelectRun ? runId : localRun ?? runId
+  const selected = runs?.find(run => run.routine_id === routineId && run.run_id === wanted)?.run_id
+  const activeRow = useRef<HTMLButtonElement>(null)
   const [detail, setDetail] = useState<RoutineRun | null>(null)
   const [events, setEvents] = useState<RoutineEvent[] | null>(null)
   const [error, setError] = useState('')
-  const eventRequest = useRef(0)
 
   useEffect(() => {
     let alive = true
-    eventRequest.current += 1
-    setRuns(null); setSelected(null); setDetail(null); setEvents(null); setError('')
-    listRoutineRuns(config, routineId).then((items) => { if (alive) setRuns(items) })
+    setRuns(null); setLocalRun(undefined); setDetail(null); setEvents(null); setError('')
+    listRoutineRuns(config, routineId).then((items) => { if (alive) setRuns(items.filter(row => row.routine_id === routineId)) })
       .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : 'Kunne ikke hente kørsler') })
     // System-rutiner («System · heartbeat», «System · dream», «System · wakeup»)
     // har nul `routine_runs` — deres spor er autonome sessioner. Uden dette
@@ -68,33 +71,40 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
     }
   }
 
-  const open = (runId: string) => {
-    const request = ++eventRequest.current
-    setSelected(runId); setDetail(null); setEvents(null); setError('')
-    // Resultatet og hændelserne hentes parallelt: resultatet er det mennesket
-    // kan bruge, hændelserne er detaljen under det. Listen bærer ikke
-    // `result` — kun dette kald gør, fordi serveren dekrypterer her.
-    void getRoutineRun(config, runId)
-      .then((item) => { if (request === eventRequest.current) setDetail(item) })
-      .catch((reason) => {
-        if (request === eventRequest.current) {
-          setError(reason instanceof Error ? reason.message : 'Kunne ikke hente kørslen')
-        }
-      })
-    void listRoutineEvents(config, runId)
-      .then((items) => { if (request === eventRequest.current) setEvents(items) })
-      .catch((reason) => {
-        if (request === eventRequest.current) {
-          setError(reason instanceof Error ? reason.message : 'Kunne ikke hente hændelser')
-        }
-      })
-  }
+  // Only restore runs present in the current routine's authorised list.
+  useLayoutEffect(() => {
+    setDetail(null)
+    setEvents(null)
+    if (!selected) return
+    const button = activeRow.current
+    button?.focus({ preventScroll: true })
+    button?.scrollIntoView?.({ block: 'nearest' })
+    let alive = true
+    setError('')
+    void getRoutineRun(config, selected).then(item => {
+      if (!alive) return
+      if (item.run_id !== selected || item.routine_id !== routineId) {
+        setError('Kørslen er ikke længere tilgængelig.')
+        return
+      }
+      setDetail(item)
+    }).catch(reason => {
+      if (alive) setError(reason instanceof Error ? reason.message : 'Kunne ikke hente kørslen')
+    })
+    void listRoutineEvents(config, selected).then(items => {
+      if (alive) setEvents(items.filter(item => !item.run_id || item.run_id === selected))
+    }).catch(reason => {
+      if (alive) setError(reason instanceof Error ? reason.message : 'Kunne ikke hente hændelser')
+    })
+    return () => { alive = false }
+  }, [config, routineId, selected])
 
   if (!runs && !error) return <div className="routine-empty"><Loader2 size={14} className="spin" /> Henter kørsler…</div>
   return (
     <div className="routine-runs">
       {error && <p className="routine-error" role="alert">{error}</p>}
-      {runs?.length === 0 && (originSessioner?.length ?? 0) === 0 && (
+      {runs && wanted && !selected && <p className="routine-empty" role="status">Kørslen er ikke længere tilgængelig.</p>}
+      {!wanted && runs?.length === 0 && (originSessioner?.length ?? 0) === 0 && (
         <p className="routine-empty">Rutinen har ikke kørt endnu.</p>
       )}
       {(originSessioner?.length ?? 0) > 0 && (
@@ -120,13 +130,15 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession }: {
       )}
       {runs?.map((run) => (
         <div className="routine-run" key={run.run_id}>
-          <button type="button" className="routine-run-row" aria-expanded={selected === run.run_id} onClick={() => open(run.run_id)}>
+          <button type="button" className="routine-run-row" aria-expanded={selected === run.run_id}
+            ref={selected === run.run_id ? activeRow : undefined}
+            onClick={() => (onSelectRun ?? setLocalRun)(run.run_id)}>
             <ChevronRight size={14} /> <span className={`routine-status is-${run.status}`}>{run.status}</span>
             <time>{new Date(run.created_at).toLocaleString('da-DK')}</time>
           </button>
           {selected === run.run_id && (
             <div className="routine-run-detail">
-              {!detail && <p className="routine-empty"><Loader2 size={13} className="spin" /> Henter resultat…</p>}
+              {!detail && !error && <p className="routine-empty"><Loader2 size={13} className="spin" /> Henter resultat…</p>}
               {instruction && (
                 <section className="routine-task" aria-label="Rutinens opgave">
                   <h4>Opgave</h4>

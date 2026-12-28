@@ -182,3 +182,43 @@ describe('Tastatur i søgning', () => {
     expect(api.files).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Opgaver i den fælles søgning', () => {
+  const jump = vi.fn()
+  const showTasks = (sessions: string[]) => render(<SessionSearch config={cfg} open initial="tasks"
+    onSelect={vi.fn()} onClose={vi.fn()}
+    indexes={{ sessionIds: new Set(sessions), session: jump, artifact: vi.fn(), gallery: vi.fn() }} />)
+  const task = { side_task_id: 's-1', title: 'Havnen', prompt: 'Hent kort', tldr: 'Billeder',
+    session_id: 'chat', arbejds_session: 'code', status: 'running' }
+
+  it('kombinerer status og fritekst, bevarer valget og skelner de to samtaler', async () => {
+    api.tasks.mockResolvedValue([task, { ...task, side_task_id: 's-2', title: 'Broen', status: 'completed' },
+      { ...task, side_task_id: 's-3', title: 'Parken', prompt: 'Frø' }])
+    showTasks(['chat', 'code'])
+    const filter = await screen.findByRole('combobox', { name: 'Opgavestatus' })
+    fireEvent.change(filter, { target: { value: 'running' } })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kort' } })
+    expect(screen.getByRole('status')).toHaveTextContent('1 af 3')
+    expect(screen.queryByText('Broen')).toBeNull()
+    expect(screen.queryByText('Parken')).toBeNull()
+    const hit = screen.getByRole('button', { name: /Havnen/ })
+    fireEvent.click(hit)
+    fireEvent.click(screen.getByRole('button', { name: 'Åbn arbejdssamtalen' }))
+    expect(jump).toHaveBeenLastCalledWith('code')
+    fireEvent.click(screen.getByRole('button', { name: 'Åbn samtalen' }))
+    expect(jump).toHaveBeenLastCalledWith('chat')
+    fireEvent.click(screen.getByText('Tilbage til opgaver'))
+    expect(filter).toHaveValue('running')
+    expect(hit).toHaveFocus()
+    expect(screen.getByRole('textbox')).toHaveValue('kort')
+    expect(api.tasks).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['hidden'], ['chat']])('viser ikke ukendt eller gentaget arbejdssamtale %s', async id => {
+    api.tasks.mockResolvedValue([{ ...task, arbejds_session: id }])
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    expect(screen.getByRole('button', { name: 'Åbn samtalen' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Åbn arbejdssamtalen' })).toBeNull()
+  })
+})

@@ -2,11 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { SideTask } from '../../lib/sideTasksApi'
 import './environmentTasks.css'
 
-const labels: Record<SideTask['status'], string> = {
-  pending: 'Åben', queued: 'I kø', activated: 'Aktiveret', running: 'Kører',
-  paused: 'På pause', blocked: 'Blokeret', failed: 'Fejlet',
-  completed: 'Færdig', dismissed: 'Afvist',
-}
+import { taskStatusLabels as labels } from '../../lib/taskStatusLabels'
 
 type Props = {
   preferenceScope?: string

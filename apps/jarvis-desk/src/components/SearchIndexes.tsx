@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { taskStatusLabels as labels } from '../lib/taskStatusLabels'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
 import { LibrarySources } from './LibrarySources'
 import { ArrowLeft, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
@@ -28,6 +29,7 @@ export function SearchIndexes({ page, config, query, actions }: {
   const [selected, setSelected] = useState<string>()
   const [error, setError] = useState(false)
   const [folder] = useState(laesKodeMappe)
+  const [status, setStatus] = useState('')
   const [detail, setDetail] = useState(false)
   const [revision, refresh] = useState(0)
   const back = useRef<HTMLButtonElement>(null)
@@ -64,7 +66,9 @@ export function SearchIndexes({ page, config, query, actions }: {
   const q = query.trim().toLocaleLowerCase()
   const matches = (text: string) => text.toLocaleLowerCase().includes(q)
   const task = tasks?.find(t => t.side_task_id === selected)
-  const taskHits = tasks?.filter(t => matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' ')))
+  const workSession = task?.arbejds_session
+  const statuses = new Set(tasks?.map(t => t.status))
+  const taskHits = tasks?.filter(t => (!status || t.status === status) && matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' ')))
   const fileHits = files?.filter(f => matches([f.rel, f.session_title].join(' ')))
   const rows = page === 'tasks' ? taskHits : fileHits
   return <>
@@ -83,8 +87,20 @@ export function SearchIndexes({ page, config, query, actions }: {
         <button type="button" className="index-link" onClick={() => actions.session(task.session_id)}>
           Åbn samtalen <ChevronRight size={15} />
         </button>}
+      {workSession && workSession !== task.session_id && actions.sessionIds.has(workSession) &&
+        <button type="button" className="index-link" onClick={() => actions.session(workSession)}>
+          Åbn arbejdssamtalen <ChevronRight size={15} />
+        </button>}
     </div>}
     <div className="search-results" hidden={!!task}>
+      {tasks && taskHits && !error && <div className="search-task-filter">
+        <select value={status} aria-label="Opgavestatus" onChange={event => setStatus(event.target.value)}>
+          <option value="">Alle statusser</option>
+          {Object.entries(labels).filter(([id]) => id === status || statuses.has(id as SideTask['status']))
+            .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <span role="status">{taskHits.length} af {tasks.length} opgaver</span>
+      </div>}
       {page === 'library' && <>
         <button type="button" className="index-link" onClick={actions.gallery}><Images size={15}/> Billeder</button>
         {actions.close && <LibrarySources query={query} close={actions.close} />}
@@ -97,7 +113,11 @@ export function SearchIndexes({ page, config, query, actions }: {
         previous.current = e.currentTarget
         setSelected(t.side_task_id)
       }}>
-        <span className="search-hit-title"><ListChecks size={14} /> {t.title}</span>
+        <span className="search-task-heading">
+          <ListChecks size={14} />
+          <span className="search-hit-title">{t.title}</span>
+          <span className="search-task-status">{labels[t.status] ?? t.status}</span>
+        </span>
         <span className="search-hit-snippet">{t.tldr || t.side_task_id}</span>
       </button>)}
       {fileHits?.map(f => <button type="button" key={f.path} className="search-hit"

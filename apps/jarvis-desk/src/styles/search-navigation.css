@@ -54,3 +54,37 @@ dialog.search-overlay::backdrop { background: transparent; }
   outline: 1px solid var(--accent);
   outline-offset: -2px;
 }
+
+.search-task-filter, .search-task-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.search-task-filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-1, var(--bg));
+  padding: 8px 1.1rem;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--fg-2, var(--fg));
+  font-size: .85rem;
+}
+.search-task-filter select {
+  max-width: 100%;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.search-task-filter select:focus-visible { outline: 2px solid var(--accent); }
+.search-task-heading .search-hit-title, .search-task h3 { overflow-wrap: anywhere; }
+.search-task-heading svg, .search-task-status { flex: none; }
+.search-task-status { margin-left: auto; font-size: .8rem; color: var(--fg-2, var(--fg)); }
+.search-task-filter ~ .search-hit { scroll-margin-top: 4rem; }

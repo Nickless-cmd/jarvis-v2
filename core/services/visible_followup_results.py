@@ -16,6 +16,7 @@ gruppen som en succes.
 from __future__ import annotations
 
 from core.services import visible_followup_events as _vf
+from core.tools.tool_result_format import NO_OUTPUT
 
 # #2 Per-runde-nudge (ReAct «Observation → Thought»): en KORT statisk instruks
 # paa det SIDSTE tool-resultat, saa modellen moeder den lige foer den beslutter
@@ -104,7 +105,7 @@ def to_followup_results(
                 # her ville det blive gemt som en succes.
                 status = status or "error"
             else:
-                content = f"[{tc_name}]: Tool call completed with no output."
+                content = f"[{tc_name}]: {NO_OUTPUT}"
         source_ref = None
         if source_run_id and source_session_id and tc_name == 'list_my_routines':
             try:
@@ -152,6 +153,18 @@ def _model_projection(result: _vf.ToolResult) -> str:
     return 'Resultatet kan ikke bruges i et synligt svar.'
 
 
+def _empty_output(result: _vf.ToolResult) -> bool:
+    """Match the runtime marker, including cached and fenced web results."""
+    if result.image_data_url or result.status not in {"", "ok", "done", "completed", "success"}:
+        return False
+    text = result.content.strip()
+    if text.startswith("[UTROET kilde="):
+        text = text.partition("\n")[2].partition("[/UTROET]")[0].strip()
+    first = text.partition("\n")[0]
+    return (first in {NO_OUTPUT, f"[{result.tool_name}]: {NO_OUTPUT}"}
+            or result.tool_name == "get_news" and text == "[no articles found]")
+
+
 def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
     """PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen.
 
@@ -183,6 +196,12 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
             ud[index] = _vf.ToolResult(tool_call_id=result.tool_call_id,
                 tool_name=result.tool_name, content=content, status=result.status, source_ref=result.source_ref)
     last = ud[-1]
+    empty_hint = ""
+    if any(_empty_output(r) for r in ud):
+        empty_hint = (
+            "\nEt tomt resultat er ikke et svar. Gå videre med et andet relevant værktøj, "
+            "eller forklar, hvorfor der ikke kom noget. Gentag ikke udførte handlinger."
+        )
     batch_hint = ""
     # This list covers one round. Waiting for two bash calls in it misses
     # every turn that makes one call per round, however long the sequence.
@@ -202,6 +221,6 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
         image_data_url=last.image_data_url,
         status=last.status,
         source_ref=last.source_ref,
-        content=last.content.rstrip() + _nudge() + batch_hint,
+        content=last.content.rstrip() + _nudge() + batch_hint + empty_hint,
     )
     return ud

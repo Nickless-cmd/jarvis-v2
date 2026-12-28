@@ -2472,6 +2472,7 @@ async def _stream_visible_run(
                     run.run_id, run.provider, _provider_supports_followup, len(_followup_exchanges),
                 )
 
+                _empty_reply_retried = False
                 _consecutive_empty_text_rounds = 0
                 # Bumped from 4 → 8 → 12 (2026-04-28) because Jarvis routinely
                 # needs to read 8–12 files in a row when investigating his own
@@ -4209,6 +4210,23 @@ async def _stream_visible_run(
                             _consecutive_tool_only_rounds = 0
                             _consecutive_empty_text_rounds = 0
                             continue
+                        # Inspect THIS reply before settlement. An earlier progress
+                        # sentence is not an answer to a later tool result. Retain the
+                        # original exchanges, never insert an empty assistant message.
+                        _empty_note = _recovery.empty_reply_nudge(
+                            text="".join(_a_parts),
+                            after_tools=any(getattr(ex, "results", None) for ex in _followup_exchanges),
+                            already_tried=_empty_reply_retried,
+                            last_round=_is_last_round or _agentic_round + 1 >= _AGENTIC_MAX_ROUNDS,
+                            pending=_a_pending_tool_intent or _a_truncated,
+                            finish_reason=_a_finish_reason,
+                        )
+                        if _empty_note:
+                            _empty_reply_retried = True
+                            _tur_hale.tilfoej_naeste(_empty_note)
+                            logger.info("empty-reply-retry run_id=%s round=%d",
+                                        run.run_id, _agentic_round + 1)
+                            continue
                         # ── HOLLOW-PROMISE-VAGT (4. jul, flag-gated, fail-open) ──
                         # Modellen lovede imminent handling ("jeg kører nu") men kaldte
                         # INTET værktøj i DENNE runde → giv ÉN nudge-runde ("gør det nu
@@ -5521,12 +5539,22 @@ async def _stream_visible_run(
                 # persisted message is a clean summary, not all intermediate
                 # tool-call reasoning concatenated together.
                 # Interactive runs: stream everything (already yielded live).
-                if run.autonomous:
+                # After two blank replies the pre-tool announcement is stale.
+                # Let the existing tool-free synthesis see the results, not a
+                # recycled promise that would trigger pending-intent recovery.
+                _empty_after_retry = (
+                    _empty_reply_retried and _agentic_loop_exit_reason == "completed"
+                    and not _a_pending_tool_intent and not _a_truncated
+                    and not _a_tool_calls and not _recovery.real_answer("".join(_a_parts))
+                )
+                if _empty_after_retry:
+                    followup_text = ""
+                elif run.autonomous:
                     followup_text = "".join(_a_parts).strip()
                 else:
                     followup_text = "".join(_all_followup_parts).strip()
 
-                if not followup_text:
+                if not followup_text and not _empty_after_retry:
                     # No follow-up text from the provider-specific agentic loop.
                     # Fall back to the
                     # first-pass text — already streamed live to the user via
@@ -5619,7 +5647,7 @@ async def _stream_visible_run(
                             _observe_streamed_text_recovered(
                                 run, chars=len(_rescued), source="finalize_synthesis")
 
-                if not followup_text:
+                if not followup_text and not _empty_after_retry:
                     # DAG-ÉT DIVERGENS-FIX (sidste udvej, agentisk gren): hvis
                     # first-pass streamede ægte prosa (brugeren SÅ den) men den
                     # senere followup-runde endte tom OG result.text/reasoning også
@@ -5647,16 +5675,18 @@ async def _stream_visible_run(
                 # Transient (samme tur lykkes nogle gange). Nu: behandl placeholder
                 # SOM tom + fyr uanset tools → ALDRIG tavst; bruger får ÉT svar +
                 # Centralen ser klassen. (Den ægte kur = retry; foreslået separat.)
-                _real_answer = str(followup_text or "").strip()
-                if _real_answer in ("[tool calls only]", "[Completed]", "[tool calls only]."):
-                    _real_answer = ""
+                _real_answer = _recovery.real_answer(followup_text)
                 try:
                     from core.services.post_tool_answer_guard import (
                         is_hollow_post_tool_answer,
                         should_replace_with_synthesis,
                     )
                     _fu_ex_guard = locals().get("_followup_exchanges") or []
-                    if is_hollow_post_tool_answer(_real_answer, _fu_ex_guard):
+                    # A failed tool-free synthesis after our retry should
+                    # proceed to fallback, not request the same synthesis twice.
+                    if (_real_answer or not _empty_after_retry) and is_hollow_post_tool_answer(
+                        _real_answer, _fu_ex_guard
+                    ):
                         from core.services import visible_post_tool_synthesis as _vps
                         _synth_guard = ""
                         from core.services import visible_synthesis_stream as _vss
@@ -5682,38 +5712,10 @@ async def _stream_visible_run(
                 except Exception:
                     pass
                 if not _real_answer and _outcome_state.status == "completed":
-                    _fu_ex = locals().get("_followup_exchanges") or []
-                    _tools_ct = sum(len(getattr(_ex, "tool_calls", []) or [])
-                                    for _ex in _fu_ex)
-                    try:
-                        from core.services import followup_observer as _fu_obs
-                        _fu_obs.note_empty_completion(
-                            run.run_id, provider=run.provider, model=run.model,
-                            rounds=locals().get("_agentic_round", -1) + 1,
-                            tools_executed=_tools_ct,
-                            session_id=run.session_id or "", path="agentic_block")
-                    except Exception:
-                        pass
-                    # KORRELATION: loop-lag ved cutoff (samme spørgsmål — sultning?).
-                    try:
-                        from core.services.central_loop_lag import recent_peak_ms as _lag_ag
-                        from core.services.central_core import central as _c_ag
-                        _c_ag().observe({
-                            "cluster": "stream", "nerve": "cutoff_at_loop_lag",
-                            "run_id": str(run.run_id or ""), "provider": str(run.provider or ""),
-                            "model": str(run.model or ""), "path": "agentic_block",
-                            "loop_lag_peak_ms": round(_lag_ag(10.0), 1),
-                        })
-                    except Exception:
-                        pass
-                    if _tools_ct:
-                        _empty_cutoff_note = (
-                            "Jeg kørte værktøjerne, men nåede ikke at formulere et "
-                            "færdigt svar. Sig til, så fortsætter jeg derfra.")
-                    else:
-                        _empty_cutoff_note = (
-                            "Jeg fik ikke formuleret et svar den gang — spørg mig "
-                            "gerne igen.")
+                    _empty_cutoff_note = _recovery.record_empty_completion(
+                        run, locals().get("_followup_exchanges") or [],
+                        locals().get("_agentic_round", -1) + 1,
+                    )
                     # Kun interaktive runs får en synlig fallback (autonome må gerne
                     # ende tomt uden at persistere støj); nerven fyrer i begge.
                     if not run.autonomous:
@@ -7355,6 +7357,7 @@ from core.services.simple_tool_executor import _execute_simple_tool_calls  # noq
 from core.services.simple_tool_executor import _execute_local_tool_calls  # noqa: E402,F401
 # Shared announce→execute→heartbeat pump (Boy-Scout extraction 2026-07-19). Imported
 # at module level; visible_tool_exec imports THIS module lazily → no cycle.
+from core.services import visible_followup_recovery as _recovery  # noqa: E402
 from core.services.visible_tool_exec import run_tool_batch  # noqa: E402,F401
 from core.services.visible_first_pass_results import (  # noqa: E402,F401
     publish_first_pass_results,

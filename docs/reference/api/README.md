@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23668 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23673 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -72,10 +72,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23668 functions/
 - [`core.services.35`](core.services.35.md) — `silent_chain_break` … `task_continuation`
 - [`core.services.36`](core.services.36.md) — `task_continuation_inbox_adapter` … `tool_execution_trace`
 - [`core.services.37`](core.services.37.md) — `tool_failure_surface` … `user_model_daemon`
-- [`core.services.38`](core.services.38.md) — `user_reaction_feedback` … `visible_model`
-- [`core.services.39`](core.services.39.md) — `visible_model_adapters` … `visible_runs_learning_signals`
-- [`core.services.40`](core.services.40.md) — `visible_runs_memory` … `witness_signal_tracking`
-- [`core.services.41`](core.services.41.md) — `work_coordination` … `world_model_signal_tracking`
+- [`core.services.38`](core.services.38.md) — `user_reaction_feedback` … `visible_memory_grounding`
+- [`core.services.39`](core.services.39.md) — `visible_model` … `visible_runs_error_messaging`
+- [`core.services.40`](core.services.40.md) — `visible_runs_learning_signals` … `widget_live_authority`
+- [`core.services.41`](core.services.41.md) — `witness_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

@@ -31,9 +31,23 @@ export interface StreamRequest {
   genoptag?: { runId: string; fromIdx: number }
 }
 
+export interface DedupReceipt {
+  version: 1
+  sessionId: string
+  clientMessageId: string
+  messageId: string
+  runId: string
+  state: string
+  outcome: string
+}
+
 export interface StreamHandlers {
   onEvent: (event: StreamEvent) => void
   onRunId?: (runId: string) => void
+  /** Verificeret dedup-replay-kvittering. Fyrer KUN naar serverens
+   *  kvittering matcher denne foresporgsels session + client_message_id og
+   *  baerer det originale besked-id. Er aldrig et aktivt run. */
+  onDedupReceipt?: (receipt: DedupReceipt) => void
   onReconnecting?: (attempt: number) => void
   onInterrupted?: () => void
   onError?: (error: Error) => void
@@ -374,6 +388,29 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           ack?.bindRun(parsed.payload.run_id)
           handlers.onRunId?.(parsed.payload.run_id)
         }
+        // Dedup-replay-kvittering (PR #66): verificer bindingen mod DENNE
+        // foresporgsel (konto/generation er hegnet af source-fencen ovenfor
+        // og den fangede config), foer den maa kvittere koeeposten. Et
+        // mismatch er ikke en kvittering — det ignoreres som ukendt event.
+        if (
+          parsed.type === 'system_event' &&
+          parsed.kind === 'dedup_receipt' &&
+          request.clientMessageId &&
+          parsed.payload.version === 1 &&
+          parsed.payload.session_id === request.sessionId &&
+          parsed.payload.client_message_id === request.clientMessageId &&
+          typeof parsed.payload.message_id === 'string' && parsed.payload.message_id
+        ) {
+          handlers.onDedupReceipt?.({
+            version: 1,
+            sessionId: request.sessionId,
+            clientMessageId: request.clientMessageId,
+            messageId: String(parsed.payload.message_id),
+            runId: typeof parsed.payload.run_id === 'string' ? parsed.payload.run_id : '',
+            state: typeof parsed.payload.state === 'string' ? parsed.payload.state : '',
+            outcome: typeof parsed.payload.outcome === 'string' ? parsed.payload.outcome : '',
+          })
+        }
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.
         try { noterEvent(activeRunId || undefined) } catch { /* en maaling maa ikke vaelte en stream */ }
@@ -516,7 +553,8 @@ export function followSession(
       } catch {
         return // tolerér enkelt-frame-parsefejl i en passiv follow
       }
-      if (parsed.type === 'message_start' && parsed.message.id) {
+      // 'skipped' er et sentinel (skip/replay), aldrig et aktivt run.
+      if (parsed.type === 'message_start' && parsed.message.id && parsed.message.id !== 'skipped') {
         activeRunId = parsed.message.id
         ack?.bindRun(parsed.message.id)
         handlers.onRunId?.(parsed.message.id)

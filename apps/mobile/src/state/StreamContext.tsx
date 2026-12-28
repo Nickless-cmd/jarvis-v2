@@ -451,6 +451,16 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             onReconnecting: (n: number) => { handlers.onReconnecting?.(n); ack?.reconnect() },
             onComplete: () => { handlers.onComplete?.(); endRenderAckTurn(ack) },
             onRunId: (id) => { handlers.onRunId?.(id); if (id && !acknowledged) { acknowledged = true; opts?.onAccepted?.() } },
+            // Dedup-replay: serveren har allerede accepteret posten. Den
+            // verificerede kvittering (session + client_message_id +
+            // originalt besked-id) er leveringsbeviset — ikke et nyt run.
+            onDedupReceipt: (receipt) => {
+              if (!acknowledged && opts?.clientMessageId
+                && receipt.clientMessageId === opts.clientMessageId
+                && receipt.sessionId === sessionId && receipt.messageId) {
+                acknowledged = true; opts?.onAccepted?.()
+              }
+            },
             onError: (error) => { handlers.onError?.(error); endRenderAckTurn(ack); if (!acknowledged) opts?.onRejected?.(error) },
           }
         )

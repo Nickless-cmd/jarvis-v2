@@ -136,14 +136,48 @@ describe('flushOutbox', () => {
     expect(items.map((i) => (i.kind === 'chat_message' ? i.text : ''))).toEqual(['a', 'b', 'c'])
   })
 
-  it('korrupte poster droppes i stedet for at blokere koeen', async () => {
-    kort.set([...kort.keys()][0] ?? 'x', ''); kort.clear(); await enqueueOutboxItem(SCOPE, besked('seed')); const noegle = [...kort.keys()][0] as string; kort.set(noegle, JSON.stringify([
-      { id: 'x1', kind: 'ukendt', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0 },
-      { id: 'x2', kind: 'chat_message', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0 },
+  it('blandet array er fail-closed: raat indhold bevares, intet tabes ved enqueue', async () => {
+    await enqueueOutboxItem(SCOPE, besked('seed')); const noegle = [...kort.keys()][0] as string
+    const raat = JSON.stringify([
       { id: 'x3', kind: 'chat_message', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0, sessionId: 's1', text: 'ok' },
-    ]))
+      { id: 'x2', kind: 'chat_message', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0 },
+    ])
+    kort.set(noegle, raat)
+    // Visning er tom, men det raa indhold staar urort + i karantaene.
+    await expect(loadOutbox(SCOPE)).resolves.toEqual([])
+    expect(kort.get(noegle)).toBe(raat)
+    expect(kort.get(`${noegle}.karantaene`)).toBe(raat)
+    // Enqueue maa ikke overskrive og tabe den ufuldstaendige post.
+    await expect(enqueueOutboxItem(SCOPE, besked('ny'))).rejects.toThrow('karantaene')
+    expect(kort.get(noegle)).toBe(raat)
+    // Flush leverer intet fra en blandet koe.
+    const leveret: string[] = []
+    await expect(flushOutbox(SCOPE, async (item) => { leveret.push(item.id) })).rejects.toThrow('karantaene')
+    expect(leveret).toEqual([])
+    expect(kort.get(noegle)).toBe(raat)
+  })
+
+  it('sen kvittering efter kontoskift sletter ikke den gamle koes post', async () => {
+    await enqueueOutboxItem(SCOPE, besked('en'))
+    let afbrydt = false
+    const resultat = await flushOutbox(SCOPE, async () => { afbrydt = true }, () => afbrydt)
+    expect(resultat.tilbage).toBe(1)
+    expect(resultat.leveret).toBe(0)
+    expect(await loadOutbox(SCOPE)).toHaveLength(1)
+    // Positiv kontrol: uden afbrydelse leveres og fjernes den (dedup-replay
+    // paa serveren goer genleveringen sikker).
+    const r2 = await flushOutbox(SCOPE, async () => undefined)
+    expect(r2).toMatchObject({ leveret: 1, tilbage: 0 })
+  })
+
+  it('sen fejl efter kontoskift muterer ikke den gamle koe', async () => {
+    await enqueueOutboxItem(SCOPE, besked('en'))
+    let afbrydt = false
+    const resultat = await flushOutbox(SCOPE, async () => { afbrydt = true; throw new Error('sen fejl') }, () => afbrydt)
+    expect(resultat.tilbage).toBe(1)
     const items = await loadOutbox(SCOPE)
-    expect(items.map((i) => i.id)).toEqual(['x3'])
+    expect(items[0]?.attempts).toBe(0)
+    expect(items[0]?.lastError).toBeUndefined()
   })
 
   it('to samtidige flush leverer samme post kun een gang', async () => {

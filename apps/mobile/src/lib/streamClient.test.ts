@@ -580,3 +580,48 @@ describe('render-ack', () => {
     expect(control.getOffset()).toBe(0)
   })
 })
+
+it('dedup-replay-kvittering verificeres mod session og client_message_id', () => {
+  const onDedupReceipt = jest.fn()
+  const onRunId = jest.fn()
+  const control = startStream(
+    { config, sessionId: 's1', message: 'Hej', clientMessageId: 'outbox-1' },
+    { onEvent: jest.fn(), onDedupReceipt, onRunId }
+  )
+  // Serverens replay-sekvens: skipped-sentinel, kvittering, stop.
+  getListener('message_start')({ data: JSON.stringify({
+    type: 'message_start',
+    message: { id: 'skipped', model: 'm', provider: 'p', lane: 'l', session_id: 's1',
+      usage: { input_tokens: 0, output_tokens: 0 } }
+  }) })
+  getListener('system_event')({ data: JSON.stringify({
+    type: 'system_event', kind: 'dedup_receipt',
+    payload: { version: 1, session_id: 's1', client_message_id: 'outbox-1',
+      message_id: 'original-id', run_id: 'run-1', state: 'accepted', outcome: 'started' }
+  }) })
+  expect(onDedupReceipt).toHaveBeenCalledWith(expect.objectContaining({
+    sessionId: 's1', clientMessageId: 'outbox-1', messageId: 'original-id', runId: 'run-1'
+  }))
+  // Skipped er aldrig et aktivt run.
+  expect(onRunId).not.toHaveBeenCalled()
+  expect(control.getRunId()).toBeNull()
+})
+
+it('dedup-kvittering med forkert binding kvitterer ikke', () => {
+  const onDedupReceipt = jest.fn()
+  startStream(
+    { config, sessionId: 's1', message: 'Hej', clientMessageId: 'outbox-1' },
+    { onEvent: jest.fn(), onDedupReceipt }
+  )
+  for (const payload of [
+    { version: 1, session_id: 'anden', client_message_id: 'outbox-1', message_id: 'm1' },
+    { version: 1, session_id: 's1', client_message_id: 'outbox-2', message_id: 'm1' },
+    { version: 1, session_id: 's1', client_message_id: 'outbox-1', message_id: '' },
+    { version: 2, session_id: 's1', client_message_id: 'outbox-1', message_id: 'm1' },
+  ]) {
+    getListener('system_event')({ data: JSON.stringify({
+      type: 'system_event', kind: 'dedup_receipt', payload
+    }) })
+  }
+  expect(onDedupReceipt).not.toHaveBeenCalled()
+})

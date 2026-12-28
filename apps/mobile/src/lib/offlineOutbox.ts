@@ -159,7 +159,14 @@ async function laesOutbox(scope: string): Promise<OutboxItem[]> {
     await karantaene(key, raw)
     throw new Error('Offline-koeen er korrupt og sat i karantaene. Intet er sendt.')
   }
-  return parsed.filter(validItem)
+  // Blandet array (gyldig + ufuldstaendig post): bevar raat indhold og stop.
+  // Foer filtrerede vi de ugyldige vaek, og naeste enqueue overskrev koeen
+  // uden dem — en post forsvandt tavst (Codex PR #66).
+  if (!parsed.every(validItem)) {
+    await karantaene(key, raw)
+    throw new Error('Offline-koeen indeholder en ugyldig post og er sat i karantaene. Intet er sendt.')
+  }
+  return parsed
 }
 
 export async function loadOutbox(scope: string): Promise<OutboxItem[]> {
@@ -185,17 +192,29 @@ export function enqueueOutboxItem(scope: string, input: NewOutboxItem): Promise<
   })
 }
 
-export function removeOutboxItem(scope: string, id: string): Promise<void> {
+export function removeOutboxItem(
+  scope: string, id: string, erAfbrydt: () => boolean = () => false,
+): Promise<boolean> {
   return serialiser(async () => {
-    await saveOutbox(scope, (await laesOutbox(scope)).filter((item) => item.id !== id))
+    const items = (await laesOutbox(scope)).filter((item) => item.id !== id)
+    // Generations-hegn ved selve lagermutationen: skiftede konto/backend
+    // mens vi ventede, roerer vi ikke den gamle koes lager.
+    if (erAfbrydt()) return false
+    await saveOutbox(scope, items)
+    return true
   })
 }
 
-export function markOutboxFailed(scope: string, id: string, error: string): Promise<void> {
+export function markOutboxFailed(
+  scope: string, id: string, error: string, erAfbrydt: () => boolean = () => false,
+): Promise<boolean> {
   return serialiser(async () => {
-    await saveOutbox(scope, (await laesOutbox(scope)).map((item) => (
+    const items = (await laesOutbox(scope)).map((item) => (
       item.id === id ? { ...item, attempts: item.attempts + 1, lastError: error } : item
-    )))
+    ))
+    if (erAfbrydt()) return false
+    await saveOutbox(scope, items)
+    return true
   })
 }
 
@@ -244,12 +263,24 @@ export function flushOutbox(
         // Ingen kvittering: posten bliver staaende og flush stopper, saa
         // den ikke gentages i samme forloeb. Om serveren naaede at tage
         // imod den foer kvitteringen forsvandt, kan klienten ikke vide —
-        // ende-til-ende idempotens kraever server-dedup paa postens id.
-        await markOutboxFailed(scope, item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
+        // server-dedup paa postens id afgoer det ved naeste forsoeg.
+        // Generations-hegn ogsaa i fejlvejen: en sen fejl fra den gamle
+        // konto maa ikke mutere den gamle koes lager.
+        if (erAfbrydt()) {
+          return { leveret, fejletId: null, tilbage: (await laesOutbox(scope)).length }
+        }
+        await markOutboxFailed(scope, item.id, e instanceof Error ? e.message : 'Kunne ikke sende', erAfbrydt)
         return { leveret, fejletId: item.id, tilbage: (await laesOutbox(scope)).length }
       }
-      await removeOutboxItem(scope, item.id)
-      leveret += 1
+      // Sen kvittering efter kontoskift: posten bliver i den GAMLE koe.
+      // Den er maaske leveret server-side, men den nye generation maa ikke
+      // slette den gamle kontos post; naeste flush paa den gamle konto faar
+      // dedup-replay-kvitteringen og fjerner den da (Codex PR #66).
+      if (erAfbrydt()) {
+        return { leveret, fejletId: null, tilbage: (await laesOutbox(scope)).length }
+      }
+      if (await removeOutboxItem(scope, item.id, erAfbrydt)) leveret += 1
+      else return { leveret, fejletId: null, tilbage: (await laesOutbox(scope)).length }
     }
     return { leveret, fejletId: null, tilbage: (await laesOutbox(scope)).length }
   }

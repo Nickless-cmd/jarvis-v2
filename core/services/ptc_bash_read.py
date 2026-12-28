@@ -35,13 +35,18 @@ def project(role: str, scope: str, session_id: str) -> Path | None:
                 or workspace_context.current_role() != "owner"
                 or workspace_context.current_session_id() != session_id
                 or tool_scoping.current_tool_scope() != "code" or tool_scoping.current_local_exec()
-                or run_autonomy_context.is_autonomous() or not run_autonomy_context.user_present()):
+                or run_autonomy_context.is_autonomous()):
             return None
         trust = workspace_trust.current_trust_context()
         # CodeView sends logical container roots. Only the API's "repo"
         # maps to this checkout. Never interpret a workstation path locally.
         if (trust.get("kind"), trust.get("root")) != ("container", "repo") or not trust.get("trusted"):
             return None
+        if not run_autonomy_context.user_present():
+            from core.services.ptc_owner_presence import verified_code_owner
+
+            if not verified_code_owner(session_id):
+                return None
         root = PROJECT_ROOT
         if (root.is_absolute() and root != Path("/") and root.resolve(strict=True) == root
                 and operator_channel.server_read_allowed(session_id)):

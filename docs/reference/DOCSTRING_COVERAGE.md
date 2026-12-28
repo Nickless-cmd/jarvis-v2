@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13158/23673 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13161/23676 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13158/23673 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 8988 | 16220 | 55% |
+| `core.services` | 8991 | 16223 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2084,7 +2084,7 @@ Generated from source. 13158/23673 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
 - `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
-- `core/services/ptc_bash_read.py` :: `command` (L56)
+- `core/services/ptc_bash_read.py` :: `command` (L61)
 - `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L149)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
@@ -2967,11 +2967,11 @@ Generated from source. 13158/23673 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L180)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L766)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L744)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L762)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L740)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L771)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L763)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L741)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L759)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L737)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L768)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1877)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L562)

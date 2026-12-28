@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/research_contract.py`
+_Typed contracts and source normalization for explicit research runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ResearchPolicy` | `` | — | [src](../../../core/services/research_contract.py#L30) |
+| class | `ResearchDecision` | `` | — | [src](../../../core/services/research_contract.py#L44) |
+| class | `ResearchTask` | `` | — | [src](../../../core/services/research_contract.py#L57) |
+| class | `ResearchPlan` | `` | — | [src](../../../core/services/research_contract.py#L64) |
+| class | `ResearchSource` | `` | — | [src](../../../core/services/research_contract.py#L70) |
+| class | `ResearchFinding` | `` | — | [src](../../../core/services/research_contract.py#L83) |
+| class | `ResearchContract` | `` | — | [src](../../../core/services/research_contract.py#L92) |
+| function | `_clean` | `(value)` | — | [src](../../../core/services/research_contract.py#L99) |
+| function | `canonicalize_url` | `(raw)` | — | [src](../../../core/services/research_contract.py#L103) |
+| function | `normalize_source` | `(value)` | — | [src](../../../core/services/research_contract.py#L120) |
+| function | `load_research_contract` | `(query=…)` | Load the canonical skill deterministically; fall back without hiding it. | [src](../../../core/services/research_contract.py#L137) |
+
 ## `core/services/research_evidence_collector.py`
 _Capture structured web-tool evidence for the active research run._
 
@@ -472,16 +489,4 @@ _Read an already canonical routine owner without external-ID lookup or key creat
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `resolve_canonical_principal_readonly` | `(owner_user_id)` | — | [src](../../../core/services/routine_identity_readonly.py#L7) |
-
-## `core/services/routine_inbox.py`
-_User-controlled projections of Routine lifecycle events into durable inbox._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RoutineInboxService` | `` | — | [src](../../../core/services/routine_inbox.py#L19) |
-| method | `RoutineInboxService.set_user_defaults` | `(self, principal, policy)` | — | [src](../../../core/services/routine_inbox.py#L20) |
-| method | `RoutineInboxService.set_override` | `(self, principal, routine_id, override)` | — | [src](../../../core/services/routine_inbox.py#L27) |
-| method | `RoutineInboxService.effective_policy` | `(self, principal, routine_id)` | — | [src](../../../core/services/routine_inbox.py#L41) |
-| method | `RoutineInboxService.project_event_to_inbox` | `(self, event)` | — | [src](../../../core/services/routine_inbox.py#L55) |
-| function | `project_event_to_inbox` | `(event)` | — | [src](../../../core/services/routine_inbox.py#L124) |
 

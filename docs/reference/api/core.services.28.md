@@ -303,7 +303,7 @@ _PTC-only adapter. No shell text, session flags or working directory from JS._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `project` | `(role, scope, session_id)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
-| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L56) |
+| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L61) |
 
 ## `core/services/ptc_bridge.py`
 _PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
@@ -361,6 +361,15 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L621) |
 | function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L638) |
 | function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L651) |
+
+## `core/services/ptc_owner_presence.py`
+_Narrow proof of an interactive owner's presence solely for PTC project reads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L7) |
+| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L35) |
+| function | `verified_code_owner` | `(session_id)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L66) |
 
 ## `core/services/ptc_run_code.py`
 _PT-001/PT-003: ``run_code({code, description})``-overfladen._
@@ -631,22 +640,4 @@ _Reasoning classifier — router that picks fast / reasoning / deep tier._
 | function | `_exec_reasoning_classify` | `(args)` | — | [src](../../../core/services/reasoning_classifier.py#L227) |
 | function | `build_reasoning_classifier_surface` | `()` | — | [src](../../../core/services/reasoning_classifier.py#L275) |
 | function | `_emit_tier_event` | `(tier, score)` | — | [src](../../../core/services/reasoning_classifier.py#L284) |
-
-## `core/services/reasoning_continuity.py`
-_Reasoning-kontinuitet gennem et forloeb — ét sted, ikke tre kopier._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ContinuityReport` | `` | Hvad der faktisk skete med reasoning-feltet i denne beskedliste. | [src](../../../core/services/reasoning_continuity.py#L115) |
-| method | `ContinuityReport.state` | `(self)` | Den samlede tilstand: det vaerste der skete vinder. | [src](../../../core/services/reasoning_continuity.py#L131) |
-| method | `ContinuityReport.complete` | `(self)` | Er hver eneste assistant-tur baaret af sin egen taenkning? | [src](../../../core/services/reasoning_continuity.py#L145) |
-| method | `ContinuityReport.as_dict` | `(self)` | — | [src](../../../core/services/reasoning_continuity.py#L149) |
-| function | `_thinking_block_info` | `(message)` | Læs native Messages ``thinking``-blokke i ``message["content"]``. | [src](../../../core/services/reasoning_continuity.py#L163) |
-| function | `_reasoning_of` | `(message, *, extra_field=…)` | Turens eget reasoning — alle kendte feltnavne (og profilens eget felt). | [src](../../../core/services/reasoning_continuity.py#L187) |
-| function | `is_placeholder` | `(text)` | Er teksten en kompatibilitets-placeholder frem for reasoning? | [src](../../../core/services/reasoning_continuity.py#L213) |
-| function | `provenance_of` | `(message)` | Den vedvarende markering, hvis den findes og er gyldig. | [src](../../../core/services/reasoning_continuity.py#L218) |
-| function | `classify` | `(message)` | Tilstanden for én assistant-tur — markeringen foerst, indholdet bagefter. | [src](../../../core/services/reasoning_continuity.py#L224) |
-| function | `ensure_continuity` | `(messages, *, model=…, provider=…, translated=…, profile=…, strict_unknown=…)` | Udfyld manglende reasoning-felt ud fra :class:`HarnessProfile`, saet provenance og rapportér. | [src](../../../core/services/reasoning_continuity.py#L248) |
-| function | `mark_translated` | `(messages)` | Markér en genbrugt beskedliste som oversat fra en anden provider. | [src](../../../core/services/reasoning_continuity.py#L361) |
-| function | `carry_provenance` | `(source, rebuilt, *, key=…)` | Baer provenance fra en kilde-liste over i en genopbygget liste. | [src](../../../core/services/reasoning_continuity.py#L387) |
 

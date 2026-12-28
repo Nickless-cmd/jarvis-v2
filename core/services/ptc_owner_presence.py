@@ -1,0 +1,91 @@
+"""Narrow proof of an interactive owner's presence solely for PTC project reads."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+
+def _unique_link(conn, canonical: str, actor: str) -> bool:
+    """Require one direct account link. Neither workspace nor a cached identity is proof."""
+    from core.runtime import config
+    from core.services.encryption import decrypt
+    from core.services.keyring_store import read_existing_headless_user_key
+
+    rows = conn.execute(
+        "SELECT user_id, muted, deleted_at, discord_id_enc FROM users "
+        "WHERE coalesce(deleted_at,'')='' OR user_id IN (?,?) LIMIT 129",
+        (actor, canonical),
+    ).fetchall()
+    if not rows or len(rows) > 128:
+        return False
+    matches = []
+    for uid, muted, deleted, encrypted in rows:
+        if uid == actor or (uid == canonical and (muted or deleted)):
+            return False
+        if not encrypted:
+            continue
+        key = read_existing_headless_user_key(uid, conn=conn, settings_file=config.SETTINGS_FILE)
+        if not key:
+            return False
+        external = decrypt(bytes(encrypted), key).decode("utf-8")
+        if external in (canonical, actor):
+            matches.append((uid, external))
+    return matches == [(canonical, actor)]
+
+
+def _current_session(conn, run_id: str, session_id: str, actor: str) -> str:
+    """Use only the current run, explicit owner stamp and newest user metadata."""
+    from core.services.chat_crypto import er_krypteret
+    from core.services.chat_sessions import parse_channel_from_session_title
+    from core.services.wakeup_dispatcher import _BRUGER_KARANTAENE_S
+
+    row = conn.execute(
+        """SELECT s.owner_user_id, s.title FROM visible_runs r
+           JOIN chat_sessions s ON r.session_id=s.session_id
+           JOIN workspace_trust w ON w.user_id=r.user_id AND w.kind=s.workspace_kind
+                                 AND w.root=s.workspace_root
+           WHERE r.run_id=? AND r.session_id=? AND r.user_id=? AND r.status='running'
+             AND r.finished_at='' AND r.tool_scope='code' AND s.kind='code' AND s.locked=0
+             AND s.workspace_kind='container' AND s.workspace_root='repo'""",
+        (run_id, session_id, actor),
+    ).fetchone()
+    if not row or not row[0] or row[0] == actor:
+        return ""
+    title = str(row[1] or "").strip()
+    if not title or er_krypteret(title) or parse_channel_from_session_title(title)[0] in ("discord", "telegram"):
+        return ""
+    msg = conn.execute(
+        "SELECT user_id, created_at, encrypted FROM chat_messages "
+        "WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 1", (session_id,),
+    ).fetchone()
+    if not msg or msg[0] != actor or msg[2]:
+        return ""
+    age = (datetime.now(UTC) - datetime.fromisoformat(msg[1])).total_seconds()
+    return row[0] if 0 <= age < _BRUGER_KARANTAENE_S else ""
+
+
+def verified_code_owner(session_id: str) -> bool:
+    """Recheck at discovery and dispatch without setting general user presence."""
+    from core.identity import users, workspace_context
+    from core.runtime import db, db_agent_lease
+    from core.services import autonomous_sessions, run_autonomy_context as run
+
+    actor = workspace_context.current_user_id()
+    rid = run.current_run_id()
+    if (not actor or not rid or not session_id or run.is_autonomous()
+            or run.current_origin() not in ("", "interactive")
+            or autonomous_sessions.is_system_session(session_id)
+            or db_agent_lease.er_i_agent_koersel() or db_agent_lease.current_lease()):
+        return False
+    principals = users.load_users()
+    if ([u.discord_id for u in principals if u.role == "owner"] != [actor]
+            or sum(u.discord_id == actor for u in principals) != 1):
+        return False
+    with db.connect() as conn:
+        if conn.in_transaction:
+            return False
+        conn.execute("BEGIN")
+        try:
+            canonical = _current_session(conn, rid, session_id, actor)
+            return bool(canonical and _unique_link(conn, canonical, actor))
+        finally:
+            conn.rollback()

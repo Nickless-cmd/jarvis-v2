@@ -290,7 +290,7 @@ export function Access({
     <Sheet
       title={title}
       close={close}
-      eyebrow={first ? 'Første opstart' : 'Jarvis'}
+      eyebrow={first && !selected ? 'Første opstart' : 'Jarvis'}
       back={guide ? () => change('detail') : selected ? reset : close}
     >
       {!selected ? (
@@ -347,12 +347,15 @@ export function Access({
                 </Text>
               ))}
               <Choice title="Åbn Android-indstillinger" action={settings} />
-              <Choice secondary title="Tilbage" action={() => change('detail')} />
+              <Pressable accessibilityRole="button" onPress={close}>
+                <Text style={ui.link}>Lad det være som nu</Text>
+              </Pressable>
             </>
           ) : refusedNow ? (
             <>
               <Text style={ui.body}>
-                Du kan altid få hjælp senere ved at trykke på Adgange under skrivefeltet.
+                Du kan altid skrive “hjælp med {kinds[selected][1].toLowerCase()}” i chatten eller trykke på
+                Adgange.
               </Text>
               {selected === 'lokation' && manualWeather ? (
                 <Choice
@@ -383,7 +386,9 @@ export function Access({
                 <>
                   {denied && (
                     <>
-                      <Text style={ui.note}>Du sagde nej tidligere. Det er helt i orden.</Text>
+                      <Text style={ui.note}>
+                        Du sagde nej tidligere. Det er helt i orden. Jeg kan vise dig, hvordan du ændrer det.
+                      </Text>
                       <Choice title="Vis mig hvordan" action={() => change('guide')} />
                     </>
                   )}
@@ -393,10 +398,24 @@ export function Access({
                     title={denied ? 'Prøv at spørge igen' : 'Anmod om adgang'}
                     action={() => void ask()}
                   />
-                  {!denied && <Choice secondary title="Fortsæt uden" action={close} />}
                 </>
               )}
             </>
+          )}
+          {!refusedNow && !guide && (
+            <Pressable
+              disabled={busy}
+              accessibilityRole="button"
+              onPress={selected === 'lokation' && manualWeather ? manualWeather : close}
+            >
+              <Text style={ui.link}>
+                {selected === 'lokation' && manualWeather
+                  ? city
+                    ? 'Brug ' + city + ' uden placering'
+                    : 'Skriv byen uden placering'
+                  : 'Fortsæt uden'}
+              </Text>
+            </Pressable>
           )}
           <Pressable disabled={busy} accessibilityRole="button" onPress={reset}>
             <Text style={ui.link}>Alle adgange</Text>

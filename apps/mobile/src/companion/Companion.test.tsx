@@ -3,7 +3,7 @@ import { Text } from 'react-native'
 import { CompanionReply, ConversationContext } from './Conversation'
 import { Composer } from '../components/Composer'
 import { CompanionFrame, useCompanion } from './Companion'
-import { latestWeather } from './weather'
+import { latestWeather, weatherIntro } from './weather'
 import type { ChatMessage } from '../lib/types'
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -63,10 +63,12 @@ const send = jest.fn(),
   action = jest.fn(),
   mode = jest.fn()
 function Host({
+  posts,
   messages = [],
   busy = false,
   code = false,
 }: {
+  posts?: import('../lib/apiClient').Notifikation[]
   messages?: ChatMessage[]
   busy?: boolean
   code?: boolean
@@ -82,16 +84,19 @@ function Host({
         busy={busy}
         bottom={100}
         messages={messages}
-        posts={Array.from({ length: 329 }, (_, i) => ({
-          id: String(i),
-          slags: 'update',
-          titel: 'Udgivelse',
-          tekst: '',
-          session_id: null,
-          oprettet: '2026-12-27T18:00:00Z',
-          foraeldet: i === 327,
-          kan_afgoere: i === 328,
-        }))}
+        posts={
+          posts ??
+          Array.from({ length: 329 }, (_, i) => ({
+            id: String(i),
+            slags: 'update',
+            titel: 'Udgivelse',
+            tekst: '',
+            session_id: null,
+            oprettet: '2026-12-27T18:00:00Z',
+            foraeldet: i === 327,
+            kan_afgoere: i === 328,
+          }))
+        }
         error={false}
         action={action}
         mode={mode}
@@ -213,4 +218,78 @@ it('keeps forecast, answer and shortcuts in one ordered cell and scopes them to 
   expect(v.queryByTestId('answer-weather')).toBeNull()
   await fireEvent.press(v.getByText('Til Chat'))
   expect(chat).toHaveBeenCalledTimes(1)
+})
+
+it('viser nyeste almindelige post, men åbner og kvitterer aldrig en post automatisk', async () => {
+  const post = {
+    id: 'one',
+    titel: 'Nyt fra Rejseplanen',
+    tekst: 'Svar om adgang til deres API',
+    slags: 'mail',
+    session_id: null,
+    oprettet: '2026-12-27T18:00:00Z',
+    foraeldet: false,
+    kan_afgoere: false,
+  }
+  action.mockClear()
+  const v = await render(
+    <Host
+      posts={[
+        { ...post, id: 'old', titel: 'Gammel', oprettet: '2026-12-25T18:00:00Z' },
+        { ...post, id: 'approval', titel: 'Venter', kan_afgoere: true },
+        post,
+        { ...post, id: 'stale', titel: 'Udløbet', foraeldet: true },
+      ]}
+    />,
+  )
+  await fireEvent.press(v.getByText('Nyt fra Rejseplanen'))
+  expect(v.getAllByText('Svar om adgang til deres API')).toHaveLength(2)
+  expect(action).not.toHaveBeenCalled()
+  await fireEvent.press(v.getByText('Se al aktivitet'))
+  expect(action).toHaveBeenCalledWith('activity')
+})
+
+it('tilbyder by uden GPS både før og efter et afslag, uden en ny forespørgsel', async () => {
+  const request = jest.requireMock('../lib/permissionRequests').bedOmTilladelse
+  request.mockClear().mockResolvedValueOnce(false)
+  const v = await render(<Host messages={[event()]} />)
+  const location = async () => {
+    await fireEvent.press(v.getByTestId('home-setup'))
+    await fireEvent.press(v.getByText('Placering'))
+  }
+  await location()
+  await fireEvent.press(v.getByText('Brug Svendborg uden placering'))
+  expect(v.getByLabelText('By').props.value).toBe('Svendborg')
+  expect(request).not.toHaveBeenCalled()
+  await fireEvent.press(v.getByLabelText('Luk'))
+  await location()
+  await fireEvent.press(v.getByText('Anmod om adgang'))
+  await fireEvent.press(v.getByLabelText('Luk'))
+  await location()
+  expect(v.getByText('Vis mig hvordan')).toBeTruthy()
+  expect(v.getByText('Brug Svendborg uden placering')).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('erstatter kun ét afsluttet rent vejrkald med kortet, aldrig arbejde eller fejl', () => {
+  const turn = event()
+  const blocks = JSON.parse(turn.content_json as string)
+  const answer = { type: 'text', text: 'Det bliver tørt.' }
+  const simple = (rows: unknown[]) =>
+    latestWeather([{ ...turn, content_json: JSON.stringify(rows) }], now)?.simple
+  expect(simple([...blocks, answer])).toBe(true)
+  expect(simple([...blocks])).toBe(false)
+  expect(simple([answer, ...blocks])).toBe(false)
+  expect(simple([{ type: 'thinking', text: 'tanke' }, ...blocks, answer])).toBe(false)
+  expect(simple([{ type: 'tool_use', name: 'bash', id: '2' }, ...blocks, answer])).toBe(false)
+  expect(simple([{ ...blocks[0], status: 'running' }, blocks[1], answer])).not.toBe(true)
+  expect(simple([blocks[0], { ...blocks[1], status: 'error' }, answer])).not.toBe(true)
+})
+
+it('viser kun et vejrråd med en frisk måling fra den valgte by', () => {
+  const reading = latestWeather([event()], now)
+  expect(weatherIntro(reading, now, 'Svendborg')).toContain('0,4° i Svendborg')
+  expect(weatherIntro(reading, now, 'Odense')).toBeNull()
+  expect(weatherIntro(reading, now + 900000, '')).toBeNull()
+  expect(weatherIntro(null, now, '')).toBeNull()
 })

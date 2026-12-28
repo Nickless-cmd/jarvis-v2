@@ -19,6 +19,7 @@ type Controls = {
   weather?: Forecast | null
   answerId?: string
   weatherId?: string
+  weatherCardOnly?: string
   actions?: FollowUp[]
   draft?: (text: string) => void
   code: boolean

@@ -3,6 +3,7 @@ import type { ChatMessage } from '../lib/types'
 
 export type Forecast = {
   messageId?: string
+  simple?: boolean
   city: string
   at: number
   now: number
@@ -47,7 +48,21 @@ export function latestWeather(messages: ChatMessage[], now: number): Forecast | 
             return [{ time: hour[1]!, value: point.temp_c, description: String(point.description ?? '') }]
           })
           .slice(0, 4)
+        // The card can stand in for the work row only when it represents
+        // all the work, with a final answer to attach it to.
+        const content = rows.filter((b) => b.type !== 'progress')
+        const end = content.at(-1)
+        const simple =
+          content[0] === use &&
+          end?.type === 'text' &&
+          !!end.text?.trim() &&
+          (!use.status || ['done', 'ok', 'success', 'completed'].includes(use.status)) &&
+          (content.length === 2 ||
+            (content.length === 3 &&
+              content[1] === result &&
+              (!content[1]?.status || ['done', 'ok', 'success', 'completed'].includes(content[1].status))))
         return {
+          simple,
           at,
           messageId: String(m.id),
           city: d.city.split(',')[0].trim(),
@@ -60,6 +75,24 @@ export function latestWeather(messages: ChatMessage[], now: number): Forecast | 
         /* malformed or clipped result */
       }
     }
+  }
+  return null
+}
+
+// Keep the normal daypart greeting when the reading is old or from a different city.
+export function weatherIntro(weather: Forecast | null, now: number, city: string): string | null {
+  if (!weather || now - weather.at >= 15 * 60_000 || weather.city.length > 35) return null
+  if (city && city.trim().toLowerCase() !== weather.city.toLowerCase()) return null
+  const temp = weather.feels ?? weather.now
+  if (temp <= 5) {
+    const reading = weather.feels != null ? 'Det føles som ' + degrees(temp) : 'Der er ' + degrees(temp)
+    return reading + ' i ' + weather.city + '. Tag handsker med, hvis du skal ud.'
+  }
+  if (
+    weather.hours.length >= 2 &&
+    weather.hours.some((h) => /regn|byger|rain|drizzle/i.test(h.description))
+  ) {
+    return 'Der er udsigt til regn i ' + weather.city + '. Skal vi finde et tørt tidspunkt?'
   }
   return null
 }

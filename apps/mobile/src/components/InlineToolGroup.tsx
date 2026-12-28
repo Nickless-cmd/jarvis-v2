@@ -30,6 +30,7 @@ export interface TankeRaekke {
 }
 
 interface Props {
+  detailsOnly?: boolean
   items: ToolItem[]
   /**
    * Rundens sætning — «Rettede fejl i login». ERSTATTER den mekaniske tekst
@@ -129,7 +130,7 @@ export const SVAR_KLIP = 4000
  *   der selv scroller.
  */
 export const InlineToolGroup = memo(function InlineToolGroup({
-  items, etiket, aabenFraStart, tanker, streaming = false, sidste = false, svarBegyndt = false,
+  items, detailsOnly = false, etiket, aabenFraStart, tanker, streaming = false, sidste = false, svarBegyndt = false,
   arbejdslinje = null, turStart = null, pacingSkjult = false,
 }: Props) {
   const tokens = useTheme()
@@ -226,13 +227,13 @@ export const InlineToolGroup = memo(function InlineToolGroup({
 
   return (
     <Animated.View
-      style={[styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed), transform: [{ translateY: entreGlid }] }]}
+      style={[!detailsOnly && styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed), transform: [{ translateY: entreGlid }] }]}
       pointerEvents={pacingSkjult ? 'none' : 'auto'}
       accessibilityElementsHidden={pacingSkjult}
       importantForAccessibility={pacingSkjult ? 'no-hide-descendants' : 'auto'}
       testID={streaming && sidste ? 'active-work-line' : undefined}
     >
-      <Pressable
+      {!detailsOnly && <Pressable
         accessibilityRole={expandable ? 'button' : 'text'}
         accessibilityLabel={tekst}
         accessibilityState={expandable ? { expanded: open } : undefined}
@@ -282,11 +283,11 @@ export const InlineToolGroup = memo(function InlineToolGroup({
             </View>
           ) : null}
         </View>
-      </Pressable>
+      </Pressable>}
 
-      {open ? (
-        <View style={styles.ramme} testID="tool-group-details">
-          <ScrollView nestedScrollEnabled style={styles.rammeScroll} contentContainerStyle={styles.details}>
+      {open || detailsOnly ? (
+        <View style={detailsOnly ? undefined : styles.ramme} testID="tool-group-details">
+          <ScrollView nestedScrollEnabled style={styles.rammeScroll} contentContainerStyle={detailsOnly ? { gap: 12 } : styles.details}>
             {/* Rundens elementer i den rækkefølge de skete: tanken står MELLEM
                 de kald den hørte til — ikke samlet øverst. Desk tegner dem
                 sådan (`RaekkeTranskript`), og `foerKald` bærer positionen.
@@ -333,7 +334,7 @@ export const InlineToolGroup = memo(function InlineToolGroup({
                         : harSvar ? `${item.label} — vis svaret` : item.label}
                       testID={item.aendring ? `aendring-${i}` : undefined}
                     >
-                      {harSvar ? (
+                      {harSvar && !detailsOnly ? (
                         <ChevronDown
                           size={13}
                           color={tokens.color.fg3}
@@ -341,7 +342,10 @@ export const InlineToolGroup = memo(function InlineToolGroup({
                           style={{ transform: [{ rotate: aaben ? '0deg' : '-90deg' }] }}
                         />
                       ) : null}
-                      <Text style={[styles.detail, item.aendring ? styles.detailLink : null]} numberOfLines={1}>{item.label}</Text>
+                      <Text style={[styles.detail, item.aendring ? styles.detailLink : null,
+                        detailsOnly && { fontSize: 16, lineHeight: 24, color: tokens.color.fg1 }]} numberOfLines={detailsOnly ? 2 : 1}>
+                        {detailsOnly && svar === 'ok' ? '✓ ' + item.label.replace(/^Kørte /, '') : item.label}
+                      </Text>
                       {item.diff ? (
                         // Grøn/rød pr. kald: `ok` og `error`, ikke accent.
                         <View style={styles.tal}>

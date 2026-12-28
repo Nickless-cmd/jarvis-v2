@@ -222,7 +222,7 @@ export function WeatherCard({
         <MapPin color={white} size={15} />
         <Text numberOfLines={1} style={{ color: white, fontSize: 13, fontWeight: '500', flexShrink: 1 }}>
           {weather?.city || city || 'Vejret'}
-          {age != null && weather ? ' · ' + age + ' min.' : ''}
+          {age != null && age > 0 && weather ? ' · ' + age + ' min.' : ''}
         </Text>
       </View>
       <Text

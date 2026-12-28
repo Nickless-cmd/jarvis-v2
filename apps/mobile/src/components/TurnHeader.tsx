@@ -1,3 +1,5 @@
+import type { ToolItem } from '../lib/toolGroup'
+import { InlineToolGroup } from './InlineToolGroup'
 import { memo, useEffect, useRef } from 'react'
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
@@ -10,7 +12,7 @@ import { formatTid } from '../lib/arbejdslinje'
 
 /** Turens arbejdsdør. Svaret ligger udenfor og bliver altid synligt. */
 export const TurnHeader = memo(function TurnHeader({
-  label, live, open, onToggle, tokens: tokenCount, sekunder, steps, companion, gutter,
+  label, live, open, onToggle, tokens: tokenCount, sekunder, steps, companion, gutter, commands,
 }: {
   label: string
   live: boolean
@@ -22,6 +24,7 @@ export const TurnHeader = memo(function TurnHeader({
   steps?: number
   companion?: boolean
   gutter?: number
+  commands?: ToolItem[]
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -57,14 +60,19 @@ export const TurnHeader = memo(function TurnHeader({
     return () => loop.stop()
   }, [caretLight, live, reduced])
   return (
-    <Animated.View style={{ opacity: entre, transform: [{ translateY: entreGlid }] }} testID="turn-header-entre">
+    <Animated.View
+      style={[{ opacity: entre, transform: [{ translateY: entreGlid }] },
+        commands && styles.info, commands && { marginHorizontal: gutter ?? tokens.spacing.lg, paddingTop: 0 }]}
+      testID="turn-header-entre"
+    >
     <Pressable
       testID="turn-header"
       accessibilityRole="button"
       accessibilityLabel={`${tekst}${duration ? ' ' + duration : ''}${!live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
-      style={[styles.row, !live && styles.info, gutter != null && { marginHorizontal: gutter }]}
+      style={[styles.row, !live && styles.info, gutter != null && { marginHorizontal: gutter },
+        commands && { paddingHorizontal: 0, borderWidth: 0, marginHorizontal: 0, marginVertical: 0 }]}
     >
       {/* Under arbejdet står det animerede logo foran teksten (desk: «◖◗ Arbejder»), og der er INTET at folde ud endnu —
           derfor ingen pil i den fase. Pilen hører til den færdige tur og til runder der kan foldes ud. */}
@@ -94,6 +102,7 @@ export const TurnHeader = memo(function TurnHeader({
         </View>
       ) : null}
     </Pressable>
+    {commands && <InlineToolGroup items={commands} detailsOnly />}
     </Animated.View>
   )
 })

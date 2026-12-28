@@ -34,8 +34,9 @@ import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser } from '../lib/permissionRequests'
 import { CompanionStage, ActionRow, Header, mint } from './CompanionStage'
 import { Sheet, Choice, Access, ui } from './Sheet'
-import { degrees, latestWeather } from './weather'
+import { degrees, latestWeather, weatherIntro } from './weather'
 import { ConversationContext, Hours, Suggestions } from './Conversation'
+import { latestNews, News } from './News'
 import { followUps } from './followUps'
 
 export type Navigation = { active: boolean; work: () => void; more: () => void; push: () => void }
@@ -46,6 +47,7 @@ type Panel =
   | 'first'
   | 'call'
   | 'plus'
+  | 'news'
   | 'weather'
   | 'access'
   | 'start'
@@ -69,10 +71,14 @@ type Action =
 export function useCompanion(config: ApiConfig | null, enabled: boolean) {
   const [home, setHome] = useState(true)
   const [panel, show] = useState<Panel>(null)
+  const [newsId, setNewsId] = useState<string>()
+  const [stepsFor, setStepsFor] = useState<string>()
   const [recent, setRecent] = useState(false)
   const [refusals, rememberRefusals] = useState<Tilladelse[]>([])
   useEffect(() => {
     rememberRefusals([])
+    setNewsId(undefined)
+    setStepsFor(undefined)
   }, [config?.apiBaseUrl, config?.localUserId])
   const [city, setCity] = useState('')
   const [storage, setStorage] = useState('')
@@ -132,7 +138,24 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     begin()
     action()
   }
-  return { home, begin, back, show, panel, recent, city, save, failed, access, refusals, rememberRefusals }
+  return {
+    home,
+    begin,
+    back,
+    show,
+    panel,
+    recent,
+    city,
+    save,
+    failed,
+    access,
+    refusals,
+    rememberRefusals,
+    newsId,
+    setNewsId,
+    stepsFor,
+    setStepsFor,
+  }
 }
 
 interface Props {
@@ -173,6 +196,16 @@ function Weather({ p }: { p: Props }) {
             {forecast.city} · {degrees(forecast.now)} · {forecast.description}
           </Text>
           <Hours weather={forecast} />
+          {forecast.simple && !p.code && !p.state.home && (
+            <Choice
+              secondary
+              title={p.state.stepsFor === forecast.messageId ? 'Skjul arbejdslinjen' : 'Vis arbejdslinjen'}
+              action={() => {
+                p.state.setStepsFor(p.state.stepsFor === forecast.messageId ? undefined : forecast.messageId)
+                show(null)
+              }}
+            />
+          )}
         </>
       )}
       <Text style={ui.body}>
@@ -229,6 +262,17 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
     void access(k, run(k))
   }
   switch (panel) {
+    case 'news':
+      return (
+        <News
+          post={p.error ? null : latestNews(p.posts?.filter((x) => x.id === p.state.newsId) ?? null)}
+          close={close}
+          all={() => {
+            close()
+            p.action('activity')
+          }}
+        />
+      )
     case 'weather':
       return <Weather p={p} />
     case 'first':
@@ -452,6 +496,10 @@ export function CompanionFrame(p: Props) {
     () => ({
       weather: forecast,
       weatherId: forecast?.messageId,
+      weatherCardOnly:
+        forecast?.simple && !p.code && p.state.stepsFor !== forecast.messageId
+          ? forecast.messageId
+          : undefined,
       answerId: last?.role === 'assistant' ? String(last.id) : undefined,
       actions: followUps(p.messages, p.code),
       draft: (text: string) => draftRef.current(text),
@@ -460,8 +508,9 @@ export function CompanionFrame(p: Props) {
       choose: show,
       chat: () => modeRef.current?.(false),
     }),
-    [forecast, last, p.messages, p.code, p.busy, p.pending, show],
+    [forecast, last, p.messages, p.code, p.busy, p.pending, show, p.state.stepsFor],
   )
+  const news = useMemo(() => (p.error ? null : latestNews(p.posts)), [p.error, p.posts])
   if (!p.nav) return <>{p.children}</>
   const greeting = greetingFor(new Date(now), new Date(now).getDate())
   const first = p.name !== 'Jarvis' ? p.name.trim().split(/\s+/)[0] : ''
@@ -489,22 +538,28 @@ export function CompanionFrame(p: Props) {
           />
         }
         greeting={first ? greeting.hello + ', ' + first : greeting.hello}
-        intro={greeting.line}
+        intro={weatherIntro(forecast, now, p.state.city) ?? greeting.line}
         city={p.state.city}
         weather={forecast}
         age={forecast ? Math.max(0, Math.floor((now - forecast.at) / 60000)) : undefined}
         onWeather={() => show('weather')}
-        news="Aktivitet"
+        news={news?.titel ?? 'Aktivitet'}
         description={
-          p.error
-            ? 'Kunne ikke hente aktivitet · prøv igen'
-            : count === 1
-              ? '1 åben notifikation'
-              : count
-                ? count + ' åbne notifikationer'
-                : 'Se beskeder og opgaver'
+          news
+            ? news.tekst.replace(/\s+/g, ' ')
+            : p.error
+              ? 'Kunne ikke hente aktivitet · prøv igen'
+              : count === 1
+                ? '1 åben notifikation'
+                : count
+                  ? count + ' åbne notifikationer'
+                  : 'Se beskeder og opgaver'
         }
-        inbox={() => p.action('activity')}
+        inbox={() => {
+          if (!news) return p.action('activity')
+          p.state.setNewsId(news.id)
+          show('news')
+        }}
         subject={p.subject || 'Åbn samtalen'}
         setup={() => show('first')}
         compare={() => show('start')}

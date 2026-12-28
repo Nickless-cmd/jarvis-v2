@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchPresence, type Presence } from '../lib/companionClient'
 import { hentNotifikationer, type Notifikation } from '../lib/apiClient'
 import type { ApiConfig } from '../lib/types'
@@ -8,8 +8,16 @@ export function useActivityFeed(config: ApiConfig | null) {
   // adskilt fra `[]` (hentet og tom, en god nyhed) og fra `notifFejl` (hentet
   // MISLYKKEDES — må aldrig ligne en tom liste). Samme tre tilstande som
   // desk's NotifikationsFeed.
-  const [notifikationer, setNotifikationer] = useState<Notifikation[] | null>(null)
-  const [notifFejl, setNotifFejl] = useState(false)
+  // A new login must not inherit the previous headline, even for one frame.
+  // Callbacks retained by an old detail view cannot restart its poll.
+  const scope = useMemo(() => ({ active: false, requested: 0, applied: 0 }), [config])
+  const [feed, setFeed] = useState<{
+    scope: typeof scope
+    posts: Notifikation[] | null
+    error: boolean
+  }>()
+  const notifikationer = feed?.scope === scope ? feed.posts : null
+  const notifFejl = feed?.scope === scope && feed.error
   // Livstegn. Hentes ved opstart og hvert minut — hjerteslaget slår ~hvert
   // 15. minut, så tættere polling ville kun koste strøm uden at vise mere.
   const [presence, setPresence] = useState<Presence>({ state: 'unknown' })
@@ -34,20 +42,32 @@ export function useActivityFeed(config: ApiConfig | null) {
   // releaseLytter.ts for mønsteret). Samme 8-sekunders kadence som desk's
   // klokke, så de to flader ikke driver fra hinanden.
   const hentNotifikationerNu = useCallback(() => {
-    if (!config) return
+    if (!config || !scope.active) return
+    const seq = ++scope.requested
+    const apply = (posts: Notifikation[] | null) => {
+      if (!scope.active || seq <= scope.applied) return
+      scope.applied = seq
+      setFeed((previous) => ({
+        scope,
+        posts: posts ?? (previous?.scope === scope ? previous.posts : null),
+        error: posts === null,
+      }))
+    }
     void hentNotifikationer(config)
-      .then((f) => {
-        setNotifikationer(f.poster)
-        setNotifFejl(false)
-      })
-      .catch(() => setNotifFejl(true))
-  }, [config])
+      .then((f) => apply(Array.isArray(f.poster) ? f.poster : null))
+      .catch(() => apply(null))
+  }, [config, scope])
   useEffect(() => {
     if (!config) return
+    scope.active = true
     hentNotifikationerNu()
     const id = setInterval(hentNotifikationerNu, 8000)
-    return () => clearInterval(id)
-  }, [config, hentNotifikationerNu])
+    return () => {
+      scope.active = false
+      scope.applied = scope.requested
+      clearInterval(id)
+    }
+  }, [config, scope, hentNotifikationerNu])
 
   return { presence, notifikationer, notifFejl, hentNotifikationerNu }
 }

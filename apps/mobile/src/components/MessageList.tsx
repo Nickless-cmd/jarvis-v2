@@ -172,7 +172,7 @@ type Row = (
   /** Billeder/filer sendt MED en brugerbesked, tegnet over boblen. */
   | { kind: 'attachments'; key: string; items: PersistedBlock[]; side: 'left' | 'right' }
   | { kind: 'tool'; key: string; content: string }
-  | { kind: 'live-tool'; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string }
+  | { kind: 'live-tool'; compactCommand?: boolean; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string }
   | { kind: 'image-generation'; key: string }
   | { kind: 'video-generation'; key: string }
   | { kind: 'image-analysis'; key: string; kilde: string; sti: string }
@@ -181,7 +181,7 @@ type Row = (
    *  Bjørn 11/10-2026: arbejdslinjen er smeltet IND i denne række. Den var før
    *  sin egen række nederst, og de to viste næsten det samme. `arbejdslinje`
    *  og `turStart` bæres derfor her — og sættes KUN på turens sidste runde. */
-  | { kind: 'tool-group'; key: string; items: ToolItem[]; tanker?: TankeRaekke[]; sidsteRunde?: boolean
+  | { kind: 'tool-group'; compactCommands?: boolean; key: string; items: ToolItem[]; tanker?: TankeRaekke[]; sidsteRunde?: boolean
       arbejdslinje?: string | null; turStart?: number | null }
   /** Et skill-kald (skill_gate/skill_invoke) — sin EGEN linje, ikke i runden. */
   | { kind: 'skill'; key: string; kald: SkillKald }
@@ -194,7 +194,7 @@ type Row = (
    * serialiserede transcript (målt 111k tegn).
    */
   | { kind: 'compact-marker'; key: string; content: string }
-  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
+  | { kind: 'turn-header'; commands?: ToolItem[]; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
   | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
@@ -300,6 +300,8 @@ function groupToolRounds(rows: Row[]): Row[] {
           }
     )
     out.push({ kind: 'tool-group', key: `group-${kald[0]!.key}`, items,
+      compactCommands: !tanker.length && kald.length <= 6 &&
+        kald.every(r => r.kind === 'live-tool' && r.compactCommand),
       tanker: tanker.length ? tanker : undefined,
       turnId: kald[0]!.turnId, work: kald[0]!.work })
   }
@@ -344,7 +346,7 @@ export function gemtTurSekunder(messages: readonly ChatMessage[], turnId: string
 
 /** Hold turens arbejde bag én linje, men lad svaret blive i FlatList som sin
  * egen række. Så kan søgning, sticky prompt og rul-til-bunden stadig finde det. */
-function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
+function medTurHoveder(rows: Row[], aaben: (id: string) => boolean, companionCode = false): Row[] {
   const arbejde = new Map<string, Row[]>()
   for (const row of rows) {
     if (row.turnId && row.work) {
@@ -374,8 +376,11 @@ function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
       const fortalt = summarizeRound(vaerktoejer).replace(/…$/, '') ||
         (sekunder > 0 ? `Tænkte i ${formatTid(sekunder)}` : 'Arbejdede')
       const label = vaerktoejer.length && sekunder > 0 ? `${fortalt} · ${formatTid(sekunder)}` : fortalt
-      ud.push({ kind: 'turn-header', key: `turn-${row.turnId}`, turnId: row.turnId,
+      const commands = companionCode && dele.length === 1 && row.kind === 'tool-group'
+        && row.compactCommands && aaben(row.turnId) ? row.items : undefined
+      ud.push({ kind: 'turn-header', commands, key: `turn-${row.turnId}`, turnId: row.turnId,
         label, steps: vaerktoejer.length, live: row.turnId === 'stream', open: aaben(row.turnId) })
+      if (commands) continue // the original result controls now live inside the card
     }
     if (aaben(row.turnId)) ud.push(row)
   }
@@ -826,6 +831,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           // filtrerer dem ud; her bygges tråden derfor af alle blokke undtagen
           // værktøjsstøj, så en fil kan få sin egen række på sin egen plads.
           const thread = (blocks ?? []).filter((b) => b.type !== 'progress')
+          const hasSummary = thread.some(b => b.type === 'tool_use_summary')
           const lastTextIdx = thread.reduce(
             (acc, b, i) => (b.type === 'text' && (b.text ?? '').trim() ? i : acc),
             -1
@@ -878,6 +884,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             } else if (b.type === 'tool_use') {
               expanded.push({
                 kind: 'live-tool',
+                compactCommand: !hasSummary && b.name === 'bash' && b.status === 'done',
                 key: `${m.id}-t${bi}`,
                 turnId: String(m.id), work: true,
                 // `id` og `diff` skal MED, ellers doer baade linjetallene og
@@ -1032,8 +1039,13 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   // Historikken ændrer sig ikke ved et nyt tekst-delta. Dens grupper og
   // turn-headere var ellers bygget om for hver lille bid af livestrømmen.
   const gemteGrupper = useMemo(() => groupToolRounds(persisted), [persisted])
-  const gemteHoveder = useMemo(() => medTurHoveder(gemteGrupper,
-    (id) => turnOverrides[id] ?? visning === 'verbose'), [gemteGrupper, turnOverrides, visning])
+  const cardOnly = companion?.weatherCardOnly
+  const gemteHoveder = useMemo(() => {
+    const rows = cardOnly ? gemteGrupper.filter((r) =>
+      !(r.turnId === cardOnly && r.kind === 'tool-group' && !r.tanker?.length
+        && r.items.length === 1 && r.items[0]?.tool === 'get_weather')) : gemteGrupper
+    return medTurHoveder(rows, (id) => turnOverrides[id] ?? visning === 'verbose', companionCode)
+  }, [gemteGrupper, turnOverrides, visning, cardOnly, companionCode])
   // Tekst-delta skelner ikke syntese fra slutsvar. Fold først ved bekræftet stop.
   const erAaben = (id: string) => (id === 'stream' && newStreamStarting ? undefined : turnOverrides[id])
     ?? (id === 'stream' ? automaticStreamOpen : visning === 'verbose')
@@ -1290,6 +1302,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
+            commands={item.commands}
           />
         }
         if (item.kind === 'chat-activity') {

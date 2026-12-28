@@ -1,3 +1,4 @@
+import { ConversationContext } from '../companion/Conversation'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { laasAktivRundeNederst, MessageList } from './MessageList'
@@ -835,4 +836,38 @@ it('viser samtalens lokale starttid én gang og udelader ugyldig tid', async () 
   expect(v.getByText('I dag · 10.02')).toBeTruthy()
   await v.rerender(<MessageList messages={[msg({created_at:''})]} blocks={[]} />)
   expect(v.queryByTestId('conversation-time')).toBeNull()
+})
+
+it('viser korte Companion-kommandoer direkte i kortet og bevarer hvert svar', async () => {
+  const commands = ['npm run lint','npm test'].map((command, i) => ({
+    type: 'tool_use', name: 'bash', id: String(i), input: {command}, status: 'done', result: 'ok',
+  }))
+  const messages = [msg({id:'u'}), msg({id:'a',created_at:'2026-09-12T12:00:08Z',role:'assistant',content:'Færdig.', content_json:
+    JSON.stringify([...commands,{type:'text',text:'Færdig.'}]) })]
+  const v = await render(<ConversationContext.Provider value={{code:true,busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation="code"/>
+  </ConversationContext.Provider>)
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.queryByText('Kørte 2 kommandoer')).toBeNull()
+  const card = within(v.getByTestId('turn-header-entre'))
+  expect(card.getByText('✓ npm run lint')).toBeTruthy()
+  await fireEvent.press(card.getByText('✓ npm test'))
+  expect(card.getByTestId('svar-1')).toBeTruthy()
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.queryByTestId('tool-group-details')).toBeNull()
+  expect(v.getByText('Færdig.')).toBeTruthy()
+})
+
+it.each(['error', 'running'])('bevarer den normale arbejdslinje ved kommando med status %s', async (status) => {
+  const commands = ['npm run lint','npm test'].map((command, i) => ({
+    type: 'tool_use', name: 'bash', id: String(i), input: {command}, status: i ? status : 'done', result: i ? 'afbrudt' : 'ok',
+  }))
+  const messages = [msg({id:'u'}), msg({id:'a', created_at:'2026-09-12T12:00:08Z', role:'assistant',
+    content:'Kontrollér resultatet.', content_json: JSON.stringify([...commands,{type:'text',text:'Kontrollér resultatet.'}]) })]
+  const v = await render(<ConversationContext.Provider value={{code:true,busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation="code"/>
+  </ConversationContext.Provider>)
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.getByText('Kørte 2 kommandoer')).toBeTruthy()
+  expect(v.queryByText('✓ npm test')).toBeNull()
 })

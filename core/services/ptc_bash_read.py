@@ -29,12 +29,15 @@ def project(role: str, scope: str, session_id: str, *, for_prompt: bool = False)
     from core.identity import workspace_context
     from core.services import operator_channel, run_autonomy_context, workspace_trust
     from core.tools import tool_scoping
+    from core.services.ptc_owner_presence import note_gate
 
     try:
         if (role != "owner" or scope != "code" or not session_id
                 or workspace_context.current_role() != "owner"
                 or tool_scoping.current_tool_scope() != "code" or tool_scoping.current_local_exec()
                 or run_autonomy_context.is_autonomous()):
+            if scope == "code" and role == "owner":
+                note_gate("execution_scope")
             return None
         trust = workspace_trust.current_trust_context()
         # CodeView sends logical container roots. Only the API's "repo"
@@ -44,6 +47,7 @@ def project(role: str, scope: str, session_id: str, *, for_prompt: bool = False)
         prompt_only = (for_prompt and trust == {} and not workspace_context.current_session_id()
                        and not run_autonomy_context.current_run_id())
         if not prompt_only and workspace_context.current_session_id() != session_id:
+            note_gate("session_context")
             return None
         if trust == {}:
             from core.services.ptc_owner_presence import verified_code_owner
@@ -51,6 +55,7 @@ def project(role: str, scope: str, session_id: str, *, for_prompt: bool = False)
             if not verified_code_owner(session_id, require_v2=True, prompt_only=prompt_only):
                 return None
         elif (trust.get("kind"), trust.get("root")) != ("container", "repo") or not trust.get("trusted"):
+            note_gate("workspace_trust")
             return None
         elif not run_autonomy_context.user_present():
             from core.services.ptc_owner_presence import verified_code_owner
@@ -60,7 +65,9 @@ def project(role: str, scope: str, session_id: str, *, for_prompt: bool = False)
         root = PROJECT_ROOT
         if (root.is_absolute() and root != Path("/") and root.resolve(strict=True) == root
                 and operator_channel.server_read_allowed(session_id)):
+            note_gate("prompt_allowed" if for_prompt else "dispatch_allowed")
             return root
+        note_gate("root_or_operator")
     except Exception as exc:
         import logging
         logging.getLogger(__name__).warning("PTC project binding unavailable (%s)", type(exc).__name__)

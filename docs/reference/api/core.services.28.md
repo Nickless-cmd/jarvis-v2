@@ -303,7 +303,7 @@ _PTC-only adapter. No shell text, session flags or working directory from JS._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `project` | `(role, scope, session_id, *, for_prompt=…)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
-| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L71) |
+| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L78) |
 
 ## `core/services/ptc_bridge.py`
 _PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
@@ -367,12 +367,14 @@ _Narrow proof of an interactive owner's presence solely for PTC project reads._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `capture_request` | `(request, sid, actor, *, enabled)` | — | [src](../../../core/services/ptc_owner_presence.py#L16) |
-| function | `reset_request` | `(token)` | — | [src](../../../core/services/ptc_owner_presence.py#L34) |
-| function | `bind_producer` | `(sid, actor, producer)` | Consume the request marker in the detached worker's private context. | [src](../../../core/services/ptc_owner_presence.py#L38) |
-| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L46) |
-| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L74) |
-| function | `verified_code_owner` | `(session_id, *, require_v2=…, prompt_only=…)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L105) |
+| function | `_note` | `(reason, minute)` | — | [src](../../../core/services/ptc_owner_presence.py#L12) |
+| function | `note_gate` | `(reason)` | Fixed labels only, once per reason per minute. Never cache the decision. | [src](../../../core/services/ptc_owner_presence.py#L16) |
+| function | `capture_request` | `(request, sid, actor, *, enabled)` | — | [src](../../../core/services/ptc_owner_presence.py#L29) |
+| function | `reset_request` | `(token)` | — | [src](../../../core/services/ptc_owner_presence.py#L49) |
+| function | `bind_producer` | `(sid, actor, producer)` | Consume the request marker in the detached worker's private context. | [src](../../../core/services/ptc_owner_presence.py#L53) |
+| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L63) |
+| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L91) |
+| function | `verified_code_owner` | `(session_id, *, require_v2=…, prompt_only=…)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L128) |
 
 ## `core/services/ptc_run_code.py`
 _PT-001/PT-003: ``run_code({code, description})``-overfladen._
@@ -384,7 +386,7 @@ _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 | function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L55) |
 | function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L72) |
 | function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L93) |
-| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L198) |
+| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L205) |
 
 ## `core/services/ptc_runtime.py`
 _PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._

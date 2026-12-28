@@ -184,3 +184,23 @@ def test_detached_ptc_requires_both_verified_request_and_live_owner(bound):
                 presence.reset_request(marker)
     finally:
         autonomy.reset_user_present(token)
+
+
+def test_missing_request_emits_only_a_fixed_reason(bound, caplog, monkeypatch):
+    import logging
+    from core.services import ptc_bash_read, ptc_owner_presence
+
+    ctx, root, _ = bound
+    workspace_trust.clear_trust_context()
+    token = ptc_owner_presence.capture_request(None, ctx.session_id, "tester", enabled=False)
+    try:
+        caplog.set_level(logging.INFO, logger="core.services.ptc_owner_presence")
+        from types import SimpleNamespace
+        monkeypatch.setattr(ptc_owner_presence, "time", SimpleNamespace(monotonic=lambda: 60))
+        ptc_owner_presence._note.cache_clear()
+        for _ in range(2):
+            assert ptc_bash_read.project("owner", "code", ctx.session_id, for_prompt=True) is None
+        reasons = [m for m in caplog.messages if m.startswith("ptc-bash-read ")]
+        assert reasons == ["ptc-bash-read gate=request_missing"]
+    finally:
+        ptc_owner_presence.reset_request(token)

@@ -144,6 +144,11 @@ def run_code(
                 "Use an exposed native tool directly or discover it via load_more_tools. "
                 "Available PTC names: " + ", ".join(sorted(bindings))[:900]
             )
+            if "TypeError: tools.bash is not a function" in stderr:
+                view["hint"] = (
+                    "For shell, network or SSH use the native bash tool directly when available. "
+                    "Do not repeat completed checks. " + view["hint"]
+                )
     if execution.bridge is not None:
         view["subcalls"] = execution.bridge.call_count
         view["peak_concurrency"] = execution.bridge.peak_concurrency
@@ -173,7 +178,9 @@ RUN_CODE_DEFINITION: dict[str, Any] = {
             "de værdier du sender til inspect(). Brug direkte kald til ét opslag. "
             "Saml flere læsninger med Promise.allSettled, eller filtrér store resultater "
             "i programmet. Brug kun navne fra PTC-toolboxen som tools.<navn>(argumenter). "
-            "Tjek PTC-toolboxen for strukturerede Bash-læsninger af projektfiler. "
+            "SSH, netværkstjek og shellkommandoer kræver et direkte native bash-kald, "
+            "aldrig tools.bash. Brug kun tools.bash_read, hvis det er listet, til "
+            "strukturerede Bash-læsninger af projektfiler med head, tail, lines eller bytes. "
             "Et værktøj i den almindelige liste er ikke automatisk en PTC-binding. "
             "console.log når IKKE tilbage til dig — kun dets størrelse."
         ),

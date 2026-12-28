@@ -2,7 +2,20 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
+from functools import lru_cache
+import logging
+import time
 from datetime import UTC, datetime
+
+
+@lru_cache(maxsize=64)
+def _note(reason: str, minute: int) -> None:
+    logging.getLogger(__name__).info("ptc-bash-read gate=%s", reason)
+
+
+def note_gate(reason: str) -> None:
+    """Fixed labels only, once per reason per minute. Never cache the decision."""
+    _note(reason, int(time.monotonic() // 60))
 
 
 # A V2 stream advances each frame in a separate task. Generic workspace trust
@@ -25,9 +38,11 @@ def capture_request(request, sid: str, actor: str, *, enabled: bool):
         try:
             subject = verified_principal(request)
         except Exception:
-            pass  # No verified bearer. Never promote an untrusted request.
+            note_gate("bearer_unverified")
         else:
             bound = (sid, actor, subject, "")
+    elif enabled:
+        note_gate("request_context")
     return _v2_binding.set(bound)
 
 
@@ -41,6 +56,8 @@ def bind_producer(sid: str, actor: str, producer: str) -> None:
     _v2_binding.set(None)
     if pending and not pending[3] and pending[:2] == (sid, actor) and producer:
         _v2_binding.set((*pending[:3], producer))
+    elif pending:
+        note_gate("producer_unbound")
 
 
 def _unique_link(conn, canonical: str, actor: str) -> bool:
@@ -88,18 +105,24 @@ def _current_session(conn, run_id: str, session_id: str, actor: str) -> str:
         (run_id, session_id, actor),
     ).fetchone()
     if not row or not row[0] or row[0] == actor:
+        note_gate("session_row")
         return ""
     title = str(row[1] or "").strip()
     if not title or er_krypteret(title) or parse_channel_from_session_title(title)[0] in ("discord", "telegram"):
+        note_gate("session_kind")
         return ""
     msg = conn.execute(
         "SELECT user_id, created_at, encrypted FROM chat_messages "
         "WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 1", (session_id,),
     ).fetchone()
     if not msg or msg[0] != actor or msg[2]:
+        note_gate("user_message")
         return ""
     age = (datetime.now(UTC) - datetime.fromisoformat(msg[1])).total_seconds()
-    return row[0] if 0 <= age < _BRUGER_KARANTAENE_S else ""
+    if not 0 <= age < _BRUGER_KARANTAENE_S:
+        note_gate("message_age")
+        return ""
+    return row[0]
 
 
 def verified_code_owner(session_id: str, *, require_v2: bool = False, prompt_only: bool = False) -> bool:
@@ -113,26 +136,40 @@ def verified_code_owner(session_id: str, *, require_v2: bool = False, prompt_onl
     binding = _v2_binding.get() if require_v2 else None
     if prompt_only and binding and not rid:
         rid = binding[3]
-    if (not actor or not rid or not session_id or run.is_autonomous()
-            or run.current_origin() not in ("", "interactive")
-            or autonomous_sessions.is_system_session(session_id)
-            or db_agent_lease.er_i_agent_koersel() or db_agent_lease.current_lease()):
+    if not actor or not rid or not session_id:
+        note_gate("missing_run_context")
+        return False
+    if (run.is_autonomous() or run.current_origin() not in ("", "interactive")
+            or autonomous_sessions.is_system_session(session_id)):
+        note_gate("non_interactive")
+        return False
+    if db_agent_lease.er_i_agent_koersel() or db_agent_lease.current_lease():
+        note_gate("agent")
         return False
     if require_v2:
         if not binding or binding[:2] != (session_id, actor) or binding[3] != rid:
+            note_gate("request_missing" if not binding else "producer_mismatch")
             return False
     principals = users.load_users()
     if ([u.discord_id for u in principals if u.role == "owner"] != [actor]
             or sum(u.discord_id == actor for u in principals) != 1):
+        note_gate("registry")
         return False
     with db.connect() as conn:
         if conn.in_transaction:
+            note_gate("transaction")
             return False
         conn.execute("BEGIN")
         try:
             canonical = _current_session(conn, rid, session_id, actor)
-            if require_v2 and binding[2] not in (canonical, actor):
+            if not canonical:
                 return False
-            return bool(canonical and _unique_link(conn, canonical, actor))
+            if require_v2 and binding[2] not in (canonical, actor):
+                note_gate("principal_mismatch")
+                return False
+            if not _unique_link(conn, canonical, actor):
+                note_gate("account_link")
+                return False
+            return True
         finally:
             conn.rollback()

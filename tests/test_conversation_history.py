@@ -92,3 +92,61 @@ def test_chat_keeps_the_original_turn_when_a_new_message_arrives(history, monkey
     assert "fuglehus af eg" in block
     assert "fuglehus af ask" not in block
     assert "hvad med fuglehus?" not in block
+
+
+def test_reporting_source_alone_is_not_the_subject(history):
+    sid = history(["Jonas siger levering på fredag", "Jonas: biblioteket er åbent"])
+    assert refs("Jonas: biblioteket er åbent", sid) == []
+    assert refs("Jonas: levering er på fredag", sid) == ["m0"]
+    assert refs("Hvad sagde Jonas?", sid) == ["m0"]
+
+
+def test_separate_fields_are_not_one_identifier(history):
+    sid = history(["tabeller.parent_order_id er opdateret", "andet"])
+    assert refs("Filtrér hvor parent != order_id", sid) == []
+    assert refs("Kontrollér parent_order_id", sid) == ["m0"]
+    assert refs("Hvad er opdateret i tabeller?", sid) == ["m0"]
+
+
+@pytest.mark.parametrize("query", ["R efter pausen", "R efter 19:45 — aftalt.", "R før kl. 19:45?"])
+def test_short_schedule_follows_a_corroborated_label_not_another_time(history, query):
+    sid = history(["kør R-prøven nu", "aflys pausen kl. 19:45", "kør R nu", "R-prøven: status?", query])
+    result = cr.resolve_context(query, session_id=sid)
+    assert [c.ref for c in result.candidates] == ["m3"]
+    assert result.uncertain
+
+
+def test_ambiguous_label_must_not_select_a_timed_task(history):
+    sid = history(["kør R-prøven nu", "kør R nu", "R-prøven: status?", "R-budgettet er klar",
+                   "frokost kl. 19:45", "R efter 19:45"])
+    assert refs("R efter 19:45", sid) == []
+    assert refs("frokost kl. 19:45", sid) == ["m4"]
+
+
+def test_retains_prior_restrictions_on_the_requested_topic(history):
+    sid = history(["vent med udgivelse til efter prøven", "udgivelse nu?"])
+    assert refs("udgivelse nu?", sid) == ["m0"]
+
+
+def test_scoped_compound_needs_more_than_its_suffix_in_a_definition(history):
+    sid = history(["kontrollér CPU-kapacitet", "andet"])
+    assert refs("plads = kapacitet, ikke hastighed", sid) == []
+    assert refs("CPU-kapacitet?", sid) == ["m0"]
+    assert refs("Hvad var kapaciteten?", sid) == ["m0"]
+
+
+def test_current_status_and_best_time_to_plan_are_different(history):
+    sid = history(["togrejse i Italien: hvornår er prisen bedst?", "andet"])
+    assert refs("hvad er prisen i dag?", sid) == []
+    assert refs("hvad er prisen i Italien i dag?", sid) == ["m0"]
+    assert refs("hvornår er prisen bedst?", sid) == ["m0"]
+
+
+def test_short_schedule_does_not_hide_explicit_restriction(history):
+    sid = history(["flyt ikke S efter mødet", "S efter mødet?"])
+    assert refs("S efter mødet?", sid) == ["m0"]
+
+
+def test_future_alias_cannot_resolve_a_schedule(history):
+    sid = history(["kør R-prøven nu", "kør R nu", "R efter pausen", "R-prøven: status?", "andet"])
+    assert refs("R efter pausen", sid, current="m2") == []

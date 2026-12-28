@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import heapq
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -232,6 +233,34 @@ _WEAK_HISTORY_TERMS = _dansk_terms(
 )
 
 
+_SOURCE_PREFIX = re.compile(r"^([A-ZÆØÅ][a-zæøå]{2,})(?:\s*:\s+|\s+(siger|skriver|melder|sagde|skrev)\b)")
+_FIELD = re.compile(r"\b[^\W\d_][^\W_]*(?:_[^\W_]+)+\b")
+_QUALIFIED = re.compile(r"\b[A-ZÆØÅ]{2,}-(\w+)\b")
+_DEFINITION = re.compile(r"^\w+\s*=\s*(\w+)\b")
+_CURRENT_TIME = re.compile(r"\b(?:i dag|lige nu)\b", re.I)
+_PLANNING = re.compile(r"\bhvornår (?:er|bliver) (\w+) (?:bedst|billigst|dyrest|værst)\b", re.I)
+_SHORT_SCHEDULE = re.compile(
+    r"([A-HJ-ZÆØÅ]) (?:før|efter) (?:[a-zæøå]{3,}(?:en|et)|(?:kl\. )?(?:[01]?\d|2[0-3]):[0-5]\d)"
+    r"(?: [—–-] aftalt)?[.?!]?"
+)
+
+
+def _schedule_anchor(label: str, turns: list[dict[str, str]]) -> str:
+    """Kræv entydigt langt navn, tilsvarende kort formulering og en selvstændig overskrift."""
+    expanded = re.compile(rf"\b{re.escape(label)}-[a-zæøåA-ZÆØÅ]{{3,}}\b")
+    titles = {row["title"] for row in turns}
+    names = {name for title in titles for name in expanded.findall(title)}
+    if len(names) != 1:
+        return ""
+    name = names.pop()
+    if not any(
+        name in title and title.replace(name, label) in titles
+        and not title.startswith(name) for title in titles
+    ):
+        return ""
+    return next((row["anchor_id"] for row in reversed(turns) if row["title"].startswith(name + ":")), "")
+
+
 def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> list[Candidate]:
     """Rangér originale ture før afgrænsning, med aktualitet fra hele tidslinjen."""
     try:
@@ -245,6 +274,49 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
     terms = _dansk_terms(query)
     denominator = max(1, min(len(terms), 5))
     n = max(1, len(ms) - 1)
+    source = _SOURCE_PREFIX.match(query)
+    fields = set(_FIELD.findall(query)) if "_" in query else set()
+    schedule = _SHORT_SCHEDULE.fullmatch(query.strip())
+    anchor = _schedule_anchor(schedule[1], ms) if schedule else ""
+    explicit = re.compile(rf"\b{schedule[1]}\b") if schedule else None
+    definition = _DEFINITION.match(query)
+    current = _CURRENT_TIME.search(query)
+
+    def semantic_score(ref: str, title: str) -> float:
+        if explicit:
+            # Tidspunktet alene identificerer ikke opgaven. Lad øvrige kilder
+            # (fx forpligtelser) konkurrere som før. Et alias er højst usikkert.
+            if ref == anchor:
+                return 0.4
+            if not explicit.search(title):
+                return 0.0
+        overlap = terms & _dansk_terms(title)
+        evidence = overlap - _WEAK_HISTORY_TERMS
+        if not evidence:
+            return 0.0
+        # Ét delt navn kan have forskellig betydning. Kræv et ekstra
+        # holdepunkt, hvis det kun optræder i en anden afgrænsning.
+        if definition and "-" in title and evidence <= _dansk_terms(definition[1]):
+            if evidence.isdisjoint(_dansk_terms(_QUALIFIED.sub("", title))) and any(
+                evidence <= _dansk_terms(word) for word in _QUALIFIED.findall(title)
+            ):
+                return 0.0
+        if current:
+            plan = _PLANNING.search(title)
+            if plan and evidence <= _dansk_terms(plan[1]):
+                return 0.0
+        if source:
+            other = _SOURCE_PREFIX.match(title)
+            if (other and other[1] == source[1] and (other[2] or source[2])
+                    and evidence <= _dansk_terms(source[1])):
+                return 0.0
+        if fields and "_" in title:
+            previous = set(_FIELD.findall(title))
+            if (previous and previous.isdisjoint(fields)
+                    and evidence <= _dansk_terms(" ".join(previous))
+                    and evidence.isdisjoint(_dansk_terms(_FIELD.sub("", title)))):
+                return 0.0
+        return min(1.0, len(overlap) / denominator)
 
     def matches():
         for i, row in enumerate(ms):
@@ -252,11 +324,7 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
             ref = str(row.get("anchor_id") or "").strip()
             if not title or not ref or (before and ref == before):
                 continue
-            overlap = terms & _dansk_terms(title)
-            # Småord alene må ikke udløse et fund. Bevar den kalibrerede
-            # score ved et selvstændigt emnematch.
-            score = min(1.0, len(overlap) / denominator) if overlap - _WEAK_HISTORY_TERMS else 0.0
-            yield score, i, ref, title
+            yield semantic_score(ref, title), i, ref, title
 
     # Forvælg på styrke og derefter aktualitet før den fælles vægtning.
     # Plads til alternativer fra flere emner, uanset hvor de lå i samtalen.

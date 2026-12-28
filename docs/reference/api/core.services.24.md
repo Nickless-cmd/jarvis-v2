@@ -520,10 +520,10 @@ _Read-only Nexus operations for the owner-approved visible-conversation audit (v
 | function | `_runs` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L118) |
 | function | `_rounds` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L228) |
 | function | `_calls` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L299) |
-| function | `_classify` | `(tool, command)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L399) |
-| function | `_script` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L411) |
-| function | `_summary` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L483) |
-| function | `_op` | `(operation_id, summary, *, boundary, evidence, load)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L606) |
+| function | `_classify` | `(tool, command)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L418) |
+| function | `_script` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L430) |
+| function | `_summary` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L510) |
+| function | `_op` | `(operation_id, summary, *, boundary, evidence, load)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L633) |
 
 ## `core/services/nexus_ops_workspace.py`
 _Isolated Nexus workspace operations (§14 Isoleret ChatGPT Workspace)._

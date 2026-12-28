@@ -378,6 +378,10 @@ def _calls(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, 
         })
     total = len(calls)
     page = calls[offset:offset + limit]
+    ptc_parents = [c for c in calls if c["tool"] == "run_code"]
+    ptc_parent_ms = round(sum(float(c["duration_ms"] or 0.0) for c in ptc_parents), 1)
+    timed = sum(1 for c in calls if c["duration_ms"] is not None)
+    with_round = sum(1 for c in calls if c["round_key"])
     audit._emit("visible.audit.calls", principal, status="ok", rows=len(page))
     return audit._clip_response({
         "status": "ok", "operation": "visible.audit.calls", "run_id": run_id,
@@ -387,10 +391,25 @@ def _calls(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, 
             "returned": len(page),
             "has_more": offset + len(page) < total,
             "parentage_recorded": False,
+            "observed_children": 0,
+            "children_unknown": True,
+            "timing_joined": timed,
+            "round_key_present": with_round,
             "note": "call rows come from the events journal (tool.completed); no parent/child "
                     "relation is recorded for visible runs, so parent_call_id is null and "
                     "dependencies are not asserted; timing joins tool.execution_timing by "
-                    "tool_use_id",
+                    "tool_use_id; observed_children=0 is what was found, children_unknown=true "
+                    "means the true count cannot be established from existing data",
+        },
+        "proxy": {
+            "kind": "parent_duration_upper_bound",
+            "ptc_parents": len(ptc_parents),
+            "ptc_parent_duration_ms": ptc_parent_ms,
+            "note": "nested/PTC child calls are not persisted for visible runs. A run_code "
+                    "call's duration_ms is an UPPER BOUND on its nested work (it also covers "
+                    "script execution and tool overhead) and is NOT a child count. Use it as a "
+                    "magnitude proxy only; an exact child list needs new registration in the "
+                    "run_code execution path",
         },
     })
 
@@ -472,9 +491,17 @@ def _script(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str,
         "observed_children": 0,
         "coverage": {
             "children_recorded": False,
+            "children_unknown": True,
             "note": "PTC child operations and script result summaries are not persisted "
                     "separately for visible runs (measured 28/12-2026); a successful parent "
-                    "or a run_code label is not evidence of executed children",
+                    "or a run_code label is not evidence of executed children; "
+                    "observed_children=0 is what was found, children_unknown=true means the "
+                    "true count cannot be established from existing data",
+        },
+        "proxy": {
+            "kind": "parent_duration_upper_bound",
+            "note": "the parent call's duration_ms (visible.audit.calls) is an upper bound on "
+                    "nested work and is not a child count",
         },
     })
 

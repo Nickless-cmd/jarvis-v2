@@ -1086,7 +1086,9 @@ async def run_tool_batch(
             _ctx_for_exec = _ctxvars.copy_context()
             _parents = {str(tc["id"]) for tc in _wave_exec if tc.get("id")
                         and ((tc.get("function") or {}).get("name") or tc.get("name")) == "run_code"}
-            _ptc = (PtcWave(_ctx_for_exec, run.run_id, run.session_id, _rk, _parents)
+            if _parents and not _local:
+                _ctx_for_exec.run(_set_rk, _rk)
+            _ptc = (PtcWave(_ctx_for_exec, run.run_id, run.session_id, _rk, _parents, native_run=run)
                     if _parents and not _local else None)
 
             _exec_fn = _execute_local_tool_calls if _local else _execute_simple_tool_calls
@@ -1189,8 +1191,8 @@ async def run_tool_batch(
                         _stoppet = True
                         break
                     if _ptc:
-                        for _payload in _ptc.drain():
-                            yield _sse("ptc_subcall", _payload)
+                        for _frame in _ptc.frames(_sse):
+                            yield _frame
                     for _payload in _drain_output():
                         yield _sse("tool_output_delta", _payload)
                     _ventet += _puls
@@ -1216,8 +1218,8 @@ async def run_tool_batch(
                     _tool_exc = _exc
                     break
             if _ptc:
-                for _payload in _ptc.drain():
-                    yield _sse("ptc_subcall", _payload)
+                for _frame in _ptc.frames(_sse):
+                    yield _frame
             for _payload in _drain_output():
                 yield _sse("tool_output_delta", _payload)
 

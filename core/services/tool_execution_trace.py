@@ -92,6 +92,7 @@ class _CallTrace:
     execution_completed_at: float | None = None
     approval_wait_started_at: float | None = None
     approved_dispatched_at: float | None = None
+    native_ptc: bool = False
     bash_counts: dict[str, int | bool] = field(default_factory=dict)
     executor_timing: dict[str, Any] = field(default_factory=dict)
 
@@ -141,7 +142,9 @@ def start_call(
 ) -> None:
     if not tool_use_id:
         return
+    from core.services.visible_ptc_progress import is_native_child
     item = _CallTrace(
+        native_ptc=tool == "bash" and is_native_child(str(tool_use_id)),
         tool_use_id=str(tool_use_id),
         tool=str(tool),
         run_id=str(run_id),
@@ -270,6 +273,8 @@ def observe_bash_execution(process: Any = None) -> Iterator[None]:
         if not active.get():
             yield
             return
+    else:
+        ptc = item.native_ptc
     key = (item.run_id, item.session_id, id(item) if ptc else 0)
     ticket = object()
     with _TRACES_LOCK:

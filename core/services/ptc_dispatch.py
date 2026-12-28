@@ -70,7 +70,7 @@ from typing import Any, Callable, Iterable, Iterator
 from core.services import execution_budget as _eb
 from core.services.ptc_bridge import MAX_PARALLEL, Call, DispatchResult
 from core.services.visible_ptc_progress import bind_child
-from core.services import ptc_bash_read
+from core.services import ptc_bash_read, ptc_native_bash
 from core.services.parallel_shell_reads import _MAX_SHELL_READS, isolated_read
 
 logger = logging.getLogger(__name__)
@@ -426,6 +426,8 @@ def build_dispatch(
     _base = ctx.parent_call_id
     _caller_context = contextvars.copy_context()
     scheduler = _OrderedScheduler(max_parallel=max_parallel)
+    host = ptc_native_bash.HostWait(er_afbrudt)
+    er_afbrudt = host.stopped
 
     def _dispatch(call: Call) -> DispatchResult:
         if er_afbrudt is not None and er_afbrudt():
@@ -442,13 +444,26 @@ def build_dispatch(
         shell = name == "bash_read"
         if shell:
             name = "bash"
-        elif name == "bash" and not ctx.allow_mutations:
-            return DispatchResult(False, error="Rå bash er ikke en PTC-binding")
 
         # 1. Scope — den autoriserede toolbox, ikke kataloget.
         if not is_tool_allowed(role=ctx.role, scope=ctx.tool_scope, name=name):
             return DispatchResult(
                 False, error=f"værktøjet '{name}' er ikke i den autoriserede toolbox")
+
+        if name == "bash" and not shell:
+            if call.tool != "bash" or not ptc_native_bash.valid_args(args):
+                return DispatchResult(False, error="Bash kræver command og description")
+            slot = scheduler.acquire_prepare(exclusive=True, er_afbrudt=host.stopped)
+            if slot is None:
+                return DispatchResult(False, error="Afbrudt")
+            sequence = next(seq)
+            scheduler.enter_flight(slot)
+            try:
+                worker = _caller_context.copy()
+                child = bind_child(worker, ctx, f"{_base}-{sequence}", sequence, name)
+                return worker.run(ptc_native_bash.execute, ctx, child, args, host)
+            finally:
+                scheduler.finish_flight(slot)
 
         if shell:
             from core.services.tool_concurrency import concurrency_mode
@@ -615,6 +630,7 @@ def build_dispatch(
         finally:
             scheduler.finish_flight(slot)
 
+    _dispatch.native_wait = host
     return _dispatch
 
 
@@ -664,8 +680,11 @@ def toolbox_visible(names: Iterable[str], *, role: str = "", scope: str = "",
     """
     beholdt: list[str] = []
     for name in names:
-        if name == "bash" and ptc_bash_read.project(role, scope, session_id, for_prompt=for_prompt):
-            beholdt.append("bash_read")
+        if name == "bash":
+            if ptc_bash_read.project(role, scope, session_id, for_prompt=for_prompt):
+                beholdt.append("bash_read")
+            if ptc_native_bash.available(role, scope, session_id, for_prompt=for_prompt):
+                beholdt.append("bash")
             continue
         effekt = _eb.effektklasse(str(name), None)
         if _eb.er_laesende(effekt) or _eb.er_praesentation(effekt):

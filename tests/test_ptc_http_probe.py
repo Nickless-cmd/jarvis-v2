@@ -12,8 +12,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 
+@pytest.mark.parametrize("mode", ["structured", "trust", "ask", "stop"])
 @pytest.mark.strikt_session_ejer
-def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monkeypatch):
+def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatch, mode):
     from apps.api.jarvis_api.middleware.jarvisx_user_routing import (
         jarvisx_user_routing_middleware,
     )
@@ -24,6 +25,7 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
 
     from scripts import run_isolated_api
 
+    native = mode != "structured"
     config = isolated_runtime.config
     path = run_isolated_api.resolve_db_path(str(db_core.DB_PATH))
     assert path.is_relative_to(tmp_path) and config.CONFIG_DIR.is_relative_to(tmp_path)
@@ -62,6 +64,66 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
     const values = await Promise.all(['bytes', 'lines'].map(op => tools.bash_read({{op, path}})));
     inspect(values.map(r => parseInt(r.text)));
     """
+    if native:
+        script = """
+        const results = await Promise.all(['bytes', 'lines'].map(op =>
+            tools.bash({command: "printf " + (op === "bytes" ? "871" : "425"), description: "Test"})));
+        inspect(results.map(r => parseInt(r.text)));
+        """
+    sent, replies, dispatched = [], [], []
+    if native:
+        from core.services import run_event_log as relay
+        from core.tools import simple_tools, bash_tool_session
+
+        classify = simple_tools.classify_command
+        monkeypatch.setattr(simple_tools, "classify_command",
+                            lambda cmd: "approval" if cmd.startswith("printf ") else classify(cmd))
+
+        def record_shell(args, **kw):
+            dispatched.append(args["command"])
+            return {"status": "ok", "text": args["command"].split()[-1], "exit_code": 0}
+
+        monkeypatch.setattr(bash_tool_session, "execute_in_persistent_session", record_shell)
+        ids = []
+        original = relay.append
+
+        def observe(run_id, raw, *args, **kwargs):
+            result = original(run_id, raw, *args, **kwargs)
+            for line in raw.splitlines():
+                if not line.startswith("data: "):
+                    continue
+                block = json.loads(line[6:])
+                if block.get("kind") == "run":
+                    ids.append(block["payload"]["run_id"])
+                if block.get("kind") != "approval_request":
+                    continue
+                key = block.get("payload", {}).get("approval_id")
+                if not key or key in sent:
+                    continue
+                sent.append(key)
+
+                def respond(key=key):
+                    action = "approve" if len(sent) == 1 else "deny"
+                    url = f"/chat/approvals/{key}/{action}"
+                    if mode == "stop":
+                        url = f"/chat/runs/{ids[-1]}/cancel"
+                    response = client.post(url)
+                    replies.append((response.status_code, response.json()))
+
+                threading.Thread(target=respond).start()
+            return result
+        monkeypatch.setattr(relay, "append", observe)
+        if mode in ("ask", "stop"):
+            script = """
+            const results = [];
+            for (const n of [871,425]) {
+                try {
+                    const r = await tools.bash({command: "printf " + n, description: "Test"});
+                    results.push(r.text);
+                } catch { results.push("rejected"); }
+            }
+            inspect(results);
+            """
     args = {"code": script, "description": "Count bytes and lines"}
     tc = {
         "index": 0,
@@ -79,7 +141,7 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
         system = "\n".join(
             m["content"] for m in payload["messages"] if m["role"] == "system"
         )
-        prompts.append("tools.bash_read({" in system)
+        prompts.append(("tools.bash({" if native else "tools.bash_read({") in system)
         for msg in payload["messages"]:
             if msg["role"] == "tool" and msg.get("tool_call_id") in {"call_batch", "call_next"}:
                 results[msg["tool_call_id"]] = json.JSONDecoder().raw_decode(msg["content"])[0]
@@ -103,9 +165,10 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
         if not getattr(req, "full_url", "").startswith("https://api.deepseek.com/"):
             return guarded_open(req, *args, **kwargs)
         record(json.loads(req.data))
-        if len(prompts) == 2:
+        if len(prompts) == 2 and mode not in ("ask", "stop"):
             # Exercise dispatch again after the V2 relay has advanced frames.
-            follow_args = {"description": "Count reversed", "code": script.replace("'bytes', 'lines'", "'lines', 'bytes'")}
+            follow_script = script.replace("'bytes', 'lines'", "'lines', 'bytes'").replace("printf ", "printf  ")
+            follow_args = {"description": "Count reversed", "code": follow_script}
             second = {**tc, "id": "call_next",
                       "function": {"name": "run_code", "arguments": json.dumps(follow_args)}}
             data = frame({"role": "assistant", "tool_calls": [second]}) + frame({}, "tool_calls")
@@ -140,6 +203,7 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
                     "message": "Count file sizes and lines",
                     "mode": "code",
                     "surface": "desk",
+                    "approval_mode": "trust" if mode == "trust" else "ask",
                     "provider_choice": "deepseek",
                     "model": "deepseek-flash",
                     "session_id": sid,
@@ -151,8 +215,32 @@ def test_owner_code_bash_read_across_v2_frames(isolated_runtime, tmp_path, monke
                     if worker not in prior_workers and worker.name.startswith(prefix):
                         worker.join(timeout=10)
                         assert not worker.is_alive()
-        assert prompts == [True, True, True]
+        from core.services import ptc_native_bash
+        assert not ptc_native_bash._live
+        if mode != "stop":
+            assert resp.text.count('"kind": "ptc_subcall"') == (4 if mode == "ask" else 8)
+        if mode == "stop":
+            assert len(sent) == 1 and not dispatched
+            assert replies[0][1]["status"] == "cancelled"
+            late = client.post(f"/chat/approvals/{sent[0]}/approve")
+            assert late.status_code == 404 or late.json()["status"] == "expired"
+            assert not dispatched
+            return
+        if mode == "ask":
+            assert len(set(sent)) == 2
+            assert [r[1]["status"] for r in replies] == ["ok", "denied"]
+            assert replies[0][1]["chat_persisted"] is False
+            assert dispatched == ["printf 871"]
+            assert "871" in results["call_batch"]["inspected"][0][0]
+            assert results["call_batch"]["inspected"][0][1] == "rejected"
+            return
+        assert not sent
+        if native:
+            assert sorted(dispatched) == ["printf  425", "printf  871", "printf 425", "printf 871"]
+        assert prompts == [True, True, True], (prompts, results)
         expected = [sample.stat().st_size, sample.read_bytes().count(b"\n")]
+        if native:
+            expected = [871, 425]
         for cid, values in (("call_batch", expected), ("call_next", expected[::-1])):
             assert results[cid]["exit_code"] == 0 and results[cid]["subcalls"] == 2
             assert results[cid]["inspected"] == [values]

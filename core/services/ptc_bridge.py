@@ -488,6 +488,12 @@ def run_bridge(
     pending = bytearray()
     timed_out = False
     stop = threading.Event()
+    from core.services.ptc_native_bash import HostWait
+    host = getattr(dispatch, "native_wait", None)
+    if isinstance(host, HostWait):
+        host.bridge_stop = stop
+    else:
+        host = None
     replies: "queue.Queue[tuple[DispatchResult, bytes]]" = queue.Queue()
 
     wake_r, wake_w = os.pipe()
@@ -540,7 +546,8 @@ def run_bridge(
             selector.register(wake_r, selectors.EVENT_READ, _WAKE)
 
             while open_read or pending:
-                if not outcome.cancelled and er_afbrudt is not None and er_afbrudt():
+                if not outcome.cancelled and ((host and host.uncertain.is_set())
+                                              or (er_afbrudt is not None and er_afbrudt())):
                     outcome.cancelled = True
                     stop.set()
                     try:
@@ -554,6 +561,8 @@ def run_bridge(
                     writing = True
 
                 remaining = deadline - time.monotonic()
+                if host and not timed_out and not outcome.cancelled:
+                    remaining += host.elapsed()
                 if remaining <= 0:
                     if timed_out:
                         break
@@ -650,6 +659,7 @@ def run_bridge(
                 except (KeyError, ValueError):  # allerede afmeldt i sloejfen; at afmelde igen er en no-op
                     pass
     finally:
+        stop.set()
         # Fristen skal håndhæves gennem HELE kæden, ikke kun ved at returnere
         # en status: nye kald er allerede afvist af ``stop``, og her ventes
         # afgrænset på dem der var inde i værten. Vi kan ikke dræbe en

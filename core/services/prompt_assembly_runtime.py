@@ -72,7 +72,7 @@ def build_with_turn_cache(
     # genbygning efter et rums-skift kunne servere den anden modes assembly —
     # inkl. den forkerte vaerktoejsoverblik og den forkerte orientering.
     from core.tools.tool_scoping import current_tool_scope
-    from core.services import ptc_bash_read
+    from core.services import ptc_bash_read, ptc_native_bash
     from core.identity.workspace_context import (
         current_role, current_session_id, current_user_id, current_workspace_name,
     )
@@ -100,6 +100,9 @@ def build_with_turn_cache(
             scope == "code" and ptc_bash_read.project(
                 role, scope, session_id or current_session_id(), for_prompt=True,
             ) is not None,
+            scope == "code" and ptc_native_bash.available(
+                role, scope, session_id or current_session_id(), for_prompt=True,
+            ),
         )
         if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )

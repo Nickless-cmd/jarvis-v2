@@ -142,7 +142,7 @@ def test_alias_not_inherited_by_child_or_different_run(bound, monkeypatch):
 
 def test_detached_ptc_requires_both_verified_request_and_live_owner(bound):
     from types import SimpleNamespace
-    from core.services import ptc_bash_read, ptc_owner_presence as presence
+    from core.services import ptc_bash_read, ptc_native_bash, ptc_owner_presence as presence
 
     ctx, root, _ = bound
     sid = ctx.session_id
@@ -172,14 +172,19 @@ def test_detached_ptc_requires_both_verified_request_and_live_owner(bound):
                                        actor, "other" if reason == "different_run" else ctx.run_id)
                 if reason != "ok":
                     assert project() is None
+                    assert not ptc_native_bash.available("owner", "code", sid)
                     continue
                 assert project() == root
+                assert ptc_native_bash.available("owner", "code", sid)
+                assert not ptc_native_bash.available("owner", "chat", sid)
+                assert not ptc_native_bash.available("member", "code", sid)
                 assert not workspace_trust.current_trust_context()
                 workspace_trust.set_trust_context(kind="container", root="repo", trusted=False)
                 assert project() is None
                 workspace_trust.clear_trust_context()
                 workspace_trust.set_trusted(actor, "container", "repo", False)
                 assert project() is None
+                assert not ptc_native_bash.available("owner", "code", sid)
             finally:
                 presence.reset_request(marker)
     finally:

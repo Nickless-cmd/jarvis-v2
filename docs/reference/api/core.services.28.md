@@ -358,9 +358,27 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `_mandat_afvisning` | `(ctx)` | Live gyldighed for et rigtigt mandat-id (session eller agent). | [src](../../../core/services/ptc_dispatch.py#L329) |
 | function | `_forudsaetning_afvisning` | `(name, args, ctx)` | Pre-execution gates for et PTC-subkald — samme saet som _prepare_call. | [src](../../../core/services/ptc_dispatch.py#L356) |
 | function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…, max_parallel=…)` | Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet. | [src](../../../core/services/ptc_dispatch.py#L392) |
-| function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L621) |
-| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L638) |
-| function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…, for_prompt=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L651) |
+| function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L637) |
+| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L654) |
+| function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…, for_prompt=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L667) |
+
+## `core/services/ptc_native_bash.py`
+_Owner Code only. The sandbox submits data to the existing visible Bash executor._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `available` | `(role, scope, session_id, *, for_prompt=…)` | — | [src](../../../core/services/ptc_native_bash.py#L16) |
+| function | `valid_args` | `(args)` | — | [src](../../../core/services/ptc_native_bash.py#L40) |
+| class | `HostWait` | `` | Only time in exclusive native calls can extend bridge wall time. CPU limits stay fixed. | [src](../../../core/services/ptc_native_bash.py#L46) |
+| method | `HostWait.__init__` | `(self, cancelled)` | — | [src](../../../core/services/ptc_native_bash.py#L49) |
+| method | `HostWait.stopped` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L55) |
+| method | `HostWait.unknown` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L58) |
+| method | `HostWait.elapsed` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L62) |
+| function | `claim` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L72) |
+| function | `_expire` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L82) |
+| function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L93) |
+| function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L136) |
+| function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L165) |
 
 ## `core/services/ptc_owner_presence.py`
 _Narrow proof of an interactive owner's presence solely for PTC project reads._
@@ -633,16 +651,4 @@ _Read-before-write guard — prevents overwrite of existing files without prior 
 | function | `_session_edits_key` | `(session_id)` | — | [src](../../../core/services/read_before_write_guard.py#L660) |
 | function | `record_operator_edit` | `(path, session_id=…, kind=…)` | Record that the operator side mutated this file. kind is 'edit' or 'write'. | [src](../../../core/services/read_before_write_guard.py#L664) |
 | function | `get_session_edit_summary` | `(session_id=…)` | Return the running tally for this session. Empty dict if nothing yet. | [src](../../../core/services/read_before_write_guard.py#L697) |
-
-## `core/services/reasoning_classifier.py`
-_Reasoning classifier — router that picks fast / reasoning / deep tier._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_score_patterns` | `(text, patterns)` | — | [src](../../../core/services/reasoning_classifier.py#L65) |
-| function | `classify_reasoning_tier` | `(message, *, task_hint=…)` | Pick reasoning tier for a user message (or task description). | [src](../../../core/services/reasoning_classifier.py#L75) |
-| function | `reasoning_tier_section` | `(message)` | Format tier verdict as a prompt-awareness section. None for fast tier | [src](../../../core/services/reasoning_classifier.py#L210) |
-| function | `_exec_reasoning_classify` | `(args)` | — | [src](../../../core/services/reasoning_classifier.py#L227) |
-| function | `build_reasoning_classifier_surface` | `()` | — | [src](../../../core/services/reasoning_classifier.py#L275) |
-| function | `_emit_tier_event` | `(tier, score)` | — | [src](../../../core/services/reasoning_classifier.py#L284) |
 

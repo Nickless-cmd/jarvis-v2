@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23685 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23698 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -62,20 +62,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23685 functions/
 - [`core.services.25`](core.services.25.md) — `notifikations_valg` … `permission_classifier`
 - [`core.services.26`](core.services.26.md) — `permission_engine` … `project_context`
 - [`core.services.27`](core.services.27.md) — `projected_approval_boundary` … `prompt_section_reevaluation`
-- [`core.services.28`](core.services.28.md) — `prompt_section_stale_cache` … `reasoning_classifier`
-- [`core.services.29`](core.services.29.md) — `reasoning_continuity` … `report_claim_guard`
-- [`core.services.30`](core.services.30.md) — `research_contract` … `routine_identity_readonly`
-- [`core.services.31`](core.services.31.md) — `routine_inbox` … `runtime_hook_runtime`
-- [`core.services.32`](core.services.32.md) — `runtime_hooks` … `self_model_distiller`
-- [`core.services.33`](core.services.33.md) — `self_model_history` … `session_owner`
-- [`core.services.34`](core.services.34.md) — `session_permission` … `silence_listener`
-- [`core.services.35`](core.services.35.md) — `silence_patterns` … `tanke_resume`
-- [`core.services.36`](core.services.36.md) — `task_continuation` … `tool_embeddings`
-- [`core.services.37`](core.services.37.md) — `tool_execution_trace` … `user_md_update_proposal_tracking`
-- [`core.services.38`](core.services.38.md) — `user_model_daemon` … `visible_member_prompt`
-- [`core.services.39`](core.services.39.md) — `visible_memory_grounding` … `visible_runs_cognitive`
-- [`core.services.40`](core.services.40.md) — `visible_runs_error_messaging` … `widget_dokument`
-- [`core.services.41`](core.services.41.md) — `widget_live_authority` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `prompt_section_stale_cache` … `read_before_write_guard`
+- [`core.services.29`](core.services.29.md) — `reasoning_classifier` … `repo_index`
+- [`core.services.30`](core.services.30.md) — `report_claim_guard` … `routine_identity_migration`
+- [`core.services.31`](core.services.31.md) — `routine_identity_readonly` … `runtime_guard`
+- [`core.services.32`](core.services.32.md) — `runtime_hook_runtime` … `self_model_blind_spots`
+- [`core.services.33`](core.services.33.md) — `self_model_distiller` … `session_model_pin`
+- [`core.services.34`](core.services.34.md) — `session_owner` … `silence_detector`
+- [`core.services.35`](core.services.35.md) — `silence_listener` … `system_cartographer`
+- [`core.services.36`](core.services.36.md) — `tanke_resume` … `tool_dansk_bro`
+- [`core.services.37`](core.services.37.md) — `tool_embeddings` … `user_hensyn`
+- [`core.services.38`](core.services.38.md) — `user_md_update_proposal_tracking` … `visible_lifecycle_stream`
+- [`core.services.39`](core.services.39.md) — `visible_member_prompt` … `visible_runs_capabilities`
+- [`core.services.40`](core.services.40.md) — `visible_runs_cognitive` … `weighted_slot_health`
+- [`core.services.41`](core.services.41.md) — `widget_dokument` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

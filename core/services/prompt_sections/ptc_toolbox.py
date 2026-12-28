@@ -206,13 +206,20 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
                 "Ved flere Bash-læsninger af projektfiler, brug `tools.bash_read` i ét `run_code` "
                 "frem for separate shellkald. Start uafhængige læsninger parallelt. "
                 "Brug op='head' eller 'tail' med lines 1–500. For wc -l brug op='lines', "
-                "for wc -c brug op='bytes', begge uden lines. `tools.bash` findes ikke. "
+                "for wc -c brug op='bytes', begge uden lines. "
                 "Angiv absolutte filstier i paths i det betroede serverprojekt, uden "
                 "mellemrum, symlinks eller shelltekst.",
                 "`const checks = await Promise.allSettled(paths.map(path => "
                 "tools.bash_read({op:'tail', path, lines:20}))); "
                 "checks.forEach((r, i) => inspect({path: paths[i], "
                 "result: r.status === 'fulfilled' ? r.value.text : String(r.reason)}))`",
+            ])
+        if "bash" in listed:
+            linjer.extend([
+                "Brug `tools.bash` i dit script til øvrige shellkald. "
+                "Hvert kald følger native Bash med egen kontrol og eventuel godkendelse. "
+                "Kør dem én ad gangen. Gentag ikke et afvist eller uafklaret kald.",
+                "`const r = await tools.bash({command:'pwd', description:'Vis arbejdsmappe'}); inspect(r.text)`",
             ])
         else:
             linjer.append("`bash` er **bevidst ikke** i toolboxen. `tools.bash` findes ikke. "

@@ -39,14 +39,25 @@ class ObservedResults(list):
 class PtcWave:
     """Bound to the copied worker context only. Late events die with their wave."""
 
-    def __init__(self, worker: Context, run: str, session: str, round_key: str, parents: set[str]):
+    def __init__(self, worker: Context, run: str, session: str, round_key: str, parents: set[str], *, native_run=None):
         self.run = run
         self.session = session
         self.round_key = round_key
         self.parents = parents
+        self.native_run = native_run
+        self.approvals: SimpleQueue[str] = SimpleQueue()
         self.completed: dict[str, list[dict]] = {}
         self.events: SimpleQueue[dict] = SimpleQueue()
         worker.run(_wave.set, self)
+
+    def frames(self, sse) -> Iterator[str]:
+        for event in self.drain():
+            yield sse("ptc_subcall", event)
+        while True:
+            try:
+                yield self.approvals.get_nowait()
+            except Empty:  # No pending UI frames on this iteration.
+                return
 
     def drain(self) -> Iterator[dict]:
         while True:
@@ -67,6 +78,7 @@ class _Child:
     def __init__(self, wave: PtcWave, parent: str, child: str, seq: int, tool: str):
         from core.services.visible_tool_labels import _tool_label
 
+        self.wave = wave
         self.events = wave.events
         self.closed = False
         self.started: float | None = None
@@ -116,6 +128,12 @@ def bind_child(worker: Context, ctx, child: str, seq: int, name: str) -> _Child 
     except Exception:
         logger.warning("Skipped invalid PTC observation")
         return None
+
+
+def is_native_child(call_id: str) -> bool:
+    child = _child.get()
+    return bool(child and not child.closed and child.identity["tool"] == "bash"
+                and child.identity["tool_use_id"] == call_id and child.wave.native_run)
 
 
 def handler_started(name: str) -> None:

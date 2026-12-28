@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from core.services import contextual_resolution as cr
+from core.services import conversation_history as history
 from core.services import session_milestones as sm
 from core.services import shared_cache
 
@@ -9,6 +10,7 @@ from core.services import shared_cache
 def _seed(monkeypatch, texts):
     turns = [{"id": f"m{i}", "text": text} for i, text in enumerate(texts)]
     monkeypatch.setattr(sm, "_user_turns", lambda sid: turns)
+    monkeypatch.setattr(history, "_user_turns", lambda sid, **kw: turns)
     return [t["id"] for t in turns]
 
 

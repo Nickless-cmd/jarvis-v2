@@ -17,7 +17,7 @@ from core.tools import tool_scoping
 def kilder(monkeypatch):
     """Alle kilder tomme; flag til. Hver test fylder den ene den bruger."""
     monkeypatch.setattr(
-        "core.services.session_milestones.get_session_milestones", lambda sid, **kw: []
+        "core.services.conversation_history.get_context_turns", lambda sid, **kw: []
     )
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
@@ -46,7 +46,7 @@ def kilder(monkeypatch):
 
 def test_uden_for_code_scope_giver_tom_sektion(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     assert code.build_code_mode_contract_section("paste-proveniens") == ""
@@ -54,7 +54,7 @@ def test_uden_for_code_scope_giver_tom_sektion(kilder):
 
 def test_chat_scope_giver_ikke_code_kontrakt(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("chat"):
@@ -65,7 +65,7 @@ def test_flag_fra_giver_tom_sektion(kilder):
     kilder.setattr(cr, "contextual_resolution_enabled", lambda: False)
     kilder.setattr(code, "contextual_resolution_enabled", lambda: False)
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("code"):
@@ -74,7 +74,7 @@ def test_flag_fra_giver_tom_sektion(kilder):
 
 def test_ingen_relation_giver_tom_sektion(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "helt andet emne om vejret"}],
     )
     with tool_scoping.tool_scope("code"):
@@ -83,7 +83,7 @@ def test_ingen_relation_giver_tom_sektion(kilder):
 
 def test_kontrakten_baerer_code_reglerne_og_konteksten(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     with tool_scoping.tool_scope("code"):
@@ -97,7 +97,7 @@ def test_kontrakten_baerer_code_reglerne_og_konteksten(kilder):
 
 def test_kun_relevansvalgte_spor_ikke_alle(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m0", "title": "helt andet emne om vejret"},
             {"anchor_id": "m1", "title": "paste-proveniens"},
@@ -113,7 +113,7 @@ def test_sektionen_overlever_lean_runde_2(kilder):
     from core.services import visible_followup_lean as vl
 
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     with tool_scoping.tool_scope("code"):

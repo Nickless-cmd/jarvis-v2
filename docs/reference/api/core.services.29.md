@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ptc_native_bash.py`
+_Owner Code only. The sandbox submits data to the existing visible Bash executor._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `available` | `(role, scope, session_id, *, for_prompt=…)` | — | [src](../../../core/services/ptc_native_bash.py#L16) |
+| function | `valid_args` | `(args)` | — | [src](../../../core/services/ptc_native_bash.py#L40) |
+| class | `HostWait` | `` | Only time in exclusive native calls can extend bridge wall time. CPU limits stay fixed. | [src](../../../core/services/ptc_native_bash.py#L46) |
+| method | `HostWait.__init__` | `(self, cancelled)` | — | [src](../../../core/services/ptc_native_bash.py#L49) |
+| method | `HostWait.stopped` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L55) |
+| method | `HostWait.unknown` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L58) |
+| method | `HostWait.elapsed` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L62) |
+| function | `claim` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L72) |
+| function | `_expire` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L82) |
+| class | `_ApprovalFailure` | `` | Observation for the host only. The sandbox still receives an ordinary rejection. | [src](../../../core/services/ptc_native_bash.py#L93) |
+| method | `_ApprovalFailure.__init__` | `(self, reason, message)` | — | [src](../../../core/services/ptc_native_bash.py#L96) |
+| function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L101) |
+| function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L152) |
+| function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L181) |
+
 ## `core/services/ptc_owner_presence.py`
 _Narrow proof of an interactive owner's presence solely for PTC project reads._
 
@@ -739,21 +759,4 @@ _Owner-scoped native card evidence, bound to the session instance._
 | function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L105) |
 | function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L127) |
 | function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L146) |
-
-## `core/services/regret_engine.py`
-_Regret Engine — systematisk tracking af fortrydelser og læring._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/regret_engine.py#L28) |
-| function | `_clamp` | `(value, default=…, lo=…, hi=…)` | — | [src](../../../core/services/regret_engine.py#L32) |
-| function | `_ensure_table` | `()` | — | [src](../../../core/services/regret_engine.py#L44) |
-| function | `compute_regret_level` | `(*, expected_outcome, actual_outcome, confidence_before=…, confidence_after=…)` | Compute regret level ∈ [0, 1] from outcome mismatch + confidence drop. | [src](../../../core/services/regret_engine.py#L78) |
-| function | `_row_to_dict` | `(row)` | — | [src](../../../core/services/regret_engine.py#L108) |
-| function | `open_or_update_regret` | `(*, decision_id, context=…, expected_outcome, actual_outcome, lesson=…, confidence_before=…, confidence_after=…, linked_run_id=…, linked_session_id=…, linked_incident_id=…)` | Open a new regret, or update an existing open one for this decision_id. | [src](../../../core/services/regret_engine.py#L119) |
-| function | `resolve_regret` | `(*, regret_id, actual_outcome=…, lesson=…, confidence_after=…)` | Mark a regret as resolved. Optionally update final outcome + lesson. | [src](../../../core/services/regret_engine.py#L256) |
-| function | `list_regrets` | `(*, status=…, limit=…)` | — | [src](../../../core/services/regret_engine.py#L303) |
-| function | `summarize_regrets` | `()` | — | [src](../../../core/services/regret_engine.py#L326) |
-| function | `reconcile_open_regrets` | `(*, close_below=…)` | Auto-resolve regrets whose level has decayed below the threshold. | [src](../../../core/services/regret_engine.py#L359) |
-| function | `build_regret_engine_surface` | `()` | MC surface — returns current regret state for Mission Control. | [src](../../../core/services/regret_engine.py#L400) |
 

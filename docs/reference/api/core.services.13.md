@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/delete_policy.py`
+_Slette-model — hvem må slette hvad, og hvor hårdt (spec §4.3)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resolve_delete_action` | `(*, role, is_own_workspace, gdpr_erasure=…)` | Afgør slette-mode for (rolle, om det er eget workspace). | [src](../../../core/services/delete_policy.py#L22) |
+| function | `is_delete_confirmed` | `(*, role, confirmations_received)` | True hvis sletningen må udføres givet antal modtagne bekræftelser. | [src](../../../core/services/delete_policy.py#L55) |
+
 ## `core/services/deletion_quarantine.py`
 _Crash recovery for owner file deletion. No authority from filename patterns._
 
@@ -645,16 +653,4 @@ _SP5 docs-drift watchdog — surface docs/drift_report.json to the Central as a 
 | function | `build_docs_drift_surface` | `()` | Read-only surface for /central/docs-drift. Never throws. | [src](../../../core/services/docs_drift_watchdog.py#L87) |
 | function | `_run_producer_tick` | `(**_)` | — | [src](../../../core/services/docs_drift_watchdog.py#L101) |
 | function | `register_docs_drift_producer` | `()` | Register the docs-drift observation as a ~5-min cadence producer. | [src](../../../core/services/docs_drift_watchdog.py#L106) |
-
-## `core/services/document_conversion.py`
-_Bounded, offline dokumentkonvertering til read_attachment (MarkItDown)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `read_bounded` | `(path, limit=…)` | Læs højst limit bytes; returnér (None, 'too-large') hvis filen er større. | [src](../../../core/services/document_conversion.py#L70) |
-| function | `detect_format` | `(data, filename=…, mime=…)` | Signatur-baseret; navn/MIME er kun hint og kan ikke overstyre indholdet. | [src](../../../core/services/document_conversion.py#L82) |
-| function | `_check_zip` | `(data)` | — | [src](../../../core/services/document_conversion.py#L100) |
-| function | `_fail` | `(fmt, status, reason)` | — | [src](../../../core/services/document_conversion.py#L119) |
-| function | `_convert_pdf` | `(data)` | — | [src](../../../core/services/document_conversion.py#L123) |
-| function | `convert_document` | `(data, filename=…, mime=…)` | Konvertér allerede-autoriserede, størrelses-begrænsede bytes. | [src](../../../core/services/document_conversion.py#L154) |
 

@@ -5,18 +5,21 @@ forpligtelser og proveniens — og returnerer kandidater med score, begrundelse
 og usikkerhed, eller abstention. Den klassificerer ikke beskeden til ét spor:
 en besked kan pege på flere, ingen, eller en usikker relation.
 
-Ingen ekstra modelrunde: kilderne er cachede milepæle, runtime-signaler,
+Ingen ekstra modelrunde: kilderne er tidligere brugerbeskeder, runtime-signaler,
 erklærede tråde og `recall()` (FTS/embedding). Fejl → abstention uden kontekst,
 aldrig et gæt. Flaget er default fra; uden det er sektionen tom.
 """
 from __future__ import annotations
 
+import heapq
 import logging
-import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+from core.runtime.db_core import get_runtime_state_value
+from core.services.recall import _terms
 
 
 def _now_utc() -> datetime:
@@ -25,8 +28,6 @@ def _now_utc() -> datetime:
 
     return now_utc()
 
-from core.runtime.db_core import get_runtime_state_value
-from core.services.recall import _terms
 
 logger = logging.getLogger(__name__)
 
@@ -224,23 +225,46 @@ def _provenance(ref: str) -> float:
     return 1.0 if str(ref or "").strip() else 0.0
 
 
-def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
-    try:
-        from core.services.session_milestones import get_session_milestones
+# Funktionelle ord, modalverber og generiske opfordringer er ikke selvstændige
+# emner. Fjern også deres afledte former ("efter" → "eft", "ikke" → "ikk").
+_WEAK_HISTORY_TERMS = _dansk_terms(
+    "er nu ikke ingen inden efter før uden ved at skal må kan vil også igen husk kræver gælder"
+)
 
-        ms = get_session_milestones(session_id, tillad_llm=False)
-    except Exception as exc:  # én kilde blandt fem — en fejl må ikke vælte resten
-        logger.debug("contextual_resolution: milestones fejlede (%s)", exc)
+
+def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> list[Candidate]:
+    """Rangér originale ture før afgrænsning, med aktualitet fra hele tidslinjen."""
+    try:
+        from core.services.conversation_history import get_context_turns
+
+        ms = get_context_turns(session_id, before=before)
+    except Exception as exc:
+        logger.debug("contextual_resolution: historik fejlede (%s)", exc)
         return []
-    out: list[Candidate] = []
+
+    terms = _dansk_terms(query)
+    denominator = max(1, min(len(terms), 5))
     n = max(1, len(ms) - 1)
-    for i, m in enumerate(ms):
-        title = str(m.get("title") or "").strip()
-        if not title:
-            continue
-        ref = str(m.get("anchor_id") or "").strip()
+
+    def matches():
+        for i, row in enumerate(ms):
+            title = str(row.get("title") or "").strip()
+            ref = str(row.get("anchor_id") or "").strip()
+            if not title or not ref or (before and ref == before):
+                continue
+            overlap = terms & _dansk_terms(title)
+            # Småord alene må ikke udløse et fund. Bevar den kalibrerede
+            # score ved et selvstændigt emnematch.
+            score = min(1.0, len(overlap) / denominator) if overlap - _WEAK_HISTORY_TERMS else 0.0
+            yield score, i, ref, title
+
+    # Forvælg på styrke og derefter aktualitet før den fælles vægtning.
+    # Plads til alternativer fra flere emner, uanset hvor de lå i samtalen.
+    pool = heapq.nlargest(4 * MAX_CANDIDATES, matches())
+    out: list[Candidate] = []
+    for semantics, i, ref, title in sorted(pool, key=lambda row: row[1]):
         axes = {
-            "semantics": _coverage(query, title),
+            "semantics": semantics,
             # Relations-aksen må ikke genbruge samme tekstoverlap som semantik:
             # milepælstitlen er udledt af beskeden selv (``anchor_id`` = dens
             # message_id), så overlap med titlen er SAMME observation som
@@ -437,7 +461,7 @@ def resolve_context(
     kandidatkilde (``source:<navn>``), ``scoring`` og ``total``. Målt 25/12-2026
     (Smoke7): hele fasen var 0,3–1,5 ms undtagen milepæls-kilden, der udløste
     en LLM-segmentering (cheap-lane-poolens SSL-retries ~20 s pr. forsøg) →
-    101 s / 81 s. Hot-path kalder den nu med ``tillad_llm=False``.
+    101 s / 81 s. Historikken læses nu uden navigation.
     """
     _t0 = time.monotonic()
     timings: dict[str, float] = {}
@@ -462,9 +486,11 @@ def resolve_context(
         )
     timings["scope"] = round((time.monotonic() - _ts) * 1000.0, 2)
 
+    if current_message_id is None:
+        current_message_id = _aktuelt_besked_id(session_id)
     now_dt = now or _now_utc()
     sources: list[tuple[str, Any]] = [
-        ("samtalespor", lambda: _milestone_candidates(query, session_id)),
+        ("samtalespor", lambda: _milestone_candidates(query, session_id, before=current_message_id)),
         ("forpligtelse", lambda: _open_loop_candidates(query, now_dt)),
         ("runtime-tråd", lambda: _thread_candidates(query, now_dt)),
         ("informationsrelation", lambda: _recall_candidates(query, session_id, now_dt)),

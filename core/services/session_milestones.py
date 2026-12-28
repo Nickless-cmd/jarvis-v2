@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 
+from core.services.conversation_history import _user_turns
 from core.services.text_clip import clip_text
 
 logger = logging.getLogger(__name__)
@@ -22,37 +23,6 @@ _CACHE_TTL = 6 * 3600          # 6t — regenereres alligevel når turn-antal vo
 _REGEN_DELTA = 3               # regenerér først når der er ≥3 nye user-turns siden cache
 _PER_TURN_MAX = 6              # ≤6 turns: ét kapitel pr. turn (ingen LLM nødvendig)
 _MAX_MILESTONES = 12           # loft på antal kapitler i rail'en
-
-
-def _user_turns(session_id: str) -> list[dict[str, str]]:
-    """[(message_id, text)] for user-beskederne i kronologisk orden. Self-safe → [].
-
-    Ejer-scopet (Contextual Resolution P0): kun beskeder der tilhører samtalens
-    ejer-arbejdsrum. En samtale uden stempel eller en læser uden for arbejdsrummet
-    får ingen turns — milepæle er samtale-afledte data og må ikke lække på tværs.
-    """
-    try:
-        from core.runtime.db_core import connect
-        from core.identity.session_access import maa_laese_session
-        sid = (session_id or "").strip()
-        if not sid:
-            return []
-        if not maa_laese_session(sid):
-            return []
-        with connect() as conn:
-            rows = conn.execute(
-                "SELECT message_id, content FROM chat_messages "
-                "WHERE session_id = ? AND role = 'user' ORDER BY id ASC",
-                (sid,),
-            ).fetchall()
-        out: list[dict[str, str]] = []
-        for r in rows:
-            txt = " ".join(str(r["content"] or "").split()).strip()
-            if txt:
-                out.append({"id": str(r["message_id"]), "text": txt})
-        return out
-    except Exception:
-        return []
 
 
 def _short_title(text: str, n: int = 60) -> str:
@@ -119,11 +89,8 @@ def get_session_milestones(session_id: str, *, tillad_llm: bool = True) -> list[
     """Milepæle for rail'en: [{anchor_id, title}]. Cached pr. session+turn-antal; regenereres
     kun når der er kommet ≥_REGEN_DELTA nye user-turns. Self-safe → rå turns ved fejl.
 
-    ``tillad_llm=False`` er hot-path-varianten (contextual resolution inde i
-    prompt-bygningen): den kalder ALDRIG segmenterings-LLM'en. Målt i Smoke7
-    (25/12-2026): kaldet fra prompt-assembly udløste cheap-lane-poolens
-    SSL-retries (~20 s pr. forsøg) og gjorde m13/m25 til 101 s / 81 s.
-    Uden LLM bruges per-turn milepæle — samme resultat som fallback'en gav.
+    Med ``tillad_llm=False`` får navigationen kun rå kapiteloverskrifter.
+    Prompten læser conversation_history direkte og følger ikke kapitelloftet.
     """
     turns = _user_turns(session_id)
     if not turns:
@@ -132,8 +99,6 @@ def get_session_milestones(session_id: str, *, tillad_llm: bool = True) -> list[
         return _per_turn_milestones(turns)
 
     if not tillad_llm:
-        # En kapiteloverskrift fra navigationen kan være omskrevet af en
-        # model. Kontekstvalget bruger kun de oprindelige ejerbeskeder.
         return _per_turn_milestones(turns[:_MAX_MILESTONES])
 
     key = _CACHE_PREFIX + (session_id or "").strip()

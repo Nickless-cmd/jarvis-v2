@@ -54,6 +54,7 @@ def test_eval_scopes_time_sender_and_all_thread_links(isolated_runtime, monkeypa
 
     from core.context import compact_llm
     from core.identity import users, workspace_context as wc
+    from core.services import conversation_history as history
     from core.services import session_milestones as sm
 
     users.add_user(discord_id=ev.EVAL_OWNER, name="p5-eval", role="owner", workspace="bjorn")
@@ -62,15 +63,15 @@ def test_eval_scopes_time_sender_and_all_thread_links(isolated_runtime, monkeypa
     )
     spy = Mock(side_effect=AssertionError("P5 must not call the chapter model"))
     monkeypatch.setattr(compact_llm, "call_compact_llm", spy)
-    actual_turns = sm._user_turns
+    actual_turns = history.get_context_turns
     seen = []
 
-    def observe(session_id):
-        turns = actual_turns(session_id)
-        seen.append([row["id"] for row in turns])
+    def observe(session_id, **kwargs):
+        turns = actual_turns(session_id, **kwargs)
+        seen.append([row["anchor_id"] for row in turns])
         return turns
 
-    monkeypatch.setattr(sm, "_user_turns", observe)
+    monkeypatch.setattr(history, "get_context_turns", observe)
 
     def msg(key, minute, text, *, sender="bjorn", labels=(), targets=()):
         return {

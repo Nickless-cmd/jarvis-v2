@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13234/23928 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13236/23929 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9053 | 16451 | 55% |
+| `core.services` | 9055 | 16452 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1263,10 +1263,10 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
-- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L143)
-- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L169)
-- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L181)
-- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L185)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L144)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L170)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L182)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L186)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)

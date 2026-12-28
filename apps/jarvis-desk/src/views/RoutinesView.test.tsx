@@ -53,6 +53,25 @@ describe('RoutinesView', () => {
     getSession.mockReset().mockResolvedValue({ session: {}, messages: [], etag: null })
   })
 
+  it.each(['r-other', 'slettet'])('åbner ikke første rutine i stedet for %s', async id => {
+    render(<RoutinesView config={config} currentUserId="bjorn" role="owner" initialRoutineId={id}
+      onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(await screen.findByText('Rutinen er ikke tilgængelig')).toBeVisible()
+    expect(getRoutineChatSession).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Kør nu' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Til rutinelisten' }))
+    fireEvent.click(screen.getByRole('listitem', { name: /Min rutine/ }))
+    expect(screen.getByRole('heading', { name: 'Min rutine' })).toBeVisible()
+  })
+
+  it('åbner den valgte rutine, også når den ikke står først', async () => {
+    render(<RoutinesView config={config} currentUserId="bjorn" role="owner" initialRoutineId="r-system"
+      onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(await screen.findByRole('heading', { name: 'Systemrutine' })).toBeVisible()
+    expect(getRoutineChatSession).toHaveBeenCalledTimes(1)
+    expect(getRoutineChatSession).toHaveBeenCalledWith(config, 'r-system')
+  })
+
   it('shows an owner only their own routines plus owner-delivered system routines', async () => {
     render(<PermissionProvider><RoutinesView config={config} currentUserId="bjorn" role="owner" onClose={() => {}} onEdit={() => {}} /></PermissionProvider>)
     expect((await screen.findAllByText('Min rutine'))[0]).toBeVisible()

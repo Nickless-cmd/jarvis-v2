@@ -287,7 +287,10 @@ function Shell({
     const fraRutine = routineFraUrl(window.location.search)
     if (!fraPush && !fraRutine) return
     if (fraPush) select(fraPush)
-    if (fraRutine) setSurface('routines')
+    if (fraRutine) {
+      setValgtRutineId(fraRutine)
+      setSurface('routines')
+    }
     window.history.replaceState(
       {},
       '',
@@ -335,13 +338,15 @@ function Shell({
   // sit eget valg, så valget gives ind som et startpunkt (15/11-2026).
   const [valgtRutineId, setValgtRutineId] = useState<string | null>(null)
 
-  const navigate = (next: Surface) => {
+  const navigate = (next: Surface, routineId?: string) => {
+    if (next === 'routines') setValgtRutineId(routineId ?? null)
     if (next === 'routines' && surface !== 'routines' && surface !== 'routine-editor') {
       setRoutineReturnMode(modeFor(surface) === 'code' ? 'code' : 'chat')
     }
     setSurface(next)
   }
 
+  const openRoutine = (id: string) => navigate('routines', id)
   const history = useDeskHistory(cfg, currentUserId, surface, activeId, select, navigate, newChat)
   const closeInspector = panel.close
   useLayoutEffect(() => { closeInspector() }, [activeId, currentUserId, cfg, closeInspector])
@@ -369,7 +374,7 @@ function Shell({
       <Sidebar history={history} onLibrary={() => openSearch('library')} surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => openSearch('sessions')}
                foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
                onOpenBug={() => setBugOpen(true)}
-               onOpenRoutine={(id) => { setValgtRutineId(id); navigate('routines') }}
+               onOpenRoutine={openRoutine}
                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />
     }>
       <main className="main">
@@ -441,7 +446,7 @@ function Shell({
             <ChatView destination={history.entry}
               sessionId={activeId}
               userName={userName}
-              onOpenPrivacy={() => setPrivacyOpen(true)}
+              onOpenRoutine={openRoutine} onOpenPrivacy={() => setPrivacyOpen(true)}
             />
           )}
           {surface === 'cowork' && <CoworkView
@@ -457,7 +462,7 @@ function Shell({
                   sessionId={activeId}
                   userName={userName}
                   role={role}
-                  onOpenPrivacy={() => setPrivacyOpen(true)}
+                  onOpenRoutine={openRoutine} onOpenPrivacy={() => setPrivacyOpen(true)}
                 />
               </BrowserCodeGate>
             ) : (
@@ -465,7 +470,7 @@ function Shell({
                 sessionId={activeId}
                 userName={userName}
                 role={role}
-                onOpenPrivacy={() => setPrivacyOpen(true)}
+                onOpenRoutine={openRoutine} onOpenPrivacy={() => setPrivacyOpen(true)}
               />
             )
           )}

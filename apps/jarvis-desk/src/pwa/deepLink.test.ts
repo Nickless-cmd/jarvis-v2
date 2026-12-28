@@ -100,3 +100,9 @@ describe('rutine-deep-link (6/11-2026)', () => {
     expect(py).toMatch(/"url": f"\/\?routine=\{routine_id\}"/)
   })
 })
+
+it('sender rutinens id fra push helt frem til rutinevisningen', () => {
+  const app = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8')
+  expect(app).toContain('setValgtRutineId(fraRutine)')
+  expect(app).toContain('initialRoutineId={valgtRutineId}')
+})

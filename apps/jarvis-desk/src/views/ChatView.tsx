@@ -119,10 +119,11 @@ const mayPollRuns = (fuldFart: boolean) => maaPolle('chat-aktive-runs', 1500, {
  *  første besked oprettes session (hvis nødvendigt) og layoutet skifter — composer
  *  hopper ned i bunden, transcript fylder. */
 export function ChatView({
-  destination, sessionId, userName = 'du', onOpenPrivacy,
+  destination, sessionId, userName = 'du', onOpenPrivacy, onOpenRoutine,
 }: {
   destination?: Destination; sessionId: string | null
   userName?: string
+  onOpenRoutine?: (id: string) => void
   onOpenPrivacy?: () => void
 }) {
   const sessions = useSessions()
@@ -1027,6 +1028,7 @@ export function ChatView({
       lastCompactAt={lastCompactAt}
       onManualCompact={() => void triggerManualCompact('')}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+      onOpenRoutine={onOpenRoutine}
       onOpenBackground={() => setJobsOpen(true)}
       onOpretSideOpgave={() => setNySideOpgave('')}
       fuld={fuldRude === 'env'}

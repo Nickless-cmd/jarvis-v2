@@ -13,3 +13,17 @@
     height: 40px;
   }
 }
+.miljoe-task-title.miljoe-rutine-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  min-height: 26px;
+  cursor: pointer;
+}
+.miljoe-rutine-link:hover:not(:disabled) { color: var(--fg); text-decoration: underline; }
+.miljoe-rutine-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.miljoe-rutine-link:disabled { cursor: default; }
+@media (pointer: coarse) {
+  .miljoe-task-title.miljoe-rutine-link { min-height: 40px; }
+}

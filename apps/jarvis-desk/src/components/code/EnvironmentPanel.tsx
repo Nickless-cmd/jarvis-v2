@@ -238,7 +238,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  planSource, evidence, sourceRequest, onOpenSource, onOpenRecord, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
+  planSource, evidence, sourceRequest, onOpenSource, onOpenRecord, onOpenRoutine, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -263,6 +263,7 @@ export function EnvironmentPanel({
   isOwner?: boolean
   onVaelgWorkspace?: (valg: { kind: string; root: string }) => void
   onVaelgMappe?: () => Promise<string | null>
+  onOpenRoutine?: (id: string) => void
   onOpretSideOpgave?: () => void
   onChanged?: () => void
   onOpenAgent?: (agent: AgentReference) => void
@@ -725,7 +726,7 @@ export function EnvironmentPanel({
       </section>
     ),
     routines: rutiner && (
-      <EnvironmentRoutines data={rutiner} open={rutinerOpen}
+      <EnvironmentRoutines onOpenRoutine={onOpenRoutine} data={rutiner} open={rutinerOpen}
         toggle={() => toggle('routines')} nextInText={nextInText} />
     ),
     jobs: (activeBgItems.length > 0 || totalFailed > 0 || Boolean(onOpenBackground)) && (

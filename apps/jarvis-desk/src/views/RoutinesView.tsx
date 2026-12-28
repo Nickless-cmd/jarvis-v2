@@ -42,7 +42,7 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   onOpenSession?: (sessionId: string, mode: 'chat' | 'code') => void
 }) {
   const [routines, setRoutines] = useState<Routine[] | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialRoutineId ?? null)
   const [tab, setTab] = useState<DetailTab>('overview')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
@@ -101,7 +101,9 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
   ), [routines, currentUserId, role])
   const personal = visible.filter((routine) => routine.access_scope !== 'system_owner')
   const system = visible.filter((routine) => routine.access_scope === 'system_owner')
-  const selected = visible.find((routine) => routine.routine_id === selectedId) ?? visible[0] ?? null
+  const selected = selectedId
+    ? visible.find((routine) => routine.routine_id === selectedId) ?? null
+    : visible[0] ?? null
   const selectedRoutineId = selected?.routine_id ?? null
 
   useEffect(() => {
@@ -187,7 +189,16 @@ export function RoutinesView({ config, currentUserId, role, onClose, onEdit, ini
 
       <main className="routine-detail">
         {error && <p className="routine-error" role="alert">{error}</p>}
-        {!selected ? (
+        {!selected && selectedId ? (
+          <div className="routine-detail-empty">
+            <h2 role="status">{routines || error ? 'Rutinen er ikke tilgængelig' : 'Henter rutine…'}</h2>
+            <button type="button" className="routine-button secondary" aria-label="Til rutinelisten"
+              onClick={() => { setMobilListe(true); setSelectedId(null); setConfirmDelete(false); setTab('overview') }}>
+              <ChevronLeft size={14} /> Alle rutiner
+            </button>
+            <button type="button" className="routine-button secondary" onClick={() => void load()}>Prøv igen</button>
+          </div>
+        ) : !selected ? (
           <div className="routine-detail-empty"><Clock3 size={24} /><h2>Vælg eller opret en rutine</h2><p>Her ser du hvad rutinen er sat til og hvad den har lavet. Samtalen åbner du i chatvisningen.</p></div>
         ) : (
           <>

@@ -615,3 +615,18 @@ it('fjerner tidligere data hvis adgangen til rutiner bortfalder', async () => {
   await waitFor(() => expect(screen.queryByText('Dagbog')).toBeNull())
   expect(screen.queryByRole('button', { name: /^Rutiner/ })).toBeNull()
 })
+
+it.each(['chat', 'code'])('%s åbner rutinen med dens id uden at ændre den', async presentation => {
+  const onOpenRoutine = vi.fn()
+  vi.mocked(listRoutines).mockResolvedValueOnce([
+    { ...routine('r-a', 'paused'), name: 'Første' }, { ...routine('r-b', 'active'), name: 'Anden' },
+  ])
+  vis({ presentation, onOpenRoutine })
+  await userEvent.click(await screen.findByRole('button', { name: /^Rutiner 2/ }))
+  const open = screen.getByRole('button', { name: 'Åbn rutinen Anden' })
+  open.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(onOpenRoutine).toHaveBeenCalledTimes(1)
+  expect(onOpenRoutine).toHaveBeenCalledWith('r-b')
+  expect(routineAction).not.toHaveBeenCalled()
+})

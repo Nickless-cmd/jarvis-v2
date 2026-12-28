@@ -3,7 +3,8 @@ import { rutineTitel } from '../../lib/routinesApi'
 import type { useEnvironmentRoutines } from './useEnvironmentRoutines'
 import './environmentRoutines.css'
 
-export function EnvironmentRoutines({ data, open, toggle, nextInText }: {
+export function EnvironmentRoutines({ data, open, toggle, nextInText, onOpenRoutine }: {
+  onOpenRoutine?: (id: string) => void
   data: NonNullable<ReturnType<typeof useEnvironmentRoutines>>
   open: boolean
   toggle: () => void
@@ -33,7 +34,13 @@ export function EnvironmentRoutines({ data, open, toggle, nextInText }: {
             return (
               <li key={r.routine_id} className="miljoe-task-row">
                 <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
-                <span className="miljoe-task-title" title={r.instruction || title}>{title}</span>
+                {onOpenRoutine
+                  ? <button type="button" className="miljoe-task-title miljoe-rutine-link"
+                      aria-label={`Åbn rutinen ${title}`} title={r.instruction || title}
+                      disabled={!!pending || !!error} onClick={() => onOpenRoutine(r.routine_id)}>
+                      {title}
+                    </button>
+                  : <span className="miljoe-task-title" title={r.instruction || title}>{title}</span>}
                 <span className="miljoe-task-alder">
                   {paused ? 'På pause' : typeof next === 'string' ? nextInText(next) : ''}
                 </span>

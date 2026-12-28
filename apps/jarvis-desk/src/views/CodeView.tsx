@@ -119,8 +119,8 @@ const mayPollRuns = (fuldFart: boolean) => maaPolle('kode-aktive-runs', 1500, {
  *  en mappe på din egen computer (via operator-bridgen). Stream i midten; foldbare
  *  fil-træ- og preview-paneler i højre. Layout spejler chat (centreret velkomst). */
 export function CodeView({
-  destination, sessionId, userName, role = 'owner', onOpenPrivacy,
-}: { destination?: Destination; sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
+  destination, sessionId, userName, role = 'owner', onOpenPrivacy, onOpenRoutine,
+}: { destination?: Destination; sessionId: string | null; userName?: string; role?: Role; onOpenRoutine?: (id: string) => void; onOpenPrivacy?: () => void }) {
   const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
   const { settings, auth } = useSettings()
@@ -1171,6 +1171,7 @@ export function CodeView({
       evidence={environmentEvidence}
       sourceRequest={sourceRequest}
       onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+      onOpenRoutine={onOpenRoutine}
       onOpenBackground={() => setJobsOpen(true)}
       onOpenSource={source => panel.openTarget({ type: 'source', source, tool: source.recordedTool })}
       onOpenRecord={panel.openTarget}

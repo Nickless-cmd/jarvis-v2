@@ -46,6 +46,8 @@ export interface PersistedBlock {
    */
   result?: unknown
   tool_use_id?: string
+  round_key?: string
+  ptc_children?: unknown
   content?: string
   status?: string
   /** thinking: hvor længe han tænkte. Mangler den, blev der ikke målt. */
@@ -145,7 +147,7 @@ export function hasOrdering(blocks: PersistedBlock[] | null): boolean {
   // tekst-vej — og skill-linjen nåede aldrig skærmen (19/9-2026).
   const tools = blocks.filter((b) => b.type === 'tool_use' || b.type === 'skill_surface').length
   const texts = blocks.filter((b) => b.type === 'text' && (b.text ?? '').trim()).length
-  return tools > 0 && texts > 0
+  return tools > 0 && (texts > 0 || blocks.some(b => b.type === 'tool_result' && Array.isArray(b.ptc_children) && b.ptc_children.length > 0))
 }
 
 /**

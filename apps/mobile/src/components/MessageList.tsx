@@ -1,3 +1,4 @@
+import { ptcResult, ptcSummary } from '../lib/observedPtc'
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { FlatList, useWindowDimensions, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -172,7 +173,7 @@ type Row = (
   /** Billeder/filer sendt MED en brugerbesked, tegnet over boblen. */
   | { kind: 'attachments'; key: string; items: PersistedBlock[]; side: 'left' | 'right' }
   | { kind: 'tool'; key: string; content: string }
-  | { kind: 'live-tool'; compactCommand?: boolean; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string }
+  | { kind: 'live-tool'; ptcChildren?: ToolItem['ptcChildren']; compactCommand?: boolean; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string }
   | { kind: 'image-generation'; key: string }
   | { kind: 'video-generation'; key: string }
   | { kind: 'image-analysis'; key: string; kilde: string; sti: string }
@@ -194,8 +195,8 @@ type Row = (
    * serialiserede transcript (målt 111k tegn).
    */
   | { kind: 'compact-marker'; key: string; content: string }
-  | { kind: 'turn-header'; commands?: ToolItem[]; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
-  | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
+  | { kind: 'turn-header'; ptc?: string; commands?: ToolItem[]; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
+  | { kind: 'chat-activity'; ptc?: string; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
 ) & { turnId?: string; work?: boolean }
@@ -289,7 +290,7 @@ function groupToolRounds(rows: Row[]): Row[] {
     if (kald.length === 0) { out.push(...tankeRækker); return }
     const items: ToolItem[] = kald.map((r) =>
       r.kind === 'live-tool'
-        ? { label: r.etiket || describeTool(r.name, r.body, r.running), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
+        ? { ptcChildren:r.ptcChildren, label: r.etiket || describeTool(r.name, r.body, r.running), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
         : {
             label: describeToolResult((r as { content: string }).content),
             running: false,
@@ -379,7 +380,7 @@ function medTurHoveder(rows: Row[], aaben: (id: string) => boolean, companionCod
       const commands = companionCode && dele.length === 1 && row.kind === 'tool-group'
         && row.compactCommands && aaben(row.turnId) ? row.items : undefined
       ud.push({ kind: 'turn-header', commands, key: `turn-${row.turnId}`, turnId: row.turnId,
-        label, steps: vaerktoejer.length, live: row.turnId === 'stream', open: aaben(row.turnId) })
+        label, ptc: ptcSummary(vaerktoejer), steps: vaerktoejer.length, live: row.turnId === 'stream', open: aaben(row.turnId) })
       if (commands) continue // the original result controls now live inside the card
     }
     if (aaben(row.turnId)) ud.push(row)
@@ -608,7 +609,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
     else if (b.type === 'tool_use') {
       flush()
       rows.push({
-        kind: 'live-tool',
+        kind: 'live-tool', ptcChildren: b.ptcChildren,
         key: `stream-tool-${b.id || i}`,
         // Kaldets id baeres med, saa rundens etiket kan slaas op paa DEN.
         id: b.id,
@@ -882,9 +883,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
               if (matches.length) expanded.push({ kind: 'skill-flade', key: `${m.id}-sf${bi}`, matches,
                 turnId: String(m.id), work: true })
             } else if (b.type === 'tool_use') {
+              const ptcChildren = ptcResult(b, thread)
               expanded.push({
-                kind: 'live-tool',
-                compactCommand: !hasSummary && b.name === 'bash' && b.status === 'done',
+                kind: 'live-tool', ptcChildren,
+                compactCommand: !!ptcChildren || (!hasSummary && b.name === 'bash' && b.status === 'done'),
                 key: `${m.id}-t${bi}`,
                 turnId: String(m.id), work: true,
                 // `id` og `diff` skal MED, ellers doer baade linjetallene og
@@ -1064,6 +1066,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   if (presentation === 'chat' && working && !finalAnswerStarted && erAaben('stream') && !chatDetailsOpen) {
     const synthesis = [...grupperetLive].reverse().find((row) =>
       row.kind === 'msg' && row.work && row.message.content.trim())
+    const currentGroup = [...grupperetLive].reverse().find(row => row.kind === 'tool-group')
     const hasDetails = grupperetLive.some((row) => row.work)
     const headerIndex = nyeLive.findIndex((row) => row.kind === 'turn-header' && row.turnId === 'stream')
     nyeLive = nyeLive.filter((row) => row.turnId !== 'stream' || !row.work || row.kind === 'turn-header')
@@ -1073,6 +1076,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         kind: 'chat-activity', key: 'chat-flow-activity', turnId: 'stream', work: true,
         synthesis: synthesis?.kind === 'msg' ? synthesis.message.content.trim() : undefined,
         round: arbejdslinje || Object.values(rundeEtiketter ?? {}).at(-1) || 'Arbejder…',
+        ptc: currentGroup?.kind === 'tool-group' ? ptcSummary(currentGroup.items) : undefined,
         expandable: hasDetails,
       })
     }
@@ -1116,7 +1120,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         && gammel.text === row.text && gammel.seconds === row.seconds
         && gammel.live === row.live) stabil = gammel
       if (row.kind === 'turn-header' && gammel.kind === 'turn-header'
-        && gammel.label === row.label && gammel.open === row.open && gammel.steps === row.steps
+        && gammel.label === row.label && gammel.open === row.open && gammel.steps === row.steps && gammel.ptc === row.ptc
         && gammel.live === row.live) stabil = gammel
     }
     naesteLive.set(row.key, stabil)
@@ -1303,7 +1307,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             return <WaitingForJarvis gutter={gutter} />
           }
           return <TurnHeader
-            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
+            label={item.label} ptc={item.ptc} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
             commands={item.commands}
@@ -1312,7 +1316,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         if (item.kind === 'chat-activity') {
           return <ChatFlowActivity
             synthesis={item.synthesis}
-            round={item.round}
+            round={item.round} ptc={item.ptc}
             turStart={turStart}
             expandable={item.expandable}
             onExpand={() => {

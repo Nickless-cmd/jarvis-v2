@@ -15,6 +15,7 @@
  */
 
 export interface ToolItem {
+  ptcChildren?: import('./sseProtocol').PtcChild[]
   /** Beskrivelsen af det enkelte kald: «Læste USER.md». */
   label: string
   /**

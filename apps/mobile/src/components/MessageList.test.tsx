@@ -885,3 +885,27 @@ it.each(['chat', 'code'] as const)('Companion %s viser ventepulsen frem til før
   await screen.rerender(view([{ type: 'text', text: 'Svar' }]))
   expect(screen.queryByText('Et øjeblik …')).toBeNull()
 })
+
+it.each(['code','chat'] as const)('shows observed Bash subcalls after reload in %s', async presentation => {
+  const saved = [{type:'tool_use',id:'p',name:'run_code',round_key:'r1',input:{},status:'done'},
+    {type:'tool_result',tool_use_id:'p',round_key:'r1',status:'ok',ptc_children:[1,3,1].map(seq=>({
+      seq,tool_use_id:'c'+seq,tool:'bash',detail:'Bash',status:seq===3?'error':'done',duration_ms:8,
+    }))},{type:'text',text:'Færdig.'}]
+  const messages = [msg({id:'u'}), msg({id:'a',created_at:'2026-09-12T12:00:08Z',role:'assistant',
+    content:'Færdig.',content_json:JSON.stringify(saved)})]
+  const v = await render(<ConversationContext.Provider value={{code:presentation==='code',busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation={presentation}/>
+  </ConversationContext.Provider>)
+  expect(v.getByTestId('turn-ptc')).toHaveTextContent('· 2 underkald · 1 fejl')
+  await fireEvent.press(v.getByTestId('turn-header'))
+  if (!v.queryByTestId('subcall-c1')) await fireEvent.press(v.getByTestId('tool-group'))
+  expect(v.getByText('1. Bash')).toBeTruthy()
+  expect(within(v.getByTestId('subcall-c3')).getByText('fejl · 8 ms')).toBeTruthy()
+})
+
+it.each(['chat','code'] as const)('shows a live count outside the paced title in %s', async presentation => {
+  const view = await render(<MessageList messages={[]} working presentation={presentation} arbejdslinje="Læser projektet"
+    blocks={[{type:'tool_use',id:'p',name:'run_code',status:'running',input:{},partialJson:'',roundKey:'r1',
+      ptcChildren:[{id:'a',seq:1,tool:'bash',detail:'Bash',status:'running'}]}]}/>)
+  expect(view.getByTestId('active-ptc')).toHaveTextContent('1 underkald')
+})

@@ -12,9 +12,10 @@ import { formatTid } from '../lib/arbejdslinje'
 
 /** Turens arbejdsdør. Svaret ligger udenfor og bliver altid synligt. */
 export const TurnHeader = memo(function TurnHeader({
-  label, live, open, onToggle, tokens: tokenCount, sekunder, steps, companion, gutter, commands,
+  label, ptc, live, open, onToggle, tokens: tokenCount, sekunder, steps, companion, gutter, commands,
 }: {
   label: string
+  ptc?: string
   live: boolean
   open: boolean
   onToggle: () => void
@@ -68,7 +69,7 @@ export const TurnHeader = memo(function TurnHeader({
     <Pressable
       testID="turn-header"
       accessibilityRole="button"
-      accessibilityLabel={`${tekst}${duration ? ' ' + duration : ''}${!live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
+      accessibilityLabel={`${tekst}${duration ? ' ' + duration : ''}${ptc ? ', ' + ptc : !live && steps ? ', ' + steps + ' trin' : ''}, ${open ? 'skjul' : 'vis'} arbejdet`}
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
       style={[styles.row, !live && styles.info, gutter != null && { marginHorizontal: gutter },
@@ -95,7 +96,7 @@ export const TurnHeader = memo(function TurnHeader({
       {sekunder != null && sekunder > 0 ? (
         <Text testID="turn-header-tid" style={demoTime ? styles.summary : styles.sekunder}>{duration}</Text>
       ) : null}
-      {!live && !!steps && <Text style={demoTime ? styles.summary : styles.sekunder} testID="turn-steps">· {steps} trin</Text>}
+      {ptc ? <Text style={styles.sekunder} testID="turn-ptc">· {ptc}</Text> : !live && !!steps && <Text style={demoTime ? styles.summary : styles.sekunder} testID="turn-steps">· {steps} trin</Text>}
       {tokenCount != null && tokenCount > 0 ? (
         <View style={styles.meta}>
           <RullendeTokens tokens={tokenCount} farve={tokens.color.fg3} tegnFarve={tokens.color.fg3} />

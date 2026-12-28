@@ -58,6 +58,7 @@ const VERBS: Record<string, [string, string]> = {
 }
 
 const NO_SUBJECT: Record<string, [string, string]> = {
+  run_code: ['Kører script', 'Kørte script'],
   Task: ['Sender en agent efter', 'Sendte en agent efter'],
   wait_agents: ['Venter på agenter', 'Ventede på agenter'],
   list_agents: ['Lister agenter', 'Listede agenter'],

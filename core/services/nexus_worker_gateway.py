@@ -54,6 +54,33 @@ _OPERATION_SIDE_EFFECT: dict[str, str] = {
 def _side_effect_for(operation: str) -> str:
     return _OPERATION_SIDE_EFFECT.get(operation, "read")
 
+
+#: Resultatfelter der må følge med i ``worker.operation.completed``. Kun
+#: skalarværdier med et fast loft — aldrig rå output eller brugertekst.
+_AUDIT_RESULT_FIELDS = (
+    "job_id", "exit_code", "duration_ms", "proposal_id", "artifact_sha256",
+)
+
+
+def _result_audit_fields(result: Any) -> dict[str, Any]:
+    """Udtræk de sikre resultatfelter til audit-linjen (job-tilstand, ressourcebrug)."""
+    if not isinstance(result, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for key in _AUDIT_RESULT_FIELDS:
+        value = result.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            continue
+        if isinstance(value, str):
+            value = value.strip()[:120]
+            if not value:
+                continue
+        out[key] = value
+    changed = result.get("changed_paths")
+    if isinstance(changed, list):
+        out["changed_paths"] = len(changed)
+    return out
+
 _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
 
@@ -334,6 +361,7 @@ def execute(
         decision="allow",
         host=host,
         correlation_id=session_id,
+        **_result_audit_fields(result),
     )
     return {
         "session_id": session_id,

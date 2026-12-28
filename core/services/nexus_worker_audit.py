@@ -31,6 +31,14 @@ ALLOWED_FIELDS: frozenset[str] = frozenset({
     "reason",
     "host",
     "correlation_id",
+    # Resultatfelter fra worker-kald: kun skalarer med fast loft, aldrig rå
+    # output eller brugertekst.
+    "job_id",
+    "exit_code",
+    "duration_ms",
+    "changed_paths",
+    "proposal_id",
+    "artifact_sha256",
 })
 
 # Hver værdi er en kort, ikke-indholdsbærende skalarværdi.

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13198/23800 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13199/23801 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13198/23800 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9025 | 16342 | 55% |
+| `core.services` | 9026 | 16343 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1873,7 +1873,7 @@ Generated from source. 13198/23800 functions/methods documented (55%). The list 
 - `core/services/nexus_shared_store.py` :: `audit_log_path` (L121)
 - `core/services/nexus_shared_store.py` :: `format_file_ref` (L423)
 - `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
-- `core/services/nexus_worker_audit.py` :: `audit_path` (L72)
+- `core/services/nexus_worker_audit.py` :: `audit_path` (L80)
 - `core/services/nexus_worker_binding.py` :: `list_bindings` (L122)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L39)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L443)

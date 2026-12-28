@@ -33,7 +33,10 @@ def test_exact_fields_and_serialized_bytes(io):
         "operation": "example.read", "decision": "deny", "reason": "expired",
         "host": "synthetic", "correlation_id": "synthetic-2",
     }
-    assert set(audit.ALLOWED_FIELDS) == {*event, "ts"}
+    assert set(audit.ALLOWED_FIELDS) == {
+        *event, "ts",
+        "job_id", "exit_code", "duration_ms", "changed_paths", "proposal_id", "artifact_sha256",
+    }
     record = audit.append_event(event)
     assert record == {**event, "ts": record["ts"]}
     assert record["ts"].endswith("+00:00")

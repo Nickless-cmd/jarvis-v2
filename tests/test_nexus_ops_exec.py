@@ -83,3 +83,28 @@ def test_operations_modulet_har_exec_operationerne():
         "exec.run", "exec.patch_proposal", "exec.patch_read",
         "exec.start", "exec.status", "exec.output", "exec.cancel", "exec.list",
     }
+
+
+def test_result_audit_fields_udtraekker_kun_skalarer():
+    fields = gateway._result_audit_fields({
+        "exit_code": 0, "duration_ms": 12, "job_id": "job-abc", "stdout": "hemmeligt",
+        "changed_paths": ["a.py", "b.py"], "proposal_id": "patch-1", "artifact_sha256": "ab" * 32,
+    })
+    assert fields == {
+        "exit_code": 0, "duration_ms": 12, "job_id": "job-abc",
+        "changed_paths": 2, "proposal_id": "patch-1", "artifact_sha256": "ab" * 32,
+    }
+    assert "stdout" not in fields
+
+
+def test_audit_accepterer_resultatfelterne(tmp_path, monkeypatch):
+    from core.services import nexus_worker_audit as audit
+
+    monkeypatch.setenv("JARVIS_STATE_DIR", str(tmp_path))
+    rec = audit.append_event({
+        "event": "worker.operation.completed", "job_id": "job-abc", "exit_code": 0,
+        "duration_ms": 12, "changed_paths": 2, "proposal_id": "patch-1",
+        "artifact_sha256": "ab" * 32, "decision": "allow",
+    })
+    assert rec["job_id"] == "job-abc"
+    assert rec["changed_paths"] == 2

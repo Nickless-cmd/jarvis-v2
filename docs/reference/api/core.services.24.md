@@ -782,14 +782,14 @@ _Append-only audit receiver for Nexus worker access (fase 1)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L58) |
-| function | `state_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L62) |
-| function | `_audit_dir` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L68) |
-| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L72) |
-| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L76) |
-| function | `_lock_file` | `(fd)` | — | [src](../../../core/services/nexus_worker_audit.py#L103) |
-| function | `_append_line` | `(fd, line)` | — | [src](../../../core/services/nexus_worker_audit.py#L116) |
-| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L133) |
+| class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L66) |
+| function | `state_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L70) |
+| function | `_audit_dir` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L76) |
+| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L80) |
+| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L84) |
+| function | `_lock_file` | `(fd)` | — | [src](../../../core/services/nexus_worker_audit.py#L111) |
+| function | `_append_line` | `(fd, line)` | — | [src](../../../core/services/nexus_worker_audit.py#L124) |
+| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L141) |
 
 ## `core/services/nexus_worker_binding.py`
 _Server-side binding mellem en Nexus-principal og et delegeret grant (fase 1)._
@@ -811,15 +811,16 @@ _Gateway for Nexus worker-adgang (fase 1: inspect)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_side_effect_for` | `(operation)` | — | [src](../../../core/services/nexus_worker_gateway.py#L54) |
-| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L61) |
-| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L64) |
-| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L70) |
-| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L74) |
-| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L89) |
-| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L114) |
-| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L120) |
-| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L133) |
-| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L216) |
-| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L346) |
-| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L369) |
+| function | `_result_audit_fields` | `(result)` | Udtræk de sikre resultatfelter til audit-linjen (job-tilstand, ressourcebrug). | [src](../../../core/services/nexus_worker_gateway.py#L65) |
+| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L88) |
+| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L91) |
+| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L97) |
+| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L101) |
+| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L116) |
+| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L141) |
+| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L147) |
+| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L160) |
+| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L243) |
+| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L374) |
+| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L397) |
 

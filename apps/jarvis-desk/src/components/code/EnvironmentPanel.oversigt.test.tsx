@@ -1,5 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { getKontekst } from '../../lib/coworkApi'
+import { getKontekst, getReviewAendringer } from '../../lib/coworkApi'
+import { listJobs, stopJob } from '../../lib/jobsApi'
+import { paaAendringsFokus } from '../../lib/aendringsFokus'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EnvironmentPanel } from './EnvironmentPanel'
@@ -224,6 +226,43 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     // Kun basename vises; fuld sti ligger i title-attributten.
     const btn = screen.getByRole('button', { name: 'ChatView.tsx' })
     expect(btn).toHaveAttribute('title', 'apps/jarvis-desk/src/views/ChatView.tsx')
+  })
+
+  it.each(['chat', 'code'])('%s tæller hele køen og bevarer adgangen til sene job og filer', async presentation => {
+    const files = Array.from({ length: 7 }, (_, i) => ({
+      path: 'src/' + i + '.ts', added: 1, removed: 0, binary: false,
+    }))
+    const jobs = Array.from({ length: 5 }, (_, i) => ({
+      id: String(i), kilde: 'operator' as const, navn: 'Build ' + i,
+      kommando: 'build', status: i === 4 ? 'paused' : 'running',
+    }))
+    vi.mocked(getReviewAendringer).mockResolvedValueOnce({
+      files, branch: 'test', added: 7, removed: 0, diff: '', diff_truncated: false, risks: [],
+    })
+    vi.mocked(listJobs).mockResolvedValueOnce({ jobs, bridge_ok: true })
+    vis({ presentation })
+    const more = await screen.findByRole('button', { name: 'Vis alle 6 baggrundsopgaver' })
+    expect(screen.queryByText('Build 4')).toBeNull()
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Build 4')).toBeVisible()
+    expect(screen.getByText('På pause')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: /^Background tasks/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Background tasks 6$/ }))
+    expect(screen.getByText('Build 4')).toBeVisible()
+    expect(screen.queryByText('6.ts')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Vis alle 7 ændrede filer' }))
+    const focus = vi.fn()
+    const unsubscribe = paaAendringsFokus(focus)
+    try {
+      await userEvent.click(screen.getByRole('button', { name: '6.ts' }))
+      expect(focus).toHaveBeenCalledWith('src/6.ts')
+    } finally { unsubscribe() }
+    await userEvent.click(screen.getByRole('button', { name: 'Vis færre ændrede filer' }))
+    expect(screen.queryByText('6.ts')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Build 4' }))
+    expect(stopJob).toHaveBeenCalledWith(cfg, jobs[4])
   })
 
   it('viser kompakt baggrundsstatus fra autoritative data og åbner panelet ved klik', async () => {

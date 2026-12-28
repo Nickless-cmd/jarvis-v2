@@ -24,7 +24,7 @@ import { ContextSource, EnvironmentContext, type ContextItem } from './Environme
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
 import { startJobsStream } from '../../lib/jobsStream'
-import { applyJobEvent, emptyLiveJobs, fromSnapshot, type LiveJobsState } from '../../lib/liveJobs'
+import { applyJobEvent, emptyLiveJobs, fromSnapshot, jobKey, type LiveJobsState } from '../../lib/liveJobs'
 import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
 import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
@@ -47,6 +47,7 @@ type SchedulingState = {
 }
 
 const SYNLIGE_OUTPUTS = 5
+const SYNLIGE_BAGGRUNDSOPGAVER = 4
 
 const I_GANG: string[] = [
   'queued', 'active', 'settling', 'retry_pending',
@@ -496,7 +497,7 @@ export function EnvironmentPanel({
   const totalFinished = faerdigeJobs.length + faerdigeAgenter
   const totalFailed = fejledeJobs + fejledeAgenter
 
-  // Aktive elementer vist kompakt i Miljø (rutiner, wakeups, kørende jobs/agenter).
+  // Tæl alle rækker efter deduplikering. Begræns kun selve forhåndsvisningen.
   const activeBgItems = useMemo(() => {
     const items: Array<{
       id: string
@@ -515,8 +516,9 @@ export function EnvironmentPanel({
     }
     for (const j of koerendeJobs) {
       items.push({
-        id: `job:${j.id}`,
+        id: `job:${jobKey(j)}`,
         title: j.navn,
+        status: j.status === 'paused' ? 'På pause' : undefined,
         meta: typeof j.sekunder === 'number' ? varighed(j.sekunder) : undefined,
         onStop: config && j.can_stop !== false ? async () => { await stopJob(config, j) } : undefined,
       })
@@ -528,15 +530,18 @@ export function EnvironmentPanel({
         onStop: config ? async () => { await kontraktStop(config, a.agent_id) } : undefined,
       })
     }
-    return items.slice(0, 4)
-  }, [rutiner, wakeups, koerendeJobs, aktiveAgenter, config])
+    return items
+  }, [wakeups, koerendeJobs, aktiveAgenter, config])
 
   const repoDisplay = git?.repo && git.repo !== 'repo' ? git.repo : 'jarvis-v2'
   const pathDisplay = kind === 'workstation' ? root : (root === 'repo' ? '/media/projects' : root)
   // Top-dir udledes af STIEN, ikke af git-svaret — ellers skifter navnet når git
   // ikke svarer. Kender vi mappen kun som «repo», bruges git-repoets navn.
   const topDir = root && root !== 'repo' ? (mappeNavn(root) || repoDisplay) : repoDisplay
-  const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
+  const alleFiler = read('allChangedFiles')
+  const alleJob = read('allBackground')
+  const visteFiler = alleFiler ? filer : filer.slice(0, SYNLIGE_OUTPUTS)
+  const visteJob = alleJob ? activeBgItems : activeBgItems.slice(0, SYNLIGE_BAGGRUNDSOPGAVER)
 
   const sections = {
     context: (
@@ -708,6 +713,12 @@ export function EnvironmentPanel({
           )
         )}
 
+        {outputsOpen && filer.length > SYNLIGE_OUTPUTS && (
+          <button type="button" className="miljoe-show-more" aria-expanded={alleFiler}
+            onClick={() => toggle('allChangedFiles')}>
+            {alleFiler ? 'Vis færre ændrede filer' : `Vis alle ${filer.length} ændrede filer`}
+          </button>
+        )}
         {outputsOpen && records.length > 0 && <RecordedSources records={records} draft={planSource?.draft} open={onOpenRecord}
           request={sourceRequest?.kind === 'record' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
         {outputsOpen && kilder.length > 0 && <EnvironmentSources sources={kilder} open={onOpenSource} preferenceScope={preferenceScope}
@@ -795,7 +806,7 @@ export function EnvironmentPanel({
 
         {bgOpen && (
         <div className="miljoe-bg-rows">
-          {activeBgItems.map((item) => {
+          {visteJob.map((item) => {
             const aaben = Boolean(udfoldet[item.id])
             return (
               <div key={item.id} className="miljoe-bg-blok">
@@ -839,6 +850,12 @@ export function EnvironmentPanel({
             )
           })}
 
+          {activeBgItems.length > SYNLIGE_BAGGRUNDSOPGAVER && (
+            <button type="button" className="miljoe-show-more" aria-expanded={alleJob}
+              onClick={() => toggle('allBackground')}>
+              {alleJob ? 'Vis færre baggrundsopgaver' : `Vis alle ${activeBgItems.length} baggrundsopgaver`}
+            </button>
+          )}
           <button
             type="button"
             className="miljoe-bg-summary"

@@ -4,6 +4,7 @@ import { lavVaerdiLager } from '../../lib/vaerdiLager'
 const defaults = {
   plan: true, context: false, files: false, sources: false, agents: false, tasks: true,
   outputs: true, omitted: false, jobs: true, routines: false,
+  allChangedFiles: false, allBackground: false,
 }
 
 type Fold = keyof typeof defaults

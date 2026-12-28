@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from core.identity.workspace_context import reset_context, set_context
 from core.runtime.db import connect, session_summary_insert
+from core.services import override_store
 from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
 from core.services.chat_sessions import (
     append_chat_message,
@@ -228,3 +229,35 @@ def test_reelt_ustemplet_resume_bevares_indtil_bjoern_afgoer_det(isolated_runtim
 
     assert blok is not None
     assert "Ustemplet gammelt resume" in blok
+
+
+def _under_override(scope: str, **kw):
+    """Medlemmets session med AKTIV TOTP-override (rigtig override_store, ingen monkeypatch)."""
+    override_store.grant("sess-override")
+    token = set_context(
+        workspace_name="michelle", user_id=MICHELLE, role="member",
+        session_id="sess-override",
+    )
+    scope_token = set_tool_scope(scope)
+    try:
+        return build_conversation_continuity(**kw)
+    finally:
+        reset_tool_scope(scope_token)
+        reset_context(token)
+        override_store.revoke("sess-override")
+
+
+def test_override_giver_kontrol_men_aldrig_medlemmets_private_historik(
+    isolated_runtime,
+) -> None:
+    """§6.5: TOTP-override giver Bjoern KONTROL, ikke data. Michelles session
+    med aktiv override maa hverken vise hendes titler eller resumeer — i begge
+    modes (Codex-bot P1 paa PR 60, b2af4ba9a)."""
+    for kind in ("chat", "code"):
+        _resume(_samtale(f"Michelles {kind}", MICHELLE, kind=kind), f"Michelles {kind}-resume")
+
+    for scope in ("chat", "code"):
+        assert _under_override(scope, limit=3) is None, scope
+        # Positiv kontrol: uden override er historikken der — testen maaler altsaa override.
+        uden = _som_michelle(scope, limit=3)
+        assert uden is not None and f"Michelles {scope}-resume" in uden, scope

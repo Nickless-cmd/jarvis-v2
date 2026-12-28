@@ -503,7 +503,7 @@ def _wake_kind() -> str | None:
 
 
 def _wake_user_id() -> str:
-    """Den EKSPLICITTE bruger i turens kontekst — aldrig ejer-fallbacken.
+    """Den EKSPLICITTE, privatlivs-scopede bruger — aldrig ejer-fallbacken.
 
     ``scope_uid()`` falder uden brugerkontekst tilbage til ejeren (rigtigt for
     daemon-arbejde), og ``session_summary_recent`` returnerer ALLE brugeres
@@ -511,9 +511,11 @@ def _wake_user_id() -> str:
     ejerens materiale til en anden. Tom streng = ingen privat historik.
     """
     try:
-        from core.identity.workspace_context import current_user_id
+        from core.identity.workspace_context import privacy_scoped_user_id
 
-        return str(current_user_id() or "").strip()
+        # §6.5: TOTP-override giver KONTROL, ikke privat data. Under override
+        # returnerer guarden None → ingen historik (som session_search).
+        return str(privacy_scoped_user_id() or "").strip()
     except Exception:
         logger.warning("conversation continuity: user context unreadable", exc_info=True)
         return ""

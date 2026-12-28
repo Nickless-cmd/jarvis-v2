@@ -25,11 +25,13 @@ export function SessionSearch(props: SearchProps) {
 function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = false,
   indexes, initial = 'sessions' }: SearchProps) {
   const [page, setPage] = useState<SearchPage>(initial)
+  const [includeTasks, setIncludeTasks] = useState(initial === 'tasks')
   const [q, setQ] = useState('')
   const [results, setResults] = useState<{ query: string; hits: SessionHit[]; error?: boolean }>()
   const inputRef = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const query = q.trim()
+  const combined = !!indexes && !!config
 
   useEffect(() => {
     const node = dialog.current
@@ -43,6 +45,7 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
     if (!config || !query || page !== 'sessions') return
     let cancelled = false
     const t = setTimeout(() => {
+      if (combined) setIncludeTasks(true)
       searchSessions(config, query).then(hits => {
         if (!cancelled) setResults({ query, hits })
       }).catch(() => {
@@ -50,7 +53,7 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
       })
     }, 200)
     return () => { cancelled = true; clearTimeout(t) }
-  }, [query, page, config])
+  }, [query, page, config, combined])
 
   const hits = results?.query === query ? results.hits : []
   const pending = !!query && !!config && results?.query !== query
@@ -84,7 +87,32 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
     else (rows[index - 1] ?? input).focus()
   }
 
-  const pages = { sessions: 'Samtaler', tasks: 'Opgaver', library: 'Bibliotek' } as const
+  const changePage = (id: SearchPage) => {
+    if (id === 'tasks') setIncludeTasks(true)
+    setPage(id)
+    inputRef.current?.focus()
+  }
+  const emptySessions = !!query && !pending && !results?.error && !hits.length && !handlinger.length
+  const sessionRows = <>
+    {handlinger.length > 0 && <>
+      <div className="search-gruppe">Gå til</div>
+      {handlinger.map(h => <button key={h.id} type="button" className="search-hit" onClick={() => gaaTil(h.id)}>
+        <span className="search-hit-title">{h.navn}</span>
+        {h.hvad && <span className="search-hit-snippet">{h.hvad}</span>}
+      </button>)}
+    </>}
+    {pending ? <div role="status" className="search-empty">Søger…</div>
+      : query && results?.error ? <div role="alert" className="search-empty">Søgningen mislykkedes.</div>
+        : null}
+    {hits.length > 0 && <div className="search-gruppe">Samtaler</div>}
+    {hits.map(h => (
+      <button key={h.session_id} type="button" className="search-hit" onClick={() => pick(h)}>
+        <span className="search-hit-title">{h.title || '(uden titel)'}</span>
+        {h.snippet && <span className="search-hit-snippet">{h.snippet}</span>}
+      </button>
+    ))}
+  </>
+  const pages = { sessions: combined ? 'Alle' : 'Samtaler', tasks: 'Opgaver', library: 'Bibliotek' } as const
   return (
     <dialog ref={dialog} className="search-overlay" aria-label="Søg i Desk"
       onKeyDown={navigateHits}
@@ -94,44 +122,32 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
         {indexes && <div className="search-pages">
           {(Object.keys(pages) as SearchPage[]).map(id => (
             <button type="button" key={id} aria-pressed={page === id}
-              onClick={() => { setPage(id); inputRef.current?.focus() }}>{pages[id]}</button>
+              onClick={() => changePage(id)}>{pages[id]}</button>
           ))}
           <button type="button" aria-label="Luk søgning" onClick={onClose}><X size={15}/></button>
         </div>}
         <input ref={inputRef} className="search-input" type="text" aria-label={pages[page]}
           placeholder={page === 'tasks' ? 'Søg i sideopgaver…' : page === 'library' ? 'Søg i kilder, journaler, rapporter og filer…'
-            : onNavigate ? 'Søg i samtaler, eller gå til…' : 'Søg i samtaler…'}
+            : combined ? 'Søg efter samtale eller opgave…' : onNavigate ? 'Søg i samtaler, eller gå til…' : 'Søg i samtaler…'}
           value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') { e.preventDefault(); onClose() }
             if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-            if (page !== 'sessions') {
+            if (page !== 'sessions' || emptySessions) {
               dialog.current?.querySelector<HTMLButtonElement>('.search-results:not([hidden]) .search-hit')?.click()
             } else if (hits[0]) pick(hits[0])
             else if (!pending && handlinger[0]) gaaTil(handlinger[0].id)
           }}
         />
-        {page !== 'sessions' ? config && indexes && (
-          <SearchIndexes key={page} page={page} config={config} query={query} actions={{ ...indexes, close: onClose }} />
-        ) : <div className="search-results">
-          {handlinger.length > 0 && <>
-            <div className="search-gruppe">Gå til</div>
-            {handlinger.map(h => <button key={h.id} type="button" className="search-hit" onClick={() => gaaTil(h.id)}>
-              <span className="search-hit-title">{h.navn}</span>
-              {h.hvad && <span className="search-hit-snippet">{h.hvad}</span>}
-            </button>)}
-          </>}
-          {pending ? <div role="status" className="search-empty">Søger…</div>
-            : query && results?.error ? <div role="alert" className="search-empty">Søgningen mislykkedes.</div>
-              : query && !hits.length && !handlinger.length && <div className="search-empty">Ingen match.</div>}
-          {hits.length > 0 && <div className="search-gruppe">Samtaler</div>}
-          {hits.map(h => (
-            <button key={h.session_id} type="button" className="search-hit" onClick={() => pick(h)}>
-              <span className="search-hit-title">{h.title || '(uden titel)'}</span>
-              {h.snippet && <span className="search-hit-snippet">{h.snippet}</span>}
-            </button>
-          ))}
-        </div>}
+        {config && indexes
+          ? <SearchIndexes key={page === 'library' ? 'files' : 'tasks'} page={page} config={config}
+              query={query} actions={{ ...indexes, close: onClose }} includeTasks={includeTasks}
+              onShowTasks={() => changePage('tasks')} emptySessions={emptySessions}>
+              {page === 'sessions' && sessionRows}
+            </SearchIndexes>
+          : <div className="search-results">{sessionRows}
+              {emptySessions && <div className="search-empty">Ingen match.</div>}
+            </div>}
       </div>
     </dialog>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { taskStatusLabels as labels } from '../lib/taskStatusLabels'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
 import { LibrarySources } from './LibrarySources'
@@ -17,9 +17,13 @@ export interface IndexActions {
 
 export type SearchPage = 'sessions' | 'tasks' | 'library'
 
-// Only fetch the chosen index. Filtering a loaded list never re-reads it.
-export function SearchIndexes({ page, config, query, actions }: {
-  page: Exclude<SearchPage, 'sessions'>
+const PREVIEW_SIZE = 6
+export function SearchIndexes({ page, config, query, actions, includeTasks, children, emptySessions, onShowTasks }: {
+  includeTasks: boolean
+  children: ReactNode
+  emptySessions: boolean
+  onShowTasks: () => void
+  page: SearchPage
   config: ApiConfig
   query: string
   actions: IndexActions
@@ -35,10 +39,13 @@ export function SearchIndexes({ page, config, query, actions }: {
   const back = useRef<HTMLButtonElement>(null)
   const previous = useRef<HTMLButtonElement | null>(null)
 
+  const mixed = page === 'sessions'
+  const library = page === 'library'
   useEffect(() => {
+    if (!library && !includeTasks) return
     let current = true
     setError(false)
-    if (page === 'tasks') {
+    if (!library) {
       getAlleSideTasks(config).then(rows => { if (current) setTasks(rows) })
         .catch(() => { if (current) setError(true) })
     } else {
@@ -49,12 +56,13 @@ export function SearchIndexes({ page, config, query, actions }: {
       }).catch(() => { if (current) setError(true) })
     }
     return () => { current = false }
-  }, [config, folder, page, revision])
+  }, [config, folder, library, includeTasks, revision])
   useEffect(() => {
     previous.current = null
+    if (page === 'sessions') setStatus('')
     setSelected(undefined)
     setDetail(false)
-  }, [query])
+  }, [query, page])
   useEffect(() => {
     if (selected) back.current?.focus()
     else if (previous.current) {
@@ -68,15 +76,16 @@ export function SearchIndexes({ page, config, query, actions }: {
   const task = tasks?.find(t => t.side_task_id === selected)
   const workSession = task?.arbejds_session
   const statuses = new Set(tasks?.map(t => t.status))
-  const taskHits = tasks?.filter(t => (!status || t.status === status) && matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' ')))
+  const taskHits = mixed && !q ? undefined : tasks?.filter(t => (mixed || !status || t.status === status) && matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' ')))
   const fileHits = files?.filter(f => matches([f.rel, f.session_title].join(' ')))
-  const rows = page === 'tasks' ? taskHits : fileHits
+  const rows = library ? fileHits : taskHits
+  const preview = mixed ? taskHits?.slice(0, PREVIEW_SIZE) : taskHits
   return <>
     {task && <div className="search-results search-task" onKeyDown={event => {
       if (!detail && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSelected(undefined) }
     }}>
       <button ref={back} type="button" className="index-link" onClick={() => setSelected(undefined)}>
-        <ArrowLeft size={15} /> Tilbage til opgaver
+        <ArrowLeft size={15} /> {mixed ? 'Tilbage til søgeresultater' : 'Tilbage til opgaver'}
       </button>
       <h3>{task.title}</h3>
       <button type="button" className="index-link" onClick={() => setDetail(true)}>Vis opgavedetaljer</button>
@@ -93,7 +102,9 @@ export function SearchIndexes({ page, config, query, actions }: {
         </button>}
     </div>}
     <div className="search-results" hidden={!!task}>
-      {tasks && taskHits && !error && <div className="search-task-filter">
+      {children}
+      {mixed && q && !!taskHits?.length && <div className="search-gruppe">Opgaver</div>}
+      {!mixed && tasks && taskHits && !error && <div className="search-task-filter">
         <select value={status} aria-label="Opgavestatus" onChange={event => setStatus(event.target.value)}>
           <option value="">Alle statusser</option>
           {Object.entries(labels).filter(([id]) => id === status || statuses.has(id as SideTask['status']))
@@ -106,10 +117,15 @@ export function SearchIndexes({ page, config, query, actions }: {
         {actions.close && <LibrarySources query={query} close={actions.close} />}
         <div className="search-gruppe">Artefakter i {folder.root}</div>
       </>}
-      {error ? <div role="alert" className="search-empty">Listen kunne ikke hentes.</div>
-        : !rows ? <div role="status" className="search-empty">Henter…</div>
-          : !rows.length && <div className="search-empty">{page === 'library' ? 'Ingen match blandt artefakter.' : 'Ingen match.'}</div>}
-      {taskHits?.map(t => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
+      {(!mixed || q) && error && <div role="alert" className="search-empty">
+        {mixed ? 'Opgaver kunne ikke hentes.' : 'Listen kunne ikke hentes.'}
+        <button type="button" className="index-link" onClick={() => refresh(n => n + 1)}>Prøv igen</button>
+      </div>}
+      {!error && !rows && (!mixed || (q && includeTasks)) &&
+        <div role="status" className="search-empty">{mixed ? 'Henter opgaver…' : 'Henter…'}</div>}
+      {!error && rows?.length === 0 && (!mixed || emptySessions) &&
+        <div className="search-empty">{library ? 'Ingen match blandt artefakter.' : 'Ingen match.'}</div>}
+      {preview?.map(t => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
         previous.current = e.currentTarget
         setSelected(t.side_task_id)
       }}>
@@ -120,6 +136,10 @@ export function SearchIndexes({ page, config, query, actions }: {
         </span>
         <span className="search-hit-snippet">{t.tldr || t.side_task_id}</span>
       </button>)}
+      {mixed && taskHits && taskHits.length > PREVIEW_SIZE &&
+        <button type="button" className="index-link" onClick={onShowTasks}>
+          Vis alle {taskHits.length} opgaver <ChevronRight size={15}/>
+        </button>}
       {fileHits?.map(f => <button type="button" key={f.path} className="search-hit"
         onClick={() => actions.artifact({ ...folder, path: f.path })}>
         <span className="search-hit-title"><FileCode2 size={14} /> {f.rel}</span>

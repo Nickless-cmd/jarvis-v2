@@ -7,7 +7,7 @@ import { useDeskHistory } from '../hooks/useDeskHistory'
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import { useVindueretHistorik } from '../lib/vindueretHistorik'
 
-const api = vi.hoisted(() => ({ sessions: vi.fn(), tasks: vi.fn(), files: vi.fn() }))
+const api = vi.hoisted(() => ({ sessions: vi.fn(), tasks: vi.fn().mockResolvedValue([]), files: vi.fn() }))
 vi.mock('../lib/sessionSearchApi', () => ({ searchSessions: api.sessions }))
 vi.mock('../lib/sideTasksApi', () => ({ getAlleSideTasks: api.tasks }))
 vi.mock('../lib/artefakter', () => ({ hentArtefakter: api.files, laesKodeMappe: () => ({ root: 'repo' }) }))
@@ -220,5 +220,70 @@ describe('Opgaver i den fælles søgning', () => {
     fireEvent.click(await screen.findByText('Havnen'))
     expect(screen.getByRole('button', { name: 'Åbn samtalen' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Åbn arbejdssamtalen' })).toBeNull()
+  })
+})
+
+describe('Samtaler og opgaver i samme resultatliste', () => {
+  function search(text: string) {
+    render(<Fixture />)
+    fireEvent.click(screen.getByText('Søg'))
+    const field = screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: text } })
+    return field
+  }
+  const task = { side_task_id: 'a', title: 'Havnekort', session_id: 'first', status: 'pending' }
+
+  it('samler træf og vender fra en opgave tilbage til samme række med ét opslag', async () => {
+    api.sessions.mockResolvedValue([{ session_id: 'first', title: 'Havnen i dag' }])
+    api.tasks.mockResolvedValue([task, { ...task, side_task_id: 'b', title: 'Skoven' }])
+    const field = search('havn')
+    expect(api.tasks).not.toHaveBeenCalled()
+    const hit = await screen.findByRole('button', { name: /Havnekort/ })
+    expect(screen.getByText('Havnen i dag')).toBeVisible()
+    expect(screen.queryByText('Skoven')).toBeNull()
+    fireEvent.click(hit)
+    expect(screen.getByRole('heading', { name: 'Havnekort' })).toBeVisible()
+    fireEvent.keyDown(screen.getByText('Tilbage til søgeresultater'), { key: 'Escape' })
+    expect(hit).toHaveFocus()
+    fireEvent.change(field, { target: { value: 'skov' } })
+    expect(screen.queryByText('Havnekort')).toBeNull()
+    expect(screen.getByText('Skoven')).toBeVisible()
+    fireEvent.change(field, { target: { value: '' } })
+    expect(screen.queryByText('Skoven')).toBeNull()
+    expect(api.tasks).toHaveBeenCalledTimes(1)
+  })
+
+  it('viser kun et udsnit og genbruger den hentede liste i Opgaver', async () => {
+    api.sessions.mockResolvedValue([])
+    api.tasks.mockResolvedValue(Array.from({ length: 10 }, (_, i) =>
+      ({ ...task, side_task_id: String(i), title: 'Havnekort ' + i })))
+    const input = search('havn')
+    fireEvent.click(await screen.findByText('Vis alle 10 opgaver'))
+    expect(screen.getByText('Havnekort 9')).toBeVisible()
+    expect(screen.getByRole('combobox')).toBeVisible()
+    expect(input).toHaveValue('havn')
+    expect(api.tasks).toHaveBeenCalledTimes(1)
+    expect(api.files).not.toHaveBeenCalled()
+  })
+
+  it('bevarer samtaler ved fejl i opgavelisten', async () => {
+    api.sessions.mockResolvedValue([{ session_id: 'first', title: 'Havnen i dag' }])
+    api.tasks.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([task])
+    search('havn')
+    expect(await screen.findByText('Havnen i dag')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('Opgaver kunne ikke hentes')
+    fireEvent.click(screen.getByText('Prøv igen'))
+    expect(await screen.findByText('Havnekort')).toBeVisible()
+    expect(api.sessions).toHaveBeenCalledTimes(1)
+  })
+
+  it('åbner kun opgaven med Enter når samtalesøgningen er færdig uden træf', async () => {
+    api.sessions.mockResolvedValue([])
+    api.tasks.mockResolvedValue([task])
+    const input = search('havn')
+    await screen.findByText('Havnekort')
+    expect(screen.queryByText('Ingen match.')).toBeNull()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByRole('heading', { name: 'Havnekort' })).toBeVisible()
   })
 })

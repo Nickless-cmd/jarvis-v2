@@ -12,7 +12,7 @@ from core.services.code_answer_boundary import AnswerMarkerStream
 _DA_ACTIONS = ('måle', 'tjekke', 'undersøge', 'læse', 'verificere', 'teste',
                'kontrollere', 'kigge', 'bygge', 'rette', 'inspicere', 'hente', 'søge')
 _EN_ACTIONS = ('check', 'inspect', 'verify', 'test', 'measure', 'read', 'investigate', 'build', 'fix')
-_WORK_OPENINGS = ('jeg tjekker', 'jeg henter', 'jeg søger', 'jeg undersøger') + tuple(
+_WORK_OPENINGS = ('jeg tjekker', 'jeg henter', 'jeg søger', 'jeg undersøger', 'henter') + tuple(
     lead + action
     for leads, actions in (
         (('nu skal jeg ', 'nu vil jeg ', 'jeg skal ', 'jeg vil ', 'lad mig ',

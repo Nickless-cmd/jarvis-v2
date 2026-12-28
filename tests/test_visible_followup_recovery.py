@@ -129,7 +129,8 @@ def test_empty_in_mixed_batch_keeps_evidence_and_instruction_separate():
     assert "Gå videre" not in med_react_nudge(to_followup_results(calls, rows, {1: "Resultat"}))[-1].content
 
 
-@pytest.mark.parametrize("opening", ["Jeg tjekker lige nyhederne.", "Jeg henter X.", "Jeg søger efter X."])
+@pytest.mark.parametrize("opening", ["Jeg tjekker lige nyhederne.", "Jeg henter X.", "Jeg søger efter X.",
+                                     "Henter git-loggen og side-opgaverne nu."])
 def test_work_marker_is_never_an_answer_in_memory_or_wire(opening):
     from core.services.answer_declaration import declares_answer
     from core.services.visible_content_phases import WorkContentProjection

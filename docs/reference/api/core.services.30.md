@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/relation_creative_state_surface.py`
+_Samlet flade for relation, bruger-model, kreativitet og temporal tilstand._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `producer_names` | `()` | Navnene i kald-raekkefoelge, paa tvaers af grupperne — til test. | [src](../../../core/services/relation_creative_state_surface.py#L84) |
+| function | `group_names` | `()` | Gruppe-navnene i definitions-raekkefoelge. | [src](../../../core/services/relation_creative_state_surface.py#L89) |
+| function | `_call` | `(name, mod_path, fn_attr)` | Kald én producent. En defekt maa ikke skjule de oevrige. | [src](../../../core/services/relation_creative_state_surface.py#L94) |
+| function | `build_relation_creative_state_surface` | `()` | Kald alle producenter og returnér deres egne signaler, grupperet. Kaster ALDRIG. | [src](../../../core/services/relation_creative_state_surface.py#L108) |
+
 ## `core/services/relation_dynamics.py`
 _Relation Dynamics — pattern-recognition on people, not just facts._
 
@@ -599,15 +609,4 @@ _Authenticated exact-home routine booking; no runtime/session guessing._
 | function | `prepare_booking_home` | `(conn, routine_id, *, origin_scope, choice, title, role, wake_allowed, delivery_policy)` | — | [src](../../../core/services/routine_booking.py#L74) |
 | function | `booked_scope` | `(record)` | Read typed persisted provenance; callers still revalidate authorization. | [src](../../../core/services/routine_booking.py#L90) |
 | function | `preserve_booking_on_update` | `(record, changes)` | Schedule/content edits retain home; destination/authority repair is explicit. | [src](../../../core/services/routine_booking.py#L105) |
-
-## `core/services/routine_booking_repair.py`
-_Eksplicit autoriseret repair: bind en legacy-rutine til en eksakt session-home._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_snapshot_for_version` | `(routine_id, version, owner)` | — | [src](../../../core/services/routine_booking_repair.py#L32) |
-| function | `_admission_verdict` | `(record, *, routine_id, owner)` | Kør den samme validator som ``evaluate_authority('routine', …)`` gør. | [src](../../../core/services/routine_booking_repair.py#L45) |
-| function | `repair_routine_home` | `(routine_id, *, owner_user_id, origin_session_id, wake_allowed=…, apply=…)` | Bind én legacy-rutine til sin ejers eksakte session. | [src](../../../core/services/routine_booking_repair.py#L76) |
-| function | `_adopt_dedicated_session` | `(routine_id, *, owner, origin_scope, apply)` | Gør rutinens egen session (``routine-<id>``) til en gyldig home for ejeren. | [src](../../../core/services/routine_booking_repair.py#L194) |
-| function | `rebind_routine_to_dedicated_home` | `(routine_id, *, owner_user_id, apply=…)` | Flyt en booket rutine fra ejerens session til sin EGEN session. | [src](../../../core/services/routine_booking_repair.py#L272) |
 

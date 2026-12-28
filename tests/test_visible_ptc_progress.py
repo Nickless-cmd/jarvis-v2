@@ -21,7 +21,11 @@ def test_observed_children_only_on_single_wrapper(tmp_path, monkeypatch, isolate
     _roundtrip(tmp_path, monkeypatch, protocol)
 
 
-def _roundtrip(tmp_path, monkeypatch, protocol):
+def test_owner_previews_live_and_stored_once(tmp_path, monkeypatch, isolated_runtime):
+    _roundtrip(tmp_path, monkeypatch, True, owner=True)
+
+
+def _roundtrip(tmp_path, monkeypatch, protocol, owner=False):
     from core.services import chat_sessions
     from core.services.tool_client_projection import project_historical_session
     from core.services.visible_followup_results import med_react_nudge, to_followup_results
@@ -46,7 +50,7 @@ def _roundtrip(tmp_path, monkeypatch, protocol):
         executed.append(args["path"])
         if args["path"] == "private-2":
             assert observed_while_running.wait(timeout=2)
-        return {"status": "ok", "content": "private result"}
+        return {"status": "ok", "content": "file text" if owner else "private result", "hidden": "PRIVATE"}
 
     monkeypatch.setitem(simple_tools._TOOL_HANDLERS, "read_file", read_stub)
 
@@ -62,7 +66,7 @@ def _roundtrip(tmp_path, monkeypatch, protocol):
     def wrapper(name, args, **kw):
         assert name == "run_code"
         ctx = pd.for_run(run_id="r", session_id=sid, round_key=key,
-                         parent_call_id=args["_runtime_tool_use_id"])
+                         parent_call_id=args["_runtime_tool_use_id"], role="owner" if owner else "")
         call = pd.build_dispatch(ctx, execute=gateway)
         assert not call(Call(1, "read_file", {"path": "private-1"})).ok
         assert call(Call(2, "read_file", {"path": "private-2"})).ok
@@ -105,9 +109,14 @@ def _roundtrip(tmp_path, monkeypatch, protocol):
     children = [b["payload"] for b in stream if b.get("kind") == "ptc_subcall"]
     assert [(p["seq"], p["status"]) for p in children] == [
         (2, "running"), (2, "done"), (3, "running"), (3, "unknown")]
-    terminal_rows = [{k: p[k] for k in ("tool_use_id", "seq", "tool", "detail", "status", "duration_ms")}
+    terminal_rows = [{k: p[k] for k in ("tool_use_id", "seq", "tool", "detail", "status", "duration_ms",
+                                       "command_preview", "output_preview") if k in p}
                      for p in children if p["status"] != "running"]
     for item in children:
+        if owner:
+            assert item.pop("command_preview") == f"read_file private-{item['seq']}"
+            if item["status"] == "done":
+                assert item.pop("output_preview") == "file text"
         terminal = item["status"] != "running"
         duration = item.pop("duration_ms", None)
         assert (isinstance(duration, int) and duration >= 0) if terminal else duration is None
@@ -149,7 +158,11 @@ def _roundtrip(tmp_path, monkeypatch, protocol):
     messages = session["messages"]
     assert len(messages) == 1 and messages[0]["role"] == "assistant"
     restored = messages[0]["content_json"]
-    assert "private" not in json.dumps(restored)
+    if owner:
+        assert "PRIVATE" not in json.dumps(restored)
+        assert json.dumps(restored).count("file text") == 1
+    else:
+        assert "private" not in json.dumps(restored)
     assert [b["id"] for b in restored if b["type"] == "tool_use"] == ["batch"]
     assert [(b["tool_use_id"], b.get("ptc_children")) for b in restored if b["type"] == "tool_result"] == [
         ("batch", terminal_rows)]

@@ -1,4 +1,4 @@
-"""Wave-local observations of PTC handlers. No arguments or results cross this boundary."""
+"""Wave-local observations of PTC handlers. Only display-safe previews cross this boundary."""
 from __future__ import annotations
 
 import logging
@@ -70,6 +70,7 @@ class PtcWave:
                 if not any(r["seq"] == event["seq"] or r["tool_use_id"] == event["tool_use_id"] for r in rows):
                     rows.append({k: event[k] for k in (
                         "tool_use_id", "seq", "tool", "detail", "status", "duration_ms", "failure_reason",
+                        "command_preview", "output_preview", "exit_code", "preview_truncated",
                     ) if k in event})
             yield event
 
@@ -87,7 +88,7 @@ class _Child:
             "tool_use_id": child, "seq": seq, "tool": tool, "detail": _tool_label(tool, {}),
         }
 
-    def finish(self, outcome: str, *, failure_reason: str | None = None) -> None:
+    def finish(self, outcome: str, *, failure_reason: str | None = None, result=None) -> None:
         if self.closed:
             return
         self.closed = True
@@ -100,6 +101,14 @@ class _Child:
             if (self.identity["tool"] == "bash" and outcome == "error"
                     and failure_reason in ("denied", "cancelled")):
                 event["failure_reason"] = failure_reason
+            if "command_preview" in event and status != "unknown" and not failure_reason:
+                try:
+                    from core.services.ptc_display import result_preview
+                    event.update(result_preview(event["tool"], result))
+                    if event.get("exit_code", 0) != 0:
+                        event["status"] = "error"
+                except Exception:
+                    logger.warning("Skipped PTC result preview")
             self.events.put(event)
         except Exception:
             logger.warning("Skipped PTC completion observation")
@@ -109,7 +118,7 @@ _wave: ContextVar[PtcWave | None] = ContextVar("visible_ptc_wave", default=None)
 _child: ContextVar[_Child | None] = ContextVar("visible_ptc_child", default=None)
 
 
-def bind_child(worker: Context, ctx, child: str, seq: int, name: str) -> _Child | None:
+def bind_child(worker: Context, ctx, child: str, seq: int, name: str, args=None) -> _Child | None:
     """Require the actual enclosing executor binding, independently of dispatch arguments."""
     wave = worker.get(_wave)
     if wave is None:
@@ -127,6 +136,11 @@ def bind_child(worker: Context, ctx, child: str, seq: int, name: str) -> _Child 
                 or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,95}", name)):
             return None
         observation = _Child(wave, parent, child, seq, name)
+        try:
+            from core.services.ptc_display import start_preview
+            observation.identity.update(worker.run(start_preview, ctx, wave.native_run, name, args))
+        except Exception:
+            logger.warning("Skipped PTC command preview")
         worker.run(_child.set, observation)
         return observation
     except Exception:

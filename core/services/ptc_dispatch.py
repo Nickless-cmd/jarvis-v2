@@ -460,7 +460,7 @@ def build_dispatch(
             scheduler.enter_flight(slot)
             try:
                 worker = _caller_context.copy()
-                child = bind_child(worker, ctx, f"{_base}-{sequence}", sequence, name)
+                child = bind_child(worker, ctx, f"{_base}-{sequence}", sequence, name, args)
                 return worker.run(ptc_native_bash.execute, ctx, child, args, host)
             finally:
                 scheduler.finish_flight(slot)
@@ -578,7 +578,7 @@ def build_dispatch(
             if shell:
                 worker.run(isolated_read.set, cmd)
                 worker.run(ptc_bash_read.active.set, True)
-            observed = bind_child(worker, ctx, call_id, sequence, name)
+            observed = bind_child(worker, ctx, call_id, sequence, name, args)
             try:
                 raw = worker.run(execute, name, args)
             except BaseException:
@@ -602,7 +602,7 @@ def build_dispatch(
             if shell and ok and raw.get("exit_code") != 0:
                 udfald, ok, fejl = "error", False, "Bash-læsningen mislykkedes"
             if observed is not None:
-                observed.finish(udfald)
+                observed.finish(udfald, result=raw)
             with scheduler.commit_phase():
                 try:
                     _eb.afregn(ctx.run_id, ctx.round_key, call_id=call_id, udfald=udfald)

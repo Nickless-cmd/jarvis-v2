@@ -197,10 +197,12 @@ def execute(ctx, child, args, host):
     host.interval = (host.elapsed(), time.monotonic())
     outcome = "unknown_outcome"
     failure_reason = None
+    preview = None
     try:
         result = asyncio.run(_native(wave, child.identity["tool_use_id"], args, host,
                                      lambda: owner_context.run(live)))
         outcome = "ok" if result.ok else "error"
+        preview = result.value if result.ok else {"text": result.error}
         if isinstance(result, _ApprovalFailure):
             failure_reason = result.reason
         return result
@@ -209,5 +211,5 @@ def execute(ctx, child, args, host):
         return host.unknown()
     finally:
         child.finish("unknown_outcome" if host.uncertain.is_set() else outcome,
-                     failure_reason=failure_reason)
+                     failure_reason=failure_reason, result=preview)
         host.interval = (host.elapsed(), None)

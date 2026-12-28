@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23889 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23894 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -62,20 +62,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23889 functions/
 - [`core.services.25`](core.services.25.md) — `nexus_worker_audit` … `paradoxes_capture`
 - [`core.services.26`](core.services.26.md) — `parallel_selves` … `proactive_candidates`
 - [`core.services.27`](core.services.27.md) — `proactive_context_governor` … `prompt_memory_recall`
-- [`core.services.28`](core.services.28.md) — `prompt_meta_learning` … `ptc_runtime`
-- [`core.services.29`](core.services.29.md) — `ptc_sdk` … `relation_creative_state_surface`
-- [`core.services.30`](core.services.30.md) — `relation_dynamics` … `routine_booking_repair`
-- [`core.services.31`](core.services.31.md) — `routine_change_card` … `run_owner_proof`
-- [`core.services.32`](core.services.32.md) — `run_stream_locator` … `security_guard`
-- [`core.services.33`](core.services.33.md) — `seed_system` … `sensory_archive`
-- [`core.services.34`](core.services.34.md) — `sensory_perception_bridge` … `side_task_lifecycle`
-- [`core.services.35`](core.services.35.md) — `side_task_resolution` … `stream_progress`
-- [`core.services.36`](core.services.36.md) — `stream_sentinel` … `thought_leak_guard`
-- [`core.services.37`](core.services.37.md) — `thought_stream_daemon` … `turn_tail_timing`
-- [`core.services.38`](core.services.38.md) — `turn_trace` … `visible_first_pass_pump`
-- [`core.services.39`](core.services.39.md) — `visible_first_pass_results` … `visible_run_recovery_coordinator`
-- [`core.services.40`](core.services.40.md) — `visible_run_recovery_dispatcher` … `vision_preview`
-- [`core.services.41`](core.services.41.md) — `visual_memory` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `prompt_meta_learning` … `ptc_run_code`
+- [`core.services.29`](core.services.29.md) — `ptc_runtime` … `relation_continuity_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `relation_creative_state_surface` … `routine_booking`
+- [`core.services.31`](core.services.31.md) — `routine_booking_repair` … `run_message_provenance`
+- [`core.services.32`](core.services.32.md) — `run_owner_proof` … `secret_redaction`
+- [`core.services.33`](core.services.33.md) — `security_guard` … `semantic_vector_index`
+- [`core.services.34`](core.services.34.md) — `sensory_archive` … `side_task_inbox_adapter`
+- [`core.services.35`](core.services.35.md) — `side_task_lifecycle` … `stream_failure_kind`
+- [`core.services.36`](core.services.36.md) — `stream_progress` … `thought_action_proposal_daemon`
+- [`core.services.37`](core.services.37.md) — `thought_leak_guard` … `turn_changelog`
+- [`core.services.38`](core.services.38.md) — `turn_tail_timing` … `visible_first_pass_output`
+- [`core.services.39`](core.services.39.md) — `visible_first_pass_pump` … `visible_run_presentation_invariants`
+- [`core.services.40`](core.services.40.md) — `visible_run_recovery_coordinator` … `vision_backend`
+- [`core.services.41`](core.services.41.md) — `vision_preview` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

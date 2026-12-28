@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { MermaidBlock } from './MermaidBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
 import { _nulstilMermaidCache } from '../lib/mermaid'
@@ -106,5 +106,35 @@ describe('MermaidBlock (mobil)', () => {
     })
     await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
     expect(kald).toBe(2)
+  })
+
+  it('401 + automatisk tokenfornyelse på samme konto henter igen', async () => {
+    mockConfig = { apiBaseUrl: 'https://api.example.dk/', authToken: 'tok-gammel', localUserId: 'user-a' }
+    let kald = 0
+    global.fetch = jest.fn(async () => {
+      kald += 1
+      if (kald === 1) return { ok: false, status: 401, json: async () => ({ detail: 'expired' }) }
+      return { ok: true, status: 200, json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }) }
+    }) as never
+    const screen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
+    expect(kald).toBe(1)
+    // Tokenfornyelse: samme konto/backend, nyt token, ingen cache-reset.
+    mockConfig = { ...mockConfig, authToken: 'tok-ny' }
+    await act(async () => { screen.rerender(<MermaidBlock code={KODE} />) })
+    await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
+    expect(kald).toBe(2)
+  })
+
+  it('Image.onError ved native afkodningsfejl viser kilden', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }),
+    })) as never
+    const screen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
+    await act(async () => { fireEvent(screen.getByLabelText('Mermaid-diagram'), 'error') })
+    await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
+    expect(screen.queryByTestId('mermaid-block')).toBeNull()
   })
 })

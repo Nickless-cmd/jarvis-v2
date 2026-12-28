@@ -87,10 +87,14 @@ function ensureScope(config: ApiConfig): void {
  * Visnings-scope til komponentens tilstandsnøgle. Skal skifte, når
  * cachen nulstilles (logout/genlogin), også på samme konto/backend —
  * ellers overlever en fejlet tilstand (fx efter 503) genlogin, fordi
- * komponenten ser samme nøgle og aldrig henter igen.
+ * komponenten ser samme nøgle og aldrig henter igen. Skal også skifte
+ * ved automatisk tokenfornyelse på samme konto: en 401-fejlet blok skal
+ * hente igen med det nye token, mens et cachet billede stadig rammer
+ * cache (cache-nøglen er konto-scopet, ikke token-scopet). Kun
+ * fingerprint, aldrig rå token.
  */
 export function mermaidViewScope(config: ApiConfig | null): string {
-  return config ? `${scopeFor(config)}\0${epoch}` : ''
+  return config ? `${scopeFor(config)}\0${epoch}\0${hashText(config.authToken || '')}` : ''
 }
 
 export function _nulstilMermaidCache(): void {
@@ -168,6 +172,10 @@ export function hentMermaid(
     controller,
     epoch: flightEpoch,
   }
+  // Registrér FØR start: et synkront transportkast når catch/finally,
+  // før et await suspenderer — registreres først bagefter, bliver det
+  // afsluttede job hængende i undervejs for evigt (singleflight-læk).
+  undervejs.set(key, flight)
   const promise = (async (): Promise<MermaidBillede | null> => {
     try {
       const url = new URL('/api/mermaid/render', config.apiBaseUrl).toString()
@@ -217,6 +225,5 @@ export function hentMermaid(
     }
   })()
   flight.promise = promise
-  undervejs.set(key, flight)
   return promise
 }

@@ -88,6 +88,22 @@ describe('hentMermaid', () => {
     expect(mermaidViewScope(null)).toBe('')
   })
 
+  it('synkront transportkast lækker ikke singleflight-jobbet', async () => {
+    let kald = 0
+    const fetchFn = jest.fn(() => {
+      kald += 1
+      if (kald === 1) throw new Error('sync transport')
+      return Promise.resolve(svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }))
+    })
+    expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).toBeNull()
+    expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).not.toBeNull()
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('view-scope skifter ved tokenfornyelse på samme konto', () => {
+    expect(mermaidViewScope({ ...config, authToken: 'tok-ny' })).not.toBe(mermaidViewScope(config))
+  })
+
   it('gammel completion efter reset genbefolker ikke cache', async () => {
     let resolveFetch: ((value: Response) => void) | undefined
     const fetchFn = jest.fn(() => new Promise<Response>((resolve) => {

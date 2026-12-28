@@ -83,6 +83,14 @@ export function MermaidBlock({ code }: { code: string }) {
         source={{ uri: billede.uri }}
         style={[styles.billede, { aspectRatio: forhold }]}
         resizeMode="contain"
+        onError={() => {
+          // Native afkodningsfejl: vis kilden for DETTE billede i stedet
+          // for en tom rude. Guard på nøglen, så en sen fejl fra et
+          // forældet billede ikke vælter den aktuelle tilstand.
+          setTilstand((prev) =>
+            prev.noegle === noegle ? { noegle, billede: null, fejlet: true } : prev,
+          )
+        }}
         accessibilityLabel="Mermaid-diagram"
       />
     </View>

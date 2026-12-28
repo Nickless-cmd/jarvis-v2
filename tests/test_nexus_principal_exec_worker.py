@@ -576,7 +576,8 @@ def test_start_reserverer_for_levende_job_med_tom_log(tmp_path, monkeypatch):
     jobs = tmp_path / "muse" / "jobs"
     live = jobs / "job-000000000001"
     live.mkdir(parents=True)
-    (live / "meta.json").write_text(json.dumps({"job_id": "job-000000000001"}))
+    (live / "meta.json").write_text(json.dumps({"job_id": "job-000000000001", "pid": 4242}))
+    monkeypatch.setattr(worker, "_pid_alive", lambda pid: True)
     # ingen logfiler endnu — men jobbet lever og har reserveret plads
     with pytest.raises(worker.WorkerError) as exc:
         worker._start({"principal": "external:muse"}, {"argv": ["true"]})
@@ -620,6 +621,7 @@ def test_to_samtidige_starter_kan_ikke_begge_reservere(tmp_path, monkeypatch):
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
     monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
     monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 60)
+    monkeypatch.setattr(worker, "_pid_alive", lambda pid: True)
     results: list[str] = []
     lock = threading.Lock()
 
@@ -638,3 +640,33 @@ def test_to_samtidige_starter_kan_ikke_begge_reservere(tmp_path, monkeypatch):
     for t in threads:
         t.join()
     assert sorted(results) == ["JOB_LOG_LIMIT", "running"]
+
+
+def test_doed_runner_frigiver_logreservationen(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 60)
+    jobs = tmp_path / "muse" / "jobs"
+    dead = jobs / "job-000000000001"
+    dead.mkdir(parents=True)
+    (dead / "meta.json").write_text(json.dumps({"job_id": "job-000000000001", "pid": 4242}))
+    monkeypatch.setattr(worker, "_pid_alive", lambda pid: False)
+    # runneren er død uden exit.json — dens reservation skal ikke blokere et nyt job
+    out = worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+    assert out["status"] == "running"
+
+
+def test_live_job_count_taeller_kun_levende_runnere(tmp_path, monkeypatch):
+    root = tmp_path / "jobs"
+    for job_id, pid in (("job-000000000001", 111), ("job-000000000002", 222)):
+        d = root / job_id
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({"job_id": job_id, "pid": pid}))
+    finished = root / "job-000000000003"
+    finished.mkdir()
+    (finished / "meta.json").write_text(json.dumps({"job_id": "job-000000000003", "pid": 333}))
+    (finished / "exit.json").write_text("{}")
+    monkeypatch.setattr(worker, "_pid_alive", lambda pid: pid == 111)
+    assert worker._live_job_count(root) == 1

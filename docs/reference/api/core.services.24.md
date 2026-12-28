@@ -591,23 +591,23 @@ _Exec-worker på Nexus for agent-principaler (muse, finch, chatgpt)._
 | function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L355) |
 | function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L380) |
 | function | `_job_log_bytes` | `(root)` | Samlet logdisk (stdout.log + stderr.log) på tværs af principalens jobmapper. | [src](../../../core/services/nexus_principal_exec_worker.py#L384) |
-| function | `_live_job_count` | `(root)` | Jobmapper uden exit.json: deres logplads er reserveret, ikke forbrugt endnu. | [src](../../../core/services/nexus_principal_exec_worker.py#L406) |
-| function | `_log_reservation` | `()` | Plads et nyt job reserverer: begge streams op til loftet hver. | [src](../../../core/services/nexus_principal_exec_worker.py#L419) |
-| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L424) |
-| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L430) |
-| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L442) |
-| function | `_truncated_marker` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L449) |
-| function | `_mark_truncated` | `(job_dir)` | Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning. | [src](../../../core/services/nexus_principal_exec_worker.py#L453) |
-| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L461) |
-| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L471) |
-| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L507) |
-| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L593) |
-| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L602) |
-| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L648) |
-| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L687) |
-| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L710) |
-| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L740) |
-| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L819) |
+| function | `_live_job_count` | `(root)` | Jobmapper uden exit.json hvis runner lever: deres logplads er reserveret. | [src](../../../core/services/nexus_principal_exec_worker.py#L406) |
+| function | `_log_reservation` | `()` | Plads et nyt job reserverer: begge streams op til loftet hver. | [src](../../../core/services/nexus_principal_exec_worker.py#L430) |
+| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L435) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L441) |
+| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L453) |
+| function | `_truncated_marker` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L460) |
+| function | `_mark_truncated` | `(job_dir)` | Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning. | [src](../../../core/services/nexus_principal_exec_worker.py#L464) |
+| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L472) |
+| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L482) |
+| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L518) |
+| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L604) |
+| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L613) |
+| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L659) |
+| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L698) |
+| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L721) |
+| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L751) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L830) |
 
 ## `core/services/nexus_response_gate.py`
 _Nexus External Response Completion Gate._

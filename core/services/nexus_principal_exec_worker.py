@@ -404,14 +404,25 @@ def _job_log_bytes(root: Path) -> int:
 
 
 def _live_job_count(root: Path) -> int:
-    """Jobmapper uden exit.json: deres logplads er reserveret, ikke forbrugt endnu."""
+    """Jobmapper uden exit.json hvis runner lever: deres logplads er reserveret.
+
+    En død runner (dræbt eller crashet uden exit.json) frigiver reservationen —
+    de bytes den nåede at skrive tæller allerede i ``_job_log_bytes``.
+    """
     count = 0
     if not root.is_dir():
         return 0
     for d in root.iterdir():
         if not (d.is_dir() and _JOB_ID_RE.fullmatch(d.name)):
             continue
-        if (d / "meta.json").is_file() and not (d / "exit.json").is_file():
+        if not (d / "meta.json").is_file() or (d / "exit.json").is_file():
+            continue
+        try:
+            meta = _job_meta(d)
+        except WorkerError:  # ulæselig meta — kan ikke afgøres; hold reservationen
+            count += 1
+            continue
+        if _pid_alive(meta.get("pid")):
             count += 1
     return count
 

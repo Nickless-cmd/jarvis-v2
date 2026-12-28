@@ -25,6 +25,16 @@ _Døb de sessioner der aldrig fik et navn, efter deres første brugerbesked._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/navngiv_kode_sessioner.py#L27) |
 
+## `scripts/nexus_inspect_snapshot.py`
+_Lav et renset, skrivebeskyttet inspect-snapshot til Nexus-workeren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git_restore_tracked` | `(root)` | Gendan tracked filer som rensningen ekskluderede (de er offentlige i git). | [src](../../../scripts/nexus_inspect_snapshot.py#L38) |
+| function | `_chmod_tree` | `(root, *, writable)` | — | [src](../../../scripts/nexus_inspect_snapshot.py#L55) |
+| function | `build_snapshot` | `(source, dest)` | Spejl ``source`` til ``dest`` med rensning og gør ``dest`` read-only. | [src](../../../scripts/nexus_inspect_snapshot.py#L62) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/nexus_inspect_snapshot.py#L81) |
+
 ## `scripts/nexus_probe_series.py`
 _Run a sequential series of Nexus event probes against the LIVE system and write an unedited report._
 
@@ -451,29 +461,4 @@ _Ryd ejerløse kandidater i runtime_contract_candidates._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
-
-## `scripts/score_frozen_predictions.py`
-_Scor frosne forudsigelser om min egen adfaerd — mekanisk, ikke paa hukommelse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kanonisk` | `(post, version=…)` | — | [src](../../../scripts/score_frozen_predictions.py#L118) |
-| function | `frozen_hash` | `(post, version=…)` | Fingerprint af de felter der ikke maa aendres efter frysning. | [src](../../../scripts/score_frozen_predictions.py#L129) |
-| function | `udfalds_hash` | `(post)` | Fingerprint af det udfald der blev SKREVET — None hvis intet er skrevet. | [src](../../../scripts/score_frozen_predictions.py#L148) |
-| function | `_post_version` | `(post)` | Hvilken hash-regel posten blev forseglet under. | [src](../../../scripts/score_frozen_predictions.py#L162) |
-| function | `_nu` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L179) |
-| function | `_parse` | `(ts)` | — | [src](../../../scripts/score_frozen_predictions.py#L183) |
-| function | `verificer_forsegling` | `(poster, forsegling)` | Id'er hvis frosne felter er aendret siden forseglingen blev skrevet. | [src](../../../scripts/score_frozen_predictions.py#L194) |
-| function | `_arkiv_aeldste` | `()` | Foerste (aeldste) arkiverede hash pr. post-id fra governance_ledger. | [src](../../../scripts/score_frozen_predictions.py#L222) |
-| function | `_arkiv_udfald` | `()` | Foerste (aeldste) arkiverede UDFALDS-hash pr. post-id. | [src](../../../scripts/score_frozen_predictions.py#L247) |
-| function | `arkiver_udfald` | `(poster, ids)` | Arkivér udfaldet for netop de poster der blev scoret i DENNE koersel. | [src](../../../scripts/score_frozen_predictions.py#L272) |
-| function | `stemple_versioner` | `(data)` | Saet ``_forsegling_version`` paa poster forseglet under den gamle regel. | [src](../../../scripts/score_frozen_predictions.py#L314) |
-| function | `arkiver_forsegling` | `(poster)` | Skriv hashes til governance_ledger for poster der ikke er arkiveret endnu. | [src](../../../scripts/score_frozen_predictions.py#L346) |
-| function | `_hent_tal` | `(conn, sql)` | Koer én laesende spoergring og returnér foerste kolonne som tal. | [src](../../../scripts/score_frozen_predictions.py#L379) |
-| function | `_hent_fra_state` | `(spec)` | Laes en aggregeret vaerdi fra en state_store JSON-noegle. | [src](../../../scripts/score_frozen_predictions.py#L391) |
-| function | `evaluer` | `(post, conn, nu=…)` | Afgoer om én post kan scores nu, og i saa fald om den ramte. | [src](../../../scripts/score_frozen_predictions.py#L420) |
-| function | `kalibrering` | `(poster)` | Kalibrering paa HAENDELSE-niveau, ikke post-niveau. | [src](../../../scripts/score_frozen_predictions.py#L450) |
-| function | `score` | `(fil=…, db=…, *, dry_run=…, nu=…, arkiver=…)` | Scor alle modne poster. Skriver kun til filen hvis noget faktisk blev scoret. | [src](../../../scripts/score_frozen_predictions.py#L537) |
-| function | `_vis` | `(resultat)` | — | [src](../../../scripts/score_frozen_predictions.py#L692) |
-| function | `main` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L744) |
 

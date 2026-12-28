@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13179/23720 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13185/23736 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13179/23720 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9008 | 16266 | 55% |
+| `core.services` | 9012 | 16278 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -41,13 +41,13 @@ Generated from source. 13179/23720 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 535 | 1102 | 48% |
+| `scripts` | 537 | 1106 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3285)
+## Undocumented public functions (3286)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -3212,6 +3212,7 @@ Generated from source. 13179/23720 functions/methods documented (55%). The list 
 - `scripts/mint_jarvisx_token.py` :: `main` (L52)
 - `scripts/model_catalogue_sweep.py` :: `main` (L36)
 - `scripts/navngiv_kode_sessioner.py` :: `main` (L27)
+- `scripts/nexus_inspect_snapshot.py` :: `main` (L81)
 - `scripts/nexus_probe_series.py` :: `main` (L28)
 - `scripts/nexus_redelivery_test.py` :: `main` (L29)
 - `scripts/normalize_sensory_sources.py` :: `main` (L59)

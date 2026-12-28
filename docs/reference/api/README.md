@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23720 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23736 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -57,25 +57,25 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23720 functions/
 - [`core.services.20`](core.services.20.md) — `inbox_view_format` … `jarvis_ui_format`
 - [`core.services.21`](core.services.21.md) — `jarvis_ui_guard` … `malware_scan`
 - [`core.services.22`](core.services.22.md) — `markdown_structure` … `meta_learning_hypotheses`
-- [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_jit`
-- [`core.services.24`](core.services.24.md) — `nexus_observability` … `notifikationer`
-- [`core.services.25`](core.services.25.md) — `notifikationer_hydrering` … `perceptual_event_engine`
-- [`core.services.26`](core.services.26.md) — `periodic_jobs_scheduler` … `process_supervisor`
-- [`core.services.27`](core.services.27.md) — `process_watcher` … `prompt_request_capture`
-- [`core.services.28`](core.services.28.md) — `prompt_section_accounting` … `raesonnering_eksperiment`
-- [`core.services.29`](core.services.29.md) — `raw_provider_capture` … `repetition_guard`
-- [`core.services.30`](core.services.30.md) — `reply_decision` … `routine_diagnostics`
-- [`core.services.31`](core.services.31.md) — `routine_dispatch` … `runtime_cognitive_conductor`
-- [`core.services.32`](core.services.32.md) — `runtime_decision_engine` … `self_dream_state_surface`
-- [`core.services.33`](core.services.33.md) — `self_experiments` … `session_inbox`
-- [`core.services.34`](core.services.34.md) — `session_mandate` … `signal_surface_gc`
-- [`core.services.35`](core.services.35.md) — `signal_surface_router` … `surprise_detector`
-- [`core.services.36`](core.services.36.md) — `sustained_attention` … `tool_client_projection`
-- [`core.services.37`](core.services.37.md) — `tool_concurrency` … `user_contradiction_tracker`
-- [`core.services.38`](core.services.38.md) — `user_emotional_resonance` … `visible_followup_request`
-- [`core.services.39`](core.services.39.md) — `visible_followup_results` … `visible_run_wire`
-- [`core.services.40`](core.services.40.md) — `visible_runs` … `web_push_gateway`
-- [`core.services.41`](core.services.41.md) — `web_push_subscriptions` … `world_model_signal_tracking`
+- [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_inspect_transport`
+- [`core.services.24`](core.services.24.md) — `nexus_inspect_worker` … `notification_bridge`
+- [`core.services.25`](core.services.25.md) — `notification_router` … `peak_hours`
+- [`core.services.26`](core.services.26.md) — `peak_varsel_daemon` … `procedure_bank_pipeline`
+- [`core.services.27`](core.services.27.md) — `process_identity` … `prompt_quick_facts`
+- [`core.services.28`](core.services.28.md) — `prompt_relevance_backend` … `r2_5_haandhaevelse`
+- [`core.services.29`](core.services.29.md) — `radar_catalog_verify` … `reminder_inbox_adapter`
+- [`core.services.30`](core.services.30.md) — `repeated_requests` … `routine_crypto`
+- [`core.services.31`](core.services.31.md) — `routine_delivery` … `runtime_awareness_signal_tracking`
+- [`core.services.32`](core.services.32.md) — `runtime_browser_body` … `self_critique_runtime`
+- [`core.services.33`](core.services.33.md) — `self_deception_guard` … `session_distillation`
+- [`core.services.34`](core.services.34.md) — `session_header` … `signal_noise_guard`
+- [`core.services.35`](core.services.35.md) — `signal_pressure_accumulator` … `suggest_standing_guard`
+- [`core.services.36`](core.services.36.md) — `surprise_daemon` … `tool_catalog`
+- [`core.services.37`](core.services.37.md) — `tool_chip_payload` … `upload_sandbox`
+- [`core.services.38`](core.services.38.md) — `user_activity` … `visible_followup_lean`
+- [`core.services.39`](core.services.39.md) — `visible_followup_recovery` … `visible_run_trust`
+- [`core.services.40`](core.services.40.md) — `visible_run_types` … `wakeup_ticker`
+- [`core.services.41`](core.services.41.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`
@@ -98,8 +98,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23720 functions/
 - [`scripts.01`](scripts.01.md) — `__init__` … `enforce_test_coverage`
 - [`scripts.02`](scripts.02.md) — `eval_contextual_resolution` … `interlanguage_classifier_interim`
 - [`scripts.03`](scripts.03.md) — `interlanguage_drift_classifier` … `minimal_mode_baseline`
-- [`scripts.04`](scripts.04.md) — `mint_jarvisx_token` … `score_frozen_predictions`
-- [`scripts.05`](scripts.05.md) — `seed_cognitive_state` … `verify_vagt_graenser`
+- [`scripts.04`](scripts.04.md) — `mint_jarvisx_token` … `ryd_ejerloese_kandidater`
+- [`scripts.05`](scripts.05.md) — `score_frozen_predictions` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

@@ -660,11 +660,11 @@ _Register verified Nexus source occurrences; only the canonical inbox waker star
 | function | `_aktuel_slot` | `(nu)` | The most recent slot that has passed today ("YYYY-MM-DD@HH:MM"), or "". | [src](../../../core/services/nexus_inbox_routine.py#L251) |
 | function | `periodisk_kontrol` | `(*, nu=…, bruger_id=…, start=…)` | Four-a-day fallback. Registers waiting messages (no model), then — only if | [src](../../../core/services/nexus_inbox_routine.py#L260) |
 
-## `core/services/nexus_jit.py`
-_Kortlivede JIT-tokens til Jarvis' EGEN vej ind i Nexus — serverside._
+## `core/services/nexus_inspect_transport.py`
+_SSH-transport mellem gatewayen (CT105) og inspect-workeren på Nexus._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `mint` | `(principal_id=…, *, ttl_seconds=…)` | Mint et kortlivet Nexus-JIT-token for en INTERN principal. | [src](../../../core/services/nexus_jit.py#L46) |
-| function | `is_jit_claims` | `(claims)` | Baerer de verificerede claims JIT-markoeret? | [src](../../../core/services/nexus_jit.py#L91) |
+| class | `TransportError` | `` | SSH-kaldet eller workerens svar fejlede. | [src](../../../core/services/nexus_inspect_transport.py#L24) |
+| function | `make_ssh_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder inspect-workeren på Nexus over SSH. | [src](../../../core/services/nexus_inspect_transport.py#L28) |
 

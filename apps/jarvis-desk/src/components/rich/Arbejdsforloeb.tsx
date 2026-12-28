@@ -274,7 +274,8 @@ function Element({ e, streaming, hale, config, beskedId }: {
               const status = active ? 'Kører' : child.status === 'done' ? 'Færdig'
                 : child.status === 'error' ? 'Fejl' : 'Ukendt udfald'
               return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
-                sum={child.detail} koerer={active} fejl={child.status === 'error'}
+                sum={child.tool === 'bash' ? `Bash · trin ${child.seq}` : child.detail}
+                koerer={active} fejl={child.status === 'error'}
                 mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
             })}
           </div>

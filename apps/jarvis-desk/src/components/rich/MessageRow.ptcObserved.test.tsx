@@ -137,3 +137,32 @@ it.each(['chat', 'code'] as const)('%s keeps a live child ahead of a sibling scr
   rerender(view(next))
   await waitFor(() => expect(container.querySelector('.rv-arbejdsknap[data-koerer]')).toHaveTextContent('Næste runde'))
 })
+
+it.each(['chat', 'code'] as const)('%s keeps parallel Bash reads distinct when they finish out of order', async presentation => {
+  let state = streamReducer({
+    ...initialStreamState(), status: 'working', activeRunId: 'run', aktuelRunde: key,
+  }, { type: 'content_block_start', index: 0, content_block: {
+    type: 'tool_use', name: 'run_code', id: 'batch', round_key: key, input: { description: 'Samler data' },
+  } })
+  function observe(seq: number, status: 'done' | 'running') {
+    state = streamReducer(state, { type: 'system_event', kind: 'ptc_subcall', payload: {
+      run_id: 'run', round_key: key, tool_use_id: 'batch-' + seq, parent_tool_use_id: 'batch', seq,
+      tool: 'bash', detail: 'Kører kommando', status, ...(status === 'done' ? { duration_ms: 21 } : {}),
+    } })
+  }
+  observe(1, 'running')
+  observe(2, 'running')
+  observe(2, 'done')
+  observe(2, 'running')
+  const {container} = render(<MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming status="working" runId="run" turId="turn" blocks={state.blocks}
+    workingStep="Samler data" workingStepRunde={key} />)
+  fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+  const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
+  expect(rows).toHaveLength(3)
+  expect(rows[1]).toHaveTextContent('Bash · trin 1')
+  expect(rows[1]).toHaveAttribute('data-koerer')
+  expect(rows[2]).toHaveTextContent('Bash · trin 2')
+  expect(rows[2]).toHaveTextContent('Færdig · 21 ms')
+  expect(rows[2]).not.toHaveAttribute('data-koerer')
+})

@@ -118,6 +118,46 @@ def _terminal_authority_matches(fresh: dict[str, Any], stored_auth: Any, scope: 
     return dc_replace(current, active=stored_auth.active) == stored_auth
 
 
+def _settle_projected_agent_result(conn, scope, post_id, *, action):
+    """Close a projected agent_result by marking its outbox row handled.
+
+    Projected agent results are not rows in ``inbox_items``; the inbox row is a
+    read projection. ``inbox_done`` (and ``inbox_drop``) therefore writes the
+    handled-mark on the source row: ``resolved_at``. Results that still carry an
+    undecided worktree are settled by that decision instead, so acknowledged-
+    but-unhandled results stay visible until someone acts on them.
+    """
+    from core.runtime import db_inbox as db
+    from core.services import inbox_binding as binding
+
+    if not str(post_id or '').startswith('asg-'):
+        return None
+    try:
+        out = conn.execute(
+            "SELECT message_id, owner_user_id, origin_session_id, resolved_at "
+            "FROM agent_result_outbox "
+            "WHERE assignment_id=? AND result_type='agent_result'",
+            (post_id,),
+        ).fetchone()
+    except Exception:  # self-safe: kilden kan ikke aflæses → None (afvist), aldrig et gæt
+        return None
+    if out is None:
+        return None
+    if binding.canonical_owner(out['owner_user_id']) != scope.owner_id:
+        return None
+    if str(out['origin_session_id'] or '') != scope.session_id:
+        return None
+    if str(out['resolved_at'] or '').strip():
+        return {'status': 'ok', 'type': 'agent_result', 'id': post_id, 'allerede': 'behandlet'}
+    now = db._nu()
+    conn.execute(
+        'UPDATE agent_result_outbox SET resolved_at=?, updated_at=? WHERE message_id=?',
+        (now, now, out['message_id']),
+    )
+    return {'status': 'ok', 'type': 'agent_result', 'id': post_id,
+            'settled': True, 'owner_id': scope.owner_id}
+
+
 def reserve_or_settle_decision(
     *,
     bruger_id: str,
@@ -158,6 +198,9 @@ def reserve_or_settle_decision(
             (scope.owner_id, post_id),
         ).fetchone()
         if row is None:
+            handled = _settle_projected_agent_result(conn, scope, post_id, action=action)
+            if handled is not None:
+                return handled
             return _denied(post_id)
 
         fresh = db._post_fra_raekke(row)

@@ -359,7 +359,7 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
                     "AND t.agent_id=a.agent_id AND t.owner_user_id=a.owner_user_id ")
         rows = read_conn.execute(
             "SELECT a.assignment_id, a.status, a.agent_id, a.goal, a.terminal_at, "
-            f"a.source_binding_json, o.message_id, o.delivery_status {fields}"
+            f"a.source_binding_json, o.message_id, o.delivery_status, o.resolved_at {fields}"
             "FROM agent_assignments a "
             "JOIN agent_result_outbox o "
             "  ON o.assignment_id = a.assignment_id "
@@ -388,7 +388,7 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
         if auth.scope != target_scope:
             continue
         if not auth.active:
-            if not with_followups or _integrated(r):
+            if not with_followups or _handled(r):
                 continue
         target = items if auth.active else followups
         target.append({
@@ -408,10 +408,19 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
     return result
 
 
-def _integrated(row):
-    """Only independent, affirmative worktree decisions settle this projection."""
-    if (row["status"] != "completed" or "tree_status" not in row.keys()
-            or row["tree_status"] not in {"decided", "removed"} or row["decision"] != "integrated"):
+def _handled(row):
+    """Proof the result was acted on — not merely acknowledged.
+
+    Two affirmative signals settle the projection: an independent worktree
+    decision (``integrated`` or ``discarded``) taken at or after the terminal
+    time, or an explicit handled-mark (``resolved_at``) written by ``inbox_done``
+    for results that never had a worktree (analysis, verification, review).
+    """
+    if str(row["resolved_at"] or "").strip():
+        return True
+    if ("tree_status" not in row.keys()
+            or row["tree_status"] not in {"decided", "removed"}
+            or row["decision"] not in {"integrated", "discarded"}):
         return False
     try:
         decided, terminal = (datetime.fromisoformat(row[k]) for k in ("decided_at", "terminal_at"))

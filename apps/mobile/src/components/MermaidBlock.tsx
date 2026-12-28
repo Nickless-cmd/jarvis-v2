@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
-import { cachetMermaid, hentMermaid, type MermaidBillede } from '../lib/mermaid'
+import { cachetMermaid, hentMermaid, mermaidViewScope, type MermaidBillede } from '../lib/mermaid'
 import { useAuthOptional } from '../state/AuthContext'
 import { useStyles, type Theme } from '../theme/ThemeContext'
 
@@ -24,7 +24,9 @@ export function MermaidBlock({ code }: { code: string }) {
   const styles = useStyles(makestyles)
   // Visning er bundet til aktuel kilde+konfiguration: skift A→B må
   // aldrig vise A's billede, mens B tegnes (pending straks).
-  const noegle = `${config?.apiBaseUrl ?? ''}\0${config?.localUserId ?? ''}\0${code}`
+  // mermaidViewScope bærer cache-epoch, så logout/genlogin på samme
+  // konto også nulstiller en fejlet tilstand og henter igen.
+  const noegle = `${mermaidViewScope(config)}\0${code}`
   const [tilstand, setTilstand] = useState<{
     noegle: string
     billede: MermaidBillede | null

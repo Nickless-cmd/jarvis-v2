@@ -1,4 +1,4 @@
-import { _nulstilMermaidCache, hentMermaid } from './mermaid'
+import { _nulstilMermaidCache, hentMermaid, mermaidViewScope } from './mermaid'
 
 const config = {
   apiBaseUrl: 'https://api.example.dk/',
@@ -78,6 +78,14 @@ describe('hentMermaid', () => {
       svar(true, { png_base64: 'aGVsbG8=', bredde: 10, hoejde: 10 }),
     )
     expect(await hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)).toBeNull()
+  })
+
+  it('view-scope skifter ved cache-reset på samme konto (genlogin)', () => {
+    const foer = mermaidViewScope(config)
+    expect(mermaidViewScope(config)).toBe(foer)
+    _nulstilMermaidCache()
+    expect(mermaidViewScope(config)).not.toBe(foer)
+    expect(mermaidViewScope(null)).toBe('')
   })
 
   it('gammel completion efter reset genbefolker ikke cache', async () => {

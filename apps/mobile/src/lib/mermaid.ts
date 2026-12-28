@@ -83,6 +83,16 @@ function ensureScope(config: ApiConfig): void {
   }
 }
 
+/**
+ * Visnings-scope til komponentens tilstandsnøgle. Skal skifte, når
+ * cachen nulstilles (logout/genlogin), også på samme konto/backend —
+ * ellers overlever en fejlet tilstand (fx efter 503) genlogin, fordi
+ * komponenten ser samme nøgle og aldrig henter igen.
+ */
+export function mermaidViewScope(config: ApiConfig | null): string {
+  return config ? `${scopeFor(config)}\0${epoch}` : ''
+}
+
 export function _nulstilMermaidCache(): void {
   epoch += 1
   activeScope = ''

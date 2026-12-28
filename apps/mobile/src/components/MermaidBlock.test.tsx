@@ -3,10 +3,12 @@ import { MermaidBlock } from './MermaidBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
 import { _nulstilMermaidCache } from '../lib/mermaid'
 
+let mockConfig: { apiBaseUrl: string; authToken: string; localUserId?: string } = {
+  apiBaseUrl: 'https://api.example.dk/',
+  authToken: 'tok',
+}
 jest.mock('../state/AuthContext', () => ({
-  useAuthOptional: () => ({
-    config: { apiBaseUrl: 'https://api.example.dk/', authToken: 'tok' },
-  }),
+  useAuthOptional: () => ({ config: mockConfig }),
 }))
 
 const KODE = 'flowchart TD\n  A --> B'
@@ -14,6 +16,7 @@ const KODE = 'flowchart TD\n  A --> B'
 describe('MermaidBlock (mobil)', () => {
   beforeEach(() => {
     _nulstilMermaidCache()
+    mockConfig = { apiBaseUrl: 'https://api.example.dk/', authToken: 'tok' }
     jest.restoreAllMocks()
   })
 
@@ -71,5 +74,37 @@ describe('MermaidBlock (mobil)', () => {
     await act(async () => {
       loesB?.({ ok: false, json: async () => ({ detail: 'nej' }) })
     })
+  })
+
+  it('genlogin på samme konto efter 503 henter igen i stedet for at blive i fallback', async () => {
+    mockConfig = {
+      apiBaseUrl: 'https://api.example.dk/',
+      authToken: 'tok',
+      localUserId: 'user-a',
+    }
+    let kald = 0
+    global.fetch = jest.fn(async () => {
+      kald += 1
+      if (kald === 1) {
+        return { ok: false, status: 503, json: async () => ({ detail: 'busy' }) }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }),
+      }
+    }) as never
+    const screen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
+    expect(kald).toBe(1)
+    // Logout nulstiller cachen (epoch++), genlogin på SAMME konto/backend:
+    // ny config-identitet, samme scope — kun epoch skifter.
+    _nulstilMermaidCache()
+    mockConfig = { ...mockConfig }
+    await act(async () => {
+      screen.rerender(<MermaidBlock code={KODE} />)
+    })
+    await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
+    expect(kald).toBe(2)
   })
 })

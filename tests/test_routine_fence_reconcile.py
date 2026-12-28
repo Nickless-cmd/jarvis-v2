@@ -265,3 +265,57 @@ def test_system_native_open_effect_reconciliation_parks_unknown_without_rerun(pa
                             (other["run_id"],)).fetchone()[0] == stamp
         assert conn.execute("SELECT status FROM routine_tool_effects WHERE run_id=?",
                             (other["run_id"],)).fetchone()[0] == "outcome_unknown"
+
+
+@pytest.mark.parametrize("case", ["success", "uncertain", "denied"])
+def test_force_dispatch_crosses_routine_boundary_once(park_world, monkeypatch, case):
+    from core.runtime import db_core, db_inbox_admission as adm, db_inbox_source_lifecycle as lc, db_routines
+    from core.services import routine_visible_fence as rvf
+    from core.services.tool_execution_trace import bind_execution
+    from core.tools import simple_tools as registry, tool_execution_gateway as gw
+
+    owner, _, _, admit = park_world
+    _, run_id, home_sid, vrun, post = admit()
+    fence = rvf.build_visible_routine_fence(
+        routine_run_id=run_id, visible_run_id=vrun, session_id=home_sid, owner_user_id=owner["user_id"],
+    )
+    name = "write_file" if case == "denied" else "read_file"
+    observed = []
+
+    def effects():
+        with db_core.connect() as conn:
+            return [tuple(row) for row in conn.execute(
+                "SELECT call_id,status FROM routine_tool_effects WHERE run_id=?", (run_id,),
+            )]
+
+    def handler(arguments):
+        observed.append(effects())
+        if case == "uncertain":
+            raise TimeoutError("synthetic")
+        return {"status": "ok"}
+
+    monkeypatch.setitem(registry._FORCE_HANDLERS, name, handler)
+    with rvf.activate_visible_routine_fence(fence), bind_execution(
+        "tu-force", None, run_id=vrun, session_id=home_sid, tool_name=name,
+    ), gw.track_dispatch() as started:
+        result = registry.execute_tool_force(name, {})
+
+    if case == "denied":
+        assert result["routine_fence_denied"] is True
+        assert started == observed == effects() == []
+        return
+    ok = case == "success"
+    assert result["status"] == ("ok" if ok else "error")
+    assert effects() == [("tu-force", "succeeded" if ok else "dispatching")]
+    assert started == [name]
+    assert observed == [[("tu-force", "dispatching")]]
+    assert adm.settle_claim(post, run_id=vrun, outcome="completed") is ok
+    assert lc.deliver(post, run_id=vrun, event="terminal") is ok
+    assert effects() == [("tu-force", "succeeded" if ok else "outcome_unknown")]
+    run = db_routines.get_run(run_id)
+    assert run["status"] == ("succeeded" if ok else "running")
+    assert (run["diagnostic_code"] == "tool_outcome_unknown") is (not ok)
+    inbox = db_routines.find_inbox_post_readonly(owner["user_id"], post["kilde_id"])
+    assert int(inbox["source_terminal_ack"]) == int(ok)
+    if not ok:
+        assert inbox["admission_state"] == "needs_reconcile"

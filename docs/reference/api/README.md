@@ -89,8 +89,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23668 functions/
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `desk_browser_tools`
 - [`core.tools.02`](core.tools.02.md) — `desk_view_tools` … `nano_banana_tools`
 - [`core.tools.03`](core.tools.03.md) — `native_tool_gate` … `screen_tool`
-- [`core.tools.04`](core.tools.04.md) — `security_predicates` … `tool_result_format`
-- [`core.tools.05`](core.tools.05.md) — `tool_schema_contract` … `world_model_tools`
+- [`core.tools.04`](core.tools.04.md) — `security_predicates` … `tool_outcome_recording`
+- [`core.tools.05`](core.tools.05.md) — `tool_result_format` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

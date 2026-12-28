@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13215/23873 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13222/23887 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -36,12 +36,12 @@ Generated from source. 13215/23873 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 757 | 1436 | 52% |
+| `core.tools` | 760 | 1439 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 537 | 1106 | 48% |
+| `scripts` | 541 | 1117 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3053,7 +3053,7 @@ Generated from source. 13215/23873 functions/methods documented (55%). The list 
 - `scripts/db_path_fixture_audit.py` :: `main` (L20)
 - `scripts/db_split_baseline.py` :: `main` (L43)
 - `scripts/db_split_baseline.py` :: `measure` (L18)
-- `scripts/deferred_restart.py` :: `main` (L274)
+- `scripts/deferred_restart.py` :: `main` (L286)
 - `scripts/diagnostics/canary_measure.py` :: `main` (L56)
 - `scripts/diagnostics/contextual_temporal_probe.py` :: `main` (L457)
 - `scripts/diagnostics/contextual_temporal_probe.py` :: `score_rows` (L175)

@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
@@ -49,6 +50,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
+
+from scripts import restart_coordination as coordinator  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +83,10 @@ def _deploy_checkout_problem() -> str:
         return f"deploy-check kunne ikke læse checkout: {exc}"
     if head != expected:
         return "deploy-check: HEAD er ændret under ventetiden"
-    if status:
+    # These are data-only exports and static backups outside the served tree.
+    # Any tracked edit, including one beneath these names, still blocks deploy.
+    if any(not re.fullmatch(r"\?\? (?:\.ab-eval/|apps/jarvis-desk/dist-web\.(?:bak|next)-[a-f0-9]{9}/)", line)
+           for line in status.splitlines()):
         return "deploy-check: checkout har ucommittede ændringer"
     return ""
 
@@ -114,12 +120,8 @@ def _andre_lever(egen_run_id: str) -> str:
 
     Kilden er den DELTE aktiv-tilstand, den SAMME som `is_visible_run_alive`
     bygger paa — og vi genbruger dens dom i stedet for at skrive en anden.
-    Tilstanden baerer ÉT run ad gangen: det der koerer NU. Det er nok, fordi
-    genstarten kun skal vide om der er NOGEN at draebe.
-
-    Den daekker baade chat-sessioner og autonome runs: autonome runs rydder
-    selv tilstanden naar de er faerdige (`autonomous_stream_run.py:205`), og
-    det er beviset for at de ogsaa saetter den.
+    Den globale plads kan være ryddet af en anden session. Den delte
+    in-flight-journal undersøges derfor også, uden aldersgrænse.
 
     "?" betyder «ved det ikke», og kalderen venter. Hellere sent end midt i
     en tur.
@@ -140,10 +142,15 @@ def _andre_lever(egen_run_id: str) -> str:
                        exc_info=True)
         return "?"
     rid = str(state.get("run_id") or "")
-    if not rid or rid == str(egen_run_id or ""):
-        return ""
     try:
-        return rid if is_visible_run_alive(rid) else ""
+        if rid and rid != egen_run_id and is_visible_run_alive(rid):
+            return rid
+        from core.services.in_flight_runs import levende_koersler
+        for record in levende_koersler(max_alder_s=0):
+            other = str(record.get("run_id") or "")
+            if not other or other != egen_run_id:
+                return other or "?"
+        return ""
     except Exception:
         logger.warning("deferred_restart: kunne ikke doemme run %s", rid[:12],
                        exc_info=True)
@@ -216,7 +223,12 @@ def _ryd_op_og_sig(*, run_id: str, kilde_id: str, beskrivelse: str) -> None:
         # KOPI af stien, saa testenes monkeypatch (der rammer kildemodulet)
         # ikke slog igennem — og oprydningen ville ramme den forkerte fil.
         from core.tools.restart_self_tools import PENDING_RESTART_FILE
-        PENDING_RESTART_FILE.unlink(missing_ok=True)
+        request = os.environ.get("JARVIS_RESTART_REQUEST")
+        if request:
+            if not coordinator.unresolved(request):
+                coordinator.waiting(request).unlink(missing_ok=True)
+        elif not os.environ.get("JARVIS_DEPLOY_EXPECTED_OID"):
+            PENDING_RESTART_FILE.unlink(missing_ok=True)
     except Exception:
         logger.warning("deferred_restart: kunne ikke slette den ventende fil",
                        exc_info=True)
@@ -244,7 +256,7 @@ def _afbryd(waited: float, grund: str, run_id: str) -> None:
         kilde_id=f"udskudt-{run_id or 'ukendt'}",
         beskrivelse=(
             f"Genstart UDSKUDT efter {waited:.0f}s — {grund}. "
-            "Jeg genstarter ikke mens en anden session koerer. "
+            "Der blev ikke sendt en ny genstart. "
             "Sig til, saa proever jeg igen."
         ),
     )
@@ -263,7 +275,7 @@ def _fejlet(waited: float, grund: str, run_id: str) -> None:
         kilde_id=f"fejlet-{run_id or 'ukendt'}",
         beskrivelse=(
             f"Genstart FEJLEDE efter {waited:.0f}s — {grund}. "
-            "Tjenesterne koerer stadig den gamle kode. "
+            "Kontrollér de kørende versioner før et nyt forsøg. "
             "Sig til, saa proever jeg igen."
         ),
     )
@@ -286,7 +298,11 @@ def main(argv: list[str]) -> int:
         services = ["jarvis-api", "jarvis-runtime"]
 
     try:
-        waited, grund = wait_for_idle(run_id, margin_s=margin)
+        immediate = os.environ.get("JARVIS_RESTART_IMMEDIATE") if os.environ.get("JARVIS_RESTART_REQUEST") else ""
+        if immediate:
+            waited, grund = 3.0, ""
+        else:
+            waited, grund = wait_for_idle(run_id, margin_s=margin)
     except Exception as exc:
         # Kaster ventetiden, blev genstarten aldrig forsoegt — men
         # bekræftelsen ligger allerede paa disken og ville lyve ved naeste
@@ -300,29 +316,26 @@ def main(argv: list[str]) -> int:
         _afbryd(waited, grund, run_id)
         return 2
 
-    checkout_problem = _deploy_checkout_problem()
-    if checkout_problem:
-        _afbryd(waited, checkout_problem, run_id)
+    request = os.environ.get("JARVIS_RESTART_REQUEST", "")
+    try:
+        result = coordinator.dispatch(
+            list(dict.fromkeys(services)),
+            target=os.environ.get("JARVIS_DEPLOY_EXPECTED_OID", ""),
+            request=request,
+            maintenance=os.environ.get("JARVIS_RESTART_MAINTENANCE") == "1",
+            checkout=_deploy_checkout_problem,
+            busy=lambda: immediate != "force" and (_run_is_alive(run_id) or bool(_andre_lever(run_id))),
+        )
+    except coordinator.Deferred as exc:
+        _afbryd(waited, str(exc), run_id)
         return 2
-
-    failures: list[str] = []
-    for svc in services:
-        try:
-            res = subprocess.run(
-                ["sudo", "systemctl", "restart", svc],
-                capture_output=True, text=True, timeout=90,
-            )
-            if res.returncode != 0:
-                failures.append(f"{svc}: {res.stderr.strip()[:200]}")
-        except Exception as exc:  # pragma: no cover - miljoe-afhaengig
-            failures.append(f"{svc}: {exc}")
-
-    if failures:
-        # Fejl-stien rydder op som den udskudte: ellers laa den ventende
-        # bekræftelse tilbage og naeste opstart havde loejet om udfaldet.
-        _fejlet(waited, "; ".join(failures), run_id)
+    except Exception as exc:
+        _fejlet(waited, str(exc), run_id)
         return 1
-    print(f"deferred_restart: ventede {waited:.0f}s — genstartede {', '.join(services)}")
+    print(f"deferred_restart: ventede {waited:.1f}s — {result}")
+    if request:
+        from core.tools.restart_self_tools import deliver_verified_restarts
+        deliver_verified_restarts()
     return 0
 
 

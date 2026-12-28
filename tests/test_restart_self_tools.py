@@ -17,7 +17,15 @@ kan vælge at vente — og `force=true` er der, med prisen skrevet i beskrivelse
 """
 from __future__ import annotations
 
+import pytest
 import core.tools.restart_self_tools as rst
+from scripts import restart_coordination as coordinator
+
+
+@pytest.fixture(autouse=True)
+def isolated_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(coordinator, "STATE", tmp_path)
+    monkeypatch.setattr(rst, "_head", lambda: "1" * 40)
 
 
 def test_afviser_naar_noget_koerer(monkeypatch):

@@ -2,6 +2,53 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/deletion_quarantine.py`
+_Crash recovery for owner file deletion. No authority from filename patterns._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_prefix` | `(owner)` | — | [src](../../../core/services/deletion_quarantine.py#L21) |
+| function | `_identity` | `(path)` | — | [src](../../../core/services/deletion_quarantine.py#L27) |
+| function | `_forget` | `(key, raw)` | — | [src](../../../core/services/deletion_quarantine.py#L34) |
+| function | `_quarantine` | `(path, operation)` | — | [src](../../../core/services/deletion_quarantine.py#L40) |
+| function | `remove` | `(owner, path, expected, *, final)` | Reserve this exact file and operation, then verify the file actually moved. | [src](../../../core/services/deletion_quarantine.py#L44) |
+| function | `recover` | `(owner, *, final=…)` | Return unresolved operation count. Never discover files by scanning a directory. | [src](../../../core/services/deletion_quarantine.py#L87) |
+
+## `core/services/deletion_undo.py`
+_7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_owner_lock_path` | `(user_id)` | Låsefil pr. ejer i state-mappen — navnet er en hash, så uid ikke står i filnavnet. | [src](../../../core/services/deletion_undo.py#L37) |
+| function | `owner_restore_lock` | `(user_id)` | Fælles lås pr. ejer omkring HELE restore og HELE sletning (inkl. endelig). | [src](../../../core/services/deletion_undo.py#L45) |
+| class | `DeletionPaused` | `` | Fremtidige sletninger er stoppet af flaget. Allerede slettede data påvirkes ikke. | [src](../../../core/services/deletion_undo.py#L81) |
+| function | `deletions_paused` | `()` | Flaget kan kun STOPPE sletninger. Fravær/læsefejl = ikke sat. | [src](../../../core/services/deletion_undo.py#L85) |
+| function | `assert_deletions_allowed` | `()` | — | [src](../../../core/services/deletion_undo.py#L94) |
+| function | `_now` | `()` | — | [src](../../../core/services/deletion_undo.py#L99) |
+| function | `_iso` | `(dt)` | — | [src](../../../core/services/deletion_undo.py#L103) |
+| function | `ensure_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L107) |
+| function | `encryption_key` | `(user_id)` | Ejerens nøgle til arkiv-kryptering. Kaldes FØR transaktionen: get_user_key læser DB. | [src](../../../core/services/deletion_undo.py#L122) |
+| function | `_enc` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L137) |
+| function | `_dec` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L141) |
+| function | `_encrypt_payload` | `(payload, key)` | — | [src](../../../core/services/deletion_undo.py#L145) |
+| function | `_decrypt_payload` | `(stored, key)` | — | [src](../../../core/services/deletion_undo.py#L150) |
+| function | `snapshot_rows` | `(conn, table, where_sql, params=…)` | Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker. | [src](../../../core/services/deletion_undo.py#L159) |
+| function | `archive` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). | [src](../../../core/services/deletion_undo.py#L169) |
+| class | `DeletionStopped` | `` | Almindelig sletning stoppet FØR datatab: den krævede krypterede fortrydelseskopi kunne ikke sikres. | [src](../../../core/services/deletion_undo.py#L199) |
+| method | `DeletionStopped.__init__` | `(self, reason, *, layer=…, detail=…)` | — | [src](../../../core/services/deletion_undo.py#L206) |
+| function | `archive_or_stop` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Arkivér i kalderens transaktion — eller STOP før datatab. | [src](../../../core/services/deletion_undo.py#L218) |
+| function | `_has_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L239) |
+| function | `purge_expired` | `(conn, now=…)` | Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger. | [src](../../../core/services/deletion_undo.py#L243) |
+| function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L250) |
+| function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L257) |
+| function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L266) |
+| function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L287) |
+| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L353) |
+| function | `_hash_file` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L399) |
+| function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L407) |
+| function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L415) |
+| function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L426) |
+
 ## `core/services/delivery_verdict.py`
 _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 
@@ -610,47 +657,4 @@ _Bounded, offline dokumentkonvertering til read_attachment (MarkItDown)._
 | function | `_fail` | `(fmt, status, reason)` | — | [src](../../../core/services/document_conversion.py#L119) |
 | function | `_convert_pdf` | `(data)` | — | [src](../../../core/services/document_conversion.py#L123) |
 | function | `convert_document` | `(data, filename=…, mime=…)` | Konvertér allerede-autoriserede, størrelses-begrænsede bytes. | [src](../../../core/services/document_conversion.py#L154) |
-
-## `core/services/dream_action_executor.py`
-_Dream-to-Action: den ende der manglede._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `mode` | `()` | ``'off'`` | ``'shadow'`` | ``'live'``. Default **live** siden 2026-09-04. | [src](../../../core/services/dream_action_executor.py#L56) |
-| function | `_parse_family` | `(provenance)` | ``{"family": "X->Y"}`` → ``("X", "Y")``. None hvis formen ikke er som forventet. | [src](../../../core/services/dream_action_executor.py#L74) |
-| function | `adjudicate` | `(from_fam, to_fam, *, kontrakt=…)` | Mål om regimet holdt. Ren læsning af sekvens-modellen; ændrer ingenting. | [src](../../../core/services/dream_action_executor.py#L84) |
-| function | `_kontrakt_af` | `(h)` | Hypotesens præregistrerede påstand som ``{"krav", "jordet", "modsagt"}``. | [src](../../../core/services/dream_action_executor.py#L161) |
-| function | `_observe_incident` | `(hyp_id, ver, *, applied)` | Klient-synlig, så indgreb er muligt uden at læse en database. | [src](../../../core/services/dream_action_executor.py#L197) |
-| function | `_bump_errors` | `()` | Gentagne fejl → `off`. Den genstarter ikke sig selv. | [src](../../../core/services/dream_action_executor.py#L212) |
-| function | `run_once` | `(*, limit=…)` | Ét gennemløb: find modne prediction_error-hypoteser, mål regimet, registrér. | [src](../../../core/services/dream_action_executor.py#L225) |
-| function | `build_executor_surface` | `()` | Overflade til Centralen: tilstand + hvad den ville/har gjort. Self-safe. | [src](../../../core/services/dream_action_executor.py#L283) |
-
-## `core/services/dream_adoption_candidate_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_dream_adoption_candidates_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L32) |
-| function | `refresh_runtime_dream_adoption_candidate_statuses` | `()` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L54) |
-| function | `build_runtime_dream_adoption_candidate_surface` | `(*, limit=…)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L85) |
-| function | `_extract_dream_adoption_candidates` | `()` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L114) |
-| function | `_persist_dream_adoption_candidates` | `(*, candidates, session_id, run_id)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L186) |
-| function | `_build_adoption_snapshots` | `()` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L260) |
-| function | `_with_runtime_view` | `(item, candidate)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L308) |
-| function | `_with_surface_view` | `(item, *, snapshots)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L319) |
-| function | `_build_candidate_type` | `(*, item, snapshot)` | Hvor staerk en adoptions-kandidat er denne droemme-linje — hvis nogen. | [src](../../../core/services/dream_adoption_candidate_tracking.py#L345) |
-| function | `_build_candidate_status` | `(*, candidate_type, hypothesis_status, cadence_state)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L394) |
-| function | `_build_adoption_confidence` | `(*, candidate_type, snapshot)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L402) |
-| function | `_build_adoption_reason` | `(*, candidate_type, hypothesis_type, adoption_confidence)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L410) |
-| function | `_build_adoption_anchor` | `(*, snapshot)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L418) |
-| function | `_build_status_reason` | `(*, candidate_type)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L435) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L443) |
-| function | `_focus_domain_key` | `(canonical_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L452) |
-| function | `_goal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L457) |
-| function | `_self_model_domain_key` | `(canonical_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L462) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L467) |
-| function | `_hypothesis_type_from_candidate_key` | `(canonical_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L472) |
-| function | `_adoption_confidence_from_summary` | `(summary)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L477) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L486) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L491) |
-| function | `_parse_dt` | `(raw)` | — | [src](../../../core/services/dream_adoption_candidate_tracking.py#L501) |
 

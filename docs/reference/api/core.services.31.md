@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_classification.py`
+_Klassifikation af en rutine ved oprettelsen — valget, ikke gættet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_execution_mode` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L57) |
+| function | `_parse_importance` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L72) |
+| function | `classify_routine` | `(*, execution_mode=…, importance=…)` | Validér valget og udled de felter indbakken og runneren læser. | [src](../../../core/services/routine_classification.py#L85) |
+
+## `core/services/routine_classified_fields.py`
+_Experimental, revocable source references for two routine fields._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_visible` | `(conn, routine)` | — | [src](../../../core/services/routine_classified_fields.py#L23) |
+| function | `_proof` | `(key, source)` | — | [src](../../../core/services/routine_classified_fields.py#L32) |
+| function | `_require_source_enabled` | `(conn)` | — | [src](../../../core/services/routine_classified_fields.py#L38) |
+| function | `capture` | `(session_id, routine_id)` | Capture only server-derived scope and generation; no values are stored. | [src](../../../core/services/routine_classified_fields.py#L47) |
+| function | `_validate` | `(source)` | — | [src](../../../core/services/routine_classified_fields.py#L69) |
+| function | `_checked` | `(conn, claims, source)` | — | [src](../../../core/services/routine_classified_fields.py#L78) |
+| function | `resolve` | `(source)` | Return only name/status after fresh identity, source and generation checks. | [src](../../../core/services/routine_classified_fields.py#L94) |
+
 ## `core/services/routine_classified_model.py`
 _Experimental tool-free model step; not connected to chat or event streams._
 
@@ -624,24 +646,4 @@ _Locate replayable run streams across API/runtime process boundaries._
 | function | `locate_run` | `(run_id)` | Resolve one stable run ID without mutating either authority. | [src](../../../core/services/run_stream_locator.py#L70) |
 | function | `active_locations` | `(max_idle_s=…)` | All currently running streams, de-duplicated by stable run ID. | [src](../../../core/services/run_stream_locator.py#L95) |
 | function | `live_run_for_session` | `(session_id)` | Newest authoritative live stream for a session, if one exists. | [src](../../../core/services/run_stream_locator.py#L119) |
-
-## `core/services/run_stream_proxy.py`
-_Local replay and authenticated cross-process proxying for run streams._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `stream_error` | `(status, code, retry_after=…, *, run_id=…)` | — | [src](../../../core/services/run_stream_proxy.py#L19) |
-| function | `local_frame_generator` | `(run_id, from_idx)` | Replay and follow one process-local authoritative frame log. | [src](../../../core/services/run_stream_proxy.py#L34) |
-| function | `proxy_owner_stream` | `(location, from_idx, *, render_scope=…, client_catalog=…, authorization=…)` | Open the owner process before committing a public 200 response. | [src](../../../core/services/run_stream_proxy.py#L90) |
-
-## `core/services/run_stream_replay_store.py`
-_Bounded terminal surface frames stored in the existing run journal._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `record_frame` | `(identity, *, replay_run_id, session_id, frame_index, frame, terminal=…, release_complete=…)` | Persist one release/terminal frame; false means no durable success. | [src](../../../core/services/run_stream_replay_store.py#L10) |
-| function | `mark_release_missing` | `(identity, *, replay_run_id, session_id)` | Varig markør: et release mangler, så opgaven må ikke blive «completed». | [src](../../../core/services/run_stream_replay_store.py#L90) |
-| function | `flag_release_missing` | `(rec, replay_run_id, session_id)` | Sæt markøren på en post (inde i journalens ``_mutate``). | [src](../../../core/services/run_stream_replay_store.py#L104) |
-| function | `commit_orphaned_terminals` | `()` | Genstarts-retry: færdige runs hvis producent døde før terminalen blev gemt. | [src](../../../core/services/run_stream_replay_store.py#L116) |
-| function | `load` | `(replay_run_id)` | Load a complete terminal replay, or ``None`` for partial/invalid state. | [src](../../../core/services/run_stream_replay_store.py#L149) |
 

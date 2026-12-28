@@ -404,7 +404,8 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
         })
     result = {"status": "ok", "items": items, "parked": parked}
     if with_followups:
-        result["followups"] = followups
+        from core.services.agent_result_review_proof import without_integrated_reviews
+        result["followups"] = without_integrated_reviews(target_scope, followups)
     return result
 
 
@@ -582,6 +583,12 @@ def acknowledge_agent_result(
             return {"status": "error", "code": "ACK_FAILED", "error": str(exc),
                     "acknowledged": False, "assignment_id": asg_id,
                     "contract_version": CONTRACT_VERSION}
+    if role == "owner" and scope.domain == "code":
+        try:
+            from core.services.agent_result_review_proof import confirm_late_ack
+            confirm_late_ack(scope, asg_id, outbox["message_id"])
+        except Exception:
+            logger.warning("Could not verify integration after ACK. Follow-up remains open.", exc_info=True)
     try:
         from core.services.agent_contract_projection import invalidate_feed_cache
         invalidate_feed_cache(scope.owner_id)

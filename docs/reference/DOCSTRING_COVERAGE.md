@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13201/23805 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13207/23814 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13201/23805 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9028 | 16347 | 55% |
+| `core.services` | 9034 | 16356 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -439,12 +439,12 @@ Generated from source. 13201/23805 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L611)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L625)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L47)
-- `core/runtime/db_agent_approvals.py` :: `get` (L206)
-- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L210)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L643)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L582)
+- `core/runtime/db_agent_approvals.py` :: `get` (L208)
+- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L212)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L657)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L596)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L157)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L65)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L152)
@@ -867,7 +867,7 @@ Generated from source. 13201/23805 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `followup` (L665)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L580)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L1320)
-- `core/services/agent_integration_policy.py` :: `capability` (L105)
+- `core/services/agent_integration_policy.py` :: `capability` (L106)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L827)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L825)
 - `core/services/agent_loop_core.py` :: `LoopIO.model` (L820)

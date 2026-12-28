@@ -455,3 +455,26 @@ def test_legacy_review_without_basis_does_not_authorize_integration(pe):
     pe.appr_._conn().commit()
     out = decide(pe, r)
     assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"
+
+
+@pytest.mark.parametrize("verdict", ["rejected", "approved"])
+def test_review_superseded_at_decision_requires_fresh_attempt(pe, monkeypatch, verdict):
+    acc, _ = pe.finished()
+    req = pe.ask(acc)
+    assert pe.review(acc)["status"] == "ok"
+    original = pe.appr_.decide_by_policy
+
+    def supersede(**kwargs):
+        assert pe.review(acc, verdict, "rev2")["status"] == "ok"
+        return original(**kwargs)
+
+    before = pe.host()
+    with monkeypatch.context() as patch:
+        patch.setattr(pe.appr_, "decide_by_policy", supersede)
+        out = decide(pe, req)
+    assert out["status"] == "refused" and out["code"] == "REVIEW_CHANGED"
+    assert status(pe, req) == "pending" and pe.host() == before
+    if verdict == "approved":
+        assert decide(pe, req)["integration"]["status"] == "integrated"
+    else:
+        assert decide(pe, req)["code"] == "REVIEW_MISSING_OR_NEGATIVE"

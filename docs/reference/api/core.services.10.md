@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/clarification_classifier.py`
+_Clarification classifier — score user-message ambiguity._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `score_message` | `(message)` | — | [src](../../../core/services/clarification_classifier.py#L39) |
+| function | `clarification_prompt_section` | `(message)` | — | [src](../../../core/services/clarification_classifier.py#L78) |
+| function | `_exec_classify_clarification` | `(args)` | — | [src](../../../core/services/clarification_classifier.py#L91) |
+| function | `build_clarification_classifier_surface` | `()` | Mission Control surface — does not call the classifier (would need a | [src](../../../core/services/clarification_classifier.py#L116) |
+| function | `_emit_classifier_event` | `(verdict, score)` | — | [src](../../../core/services/clarification_classifier.py#L128) |
+
+## `core/services/cli_stream.py`
+_Fælles proces-stream for CLI-ruterne — linjer mens de ankommer, ikke bagefter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L51) |
+| function | `_poll` | `(proc)` | Processens returnkode hvis den er afsluttet, ellers ``None``. | [src](../../../core/services/cli_stream.py#L92) |
+| function | `stream_process` | `(proc, *, provider=…, on_line=…, on_session=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L110) |
+
 ## `core/services/close_derive.py`
 _Udled en normaliseret lukke-grund for en kørsel._
 
@@ -677,31 +697,4 @@ _Rene content-blok-funktioner: tekst-projektion + serve-on-read rekonstruktion._
 |---|---|---|---|---|
 | function | `content_blocks_to_text` | `(blocks)` | Flad en content-blok-array til markdown-tekst-projektionen. KUN text-blokke | [src](../../../core/services/content_blocks.py#L17) |
 | function | `reconstruct_blocks_from_legacy` | `(role, content, *, load_result)` | Serve-on-read: byg blok-array for en GAMMEL besked (uden content_json). | [src](../../../core/services/content_blocks.py#L24) |
-
-## `core/services/context_proveniens.py`
-_Kontekst-proveniens: hvad var FAKTISK i den prompt der blev bygget._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `marker_memory_i_kontekst` | `(session_id, antal_linjer)` | Registrér at `[HUKOMMELSE]` blev bygget med `antal_linjer` linjer. | [src](../../../core/services/context_proveniens.py#L47) |
-| function | `memory_i_kontekst` | `(session_id)` | Var der memory-linjer i den seneste byggede prompt for sessionen? | [src](../../../core/services/context_proveniens.py#L60) |
-| function | `ryd_register` | `()` | Tøm registeret. Kun til tests — ellers lever det som en lille dict. | [src](../../../core/services/context_proveniens.py#L80) |
-
-## `core/services/context_window_manager.py`
-_Context window manager — strategies for keeping prompts within budget._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_current_visible_window` | `()` | Resolve the visible lane model's context window in tokens. Fallback 200k. | [src](../../../core/services/context_window_manager.py#L45) |
-| function | `_window_scaled_thresholds` | `()` | Compaction target + pressure levels as a fraction of the ACTUAL model window. | [src](../../../core/services/context_window_manager.py#L62) |
-| function | `_estimate_session_tokens` | `()` | — | [src](../../../core/services/context_window_manager.py#L90) |
-| function | `_list_session_messages` | `(session_id=…, limit=…)` | — | [src](../../../core/services/context_window_manager.py#L98) |
-| function | `_is_anchor` | `(message)` | — | [src](../../../core/services/context_window_manager.py#L120) |
-| function | `apply_sliding` | `(messages, *, keep_recent=…, preserve_anchors=…)` | Keep last N messages, drop middle. Optionally preserve anchor messages. | [src](../../../core/services/context_window_manager.py#L127) |
-| function | `estimate_pressure` | `()` | Read current session size + classify pressure level against the ACTUAL | [src](../../../core/services/context_window_manager.py#L152) |
-| function | `degradation_signal` | `()` | Detect signs that long context is hurting performance. | [src](../../../core/services/context_window_manager.py#L177) |
-| function | `adaptive_pick_strategy` | `()` | Pick the best strategy for current state. | [src](../../../core/services/context_window_manager.py#L242) |
-| function | `context_window_section` | `()` | Awareness-section warning when degradation detected. | [src](../../../core/services/context_window_manager.py#L253) |
-| function | `_exec_context_pressure` | `(args)` | — | [src](../../../core/services/context_window_manager.py#L269) |
-| function | `_exec_manage_context_window` | `(args)` | Apply a chosen context-management strategy. | [src](../../../core/services/context_window_manager.py#L277) |
 

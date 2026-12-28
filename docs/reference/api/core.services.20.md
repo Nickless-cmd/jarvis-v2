@@ -2,6 +2,59 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_verified_closure.py`
+_Reconcile owner's historical projections against terminal source evidence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_unique` | `(items)` | — | [src](../../../core/services/inbox_verified_closure.py#L35) |
+| function | `_snapshot` | `()` | — | [src](../../../core/services/inbox_verified_closure.py#L45) |
+| function | `_stamp` | `(value)` | — | [src](../../../core/services/inbox_verified_closure.py#L64) |
+| function | `_message_file` | `(record)` | — | [src](../../../core/services/inbox_verified_closure.py#L71) |
+| function | `_direct` | `(row, messages, gates, events)` | — | [src](../../../core/services/inbox_verified_closure.py#L82) |
+| function | `_completed_task` | `(row, tasks, owner, aliases)` | — | [src](../../../core/services/inbox_verified_closure.py#L129) |
+| function | `owner_scope` | `()` | — | [src](../../../core/services/inbox_verified_closure.py#L158) |
+| function | `_plan` | `(conn, sources, *, ids=…)` | — | [src](../../../core/services/inbox_verified_closure.py#L169) |
+| function | `reconcile` | `(*, expected=…)` | Preview by default. Apply only an identical, freshly checked receipt set. | [src](../../../core/services/inbox_verified_closure.py#L198) |
+
+## `core/services/inbox_view.py`
+_Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_aegte_poster` | `(bruger_id)` | Åbne poster PLUS de nyligt afgjorte. | [src](../../../core/services/inbox_view.py#L66) |
+| function | `_aegte_side_opgaver` | `(bruger_id)` | Kun ejerens åbne sideopgaver; status bliver i side_tasks-lageret. | [src](../../../core/services/inbox_view.py#L80) |
+| function | `_aegte_vaekninger` | `(bruger_id)` | `list_wakeups()` er GLOBAL — den har intet brugerfilter. | [src](../../../core/services/inbox_view.py#L88) |
+| function | `planlagte_vaekning_ids` | `(bruger_id, kilder=…)` | Vækninger der er PLANLAGT (`pending`) — de venter ikke på nogen. | [src](../../../core/services/inbox_view.py#L110) |
+| function | `afgjorte_vaekning_ids` | `(bruger_id, kilder=…)` | Vækninger KILDEN selv har afgjort — deres post skal ikke staa aaben. | [src](../../../core/services/inbox_view.py#L153) |
+| function | `_aegte_jobs` | `(bruger_id)` | De TRE rene job-læsninger. Aldrig `liste()`, aldrig shell-sessionerne. | [src](../../../core/services/inbox_view.py#L194) |
+| function | `_aegte_godkendelser` | `(bruger_id)` | `recent_tool_intent_approval_requests` med EKSPLICIT bruger. | [src](../../../core/services/inbox_view.py#L211) |
+| function | `_aegte_backlog_tal` | `()` | Hvor mange står i backloggen — ÉT tal, med en adresse. | [src](../../../core/services/inbox_view.py#L227) |
+| function | `_aegte_backlog_handling_tal` | `()` | Hvor mange af backloggen der FAKTISK kræver handling. | [src](../../../core/services/inbox_view.py#L259) |
+| function | `_aegte_proces_lever` | `(pid)` | Lever processen? `None` = kan ikke afgøres HER. | [src](../../../core/services/inbox_view.py#L290) |
+| function | `_std_poster` | `(b)` | — | [src](../../../core/services/inbox_view.py#L315) |
+| function | `_std_side_opgaver` | `(b)` | — | [src](../../../core/services/inbox_view.py#L319) |
+| function | `_std_vaekninger` | `(b)` | — | [src](../../../core/services/inbox_view.py#L323) |
+| function | `_std_jobs` | `(b)` | — | [src](../../../core/services/inbox_view.py#L327) |
+| function | `_std_godkendelser` | `(b)` | — | [src](../../../core/services/inbox_view.py#L331) |
+| function | `_std_proces_lever` | `(p)` | — | [src](../../../core/services/inbox_view.py#L335) |
+| function | `_std_turens_wakeup_id` | `()` | — | [src](../../../core/services/inbox_view.py#L339) |
+| function | `_std_backlog_tal` | `()` | — | [src](../../../core/services/inbox_view.py#L343) |
+| function | `_std_backlog_handling_tal` | `()` | — | [src](../../../core/services/inbox_view.py#L347) |
+| function | `_std_planlagte` | `(_b)` | — | [src](../../../core/services/inbox_view.py#L351) |
+| function | `_std_gentagende` | `(_b)` | — | [src](../../../core/services/inbox_view.py#L355) |
+| class | `Kilder` | `` | Rene, bruger-afgrænsede læsninger. Ingen af dem muterer. | [src](../../../core/services/inbox_view.py#L360) |
+| function | `_indenfor_workspace` | `(sti, bruger_id, *, workspace_navn=…)` | Må stien vises? Uden for brugerens autoriserede workspace: nej. | [src](../../../core/services/inbox_view.py#L400) |
+| function | `_ejer_id` | `()` | Ejerens id — ÉN definition, i `inbox_state`. Aldrig en kopi her. | [src](../../../core/services/inbox_view.py#L449) |
+| function | `_min_post` | `(r, bruger_id)` | Er denne rå kilde-post min? | [src](../../../core/services/inbox_view.py#L462) |
+| function | `_dubletter_sammen` | `(poster)` | Grupper PRÆSENTATIONEN på (kildetype, beskrivelse) — bevar alle id'er. | [src](../../../core/services/inbox_view.py#L491) |
+| function | `_ordn` | `(poster)` | Ældste først, med id som sekundær nøgle. | [src](../../../core/services/inbox_view.py#L569) |
+| function | `_med_loft` | `(navn, poster)` | (viste, skjulte). Et loft der ikke siger hvad det skjuler er selv en tavshed. | [src](../../../core/services/inbox_view.py#L583) |
+| function | `_med_loft_detaljer` | `(navn, poster)` | (viste, skjulte, blokerende_skjulte, ordnet). | [src](../../../core/services/inbox_view.py#L589) |
+| function | `_render_indbakke` | `(bruger_id, *, nu_ts, alle_poster, side_opgaver_raekker, vaekning_raekker, job_raekker, godkendelse_raekker, planlagte_raekker, gentagende_raekker, proces_lever, turens_wake=…, planlagte_vaek_ids=…, afgjorte_vaek_ids=…, ekstra_afgjorte=…, inkluder_sideopgaver=…, filter_min_post=…, backlog_tal=…, backlog_handling_tal=…, workspace_navn=…, kilde_meta=…, group_similar_titles=…, apply_caps=…)` | Delt ren renderer til indbakke-sektioner. Kaldes efter scope-filter. | [src](../../../core/services/inbox_view.py#L606) |
+| function | `_byg_indbakke_ren` | `(bruger_id, *, nu_ts=…, kilder=…)` | Privat ren renderer-indgang til legacy/pure-renderer unit tests. | [src](../../../core/services/inbox_view.py#L1124) |
+| function | `byg_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Scope-autoriseret session-indbakke via M1 `current_inbox_scope`. | [src](../../../core/services/inbox_view.py#L1178) |
+
 ## `core/services/inbox_view_format.py`
 _Pure row formatting shared by the existing inbox projection._
 
@@ -698,20 +751,4 @@ _Bounded DIL control structures used by the jarvis-ui guard._
 | function | `_udfold_noder` | `(noder, scope)` | — | [src](../../../core/services/jarvis_ui_control.py#L367) |
 | function | `udfold_kontrol` | `(tekst, scope)` | Udfold kontrolstrukturer i én tekst. Kaster ``_KontrolFejl`` ved fejl. | [src](../../../core/services/jarvis_ui_control.py#L391) |
 | function | `_udfold_indhold` | `(tekst)` | Udfold kontrolstrukturer i alle strenge i en flades JSON. Hård fejl pr. streng. | [src](../../../core/services/jarvis_ui_control.py#L401) |
-
-## `core/services/jarvis_ui_errors.py`
-_User-facing diagnostics for jarvis-ui blocks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `fejl_i_flader` | `(text, *, run_id=…, tool_results=…)` | Returnér de fejl der gør en ``jarvis-ui``-blok død eller ufuldstændig. | [src](../../../core/services/jarvis_ui_errors.py#L11) |
-
-## `core/services/jarvis_ui_format.py`
-_Narrow formatting repairs for jarvis-ui blocks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normaliser_form` | `(raw)` | Flyt JSON'en ned på sin egen linje og lukke-fencen på sin egen linje. | [src](../../../core/services/jarvis_ui_format.py#L7) |
-| function | `_reparer_json` | `(tekst)` | Ret de entydige JSON-fejl. Rører intet der allerede er gyldigt. | [src](../../../core/services/jarvis_ui_format.py#L20) |
-| function | `_ret_laengder` | `(tekst)` | Juster ``comparison``-values op til kolonneantallet. Returnerer ny JSON. | [src](../../../core/services/jarvis_ui_format.py#L29) |
 

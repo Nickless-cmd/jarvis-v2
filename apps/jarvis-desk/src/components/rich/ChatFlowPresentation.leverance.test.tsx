@@ -188,7 +188,14 @@ it('tegner to PNGer på markerede pladser, også ved omvendt udgivelse og genind
   for (let i = 0; i < 80; i++) frame()
   expect(order()).toEqual(['Før'])
   view.rerender(turn([prose, img('b'), img('a')]))
-  for (let i = 0; i < 160; i++) frame()
+  for (const [index, visible] of [['Før', 'a'], ['Før', 'a', 'Midt', 'b']].entries()) {
+    for (let i = 0; i < 45; i++) frame()
+    expect(order()).toEqual(visible)
+    const image = view.container.querySelectorAll('img.generated-main')[index]!
+    Object.defineProperty(image, 'complete', { value: true })
+    image.dispatchEvent(new Event('load'))
+  }
+  for (let i = 0; i < 70; i++) frame()
   expect(order()).toEqual(['Før', 'a', 'Midt', 'b', 'Efter'])
   const { foldToolResults } = await import('../../lib/foldToolResults')
   const saved = foldToolResults([text('Før'), img('a'), text('Midt'), img('b'), text('Efter')]

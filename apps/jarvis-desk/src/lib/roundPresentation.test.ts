@@ -453,3 +453,14 @@ it('uses author order for late PNGs, replay and persisted server composition', a
       .toEqual(['før', 'a', 'midt', 'b', 'efter'])
   }
 })
+
+it('reveals only the published image at the paced marker even if the image arrived later', () => {
+  const img = (id: string): ContentBlock => ({ type: 'image', kilde: 'generated', delivery: 'published',
+    filename: id + '.png', mime_type: 'image/png', attachment_id: id })
+  const before = 'Før⟦flade:a⟧'
+  const source = [text(before + 'Midt⟦flade:b⟧Efter', { code_answer_start: true }), img('b'), img('a'), tool(1)]
+  const partial = placePublishedSurfaces(source, [text(before, { code_answer_start: true })], false)
+  expect(partial.visible[1]).toMatchObject({ type: 'image', attachment_id: 'a', delivery: 'terminal' })
+  expect(partial.visible[3]).toBeUndefined()
+  expect(partial.visible.find(b => b?.type === 'tool_use')).toBeUndefined()
+})

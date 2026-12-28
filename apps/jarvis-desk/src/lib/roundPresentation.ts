@@ -176,7 +176,12 @@ export function placePublishedSurfaces(
       if (before || (start === 0 && i === boundary)) push({ ...block, text: before }, view ? { ...block, text: shownText.slice(start, pos) } : undefined)
       if (!mounted.has(match[1]!)) {
         const revealed = shownText.length >= pos + match[0].length
-        push(delivery(surface.block), revealed && surface.shown ? delivery(surface.shown) : undefined)
+        // A later transport slot is outside codeVisibleBlocks while the answer
+        // is pacing. The complete marker owns this published image now.
+        // Leave every other later block behind the text frontier.
+        const media = surface.block
+        const atMarker = surface.shown ?? (media.type === 'image' && media.delivery ? media : undefined)
+        push(delivery(media), revealed && atMarker ? delivery(atMarker) : undefined)
         mounted.add(match[1]!)
       }
       start = pos + match[0].length

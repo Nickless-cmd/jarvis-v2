@@ -1,3 +1,4 @@
+import { galleryPending } from './galleryPending'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ContentBlock } from './sseProtocol'
 import { scanFences, type FenceSpan } from './fenceScanner'
@@ -180,7 +181,7 @@ export function useChatPacedBlocks(
   }
   // Only an explicit answer marker binds a publication to prose. File names,
   // tool completion order and the diagram's content cannot establish placement.
-  const markers: Array<{ start: number; end: number; closed: boolean }> = []
+  const markers: Array<{ id: string; start: number; end: number; closed: boolean }> = []
   if (options.finalAnswerStarted && target.includes('⟦flade:')) {
     const images = new Set(blocks.flatMap(b => b?.type === 'image' && b.attachment_id ? [b.attachment_id] : []))
     const files = new Set(blocks.flatMap(b => (b?.type === 'file' || b?.type === 'video') && b.attachment_id ? [b.attachment_id] : []))
@@ -193,7 +194,7 @@ export function useChatPacedBlocks(
           const id = match[1]!
           if (files.has(id) || (!images.has(id) && !options.publicationOpen)) continue
           const start = offset + match.index!
-          markers.push({ start, end: start + match[0].length, closed: images.has(id) })
+          markers.push({ id, start, end: start + match[0].length, closed: images.has(id) })
         }
       }
       offset += block.text.length
@@ -220,7 +221,7 @@ export function useChatPacedBlocks(
   // svar — ellers arver svaret det forriges tempo (målt 20/11-2026).
   const paceTilstand = useRef<RateTilstand>(startPace())
   const workFront = useRef<{ key: string; offset: number; since: number } | null>(null)
-  const arrival = useRef<{ cursor: Cursor; since: number; host?: HTMLElement | null; animations?: Animation[] } | null>(null)
+  const arrival = useRef<{ cursor: Cursor; since: number; imageId?: string; host?: HTMLElement | null; animations?: Animation[] } | null>(null)
   // The frame that advances the cursor can precede React's DOM commit.
   // Bind the committed host now. Soft blink starts in a MutationObserver
   // after layout effects, so sample its animations on the next pacing frame.
@@ -267,14 +268,17 @@ export function useChatPacedBlocks(
     const waitingForWork = front?.key === current.key && front.offset === shownPoints.length
       && current.workBoundaries.includes(front.offset) && nu - front.since < WORK_FRONT_MS
     const gate = arrival.current
-    if (gate?.cursor === previous && !gate.animations && gate.host?.getAnimations) {
+    const gallery = gate?.imageId && gate.host?.querySelector?.(
+      '.generated-gallery[data-blink-source="' + gate.imageId + '"]')
+    const loading = !!gallery && galleryPending(gallery)
+    if (!loading && gate?.cursor === previous && !gate.animations && gate.host?.getAnimations) {
       gate.animations = gate.host.getAnimations({ subtree: true }).filter(animation =>
         animation.id === 'jarvis-soft-blink' || ('animationName' in animation &&
           (animation.animationName === 'flade-ankomst' || animation.animationName === 'flade-ankomst-ren')))
     }
     const waitingForSurface = gate?.cursor === previous && current.target.startsWith(prefix)
-      && nu - gate.since < ARRIVAL_LIMIT_MS
-      && (gate.animations?.some(a => a.pending || a.playState === 'running') ?? (nu - gate.since < ARRIVAL_FALLBACK_MS))
+      && nu - gate.since < (gate.imageId ? 2500 : ARRIVAL_LIMIT_MS)
+      && (loading || (gate.animations?.some(a => a.pending || a.playState === 'running') ?? (nu - gate.since < ARRIVAL_FALLBACK_MS)))
     if (waitingForWork || waitingForSurface) {
       sidst.current = nu
       kredit.current = 0
@@ -379,7 +383,7 @@ export function useChatPacedBlocks(
       }
       const sprunget = { key: current.key, shown: targetPoints.slice(0, springPoints).join('') }
       if (surface.closed && sprunget.shown.length === surface.end) {
-        arrival.current = { cursor: sprunget, since: nu }
+        arrival.current = { cursor: sprunget, since: nu, imageId: surface === marker ? marker?.id : undefined }
         kredit.current = 0
       }
       if (nextWorkBoundary === springPoints && springPoints < targetPoints.length) {

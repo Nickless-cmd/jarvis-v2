@@ -104,3 +104,23 @@ it('indexes a late gallery by source, not its changing display position', async 
   await waitFor(() => expect(animate).toHaveBeenCalledTimes(2))
   expect(animate.mock.contexts.map(el => (el as unknown as HTMLElement).dataset.blinkSource)).toEqual(['b', 'a'])
 })
+
+it('waits for the fetched image before playing a single blink', async () => {
+  const view = render(<Host id="late-image" />)
+  view.rerender(<Host id="late-image"><div className="generated-gallery">
+    <span data-image-loading="true" />
+  </div></Host>)
+  await Promise.resolve()
+  expect(animate).not.toHaveBeenCalled()
+  view.rerender(<Host id="late-image"><div className="generated-gallery">
+    <img className="generated-main" alt="" src="late.png" />
+  </div></Host>)
+  const image = view.container.querySelector('img')!
+  Object.defineProperty(image, 'complete', { value: false, configurable: true })
+  await Promise.resolve()
+  expect(animate).not.toHaveBeenCalled()
+  Object.defineProperty(image, 'complete', { value: true })
+  image.dispatchEvent(new Event('load'))
+  image.dispatchEvent(new Event('load'))
+  await waitFor(() => expect(animate).toHaveBeenCalledOnce())
+})

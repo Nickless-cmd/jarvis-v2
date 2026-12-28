@@ -184,7 +184,7 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
 
   if (block.type === 'image') {
     if (fejl) return <span className="attachment-fejl"><AlertCircle size={14} /> {navn} kunne ikke hentes</span>
-    if (!billedeUrl) return <span className="attachment-fejl">{henter ? <Loader2 size={14} className="spin" /> : null} {navn}</span>
+    if (!billedeUrl) return <span className="attachment-fejl" data-image-loading={config && adresse ? true : undefined}>{henter ? <Loader2 size={14} className="spin" /> : null} {navn}</span>
     // Klik åbner fuld størrelse (Bjørn 20/9-2026). Formen kommer fra
     // `.attachment-image` — men uden `object-fit: cover`, som KLIPPEDE
     // kanterne af ens eget billede.

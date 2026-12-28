@@ -1,3 +1,4 @@
+import { galleryPending } from '../../lib/galleryPending'
 import { useLayoutEffect, useRef } from 'react'
 
 // Animate committed DOM only. The text pacer samples the named arrival
@@ -91,6 +92,7 @@ export function useSoftBlink(turn: string | undefined, live: boolean) {
         positions.set(base, index + 1)
         const id = base + ':' + index
         if (played.has(id)) return
+        if (!initial && el.matches('.generated-gallery') && galleryPending(el)) return
         played.add(id)
         // Anything already present when attaching belongs to replay/history.
         if (initial || document.hidden || reduced?.matches || el.closest('[hidden], [data-aaben="false"]')) return
@@ -103,12 +105,17 @@ export function useSoftBlink(turn: string | undefined, live: boolean) {
     const observer = new MutationObserver(records => {
       for (const r of records) {
         if (r.type === 'attributes' || (r.target instanceof Element && r.target.matches('.mermaid-block:not(.mermaid-pending)')) || Array.from(r.addedNodes).some(n =>
-          n instanceof Element && (n.matches(surface) || n.querySelector(surface)))) {
+          n instanceof Element && (n.matches(surface) || n.querySelector(surface) || n.closest('.generated-gallery')))) {
           scan()
           return
         }
       }
     })
+    const imageReady = (event: Event) => {
+      if (event.target instanceof HTMLImageElement && event.target.matches('.generated-main')) scan()
+    }
+    host.addEventListener('load', imageReady, true)
+    host.addEventListener('error', imageReady, true)
     observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-blink-ready'] })
     document.addEventListener('visibilitychange', finish)
     reduced?.addEventListener?.('change', finish)
@@ -116,6 +123,8 @@ export function useSoftBlink(turn: string | undefined, live: boolean) {
     host.addEventListener('focusin', finish)
     return () => {
       observer.disconnect()
+      host.removeEventListener('load', imageReady, true)
+      host.removeEventListener('error', imageReady, true)
       document.removeEventListener('visibilitychange', finish)
       reduced?.removeEventListener?.('change', finish)
       host.removeEventListener('pointerdown', finish, true)

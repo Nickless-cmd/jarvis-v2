@@ -97,7 +97,7 @@ def _reviewer_final_delivery(conn: Any, reviewer_assignment_id: str) -> dict[str
 PROTECTED = re.compile(
     r"(^|/)(\.github/|\.githooks/|hooks/|deploy[^/]*|release[^/]*|\.env[^/]*|[^/]*secret[^/]*|"
     r"[^/]*credential[^/]*|session_mandate\.py|governance_policy\.py|agent_integration_policy\.py|"
-    r"integration_authorization\.py|db_agent_approvals\.py|agent_integration\.py|"
+    r"integration_authorization\.py|db_agent_approvals\.py|db_agent_integration_alias\.py|agent_integration\.py|"
     r"install_git_hooks\.py|commit_with_attribution\.py|\.commit-attribution-baseline)",
     re.IGNORECASE)
 

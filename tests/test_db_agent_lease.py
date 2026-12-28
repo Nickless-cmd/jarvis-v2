@@ -310,17 +310,17 @@ def test_execute_agent_task_really_holds_the_lease_while_the_agent_runs(ls, monk
 
     seen = {}
 
-    class _F:
-        def execute_with_role_or_fallback(self, **kw):
-            row = ls.c_._conn().execute("SELECT state, fencing_token FROM agent_leases").fetchone()
-            seen["during"] = (row["state"], row["fencing_token"], ls.l_.scope_is_current())
-            return {"text": "klar", "input_tokens": 1, "output_tokens": 1, "status": "completed"}
+    # Contract agents enter a worker. Probe the lease in the broker at
+    # dispatch, not at the obsolete in-process model facade.
+    from core.services import agent_worker_runner
 
-    monkeypatch.setattr(M, "agent_tools_enabled", lambda: False)
+    def observe_worker(**kw):
+        row = ls.c_._conn().execute("SELECT state, fencing_token FROM agent_leases").fetchone()
+        seen["during"] = (row["state"], row["fencing_token"], ls.l_.scope_is_current())
+        return {"text": "klar", "input_tokens": 1, "output_tokens": 1, "status": "completed"}
+
     monkeypatch.setattr(M, "_snapshot_tools", lambda agent: [])
-    monkeypatch.setattr(M, "_facade", lambda: _F())
-    from core.services import agent_runtime_base as base
-    monkeypatch.setattr(base, "_facade", lambda: M._facade())
+    monkeypatch.setattr(agent_worker_runner, "run_agent_in_worker", observe_worker)
     agent = spawn_agent_task(role="researcher", goal="g", auto_execute=False,
                              context={"user_id": "bjorn", "parent_session_id": "s1"})
     execute_agent_task(agent_id=agent["agent_id"])

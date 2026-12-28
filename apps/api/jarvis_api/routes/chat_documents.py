@@ -122,8 +122,28 @@ def opret_dokument(session_id: str, body: OpretDokumentBody) -> dict[str, Any]:
 
 @router.get("/chat/documents/{document_id}")
 def laes_dokument(document_id: str) -> dict[str, Any]:
+    # Laesevejen: ejer fra sessionen, version fra dokumentet, deling og
+    # adgangslog fra family_sharing. Delt modtager maa laese den delte
+    # version; opdatering/publicering kraever stadig ejerskab (_kraev_dokument).
+    from core.services import family_sharing
+    from core.services.chat_sessions import get_session_owner
+
     uid = _bruger()
-    return {"document": _doc_ud(_kraev_dokument(document_id, uid))}
+    dokument = artifact_document.get_document(document_id)
+    if dokument is None:
+        raise HTTPException(status_code=404, detail="Dokumentet findes ikke")
+    owner = str(get_session_owner(str(dokument.get("session_id") or "")) or "")
+    version = int(dokument.get("version") or 1)
+    entry = family_sharing.record_access(
+        user_id=uid, item_kind="chat_document", item_id=document_id,
+        owner_user_id=owner, object_version=version)
+    if not owner or not entry["allowed"]:
+        raise HTTPException(status_code=404, detail="Dokumentet findes ikke")
+    ud = _doc_ud(dokument)
+    ud["sharing"] = family_sharing.who_can_see(
+        item_kind="chat_document", item_id=document_id,
+        owner_user_id=owner, object_version=version)
+    return {"document": ud}
 
 
 @router.put("/chat/documents/{document_id}")

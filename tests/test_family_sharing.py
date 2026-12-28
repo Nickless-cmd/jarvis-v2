@@ -6,86 +6,178 @@ NOW = datetime(2026, 12, 28, 20, 0, tzinfo=timezone.utc)
 OWNER = "u-bjorn"
 PARTNER = "u-michelle"
 GUEST = "u-gaest"
+GUEST2 = "u-gaest2"
 OTHER = "u-mikkel"
+ROLES = {OWNER: "owner", PARTNER: "partner", GUEST: "guest",
+         GUEST2: "guest", OTHER: "member"}
+KIND = "chat_document"
 
 
 def _share(**kw):
     from core.services.family_sharing import create_share
-    base = dict(owner_user_id=OWNER, item_kind="memory", item_id="m1",
-                recipients=[{"user_id": PARTNER, "role": "partner"}], now=NOW)
+    base = dict(owner_user_id=OWNER, item_kind=KIND, item_id="d1",
+                object_version=3,
+                recipients=[{"user_id": PARTNER}], now=NOW,
+                role_resolver=ROLES.get)
     base.update(kw)
     return create_share(**base)
 
 
-def test_private_by_default_no_leak(isolated_runtime) -> None:
-    from core.services.family_sharing import can_read, who_can_see
-    assert who_can_see(item_kind="memory", item_id="m1", owner_user_id=OWNER)["visibility"] == "private"
-    assert can_read(user_id=OWNER, item_kind="memory", item_id="m1", owner_user_id=OWNER)
-    assert not can_read(user_id=PARTNER, item_kind="memory", item_id="m1", owner_user_id=OWNER)
-
-
-def test_shared_named_recipient_only(isolated_runtime) -> None:
-    from core.services.family_sharing import can_read, who_can_see
-    _share()
-    seen = who_can_see(item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
-    assert seen["visibility"] == "shared"
-    assert seen["recipients"] == [{"user_id": PARTNER, "role": "partner"}]
-    assert seen["expires_at"] is not None  # udloeb som standard
-    assert can_read(user_id=PARTNER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
-    assert not can_read(user_id=OTHER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
-
-
-def test_guest_expires_and_access_closes(isolated_runtime) -> None:
+def _can(uid, **kw):
     from core.services.family_sharing import can_read
-    _share(visibility="guest", recipients=[{"user_id": GUEST, "role": "guest"}], expires_days=1)
-    assert can_read(user_id=GUEST, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
-    later = NOW + timedelta(days=2)
-    assert not can_read(user_id=GUEST, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=later)
+    base = dict(user_id=uid, item_kind=KIND, item_id="d1",
+                owner_user_id=OWNER, object_version=3, now=NOW)
+    base.update(kw)
+    return can_read(**base)
 
 
-def test_guest_cannot_be_eternal(isolated_runtime) -> None:
+# Krav 1: een objekttype, ejer/version/rolle fra kilden, log i laesevejen
+def test_only_chat_document_supported(isolated_runtime) -> None:
     import pytest
     with pytest.raises(ValueError):
-        _share(visibility="guest", recipients=[{"user_id": GUEST, "role": "guest"}], eternal=True)
+        _share(item_kind="memory")
 
 
-def test_access_log_visible_to_owner_only(isolated_runtime) -> None:
+def test_role_comes_from_source_not_client(isolated_runtime) -> None:
+    rec = _share(recipients=[{"user_id": PARTNER, "role": "owner"}])
+    assert rec["recipients"][0]["role"] == "partner"
+
+
+def test_unknown_recipient_role_fails_closed(isolated_runtime) -> None:
+    import pytest
+    with pytest.raises(ValueError):
+        _share(recipients=[{"user_id": "u-ukendt"}])
+
+
+def test_share_bound_to_object_version(isolated_runtime) -> None:
+    _share()
+    assert _can(PARTNER)
+    assert not _can(PARTNER, object_version=4)  # ny version = ny deling
+
+
+def test_record_access_in_read_path_decides_and_logs(isolated_runtime) -> None:
     from core.services.family_sharing import list_access_log, record_access
     _share()
-    assert record_access(user_id=PARTNER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)["allowed"]
-    assert not record_access(user_id=OTHER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)["allowed"]
-    log = list_access_log(owner_user_id=OWNER, item_kind="memory", item_id="m1")
+    ok = record_access(user_id=PARTNER, item_kind=KIND, item_id="d1",
+                       owner_user_id=OWNER, object_version=3, now=NOW)
+    no = record_access(user_id=OTHER, item_kind=KIND, item_id="d1",
+                       owner_user_id=OWNER, object_version=3, now=NOW)
+    assert ok["allowed"] and not no["allowed"]
+    assert ok["generation"] == 1 and ok["object_version"] == 3
+    log = list_access_log(owner_user_id=OWNER, item_kind=KIND, item_id="d1")
     assert [(e["user_id"], e["allowed"]) for e in log] == [(PARTNER, True), (OTHER, False)]
     assert list_access_log(owner_user_id=PARTNER) == []
+
+
+def test_private_by_default_no_leak(isolated_runtime) -> None:
+    from core.services.family_sharing import who_can_see
+    seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
+                       object_version=3, now=NOW)
+    assert seen["visibility"] == "private" and seen["recipients"] == []
+    assert _can(OWNER) and not _can(PARTNER)
+
+
+# Krav 2: ejer/objekt/generation med transaktioner
+def test_replacement_bumps_generation_and_drops_old_recipients(isolated_runtime) -> None:
+    first = _share()
+    second = _share(recipients=[{"user_id": OTHER}])
+    assert (first["generation"], second["generation"]) == (1, 2)
+    assert not _can(PARTNER) and _can(OTHER)
+
+
+def test_same_item_other_owner_is_separate(isolated_runtime) -> None:
+    _share()
+    _share(owner_user_id=OTHER, recipients=[{"user_id": PARTNER}])
+    assert _can(PARTNER)
+    assert _can(PARTNER, owner_user_id=OTHER)
+    from core.services.family_sharing import revoke_share
+    revoke_share(owner_user_id=OTHER, item_kind=KIND, item_id="d1", now=NOW)
+    assert _can(PARTNER)  # ejerens post uroert
+    assert not _can(PARTNER, owner_user_id=OTHER)
+
+
+def test_only_owner_can_revoke_and_generation_moves(isolated_runtime) -> None:
+    import pytest
+    from core.services.family_sharing import revoke_share
+    _share()
+    with pytest.raises(ValueError):
+        revoke_share(owner_user_id=PARTNER, item_kind=KIND, item_id="d1", now=NOW)
+    assert _can(PARTNER)
+    receipt = revoke_share(owner_user_id=OWNER, item_kind=KIND, item_id="d1", now=NOW)
+    assert receipt["generation"] == 2
+    assert not _can(PARTNER)
 
 
 def test_revoke_propagates_to_each_surface_with_receipt(isolated_runtime) -> None:
     from core.services import family_sharing as fs
     _share()
-    fs.record_access(user_id=PARTNER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
+    fs.record_access(user_id=PARTNER, item_kind=KIND, item_id="d1",
+                     owner_user_id=OWNER, object_version=3, now=NOW)
     hits: list[str] = []
     for name in fs.KNOWN_SURFACES:
         fs.register_surface(name, lambda rec, n=name: hits.append(n))
     try:
-        receipt = fs.revoke_share(owner_user_id=OWNER, item_kind="memory", item_id="m1", now=NOW)
+        receipt = fs.revoke_share(owner_user_id=OWNER, item_kind=KIND,
+                                  item_id="d1", now=NOW)
     finally:
         fs._SURFACES.clear()
     assert hits == list(fs.KNOWN_SURFACES)
     assert receipt["surfaces"] == {n: "invalidated" for n in fs.KNOWN_SURFACES}
     assert receipt["already_seen_count"] == 1
-    assert not fs.can_read(user_id=PARTNER, item_kind="memory", item_id="m1", owner_user_id=OWNER, now=NOW)
 
 
 def test_revoke_unregistered_surface_is_named_not_silent(isolated_runtime) -> None:
     from core.services.family_sharing import revoke_share
     _share()
-    receipt = revoke_share(owner_user_id=OWNER, item_kind="memory", item_id="m1", now=NOW)
+    receipt = revoke_share(owner_user_id=OWNER, item_kind=KIND, item_id="d1", now=NOW)
     assert set(receipt["surfaces"].values()) == {"not_registered"}
 
 
-def test_only_owner_can_revoke(isolated_runtime) -> None:
+# Krav 3: gaesteudloeb pr. modtager, fail-closed, hvem-kan-se-hvad ved objektet
+def test_guest_expiry_per_recipient(isolated_runtime) -> None:
+    _share(visibility="guest", recipients=[
+        {"user_id": GUEST, "expires_days": 1},
+        {"user_id": GUEST2, "expires_days": 10}])
+    later = NOW + timedelta(days=2)
+    assert not _can(GUEST, now=later)
+    assert _can(GUEST2, now=later)
+
+
+def test_invalid_time_bound_fails_closed_on_create(isolated_runtime) -> None:
     import pytest
-    from core.services.family_sharing import revoke_share
-    _share()
+    for bad in (0, -1, "snart", 1.5, True):
+        with pytest.raises(ValueError):
+            _share(visibility="guest",
+                   recipients=[{"user_id": GUEST, "expires_days": bad}])
+
+
+def test_corrupt_stored_expiry_fails_closed_on_read(isolated_runtime) -> None:
+    from core.runtime.db import connect
+    from core.services.family_sharing import who_can_see
+    _share(visibility="guest", recipients=[{"user_id": GUEST, "expires_days": 5}])
+    with connect() as conn:
+        conn.execute(
+            "UPDATE family_shares SET recipients_json=?",
+            ('[{"user_id": "u-gaest", "role": "guest", "expires_at": "snart"}]',))
+        conn.commit()
+    assert not _can(GUEST)
+    seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
+                       object_version=3, now=NOW)
+    assert seen["visibility"] == "private" and seen["recipients"] == []
+
+
+def test_guest_cannot_be_eternal(isolated_runtime) -> None:
+    import pytest
     with pytest.raises(ValueError):
-        revoke_share(owner_user_id=PARTNER, item_kind="memory", item_id="m1", now=NOW)
+        _share(visibility="guest", recipients=[{"user_id": GUEST}], eternal=True)
+
+
+def test_who_can_see_at_object_shows_recipient_expiry(isolated_runtime) -> None:
+    from core.services.family_sharing import who_can_see
+    _share(visibility="guest", recipients=[{"user_id": GUEST, "expires_days": 2}])
+    seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
+                       object_version=3, now=NOW)
+    assert seen["visibility"] == "guest"
+    assert seen["recipients"][0]["user_id"] == GUEST
+    assert seen["recipients"][0]["expires_at"] is not None
+    assert seen["generation"] == 1 and seen["object_version"] == 3

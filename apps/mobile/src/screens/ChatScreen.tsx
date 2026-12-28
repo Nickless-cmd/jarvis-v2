@@ -65,7 +65,6 @@ import { SensesScreen } from './SensesScreen'
 import { ArtifactsScreen } from './ArtifactsScreen'
 import { BillederScreen } from './BillederScreen'
 import { WorkspacePicker } from '../components/WorkspacePicker'
-import { JobsPanel } from '../components/JobsPanel'
 import { saetSessionWorkspace } from '../lib/workspaceApi'
 import { ActivityCenterScreen } from './ActivityCenterScreen'
 import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, hentNotifikationer, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
@@ -105,8 +104,6 @@ interface ChatScreenProps {
   onKodeKontekst?: (v: { titel: string; git: GitStatus | null }) => void
   /** Stiger når titlen i headeren trykkes — åbner workspace-vælgeren. */
   workspaceSignal?: number
-  /** Stiger når «Baggrundsjobs» vælges i tre-prik menuen. */
-  jobsSignal?: number
   /** Headerens samlede højde (`insets.top + headerHeight`) — se MessageList. */
   topInset?: number
   /** Samtalens visning meldes op til topbjælkens menu. */
@@ -117,7 +114,7 @@ interface ChatScreenProps {
 
 export function ChatScreen({
   openPanelSignal = 0, syncSignal = 0, onSyncDone, onKontekst, compactSignal = 0,
-  kodeTilstand = false, onSkiftFlade, onKodeKontekst, workspaceSignal = 0, jobsSignal = 0, onVisning, visningOenske, topInset = 0,
+  kodeTilstand = false, onSkiftFlade, onKodeKontekst, workspaceSignal = 0, onVisning, visningOenske, topInset = 0,
 }: ChatScreenProps) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -195,8 +192,6 @@ export function ChatScreen({
   )
   const [wsAaben, setWsAaben] = useState(false)
   useEffect(() => { if (workspaceSignal > 0) setWsAaben(true) }, [workspaceSignal])
-  const [jobsAaben, setJobsAaben] = useState(false)
-  useEffect(() => { if (jobsSignal > 0) setJobsAaben(true) }, [jobsSignal])
   const arbejder = stream.state.status === 'working'
   useEffect(() => {
     if (!config || !kodeTilstand) { setGit(null); return }
@@ -1414,10 +1409,6 @@ export function ChatScreen({
           onOpenSession={(sid) => { closeTopRoute(); handleSelectSession(sid) }}
         />
       </Modal>
-
-      {config ? (
-        <JobsPanel aaben={jobsAaben} onClose={() => setJobsAaben(false)} config={config} />
-      ) : null}
 
       {config ? (
         <WorkspacePicker

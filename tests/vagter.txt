@@ -43,6 +43,10 @@ tests/test_block_unattributed_ref_rewrite.py
 tests/test_attributed_git_commit.py
 tests/test_commit_attribution_hooks.py
 tests/test_commit_with_attribution.py
+# Føjet til 28/12-2026: CI-guard-blokken for attribution-range fandtes og
+# havde tests, men de kørte aldrig i CI — og tom-from-ref-fejlen på PR #58
+# (base flyttet -> hele historikken genvalideret) nåede derfor frem.
+tests/test_ci_commit_attribution.py
 tests/test_smoke_test_startup.py
 tests/test_migration_gate.py
 tests/test_bash_sandbox_kan_koere.py

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13213/23822 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13215/23873 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 840 | 1217 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1221 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9040 | 16364 | 55% |
+| `core.services` | 9042 | 16411 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,9 +47,9 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3288)
+## Undocumented public functions (3294)
 
-- `apps/api/jarvis_api/app.py` :: `create_app` (L240)
+- `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1139)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1132)
@@ -145,6 +145,7 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `preferences_set` (L57)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `todos_status` (L141)
 - `apps/api/jarvis_api/routes/live.py` :: `websocket_stream` (L21)
+- `apps/api/jarvis_api/routes/mermaid_diagram.py` :: `render_diagram` (L83)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_cognitive_frame` (L305)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_jarvis` (L14)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_self_knowledge` (L385)
@@ -373,10 +374,10 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 - `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L425)
 - `core/eventbus/bus.py` :: `EventBus.subscribe` (L447)
 - `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L455)
-- `core/eventbus/events.py` :: `Event.create` (L399)
-- `core/eventbus/events.py` :: `Event.family` (L395)
-- `core/eventbus/events.py` :: `Event.from_record` (L405)
-- `core/eventbus/events.py` :: `Event.validate` (L416)
+- `core/eventbus/events.py` :: `Event.create` (L400)
+- `core/eventbus/events.py` :: `Event.family` (L396)
+- `core/eventbus/events.py` :: `Event.from_record` (L406)
+- `core/eventbus/events.py` :: `Event.validate` (L417)
 - `core/identity/candidate_workflow.py` :: `apply_approved_runtime_contract_candidates` (L343)
 - `core/identity/candidate_workflow.py` :: `apply_runtime_contract_candidate` (L118)
 - `core/identity/candidate_workflow.py` :: `approve_runtime_contract_candidate` (L50)
@@ -1761,7 +1762,12 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `build_memory_write_policy_surface` (L206)
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
-- `core/services/mermaid_render.py` :: `find_mermaid` (L86)
+- `core/services/mermaid_render.py` :: `find_chrome` (L130)
+- `core/services/mermaid_render.py` :: `find_mermaid` (L137)
+- `core/services/mermaid_render.py` :: `readiness` (L281)
+- `core/services/mermaid_render.py` :: `tilgaengelig` (L303)
+- `core/services/mermaid_render.py` :: `valider_png` (L636)
+- `core/services/mermaid_render.py` :: `valider_svg` (L612)
 - `core/services/message_feedback.py` :: `markér_gennemgået` (L438)
 - `core/services/message_feedback_inbox_adapter.py` :: `build_occurrence` (L17)
 - `core/services/message_feedback_inbox_adapter.py` :: `resolve_authority` (L33)

@@ -472,9 +472,9 @@ _`render_mermaid` — et diagram der også når telefonen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_generated_dir` | `()` | Samme mappe som `openrouter_image` skriver i — den er allerede synlig. | [src](../../../core/tools/mermaid_tool.py#L68) |
-| function | `_svg_til_png` | `(svg)` | SVG → PNG. Rejser RuntimeError med en brugbar årsag. | [src](../../../core/tools/mermaid_tool.py#L84) |
-| function | `_exec_render_mermaid` | `(args)` | Mermaid-kilde → PNG i tråden, så diagrammet også ses på mobilen. | [src](../../../core/tools/mermaid_tool.py#L114) |
+| function | `_generated_dir` | `()` | Samme mappe som `openrouter_image` skriver i — den er allerede synlig. | [src](../../../core/tools/mermaid_tool.py#L69) |
+| function | `_svg_til_png` | `(svg)` | Kompatibilitetsvej for tests; samme sandbox/admission som facaden. | [src](../../../core/tools/mermaid_tool.py#L85) |
+| function | `_exec_render_mermaid` | `(args)` | Mermaid-kilde → PNG i tråden, så diagrammet også ses på mobilen. | [src](../../../core/tools/mermaid_tool.py#L98) |
 
 ## `core/tools/message_reaction_tools.py`
 _Optional expression in an existing visible turn; never human feedback._

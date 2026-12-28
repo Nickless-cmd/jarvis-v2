@@ -1,5 +1,6 @@
 import { initialStreamState, streamReducer, visibleStreamBlocks, type StreamState } from './streamReducer'
 import { denseBlocks } from './blockHelpers'
+import { medOprindeligtIndeks } from './renderAck'
 import type { ContentBlock } from './sseProtocol'
 
 it('accumulates streamed text', () => {
@@ -41,19 +42,25 @@ it('viser uafklaret syntese løbende og skifter til bekræftet tekst uden dublet
   state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'Første ' }))
   expect(streamReducer(state, system('provisional_text_delta', { run_id: 'old', delta: 'forkert' })).provisionalText).toBe('Første ')
   state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'syntese' }))
-  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese', oprindeligBlokIndeks: -1 }])
   state = streamReducer(state, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
   state = streamReducer(state, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Første syntese' } })
-  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese', oprindeligBlokIndeks: -1 }])
   state = streamReducer(state, system('provisional_text_commit', { run_id: 'r1' }))
-  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }])
+  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese', oprindeligBlokIndeks: 0 }])
   state = streamReducer(state, system('provisional_text_delta', { run_id: 'r1', delta: 'Slutsvar' }))
   state = streamReducer(state, system('final_answer_start', { run_id: 'r1' }))
   state = streamReducer(state, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } })
   state = streamReducer(state, { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Slutsvar' } })
-  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }, { type: 'text', text: 'Slutsvar' }])
+  expect(visibleStreamBlocks(state)).toEqual([
+    { type: 'text', text: 'Første syntese', oprindeligBlokIndeks: 0 },
+    { type: 'text', text: 'Slutsvar', oprindeligBlokIndeks: -1 },
+  ])
   state = streamReducer(state, { type: 'message_stop' })
-  expect(visibleStreamBlocks(state)).toEqual([{ type: 'text', text: 'Første syntese' }, { type: 'text', text: 'Slutsvar' }])
+  expect(visibleStreamBlocks(state)).toEqual([
+    { type: 'text', text: 'Første syntese', oprindeligBlokIndeks: 0 },
+    { type: 'text', text: 'Slutsvar', oprindeligBlokIndeks: 1 },
+  ])
 })
 
 it('afgør tidlig tekst uden at folde turen før fasen er kendt', () => {
@@ -96,7 +103,7 @@ it('viser fortsatte synteser når ring-bufferen har mistet message_start og teks
     payload: { run_id: 'r1', delta: 'Live syntese' },
   })
   expect(state.status).toBe('working')
-  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese' }])
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese', oprindeligBlokIndeks: -1 }])
 
   // Den bekræftede delta kommer, men dens content_block_start lå før ring-gappet.
   state = streamReducer(state, {
@@ -105,16 +112,55 @@ it('viser fortsatte synteser når ring-bufferen har mistet message_start og teks
   state = streamReducer(state, {
     type: 'system_event', kind: 'provisional_text_commit', payload: { run_id: 'r1' },
   })
-  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese' }])
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Live syntese', oprindeligBlokIndeks: 7 }])
 
   state = streamReducer(state, {
     type: 'system_event', kind: 'provisional_text_delta',
     payload: { run_id: 'r1', delta: 'Næste syntese' },
   })
   expect(denseBlocks(visibleStreamBlocks(state))).toEqual([
-    { type: 'text', text: 'Live syntese' },
-    { type: 'text', text: 'Næste syntese' },
+    { type: 'text', text: 'Live syntese', oprindeligBlokIndeks: 7 },
+    { type: 'text', text: 'Næste syntese', oprindeligBlokIndeks: -1 },
   ])
+})
+
+it('relay_gap: foreløbig fence kvitterer aldrig blok 0 før commit, blok 7 efter', () => {
+  // Codex-genreview 27/12: reduceren kender indeks 7, men den viste liste
+  // stemplede den syntetiske foreløbige blok som 0, så en mount kunne
+  // kvittere blok 0's tilbud for blok 7's flade.
+  const fence = '```jarvis-ui\n{"type":"callout","text":"hej"}\n```'
+  let state = streamReducer(initialStreamState(), {
+    type: 'system_event', kind: 'relay_gap', payload: { resume_idx: 256 },
+  })
+  state = streamReducer(state, {
+    type: 'system_event', kind: 'provisional_text_delta',
+    payload: { run_id: 'r1', delta: fence },
+  })
+  state = streamReducer(state, {
+    type: 'content_block_delta', index: 7, delta: { type: 'text_delta', text: fence },
+  })
+  expect(state.provisionalMissingBlockIndex).toBe(7)
+  // Præcis ChatScreens sammensætning: projektion først, stempel bagefter.
+  const foerCommit = medOprindeligtIndeks(visibleStreamBlocks(state))
+  expect(foerCommit).toHaveLength(1)
+  expect(foerCommit[0]!.oprindeligBlokIndeks).toBe(-1)
+  expect(foerCommit[0]!.oprindeligBlokIndeks).not.toBe(0)
+
+  state = streamReducer(state, {
+    type: 'system_event', kind: 'provisional_text_commit', payload: { run_id: 'r1' },
+  })
+  const efterCommit = medOprindeligtIndeks(denseBlocks(visibleStreamBlocks(state)))
+  expect(efterCommit).toHaveLength(1)
+  expect(efterCommit[0]!.oprindeligBlokIndeks).toBe(7)
+})
+
+it('sparse blokke beholder deres oprindelige indeks gennem projektionen', () => {
+  const blocks: ContentBlock[] = []
+  blocks[2] = { type: 'text', text: 'to' }
+  blocks[7] = { type: 'text', text: 'syv' }
+  const state: StreamState = { ...initialStreamState(), status: 'working', blocks }
+  const viste = medOprindeligtIndeks(denseBlocks(visibleStreamBlocks(state)))
+  expect(viste.map(b => b.oprindeligBlokIndeks)).toEqual([2, 7])
 })
 
 it('beholder det afsluttende svar når tekstblokkens start mangler efter relay-gap', () => {
@@ -127,7 +173,7 @@ it('beholder det afsluttende svar når tekstblokkens start mangler efter relay-g
     delta: { type: 'text_delta', text: 'Afsluttende svar' },
   })
   state = streamReducer(state, { type: 'message_stop' })
-  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Afsluttende svar' }])
+  expect(denseBlocks(visibleStreamBlocks(state))).toEqual([{ type: 'text', text: 'Afsluttende svar', oprindeligBlokIndeks: 9 }])
 })
 
 it('captures run id from system event', () => {

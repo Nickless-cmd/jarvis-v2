@@ -6,6 +6,7 @@ import { purgeNativePastes } from '../lib/nativePasteDisk'
 import { rydBeskyttedeMedier } from '../lib/protectedMediaCache'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
 import { activateProtectedScope, beginProtectedScope } from '../lib/protectedScope'
+import { _nulstilMermaidCache } from '../lib/mermaid'
 import { DEFAULT_API_BASE_URL, type ApiConfig } from '../lib/types'
 
 interface AuthContextValue {
@@ -120,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       config,
       loading,
       signInWithToken: async (apiBaseUrl, authToken) => {
+        _nulstilMermaidCache()
         const generation = ++authGeneration.current
         const ensureCurrent = () => { if (generation !== authGeneration.current) throw new Error('Sessionen er ændret') }
         const next: ApiConfig = {
@@ -154,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         // Central logout-hook (acceptraekke 49): stop alle live-abonnementer foerst.
         stopAllLiveSubscriptions()
+        _nulstilMermaidCache()
         const generation = ++authGeneration.current
         setConfig(null)
         // Reserve storage order immediately, even when native cleanup is slow.

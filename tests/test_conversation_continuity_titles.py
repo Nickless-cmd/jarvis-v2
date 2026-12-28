@@ -189,3 +189,42 @@ def test_nyeste_titel_vinder_over_fastgjorte_gamle(isolated_runtime) -> None:
     assert [t.split("**")[1] for t in titler] == [
         "Nyeste samtale", "Fastgjort 2", "Fastgjort 1",
     ]
+
+
+def _session_med_ejerstempel(titel: str, ejer: str, kind: str, resume: str) -> str:
+    """Samtale med ET eksplicit ejerstempel men beskeder UDEN bruger-id —
+    Codex' genprøve-tilfaelde paa PR 59 (kendt anden ejer, ikke legacy)."""
+    sid = str(create_chat_session(title=titel, kind=kind)["id"])
+    append_chat_message(session_id=sid, role="user", content="hej")
+    with connect() as conn:
+        conn.execute(
+            "UPDATE chat_sessions SET owner_user_id = ? WHERE session_id = ?",
+            (ejer, sid),
+        )
+    _resume(sid, resume)
+    return sid
+
+
+def test_resume_med_kendt_anden_ejer_udelades_i_chat_og_code(isolated_runtime) -> None:
+    for kind in ("chat", "code"):
+        _session_med_ejerstempel(f"Bjoerns {kind}", BJORN, kind, f"Bjoerns {kind}-resume")
+        _session_med_ejerstempel(f"Egen {kind}", MICHELLE, kind, f"Eget {kind}-resume")
+
+    for scope in ("chat", "code"):
+        blok = _som_michelle(scope, limit=3)
+        assert blok is not None, scope
+        assert f"Eget {scope}-resume" in blok, scope
+        assert "Bjoerns" not in blok, scope
+
+
+def test_reelt_ustemplet_resume_bevares_indtil_bjoern_afgoer_det(isolated_runtime) -> None:
+    """Bjoerns beslutning nr. 2 er aaben: raekker uden NOGEN ejer slipper stadig
+    igennem. Testen pinner det, saa en aendring af det er et bevidst valg."""
+    sid = str(create_chat_session(title="Gammel")["id"])
+    append_chat_message(session_id=sid, role="user", content="hej")
+    _resume(sid, "Ustemplet gammelt resume")
+
+    blok = _som_michelle("chat", limit=3)
+
+    assert blok is not None
+    assert "Ustemplet gammelt resume" in blok

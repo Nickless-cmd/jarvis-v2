@@ -584,6 +584,7 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     try:
         from core.runtime.db import session_summary_recent as _ssr
         from datetime import datetime as _dt, timedelta as _td, UTC as _UTC
+        from core.identity.session_access import session_tilhoerer_bruger as _egen
         from core.services.chat_sessions import session_kind as _sk
         # Over-fetch so the cooling filter AND the kind filter don't yield empty.
         summaries = _ssr(limit=limit * 10)
@@ -594,6 +595,12 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
                 # En samtale af en anden art — eller en der ikke findes og
                 # derfor ikke kan placeres — hoerer ikke til denne tur.
                 if _sk(str(s.get("session_id") or "")) != kind:
+                    continue
+                # Samme AUTORITATIVE ejer/alias-kontrol som titlerne (og som
+                # adgangsgaten): en kendt anden ejer udelades. Reelt ustemplede
+                # raekker bevarer hidtidig adfaerd — det er Bjoerns beslutning.
+                # (Codex-review paa PR 59, 28/12-2026.)
+                if not _egen(str(s.get("session_id") or ""), uid):
                     continue
                 created_raw = str(s.get("created_at") or "")
                 try:

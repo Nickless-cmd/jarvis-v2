@@ -600,14 +600,17 @@ _Owner-override-session-store — DB-backed, cross-proces._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_key` | `(session_id)` | — | [src](../../../core/services/override_store.py#L31) |
-| function | `_now` | `(now)` | — | [src](../../../core/services/override_store.py#L35) |
-| function | `grant` | `(session_id, *, level=…, now=…)` | Aktivér owner-override for en session. Returnér record. | [src](../../../core/services/override_store.py#L39) |
-| function | `_read` | `(session_id)` | — | [src](../../../core/services/override_store.py#L59) |
-| function | `is_active` | `(session_id, *, now=…)` | True hvis sessionen har en aktiv (ikke-udløbet) override. | [src](../../../core/services/override_store.py#L64) |
-| function | `level` | `(session_id, *, now=…)` | Override-niveau hvis aktiv, ellers None. | [src](../../../core/services/override_store.py#L72) |
-| function | `touch` | `(session_id, *, now=…)` | Forny en AKTIV override til +5 min ved aktivitet. False hvis udløbet/fraværende. | [src](../../../core/services/override_store.py#L80) |
-| function | `revoke` | `(session_id)` | Deaktivér override (sæt udløbet — runtime_state har ingen delete). | [src](../../../core/services/override_store.py#L97) |
+| function | `_key` | `(session_id)` | — | [src](../../../core/services/override_store.py#L34) |
+| function | `_now` | `(now)` | — | [src](../../../core/services/override_store.py#L38) |
+| function | `grant` | `(session_id, *, level=…, now=…)` | Aktivér owner-override for en session. Returnér record. | [src](../../../core/services/override_store.py#L42) |
+| function | `_read` | `(session_id)` | — | [src](../../../core/services/override_store.py#L63) |
+| function | `is_active` | `(session_id, *, now=…)` | True hvis sessionen har en aktiv (ikke-udløbet) override. | [src](../../../core/services/override_store.py#L68) |
+| function | `_gen` | `(rec)` | — | [src](../../../core/services/override_store.py#L76) |
+| function | `state` | `(session_id, *, now=…)` | (aktiv, generation) laest fra posten EN gang — et sammenhaengende oejebliksbillede. | [src](../../../core/services/override_store.py#L86) |
+| function | `generation` | `(session_id)` | Antal grants + revokes for sessionen (0 hvis aldrig rørt). | [src](../../../core/services/override_store.py#L97) |
+| function | `level` | `(session_id, *, now=…)` | Override-niveau hvis aktiv, ellers None. | [src](../../../core/services/override_store.py#L108) |
+| function | `touch` | `(session_id, *, now=…)` | Forny en AKTIV override til +5 min ved aktivitet. False hvis udløbet/fraværende. | [src](../../../core/services/override_store.py#L116) |
+| function | `revoke` | `(session_id)` | Deaktivér override (sæt udløbet — runtime_state har ingen delete). | [src](../../../core/services/override_store.py#L133) |
 
 ## `core/services/paid_lane_guard.py`
 _Vagt: kun Bjørns egen lane må ramme den betalte DeepSeek-API (2026-09-05)._

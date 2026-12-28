@@ -187,6 +187,28 @@ def is_override_active() -> bool:
         return False
 
 
+def override_state() -> tuple[bool, int | None]:
+    """(override aktiv, generation) som ET sammenhaengende oejebliksbillede.
+
+    Native owner og uden session: ``(False, None)``. Bruges i cache-noegler og
+    publicerings-bindinger; ``override_store.state`` laeser posten praecis en gang, saa
+    parret aldrig kan vaere flaaet af en samtidig skrivning.
+    """
+    if current_role() == "owner":
+        return False, None
+    from core.services.override_store import state
+
+    sid = current_session_id()
+    if not sid:
+        return False, None
+    try:
+        return state(sid)
+    except Exception:
+        # Ulaeselig store: «ingen override», men IKKE tavst.
+        logger.warning("override_state: store ulaeselig", exc_info=True)
+        return False, None
+
+
 def privacy_scoped_user_id() -> str | None:
     """user_id til PRIVATLIVS-scopede data-læsninger (session-søgning, chat-historik).
 

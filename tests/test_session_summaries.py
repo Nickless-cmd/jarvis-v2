@@ -367,11 +367,14 @@ class TestGenerateSessionSummary:
 # ---------------------------------------------------------------------------
 
 
+# Formaterings- og provider-fejl-tests mocker nu UDVAELGEREN (privatlivsporten:
+# art, eksplicit bruger, verificerbar ejer). Selve porten testes mod rigtig sqlite i
+# tests/test_previous_session_summaries_gate.py — en mock paa den kan ikke se den.
 class TestBuildPreviousSessionSummaries:
     def test_builds_text_block(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
-            "core.runtime.db.session_summary_recent",
-            lambda limit=3: [
+            "core.services.continuity.select_private_summaries",
+            lambda **_kw: [
                 {"summary": "Emne: A | Resultat: B", "created_at": "2026-04-13T10:00:00"},
                 {"summary": "Emne: C | Resultat: D", "created_at": "2026-04-13T09:00:00"},
             ],
@@ -389,8 +392,8 @@ class TestBuildPreviousSessionSummaries:
 
     def test_returns_none_when_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
-            "core.runtime.db.session_summary_recent",
-            lambda limit=3: [],
+            "core.services.continuity.select_private_summaries",
+            lambda **_kw: [],
         )
 
         from core.services.session_distillation import (
@@ -404,8 +407,8 @@ class TestBuildPreviousSessionSummaries:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            "core.runtime.db.session_summary_recent",
-            lambda limit=3: [
+            "core.services.continuity.select_private_summaries",
+            lambda **_kw: [
                 {
                     "summary": (
                         "Sorry, to prevent abuse of free resources, accounts that "

@@ -3,7 +3,7 @@ import notifee, { AndroidImportance, AndroidStyle, EventType } from '@notifee/re
 import type { ApiConfig } from './types'
 import { ackNotification } from './presence'
 import { replyToSession } from './replyToSession'
-import { approveTool, cancelRun, denyTool } from './apiClient'
+import { cancelRun } from './apiClient'
 import {
   APPROVE_ACTION_ID,
   DENY_ACTION_ID,
@@ -214,6 +214,10 @@ export async function submitNotificationReply(
   config: ApiConfig,
   detail: { notification?: { id?: string; data?: Record<string, unknown> }; input?: string }
 ): Promise<void> {
+  // Direct Reply må svare, aldrig godkende: et svar på en
+  // godkendelses-notifikation (fx fra en gammel notifikation med
+  // Svar-knap) sendes ingen steder hen.
+  if (isApprovalPush(detail.notification?.data as { kind?: string } | undefined)) return
   const text = (detail.input ?? '').trim()
   const sid =
     typeof detail.notification?.data?.session_id === 'string'
@@ -242,6 +246,9 @@ export async function handleNotificationAction(
   const action = detail.pressAction?.id
   const data = detail.notification?.data ?? {}
   if (action === REPLY_ACTION_ID) {
+    // Svar på en godkendelse er ikke en beslutning og sendes ingen
+    // steder hen (submitNotificationReply har samme vagt).
+    if (isApprovalPush(data as { kind?: string })) return 'ignored'
     await submitNotificationReply(config, detail)
     return 'handled'
   }
@@ -251,11 +258,10 @@ export async function handleNotificationAction(
     return runId ? 'handled' : 'ignored'
   }
   if (action === APPROVE_ACTION_ID || action === DENY_ACTION_ID) {
-    const approvalId = typeof data.request_id === 'string' ? data.request_id : ''
-    if (!approvalId) return 'ignored'
-    if (action === APPROVE_ACTION_ID) await approveTool(config, approvalId)
-    else await denyTool(config, approvalId)
-    return 'handled'
+    // Legacy: gamle notifikationer kan stadig bære Godkend/Afvis.
+    // Ignorér dem helt — aldrig et API-kald herfra. Godkendelse sker
+    // kun inde i appen, hvor handlingen vises før beslutningen.
+    return 'ignored'
   }
   if (action === OPEN_RUN_ACTION_ID || action === 'default') return 'open'
   return 'ignored'

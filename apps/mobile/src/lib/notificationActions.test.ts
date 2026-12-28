@@ -5,9 +5,14 @@ it('adds open and stop actions to active run notifications', () => {
     .toEqual([OPEN_RUN_ACTION_ID, STOP_RUN_ACTION_ID])
 })
 
-it('adds approve and deny actions to approval notifications', () => {
-  expect(notificationActionsFor({ kind: 'approval_requested', request_id: 'ap1' }).map((a) => a.pressAction.id))
-    .toEqual([APPROVE_ACTION_ID, DENY_ACTION_ID])
+it('godkendelses-notifikation har KUN «Åbn» — ingen Godkend/Afvis, intet input', () => {
+  const actions = notificationActionsFor({ kind: 'approval_requested', request_id: 'ap1' })
+  expect(actions).toEqual([
+    { title: 'Åbn', pressAction: { id: OPEN_RUN_ACTION_ID, launchActivity: 'default' } }
+  ])
+  expect(actions.some((a) => a.pressAction.id === APPROVE_ACTION_ID)).toBe(false)
+  expect(actions.some((a) => a.pressAction.id === DENY_ACTION_ID)).toBe(false)
+  expect(actions.some((a) => a.input)).toBe(false)
 })
 
 it('keeps reply actions away from explicit decision notifications', () => {

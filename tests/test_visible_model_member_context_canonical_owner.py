@@ -18,6 +18,7 @@ from core.services import visible_model as vm
 
 OWNER_CANON = "canon-owner-0001"
 MEMBER_CANON = "canon-member-0002"
+PARTNER_CANON = "canon-partner-0003"
 
 
 def _bind(monkeypatch, uid, *, discord_user=None, db_rows=None):
@@ -47,6 +48,9 @@ class _U:
         (MEMBER_CANON, None, {MEMBER_CANON: {"user_id": MEMBER_CANON, "role": "member"}}, MEMBER_CANON),
         # helt ukendt id: fortsat medlem -> build_member_prompt naegter (fail-closed)
         ("ukendt-id", None, {}, "ukendt-id"),
+        # kanonisk id for en PARTNER: medlem, ikke ukendt (28/12-2026: morgenbrief
+        # bar partnerens kanoniske id og døde i member-prompten)
+        (PARTNER_CANON, None, {PARTNER_CANON: {"user_id": PARTNER_CANON, "role": "partner"}}, PARTNER_CANON),
         # slettet ejer-konto genkendes IKKE som ejer
         (OWNER_CANON, None, {OWNER_CANON: {"user_id": OWNER_CANON, "role": "owner", "deleted_at": "2026-01-01"}}, OWNER_CANON),
         # intet id: som foer

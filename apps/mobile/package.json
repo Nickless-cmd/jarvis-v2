@@ -1,6 +1,6 @@
 {
   "name": "jarvis-mobile",
-  "version": "0.2.236",
+  "version": "0.2.237",
   "private": true,
   "main": "index.js",
   "scripts": {

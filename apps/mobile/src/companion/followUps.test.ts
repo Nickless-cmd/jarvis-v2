@@ -33,3 +33,16 @@ it('bevarer kun det seneste, fulgte kladdevalg i den oprindelige svarrække', ()
   expect(previousChoices([...history, next[0]!])).toBeUndefined()
   expect(previousChoices([...dialogue('Hjælp med kamera'), ...next])).toBeUndefined()
 })
+
+it('bruger samme vejrkladde fra begge cykelvalg og bevarer byvalg uden cykelkontekst', () => {
+  const bikeChoices = followUps(dialogue('Jeg cykler til Tved', 'Vil du have vejret med?'), false)
+  const light = bikeChoices[1]
+  if (light?.kind !== 'draft') throw new Error('Mangler kladde til forlygten')
+  expect(followUps(dialogue(light.text), false)).toEqual([
+    { kind: 'panel', target: 'kamera', title: 'Vis med kamera' },
+    { kind: 'draft', text: 'Hvordan ser vejret ud på cykelturen?', title: 'Se vejret' },
+  ])
+  expect(followUps(dialogue('Min lygte i skuret virker ikke'), false)[1]).toEqual({
+    kind: 'panel', target: 'weather', title: 'Se vejret',
+  })
+})

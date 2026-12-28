@@ -7,10 +7,11 @@ export type FollowUp = { title: string } & (
 )
 const panel = (title: string, target: Topic): FollowUp => ({ title, kind: 'panel', target })
 const draft = (title: string, text: string): FollowUp => ({ title, kind: 'draft', text })
-const weather = panel('Se vejret', 'weather')
+const bikeWeather = 'Hvordan ser vejret ud på cykelturen?'
+const bikeLight = 'Hvad var det med forlygten?'
 const location = panel('Brug min placering', 'lokation')
 export const forecastActions = [location, panel('Vælg by', 'weather')]
-const bike = draft('Tjek forlygten', 'Hvad var det med forlygten?')
+const bike = draft('Tjek forlygten', bikeLight)
 
 // A shortcut can offer a local draft or open an explanation. It cannot
 // send a message, request a permission, or start a tool on its own.
@@ -39,14 +40,17 @@ export function followUps(messages: ChatMessage[], code: boolean): FollowUp[] {
   if (/\b(?:tilladelse|adgange|hjælp med adgang)/i.test(text) && !/\bapi\b/i.test(text)) return help('access')
   if (/\b(?:vejr|regn(?:er|vejr)?\b|temperatur|vind(?:styrke|en)?\b|koldt\b|tørt\b)/i.test(text)) {
     return /\b(?:cykl|cykel|forlygt)/i.test(text + ' ' + answer)
-      ? [draft('Hvad med lygten?', 'Hvad var det med forlygten?'), location]
+      ? [draft('Hvad med lygten?', bikeLight), location]
       : forecastActions
   }
   if (/\b(?:e-?mail|mail|rejseplanen)/i.test(text))
     return [draft('Hvilke data?', 'Hvilke data kan vi bruge?'), panel('Giv mig besked', 'push')]
   if (/\b(?:lygte|forlygte|cykel|cykl)/i.test(text)) {
     if (/vejr/i.test(answer) && !/lygte/i.test(text))
-      return [draft('Ja, vis vejret', 'Hvordan ser vejret ud på cykelturen?'), bike]
+      return [draft('Ja, vis vejret', bikeWeather), bike]
+    const weather = text === bikeLight || /\b(?:cykel|cykl)/i.test(text + ' ' + answer)
+      ? draft('Se vejret', bikeWeather)
+      : panel('Se vejret', 'weather')
     return [panel('Vis med kamera', 'kamera'), weather]
   }
   if (/^(?:hvad kan du(?: hjælpe med)?|hjælp|vis mulighederne)[?!. ]*$/i.test(text))

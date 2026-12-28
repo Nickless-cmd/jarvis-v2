@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { CompanionReply, ConversationContext } from './Conversation'
@@ -64,16 +65,20 @@ const send = jest.fn(),
   mode = jest.fn()
 function Host({
   posts,
+  showAnswer = false,
   messages = [],
   busy = false,
   code = false,
 }: {
+  showAnswer?: boolean
   posts?: import('../lib/apiClient').Notifikation[]
   messages?: ChatMessage[]
   busy?: boolean
   code?: boolean
 }) {
   const state = useCompanion(null, true)
+  const [insert, setInsert] = useState({ tekst: '', n: 0 })
+  const last = messages.at(-1)
   return (
     <>
       <CompanionFrame
@@ -100,11 +105,14 @@ function Host({
         error={false}
         action={action}
         mode={mode}
-        draft={jest.fn()}
+        draft={(tekst) => setInsert(prev => ({ tekst, n: prev.n + 1 }))}
       >
-        {null}
+        {showAnswer && last?.role === 'assistant' && (
+          <CompanionReply id={String(last.id)}><Text>{last.content}</Text></CompanionReply>
+        )}
       </CompanionFrame>
       <Composer
+        indsaet={insert}
         working={false}
         onStop={jest.fn()}
         onSend={send}
@@ -339,4 +347,26 @@ it('bevarer en ny Code-kladde når Chat kvitterer efter et skift', async () => {
   await fireEvent.changeText(screen.getByTestId('composer-input'), 'Kør lokalt')
   await act(async () => { finish() })
   expect(screen.getByTestId('composer-input').props.value).toBe('Kør lokalt')
+})
+
+it('følger lygten op med en vejrkladde uden at sende eller anmode om adgang', async () => {
+  const request = jest.requireMock('../lib/permissionRequests').bedOmTilladelse
+  request.mockClear()
+  send.mockClear()
+  const messages: ChatMessage[] = [
+    { ...event(), id: 'u', role: 'user', content_json: '[]', content: 'Hvad var det med forlygten?' },
+    { ...event(), id: 'a', content_json: '[]', content: 'Du kan også vise mig et billede.' },
+  ]
+  const v = await render(<Host messages={messages} showAnswer />)
+  await fireEvent.press(v.getByText('Fortsæt samtalen'))
+  await fireEvent.press(v.getByText('Vis med kamera'))
+  expect(v.getByText('Anmod om adgang')).toBeTruthy()
+  await fireEvent.press(v.getByLabelText('Luk'))
+  const input = v.getByTestId('composer-input')
+  await fireEvent.changeText(input, 'På vej hjem.')
+  await fireEvent.press(v.getByText('Se vejret'))
+  expect(input.props.value).toBe('På vej hjem.\nHvordan ser vejret ud på cykelturen?')
+  expect(v.queryByLabelText('By')).toBeNull()
+  expect(request).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
 })

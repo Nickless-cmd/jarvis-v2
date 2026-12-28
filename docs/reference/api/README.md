@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23873 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23887 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -98,8 +98,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23873 functions/
 - [`scripts.01`](scripts.01.md) — `__init__` … `enforce_test_coverage`
 - [`scripts.02`](scripts.02.md) — `eval_contextual_resolution` … `interlanguage_classifier_interim`
 - [`scripts.03`](scripts.03.md) — `interlanguage_drift_classifier` … `minimal_mode_baseline`
-- [`scripts.04`](scripts.04.md) — `mint_jarvisx_token` … `ryd_ejerloese_kandidater`
-- [`scripts.05`](scripts.05.md) — `score_frozen_predictions` … `verify_vagt_graenser`
+- [`scripts.04`](scripts.04.md) — `mint_jarvisx_token` … `run_isolated_api`
+- [`scripts.05`](scripts.05.md) — `ryd_ejerloese_kandidater` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

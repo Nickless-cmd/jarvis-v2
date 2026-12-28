@@ -388,14 +388,14 @@ _Udskudt genstart — vent til turen er SLUT, genstart saa._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_deploy_checkout_problem` | `()` | Recheck the deployment checkout after idle wait; absent env means ordinary restart. | [src](../../../scripts/deferred_restart.py#L65) |
-| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L88) |
-| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L106) |
-| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L153) |
-| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L199) |
-| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L240) |
-| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L254) |
-| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L274) |
+| function | `_deploy_checkout_problem` | `()` | Recheck the deployment checkout after idle wait; absent env means ordinary restart. | [src](../../../scripts/deferred_restart.py#L68) |
+| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L94) |
+| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L112) |
+| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L160) |
+| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L206) |
+| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L252) |
+| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L266) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L286) |
 
 ## `scripts/discord_dm_ingestion_preflight.py`
 _Inventory one owner-stamped DM; this command never authorizes activation._

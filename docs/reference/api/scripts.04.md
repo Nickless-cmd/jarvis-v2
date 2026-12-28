@@ -366,6 +366,24 @@ _Reset heartbeat scheduler state when it gets stuck._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/reset_heartbeat_state.py#L36) |
 
+## `scripts/restart_coordination.py`
+_One host lock for the service pair. A request is never proof of a restart._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Deferred` | `` | No new service command was dispatched. | [src](../../../scripts/restart_coordination.py#L23) |
+| function | `_exclusive` | `()` | — | [src](../../../scripts/restart_coordination.py#L28) |
+| function | `waiting` | `(request)` | Only a random request ID may select a confirmation within state/. | [src](../../../scripts/restart_coordination.py#L35) |
+| function | `_write` | `(path, data)` | — | [src](../../../scripts/restart_coordination.py#L42) |
+| function | `unresolved` | `(request)` | Keep only the receipt owned by an indeterminate action. | [src](../../../scripts/restart_coordination.py#L51) |
+| function | `_ready` | `(request, message=…, restarted=…)` | — | [src](../../../scripts/restart_coordination.py#L62) |
+| function | `_version` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L77) |
+| function | `_invocation` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L95) |
+| function | `_settle` | `(intent, *, attempts)` | — | [src](../../../scripts/restart_coordination.py#L104) |
+| function | `recover` | `()` | Called off the startup thread. Observe only, never dispatch a restart. | [src](../../../scripts/restart_coordination.py#L137) |
+| function | `_restart` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L144) |
+| function | `dispatch` | `(services, *, target, request, maintenance, checkout, busy)` | Serialize both callers from the last idle/checkout checks through health. | [src](../../../scripts/restart_coordination.py#L151) |
+
 ## `scripts/retire_execution_budget_idempotency.py`
 _Retire the unused, empty legacy budget column without discarding data._
 
@@ -454,11 +472,4 @@ _Start the API against a throwaway database — for the standalone live probes._
 | function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L50) |
 | function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L55) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L77) |
-
-## `scripts/ryd_ejerloese_kandidater.py`
-_Ryd ejerløse kandidater i runtime_contract_candidates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
 

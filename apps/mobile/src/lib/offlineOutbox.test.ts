@@ -136,4 +136,47 @@ describe('flushOutbox', () => {
     const items = await loadOutbox()
     expect(items.map((i) => i.id)).toEqual(['x3'])
   })
+
+  it('to samtidige flush leverer samme post kun een gang', async () => {
+    await enqueueOutboxItem(besked('en'))
+    const leveret: string[] = []
+    const lever = async (item: OutboxItem) => {
+      // Giv den anden flush tid til at laese samme koe, hvis den kunne.
+      await new Promise((r) => setTimeout(r, 10))
+      leveret.push(item.id)
+    }
+    const [a, b] = await Promise.all([flushOutbox(lever), flushOutbox(lever)])
+    expect(leveret).toHaveLength(1)
+    expect(a.leveret + b.leveret).toBe(1)
+    await expect(loadOutbox()).resolves.toEqual([])
+  })
+
+  it('laesefejl under enqueue overskriver ikke den eksisterende koe', async () => {
+    const foerste = await enqueueOutboxItem(besked('foerste'))
+    const gemtFoer = lager
+    store.getItemAsync.mockRejectedValueOnce(new Error('keystore utilgaengelig'))
+    await expect(enqueueOutboxItem(besked('anden'))).rejects.toThrow('keystore')
+    // Ingen skrivning skete: den oprindelige post staar urort.
+    expect(lager).toBe(gemtFoer)
+    const items = await loadOutbox()
+    expect(items.map((i) => i.id)).toEqual([foerste.id])
+    // Positiv kontrol efter genopretning: enqueue virker igen og bevarer begge.
+    await enqueueOutboxItem(besked('anden'))
+    expect((await loadOutbox()).map((i) => (i.kind === 'chat_message' ? i.text : '')))
+      .toEqual(['foerste', 'anden'])
+  })
+
+  it('laesefejl under flush leverer intet og sletter intet', async () => {
+    await enqueueOutboxItem(besked('en'))
+    const gemtFoer = lager
+    store.getItemAsync.mockRejectedValueOnce(new Error('keystore utilgaengelig'))
+    const leveret: string[] = []
+    await expect(flushOutbox(async (item) => { leveret.push(item.id) })).rejects.toThrow('keystore')
+    expect(leveret).toEqual([])
+    expect(lager).toBe(gemtFoer)
+    // Positiv kontrol: naeste flush leverer posten een gang.
+    const resultat = await flushOutbox(async (item) => { leveret.push(item.id) })
+    expect(resultat.leveret).toBe(1)
+    expect(leveret).toHaveLength(1)
+  })
 })

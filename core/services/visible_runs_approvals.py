@@ -19,8 +19,6 @@ import threading
 import logging
 from datetime import UTC, datetime
 
-import core.services.visible_runs as _vr
-
 from core.eventbus.bus import event_bus
 
 logger = logging.getLogger(__name__)
@@ -535,3 +533,8 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
         "result_text": result_text,
         "chat_persisted": chat_persisted,
     }
+
+
+# visible_runs re-exports resolve_pending_approval. Define it before the
+# reciprocal import so either module can be the entry point in a fresh process.
+import core.services.visible_runs as _vr  # noqa: E402

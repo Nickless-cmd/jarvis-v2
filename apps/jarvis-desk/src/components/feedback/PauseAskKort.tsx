@@ -17,7 +17,7 @@ function subscribe(fn: () => void) {
   return () => { listeners.delete(fn) }
 }
 function notify() { for (const fn of listeners) fn() }
-const failed = new Set<string>()
+const failed = new Map<string, 'failed' | 'conflict'>()
 
 export function PauseAskKort({ sessionId, follow }: {
   sessionId?: string | null
@@ -40,11 +40,16 @@ export function PauseAskKort({ sessionId, follow }: {
   const key = JSON.stringify([sessionId, run, id])
   useSyncExternalStore(abonnérPauseLukket, pauseLukketSnapshot, pauseLukketSnapshot)
   const state = useSyncExternalStore(subscribe, () =>
-    sending.has(key) ? 'sending' : failed.has(key) ? 'failed' : 'ready')
+    sending.has(key) ? 'sending' : failed.get(key) ?? 'ready')
 
   if (follow ? id !== follow.id || stream.status !== 'working' : local.turSessionId !== sessionId) return null
   if (!sessionId || !run || !id || !ask || !settings || erPauseLukket(key)
     || !['working', 'reconnecting', 'hung'].includes(stream.status)) return null
+
+  if (state === 'conflict') return <div role="alert">
+    Der er allerede modtaget et andet svar på spørgsmålet.
+    <button type="button" onClick={() => { failed.delete(key); lukPause(key) }}>Luk</button>
+  </div>
 
   const submit = async (answer: string) => {
     if (sending.has(key) || erPauseLukket(key) || stream.status !== 'working') return
@@ -52,13 +57,13 @@ export function PauseAskKort({ sessionId, follow }: {
     failed.delete(key)
     notify()
     try {
-      await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, run, answer)
+      await steerRun({ apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }, run, answer, `ask:${id}`)
       // Serveren har kvitteret for køen. Forbrug ved næste runde er separat.
       lukPause(key)
     } catch (error) {
       const status = (error as { statusCode?: number } | null)?.statusCode
       if (status === 404 || status === 410) lukPause(key)
-      else failed.add(key)
+      else failed.set(key, status === 409 ? 'conflict' : 'failed')
     } finally {
       sending.delete(key)
       notify()

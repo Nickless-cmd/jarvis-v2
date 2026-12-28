@@ -272,7 +272,7 @@ describe('CodeView', () => {
     expect(container.querySelector('.composer-area .liveness')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'A' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send svar' }))
-    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(cfg, 'r1', 'A'))
+    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(cfg, 'r1', 'A', 'ask:ask-1'))
   })
 
   it('fører historiske kilder fra transcriptet ind i den fælles inspector', async () => {

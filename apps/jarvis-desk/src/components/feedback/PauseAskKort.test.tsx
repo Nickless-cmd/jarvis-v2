@@ -39,13 +39,16 @@ it('bevarer fritekst ved fejl og reconnect, ignorerer andre sessioner og skelner
   expect(screen.getByRole('textbox')).toHaveValue('I køkkenet')
   send()
   await waitFor(() => expect(screen.queryByText('Hvor?')).toBeNull())
-  expect(steerRun).toHaveBeenLastCalledWith(expect.anything(), 'run', 'I køkkenet')
+  expect(vi.mocked(steerRun).mock.calls.map(call => call.slice(1))).toEqual([
+    ['run', 'I køkkenet', 'ask:one'], ['run', 'I køkkenet', 'ask:one'],
+  ])
   state.blocks = [...state.blocks,question('two')]
   view.rerender(<PauseAskKort sessionId="s" />)
   expect(screen.getByRole('textbox')).toHaveValue('')
   fireEvent.click(screen.getByRole('button',{name:'luk'}))
   await waitFor(() => expect(screen.queryByText('Hvor?')).toBeNull())
   expect(steerRun).toHaveBeenCalledTimes(3)
+  expect(steerRun).toHaveBeenLastCalledWith(expect.anything(), 'run', 'Lukket uden svar — fortsæt som du vurderer bedst.', 'ask:two')
 })
 
 it('deler ventende afsendelse mellem views og starter ingen ny tur ved stop eller udløb', async () => {
@@ -71,4 +74,17 @@ it('deler ventende afsendelse mellem views og starter ingen ny tur ved stop elle
   send()
   await waitFor(() => expect(screen.queryByText('Hvor?')).toBeNull())
   expect(steerRun).toHaveBeenCalledTimes(2)
+})
+
+it('gentager ikke et modstridende svar eller luk efter 409', async () => {
+  state.blocks = [question('conflict')]
+  vi.mocked(steerRun).mockRejectedValueOnce({statusCode:409})
+  render(<PauseAskKort sessionId="s" />)
+  fireEvent.click(screen.getByText('Her'))
+  send()
+  expect(await screen.findByRole('alert')).toHaveTextContent('allerede modtaget')
+  expect(screen.queryByText('Send svar')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Luk' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(steerRun).toHaveBeenCalledTimes(1)
 })

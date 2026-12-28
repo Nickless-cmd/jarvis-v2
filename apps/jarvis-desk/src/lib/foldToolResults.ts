@@ -1,3 +1,4 @@
+import { restoredPtc } from './observedPtc'
 import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock } from './sseProtocol'
 
@@ -50,11 +51,14 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
         continue
       }
       const tu = out[at] as Extract<ContentBlock, { type: 'tool_use' }>
+      const ptcChildren = tu.name === 'run_code' && tu.roundKey && b.round_key === tu.roundKey
+        && b.tool_use_id === tu.id && !tu.ptcChildren ? restoredPtc(tu.id, b.ptc_children) : undefined
       const status = b.status === 'error' || b.is_error ? 'error' : 'done'
       // Serveren sender kun begyndelsen af et langt resultat (20/9-2026);
       // markeringen skal med, ellers tror kortet at det har det hele.
       out[at] = {
         ...tu, status, result: String(b.content ?? ''),
+        ...(ptcChildren ? { ptcChildren } : {}),
         ...(b.truncated ? { resultAfkortet: true, resultTegnIAlt: Number(b.total_chars) || undefined } : {}),
       }
     } else if (b.type === 'tool_use_summary' && (String(b.summary ?? '').trim() || String(b.thinking_summary ?? '').trim())) {

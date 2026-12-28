@@ -54,7 +54,12 @@ export function wakeupSteer(mount: () => { unmount: () => void }) {
       vi.mocked(api.steerRun).mockImplementationOnce(real.steerRun)
       fireEvent.click(button)
       expect(await screen.findByText(/Modtaget i køen/)).toBeInTheDocument()
-      expect(requests).toEqual(['http://t/chat/runs/wake-42/steer {"content":"afgræns"}'])
+      expect(requests).toHaveLength(1)
+      const route = 'http://t/chat/runs/wake-42/steer '
+      expect(requests[0]?.startsWith(route)).toBe(true)
+      expect(JSON.parse(requests[0]!.slice(route.length))).toEqual({
+        content: 'afgræns', idempotency_key: expect.stringMatching(/^send:[a-f0-9-]+$/),
+      })
     } finally {
       view.unmount()
       fetchMock.mockRestore()
@@ -108,7 +113,7 @@ export function wakeupSteer(mount: () => { unmount: () => void }) {
       fireEvent.click(submit)
       fireEvent.click(submit)
       expect(steer).toHaveBeenCalledTimes(1)
-      expect(steer).toHaveBeenCalledWith(expect.anything(), 'bg-a', 'Fortsæt her')
+      expect(steer).toHaveBeenCalledWith(expect.anything(), 'bg-a', 'Fortsæt her', 'ask:ask-live')
       await act(async () => {
         emit({ type: 'message_stop' })
         follow.mock.calls.at(-1)![3]('terminal')
@@ -131,6 +136,85 @@ export function wakeupSteer(mount: () => { unmount: () => void }) {
     } finally {
       view.unmount()
       poll.mockResolvedValue([])
+    }
+  })
+
+  it.each(['answer','dismiss'])('wakeup %s efter reconnect', async action => {
+    const poll = vi.mocked(api.getActiveRunSessions)
+    const follow = vi.mocked(api.followRun)
+    const steer = vi.mocked(api.steerRun)
+    poll.mockResolvedValue([{ session_id: 's1', run_id: '', status: 'working' }])
+    follow.mockClear()
+    steer.mockClear()
+    const real = await vi.importActual<typeof api>('../lib/api')
+    const requests: string[] = []
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+      if (opts?.method === 'POST' && String(url).endsWith('/steer')) {
+        requests.push(String(url) + ' ' + String(opts.body))
+        return Response.json({ ok:true, queued:true, run_id:'rejoin-'+action })
+      }
+      return Response.json({})
+    })
+    const view = mount()
+    try {
+      await waitFor(() => expect(follow).toHaveBeenCalled())
+      let emit = follow.mock.calls.at(-1)![2]
+      const start = (session_id: string, id: string) => emit({ type: 'message_start', message: {
+        id, session_id, origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+        usage: { input_tokens: 0, output_tokens: 0 },
+      } })
+      const ask = (question: string) => {
+        emit({ type: 'content_block_start', index: 0, content_block: {
+          type: 'tool_use', name: 'pause_and_ask', id: 'ask-live', input: {},
+        } })
+        emit({ type: 'content_block_start', index: 1, content_block: {
+          type: 'tool_result', tool_use_id: 'ask-live', status: 'done',
+          content: JSON.stringify({ kind: 'pause_and_ask', question, options: ['Fortsæt her'] }),
+        } })
+      }
+      const flushStream = async () => {
+        for (let i = 0; i < KADENCE_FRAMES; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      }
+      const cards = () => document.querySelectorAll('.pauseask')
+      await act(async () => { start('anden', 'udenfor'); ask('Fremmed?'); await flushStream() })
+      expect(cards()).toHaveLength(0)
+      await act(async () => {
+        start('s1', '')
+        emit({ type: 'system_event', kind: 'run', payload: { run_id: 'rejoin-'+action, origin: 'wakeup' } })
+        ask('Første valg?')
+        await flushStream()
+      })
+      expect(cards()).toHaveLength(1)
+      expect(document.querySelector('.composer-notices .pauseask')).toHaveTextContent('Første valg?')
+
+      act(() => follow.mock.calls.at(-1)![3]('error'))
+      expect(cards()).toHaveLength(0)
+      await waitFor(() => expect(follow.mock.calls.at(-1)![2]).not.toBe(emit), { timeout: 3500 })
+      emit = follow.mock.calls.at(-1)![2]
+      await act(async () => {start('s1',''); await flushStream()})
+      expect(cards()).toHaveLength(0)
+      await act(async () => {
+        emit({ type: 'system_event', kind: 'run', payload: { run_id: 'rejoin-'+action, origin: 'wakeup' } })
+        ask('Første valg?')
+        await flushStream()
+      })
+      expect(cards()).toHaveLength(1)
+      steer.mockImplementationOnce(real.steerRun)
+      if(action === 'answer') {
+        fireEvent.click(screen.getByRole('button',{name:'Fortsæt her'}))
+        fireEvent.click(screen.getByText('Send svar'))
+      } else fireEvent.click(document.querySelector('.pauseask-luk')!)
+      expect(steer).toHaveBeenCalledTimes(1)
+      const content = action === 'answer' ? 'Fortsæt her' : 'Lukket uden svar — fortsæt som du vurderer bedst.'
+      expect(steer).toHaveBeenCalledWith(expect.anything(), 'rejoin-'+action, content, 'ask:ask-live')
+      await waitFor(() => expect(cards()).toHaveLength(0))
+      expect(requests).toEqual(['http://t/chat/runs/rejoin-'+action+'/steer '+
+        JSON.stringify({ content, idempotency_key: 'ask:ask-live' })])
+    } finally {
+      view.unmount()
+      fetchMock.mockRestore()
+      poll.mockResolvedValue([])
+      steer.mockClear()
     }
   })
 }

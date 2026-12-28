@@ -241,7 +241,8 @@ function Element({ e, streaming, hale, config, beskedId }: {
     // `summarize`, staar raekken tom netop mens den er mest interessant, og
     // fyldes foerst naar hele svaret er faerdigt (Bjoern 23/9-2026).
     // `subjectFromInput` er bobblevisningens egen loesning paa praecis det.
-    const emne = subjectFromInput(b.input, b.partialJson) || meta.summarize(b.input, b.result)
+    const ptcLabel = b.name === 'run_code' ? toolDescription(b.name, b.input, b.partialJson) : ''
+    const emne = ptcLabel || subjectFromInput(b.input, b.partialJson) || meta.summarize(b.input, b.result)
     // `+N −M` paa redigerende vaerktoejer. Serverens maalte tal foerst, ellers
     // regnet ud af kaldets argumenter — samme raekkefoelge som bobblevisningen
     // (toolRound.ts:402). Uden den stod `.rv-diffstat` som en DOED klasse:
@@ -249,22 +250,36 @@ function Element({ e, streaming, hale, config, beskedId }: {
     const ds = diffFraResultat(b.result) ?? diffStat(b.name, b.input)
     const sum = ds ? <>{emne} <DiffStat add={ds.add} del={ds.del} /></> : emne
     return (
-      <Raekke
-        Ikon={meta.Icon} slags={etiket}
-        sum={sum}
-        koerer={streaming && b.status === 'running'}
-        fejl={fejl}
-        krop={kropFor(b.name, b.input, b.result, fejl, config,
-          {
-            partialJson: b.partialJson,
-            running: streaming && b.result == null && (b.status ?? 'running') === 'running',
-            output: b.liveOutput,
-            truncated: b.liveOutputTruncated,
-          },
-          { beskedId, toolUseId: b.id })}
-        kind={postFor(b.name).familie}
-        mrkat={erUnderagent(b.name) ? 'subagent' : undefined}
-      />
+      <>
+        <Raekke
+          Ikon={meta.Icon} slags={etiket}
+          sum={sum}
+          koerer={streaming && b.status === 'running'}
+          fejl={fejl}
+          krop={kropFor(b.name, b.input, b.result, fejl, config,
+            {
+              partialJson: b.partialJson,
+              running: streaming && b.result == null && (b.status ?? 'running') === 'running',
+              output: b.liveOutput,
+              truncated: b.liveOutputTruncated,
+            },
+            { beskedId, toolUseId: b.id })}
+          kind={postFor(b.name).familie}
+          mrkat={erUnderagent(b.name) ? 'subagent' : undefined}
+        />
+        {b.ptcChildren && (
+          <div role="group" aria-label="Underkald" style={{ paddingInlineStart: 16 }}>
+            {b.ptcChildren.map(child => {
+              const active = streaming && b.status === 'running' && !b.roundComplete && child.status === 'running'
+              const status = active ? 'Kører' : child.status === 'done' ? 'Færdig'
+                : child.status === 'error' ? 'Fejl' : 'Ukendt udfald'
+              return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
+                sum={child.detail} koerer={active} fejl={child.status === 'error'}
+                mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
+            })}
+          </div>
+        )}
+      </>
     )
   }
   // Alt andet — `image`, `file`, `tool_use_summary` og hvad der maatte komme
@@ -419,11 +434,18 @@ const aktivRunde = aktivSidste && !codeClosing
   // (Bjørn: «tænker ud af den aktive rundelinje … den må blive stående på det sidste step til næste step sker, selv om den tænker imellem»). Et nyt step
   // (eller et nyt kald i nutid) afløser den; ellers står det seneste. Først når linjen aldrig har haft en titel (turens første tænkning) falder den til «Tænker» (se `TitelCrossfade`).
   const internt = (value: string) => vaerktoejer.some(tool => erInterntVaerktoejsnavn(value, tool.name))
-  // PTC already supplies a description; prefer its complete field over the
-  // generic server step while arguments arrive. Only the title source changes.
-  const batchDescription = koerer && seneste && ['run_code', 'operator_run_code'].includes(seneste.name)
-    ? toolDescription(seneste.name, seneste.input, seneste.partialJson) : ''
-  const kandidat = batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
+  // The last announced batch can finish before its siblings. A single
+  // visual line may span multiple rounds, so only consider this round.
+  // A sibling shell script may be announced last while a PTC child is active.
+  const siblings = beskrivelseAktiv && seneste?.roundKey
+    ? vaerktoejer.filter(t => t.roundKey === seneste.roundKey && t.name === 'run_code'
+      && t.status === 'running' && !t.roundComplete) : []
+  const active = siblings.findLast(t => t.ptcChildren?.some(c => c.status === 'running'))
+  const childStep = active?.ptcChildren?.findLast(c => c.status === 'running')?.detail
+  const batch = koerer ? seneste : siblings.at(-1)
+  const batchDescription = batch && ['run_code', 'operator_run_code'].includes(batch.name)
+    ? toolDescription(batch.name, batch.input, batch.partialJson) : ''
+  const kandidat = childStep || batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
     : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status, seneste.effectClass) : '')
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
@@ -552,8 +574,16 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
   // Serverens resumeer supplerer de udledte — samme moenster som `rundeEtiketter`.
   const thoughts = { ...resumeerFraBlokke(blocks), ...tankeResumeer }
   const usedThoughts = new Set<string>()
+  // Saved turns also include a flat progress echo per wrapper. Collapse only
+  // an exact terminal match, preserving child, orphan and conflicting records.
+  const settled = new Map<string, string>()
+  if (!streaming) for (const b of blocks) {
+    if (b.type === 'tool_use' && b.id && !b.anomali && (b.status === 'done' || b.status === 'error')
+      && ['run_code', 'operator_run_code', 'bash', 'operator_bash'].includes(b.name)) settled.set(b.id, b.status)
+  }
   const work = blocks.flatMap((b): ContentBlock[] => {
     if (b.type === 'tool_use_summary') return []
+    if (b.type === 'progress' && b.parent_tool_use_id === null && settled.get(b.tool_use_id) === b.status) return []
     if (b.type === 'text') return [{ ...b, phase: 'commentary', code_answer_protocol: 1, code_answer_start: false }]
     const thought = b.type === 'tool_use' ? thoughts[b.id] : undefined
     if (!thought || usedThoughts.has(thought)) return [b]

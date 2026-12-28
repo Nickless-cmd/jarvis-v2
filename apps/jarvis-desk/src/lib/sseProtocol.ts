@@ -8,6 +8,15 @@
 
 // ─── Wire-form events (1:1 fra serverens v2-protokol) ────────────────────
 
+export interface PtcChild {
+  id: string
+  seq: number
+  tool: string
+  detail: string
+  status: 'running' | 'done' | 'error' | 'unknown'
+  durationMs?: number
+}
+
 export interface MessageStartEvent {
   type: 'message_start'
   message: {
@@ -229,6 +238,7 @@ export type ContentBlock =
     }
   | {
       type: 'tool_use'
+      ptcChildren?: readonly PtcChild[]
       registeredPresentation?: true
       /** Server-ejet korttitel fra registret. Rendereren må ikke kende værktøjsnavne. */
       presentationLabel?: string

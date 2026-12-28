@@ -998,10 +998,15 @@ export async function cancelActiveRun(config: ApiConfig, sessionId: string): Pro
  *  Agent-loopet samler den op ved næste runde-grænse — det afbryder derfor
  *  ikke turen. Bruges af køens «Send nu». Spejler mobilens `steerRun`;
  *  serveren svarer {ok, run_id, queued} og 404 hvis runnet ikke er aktivt. */
-export async function steerRun(config: ApiConfig, runId: string, content: string): Promise<void> {
+export async function steerRun(
+  config: ApiConfig, runId: string, content: string,
+  idempotencyKey = `send:${crypto.randomUUID?.() ?? Array.from(
+    crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0'),
+  ).join('')}`,
+): Promise<void> {
   const ack = await apiFetch<{ ok: boolean; run_id: string; queued: boolean }>(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
     method: 'POST',
-    body: { content },
+    body: { content, idempotency_key: idempotencyKey },
   })
   if (ack?.ok !== true || ack.run_id !== runId || ack.queued !== true) {
     throw new Error('Der mangler en kvittering fra den aktive tur.')

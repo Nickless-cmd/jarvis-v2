@@ -598,7 +598,7 @@ describe('ChatView integration', () => {
     expect(screen.getByText('Hvilken vej skal jeg tage?')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'A' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send svar' }))
-    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(cfg, 'r1', 'A'))
+    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(cfg, 'r1', 'A', 'ask:ask-1'))
   })
 
   // Rod (16/11-2026): `streaming` var `stream.status === 'working'`, men status er

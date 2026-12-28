@@ -203,6 +203,7 @@ PEER_ROSTER: tuple[str, ...] = (
     "external:chatgpt",
     "external:claude",
     "external:muse",
+    "external:muse2",
     "external:codex",
     "external:gemini",
     "external:dot",
@@ -214,6 +215,7 @@ PEER_DISPLAY_NAMES: dict[str, str] = {
     "external:chatgpt": "ChatGPT",
     "external:claude": "Claude",
     "external:muse": "Muse",
+    "external:muse2": "Muse2",
     "external:codex": "Codex",
     "external:gemini": "Gemini",
     "external:dot": "Dot",
@@ -348,6 +350,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 PEER_PARITY: tuple[str, ...] = (
     "external:claude",
     "external:muse",
+    "external:muse2",
     "external:codex",
     "external:gemini",
 )

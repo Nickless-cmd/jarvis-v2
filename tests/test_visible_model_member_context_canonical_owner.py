@@ -82,3 +82,50 @@ def test_ejerens_kanoniske_id_giver_owner_prompt_ikke_member_prompt(monkeypatch)
     monkeypatch.setattr(vmp, "build_member_prompt", lambda **kw: valgt.append("member") or "MEMBER")
     ud = vm._build_visible_prompt_assembly(provider="p", model="m", user_message="x", session_id="s")
     assert (ud, valgt) == ("OWNER", ["owner"])
+
+
+def test_kanonisk_partner_i_member_prompt_bygger_prompten(monkeypatch, tmp_path):
+    """Morgenbrief-rutinens session ejes af partnerens kanoniske id.
+
+    28/12-2026 døde run'et i `build_member_prompt` fordi opslaget kun kendte
+    users.json (Discord-id). Kanonisk id skal slås op i SQLite-tabellen.
+    """
+    from core.identity import session_access, users
+    from core.runtime import workspace_paths
+    from core.services import chat_sessions
+    from core.services import visible_member_prompt as vmp
+
+    row = {
+        "user_id": PARTNER_CANON,
+        "name": "Michelle",
+        "role": "partner",
+        "workspace": "michelle",
+        "created_at": "2026-01-01",
+    }
+    monkeypatch.setattr(users, "find_user_by_discord_id", lambda _d: None)
+    monkeypatch.setattr(db, "get_user_row", lambda i: row if i == PARTNER_CANON else None)
+    monkeypatch.setattr(session_access, "arbejdsrum_for", lambda _u: "michelle")
+    monkeypatch.setattr(chat_sessions, "get_session_owner", lambda _s: PARTNER_CANON)
+    monkeypatch.setattr(chat_sessions, "recent_chat_session_messages", lambda _s, limit=60: [])
+    monkeypatch.setattr(workspace_paths, "workspace_dir", lambda _u: tmp_path)
+
+    assembly = vmp.build_member_prompt(user_id=PARTNER_CANON, session_id="s", user_message="hej")
+    assert "Michelle" in assembly.text
+
+
+def test_kanonisk_ejer_i_member_prompt_naegtes_stadig(monkeypatch, tmp_path):
+    from core.identity import session_access, users
+    from core.runtime import workspace_paths
+    from core.services import chat_sessions
+    from core.services import visible_member_prompt as vmp
+
+    row = {"user_id": OWNER_CANON, "name": "Bjørn", "role": "owner",
+           "workspace": "bjorn", "created_at": "2026-01-01"}
+    monkeypatch.setattr(users, "find_user_by_discord_id", lambda _d: None)
+    monkeypatch.setattr(db, "get_user_row", lambda i: row if i == OWNER_CANON else None)
+    monkeypatch.setattr(session_access, "arbejdsrum_for", lambda _u: "bjorn")
+    monkeypatch.setattr(chat_sessions, "get_session_owner", lambda _s: OWNER_CANON)
+    monkeypatch.setattr(workspace_paths, "workspace_dir", lambda _u: tmp_path)
+
+    with pytest.raises(PermissionError):
+        vmp.build_member_prompt(user_id=OWNER_CANON, session_id="s", user_message="hej")

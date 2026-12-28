@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13140/23632 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13141/23633 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13140/23632 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1970 | 57% |
-| `core.services` | 8975 | 16198 | 55% |
+| `core.services` | 8976 | 16199 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2793,7 +2793,7 @@ Generated from source. 13140/23632 functions/methods documented (55%). The list 
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L172)
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L55)
-- `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
+- `core/services/visible_member_prompt.py` :: `build_member_prompt` (L66)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)

@@ -1,5 +1,6 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
-import { Download, FileCode2, Loader2, MessageSquare, Search } from 'lucide-react'
+import '../styles/artifact-preview.css'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Download, FileCode2, Loader2, MessageSquare, Search } from 'lucide-react'
 import { ArtifactNavigation } from '../contexts/ArtifactNavigation'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
@@ -43,6 +44,28 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
   const [preview, setFil] = useState<{ item: Artefakt; content: string; language: string } | null>(null)
   const fil = preview?.item === valgt ? preview : null
   const [filFejl, setFilFejl] = useState('')
+
+  const heading = useRef<HTMLSpanElement>(null)
+  const filter = useRef<HTMLInputElement>(null)
+  const selectedRow = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<HTMLElement | null>(null)
+
+  function backToList() {
+    returnTo.current = selectedRow.current ?? filter.current
+    setValgt(null)
+  }
+
+  useLayoutEffect(() => {
+    if (valgt) {
+      heading.current?.focus({ preventScroll: true })
+      selectedRow.current?.scrollIntoView?.({ block: 'nearest' })
+    } else if (returnTo.current) {
+      const row = returnTo.current
+      returnTo.current = null
+      row.focus({ preventScroll: true })
+      row.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [valgt])
 
   useEffect(() => {
     if (!base) return
@@ -93,7 +116,7 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
   }
 
   return (
-    <div className="artefakter">
+    <div className="artefakter" data-preview={valgt ? true : undefined}>
       <div className="artefakter-liste">
         <div className="artefakter-hoved">
           <div className="artefakter-titel">Artefakter</div>
@@ -104,7 +127,7 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
         </div>
         <div className="artefakter-soeg">
           <Search size={13} />
-          <input
+          <input ref={filter}
             type="text"
             value={søg}
             placeholder="Filtrér på sti"
@@ -130,6 +153,8 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
                 key={a.path}
                 type="button"
                 role="listitem"
+                ref={valgt === a ? selectedRow : undefined}
+                aria-current={valgt === a ? true : undefined}
                 className={`artefakt-raekke${valgt?.path === a.path ? ' er-valgt' : ''}`}
                 onClick={() => { setMissing(false); setValgt(a) }}
                 title={a.path}
@@ -163,12 +188,23 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
         )}
       </div>
 
-      <div className="artefakter-visning">
+      <div className="artefakter-visning" onKeyDown={e => {
+        if (valgt && e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+          e.preventDefault()
+          e.stopPropagation()
+          backToList()
+        }
+      }}>
         {!valgt && <div className="artefakter-tom">Vælg en fil for at se den, som den står nu.</div>}
         {valgt && (
           <>
             <div className="artefakt-visning-hoved">
-              <span className="artefakt-visning-sti" title={valgt.path}>{valgt.rel}</span>
+              <button type="button" className="artefakt-samtale artefakt-tilbage" title="Tilbage til fillisten"
+                aria-label="Tilbage til fillisten" onClick={backToList}>
+                <ArrowLeft size={16} />
+              </button>
+              <span className="artefakt-visning-sti" title={valgt.path} ref={heading}
+                role="heading" aria-level={2} tabIndex={-1}>{valgt.rel}</span>
               {fil && navigation && (
                 <button type="button" className="artefakt-samtale" title="Åbn i Code" aria-label="Åbn i Code"
                   onClick={() => navigation.openFile({ ...mappe, path: valgt.path, rel: valgt.rel, origin: valgt.session_id })}>
@@ -185,11 +221,11 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
               {valgt.session_id && (navigation || onOpenSession || onOpenCode) && (
                 <button type="button" className="artefakt-samtale" onClick={() => åbnSamtale(valgt.session_id)}
                   title="Åbn samtalen hvor filen sidst blev rørt">
-                  <MessageSquare size={12} /> {valgt.session_title || 'Samtalen'}
+                  <MessageSquare size={12} /> <span className="artefakt-oprindelse">{valgt.session_title || 'Samtalen'}</span>
                 </button>
               )}
             </div>
-            <div className="artefakt-visning-krop">
+            <div key={valgt.path} className="artefakt-visning-krop">
               {originError && <div role="alert" className="artefakter-fejl">Samtalen er slettet eller ikke tilgængelig. Du kan stadig læse filen her.</div>}
               {filFejl && <div className="artefakter-fejl">{filFejl}</div>}
               {!filFejl && !fil && <div className="artefakter-tom"><Loader2 size={13} className="spin" /> Henter…</div>}

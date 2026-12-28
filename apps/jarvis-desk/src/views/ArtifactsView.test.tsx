@@ -50,6 +50,36 @@ describe('artefakt-fladen', () => {
     expect(getFile).not.toHaveBeenCalled()
   })
 
+  it.each(['klik', 'Escape'])('vender tilbage til samme filtrerede fil via %s i panelet', async action => {
+    const onClose = vi.fn()
+    render(<ArtifactsPanel onClose={onClose} />)
+    const filter = screen.getByLabelText('Filtrér artefakter')
+    fireEvent.change(filter, { target: { value: 'daemon' } })
+    const row = (await screen.findByText('decision_review_daemon.py')).closest('button')!
+    fireEvent.click(row)
+    const title = await screen.findByRole('heading', { name: 'core/services/decision_review_daemon.py' })
+    expect(title).toHaveFocus()
+    expect(row).toHaveAttribute('aria-current', 'true')
+    if (action === 'Escape') fireEvent.keyDown(title, { key: 'Escape' })
+    else fireEvent.click(screen.getByRole('button', { name: 'Tilbage til fillisten' }))
+    expect(row).toHaveFocus()
+    expect(filter).toHaveValue('daemon')
+    expect(row).not.toHaveAttribute('aria-current')
+    expect(title).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('giver det præcise søgeresultat fokus og kan vende tilbage selv ved læsefejl', async () => {
+    getFile.mockRejectedValue(new Error('flyttet'))
+    render(<ArtifactsView target={{ root: ROD, path: ROD + '/README.md' }} />)
+    await screen.findByText(/Filen kunne ikke hentes/)
+    const title = screen.getByRole('heading', { name: 'README.md' })
+    expect(title).toHaveFocus()
+    fireEvent.keyDown(title, { key: 'Escape' })
+    expect(screen.getByTitle(ROD + '/README.md')).toHaveFocus()
+    expect(screen.queryByText(/Filen kunne ikke hentes/)).toBeNull()
+  })
+
   it('henter for den mappe code står i', async () => {
     render(<ArtifactsView onOpenCode={() => {}} />)
     await waitFor(() => expect(hent).toHaveBeenCalled())

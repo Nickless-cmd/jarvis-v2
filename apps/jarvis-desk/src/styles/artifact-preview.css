@@ -1,0 +1,36 @@
+/* Docken kan være smal selv på en stor skærm. */
+.artefakter {
+  container: filbibliotek / inline-size;
+  min-width: 0;
+}
+.artefakter .artefakt-tilbage { display: none; }
+.artefakter .artefakt-samtale svg { flex: none; }
+.artefakt-oprindelse {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.artefakter :is(.artefakt-samtale, .artefakt-raekke, .artefakt-visning-sti):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@container filbibliotek (max-width: 639px) {
+  .artefakter > :is(.artefakter-liste, .artefakter-visning) {
+    grid-area: 1 / 1 / 2 / -1;
+    min-width: 0;
+  }
+  /* Lad listen beholde sin rulleposition, også ved skift af panelbredde. */
+  .artefakter[data-preview] > .artefakter-liste,
+  .artefakter:not([data-preview]) > .artefakter-visning { visibility: hidden; }
+  .artefakter .artefakt-visning-hoved { padding: 8px; gap: 6px; flex-wrap: wrap; }
+  .artefakter .artefakt-visning-sti { flex: 1 1 calc(100% - 54px); }
+  .artefakter .artefakt-samtale {
+    display: flex;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .artefakter .artefakt-samtale:has(.artefakt-oprindelse) { flex: 1 1 96px; }
+}
